@@ -32,6 +32,9 @@ internal class Covers(private val dir: File, private val scope: CoroutineScope, 
     /** Asked of the disk or the phone and not answered yet, so a cover is never asked twice at once. */
     private val asked = HashSet<String>()
 
+    /** How often a cover was asked again after the phone did not give it: a busy phone gets a second and a third chance. */
+    private val retried = HashMap<String, Int>()
+
     fun get(artId: String, px: Int): ImageBitmap? = shown[key(artId, px)]
 
     /** The cover from the disk when it is there, from the phone otherwise. */
@@ -45,6 +48,7 @@ internal class Covers(private val dir: File, private val scope: CoroutineScope, 
             if (picture != null) {
                 put(key, picture)
                 asked.remove(key)
+                retried.remove(key)
             } else if (!fetch(artId, px)) {
                 // Not on the line: asked again next time a screen wants it.
                 asked.remove(key)
@@ -58,6 +62,7 @@ internal class Covers(private val dir: File, private val scope: CoroutineScope, 
         scope.launch {
             val picture = withContext(Dispatchers.Default) { decode(jpeg) }
             asked.remove(key)
+            retried.remove(key)
             if (picture != null) put(key, picture)
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -72,9 +77,25 @@ internal class Covers(private val dir: File, private val scope: CoroutineScope, 
         }
     }
 
-    /** The phone had no cover to give, or did not answer: asked again another time. */
-    fun failed(artId: String, px: Int) {
+    /** The phone has no cover for it: nothing more is asked until a screen asks anew. */
+    fun missing(artId: String, px: Int) {
         asked.remove(key(artId, px))
+    }
+
+    /**
+     * The phone did not answer, or was too busy to, as when a list asks for all its
+     * rows at once: asked again a little later, twice at most, then left until a screen asks anew.
+     */
+    fun failed(artId: String, px: Int) {
+        val key = key(artId, px)
+        asked.remove(key)
+        val tries = retried[key] ?: 0
+        if (tries >= 2) return
+        retried[key] = tries + 1
+        scope.launch {
+            kotlinx.coroutines.delay(1_500L * (tries + 1))
+            request(artId, px)
+        }
     }
 
     private fun put(key: String, picture: ImageBitmap) {

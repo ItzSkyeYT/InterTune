@@ -273,7 +273,11 @@ private fun ScreenContent(
             state = phone.pairing,
             onPair = phone::startPairing,
             onAnswer = phone::confirmPairing,
-            onDone = back,
+            onDone = {
+                back()
+                // Paired: on to what plays, as the design has it, when the phone has said already.
+                if (phone.nowPlaying?.song != null) toNowPlaying()
+            },
         )
         Screen.YourPhone -> YourPhoneScreen(
             model = phone.phoneModel,

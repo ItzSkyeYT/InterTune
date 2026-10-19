@@ -140,8 +140,17 @@ internal class BluetoothPhone(context: Context, private val store: PhoneStore, c
         }
         latestFromPhone = null
         show(next)
-        scope.launch(Dispatchers.IO) { store.save(next) }
+        // Kept for the next opening at each new song, and now and then for the place in it.
+        val now = clock()
+        if (next.song?.ref != savedSong || now - savedAt > SAVE_EVERY_MS) {
+            savedSong = next.song?.ref
+            savedAt = now
+            scope.launch(Dispatchers.IO) { store.save(next) }
+        }
     }
+
+    private var savedSong: Ref? = null
+    private var savedAt = Long.MIN_VALUE / 2
 
     private fun show(next: NowPlaying) {
         // The crown's own steps stand for a moment over the phone's echo of older ones.
@@ -403,7 +412,11 @@ internal class BluetoothPhone(context: Context, private val store: PhoneStore, c
     override fun requestCover(artId: String, px: Int) = covers.request(artId, px)
 
     private fun askArt(artId: String, px: Int): Boolean = PhoneLink.ask({ GetArt(it, artId, px) }, onAnswer = { answer ->
-        if (answer is Art && answer.bytes.isNotEmpty()) covers.arrived(artId, px, answer.bytes) else covers.failed(artId, px)
+        when {
+            answer is Art && answer.bytes.isNotEmpty() -> covers.arrived(artId, px, answer.bytes)
+            answer is Failed && answer.reason == FailReason.NOT_FOUND -> covers.missing(artId, px)
+            else -> covers.failed(artId, px)
+        }
     }, onFail = { covers.failed(artId, px) })
 
     // Pairing, from the pairing page.
@@ -431,5 +444,6 @@ internal class BluetoothPhone(context: Context, private val store: PhoneStore, c
         const val START_LIMIT_MS = 8_000L
         const val NOTICE_MS = 3_000L
         const val MOST_SEARCHES = 10
+        const val SAVE_EVERY_MS = 30_000L
     }
 }

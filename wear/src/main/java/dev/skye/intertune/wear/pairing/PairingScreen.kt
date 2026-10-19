@@ -89,6 +89,8 @@ fun PairingScreen(
         state == PairingState.BluetoothOff -> stringResource(R.string.turn_on_bluetooth)
         state == PairingState.Looking || state is PairingState.Compare || state == PairingState.AwaitPhone -> stringResource(R.string.pair_looking)
         state == PairingState.NoPhone -> stringResource(R.string.pair_no_phone)
+        // After the cross, on the page itself: longer than the edge of a dialog holds.
+        state == PairingState.Mismatch -> stringResource(R.string.pair_mismatch)
         else -> stringResource(R.string.pair_how)
     }
     val looking = state == PairingState.Looking || state is PairingState.Compare || state == PairingState.AwaitPhone
@@ -135,9 +137,7 @@ fun PairingScreen(
         visible = state == PairingState.Mismatch && !mismatchSeen,
         onDismissRequest = { mismatchSeen = true },
         curvedText = null,
-    ) {
-        Text(stringResource(R.string.pair_mismatch), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 12.dp))
-    }
+    )
 }
 
 /** "Your phone": the phone this watch is paired with, and the way to forget it. */
