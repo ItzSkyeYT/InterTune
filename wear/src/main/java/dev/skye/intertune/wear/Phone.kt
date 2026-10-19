@@ -17,28 +17,48 @@ import dev.skye.intertune.wearlink.SearchResults
 /**
  * The phone as the screens see it: what it last said, and what can be asked of it, in the link's
  * own types. Made-up for now ([dev.skye.intertune.wear.sample.SamplePhone]); the link fills the same
- * values over Bluetooth later, so the screens need no change then. Every value is Compose state,
- * so a screen redraws when the phone says something new.
+ * values over Bluetooth later. Every value is Compose state, so a screen redraws when the phone says
+ * something new.
+ *
+ * Reads only read. A screen asks for what it shows when it opens ([requestHome], [requestList],
+ * [requestSearch]) and draws a waiting form while the answer is null, since over the link an
+ * answer comes a moment after the question.
  */
 interface Phone {
     val status: LinkStatus
 
-    /** What plays on the phone, or null when its queue is empty. */
+    /**
+     * What plays on the phone, or null when its queue is empty, or before the phone has first said
+     * (while [status] is [LinkStatus.Connecting]).
+     */
     val nowPlaying: NowPlaying?
 
     /** When [nowPlaying] arrived, on SystemClock.elapsedRealtime: the watch runs the song's clock from it. */
     val nowPlayingAt: Long
 
+    /** What the phone's Home shows, or null until its answer arrives. */
     val home: Home?
+
+    /** Asks for Home: once each time Start opens, never on a timer. */
+    fun requestHome()
 
     /** A list as far as it has come, rows from 0, or null until its first page arrives. */
     fun list(ref: Ref): ListPage?
 
-    /** Asks for the next page of [ref], once the rows on the watch run out. */
+    /** Asks for the first page of [ref], unless the watch has it already: called when its screen opens. */
+    fun requestList(ref: Ref)
+
+    /**
+     * Asks for the next page of [ref], once the rows on the watch run short. Asking again before
+     * that page has arrived does nothing, so the same page never comes twice.
+     */
     fun loadMore(ref: Ref)
 
     /** The phone's results for [text], or null until they arrive. */
     fun search(text: String): SearchResults?
+
+    /** Asks the phone to search for [text], unless its results are here already. */
+    fun requestSearch(text: String)
 
     fun control(action: ControlAction)
 

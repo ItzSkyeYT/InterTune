@@ -47,6 +47,14 @@ class SamplePhone(
     private var queue: List<Item> = nowPlaying?.let { SampleData.songsOf(SampleData.morningRun.ref) } ?: emptyList()
     private val lists = mutableStateMapOf<Ref, ListPage>()
 
+    // The made-up phone has Home, every list and the search at hand, so asking for them changes
+    // nothing: the reads below make them up on the spot.
+    override fun requestHome() = Unit
+
+    override fun requestList(ref: Ref) = Unit
+
+    override fun requestSearch(text: String) = Unit
+
     // Only read here, never written: the screens call this while they draw, and a write then
     // would make them draw again.
     override fun list(ref: Ref): ListPage? {

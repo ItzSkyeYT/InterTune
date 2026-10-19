@@ -23,6 +23,7 @@
     <string name="cant_reach_phone">Téléphone injoignable</string>
     <string name="phone_away_last_list">Hors de portée, dernière liste reçue</string>
     <string name="needs_phone">Il faut le téléphone</string>
+    <string name="asking_phone">Demande au téléphone…</string>
 
     <string name="quick_picks">Sélection Rapide</string>
     <string name="playlists">Playlists</string>

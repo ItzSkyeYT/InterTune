@@ -12,10 +12,14 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.wear.compose.foundation.SwipeToDismissKeys
@@ -25,6 +29,7 @@ import androidx.wear.compose.material3.SwipeToDismissBox
 import dev.skye.intertune.wear.sample.SamplePhone
 import dev.skye.intertune.wear.ui.ListScreen
 import dev.skye.intertune.wear.ui.MoreScreen
+import dev.skye.intertune.wear.ui.NothingPlayingScreen
 import dev.skye.intertune.wear.ui.NowPlayingLook
 import dev.skye.intertune.wear.ui.NowPlayingScreen
 import dev.skye.intertune.wear.ui.QueueScreen
@@ -33,11 +38,13 @@ import dev.skye.intertune.wear.ui.StartScreen
 import dev.skye.intertune.wear.ui.StatusTimeText
 import dev.skye.intertune.wear.ui.VolumeScreen
 import dev.skye.intertune.wear.ui.WATCH_41MM
+import dev.skye.intertune.wear.ui.WaitingScreen
 import dev.skye.intertune.wear.ui.WearTheme
 import dev.skye.intertune.wearlink.ControlAction
 import dev.skye.intertune.wearlink.Origin
 import dev.skye.intertune.wearlink.Ref
 import dev.skye.intertune.wearlink.Repeat
+import kotlinx.coroutines.flow.first
 
 /** A screen of the watch app. Start is at the bottom of the stack and everything else opens on top. */
 sealed interface Screen {
@@ -67,6 +74,7 @@ class Navigator(first: List<Screen>) {
 
     private var nextKey = 0L
     private val entries = mutableStateListOf<Entry>().apply { first.forEach { add(Entry(it, nextKey++)) } }
+    private var firstSongSeen = false
 
     /** The screens, Start first; reading it in a composable redraws on every change. */
     val stack: List<Entry> get() = entries
@@ -89,6 +97,17 @@ class Navigator(first: List<Screen>) {
         repeat(removed.size) { entries.removeAt(entries.lastIndex) }
         return removed
     }
+
+    /**
+     * The phone has said for the first time that a song is there. The app opens on Now playing when
+     * the phone has a queue, but over the link that word comes a moment after the app opened, so
+     * Now playing goes on top then: once, and only if nothing else was opened in the meantime.
+     */
+    fun firstSongArrived() {
+        if (firstSongSeen) return
+        firstSongSeen = true
+        if (entries.size == 1 && entries[0].screen == Screen.Start) push(Screen.NowPlaying)
+    }
 }
 
 /** What a search opens with until the watch's own voice and keyboard input is wired in (step R3). */
@@ -100,7 +119,12 @@ const val SAMPLE_QUERY = "glass"
  */
 @Composable
 fun WearApp(phone: Phone, look: NowPlayingLook = NowPlayingLook.COVER_BEHIND) {
-    val navigator = remember { Navigator(if (phone.nowPlaying != null) listOf(Screen.Start, Screen.NowPlaying) else listOf(Screen.Start)) }
+    val navigator = remember { Navigator(if (phone.nowPlaying?.song != null) listOf(Screen.Start, Screen.NowPlaying) else listOf(Screen.Start)) }
+    // Over the link, what plays is known a moment after the app opened, not as it opens.
+    LaunchedEffect(navigator) {
+        snapshotFlow { phone.nowPlaying?.song != null }.first { it }
+        navigator.firstSongArrived()
+    }
     val saved = rememberSaveableStateHolder()
     val context = LocalContext.current
     val back = { navigator.pop()?.let { saved.removeState(it.key) } }
@@ -140,35 +164,39 @@ private fun ScreenContent(
 ) {
     val nowPlaying = phone.nowPlaying
     val playingId = nowPlaying?.song?.ref?.id
+    val status = phone.status
     when (screen) {
-        Screen.Start -> StartScreen(
-            home = phone.home,
-            nowPlaying = nowPlaying,
-            status = phone.status,
-            onNowPlaying = toNowPlaying,
-            onQuickPick = { song, slot ->
-                // As on the phone: a radio from the song, counted as a Quick picks tap; the song
-                // already playing plays or pauses instead.
-                if (song.ref.id == playingId) {
-                    phone.control(if (nowPlaying?.playing == true) ControlAction.PAUSE else ControlAction.PLAY)
-                } else {
-                    phone.play(song.ref, origin = Origin.QUICK_PICKS, slot = slot)
-                }
-                toNowPlaying()
-            },
-            onList = { navigator.push(Screen.Browse(it.ref)) },
-            onAllPlaylists = { navigator.push(Screen.Browse(Ref(Ref.Kind.ALL_PLAYLISTS))) },
-            onRadio = {
-                phone.play(it.ref, origin = Origin.RADIO)
-                toNowPlaying()
-            },
-            onSearch = { navigator.push(Screen.Search(SAMPLE_QUERY)) },
-            onRetry = phone::retry,
-        )
+        Screen.Start -> {
+            AskWhenConnected(status) { phone.requestHome() }
+            StartScreen(
+                home = phone.home,
+                nowPlaying = nowPlaying,
+                status = status,
+                onNowPlaying = toNowPlaying,
+                onQuickPick = { song, slot ->
+                    // As on the phone: a radio from the song, counted as a Quick picks tap; the song
+                    // already playing plays or pauses instead.
+                    if (song.ref.id == playingId) {
+                        phone.control(if (nowPlaying?.playing == true) ControlAction.PAUSE else ControlAction.PLAY)
+                    } else {
+                        phone.play(song.ref, origin = Origin.QUICK_PICKS, slot = slot)
+                    }
+                    toNowPlaying()
+                },
+                onList = { navigator.push(Screen.Browse(it.ref)) },
+                onAllPlaylists = { navigator.push(Screen.Browse(Ref(Ref.Kind.ALL_PLAYLISTS))) },
+                onRadio = {
+                    phone.play(it.ref, origin = Origin.RADIO)
+                    toNowPlaying()
+                },
+                onSearch = { navigator.push(Screen.Search(SAMPLE_QUERY)) },
+                onRetry = phone::retry,
+            )
+        }
         Screen.NowPlaying -> NowPlayingScreen(
             nowPlaying = nowPlaying,
             receivedAt = phone.nowPlayingAt,
-            status = phone.status,
+            status = status,
             look = look,
             onPlay = { phone.control(if (it) ControlAction.PLAY else ControlAction.PAUSE) },
             onPrevious = { phone.control(ControlAction.PREVIOUS) },
@@ -179,21 +207,31 @@ private fun ScreenContent(
             onVolume = phone::volume,
             onAway = onAway,
         )
-        Screen.Queue -> phone.list(Ref(Ref.Kind.QUEUE))?.let { page ->
-            QueueScreen(
-                page = page,
-                playingIndex = nowPlaying?.queueIndex ?: -1,
-                status = phone.status,
-                onJump = {
-                    phone.playQueueItem(it)
-                    toNowPlaying()
-                },
-                onRetry = phone::retry,
-            )
+        Screen.Queue -> {
+            val queue = Ref(Ref.Kind.QUEUE)
+            AskWhenConnected(status) { phone.requestList(queue) }
+            val page = phone.list(queue)
+            if (page == null) {
+                WaitingScreen(status, onRetry = phone::retry)
+            } else {
+                QueueScreen(
+                    page = page,
+                    playingIndex = nowPlaying?.queueIndex ?: -1,
+                    status = status,
+                    onJump = {
+                        phone.playQueueItem(it)
+                        toNowPlaying()
+                    },
+                    onRetry = phone::retry,
+                )
+            }
         }
-        Screen.More -> nowPlaying?.let {
+        Screen.More -> if (nowPlaying?.song == null) {
+            // The queue was emptied on the phone while this was open.
+            NothingPlayingScreen(status, onRetry = phone::retry)
+        } else {
             MoreScreen(
-                nowPlaying = it,
+                nowPlaying = nowPlaying,
                 onShuffle = { on -> phone.control(if (on) ControlAction.SHUFFLE_ON else ControlAction.SHUFFLE_OFF) },
                 onRepeat = { repeat ->
                     phone.control(
@@ -212,47 +250,77 @@ private fun ScreenContent(
                 onVolume = { navigator.push(Screen.Volume) },
             )
         }
-        Screen.Volume -> nowPlaying?.let { VolumeScreen(it.volume, it.volumeMax, onVolume = phone::volume) }
-        is Screen.Browse -> phone.list(screen.ref)?.let { page ->
-            val origin = if (screen.ref.kind == Ref.Kind.ALBUM) Origin.ALBUM else Origin.PLAYLIST
-            ListScreen(
-                page = page,
-                playingSongId = playingId,
-                status = phone.status,
-                onPlay = {
-                    phone.play(screen.ref, origin = origin)
-                    toNowPlaying()
-                },
-                onShuffle = {
-                    phone.play(screen.ref, shuffle = true, origin = origin)
-                    toNowPlaying()
-                },
-                onSong = { index, song ->
-                    phone.play(screen.ref, startIndex = index, startSongId = song.ref.id, origin = origin)
-                    toNowPlaying()
-                },
-                onList = { navigator.push(Screen.Browse(it.ref)) },
-                onLoadMore = { phone.loadMore(screen.ref) },
-                onRetry = phone::retry,
-            )
+        Screen.Volume -> if (nowPlaying?.song == null) {
+            NothingPlayingScreen(status, onRetry = phone::retry)
+        } else {
+            VolumeScreen(nowPlaying.volume, nowPlaying.volumeMax, onVolume = phone::volume)
         }
-        is Screen.Search -> phone.search(screen.query)?.let { results ->
-            SearchScreen(
-                results = results,
-                playingSongId = playingId,
-                status = phone.status,
-                onSong = {
-                    phone.play(it.ref, origin = Origin.SEARCH)
-                    toNowPlaying()
-                },
-                onList = { navigator.push(Screen.Browse(it.ref)) },
-                onArtist = {
-                    phone.play(it.ref, origin = Origin.SEARCH)
-                    toNowPlaying()
-                },
-                onRetry = phone::retry,
-            )
+        is Screen.Browse -> {
+            AskWhenConnected(status, screen.ref) { phone.requestList(screen.ref) }
+            val page = phone.list(screen.ref)
+            if (page == null) {
+                WaitingScreen(status, onRetry = phone::retry)
+            } else {
+                val origin = if (screen.ref.kind == Ref.Kind.ALBUM) Origin.ALBUM else Origin.PLAYLIST
+                ListScreen(
+                    page = page,
+                    playingSongId = playingId,
+                    status = status,
+                    onPlay = {
+                        phone.play(screen.ref, origin = origin)
+                        toNowPlaying()
+                    },
+                    onShuffle = {
+                        phone.play(screen.ref, shuffle = true, origin = origin)
+                        toNowPlaying()
+                    },
+                    onSong = { index, song ->
+                        phone.play(screen.ref, startIndex = index, startSongId = song.ref.id, origin = origin)
+                        toNowPlaying()
+                    },
+                    onList = { navigator.push(Screen.Browse(it.ref)) },
+                    onLoadMore = { phone.loadMore(screen.ref) },
+                    onRetry = phone::retry,
+                )
+            }
         }
+        is Screen.Search -> {
+            AskWhenConnected(status, screen.query) { phone.requestSearch(screen.query) }
+            val results = phone.search(screen.query)
+            if (results == null) {
+                WaitingScreen(status, onRetry = phone::retry)
+            } else {
+                SearchScreen(
+                    results = results,
+                    playingSongId = playingId,
+                    status = status,
+                    onSong = {
+                        phone.play(it.ref, origin = Origin.SEARCH)
+                        toNowPlaying()
+                    },
+                    onList = { navigator.push(Screen.Browse(it.ref)) },
+                    onArtist = {
+                        phone.play(it.ref, origin = Origin.SEARCH)
+                        toNowPlaying()
+                    },
+                    onRetry = phone::retry,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Asks the phone for what a screen shows: when the screen opens with the link up, and again each
+ * time the link comes back after being away. Whether that goes to the phone or is answered from
+ * a copy already on the watch is the link's to decide.
+ */
+@Composable
+private fun AskWhenConnected(status: LinkStatus, key: Any? = null, ask: () -> Unit) {
+    val connected = status == LinkStatus.OnPhone
+    val latest by rememberUpdatedState(ask)
+    LaunchedEffect(connected, key) {
+        if (connected) latest()
     }
 }
 

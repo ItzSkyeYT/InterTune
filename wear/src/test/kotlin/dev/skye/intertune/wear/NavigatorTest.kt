@@ -45,6 +45,37 @@ class NavigatorTest {
     }
 
     @Test
+    fun `when the phone first says a song plays, Now playing opens over Start`() {
+        val nav = Navigator(listOf(Screen.Start))
+        nav.firstSongArrived()
+        assertEquals(listOf(Screen.Start, Screen.NowPlaying), nav.screens())
+    }
+
+    @Test
+    fun `the first song does not pull away from a screen opened before it came`() {
+        val nav = Navigator(listOf(Screen.Start))
+        nav.push(morningRun)
+        nav.firstSongArrived()
+        assertEquals(listOf(Screen.Start, morningRun), nav.screens())
+    }
+
+    @Test
+    fun `only the first song opens Now playing by itself`() {
+        val nav = Navigator(listOf(Screen.Start))
+        nav.firstSongArrived()
+        nav.pop()
+        nav.firstSongArrived()
+        assertEquals(listOf(Screen.Start), nav.screens())
+    }
+
+    @Test
+    fun `an app that opened on Now playing is left as it is`() {
+        val nav = Navigator(listOf(Screen.Start, Screen.NowPlaying))
+        nav.firstSongArrived()
+        assertEquals(listOf(Screen.Start, Screen.NowPlaying), nav.screens())
+    }
+
+    @Test
     fun `the same screen twice keeps two states`() {
         val nav = Navigator(listOf(Screen.Start))
         nav.push(morningRun)

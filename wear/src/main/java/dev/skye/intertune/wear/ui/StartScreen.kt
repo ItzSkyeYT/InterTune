@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,8 @@ import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
 import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -100,7 +103,7 @@ fun StartScreen(
                     label = { Text(stringResource(R.string.search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 )
             }
-            if (away) awayNote(R.string.phone_away_last_list, spec, onRetry)
+            if (away) awayNote(if (home != null) R.string.phone_away_last_list else R.string.cant_reach_phone, spec, onRetry)
             if (playing != null) {
                 item {
                     ItemButton(
@@ -111,6 +114,19 @@ fun StartScreen(
                         colors = ButtonDefaults.filledVariantButtonColors(),
                         leading = { Cover(playing.artId, RowCoverSize) },
                     )
+                }
+            }
+            if (home == null && !away) {
+                // Home comes from the phone a moment after Start opens.
+                item(contentType = "waiting") {
+                    ListHeader(modifier = Modifier.fillMaxWidth().transformedHeight(this, spec), transformation = SurfaceTransformation(spec)) {
+                        Text(
+                            stringResource(R.string.asking_phone),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             for (section in home?.sections.orEmpty()) {

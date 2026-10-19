@@ -32,6 +32,8 @@
     <string name="cant_reach_phone">Can\'t reach your phone</string>
     <string name="phone_away_last_list">Phone away, showing the last list</string>
     <string name="needs_phone">Needs your phone</string>
+    <!-- While a screen waits for the phone's answer, which usually takes well under a second. -->
+    <string name="asking_phone">Asking your phone…</string>
 
     <!-- Start -->
     <string name="quick_picks">Quick picks</string>

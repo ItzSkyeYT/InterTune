@@ -155,7 +155,13 @@ fun NowPlayingScreen(
                 val second = Modifier.widthIn(max = secondWidth)
                 when {
                     away != null -> AwayLines(away.reason, onAway, titleWidth, secondWidth)
-                    song == null -> Line(stringResource(R.string.nothing_playing), MaterialTheme.typography.titleMedium, colors.onSurface, title)
+                    // Before the phone's first word, nothing is known yet: not the same as nothing playing.
+                    song == null -> Line(
+                        stringResource(if (status == LinkStatus.Connecting) R.string.status_connecting else R.string.nothing_playing),
+                        MaterialTheme.typography.titleMedium,
+                        colors.onSurface,
+                        title,
+                    )
                     else -> {
                         Line(song.title, MaterialTheme.typography.titleMedium, if (dim) DimColors.title else colors.onSurface, title)
                         Line(song.artist, MaterialTheme.typography.bodyMedium, if (dim) DimColors.artist else colors.onSurfaceVariant, second)
