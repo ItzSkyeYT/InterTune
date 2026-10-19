@@ -99,16 +99,19 @@ fun MoreScreen(
                     leading = { IconSlot(if (inLibrary) R.drawable.library_add_check else R.drawable.library_add) },
                 )
             }
-            item {
-                // For a watch whose crown does not turn.
-                ItemButton(
-                    title = stringResource(R.string.volume),
-                    second = stringResource(R.string.volume_level, nowPlaying.volume, nowPlaying.volumeMax),
-                    spec = spec,
-                    onClick = onVolume,
-                    titleLines = 2,
-                    leading = { IconSlot(R.drawable.volume_up) },
-                )
+            if (volumeRange(nowPlaying.volumeMax) != null) {
+                item {
+                    // For a watch whose crown does not turn. Left out when the phone gives no
+                    // volume range, as while it casts to a device that keeps its own.
+                    ItemButton(
+                        title = stringResource(R.string.volume),
+                        second = stringResource(R.string.volume_level, nowPlaying.volume, nowPlaying.volumeMax),
+                        spec = spec,
+                        onClick = onVolume,
+                        titleLines = 2,
+                        leading = { IconSlot(R.drawable.volume_up) },
+                    )
+                }
             }
         }
     }
@@ -124,27 +127,40 @@ fun nextRepeat(repeat: Repeat): Repeat = when (repeat) {
 /** The phone's volume, a step at a time, with its level on the edge. */
 @Composable
 fun VolumeScreen(volume: Int, volumeMax: Int, onVolume: (steps: Int) -> Unit = {}) {
+    val range = volumeRange(volumeMax)
     // No clock here: the louder button takes the top of the screen, where the clock would sit on it.
     ScreenScaffold(timeText = {}) {
         Box(Modifier.fillMaxSize()) {
+            // With no range from the phone, as while it casts to a device that keeps its own volume,
+            // the buttons stay in place, greyed out: Material's Stepper refuses a range of no steps.
             Stepper(
-                value = volume,
+                value = if (range != null) volume.coerceIn(range) else 0,
                 onValueChange = { onVolume(it - volume) },
-                valueProgression = 0..volumeMax,
+                valueProgression = range ?: 0..1,
                 decreaseIcon = { Icon(painterResource(R.drawable.volume_down), stringResource(R.string.volume_down), Modifier.size(24.dp)) },
                 increaseIcon = { Icon(painterResource(R.drawable.volume_up), stringResource(R.string.volume_up), Modifier.size(24.dp)) },
+                enabled = range != null,
             ) {
                 Text(stringResource(R.string.volume))
             }
-            StepperLevelIndicator(
-                value = { volume },
-                valueProgression = 0..volumeMax,
-                modifier = Modifier.align(Alignment.CenterStart),
-                colors = LevelIndicatorDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary),
-            )
+            if (range != null) {
+                StepperLevelIndicator(
+                    value = { volume.coerceIn(range) },
+                    valueProgression = range,
+                    modifier = Modifier.align(Alignment.CenterStart),
+                    colors = LevelIndicatorDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary),
+                )
+            }
         }
     }
 }
+
+/**
+ * The steps the watch can set the phone's volume through, or null when the phone gave no range:
+ * a missing volumeMax reads as 0, and the phone has none to give while it casts to a device that
+ * keeps its own volume.
+ */
+fun volumeRange(volumeMax: Int): IntRange? = if (volumeMax > 0) 0..volumeMax else null
 
 @Preview(name = "More", device = WATCH_41MM, showSystemUi = true)
 @Composable

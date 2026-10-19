@@ -123,7 +123,7 @@ fun NowPlayingScreen(
             modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .then(if (live && !dim) Modifier.crownVolume(notch, crown, onVolume) else Modifier),
+                .then(if (live && !dim && volumeRange(nowPlaying?.volumeMax ?: 0) != null) Modifier.crownVolume(notch, crown, onVolume) else Modifier),
         ) {
             if (look == NowPlayingLook.COVER_BEHIND && live && !dim) {
                 // Drawn once per song, with no blur and no movement: a still picture under a veil.
