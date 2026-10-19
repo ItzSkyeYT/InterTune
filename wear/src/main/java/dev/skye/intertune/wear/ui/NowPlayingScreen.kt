@@ -115,8 +115,8 @@ fun NowPlayingScreen(
     // What the system scrolls for one notch of the crown, so a notch is a step of volume.
     val notch = remember(context) { ViewConfiguration.get(context).scaledVerticalScrollFactor.coerceAtLeast(1f) }
     val crown = remember { CrownTurns() }
-    // The dim screen brings its own grey clock; awake, the app's clock stays.
-    ScreenScaffold(timeText = if (dim) ({ StatusTimeText(status, dim = true) }) else null) {
+    // A clock of its own: grey on the dim screen, and with nothing under it over the cover.
+    ScreenScaffold(timeText = { StatusTimeText(status, dim = dim, overPicture = true) }) {
         Box(
             modifier
                 .fillMaxSize()

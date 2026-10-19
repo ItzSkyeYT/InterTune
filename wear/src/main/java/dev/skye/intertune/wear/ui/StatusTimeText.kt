@@ -9,6 +9,7 @@ package dev.skye.intertune.wear.ui
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,7 +30,7 @@ import dev.skye.intertune.wear.R
  * be cut. The words are still there for TalkBack.
  */
 @Composable
-fun StatusTimeText(status: LinkStatus, dim: Boolean = false) {
+fun StatusTimeText(status: LinkStatus, dim: Boolean = false, overPicture: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     val icon = when (status) {
         LinkStatus.OnPhone -> R.drawable.smartphone
@@ -51,7 +52,9 @@ fun StatusTimeText(status: LinkStatus, dim: Boolean = false) {
     )
     val painter = painterResource(icon)
     val timeStyle = if (dim) TimeTextDefaults.timeTextStyle(color = DimColors.mark) else null
-    TimeText { time ->
+    // Material puts a dark band under the clock, so a list that scrolls beneath it stays readable.
+    // Over Now playing nothing moves, and the cover's veil is darkest at the edge already.
+    TimeText(backgroundColor = if (overPicture) Color.Transparent else TimeTextDefaults.backgroundColor()) { time ->
         curvedComposable {
             Icon(painter, contentDescription = words, modifier = Modifier.size(15.dp), tint = tint)
         }
