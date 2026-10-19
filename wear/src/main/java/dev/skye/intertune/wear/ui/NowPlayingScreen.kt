@@ -13,14 +13,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -33,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -49,9 +52,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
@@ -77,11 +82,12 @@ import dev.skye.intertune.wear.R
 import dev.skye.intertune.wear.sample.SampleData
 import dev.skye.intertune.wearlink.NowPlaying
 import kotlinx.coroutines.delay
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** How Now playing looks while awake: the song's cover behind it all (A), or black (B), for him to pick. */
+/** How Now playing looks while awake: the song's cover behind it all (A), or black (B), the two looks the pictures offer. */
 enum class NowPlayingLook { COVER_BEHIND, BLACK }
 
 /**
@@ -149,25 +155,7 @@ fun NowPlayingScreen(
                     strokeWidth = 4.dp,
                 )
             }
-            val (titleWidth, secondWidth) = lineWidths(screenWidth())
-            Column(Modifier.fromCentre(y = (-31).dp, anchor = 1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                val title = Modifier.widthIn(max = titleWidth)
-                val second = Modifier.widthIn(max = secondWidth)
-                when {
-                    away != null -> AwayLines(away.reason, onAway, titleWidth, secondWidth)
-                    // Before the phone's first word, nothing is known yet: not the same as nothing playing.
-                    song == null -> Line(
-                        stringResource(if (status == LinkStatus.Connecting) R.string.status_connecting else R.string.nothing_playing),
-                        MaterialTheme.typography.titleMedium,
-                        colors.onSurface,
-                        title,
-                    )
-                    else -> {
-                        Line(song.title, MaterialTheme.typography.titleMedium, if (dim) DimColors.title else colors.onSurface, title)
-                        Line(song.artist, MaterialTheme.typography.bodyMedium, if (dim) DimColors.artist else colors.onSurfaceVariant, second)
-                    }
-                }
-            }
+            Words(nowPlaying, status, dim, onAway)
             if (dim) {
                 DimMark(playing = nowPlaying?.playing == true, modifier = Modifier.fromCentre(y = 2.dp).size(56.dp))
             } else {
@@ -182,52 +170,181 @@ fun NowPlayingScreen(
 private val Veil = Brush.radialGradient(0f to Color.Black.copy(alpha = 0.6f), 0.4f to Color.Black.copy(alpha = 0.62f), 1f to Color.Black.copy(alpha = 0.9f))
 
 @Composable
-private fun Line(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+private fun Line(text: String, style: TextStyle, color: Color, width: Dp) {
     // One line, cut with an ellipsis, never scrolling: a scrolling title redraws every frame.
-    Text(text, modifier, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    Text(text, Modifier.widthIn(max = width), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
 }
 
 /**
- * How wide the title and the line under it may be: 140 dp as in the pictures, or less where the
- * round screen narrows, so a long title is cut before it runs under the ring. It matters with large
- * text, which pushes the title up towards the narrow top.
+ * The words between the clock and the play button: the song and its artist, why nothing shows, or
+ * what is wrong while the phone is away. They stand [WORDS_BOTTOM] dp above the centre and grow
+ * upwards, away from the controls. When large text leaves no room under the clock for two lines,
+ * the artist goes: the title is what a glance needs.
  */
 @Composable
-private fun lineWidths(screen: Dp): Pair<Dp, Dp> {
-    val density = LocalDensity.current
+private fun Words(nowPlaying: NowPlaying?, status: LinkStatus, dim: Boolean, onAway: (AwayReason) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
-    val title = with(density) { type.titleMedium.lineHeight.toDp() }.value
-    val second = with(density) { type.bodyMedium.lineHeight.toDp() }.value
-    // Inside the ring, which is 2 dp in from the edge and 4 dp wide, with 4 dp to spare each side.
-    val inside = screen.value / 2 - 6f
-    fun at(fromCentre: Float) = minOf(140f, 2 * sqrt(max(0f, inside * inside - fromCentre * fromCentre)) - 8f).dp
-    return at(31 + second + title / 2) to at(31 + second / 2)
+    val screen = screenWidth()
+    val room = wordsRoom(screen, LocalDensity.current.fontScale)
+    val song = nowPlaying?.song
+    val away = status as? LinkStatus.PhoneAway
+    if (away != null && !dim) {
+        AwayButton(away.reason, onAway, screen, room)
+        return
+    }
+    val first = when {
+        away != null -> stringResource(R.string.phone_away)
+        // Before the phone's first word, nothing is known yet: not the same as nothing playing.
+        song == null -> stringResource(if (status == LinkStatus.Connecting) R.string.status_connecting else R.string.nothing_playing)
+        else -> song.title
+    }
+    val second = song?.artist?.takeIf { away == null }
+    val firstStyle = fitted(type.titleMedium, room)
+    val firstHeight = heightOf(firstStyle)
+    val secondHeight = heightOf(type.bodyMedium)
+    val withSecond = second != null && firstHeight + secondHeight <= room
+    Column(Modifier.fromCentre(y = -WORDS_BOTTOM.dp, anchor = 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        val above = if (withSecond) secondHeight else 0f
+        Line(first, firstStyle, if (dim) DimColors.title else colors.onSurface, lineWidth(screen, WORDS_BOTTOM + above + firstHeight / 2))
+        if (withSecond) {
+            Line(second!!, type.bodyMedium, if (dim) DimColors.artist else colors.onSurfaceVariant, lineWidth(screen, WORDS_BOTTOM + secondHeight / 2))
+        }
+    }
 }
 
-/** Where the title was: what is wrong, then the way out, which is a button. */
+/**
+ * Where the title was while the phone is away: what is wrong, then the way out, all one button at
+ * least 48 dp tall. The way out may take two lines; when they and "Phone away" do not both fit
+ * under the clock, "Phone away" goes, since the clock's crossed-out phone says it too.
+ */
 @Composable
-private fun AwayLines(reason: AwayReason, onAway: (AwayReason) -> Unit, titleWidth: Dp, secondWidth: Dp) {
+private fun AwayButton(reason: AwayReason, onAway: (AwayReason) -> Unit, screen: Dp, room: Float) {
     val colors = MaterialTheme.colorScheme
-    Line(stringResource(R.string.phone_away), MaterialTheme.typography.titleMedium, colors.onSurface, Modifier.widthIn(max = titleWidth))
-    val action = when (reason) {
-        AwayReason.UNKNOWN -> R.string.try_again
-        AwayReason.BLUETOOTH_OFF -> R.string.turn_on_bluetooth
-        AwayReason.NOT_PAIRED -> R.string.pair_with_phone
-        AwayReason.APP_CLOSED -> R.string.open_on_phone
-        AwayReason.UPDATE_PHONE -> R.string.update_phone
-        AwayReason.UPDATE_WATCH -> R.string.update_watch
-    }
-    Row(
-        Modifier.widthIn(max = secondWidth).clickable(role = Role.Button) { onAway(reason) },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (reason == AwayReason.UNKNOWN) {
-            Icon(painterResource(R.drawable.refresh), contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.primary)
+    val type = MaterialTheme.typography
+    val density = LocalDensity.current
+    // Every way out but Bluetooth's tries the link again, once what it says is done.
+    val retries = reason != AwayReason.BLUETOOTH_OFF
+    val action = stringResource(
+        when (reason) {
+            AwayReason.UNKNOWN -> R.string.try_again
+            AwayReason.BLUETOOTH_OFF -> R.string.turn_on_bluetooth
+            AwayReason.NOT_PAIRED -> R.string.pair_with_phone
+            AwayReason.APP_CLOSED -> R.string.open_on_phone
+            AwayReason.UPDATE_PHONE -> R.string.update_phone
+            AwayReason.UPDATE_WATCH -> R.string.update_watch
+        },
+    )
+    val headlineHeight = heightOf(type.titleMedium)
+    val actionStyle = type.labelMedium
+    val actionHeight = heightOf(actionStyle)
+    // The words are measured, since French and large text make them longer. Short ones fit on a
+    // line with the icon that says a tap tries again; longer ones take two lines, as many as fit
+    // under the clock, and the whole width there.
+    val measurer = rememberTextMeasurer()
+    val oneLine = lineWidth(screen, WORDS_BOTTOM + actionHeight / 2)
+    val twoLines = lineWidth(screen, WORDS_BOTTOM + actionHeight * 1.5f)
+    val most = (room / actionHeight).toInt().coerceIn(1, 2)
+    val iconRoom = AWAY_ICON + 4.dp
+    val (lines, withIcon) = remember(action, actionStyle, oneLine, twoLines, most, retries, density) {
+        val alone = with(density) { measurer.measure(action, actionStyle, maxLines = 1, softWrap = false).size.width.toDp() }
+        when {
+            retries && alone + iconRoom <= oneLine -> 1 to true
+            alone <= oneLine || most == 1 -> 1 to false
+            else -> measurer.measure(action, actionStyle, maxLines = 2, constraints = Constraints(maxWidth = with(density) { twoLines.roundToPx() })).lineCount to false
         }
-        Text(stringResource(action), style = MaterialTheme.typography.labelMedium, color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val width = when {
+        withIcon -> oneLine - iconRoom
+        lines == 1 -> oneLine
+        else -> twoLines
+    }
+    val withHeadline = headlineHeight + lines * actionHeight <= room
+    val words = (if (withHeadline) headlineHeight else 0f) + lines * actionHeight
+    // What the words leave of the 48 dp tap target reaches as far above them as below.
+    val reach = max(0f, MIN_TAP_TARGET - words) / 2
+    Column(
+        Modifier
+            .fromCentre(y = (reach - WORDS_BOTTOM).dp, anchor = 1f)
+            .clip(RoundedCornerShape(50))
+            .clickable(role = Role.Button) { onAway(reason) }
+            .padding(horizontal = 8.dp, vertical = reach.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (withHeadline) {
+            Line(stringResource(R.string.phone_away), type.titleMedium, colors.onSurface, lineWidth(screen, WORDS_BOTTOM + lines * actionHeight + headlineHeight / 2))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (withIcon) {
+                Icon(painterResource(R.drawable.refresh), contentDescription = null, modifier = Modifier.size(AWAY_ICON), tint = colors.primary)
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                action,
+                Modifier.widthIn(max = width),
+                style = actionStyle,
+                color = colors.primary,
+                maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
+
+/** A line's height in dp, the font size setting included. */
+@Composable
+private fun heightOf(style: TextStyle): Float = with(LocalDensity.current) { style.lineHeight.toDp().value }
+
+/** [style] made smaller when even one line of it is taller than [room], never below 80%. */
+@Composable
+private fun fitted(style: TextStyle, room: Float): TextStyle {
+    val height = heightOf(style)
+    if (height <= room) return style
+    val k = (room / height).coerceAtLeast(0.8f)
+    return style.copy(fontSize = style.fontSize * k, lineHeight = style.lineHeight * k)
+}
+
+/**
+ * How wide a line of words may be with its middle [fromCentre] dp above the centre: 140 dp as in
+ * the pictures, or less where the round screen narrows, so a long title is cut before it runs under
+ * the ring. It matters with large text, which pushes the words up towards the narrow top.
+ */
+private fun lineWidth(screen: Dp, fromCentre: Float): Dp {
+    // Inside the ring, which is 2 dp in from the edge and 4 dp wide, with 4 dp to spare each side.
+    val inside = screen.value / 2 - 6f
+    return minOf(140f, 2 * sqrt(max(0f, inside * inside - fromCentre * fromCentre)) - 8f).dp
+}
+
+/**
+ * The height there is for words between the clock and the play button, in dp: from just under the
+ * clock's lowest point down to where the words stand, [WORDS_BOTTOM] above the centre. The clock's
+ * digits stand on a circle [CLOCK_PADDING] plus [CLOCK_ASCENT] in from the edge, so the two ends of
+ * the clock dip lowest, and larger text takes a wider arc, which dips further. Within 29 dp of the
+ * middle this puts the clock's foot 22.5 dp down at 1.0 and 26.4 at 1.24; the renders measure 22.5
+ * and 25.
+ */
+internal fun wordsRoom(screen: Dp, fontScale: Float): Float {
+    val radius = screen.value / 2
+    val baseline = radius - CLOCK_PADDING - CLOCK_ASCENT * fontScale
+    val clockFoot = radius - baseline * cos(Math.toRadians(clockHalfSweep(screen, fontScale).toDouble())).toFloat()
+    return radius - WORDS_BOTTOM - (clockFoot + CLOCK_CLEARANCE)
+}
+
+/** Where the words stand: their foot this far above the centre, 5 dp over the play button. */
+private const val WORDS_BOTTOM = 31f
+
+/** TimeText's padding from the edge, and how far under it the clock's digits stand at 15 sp. */
+private const val CLOCK_PADDING = 2f
+private const val CLOCK_ASCENT = 15f
+
+/** Space kept between the clock's foot and the words. */
+private const val CLOCK_CLEARANCE = 3f
+
+/** Material's smallest tap target. */
+private const val MIN_TAP_TARGET = 48f
+
+private val AWAY_ICON = 18.dp
 
 @Composable
 private fun Controls(
@@ -376,15 +493,16 @@ private fun fractionOf(nowPlaying: NowPlaying?, sinceReceived: Long): Float {
 }
 
 /**
- * Half the gap the ring leaves at the top for the clock, in degrees: the clock's own arc (its
- * phone mark, the dot and "10:09" make about 70 dp at 15 sp, on a baseline 16 dp in from the
- * edge, never more than Material's 70 degrees) and 7 degrees more on each side.
+ * Half the clock's own arc, in degrees: its phone mark, the dot and "10:09" make about 70 dp at
+ * 15 sp, on a baseline 16 dp in from the edge, and Material never lets it take more than 70 degrees.
  */
-internal fun clockGapHalf(screen: Dp, fontScale: Float): Float {
+internal fun clockHalfSweep(screen: Dp, fontScale: Float): Float {
     val baseline = screen.value / 2 - 16f
-    val sweep = Math.toDegrees((70f * fontScale / baseline).toDouble()).toFloat().coerceAtMost(70f)
-    return (sweep / 2 + 7f).coerceAtLeast(24f)
+    return Math.toDegrees((70f * fontScale / baseline).toDouble()).toFloat().coerceAtMost(70f) / 2
 }
+
+/** Half the gap the ring leaves at the top for the clock, in degrees: the clock's arc and 7 more on each side. */
+internal fun clockGapHalf(screen: Dp, fontScale: Float): Float = (clockHalfSweep(screen, fontScale) + 7f).coerceAtLeast(24f)
 
 /**
  * Lays an element out over the whole screen and places it [x] and [y] from the centre: its

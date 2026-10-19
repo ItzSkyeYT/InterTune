@@ -10,7 +10,9 @@ import androidx.compose.ui.unit.dp
 import dev.skye.intertune.wear.ui.clockGapHalf
 import dev.skye.intertune.wear.ui.roundEdgeRoom
 import dev.skye.intertune.wear.ui.sideMargin
+import dev.skye.intertune.wear.ui.wordsRoom
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -36,5 +38,19 @@ class LayoutTest {
         assertEquals(27.5f, clockGapHalf(228.dp, 1f), 0.5f)
         // Large text: the clock is capped at 70 degrees, so the gap stops growing.
         assertEquals(42f, clockGapHalf(192.dp, 2f), 0.01f)
+    }
+
+    @Test
+    fun `the words on Now playing stay clear of the clock, the artist going when large text needs the room`() {
+        // Material's titleMedium and bodyMedium lines are 18 and 16 sp tall.
+        val title = 18f
+        val both = title + 16f
+        // The 41 mm watch: the title and the artist at the usual size; at the largest text the
+        // watch offers, 1.24 times, the title alone, which used to run into the clock.
+        assertTrue(wordsRoom(192.dp, 1f) >= both)
+        assertTrue(wordsRoom(192.dp, 1.24f) < both * 1.24f)
+        assertTrue(wordsRoom(192.dp, 1.24f) >= title * 1.24f)
+        // The 45 mm watch has room for both even at 1.24.
+        assertTrue(wordsRoom(228.dp, 1.24f) >= both * 1.24f)
     }
 }

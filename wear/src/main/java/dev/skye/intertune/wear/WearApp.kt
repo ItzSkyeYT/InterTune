@@ -324,10 +324,14 @@ private fun AskWhenConnected(status: LinkStatus, key: Any? = null, ask: () -> Un
     }
 }
 
-/** The way out of "Phone away": Bluetooth's settings when that is what is wrong, another try otherwise. */
+/**
+ * The way out of "Phone away": Bluetooth's settings when Bluetooth is off, another try otherwise.
+ * Not paired tries again too until the app has a pairing screen of its own (step R1): the watch's
+ * Bluetooth settings cannot pair it with InterTune on the phone.
+ */
 private fun onAway(context: Context, phone: Phone, reason: AwayReason) {
     when (reason) {
-        AwayReason.BLUETOOTH_OFF, AwayReason.NOT_PAIRED -> try {
+        AwayReason.BLUETOOTH_OFF -> try {
             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
         } catch (e: ActivityNotFoundException) {
             phone.retry()

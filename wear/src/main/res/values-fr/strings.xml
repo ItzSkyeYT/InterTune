@@ -18,8 +18,8 @@
     <string name="turn_on_bluetooth">Activez le Bluetooth</string>
     <string name="pair_with_phone">Associez votre téléphone</string>
     <string name="open_on_phone">Ouvrez InterTune sur le téléphone</string>
-    <string name="update_phone">Mettez à jour InterTune sur le téléphone</string>
-    <string name="update_watch">Mettez à jour l’app de la montre</string>
+    <string name="update_phone">App du téléphone à mettre à jour</string>
+    <string name="update_watch">Mettez à jour cette app</string>
     <string name="cant_reach_phone">Téléphone injoignable</string>
     <string name="phone_away_last_list">Hors de portée, dernière liste reçue</string>
     <string name="needs_phone">Il faut le téléphone</string>
