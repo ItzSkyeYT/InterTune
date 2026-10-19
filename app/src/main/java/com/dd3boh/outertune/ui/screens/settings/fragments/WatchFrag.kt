@@ -147,6 +147,9 @@ fun ColumnScope.WatchFrag() {
     )
 
     if (pairingOpen) {
+        // However the dialog goes, by its buttons or with the page, the phone stops pairing with it,
+        // so no watch is left showing digits that nobody here can answer.
+        DisposableEffect(Unit) { onDispose { WatchLink.stopPairing() } }
         PairingDialog(
             step = pairing,
             onMatch = { WatchLink.confirmPairing(true) },
