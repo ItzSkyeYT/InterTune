@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -77,7 +77,9 @@ import dev.skye.intertune.wear.R
 import dev.skye.intertune.wear.sample.SampleData
 import dev.skye.intertune.wearlink.NowPlaying
 import kotlinx.coroutines.delay
+import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** How Now playing looks while awake: the song's cover behind it all (A), or black (B), for him to pick. */
 enum class NowPlayingLook { COVER_BEHIND, BLACK }
@@ -147,16 +149,16 @@ fun NowPlayingScreen(
                     strokeWidth = 4.dp,
                 )
             }
-            Column(
-                Modifier.fromCentre(y = (-31).dp, anchor = 1f).width(140.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            val (titleWidth, secondWidth) = lineWidths(screenWidth())
+            Column(Modifier.fromCentre(y = (-31).dp, anchor = 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val title = Modifier.widthIn(max = titleWidth)
+                val second = Modifier.widthIn(max = secondWidth)
                 when {
-                    away != null -> AwayLines(away.reason, onAway)
-                    song == null -> Line(stringResource(R.string.nothing_playing), MaterialTheme.typography.titleMedium, colors.onSurface)
+                    away != null -> AwayLines(away.reason, onAway, titleWidth, secondWidth)
+                    song == null -> Line(stringResource(R.string.nothing_playing), MaterialTheme.typography.titleMedium, colors.onSurface, title)
                     else -> {
-                        Line(song.title, MaterialTheme.typography.titleMedium, if (dim) DimColors.title else colors.onSurface)
-                        Line(song.artist, MaterialTheme.typography.bodyMedium, if (dim) DimColors.artist else colors.onSurfaceVariant)
+                        Line(song.title, MaterialTheme.typography.titleMedium, if (dim) DimColors.title else colors.onSurface, title)
+                        Line(song.artist, MaterialTheme.typography.bodyMedium, if (dim) DimColors.artist else colors.onSurfaceVariant, second)
                     }
                 }
             }
@@ -174,16 +176,33 @@ fun NowPlayingScreen(
 private val Veil = Brush.radialGradient(0f to Color.Black.copy(alpha = 0.6f), 0.4f to Color.Black.copy(alpha = 0.62f), 1f to Color.Black.copy(alpha = 0.9f))
 
 @Composable
-private fun Line(text: String, style: TextStyle, color: Color) {
+private fun Line(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     // One line, cut with an ellipsis, never scrolling: a scrolling title redraws every frame.
-    Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    Text(text, modifier, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+}
+
+/**
+ * How wide the title and the line under it may be: 140 dp as in the pictures, or less where the
+ * round screen narrows, so a long title is cut before it runs under the ring. It matters with large
+ * text, which pushes the title up towards the narrow top.
+ */
+@Composable
+private fun lineWidths(screen: Dp): Pair<Dp, Dp> {
+    val density = LocalDensity.current
+    val type = MaterialTheme.typography
+    val title = with(density) { type.titleMedium.lineHeight.toDp() }.value
+    val second = with(density) { type.bodyMedium.lineHeight.toDp() }.value
+    // Inside the ring, which is 2 dp in from the edge and 4 dp wide, with 4 dp to spare each side.
+    val inside = screen.value / 2 - 6f
+    fun at(fromCentre: Float) = minOf(140f, 2 * sqrt(max(0f, inside * inside - fromCentre * fromCentre)) - 8f).dp
+    return at(31 + second + title / 2) to at(31 + second / 2)
 }
 
 /** Where the title was: what is wrong, then the way out, which is a button. */
 @Composable
-private fun AwayLines(reason: AwayReason, onAway: (AwayReason) -> Unit) {
+private fun AwayLines(reason: AwayReason, onAway: (AwayReason) -> Unit, titleWidth: Dp, secondWidth: Dp) {
     val colors = MaterialTheme.colorScheme
-    Line(stringResource(R.string.phone_away), MaterialTheme.typography.titleMedium, colors.onSurface)
+    Line(stringResource(R.string.phone_away), MaterialTheme.typography.titleMedium, colors.onSurface, Modifier.widthIn(max = titleWidth))
     val action = when (reason) {
         AwayReason.UNKNOWN -> R.string.try_again
         AwayReason.BLUETOOTH_OFF -> R.string.turn_on_bluetooth
@@ -193,7 +212,7 @@ private fun AwayLines(reason: AwayReason, onAway: (AwayReason) -> Unit) {
         AwayReason.UPDATE_WATCH -> R.string.update_watch
     }
     Row(
-        Modifier.clickable(role = Role.Button) { onAway(reason) },
+        Modifier.widthIn(max = secondWidth).clickable(role = Role.Button) { onAway(reason) },
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

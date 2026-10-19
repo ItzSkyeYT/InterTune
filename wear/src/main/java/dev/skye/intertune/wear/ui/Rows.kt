@@ -10,21 +10,28 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnScope
 import androidx.wear.compose.material3.Button
@@ -33,6 +40,7 @@ import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
+import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
@@ -59,6 +67,8 @@ fun TransformingLazyColumnItemScope.ItemButton(
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     titleColor: Color = Color.Unspecified,
     enabled: Boolean = true,
+    // One line for a song or a list, cut short as on the phone; two for the words of an action.
+    titleLines: Int = 1,
     leading: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     Button(
@@ -70,7 +80,7 @@ fun TransformingLazyColumnItemScope.ItemButton(
         transformation = SurfaceTransformation(spec),
         icon = leading,
         secondaryLabel = second?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-        label = { Text(title, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = { Text(title, color = titleColor, maxLines = titleLines, overflow = TextOverflow.Ellipsis) },
     )
 }
 
@@ -206,3 +216,35 @@ fun TransformingLazyColumnScope.awayNote(words: Int, spec: TransformationSpec, o
         )
     }
 }
+
+/**
+ * The words on a button at the bottom edge, with an icon in front when both fit on one line. A
+ * long word (French, or large text) drops the icon, and if it still does not fit it is drawn a
+ * little smaller, never broken in the middle.
+ */
+@Composable
+fun EdgeLabel(text: String, icon: Int? = null) {
+    val measurer = rememberTextMeasurer()
+    val style = LocalTextStyle.current
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        fun widthOf(words: String) = with(density) { measurer.measure(words, style, maxLines = 1, softWrap = false).size.width.toDp() }
+        val withIcon = icon != null && widthOf(text) + EdgeIconRoom <= maxWidth
+        val longestWord = text.split(' ').maxOf { widthOf(it) }
+        val shrink = if (longestWord > maxWidth) (maxWidth / longestWord).coerceAtLeast(0.75f) else 1f
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (withIcon) {
+                Icon(painterResource(icon!!), contentDescription = null, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            val sized = if (shrink < 1f && style.fontSize.isSpecified && style.lineHeight.isSpecified) {
+                style.copy(fontSize = style.fontSize * shrink, lineHeight = style.lineHeight * shrink)
+            } else {
+                style
+            }
+            Text(text, textAlign = TextAlign.Center, style = sized)
+        }
+    }
+}
+
+private val EdgeIconRoom = 30.dp

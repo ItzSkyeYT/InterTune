@@ -53,8 +53,8 @@
         <item quantity="other">%d songs</item>
     </plurals>
     <!-- A list's length, as in "2 h 6 min". -->
-    <string name="hours_minutes">%1$d h %2$d min</string>
-    <string name="minutes">%1$d min</string>
+    <string name="hours_minutes">%1$d\u00A0h\u00A0%2$d\u00A0min</string>
+    <string name="minutes">%1$d\u00A0min</string>
     <!-- How many songs, then how long, as in "34 songs · 2 h 6 min". -->
     <string name="count_and_length">%1$s · %2$s</string>
 

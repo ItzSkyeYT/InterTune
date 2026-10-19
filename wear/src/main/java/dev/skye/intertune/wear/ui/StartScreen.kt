@@ -9,16 +9,11 @@ package dev.skye.intertune.wear.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -28,7 +23,6 @@ import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
-import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -78,9 +72,7 @@ fun StartScreen(
         ),
         edgeButton = {
             EdgeButton(onClick = onSearch, buttonSize = EdgeButtonSize.Medium, enabled = !away) {
-                Icon(painterResource(R.drawable.search), contentDescription = null, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (away) R.string.needs_phone else R.string.search), textAlign = TextAlign.Center)
+                EdgeLabel(stringResource(if (away) R.string.needs_phone else R.string.search), icon = R.drawable.search)
             }
         },
     ) { contentPadding ->

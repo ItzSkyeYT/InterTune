@@ -42,11 +42,11 @@
         <item quantity="many">%d titres</item>
         <item quantity="other">%d titres</item>
     </plurals>
-    <string name="hours_minutes">%1$d h %2$d min</string>
-    <string name="minutes">%1$d min</string>
+    <string name="hours_minutes">%1$d\u00A0h\u00A0%2$d\u00A0min</string>
+    <string name="minutes">%1$d\u00A0min</string>
     <string name="count_and_length">%1$s · %2$s</string>
 
-    <string name="search_for">« %1$s »</string>
+    <string name="search_for">«\u00A0%1$s\u00A0»</string>
     <string name="album_by">Album · %1$s</string>
     <string name="playlist">Playlist</string>
 

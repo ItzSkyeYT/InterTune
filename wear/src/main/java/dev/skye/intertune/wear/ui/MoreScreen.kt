@@ -65,7 +65,7 @@ fun MoreScreen(
                     modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
                     transformation = SurfaceTransformation(spec),
                     icon = { Icon(painterResource(R.drawable.shuffle_on), contentDescription = null, modifier = Modifier.size(24.dp)) },
-                    label = { Text(stringResource(R.string.shuffle), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = { Text(stringResource(R.string.shuffle), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 )
             }
             item {
@@ -81,11 +81,12 @@ fun MoreScreen(
                     second = stringResource(words),
                     spec = spec,
                     onClick = { onRepeat(nextRepeat(nowPlaying.repeat)) },
+                    titleLines = 2,
                     leading = { IconSlot(icon) },
                 )
             }
             item {
-                ItemButton(title = stringResource(R.string.start_radio), second = null, spec = spec, onClick = onStartRadio, leading = { IconSlot(R.drawable.radio) })
+                ItemButton(title = stringResource(R.string.start_radio), second = null, spec = spec, onClick = onStartRadio, titleLines = 2, leading = { IconSlot(R.drawable.radio) })
             }
             item {
                 val inLibrary = nowPlaying.inLibrary
@@ -94,6 +95,7 @@ fun MoreScreen(
                     second = null,
                     spec = spec,
                     onClick = { onLibrary(!inLibrary) },
+                    titleLines = 2,
                     leading = { IconSlot(if (inLibrary) R.drawable.library_add_check else R.drawable.library_add) },
                 )
             }
@@ -104,6 +106,7 @@ fun MoreScreen(
                     second = stringResource(R.string.volume_level, nowPlaying.volume, nowPlaying.volumeMax),
                     spec = spec,
                     onClick = onVolume,
+                    titleLines = 2,
                     leading = { IconSlot(R.drawable.volume_up) },
                 )
             }

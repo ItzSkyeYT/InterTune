@@ -98,7 +98,7 @@ fun ListScreen(
                         enabled = !away,
                         transformation = SurfaceTransformation(spec),
                         icon = { Icon(painterResource(R.drawable.shuffle_on), contentDescription = null, modifier = Modifier.size(24.dp)) },
-                        label = { Text(stringResource(R.string.shuffle), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(stringResource(R.string.shuffle), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     )
                 }
                 item {
@@ -110,7 +110,7 @@ fun ListScreen(
                         transformation = SurfaceTransformation(spec),
                         icon = { Icon(painterResource(R.drawable.watch), contentDescription = null, modifier = Modifier.size(24.dp)) },
                         secondaryLabel = { Text(stringResource(R.string.comes_later), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        label = { Text(stringResource(R.string.keep_on_watch), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(stringResource(R.string.keep_on_watch), maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
@@ -135,7 +135,7 @@ fun ListScreen(
             contentPadding = PaddingValues(start = side, end = side, top = top),
             edgeButton = {
                 EdgeButton(onClick = onPlay, buttonSize = EdgeButtonSize.Medium, enabled = !away) {
-                    Text(stringResource(R.string.play_on_phone), textAlign = TextAlign.Center)
+                    EdgeLabel(stringResource(R.string.play_on_phone))
                 }
             },
         ) { rows(it) }
@@ -250,7 +250,8 @@ private fun TransformingLazyColumnItemScope.ListHeading(page: ListPage, spec: Tr
                 listSummary(page.total, page.totalDurationMs),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
         }
