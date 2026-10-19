@@ -221,12 +221,13 @@ fun SearchScreen(
                             enabled = !away,
                             leading = { Cover(entry.artId, RowCoverSize, shape = CircleShape) },
                         )
+                        // An album or a playlist only opens, so it stays live while the phone is
+                        // away, as on Start: it shows its last copy, or the note with Try again.
                         else -> ItemButton(
                             title = entry.title,
                             second = if (entry.ref.kind == Ref.Kind.ALBUM) stringResource(R.string.album_by, entry.artist) else stringResource(R.string.playlist),
                             spec = spec,
                             onClick = { onList(entry) },
-                            enabled = !away,
                             leading = { Cover(entry.artId, RowCoverSize) },
                         )
                     }

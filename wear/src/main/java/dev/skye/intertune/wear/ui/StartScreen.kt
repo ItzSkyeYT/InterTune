@@ -139,11 +139,14 @@ fun StartScreen(
                 item(contentType = "header") { Header(title?.let { stringResource(it) } ?: section.title, spec) }
                 section.items.forEachIndexed { slot, entry ->
                     item(contentType = "row") {
+                        // While the phone is away, what would start music on it waits, as in the
+                        // other lists. A playlist still opens: it shows its last copy, or the note
+                        // with Try again.
                         when (section.kind) {
-                            Section.Kind.QUICK_PICKS -> SongRow(entry, playing = entry.ref == playing?.ref, spec = spec, onClick = { onQuickPick(entry, slot) })
+                            Section.Kind.QUICK_PICKS -> SongRow(entry, playing = entry.ref == playing?.ref, spec = spec, onClick = { onQuickPick(entry, slot) }, enabled = !away)
                             Section.Kind.PLAYLISTS -> ListRow(entry, spec, onClick = { onList(entry) })
-                            Section.Kind.RADIOS -> RadioRow(entry, playing?.ref?.id, spec, onClick = { onRadio(entry) })
-                            Section.Kind.UNKNOWN -> SongRow(entry, playing = false, spec = spec, onClick = { onRadio(entry) })
+                            Section.Kind.RADIOS -> RadioRow(entry, playing?.ref?.id, spec, onClick = { onRadio(entry) }, enabled = !away)
+                            Section.Kind.UNKNOWN -> SongRow(entry, playing = false, spec = spec, onClick = { onRadio(entry) }, enabled = !away)
                         }
                     }
                 }
