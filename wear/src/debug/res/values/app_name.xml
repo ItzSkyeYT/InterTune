@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Debug build is named for what it is, as the phone app's is: it sits beside the others. -->
+    <string name="app_name" translatable="false">InterTune Debug</string>
+</resources>

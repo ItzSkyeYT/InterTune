@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The watch's Debug build wears the phone Debug build's site tape on a dark ground. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/launcher_background_debug" />
+    <foreground android:drawable="@drawable/launcher_foreground_dev" />
+    <monochrome android:drawable="@drawable/launcher_monochrome_dev" />
+</adaptive-icon>
