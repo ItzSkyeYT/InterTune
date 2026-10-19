@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The watch app's words, in English and French. Where the phone app has the same thing, these are
+  its words, so the two read as one app. Not sent to translators yet: that waits for a yes on them.
+-->
+<resources>
+    <string name="app_name" translatable="false">InterTune</string>
+
+    <!-- Where the music is, said by an icon before the clock; these are the icon's words for TalkBack. -->
+    <string name="status_on_phone">On phone</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_phone_away">Phone away</string>
+
+    <!-- Now playing -->
+    <string name="nothing_playing">Nothing playing</string>
+    <string name="previous">Previous</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="next">Next</string>
+    <string name="like">Like</string>
+    <string name="queue">Queue</string>
+    <string name="more">More</string>
+
+    <!-- When the phone cannot be reached: what is wrong, then the way out. -->
+    <string name="phone_away">Phone away</string>
+    <string name="try_again">Try again</string>
+    <string name="turn_on_bluetooth">Turn on Bluetooth</string>
+    <string name="pair_with_phone">Pair with your phone</string>
+    <string name="open_on_phone">Open InterTune on your phone</string>
+    <string name="update_phone">Update InterTune on your phone</string>
+    <string name="update_watch">Update the watch app</string>
+    <string name="cant_reach_phone">Can\'t reach your phone</string>
+    <string name="phone_away_last_list">Phone away, showing the last list</string>
+    <string name="needs_phone">Needs your phone</string>
+
+    <!-- Start -->
+    <string name="quick_picks">Quick picks</string>
+    <string name="playlists">Playlists</string>
+    <string name="liked_songs">Liked songs</string>
+    <string name="all_playlists">All playlists</string>
+    <string name="start_radio">Start radio</string>
+    <string name="song_playing">The song playing</string>
+    <string name="artist">Artist</string>
+    <string name="search">Search</string>
+
+    <!-- A playlist -->
+    <string name="shuffle">Shuffle</string>
+    <string name="keep_on_watch">Keep on watch</string>
+    <string name="comes_later">Comes later</string>
+    <string name="play_on_phone">Play on phone</string>
+    <plurals name="n_songs">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <!-- A list's length, as in "2 h 6 min". -->
+    <string name="hours_minutes">%1$d h %2$d min</string>
+    <string name="minutes">%1$d min</string>
+    <!-- How many songs, then how long, as in "34 songs · 2 h 6 min". -->
+    <string name="count_and_length">%1$s · %2$s</string>
+
+    <!-- Search results -->
+    <string name="search_for">“%1$s”</string>
+    <string name="album_by">Album · %1$s</string>
+    <string name="playlist">Playlist</string>
+
+    <!-- More -->
+    <string name="repeat">Repeat</string>
+    <string name="repeat_off">Off</string>
+    <string name="repeat_all">All songs</string>
+    <string name="repeat_one">This song</string>
+    <string name="add_to_library">Add to library</string>
+    <string name="remove_from_library">Remove from library</string>
+    <string name="volume">Volume</string>
+    <!-- The phone's volume, as in "9 of 15". -->
+    <string name="volume_level">%1$d of %2$d</string>
+    <string name="volume_up">Louder</string>
+    <string name="volume_down">Quieter</string>
+</resources>

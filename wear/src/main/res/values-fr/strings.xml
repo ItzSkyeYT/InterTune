@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_on_phone">Sur le téléphone</string>
+    <string name="status_connecting">Connexion</string>
+    <string name="status_phone_away">Téléphone hors de portée</string>
+
+    <string name="nothing_playing">Rien en lecture</string>
+    <string name="previous">Précédent</string>
+    <string name="play">Lecture</string>
+    <string name="pause">Pause</string>
+    <string name="next">Suivant</string>
+    <string name="like">J’aime</string>
+    <string name="queue">File d\'attente</string>
+    <string name="more">Plus</string>
+
+    <string name="phone_away">Hors de portée</string>
+    <string name="try_again">Réessayer</string>
+    <string name="turn_on_bluetooth">Activez le Bluetooth</string>
+    <string name="pair_with_phone">Associez votre téléphone</string>
+    <string name="open_on_phone">Ouvrez InterTune sur le téléphone</string>
+    <string name="update_phone">Mettez à jour InterTune sur le téléphone</string>
+    <string name="update_watch">Mettez à jour l’app de la montre</string>
+    <string name="cant_reach_phone">Téléphone injoignable</string>
+    <string name="phone_away_last_list">Hors de portée, dernière liste reçue</string>
+    <string name="needs_phone">Il faut le téléphone</string>
+
+    <string name="quick_picks">Sélection Rapide</string>
+    <string name="playlists">Playlists</string>
+    <string name="liked_songs">Titres aimés</string>
+    <string name="all_playlists">Toutes les playlists</string>
+    <string name="start_radio">Démarrer la radio</string>
+    <string name="song_playing">Le titre en cours</string>
+    <string name="artist">Artiste</string>
+    <string name="search">Rechercher</string>
+
+    <string name="shuffle">Lecture Aléatoire</string>
+    <string name="keep_on_watch">Garder sur la montre</string>
+    <string name="comes_later">Arrive plus tard</string>
+    <string name="play_on_phone">Lire sur le téléphone</string>
+    <plurals name="n_songs">
+        <item quantity="one">%d titre</item>
+        <item quantity="many">%d titres</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <string name="hours_minutes">%1$d h %2$d min</string>
+    <string name="minutes">%1$d min</string>
+    <string name="count_and_length">%1$s · %2$s</string>
+
+    <string name="search_for">« %1$s »</string>
+    <string name="album_by">Album · %1$s</string>
+    <string name="playlist">Playlist</string>
+
+    <string name="repeat">Répéter</string>
+    <string name="repeat_off">Non</string>
+    <string name="repeat_all">Tous les titres</string>
+    <string name="repeat_one">Ce titre</string>
+    <string name="add_to_library">Ajouter à la bibliothèque</string>
+    <string name="remove_from_library">Supprimer de la bibliothèque</string>
+    <string name="volume">Volume</string>
+    <string name="volume_level">%1$d sur %2$d</string>
+    <string name="volume_up">Plus fort</string>
+    <string name="volume_down">Moins fort</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- volume_up, from Material Icons Round (Apache 2.0), the set the phone app draws as Icons.Rounded. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M3 9.984V14.016C3 14.531 3.469 15 3.984 15H6.984L10.312 18.281C10.922 18.938 12 18.469 12 17.578V6.422C12 5.531 10.922 5.062 10.312 5.719L6.984 9H3.984C3.469 9 3 9.469 3 9.984ZM16.5 12C16.5 10.219 15.469 8.719 14.016 7.969V16.031C15.469 15.281 16.5 13.781 16.5 12ZM14.016 4.453V4.641C14.016 5.016 14.25 5.344 14.578 5.484C17.203 6.516 18.984 9.047 18.984 12C18.984 14.953 17.203 17.484 14.578 18.516C14.25 18.656 14.016 18.984 14.016 19.359V19.547C14.016 20.203 14.625 20.625 15.188 20.391C18.609 19.125 21 15.844 21 12C21 8.156 18.609 4.875 15.188 3.609C14.625 3.375 14.016 3.797 14.016 4.453Z" />
+</vector>

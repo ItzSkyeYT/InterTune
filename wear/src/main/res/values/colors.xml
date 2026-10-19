@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- InterTune's coral, as behind the phone app's icon. -->
+    <color name="ic_launcher_background">#ed5564</color>
+</resources>
