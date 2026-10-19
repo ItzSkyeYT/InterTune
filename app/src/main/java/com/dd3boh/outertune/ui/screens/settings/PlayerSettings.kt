@@ -69,6 +69,7 @@ import com.dd3boh.outertune.ui.screens.settings.fragments.SpatialAudioFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.PlaybackBehaviourFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.PlayerGeneralFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.TransitionFadeFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.WatchFrag
 import com.dd3boh.outertune.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -162,6 +163,20 @@ fun PlayerSettings(
             modifier = Modifier.fillMaxWidth()
         ) {
             PlaybackBehaviourFrag()
+        }
+
+        // The phone's side of the watch app: a group here rather than a settings screen of its
+        // own, so the list of screens stays as it is while the link is held back.
+        if (Unreleased.WATCH_LINK) {
+            Spacer(modifier = Modifier.height(16.dp))
+            PreferenceGroupTitle(
+                title = stringResource(R.string.watch_group)
+            )
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                WatchFrag()
+            }
         }
 
         SettingsClickToReveal(stringResource(R.string.advanced)) {

@@ -64,7 +64,7 @@ class AutoArtProvider : ContentProvider() {
         val out = File(File(context.cacheDir, "auto-art").apply { mkdirs() }, "${kind}_${name(id)}.png")
         if (out.length() > 0) return@withContext out
         runCatching {
-            for (model in models(context, kind, id)) {
+            for (model in coverModels(context, kind, id, PX)) {
                 val result = context.imageLoader.execute(
                     ImageRequest.Builder(context).data(model).allowHardware(false).size(PX, PX).build()
                 )
@@ -85,27 +85,6 @@ class AutoArtProvider : ContentProvider() {
         }.onFailure { Log.w(TAG, "Could not make a cover for the car", it) }.getOrNull()
     }
 
-    /** What to ask Coil for, best first: the picture the library has for this, or for a playlist its first song's. */
-    private suspend fun models(context: Context, kind: String, id: String): List<Any> {
-        val database = EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java).database()
-        fun web(address: String?) = address?.let { coverAddresses(it, PX) }.orEmpty()
-        return when (kind) {
-            AutoArt.SONG -> database.song(id).first()?.song?.let { song ->
-                if (song.isLocal) listOfNotNull(song.localPath?.let { LocalArtworkPath(it, PX, PX) }) else web(song.thumbnailUrl)
-            }.orEmpty()
-
-            AutoArt.ALBUM -> web(database.album(id).first()?.album?.thumbnailUrl)
-            AutoArt.ARTIST -> web(database.artist(id).first()?.artist?.thumbnailUrl)
-            AutoArt.PLAYLIST -> when (id) {
-                PlaylistEntity.LIKED_PLAYLIST_ID -> web(database.likedSongs(SongSortType.CREATE_DATE, true).first().firstOrNull()?.song?.thumbnailUrl)
-                PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> web(database.downloadNoLocalSongs().first().firstOrNull()?.song?.thumbnailUrl)
-                else -> database.playlist(id).first()?.let { web(it.playlist.thumbnailUrl) + web(it.songThumbnails.firstOrNull { address -> address != null }) }.orEmpty()
-            }
-
-            else -> emptyList()
-        }
-    }
-
     /** A file name for an id: every id has its own, and none can step out of the folder. */
     private fun name(id: String): String =
         Base64.encodeToString(id.toByteArray(), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING).take(120)
@@ -118,5 +97,29 @@ class AutoArtProvider : ContentProvider() {
 
         /** How long the car is kept waiting for one cover before it gets none. */
         private const val FETCH_MS = 8_000L
+    }
+}
+
+/**
+ * What to ask Coil for, best first: the picture the library has for this, or for a playlist its
+ * first song's, at [px] across. The car's covers and the watch's (WatchCovers) are both found here.
+ */
+internal suspend fun coverModels(context: Context, kind: String, id: String, px: Int): List<Any> {
+    val database = EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java).database()
+    fun web(address: String?) = address?.let { coverAddresses(it, px) }.orEmpty()
+    return when (kind) {
+        AutoArt.SONG -> database.song(id).first()?.song?.let { song ->
+            if (song.isLocal) listOfNotNull(song.localPath?.let { LocalArtworkPath(it, px, px) }) else web(song.thumbnailUrl)
+        }.orEmpty()
+
+        AutoArt.ALBUM -> web(database.album(id).first()?.album?.thumbnailUrl)
+        AutoArt.ARTIST -> web(database.artist(id).first()?.artist?.thumbnailUrl)
+        AutoArt.PLAYLIST -> when (id) {
+            PlaylistEntity.LIKED_PLAYLIST_ID -> web(database.likedSongs(SongSortType.CREATE_DATE, true).first().firstOrNull()?.song?.thumbnailUrl)
+            PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> web(database.downloadNoLocalSongs().first().firstOrNull()?.song?.thumbnailUrl)
+            else -> database.playlist(id).first()?.let { web(it.playlist.thumbnailUrl) + web(it.songThumbnails.firstOrNull { address -> address != null }) }.orEmpty()
+        }
+
+        else -> emptyList()
     }
 }

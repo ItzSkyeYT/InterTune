@@ -441,4 +441,21 @@ object Unreleased {
      * Player.kt, CastPicker, CastDiscovery and CastLinks.
      */
     val CASTING = true
+
+    /**
+     * The phone's side of the watch app (the watch package): the Bluetooth link a paired watch
+     * connects to (WatchLink, WatchServer, WatchConnection), the pairing with six digits shown on
+     * both screens and the keys it keeps, every frame sealed, the watch's requests answered from
+     * the phone's own code (WatchBridge), and on Android 12 and later the companion association
+     * that keeps the phone listening while the watch is near (WatchCompanion). Reached from a
+     * Watch group under Player and audio.
+     *
+     * Its permissions and its service are in the debug and preview manifests only (src/debug and
+     * src/preview), so a release asks for nothing new; WatchManifestTest holds that. Its words are
+     * in strings-watch.xml, outside what translators see. Nothing of it has been tried on a device
+     * yet. To drop it: this flag, the watch package, WatchFrag and its group in PlayerSettings, the
+     * two calls in MusicService, the two manifests' entries, strings-watch.xml in both languages
+     * and :wearlink in app/build.gradle.kts.
+     */
+    val WATCH_LINK = BuildConfig.DEBUG
 }

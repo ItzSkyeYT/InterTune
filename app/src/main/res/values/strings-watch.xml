@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The phone's words for the watch app (Unreleased.WATCH_LINK), in a file of their own: Weblate's
+  Strings component is strings-ot.xml, so nothing here reaches translators before a yes on the
+  words. When the flag ships they move into strings-ot.xml with the usual push of texts.
+-->
+<resources>
+    <string name="watch_group">Watch</string>
+    <string name="watch_pair">Pair a watch</string>
+    <string name="watch_pair_description">Control InterTune from a Wear OS watch.</string>
+    <string name="watch_pair_open">Open InterTune on your watch and tap Pair.</string>
+    <string name="watch_pair_check">Does your watch show the same number?</string>
+    <string name="watch_pair_match">They match</string>
+    <string name="watch_pair_tap_watch">Now tap the tick on your watch.</string>
+    <string name="watch_paired_with">Paired with %1$s</string>
+    <string name="watch_pair_mismatch">The numbers didn\'t match. Nothing was saved.</string>
+    <string name="watch_pair_none">No watch answered. Open InterTune on your watch, then try again.</string>
+    <string name="watch_connected">Connected</string>
+    <string name="watch_paired">Paired</string>
+    <string name="watch_forget">Forget</string>
+    <string name="watch_forget_title">Forget %1$s?</string>
+    <string name="watch_forget_text">The watch will need to pair again.</string>
+    <string name="watch_wake">Start music from your watch</string>
+    <string name="watch_wake_description">Even while InterTune is closed. Android asks you once.</string>
+    <string name="watch_needs_nearby">Allow nearby devices to use a watch.</string>
+    <string name="watch_bluetooth_off">Turn on Bluetooth to use your watch.</string>
+    <string name="watch_update_watch">Update the watch app</string>
+    <!-- A watch whose model is not known, in the list of paired watches. -->
+    <string name="watch_unnamed">Watch</string>
+    <string name="watch_allow">Allow</string>
+    <string name="watch_not_now">Not now</string>
+    <string name="watch_done">Done</string>
+</resources>

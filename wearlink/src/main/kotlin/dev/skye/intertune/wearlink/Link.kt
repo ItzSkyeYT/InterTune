@@ -136,6 +136,11 @@ class Link(
     var version = 0
         private set
 
+    /** The id the other side goes by in this session, once it is open: which watch, or which phone. */
+    @Volatile
+    var peerKeyId: ByteArray? = null
+        private set
+
     val isOpen: Boolean get() = state == State.OPEN
     val isClosed: Boolean get() = state == State.CLOSED
 
@@ -363,6 +368,7 @@ class Link(
         opener = Opener(keys.phoneToWatch, Seal.PHONE_TO_WATCH)
         // Sealed already: the phone learns the keys work from it opening.
         reply.write(encode(Ready))
+        peerKeyId = pairing.peerId
         state = State.OPEN
         session = null
         events += Event.Open(version, peer!!)
@@ -386,6 +392,7 @@ class Link(
         val keys = SessionKeys.derive(pairing.own.private, pairing.peer, watchNonce = theirs.nonce, phoneNonce = ownNonce)
         sealer = Sealer(keys.phoneToWatch, Seal.PHONE_TO_WATCH)
         opener = Opener(keys.watchToPhone, Seal.WATCH_TO_PHONE)
+        peerKeyId = pairing.peerId
         state = State.READY
     }
 

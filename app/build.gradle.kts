@@ -374,6 +374,8 @@ dependencies {
 
     // modules
     implementation(project(":fingerprint"))
+    // The watch link's messages, frames and pairing (Unreleased.WATCH_LINK): plain Kotlin, no library behind it.
+    implementation(project(":wearlink"))
     implementation(project(":innertube"))
     implementation(project(":kugou"))
     implementation(project(":lrclib"))

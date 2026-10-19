@@ -563,7 +563,7 @@ class MediaLibrarySessionCallback @Inject constructor(
     }
 
     /** The library search the search results list, so a spoken query plays what a typed one shows. */
-    private suspend fun searchLibrary(query: String): List<Song> = combine(
+    internal suspend fun searchLibrary(query: String): List<Song> = combine(
         database.searchSongs(query),
         database.searchArtistSongs(query),
     ) { songs, artistSongs ->
@@ -821,7 +821,7 @@ class MediaLibrarySessionCallback @Inject constructor(
     }
 
     /** The songs of a playlist, the liked and the downloaded ones being playlists for this. */
-    private suspend fun playlistSongs(playlistId: String): List<Song> = when (playlistId) {
+    internal suspend fun playlistSongs(playlistId: String): List<Song> = when (playlistId) {
         PlaylistEntity.LIKED_PLAYLIST_ID -> database.likedSongs(SongSortType.CREATE_DATE, descending = true)
         PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> database.downloadNoLocalSongs()
         else -> database.playlistSongs(playlistId).map { list -> list.map { it.song } }
@@ -838,7 +838,7 @@ class MediaLibrarySessionCallback @Inject constructor(
     }
 
     /** One of Home's rows, the same queries Home and the widget use: what is shown is what plays. */
-    private suspend fun homeSongs(section: String): List<Song> = when (section) {
+    internal suspend fun homeSongs(section: String): List<Song> = when (section) {
         AutoBrowse.QUICK -> {
             val library = database.quickPicks().first()
             val shown = runCatching { WidgetStore.read(context).list(WidgetList.QUICK_PICKS).map { it.id } }.getOrDefault(emptyList())

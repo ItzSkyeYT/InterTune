@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- See values/strings-watch.xml: outside what translators see until the words are agreed. -->
+<resources>
+    <string name="watch_group">Montre</string>
+    <string name="watch_pair">Associer une montre</string>
+    <string name="watch_pair_description">Contrôlez InterTune depuis une montre Wear OS.</string>
+    <string name="watch_pair_open">Ouvrez InterTune sur la montre et touchez Associer.</string>
+    <string name="watch_pair_check">La montre affiche-t-elle le même nombre ?</string>
+    <string name="watch_pair_match">Ils correspondent</string>
+    <string name="watch_pair_tap_watch">Touchez maintenant la coche sur la montre.</string>
+    <string name="watch_paired_with">Associée à %1$s</string>
+    <string name="watch_pair_mismatch">Les nombres ne correspondaient pas. Rien n\'a été enregistré.</string>
+    <string name="watch_pair_none">Aucune montre n\'a répondu. Ouvrez InterTune sur la montre, puis réessayez.</string>
+    <string name="watch_connected">Connectée</string>
+    <string name="watch_paired">Associée</string>
+    <string name="watch_forget">Oublier</string>
+    <string name="watch_forget_title">Oublier %1$s ?</string>
+    <string name="watch_forget_text">Il faudra associer la montre à nouveau.</string>
+    <string name="watch_wake">Lancer la musique depuis la montre</string>
+    <string name="watch_wake_description">Même quand InterTune est fermé. Android vous le demande une fois.</string>
+    <string name="watch_needs_nearby">Autorisez les appareils à proximité pour utiliser une montre.</string>
+    <string name="watch_bluetooth_off">Activez le Bluetooth pour utiliser la montre.</string>
+    <string name="watch_update_watch">Mettez à jour l\'app de la montre</string>
+    <string name="watch_unnamed">Montre</string>
+    <string name="watch_allow">Autoriser</string>
+    <string name="watch_not_now">Pas maintenant</string>
+    <string name="watch_done">OK</string>
+</resources>

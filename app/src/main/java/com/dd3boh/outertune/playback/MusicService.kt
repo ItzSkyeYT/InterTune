@@ -988,6 +988,9 @@ class MusicService : MediaLibraryService(),
             .setPeriodicPositionUpdateEnabled(false)
             .build()
 
+        // A paired watch is served from here while the service runs (the watch package).
+        if (Unreleased.WATCH_LINK) com.dd3boh.outertune.watch.WatchLink.serviceUp(this)
+
         // In a car the player's row of buttons is laid out for a driver (MediaControlButtons.CAR).
         if (Unreleased.AUTO_REWORK) carType.observeForever(carWatch)
 
@@ -3999,6 +4002,8 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onDestroy() {
+        // The watches are told goodbye before anything they read is released.
+        if (Unreleased.WATCH_LINK) com.dd3boh.outertune.watch.WatchLink.serviceDown(this)
         // Checked by playQueue's resolve coroutine each time it resumes: that coroutine belongs to
         // no scope this method cancels (see the comment at its launch site), so this is the only
         // way it can find out the service is gone before touching the queue board or the player.
