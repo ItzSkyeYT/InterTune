@@ -38,6 +38,7 @@ import dev.skye.intertune.wearlink.ListPage
 import dev.skye.intertune.wearlink.Message
 import dev.skye.intertune.wearlink.NowPlaying
 import dev.skye.intertune.wearlink.Origin
+import dev.skye.intertune.wearlink.OutputKind
 import dev.skye.intertune.wearlink.Play
 import dev.skye.intertune.wearlink.PlayQueueItem
 import dev.skye.intertune.wearlink.Ref
@@ -327,7 +328,9 @@ internal class BluetoothPhone(context: Context, private val store: PhoneStore, c
     override fun volume(steps: Int) {
         val now = nowPlaying ?: return
         if (now.volumeMax <= 0 || steps == 0) return
-        nowPlaying = now.copy(volume = (now.volume + steps).coerceIn(0, now.volumeMax))
+        // A receiver's volume runs to 100 and the phone moves it five a step, as its own keys do.
+        val perStep = if (now.outputKind == OutputKind.CAST_SCREEN || now.outputKind == OutputKind.CAST_SPEAKER) 5 else 1
+        nowPlaying = now.copy(volume = (now.volume + steps * perStep).coerceIn(0, now.volumeMax))
         lastNotchAt = clock()
         volumeSteps += steps
         if (!volumeOwed) {
@@ -365,7 +368,7 @@ internal class BluetoothPhone(context: Context, private val store: PhoneStore, c
             volume = before?.volume ?: 0,
             volumeMax = before?.volumeMax ?: 0,
             colors = before?.colors,
-            outputKind = before?.outputKind ?: dev.skye.intertune.wearlink.OutputKind.UNKNOWN,
+            outputKind = before?.outputKind ?: OutputKind.UNKNOWN,
             outputName = before?.outputName.orEmpty(),
         )
         nowPlayingAt = clock()
