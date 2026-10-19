@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,8 @@ import dev.skye.intertune.wearlink.Item
 import dev.skye.intertune.wearlink.ListPage
 import dev.skye.intertune.wearlink.Ref
 import dev.skye.intertune.wearlink.SearchResults
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlin.math.roundToInt
 
 /**
@@ -282,17 +286,29 @@ fun listSummary(total: Int, totalDurationMs: Long): String {
     return stringResource(R.string.count_and_length, count, length)
 }
 
-/** Asks for the next page once the rows left below what is on screen run short. */
+/** Asks for the next page once the rows left below what is on screen run short: once a page. */
 @Composable
 private fun LoadMoreNearEnd(state: TransformingLazyColumnState, itemsBefore: Int, loaded: Int, total: Int, onLoadMore: () -> Unit) {
-    LaunchedEffect(state, loaded, total) {
-        if (loaded >= total) return@LaunchedEffect
-        snapshotFlow { state.layoutInfo.visibleItems.lastOrNull()?.index ?: 0 }.collect { last ->
-            // Asked 5 rows ahead of the end, so the next page is usually there before it is reached.
-            if (last - itemsBefore >= loaded - 5) onLoadMore()
-        }
+    val ask by rememberUpdatedState(onLoadMore)
+    // Starts again when the page lands, since that changes [loaded].
+    LaunchedEffect(state, itemsBefore, loaded, total) {
+        askOnceNearEnd(snapshotFlow { state.layoutInfo.visibleItems.lastOrNull()?.index ?: 0 }, itemsBefore, loaded, total) { ask() }
     }
 }
+
+/**
+ * Waits until the last item on screen, [lastVisible], comes within [LOAD_AHEAD] rows of the end of
+ * the [loaded] rows (the list's first [itemsBefore] items are not rows), then asks once, so the next
+ * page is usually there before it is reached. Turning the crown on through those rows asks nothing
+ * more: over the link the page takes a moment, and asking again would bring it twice.
+ */
+internal suspend fun askOnceNearEnd(lastVisible: Flow<Int>, itemsBefore: Int, loaded: Int, total: Int, ask: () -> Unit) {
+    if (loaded >= total) return
+    if (lastVisible.firstOrNull { it - itemsBefore >= loaded - LOAD_AHEAD } != null) ask()
+}
+
+/** How many rows before the end of what has loaded the next page is asked for. */
+internal const val LOAD_AHEAD = 5
 
 /** Padding for a list with no button at the bottom edge: the round edge's room at the bottom too. */
 private fun listPadding(screen: Dp, side: Dp, top: Dp) =
