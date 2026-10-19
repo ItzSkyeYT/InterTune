@@ -116,9 +116,10 @@ const val SAMPLE_QUERY = "glass"
 /**
  * The watch app: Now playing over Start when the phone has a queue, Start alone when it has none.
  * Swipe right goes back one screen, and out of the app from Start, as everywhere on Wear OS.
+ * [dim] is true while the watch has dimmed its screen with the app on it.
  */
 @Composable
-fun WearApp(phone: Phone, look: NowPlayingLook = NowPlayingLook.COVER_BEHIND) {
+fun WearApp(phone: Phone, look: NowPlayingLook = NowPlayingLook.COVER_BEHIND, dim: Boolean = false) {
     val navigator = remember { Navigator(if (phone.nowPlaying?.song != null) listOf(Screen.Start, Screen.NowPlaying) else listOf(Screen.Start)) }
     // Over the link, what plays is known a moment after the app opened, not as it opens.
     LaunchedEffect(navigator) {
@@ -133,19 +134,27 @@ fun WearApp(phone: Phone, look: NowPlayingLook = NowPlayingLook.COVER_BEHIND) {
     val previous = navigator.stack.getOrNull(navigator.stack.lastIndex - 1)
 
     WearTheme(phone.nowPlaying?.colors) {
-        AppScaffold(timeText = { StatusTimeText(phone.status) }) {
-            BackHandler(enabled = previous != null) { back() }
-            SwipeToDismissBox(
-                onDismissed = { back() },
-                state = rememberSwipeToDismissBoxState(),
-                backgroundKey = previous?.key ?: SwipeToDismissKeys.Background,
-                contentKey = current.key,
-                userSwipeEnabled = previous != null,
-            ) { isBackground ->
-                val entry = if (isBackground) previous else current
-                if (entry != null) {
-                    saved.SaveableStateProvider(entry.key) {
-                        ScreenContent(entry.screen, phone, look, navigator, toNowPlaying, onAway = { reason -> onAway(context, phone, reason) })
+        AppScaffold(timeText = { StatusTimeText(phone.status, dim = dim) }) {
+            if (dim) {
+                // The dim screen, whatever was on top: what plays, in grey and outlines, with
+                // nothing moving, so little of the screen is lit. The screens underneath leave off
+                // drawing; they keep their place in the stack and how far they were scrolled, and
+                // the one on top comes back as the watch wakes.
+                NowPlayingScreen(phone.nowPlaying, phone.nowPlayingAt, phone.status, dim = true)
+            } else {
+                BackHandler(enabled = previous != null) { back() }
+                SwipeToDismissBox(
+                    onDismissed = { back() },
+                    state = rememberSwipeToDismissBoxState(),
+                    backgroundKey = previous?.key ?: SwipeToDismissKeys.Background,
+                    contentKey = current.key,
+                    userSwipeEnabled = previous != null,
+                ) { isBackground ->
+                    val entry = if (isBackground) previous else current
+                    if (entry != null) {
+                        saved.SaveableStateProvider(entry.key) {
+                            ScreenContent(entry.screen, phone, look, navigator, toNowPlaying, onAway = { reason -> onAway(context, phone, reason) })
+                        }
                     }
                 }
             }

@@ -49,6 +49,14 @@ class ManifestTest {
     }
 
     @Test
+    fun `the watch's own library behind the dim screen is named, and not required`() {
+        // AmbientLifecycleObserver works through the wearable library every Wear OS watch carries.
+        // androidx.wear's manifest names it; without the entry the activity would fail as it opens.
+        val manifest = mergedManifest().readText()
+        assertTrue(Regex("""<uses-library\s+android:name="com\.google\.android\.wearable"\s+android:required="false"""").containsMatchIn(manifest))
+    }
+
+    @Test
     fun `it is a watch app that still needs the phone`() {
         val manifest = File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains("android:name=\"android.hardware.type.watch\""))

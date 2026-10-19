@@ -156,12 +156,13 @@ fun NowPlayingScreen(
                 )
             }
             Words(nowPlaying, status, dim, onAway)
-            if (dim) {
-                DimMark(playing = nowPlaying?.playing == true, modifier = Modifier.fromCentre(y = 2.dp).size(56.dp))
-            } else {
+            if (!dim) {
                 Controls(nowPlaying, enabled = live, onPlay, onPrevious, onNext, onLike, onQueue, onMore)
+                VolumeLevel(nowPlaying, Modifier.align(Alignment.CenterStart))
+            } else if (live) {
+                // Only for a song the phone is known to play or hold: the mark says which.
+                DimMark(playing = nowPlaying?.playing == true, modifier = Modifier.fromCentre(y = 2.dp).size(56.dp))
             }
-            VolumeLevel(nowPlaying, Modifier.align(Alignment.CenterStart))
         }
     }
 }

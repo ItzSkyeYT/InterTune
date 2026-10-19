@@ -98,6 +98,9 @@ dependencies {
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
     implementation(libs.activity)
+    // Only for AmbientLifecycleObserver, which says when the watch dims: an app that targets SDK 36
+    // stays on the dim screen on Wear OS 6 and later, so it must know when to draw its dim form.
+    implementation(libs.wear.ambient)
 
     // The previews' annotations, and, in debug builds only, what draws them.
     implementation(libs.compose.ui.tooling.preview)
