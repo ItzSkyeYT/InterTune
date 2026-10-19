@@ -78,6 +78,7 @@ import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.touchTargetAwareSize
 import dev.skye.intertune.wear.AwayReason
 import dev.skye.intertune.wear.LinkStatus
+import dev.skye.intertune.wear.Problem
 import dev.skye.intertune.wear.R
 import dev.skye.intertune.wear.sample.SampleData
 import dev.skye.intertune.wearlink.NowPlaying
@@ -114,10 +115,12 @@ fun NowPlayingScreen(
     onVolume: (Int) -> Unit = {},
     onAway: (AwayReason) -> Unit = {},
     clock: () -> Long = SystemClock::elapsedRealtime,
+    notice: Problem? = null,
 ) {
     val away = status as? LinkStatus.PhoneAway
     val song = nowPlaying?.song
-    val live = away == null && song != null
+    // Lit only while the phone is on the line: a song kept from before stays dimmed while it connects.
+    val live = status == LinkStatus.OnPhone && song != null
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     // What the system scrolls for one notch of the crown, so a notch is a step of volume.
@@ -155,7 +158,7 @@ fun NowPlayingScreen(
                     strokeWidth = 4.dp,
                 )
             }
-            Words(nowPlaying, status, dim, onAway)
+            Words(nowPlaying, status, dim, onAway, notice)
             if (!dim) {
                 Controls(nowPlaying, enabled = live, onPlay, onPrevious, onNext, onLike, onQueue, onMore)
                 VolumeLevel(nowPlaying, Modifier.align(Alignment.CenterStart))
@@ -183,7 +186,7 @@ private fun Line(text: String, style: TextStyle, color: Color, width: Dp) {
  * the artist goes: the title is what a glance needs.
  */
 @Composable
-private fun Words(nowPlaying: NowPlaying?, status: LinkStatus, dim: Boolean, onAway: (AwayReason) -> Unit) {
+private fun Words(nowPlaying: NowPlaying?, status: LinkStatus, dim: Boolean, onAway: (AwayReason) -> Unit, notice: Problem?) {
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val screen = screenWidth()
@@ -200,7 +203,8 @@ private fun Words(nowPlaying: NowPlaying?, status: LinkStatus, dim: Boolean, onA
         song == null -> stringResource(if (status == LinkStatus.Connecting) R.string.status_connecting else R.string.nothing_playing)
         else -> song.title
     }
-    val second = song?.artist?.takeIf { away == null }
+    // A word from the phone for a moment, such as a start it did not make, stands where the artist was.
+    val second = if (notice != null && !dim) problemWords(notice) else song?.artist?.takeIf { away == null }
     val firstStyle = fitted(type.titleMedium, room)
     val firstHeight = heightOf(firstStyle)
     val secondHeight = heightOf(type.bodyMedium)
@@ -209,7 +213,7 @@ private fun Words(nowPlaying: NowPlaying?, status: LinkStatus, dim: Boolean, onA
         val above = if (withSecond) secondHeight else 0f
         Line(first, firstStyle, if (dim) DimColors.title else colors.onSurface, lineWidth(screen, WORDS_BOTTOM + above + firstHeight / 2))
         if (withSecond) {
-            Line(second!!, type.bodyMedium, if (dim) DimColors.artist else colors.onSurfaceVariant, lineWidth(screen, WORDS_BOTTOM + secondHeight / 2))
+            Line(second!!, type.bodyMedium, if (dim) DimColors.artist else if (notice != null) colors.error else colors.onSurfaceVariant, lineWidth(screen, WORDS_BOTTOM + secondHeight / 2))
         }
     }
 }

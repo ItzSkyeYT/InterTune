@@ -30,6 +30,7 @@ import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import dev.skye.intertune.wear.LinkStatus
+import dev.skye.intertune.wear.Problem
 import dev.skye.intertune.wear.R
 
 /**
@@ -38,13 +39,24 @@ import dev.skye.intertune.wear.R
  * moves, so nothing is redrawn while it waits.
  */
 @Composable
-fun WaitingScreen(status: LinkStatus, onRetry: () -> Unit = {}) {
-    if (status is LinkStatus.PhoneAway) {
-        NoteScreen(stringResource(R.string.cant_reach_phone), onRetry)
-    } else {
-        NoteScreen(stringResource(R.string.asking_phone))
+fun WaitingScreen(status: LinkStatus, problem: Problem? = null, onRetry: () -> Unit = {}) {
+    when {
+        status is LinkStatus.PhoneAway -> NoteScreen(stringResource(R.string.cant_reach_phone), onRetry)
+        problem != null -> NoteScreen(problemWords(problem), onRetry.takeIf { problem != Problem.NOT_FOUND })
+        else -> NoteScreen(stringResource(R.string.asking_phone))
     }
 }
+
+/** What the watch says when an answer did not come, in a few words. */
+@Composable
+fun problemWords(problem: Problem): String = stringResource(
+    when (problem) {
+        Problem.TIMED_OUT -> R.string.cant_reach_phone
+        Problem.NO_NETWORK -> R.string.phone_offline
+        Problem.NOT_FOUND -> R.string.not_found
+        Problem.DID_NOT_START -> R.string.did_not_start
+    },
+)
 
 /** More or Volume when the phone's queue was emptied while it was open, or before the phone has said. */
 @Composable

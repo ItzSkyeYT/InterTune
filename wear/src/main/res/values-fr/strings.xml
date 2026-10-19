@@ -61,4 +61,22 @@
     <string name="volume_level">%1$d sur %2$d</string>
     <string name="volume_up">Plus fort</string>
     <string name="volume_down">Moins fort</string>
+
+    <string name="pair">Associer</string>
+    <string name="pair_how">Sur le téléphone, ouvrez InterTune, puis Paramètres, Lecteur et Audio, Montre.</string>
+    <string name="pair_looking">Recherche du téléphone…</string>
+    <string name="pair_same_number">Même nombre sur le téléphone\u00A0?</string>
+    <string name="pair_confirm_on_phone">Confirmez sur le téléphone</string>
+    <string name="pair_done">Associée</string>
+    <string name="pair_mismatch">Les nombres ne correspondaient pas. Rien n\'a été enregistré.</string>
+    <string name="pair_no_phone">Aucun téléphone n\'a répondu. Sa page d\'association est-elle ouverte\u00A0?</string>
+    <string name="allow_nearby">Autorisez les appareils à proximité pour joindre le téléphone.</string>
+    <string name="your_phone">Votre téléphone</string>
+    <string name="forget_phone">Oublier ce téléphone</string>
+    <string name="forget_phone_text">Il faudra associer la montre à nouveau.</string>
+
+    <string name="phone_offline">Pas d\'internet sur le téléphone</string>
+    <string name="not_found">Introuvable</string>
+    <string name="did_not_start">Pas lancé sur le téléphone</string>
+    <string name="search_hint">Rechercher</string>
 </resources>

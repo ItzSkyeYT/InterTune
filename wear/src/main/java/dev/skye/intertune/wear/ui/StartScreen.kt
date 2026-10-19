@@ -63,8 +63,16 @@ fun StartScreen(
     onRadio: (Item) -> Unit = {},
     onSearch: () -> Unit = {},
     onRetry: () -> Unit = {},
+    paired: Boolean = true,
+    phoneModel: String? = null,
+    onPair: () -> Unit = {},
+    onYourPhone: () -> Unit = {},
     state: TransformingLazyColumnState = rememberTransformingLazyColumnState(),
 ) {
+    if (!paired) {
+        PairFirst(onPair, state)
+        return
+    }
     val spec = rememberTransformationSpec()
     val screen = screenWidth()
     val side = sideMargin(screen)
@@ -163,6 +171,46 @@ fun StartScreen(
                         }
                     }
                 }
+            }
+            // Last: the phone this watch is paired with, where it can be forgotten.
+            item(contentType = "row") {
+                ItemButton(
+                    title = stringResource(R.string.your_phone),
+                    second = phoneModel,
+                    spec = spec,
+                    onClick = onYourPhone,
+                    leading = { IconSlot(R.drawable.smartphone, MaterialTheme.colorScheme.onSurfaceVariant) },
+                )
+            }
+        }
+    }
+}
+
+/** Start before the watch is paired: one row, which opens the pairing page. */
+@Composable
+private fun PairFirst(onPair: () -> Unit, state: TransformingLazyColumnState) {
+    val spec = rememberTransformationSpec()
+    val screen = screenWidth()
+    val side = sideMargin(screen)
+    ScreenScaffold(
+        scrollState = state,
+        contentPadding = PaddingValues(start = side, end = side, top = roundEdgeRoom(screen, screen - side * 2, ButtonDefaults.Height)),
+        edgeButton = {
+            EdgeButton(onClick = onPair, buttonSize = EdgeButtonSize.Medium) {
+                EdgeLabel(stringResource(R.string.pair))
+            }
+        },
+    ) { contentPadding ->
+        TransformingLazyColumn(state = state, contentPadding = contentPadding) {
+            item(contentType = "row") {
+                ItemButton(
+                    title = stringResource(R.string.pair_with_phone),
+                    second = null,
+                    spec = spec,
+                    onClick = onPair,
+                    titleLines = 2,
+                    leading = { IconSlot(R.drawable.smartphone) },
+                )
             }
         }
     }

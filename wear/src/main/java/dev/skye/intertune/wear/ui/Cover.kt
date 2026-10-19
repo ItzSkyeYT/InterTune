@@ -7,9 +7,14 @@
 package dev.skye.intertune.wear.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -23,14 +28,20 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.wear.compose.material3.MaterialTheme
+import dev.skye.intertune.wear.LinkStatus
+import dev.skye.intertune.wear.Phone
 import dev.skye.intertune.wear.sample.SampleCovers
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * A cover drawn by code: a colour field and one shape, on a 100 by 100 grid. The watch shows these
- * until the link brings real covers, so no real cover and nobody's library is ever in a picture of it.
+ * A cover drawn by code: a colour field and one shape, on a 100 by 100 grid. The made-up phone of
+ * the previews and the pictures shows these, so no real cover and nobody's library is ever in a
+ * picture of the app.
  */
 data class DrawnCover(val from: Color, val to: Color, val angle: Float, val shape: CoverShape)
 
@@ -51,18 +62,52 @@ sealed interface CoverShape {
     data class Ring(val x: Float, val y: Float, val r: Float, val width: Float, override val color: Color) : CoverShape
 }
 
-/** The cover for [artId], drawn: one of the made-up set, or one made from the id itself. */
+/** The phone the screens take covers from: none in a preview drawn without one, which draws the made-up set. */
+val LocalPhone = staticCompositionLocalOf<Phone?> { null }
+
+/** The size a row's cover is asked for, and a screen's: 32 dp at the watch's density, and the backdrop's. */
+private const val ROW_PX = 64
+private const val SCREEN_PX = 192
+
+/**
+ * The cover for [artId]: the phone's, once it has come, a plain tile until then; or with the
+ * made-up phone, drawn by code from the made-up set, or one made from the id itself.
+ */
 @Composable
 fun Cover(artId: String, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(size / 4)) {
-    val cover = SampleCovers.forArt(artId)
-    Canvas(modifier.size(size).clip(shape)) { drawCover(cover) }
+    val phone = LocalPhone.current
+    if (phone == null || phone.drawnCovers) {
+        val cover = SampleCovers.forArt(artId)
+        Canvas(modifier.size(size).clip(shape)) { drawCover(cover) }
+        return
+    }
+    val px = if (size <= 48.dp) ROW_PX else SCREEN_PX
+    PhoneCover(phone, artId, px, modifier.size(size).clip(shape))
 }
 
 /** The cover filling the screen behind Now playing (look A). */
 @Composable
 fun CoverBackdrop(artId: String, modifier: Modifier = Modifier) {
-    val cover = SampleCovers.forArt(artId)
-    Canvas(modifier.clip(RectangleShape)) { drawCover(cover) }
+    val phone = LocalPhone.current
+    if (phone == null || phone.drawnCovers) {
+        val cover = SampleCovers.forArt(artId)
+        Canvas(modifier.clip(RectangleShape)) { drawCover(cover) }
+        return
+    }
+    PhoneCover(phone, artId, SCREEN_PX, modifier.clip(RectangleShape))
+}
+
+/** A cover the phone sends: asked for as it is first drawn, and again when the link comes back. */
+@Composable
+private fun PhoneCover(phone: Phone, artId: String, px: Int, modifier: Modifier) {
+    val connected = phone.status == LinkStatus.OnPhone
+    LaunchedEffect(artId, px, connected) { phone.requestCover(artId, px) }
+    val picture = phone.cover(artId, px)
+    if (picture != null) {
+        Image(picture, contentDescription = null, modifier = modifier, contentScale = ContentScale.Crop)
+    } else {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh))
+    }
 }
 
 private fun DrawScope.drawCover(cover: DrawnCover) {

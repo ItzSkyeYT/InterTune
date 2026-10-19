@@ -14,10 +14,11 @@ import java.io.File
 import java.util.Properties
 
 /**
- * The remote half of the watch app reaches nothing but the phone: no internet of its own, so no
- * radio of the watch's woken for it and nothing fetched behind the phone's back. This holds it to
- * that until the Wi-Fi step decides otherwise, in the merged manifest too, where a library could
- * add the permission without a line here changing.
+ * The remote half of the watch app reaches nothing but the phone, over the Bluetooth bond it has
+ * already: no internet of its own, so no radio of the watch's woken for it and nothing fetched
+ * behind the phone's back, and no scan. This holds it to that until the Wi-Fi step decides
+ * otherwise, in the merged manifest too, where a library could add a permission without a line
+ * here changing.
  */
 class ManifestTest {
 
@@ -41,11 +42,24 @@ class ManifestTest {
     }
 
     @Test
-    fun `it asks for nothing beyond what its libraries need to run`() {
+    fun `it asks for the Bluetooth connection to the phone and nothing beyond what its libraries need to run`() {
         // Compose and AndroidX add one permission of their own, signature-protected and private to
-        // the app. Anything more is a change that should be made here on purpose.
+        // the app. The two Bluetooth ones reach the phone. Anything more is a change that should be
+        // made here on purpose.
         val others = permissions(mergedManifest()).filterNot { it == "dev.skye.intertune.wear.debug.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" || it == "dev.skye.intertune.wear.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" }
-        assertEquals(emptyList<String>(), others)
+        assertEquals(listOf("android.permission.BLUETOOTH", "android.permission.BLUETOOTH_CONNECT"), others.sorted())
+    }
+
+    @Test
+    fun `the old Bluetooth permission stops at Wear OS 3, and nothing asks to scan or to know where the watch is`() {
+        val manifest = File("src/main/AndroidManifest.xml").readText()
+        val legacy = manifest.substringAfter("\"android.permission.BLUETOOTH\"").substringBefore("/>")
+        assertTrue("android:maxSdkVersion=\"30\"" in legacy)
+        for (manifestFile in listOf(File("src/main/AndroidManifest.xml"), mergedManifest())) {
+            val asked = permissions(manifestFile)
+            assertFalse("android.permission.BLUETOOTH_SCAN" in asked)
+            assertFalse(asked.any { it.contains("LOCATION") })
+        }
     }
 
     @Test

@@ -6,12 +6,18 @@
 
 package dev.skye.intertune.wear
 
+import android.app.RemoteInput
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Parcelable
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,13 +27,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.wear.compose.foundation.SwipeToDismissKeys
 import androidx.wear.compose.foundation.rememberSwipeToDismissBoxState
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
+import dev.skye.intertune.wear.pairing.PairingScreen
+import dev.skye.intertune.wear.pairing.YourPhoneScreen
 import dev.skye.intertune.wear.sample.SamplePhone
 import dev.skye.intertune.wear.ui.ListScreen
+import dev.skye.intertune.wear.ui.LocalPhone
 import dev.skye.intertune.wear.ui.MoreScreen
 import dev.skye.intertune.wear.ui.NothingPlayingScreen
 import dev.skye.intertune.wear.ui.NowPlayingLook
@@ -62,6 +72,12 @@ sealed interface Screen {
     data class Browse(val ref: Ref) : Screen
 
     data class Search(val query: String) : Screen
+
+    /** Pairing with the phone, once, with six digits. */
+    data object Pairing : Screen
+
+    /** The phone this watch is paired with, and Forget this phone. */
+    data object YourPhone : Screen
 }
 
 /**
@@ -110,8 +126,21 @@ class Navigator(first: List<Screen>) {
     }
 }
 
-/** What a search opens with until the watch's own voice and keyboard input is wired in (step R3). */
+/** What a search of the made-up phone opens with: its results are the pictures' own. */
 const val SAMPLE_QUERY = "glass"
+
+/** The key the watch's voice and keyboard input hands the words back under. */
+private const val SEARCH_WORDS = "search"
+
+/**
+ * The watch's own voice and keyboard input, as the system offers it to every app on Wear OS: the
+ * remote input activity, given one RemoteInput, which hands back the words.
+ */
+private fun searchInput(label: String): Intent =
+    Intent("android.support.wearable.input.action.REMOTE_INPUT").putExtra(
+        "android.support.wearable.input.extra.REMOTE_INPUTS",
+        arrayOf<Parcelable>(RemoteInput.Builder(SEARCH_WORDS).setLabel(label).build()),
+    )
 
 /**
  * The watch app: Now playing over Start when the phone has a queue, Start alone when it has none.
@@ -128,32 +157,62 @@ fun WearApp(phone: Phone, look: NowPlayingLook = NowPlayingLook.COVER_BEHIND, di
     }
     val saved = rememberSaveableStateHolder()
     val context = LocalContext.current
-    val back = { navigator.pop()?.let { saved.removeState(it.key) } }
+    val back = {
+        navigator.pop()?.let {
+            // Leaving the pairing page stops the looking, and a pairing under way goes with it.
+            if (it.screen == Screen.Pairing) phone.stopPairing()
+            saved.removeState(it.key)
+        }
+    }
     val toNowPlaying = { navigator.showNowPlaying().forEach { saved.removeState(it.key) } }
     val current = navigator.stack.last()
     val previous = navigator.stack.getOrNull(navigator.stack.lastIndex - 1)
+    // Both Search buttons open the watch's own voice and keyboard input; the words go to the phone.
+    val words = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val text = result.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(SEARCH_WORDS)?.toString()?.trim()
+        if (!text.isNullOrEmpty()) navigator.push(Screen.Search(text))
+    }
+    val searchLabel = stringResource(R.string.search_hint)
+    val onSearch: () -> Unit = {
+        if (phone is SamplePhone) {
+            navigator.push(Screen.Search(SAMPLE_QUERY))
+        } else {
+            try {
+                words.launch(searchInput(searchLabel))
+            } catch (e: ActivityNotFoundException) {
+                Log.w("PhoneLink", "This watch has no voice and keyboard input to search with")
+            }
+        }
+    }
 
-    WearTheme(phone.nowPlaying?.colors) {
-        AppScaffold(timeText = { StatusTimeText(phone.status, dim = dim) }) {
-            if (dim) {
-                // The dim screen, whatever was on top: what plays, in grey and outlines, with
-                // nothing moving, so little of the screen is lit. The screens underneath leave off
-                // drawing; they keep their place in the stack and how far they were scrolled, and
-                // the one on top comes back as the watch wakes.
-                NowPlayingScreen(phone.nowPlaying, phone.nowPlayingAt, phone.status, dim = true)
-            } else {
-                BackHandler(enabled = previous != null) { back() }
-                SwipeToDismissBox(
-                    onDismissed = { back() },
-                    state = rememberSwipeToDismissBoxState(),
-                    backgroundKey = previous?.key ?: SwipeToDismissKeys.Background,
-                    contentKey = current.key,
-                    userSwipeEnabled = previous != null,
-                ) { isBackground ->
-                    val entry = if (isBackground) previous else current
-                    if (entry != null) {
-                        saved.SaveableStateProvider(entry.key) {
-                            ScreenContent(entry.screen, phone, look, navigator, toNowPlaying, onAway = { reason -> onAway(context, phone, reason) })
+    CompositionLocalProvider(LocalPhone provides phone) {
+        WearTheme(phone.nowPlaying?.colors) {
+            AppScaffold(timeText = { StatusTimeText(phone.status, dim = dim) }) {
+                if (dim) {
+                    // The dim screen, whatever was on top: what plays, in grey and outlines, with
+                    // nothing moving, so little of the screen is lit. The screens underneath leave
+                    // off drawing; they keep their place in the stack and how far they were
+                    // scrolled, and the one on top comes back as the watch wakes.
+                    NowPlayingScreen(phone.nowPlaying, phone.nowPlayingAt, phone.status, dim = true)
+                } else {
+                    BackHandler(enabled = previous != null) { back() }
+                    SwipeToDismissBox(
+                        onDismissed = { back() },
+                        state = rememberSwipeToDismissBoxState(),
+                        backgroundKey = previous?.key ?: SwipeToDismissKeys.Background,
+                        contentKey = current.key,
+                        userSwipeEnabled = previous != null,
+                    ) { isBackground ->
+                        val entry = if (isBackground) previous else current
+                        if (entry != null) {
+                            saved.SaveableStateProvider(entry.key) {
+                                ScreenContent(
+                                    entry.screen, phone, look, navigator, toNowPlaying,
+                                    onAway = { reason -> onAway(context, phone, navigator, reason) },
+                                    onSearch = onSearch,
+                                    back = { back() },
+                                )
+                            }
                         }
                     }
                 }
@@ -170,6 +229,8 @@ private fun ScreenContent(
     navigator: Navigator,
     toNowPlaying: () -> Unit,
     onAway: (AwayReason) -> Unit,
+    onSearch: () -> Unit,
+    back: () -> Unit,
 ) {
     val nowPlaying = phone.nowPlaying
     val playingId = nowPlaying?.song?.ref?.id
@@ -177,6 +238,8 @@ private fun ScreenContent(
     when (screen) {
         Screen.Start -> {
             AskWhenConnected(status) { phone.requestHome() }
+            // Not paired, or the phone no longer knows this watch: the one way on is to pair.
+            val unpaired = !phone.paired || (status as? LinkStatus.PhoneAway)?.reason == AwayReason.NOT_PAIRED
             StartScreen(
                 home = phone.home,
                 nowPlaying = nowPlaying,
@@ -198,10 +261,27 @@ private fun ScreenContent(
                     phone.play(it.ref, origin = Origin.RADIO)
                     toNowPlaying()
                 },
-                onSearch = { navigator.push(Screen.Search(SAMPLE_QUERY)) },
+                onSearch = onSearch,
                 onRetry = phone::retry,
+                paired = !unpaired,
+                phoneModel = phone.phoneModel,
+                onPair = { navigator.push(Screen.Pairing) },
+                onYourPhone = { navigator.push(Screen.YourPhone) },
             )
         }
+        Screen.Pairing -> PairingScreen(
+            state = phone.pairing,
+            onPair = phone::startPairing,
+            onAnswer = phone::confirmPairing,
+            onDone = back,
+        )
+        Screen.YourPhone -> YourPhoneScreen(
+            model = phone.phoneModel,
+            onForget = {
+                phone.forgetPhone()
+                back()
+            },
+        )
         Screen.NowPlaying -> NowPlayingScreen(
             nowPlaying = nowPlaying,
             receivedAt = phone.nowPlayingAt,
@@ -215,13 +295,14 @@ private fun ScreenContent(
             onMore = { navigator.push(Screen.More) },
             onVolume = phone::volume,
             onAway = onAway,
+            notice = phone.notice,
         )
         Screen.Queue -> {
             val queue = Ref(Ref.Kind.QUEUE)
             AskWhenConnected(status) { phone.requestList(queue) }
             val page = phone.list(queue)
             if (page == null) {
-                WaitingScreen(status, onRetry = phone::retry)
+                WaitingScreen(status, phone.problem(queue), onRetry = { retry(phone, status) { phone.requestList(queue) } })
             } else {
                 QueueScreen(
                     page = page,
@@ -268,7 +349,7 @@ private fun ScreenContent(
             AskWhenConnected(status, screen.ref) { phone.requestList(screen.ref) }
             val page = phone.list(screen.ref)
             if (page == null) {
-                WaitingScreen(status, onRetry = phone::retry)
+                WaitingScreen(status, phone.problem(screen.ref), onRetry = { retry(phone, status) { phone.requestList(screen.ref) } })
             } else {
                 val origin = if (screen.ref.kind == Ref.Kind.ALBUM) Origin.ALBUM else Origin.PLAYLIST
                 ListScreen(
@@ -297,7 +378,7 @@ private fun ScreenContent(
             AskWhenConnected(status, screen.query) { phone.requestSearch(screen.query) }
             val results = phone.search(screen.query)
             if (results == null) {
-                WaitingScreen(status, onRetry = phone::retry)
+                WaitingScreen(status, phone.searchProblem(screen.query), onRetry = { retry(phone, status) { phone.requestSearch(screen.query) } })
             } else {
                 SearchScreen(
                     results = results,
@@ -334,19 +415,25 @@ private fun AskWhenConnected(status: LinkStatus, key: Any? = null, ask: () -> Un
 }
 
 /**
- * The way out of "Phone away": Bluetooth's settings when Bluetooth is off, another try otherwise.
- * Not paired tries again too until the app has a pairing screen of its own (step R1): the watch's
- * Bluetooth settings cannot pair it with InterTune on the phone.
+ * The way out of "Phone away": Bluetooth's settings when Bluetooth is off, the pairing page when
+ * the watch is not paired (the watch's own Bluetooth settings cannot pair it with InterTune on the
+ * phone), another try otherwise.
  */
-private fun onAway(context: Context, phone: Phone, reason: AwayReason) {
+private fun onAway(context: Context, phone: Phone, navigator: Navigator, reason: AwayReason) {
     when (reason) {
         AwayReason.BLUETOOTH_OFF -> try {
             context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
         } catch (e: ActivityNotFoundException) {
             phone.retry()
         }
+        AwayReason.NOT_PAIRED -> navigator.push(Screen.Pairing)
         else -> phone.retry()
     }
+}
+
+/** Try again on a screen whose answer did not come: the link first if it is down, the question again if it is up. */
+private fun retry(phone: Phone, status: LinkStatus, ask: () -> Unit) {
+    if (status == LinkStatus.OnPhone) ask() else phone.retry()
 }
 
 @Preview(name = "The app as it opens", device = WATCH_41MM, showSystemUi = true)

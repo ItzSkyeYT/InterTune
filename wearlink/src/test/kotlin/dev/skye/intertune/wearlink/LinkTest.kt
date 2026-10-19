@@ -347,6 +347,9 @@ class LinkTest {
         assertArrayEquals(phonePaired.pairing.own.public.encoded, watchPaired.peerKey)
         assertEquals(Link.Event.Open(1, phoneHello), watch.heard().last())
         assertEquals(Link.Event.Open(1, watchHello), phone.heard().last())
+        // Each side knows whom the session is with: the phone tells its watches apart by it.
+        assertArrayEquals(watchPaired.pairing.ownId, phone.peerKeyId)
+        assertArrayEquals(phonePaired.pairing.ownId, watch.peerKeyId)
 
         // And the session works like any other.
         assertEquals(listOf(Link.Event.Received(GetHome(9))), phone.receive(watch.send(GetHome(9))).events)

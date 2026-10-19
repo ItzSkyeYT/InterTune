@@ -9,6 +9,16 @@
       and ManifestTest fails if this file or a library adds it before there is a reason to.
     -->
 
+    <!--
+      Bluetooth connections to the phone the watch is bonded with already: no scan and no
+      location. BLUETOOTH is what Wear OS 3 asks for and is given with the app; from Wear OS 4 the
+      pairing page asks for BLUETOOTH_CONNECT, "Nearby devices", before its first try.
+    -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

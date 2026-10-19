@@ -77,4 +77,25 @@
     <string name="volume_level">%1$d of %2$d</string>
     <string name="volume_up">Louder</string>
     <string name="volume_down">Quieter</string>
+
+    <!-- Pairing with the phone, once, with six digits on both screens. -->
+    <string name="pair">Pair</string>
+    <string name="pair_how">On your phone, open InterTune, then Settings, Player and audio, Watch.</string>
+    <string name="pair_looking">Looking for your phone…</string>
+    <string name="pair_same_number">Same number on your phone?</string>
+    <string name="pair_confirm_on_phone">Confirm on your phone</string>
+    <string name="pair_done">Paired</string>
+    <string name="pair_mismatch">The numbers didn\'t match. Nothing was saved.</string>
+    <string name="pair_no_phone">No phone answered. Is its pairing page open?</string>
+    <string name="allow_nearby">Allow nearby devices so the watch can reach your phone.</string>
+    <string name="your_phone">Your phone</string>
+    <string name="forget_phone">Forget this phone</string>
+    <string name="forget_phone_text">The watch will need to pair again.</string>
+
+    <!-- What the phone said when it could not do what was asked. -->
+    <string name="phone_offline">No internet on your phone</string>
+    <string name="not_found">Not found</string>
+    <string name="did_not_start">Didn\'t start on your phone</string>
+    <!-- The search box's label, read out as the watch's voice and keyboard input opens. -->
+    <string name="search_hint">Search</string>
 </resources>

@@ -11,12 +11,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.wear.ambient.AmbientLifecycleObserver
-import dev.skye.intertune.wear.sample.SamplePhone
+import dev.skye.intertune.wear.link.PhoneLink
 
-/** The watch app's one activity. It only draws: no service, no alarm, nothing running once it closes. */
+/**
+ * The watch app's one activity. It draws, and holds the link to the phone open while it is in
+ * front: no service, no alarm, nothing running once it has been gone half a minute.
+ */
 class MainActivity : ComponentActivity() {
     /** Whether the watch has dimmed its screen with the app on it. */
     private var dim by mutableStateOf(false)
@@ -30,10 +34,12 @@ class MainActivity : ComponentActivity() {
         object : AmbientLifecycleObserver.AmbientLifecycleCallback {
             override fun onEnterAmbient(ambientDetails: AmbientLifecycleObserver.AmbientDetails) {
                 dim = true
+                PhoneLink.dim(true)
             }
 
             override fun onExitAmbient() {
                 dim = false
+                PhoneLink.dim(false)
             }
         },
     )
@@ -41,9 +47,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycle.addObserver(ambient)
+        val phone = PhoneLink.init(applicationContext)
+        // The link is wanted while the app is in front, and let go 30 s after it leaves.
+        lifecycle.addObserver(
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> PhoneLink.wanted(true)
+                    Lifecycle.Event.ON_STOP -> PhoneLink.wanted(false)
+                    else -> Unit
+                }
+            },
+        )
         setContent {
-            // Made-up songs until the link to the phone exists: nothing here talks to anything yet.
-            val phone = remember { SamplePhone() }
             WearApp(phone, dim = dim)
         }
     }
