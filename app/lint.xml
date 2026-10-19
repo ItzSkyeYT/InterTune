@@ -22,4 +22,16 @@
         by default, and 44 of them buried five NewApi errors that were real crashes below minSdk.
     -->
     <issue id="LocalContextGetResourceValueCall" severity="warning" />
+
+    <!--
+        This check reads one manifest, the build type's when it has one, and passes when any
+        service in it names a foreground type. Since the debug and preview manifests declare the
+        watch link's service (Unreleased.WATCH_LINK), which is bound by the system and never runs in
+        the foreground, it no longer sees the type the main manifest gives RecognitionService, and
+        calls that service's startForeground wrong. The merged manifest has the type; this ignores
+        the check for that one file only, and only until the watch link's service moves into main.
+    -->
+    <issue id="ForegroundServiceType">
+        <ignore path="src/main/java/com/dd3boh/outertune/recognition/RecognitionService.kt" />
+    </issue>
 </lint>

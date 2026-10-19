@@ -247,16 +247,17 @@ internal class WatchBridge(
         when (ref.kind) {
             Ref.Kind.LIKED_SONGS -> librarySongs(context.getString(R.string.liked_songs), PlaylistEntity.LIKED_PLAYLIST_ID)
             Ref.Kind.PLAYLIST -> {
-                if (ref.id == PlaylistEntity.LIKED_PLAYLIST_ID || ref.id == PlaylistEntity.DOWNLOADED_PLAYLIST_ID) {
-                    return@withContext librarySongs(context.getString(R.string.liked_songs), ref.id)
-                }
+                if (ref.id == PlaylistEntity.LIKED_PLAYLIST_ID) return@withContext librarySongs(context.getString(R.string.liked_songs), ref.id)
+                if (ref.id == PlaylistEntity.DOWNLOADED_PLAYLIST_ID) return@withContext librarySongs(context.getString(R.string.downloaded_songs), ref.id)
                 val stored = database.playlist(ref.id).first()
                 val p = stored?.playlist
                 when {
                     // What the phone's own playlist screen opens: the songs it holds, unless it is a
                     // followed playlist with none stored yet, which is read from YouTube.
-                    p != null && (p.isEditable || p.isLocal || p.browseId == null || stored.songCount != 0) ->
-                        Loaded(p.name, "", WatchArt.id(WatchArt.PLAYLIST, p.id), callback.playlistSongs(p.id).map { it.toMediaMetadata() }.toMutableList(), null, stored.songCount)
+                    p != null && (p.isEditable || p.isLocal || p.browseId == null || stored.songCount != 0) -> {
+                        val songs = callback.playlistSongs(p.id).map { it.toMediaMetadata() }
+                        Loaded(p.name, "", WatchArt.id(WatchArt.PLAYLIST, p.id), songs.toMutableList(), null, songs.size)
+                    }
                     else -> youTubePlaylist(ref, p?.browseId ?: ref.id, upTo)
                 }
             }

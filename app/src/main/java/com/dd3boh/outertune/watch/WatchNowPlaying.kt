@@ -151,9 +151,12 @@ internal class WatchNowPlaying(
             }
             return
         }
-        val seek = seekPending
+        val state = build(song)
+        // A seek is told, and so is a clock the watch ran on while the song buffered, once it is
+        // more than a moment out: nothing else about the position is.
+        val seek = seekPending || gate.drift(state) > DRIFT_MS
         seekPending = false
-        decide(gate.offer(build(song), seek))
+        decide(gate.offer(state, seek))
     }
 
     private fun decide(decision: PushGate.Decision) {
@@ -293,5 +296,6 @@ internal class WatchNowPlaying(
     private companion object {
         const val TAG = "WatchLink"
         const val COLORS_WAIT_MS = 300L
+        const val DRIFT_MS = 1_500L
     }
 }

@@ -72,6 +72,20 @@ class WatchKeysTest {
     }
 
     @Test
+    fun `a watch that pairs again replaces its old keys, and keeps its association`() {
+        val keys = WatchKeys(File(folder.root, "watches.bin"))
+        val first = watch(1)
+        keys.put(first)
+        keys.update(first.peerKeyId) { it.copy(associationId = 7) }
+        // The same watch, by its address, with new keys after it forgot the phone.
+        val again = KeptPairing(Keys.newPair(), Keys.newPair().public.encoded, "Pixel Watch 1", first.address, pairedAt = 5_000)
+        keys.put(again)
+        assertEquals(1, keys.all().size)
+        assertNull(keys.find(first.peerKeyId))
+        assertEquals(7, keys.find(again.peerKeyId)?.associationId)
+    }
+
+    @Test
     fun `the association's id is kept with its watch`() {
         val keys = WatchKeys(File(folder.root, "watches.bin"))
         val watch = watch(1)

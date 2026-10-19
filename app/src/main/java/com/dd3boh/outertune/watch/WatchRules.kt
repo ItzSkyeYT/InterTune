@@ -175,6 +175,17 @@ internal class PushGate(private val minGapMs: Long = 250, private val clock: () 
         return send(state, now)
     }
 
+    /**
+     * How far [state]'s position is from where the watch's clock has got to with the last state
+     * sent, in milliseconds; 0 for another song. A song that buffered while the watch's clock ran
+     * on is behind it by the time it plays.
+     */
+    fun drift(state: NowPlaying): Long {
+        val last = sent ?: return 0
+        if (last.song?.ref != state.song?.ref) return 0
+        return kotlin.math.abs(last.positionAt(clock() - sentAt) - state.positionMs)
+    }
+
     /** Forgets what was sent, so the next offer goes whatever it holds: for a watch that just opened. */
     fun reset() {
         sent = null

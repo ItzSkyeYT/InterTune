@@ -64,6 +64,26 @@ class WatchManifestTest {
     }
 
     @Test
+    fun `the services that run in the foreground still name their type, which lint can no longer see`() {
+        // lint.xml ignores ForegroundServiceType for RecognitionService: with a service in the
+        // debug and preview manifests, lint reads only those for it. This reads the main one.
+        val main = manifest("main")
+        for ((service, type) in listOf(
+            ".recognition.RecognitionService" to "microphone",
+            ".playback.MusicService" to "mediaPlayback",
+            ".playback.ExoDownloadService" to "dataSync",
+        )) {
+            val entry = main.substringAfter("android:name=\"$service\"", "").substringBefore(">")
+            assertTrue("$service has no foreground type", "android:foregroundServiceType=\"$type\"" in entry)
+        }
+        // The watch link's service is bound by the system and never runs in the foreground.
+        for (build in listOf("debug", "preview")) {
+            val service = manifest(build).substringAfter("WatchCompanionService\"", "").substringBefore("</service>")
+            assertFalse("foregroundServiceType" in service)
+        }
+    }
+
+    @Test
     fun `the preview build type still takes the debug build's settings and its own folder`() {
         // Why the lines are written twice: a build type reads the folder of its own name.
         val build = File("build.gradle.kts").readText()

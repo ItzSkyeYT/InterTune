@@ -115,6 +115,17 @@ class PushGateTest {
     }
 
     @Test
+    fun `the drift of the watch's clock from the phone's is measured from the last state sent`() {
+        gate.offer(playing)
+        now += 2_000
+        // The watch has the song at 3 s; the phone buffered for one and a half and is at 1.5 s.
+        assertEquals(1_500L, gate.drift(playing.copy(positionMs = 1_500)))
+        assertEquals(0L, gate.drift(playing.copy(positionMs = 3_000)))
+        // Another song has no drift: it is told as a change anyway.
+        assertEquals(0L, gate.drift(playing.copy(song = Item(Ref(Ref.Kind.SONG, "t"), "Tidewater"), positionMs = 0)))
+    }
+
+    @Test
     fun `a watch that has just opened is told whatever there is`() {
         gate.offer(playing)
         gate.reset()

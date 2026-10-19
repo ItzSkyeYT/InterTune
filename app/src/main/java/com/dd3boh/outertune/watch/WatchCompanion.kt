@@ -47,12 +47,14 @@ internal object WatchCompanion {
             .build()
         val main = Handler(Looper.getMainLooper())
         val callback = object : CompanionDeviceManager.Callback() {
+            @RequiresApi(Build.VERSION_CODES.TIRAMISU)
             override fun onAssociationPending(intentSender: IntentSender) = launch(intentSender)
 
             // Android 12's callback, which 13 replaced with onAssociationPending.
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onDeviceFound(intentSender: IntentSender) = launch(intentSender)
 
+            @RequiresApi(Build.VERSION_CODES.TIRAMISU)
             override fun onAssociationCreated(associationInfo: AssociationInfo) {
                 Log.i(TAG, "The watch is associated (${associationInfo.id})")
                 done(associationInfo.id)
@@ -142,6 +144,7 @@ class WatchCompanionService : CompanionDeviceService() {
         WatchLink.init(applicationContext)
     }
 
+    @RequiresApi(36)
     override fun onDevicePresenceEvent(event: DevicePresenceEvent) {
         val key = "id:${event.associationId}"
         when (event.event) {
@@ -151,11 +154,13 @@ class WatchCompanionService : CompanionDeviceService() {
     }
 
     // Android 13 to 15's callbacks, which 16 replaced with onDevicePresenceEvent.
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onDeviceAppeared(associationInfo: AssociationInfo) {
         if (Build.VERSION.SDK_INT < 36) came("id:${associationInfo.id}")
     }
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     @Suppress("OVERRIDE_DEPRECATION")
     override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
         if (Build.VERSION.SDK_INT < 36) went("id:${associationInfo.id}")

@@ -30,11 +30,16 @@ internal class WatchKeys(private val file: File) {
     @Synchronized
     fun find(peerKeyId: ByteArray): KeptPairing? = all().firstOrNull { it.peerKeyId.contentEquals(peerKeyId) }
 
-    /** Keeps [pairing], in place of one with the same watch key; past [MOST] the oldest goes. */
+    /**
+     * Keeps [pairing], in place of one with the same watch key or the same watch: a watch paired
+     * again replaces itself, and keeps the system's association it had. Past [MOST] the oldest goes.
+     */
     @Synchronized
     fun put(pairing: KeptPairing) {
-        val others = all().filterNot { it.peerKeyId.contentEquals(pairing.peerKeyId) }
-        save((others + pairing).sortedBy { it.pairedAt }.takeLast(MOST))
+        val sameWatch = all().filter { it.peerKeyId.contentEquals(pairing.peerKeyId) || (pairing.address.isNotEmpty() && it.address.equals(pairing.address, ignoreCase = true)) }
+        val associationId = pairing.associationId.takeIf { it != 0 } ?: sameWatch.firstOrNull { it.associationId != 0 }?.associationId ?: 0
+        val others = all() - sameWatch.toSet()
+        save((others + pairing.copy(associationId = associationId)).sortedBy { it.pairedAt }.takeLast(MOST))
     }
 
     /** Forgets the watch [peerKeyId]: its keys are gone, and it must pair again. */
