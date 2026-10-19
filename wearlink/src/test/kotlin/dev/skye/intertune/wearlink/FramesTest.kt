@@ -91,8 +91,27 @@ class FramesTest {
     }
 
     @Test
-    fun `a frame of an unknown kind is refused`() {
-        refused(LinkException.Reason.FRAME_KIND) { FrameReader().read(header(2, 3) + byteArrayOf(9)) }
+    fun `a frame of an unknown kind is refused, as soon as its kind byte is in`() {
+        refused(LinkException.Reason.FRAME_KIND) { FrameReader().read(header(2, 9) + byteArrayOf(9)) }
+        // Only the length and the kind have come: the rest of the frame is not waited for.
+        refused(LinkException.Reason.FRAME_KIND) { FrameReader().readRaw(header(60_000, 0)) }
+    }
+
+    @Test
+    fun `a sealed frame comes out as it came, for the link to open, and a plain reader refuses it`() {
+        val sealed = header(5, Frames.KIND_SEALED) + byteArrayOf(1, 2, 3, 4)
+        val raw = FrameReader().readRaw(sealed).single()
+        assertEquals(Frames.KIND_SEALED, raw.kind)
+        assertEquals(listOf<Byte>(1, 2, 3, 4), raw.body.toList())
+        refused(LinkException.Reason.FRAME_KIND) { FrameReader().read(sealed) }
+    }
+
+    @Test
+    fun `a frame read raw decodes to the same frame`() {
+        for (frame in listOf(small, withCover)) {
+            val raw = FrameReader().readRaw(Frames.encode(frame)).single()
+            assertEquals(frame, Frames.decode(raw.kind, raw.body))
+        }
     }
 
     @Test

@@ -39,6 +39,55 @@ data class Hello(
 
 data class Bye(val reason: ByeReason = ByeReason.CLOSING) : Message
 
+// The link's own, between Hello and everything else: pairing once, then opening each session with
+// the keys pairing left. [Link] handles these itself and never passes them to the app.
+
+/**
+ * A watch that has no keys starts a pairing: a hash of the public key and the random bytes it will
+ * send in [PairReveal]. Sent before it has seen the phone's, so it cannot pick its key afterwards
+ * to make the six digits come out as someone in the middle wants.
+ */
+class PairStart(val commitment: ByteArray) : Message {
+    override fun equals(other: Any?): Boolean = other is PairStart && other.commitment.contentEquals(commitment)
+    override fun hashCode(): Int = commitment.contentHashCode()
+    override fun toString(): String = "PairStart(${commitment.size} bytes)"
+}
+
+/** The phone's answer to [PairStart], only while its pairing dialog is open: its new public key and random bytes. */
+class PairKey(val publicKey: ByteArray, val nonce: ByteArray) : Message {
+    override fun equals(other: Any?): Boolean = other is PairKey && other.publicKey.contentEquals(publicKey) && other.nonce.contentEquals(nonce)
+    override fun hashCode(): Int = publicKey.contentHashCode() * 31 + nonce.contentHashCode()
+    override fun toString(): String = "PairKey(${publicKey.size} + ${nonce.size} bytes)"
+}
+
+/** The watch's key and random bytes, which the phone checks against the [PairStart] that promised them. */
+class PairReveal(val publicKey: ByteArray, val nonce: ByteArray) : Message {
+    override fun equals(other: Any?): Boolean = other is PairReveal && other.publicKey.contentEquals(publicKey) && other.nonce.contentEquals(nonce)
+    override fun hashCode(): Int = publicKey.contentHashCode() * 31 + nonce.contentHashCode()
+    override fun toString(): String = "PairReveal(${publicKey.size} + ${nonce.size} bytes)"
+}
+
+/** What the person tapped on this side once the six digits were shown: "They match", or not. */
+data class PairConfirm(val accepted: Boolean) : Message
+
+/**
+ * Opens a session on a paired link: who this side is (the first bytes of a hash of its public
+ * key) and fresh random bytes, from which both sides work out the session's keys. The watch
+ * sends it first and the phone answers with its own.
+ */
+class Open(val keyId: ByteArray, val nonce: ByteArray) : Message {
+    override fun equals(other: Any?): Boolean = other is Open && other.keyId.contentEquals(keyId) && other.nonce.contentEquals(nonce)
+    override fun hashCode(): Int = keyId.contentHashCode() * 31 + nonce.contentHashCode()
+    override fun toString(): String = "Open(${keyId.size} + ${nonce.size} bytes)"
+}
+
+/**
+ * The watch's first sealed frame: the session's keys work, and the phone may start. Until it
+ * arrives the phone does nothing for whoever connected, so a stranger with an old key id gets no
+ * further than the handshake.
+ */
+data object Ready : Message
+
 // Watch to phone. Each is answered once: with its data, with Done or Failed, or with Unsupported.
 
 /** A control, for the song [songId] the watch showed, so a late like never lands on the next song. */
@@ -114,6 +163,10 @@ data class NowPlaying(
     val volumeMax: Int = 0,
     /** The song's colours, or null for InterTune's own. */
     val colors: SongColors? = null,
+    /** Where the phone sends the music. */
+    val outputKind: OutputKind = OutputKind.UNKNOWN,
+    /** What the phone's own output button says, such as "This phone" or "Living room TV". */
+    val outputName: String = "",
 ) : Message {
     /**
      * Where the song is [sinceReceivedMs] after this arrived on the watch: still, when paused, and

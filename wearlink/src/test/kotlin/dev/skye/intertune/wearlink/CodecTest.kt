@@ -8,6 +8,7 @@ package dev.skye.intertune.wearlink
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,12 @@ class CodecTest {
     private val samples: List<Message> = listOf(
         Hello(Role.WATCH, lowest = 1, highest = 3, appVersion = "0.13", device = "Pixel Watch 4"),
         Bye(ByeReason.NO_COMMON_VERSION),
+        PairStart(ByteArray(32) { it.toByte() }),
+        PairKey(ByteArray(91) { (it * 3).toByte() }, ByteArray(16) { (it + 40).toByte() }),
+        PairReveal(ByteArray(91) { (it * 5).toByte() }, ByteArray(16) { (it + 80).toByte() }),
+        PairConfirm(accepted = true),
+        Open(ByteArray(8) { (it + 1).toByte() }, ByteArray(16) { (200 - it).toByte() }),
+        Ready,
         Control(4, ControlAction.LIKE, "song-glass-harbour"),
         Volume(5, -3),
         GetHome(6),
@@ -54,6 +61,8 @@ class CodecTest {
             volume = 8,
             volumeMax = 15,
             colors = teal,
+            outputKind = OutputKind.CAST_SPEAKER,
+            outputName = "Kitchen speaker",
         ),
         Home(
             12,
@@ -86,11 +95,32 @@ class CodecTest {
     @Test
     fun `the samples hold one of every type, so a new message gets a round trip too`() {
         val types = with(Codec) {
-            setOf(HELLO, BYE, CONTROL, VOLUME, GET_HOME, GET_LIST, SEARCH, PLAY, PLAY_QUEUE_ITEM, GET_ART,
+            setOf(HELLO, BYE, PAIR_START, PAIR_KEY, PAIR_REVEAL, PAIR_CONFIRM, OPEN, READY,
+                CONTROL, VOLUME, GET_HOME, GET_LIST, SEARCH, PLAY, PLAY_QUEUE_ITEM, GET_ART,
                 NOW_PLAYING, HOME, LIST_PAGE, SEARCH_RESULTS, ART, DONE, FAILED, UNSUPPORTED)
         }
         assertEquals(types, samples.map { Codec.typeOf(it) }.toSet())
-        assertEquals("type numbers are never shared", 18, types.size)
+        assertEquals("type numbers are never shared", 24, types.size)
+    }
+
+    @Test
+    fun `the link's own messages are its own, and each comes from the side that sends it`() {
+        assertEquals(listOf(Codec.HELLO, Codec.PAIR_START, Codec.PAIR_KEY, Codec.PAIR_REVEAL, Codec.PAIR_CONFIRM, Codec.OPEN, Codec.READY),
+            (1..40).filter { Codec.isLinkMessage(it) })
+        assertEquals(Role.WATCH, Codec.senderOf(Codec.PAIR_START))
+        assertEquals(Role.PHONE, Codec.senderOf(Codec.PAIR_KEY))
+        assertEquals(Role.WATCH, Codec.senderOf(Codec.PAIR_REVEAL))
+        assertEquals(Role.WATCH, Codec.senderOf(Codec.READY))
+        assertNull(Codec.senderOf(Codec.PAIR_CONFIRM))
+        assertNull(Codec.senderOf(Codec.OPEN))
+        assertFalse("pairing is not a request the app answers", (Codec.PAIR_START..Codec.READY).any { Codec.isRequest(it) })
+    }
+
+    @Test
+    fun `a byte field compares by content`() {
+        assertEquals(Open(byteArrayOf(1, 2), byteArrayOf(3)), Open(byteArrayOf(1, 2), byteArrayOf(3)))
+        assertTrue(Open(byteArrayOf(1, 2), byteArrayOf(3)) != Open(byteArrayOf(1, 2), byteArrayOf(4)))
+        assertEquals(PairStart(byteArrayOf(7)).hashCode(), PairStart(byteArrayOf(7)).hashCode())
     }
 
     @Test
@@ -102,6 +132,8 @@ class CodecTest {
         assertNull(nothing.colors)
         assertEquals(1f, nothing.speed)
         assertEquals(Repeat.OFF, nothing.repeat)
+        assertEquals(OutputKind.UNKNOWN, nothing.outputKind)
+        assertEquals("", nothing.outputName)
         // A message of nothing but its type number: a Done with no id.
         assertEquals(Done(0), Codec.decode(Frame(byteArrayOf(Codec.DONE.toByte()))))
     }

@@ -161,4 +161,29 @@ enum class ByeReason(override val wire: Int) : WireEnum {
 
     /** The other side sent something this one could not read. */
     PROTOCOL_ERROR(2),
+
+    /** This side does not know the other's key, or was asked to pair while it was not pairing. */
+    NOT_PAIRED(3),
+
+    /** Someone said the six digits did not match, or cancelled: nothing of the pairing is kept. */
+    PAIRING_REFUSED(4),
+}
+
+/**
+ * Where the phone sends the music, as its own output button says it, so the watch can show the
+ * same: the phone itself, headphones, a cable, a device that casts. The name that goes with it
+ * travels as words the phone already shows, never worked out on the watch.
+ */
+enum class OutputKind(override val wire: Int) : WireEnum {
+    UNKNOWN(0),
+    PHONE(1),
+    BLUETOOTH(2),
+    WIRED(3),
+    OTHER(4),
+
+    /** A receiver with a screen, such as a television with a Chromecast. */
+    CAST_SCREEN(5),
+
+    /** A receiver with only sound, such as a speaker. */
+    CAST_SPEAKER(6),
 }

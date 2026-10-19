@@ -21,6 +21,14 @@ object Codec {
     const val HELLO = 1
     const val BYE = 2
 
+    // The link's own, before a session opens.
+    const val PAIR_START = 3
+    const val PAIR_KEY = 4
+    const val PAIR_REVEAL = 5
+    const val PAIR_CONFIRM = 6
+    const val OPEN = 7
+    const val READY = 8
+
     // Watch to phone.
     const val CONTROL = 10
     const val VOLUME = 11
@@ -47,6 +55,12 @@ object Codec {
     fun typeOf(message: Message): Int = when (message) {
         is Hello -> HELLO
         is Bye -> BYE
+        is PairStart -> PAIR_START
+        is PairKey -> PAIR_KEY
+        is PairReveal -> PAIR_REVEAL
+        is PairConfirm -> PAIR_CONFIRM
+        is Open -> OPEN
+        is Ready -> READY
         is Control -> CONTROL
         is Volume -> VOLUME
         is GetHome -> GET_HOME
@@ -69,13 +83,19 @@ object Codec {
     /**
      * Which side may send a message of [type]: null for either, and for a type this version does not
      * know. Done, Failed and Unsupported go either way, since a later version may have the phone ask
-     * the watch something too.
+     * the watch something too. PairConfirm and Open go either way because each side sends its own.
      */
     fun senderOf(type: Int): Role? = when (type) {
-        in CONTROL..GET_ART -> Role.WATCH
-        NOW_PLAYING, HOME, LIST_PAGE, SEARCH_RESULTS, ART -> Role.PHONE
+        in CONTROL..GET_ART, PAIR_START, PAIR_REVEAL, READY -> Role.WATCH
+        NOW_PLAYING, HOME, LIST_PAGE, SEARCH_RESULTS, ART, PAIR_KEY -> Role.PHONE
         else -> null
     }
+
+    /**
+     * Whether a message of [type] belongs to the link itself (Hello, the pairing, the opening of a
+     * session), which [Link] reads and writes on its own and never hands to the app or takes from it.
+     */
+    fun isLinkMessage(type: Int): Boolean = type == HELLO || type in PAIR_START..READY
 
     /** Whether a message of [type] is a request, which the other side waits to see answered. */
     fun isRequest(type: Int): Boolean = type in CONTROL..GET_ART
@@ -94,6 +114,21 @@ object Codec {
                 w.string(6, message.device)
             }
             is Bye -> w.int(2, message.reason.wire)
+            is PairStart -> w.bytes(2, message.commitment)
+            is PairKey -> {
+                w.bytes(2, message.publicKey)
+                w.bytes(3, message.nonce)
+            }
+            is PairReveal -> {
+                w.bytes(2, message.publicKey)
+                w.bytes(3, message.nonce)
+            }
+            is PairConfirm -> w.bool(2, message.accepted)
+            is Open -> {
+                w.bytes(2, message.keyId)
+                w.bytes(3, message.nonce)
+            }
+            is Ready -> Unit
             is Control -> {
                 w.int(2, message.action.wire)
                 w.string(3, message.songId)
@@ -148,6 +183,8 @@ object Codec {
                         bits(4, colors.onContainer)
                     }
                 }
+                w.int(19, message.outputKind.wire)
+                w.string(20, message.outputName)
             }
             is Home -> message.sections.forEach { section ->
                 w.message(2) {
@@ -202,6 +239,12 @@ object Codec {
                 device = f.string(6),
             )
             BYE -> Bye(wireEnum(f.int(2), ByeReason.CLOSING))
+            PAIR_START -> PairStart(f.bytes(2))
+            PAIR_KEY -> PairKey(f.bytes(2), f.bytes(3))
+            PAIR_REVEAL -> PairReveal(f.bytes(2), f.bytes(3))
+            PAIR_CONFIRM -> PairConfirm(f.bool(2))
+            OPEN -> Open(f.bytes(2), f.bytes(3))
+            READY -> Ready
             CONTROL -> Control(id, wireEnum(f.int(2), ControlAction.UNKNOWN), f.string(3))
             VOLUME -> Volume(id, f.signed(2))
             GET_HOME -> GetHome(id)
@@ -236,6 +279,8 @@ object Codec {
                 volume = f.int(16),
                 volumeMax = f.int(17),
                 colors = f.message(18)?.let { SongColors(it.bits(1), it.bits(2), it.bits(3), it.bits(4)) },
+                outputKind = wireEnum(f.int(19), OutputKind.UNKNOWN),
+                outputName = f.string(20),
             )
             HOME -> Home(id, f.messages(2).map { s ->
                 Section(wireEnum(s.int(1), Section.Kind.UNKNOWN), s.string(2), s.messages(3).map { it.toItem() })

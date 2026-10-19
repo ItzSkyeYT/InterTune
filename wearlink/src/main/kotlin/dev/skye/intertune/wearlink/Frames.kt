@@ -22,12 +22,20 @@ class Frame(val message: ByteArray, val attachment: ByteArray? = null) {
 }
 
 /**
+ * A frame as the stream delivered it: its kind, and the bytes after the kind byte. A sealed frame
+ * stays like this until [Link] has opened it; the other kinds are read with [Frames.decode].
+ */
+class RawFrame(val kind: Int, val body: ByteArray)
+
+/**
  * How frames are laid on a stream of bytes, Bluetooth's or a socket's.
  *
  * A frame is a 4-byte length (big-endian) and then that many bytes: a kind byte, then for
  * [KIND_MESSAGE] the message, and for [KIND_WITH_ATTACHMENT] a 4-byte message length, the message
- * and the attachment. A length over [MAX_LENGTH] closes the link, so a stream out of step, or a
- * peer that is not ours, cannot make the other side hold megabytes waiting for a frame to end.
+ * and the attachment. A [KIND_SEALED] frame holds one of those two, kind byte and all, sealed with
+ * the session's key (see [Link]). A length over [MAX_LENGTH] closes the link, so a stream out of
+ * step, or a peer that is not ours, cannot make the other side hold megabytes waiting for a frame
+ * to end.
  */
 object Frames {
     /** The most a frame may hold after its length: 64 KiB, room for a cover of 20 KB many times over. */
@@ -35,6 +43,15 @@ object Frames {
 
     const val KIND_MESSAGE = 1
     const val KIND_WITH_ATTACHMENT = 2
+
+    /** A frame of one of the two kinds above, kind byte and all, sealed: what a paired link sends once open. */
+    const val KIND_SEALED = 3
+
+    /**
+     * The most a frame may hold after its length and before sealing: sealing adds a kind byte of
+     * its own and a 16-byte tag, and the sealed frame must still fit in [MAX_LENGTH].
+     */
+    const val MAX_SEALED_INNER = MAX_LENGTH - 1 - Seal.TAG_BYTES
 
     fun encode(frame: Frame): ByteArray {
         val attachment = frame.attachment
@@ -52,6 +69,25 @@ object Frames {
             attachment.copyInto(out, 9 + frame.message.size)
         }
         return out
+    }
+
+    /**
+     * The frame of [kind] whose bytes after the kind byte are [body] from [from] to [to]: what
+     * [FrameReader] reads off the stream, and what [Link] finds inside a sealed frame.
+     */
+    fun decode(kind: Int, body: ByteArray, from: Int = 0, to: Int = body.size): Frame = when (kind) {
+        KIND_MESSAGE -> Frame(body.copyOfRange(from, to))
+        KIND_WITH_ATTACHMENT -> {
+            val length = to - from
+            if (length < 4) throw LinkException(LinkException.Reason.FRAME_TOO_SHORT, "an attachment frame of ${length + 1} bytes")
+            val messageLength = getInt(body, from)
+            if (messageLength < 0 || messageLength > length - 4) {
+                throw LinkException(LinkException.Reason.FRAME_TOO_SHORT, "a message of $messageLength bytes in a frame of ${length + 1}")
+            }
+            val messageStart = from + 4
+            Frame(body.copyOfRange(messageStart, messageStart + messageLength), body.copyOfRange(messageStart + messageLength, to))
+        }
+        else -> throw LinkException(LinkException.Reason.FRAME_KIND, "a frame of kind $kind")
     }
 
     internal fun putInt(out: ByteArray, at: Int, value: Int) {
@@ -76,22 +112,24 @@ class FrameReader {
     private var end = 0
     private var broken = false
 
-    /** Takes the bytes that arrived and returns the frames they complete, in order. */
-    fun read(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset): List<Frame> {
+    /**
+     * Takes the bytes that arrived and returns the frames they complete, in order. For a stream
+     * that is never sealed: a sealed frame is refused here, since only [Link] holds the keys.
+     */
+    fun read(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset): List<Frame> =
+        guarded { readRaw(bytes, offset, length).map { Frames.decode(it.kind, it.body) } }
+
+    /** Takes the bytes that arrived and returns the frames they complete, in order, each as it came. */
+    fun readRaw(bytes: ByteArray, offset: Int = 0, length: Int = bytes.size - offset): List<RawFrame> = guarded {
         check(!broken) { "the stream already failed" }
         append(bytes, offset, length)
-        val frames = ArrayList<Frame>(1)
-        try {
-            while (true) frames += next() ?: break
-        } catch (e: LinkException) {
-            broken = true
-            throw e
-        }
+        val frames = ArrayList<RawFrame>(1)
+        while (true) frames += next() ?: break
         if (start == end) {
             start = 0
             end = 0
         }
-        return frames
+        frames
     }
 
     /** Called when the stream ends: fine between frames, a cut-off frame inside one. */
@@ -102,7 +140,14 @@ class FrameReader {
         }
     }
 
-    private fun next(): Frame? {
+    private inline fun <T> guarded(block: () -> T): T = try {
+        block()
+    } catch (e: LinkException) {
+        broken = true
+        throw e
+    }
+
+    private fun next(): RawFrame? {
         if (end - start < 4) return null
         val length = Frames.getInt(buffer, start)
         // Checked as soon as the length is in, not once the frame is: a wrong length should not
@@ -111,24 +156,16 @@ class FrameReader {
             throw LinkException(LinkException.Reason.FRAME_TOO_LONG, "a frame of ${length.toUInt()} bytes")
         }
         if (length < 1) throw LinkException(LinkException.Reason.FRAME_TOO_SHORT, "a frame with no kind")
+        // The kind is known as soon as its byte is in, so a peer that is not ours is refused at once.
+        if (end - start >= 5) {
+            val kind = buffer[start + 4].toInt()
+            if (kind != Frames.KIND_MESSAGE && kind != Frames.KIND_WITH_ATTACHMENT && kind != Frames.KIND_SEALED) {
+                throw LinkException(LinkException.Reason.FRAME_KIND, "a frame of kind $kind")
+            }
+        }
         if (end - start < 4 + length) return null
         val body = start + 4
-        val frame = when (val kind = buffer[body].toInt()) {
-            Frames.KIND_MESSAGE -> Frame(buffer.copyOfRange(body + 1, body + length))
-            Frames.KIND_WITH_ATTACHMENT -> {
-                if (length < 5) throw LinkException(LinkException.Reason.FRAME_TOO_SHORT, "an attachment frame of $length bytes")
-                val messageLength = Frames.getInt(buffer, body + 1)
-                if (messageLength < 0 || messageLength > length - 5) {
-                    throw LinkException(LinkException.Reason.FRAME_TOO_SHORT, "a message of $messageLength bytes in a frame of $length")
-                }
-                val messageStart = body + 5
-                Frame(
-                    buffer.copyOfRange(messageStart, messageStart + messageLength),
-                    buffer.copyOfRange(messageStart + messageLength, body + length),
-                )
-            }
-            else -> throw LinkException(LinkException.Reason.FRAME_KIND, "a frame of kind $kind")
-        }
+        val frame = RawFrame(buffer[body].toInt(), buffer.copyOfRange(body + 1, body + length))
         start += 4 + length
         return frame
     }
