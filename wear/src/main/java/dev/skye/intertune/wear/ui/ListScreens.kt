@@ -33,6 +33,7 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnItemScope
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
@@ -58,9 +59,10 @@ import dev.skye.intertune.wearlink.SearchResults
 import kotlin.math.roundToInt
 
 /**
- * A playlist, an album or Liked songs: its cover and name, Shuffle, "Keep on watch" (which shows
- * where songs kept on the watch will begin), the songs, and "Play on phone" at the bottom edge.
- * Every playlist in the library, for "All playlists", comes in the same rows without those buttons.
+ * A playlist, an album or Liked songs: its cover and name, "Play on phone" right under them,
+ * Shuffle, "Keep on watch" (which shows where songs kept on the watch will begin), the songs, and
+ * "Play on phone" again at the bottom edge. Every playlist in the library, for "All playlists",
+ * comes in the same rows without those buttons.
  */
 @Composable
 fun ListScreen(
@@ -79,8 +81,8 @@ fun ListScreen(
     val screen = screenWidth()
     val away = status is LinkStatus.PhoneAway
     val allPlaylists = page.ref.kind == Ref.Kind.ALL_PLAYLISTS
-    // Items above the rows: the heading, the away note's two, Shuffle and Keep on watch.
-    val itemsBefore = 1 + (if (away) 2 else 0) + (if (allPlaylists) 0 else 2)
+    // Items above the rows: the heading, the away note's two, Play on phone, Shuffle and Keep on watch.
+    val itemsBefore = 1 + (if (away) 2 else 0) + (if (allPlaylists) 0 else 3)
     LoadMoreNearEnd(state, itemsBefore, loaded = page.items.size, total = page.total, onLoadMore = onLoadMore)
     val rows: @Composable (PaddingValues) -> Unit = { contentPadding ->
         TransformingLazyColumn(state = state, contentPadding = contentPadding) {
@@ -91,6 +93,18 @@ fun ListScreen(
             }
             if (away) awayNote(R.string.cant_reach_phone, spec, onRetry)
             if (!allPlaylists) {
+                item {
+                    // Right under the title, so the list can be played at a glance: the edge button
+                    // only grows in after the last song.
+                    Button(
+                        onClick = onPlay,
+                        modifier = Modifier.fillMaxWidth().transformedHeight(this, spec),
+                        enabled = !away,
+                        transformation = SurfaceTransformation(spec),
+                        icon = { Icon(painterResource(R.drawable.play), contentDescription = null, modifier = Modifier.size(24.dp)) },
+                        label = { Text(stringResource(R.string.play_on_phone), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
                 item {
                     FilledTonalButton(
                         onClick = onShuffle,

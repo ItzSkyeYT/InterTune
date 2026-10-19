@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -21,8 +24,10 @@ import androidx.wear.compose.foundation.lazy.TransformingLazyColumnState
 import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.EdgeButton
 import androidx.wear.compose.material3.EdgeButtonSize
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SurfaceTransformation
@@ -39,9 +44,9 @@ import dev.skye.intertune.wearlink.Section
 import kotlin.math.roundToInt
 
 /**
- * Where everything starts: what plays, the phone's Quick picks, playlists and radios, and Search at
- * the bottom edge. It shows what the phone's own Home shows, in the same order, and fetches nothing
- * itself.
+ * Where everything starts: a small Search first, what plays, the phone's Quick picks, playlists and
+ * radios, and Search again at the bottom edge. It shows what the phone's own Home shows, in the same
+ * order, and fetches nothing itself.
  */
 @Composable
 fun StartScreen(
@@ -64,11 +69,16 @@ fun StartScreen(
     val playing = nowPlaying?.song
     ScreenScaffold(
         scrollState = state,
-        // Room for the clock above the first row, and for the round edge not to cut that row.
+        // The small Search button sits just under the clock, as in the pictures; its transparent tap
+        // margin may reach up behind the clock. The full-width rows under it start low enough for
+        // the round edge not to cut them.
         contentPadding = PaddingValues(
             start = side,
             end = side,
-            top = maxOf((26 * screen.value / 192).roundToInt().dp, roundEdgeRoom(screen, screen - side * 2, ButtonDefaults.Height)),
+            top = maxOf(
+                (26 * screen.value / 192).roundToInt().dp - SearchTapMargin,
+                roundEdgeRoom(screen, screen - side * 2, ButtonDefaults.Height) - SearchRowHeight - ListSpacing,
+            ),
         ),
         edgeButton = {
             EdgeButton(onClick = onSearch, buttonSize = EdgeButtonSize.Medium, enabled = !away) {
@@ -77,6 +87,19 @@ fun StartScreen(
         },
     ) { contentPadding ->
         TransformingLazyColumn(state = state, contentPadding = contentPadding) {
+            // Search first, small, so it is there at a glance: the edge button only grows in once
+            // the list is scrolled to its end.
+            item(contentType = "search") {
+                CompactButton(
+                    onClick = onSearch,
+                    modifier = Modifier.transformedHeight(this, spec),
+                    enabled = !away,
+                    transformation = SurfaceTransformation(spec),
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    icon = { Icon(painterResource(R.drawable.search), contentDescription = null, modifier = Modifier.size(ButtonDefaults.SmallIconSize)) },
+                    label = { Text(stringResource(R.string.search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                )
+            }
             if (away) awayNote(R.string.phone_away_last_list, spec, onRetry)
             if (playing != null) {
                 item {
@@ -125,6 +148,15 @@ fun StartScreen(
         }
     }
 }
+
+/** The small Search button's transparent margin above its pill, which makes its tap target 48 dp tall. */
+private val SearchTapMargin = ButtonDefaults.CompactButtonTapTargetPadding.calculateTopPadding()
+
+/** The small Search button's whole height, its tap margins included. */
+private val SearchRowHeight = ButtonDefaults.CompactButtonHeight
+
+/** The space TransformingLazyColumn leaves between rows. */
+private val ListSpacing = 4.dp
 
 @Composable
 private fun StartPreview(status: LinkStatus = LinkStatus.OnPhone) {
