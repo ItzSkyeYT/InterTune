@@ -244,6 +244,7 @@ import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.together.RoomMemory
+import com.dd3boh.outertune.together.RoomRules
 import com.dd3boh.outertune.together.hexToBytes
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.dialog.togetherName
@@ -565,7 +566,7 @@ class MusicService : MediaLibraryService(),
      *
      * [identity] is the key a room that comes back signs with, the same as before (RoomMemory). [hostHeardAt] is, for a
      * guest's room that comes back, when it last heard the host: kept as the room's time, and the host's absence counted
-     * from it.
+     * from it. [rules] are the owner's for the room (RoomRules), as a room that moves or comes back had them.
      */
     fun startTogether(
         code: RoomCode,
@@ -575,6 +576,7 @@ class MusicService : MediaLibraryService(),
         moving: Boolean = false,
         identity: ByteArray? = null,
         hostHeardAt: Long? = null,
+        rules: RoomRules = RoomRules(),
     ): TogetherSession? {
         if (destroyed) {
             Log.w(TAG, "No room is made on a service that has stopped")
@@ -585,21 +587,31 @@ class MusicService : MediaLibraryService(),
         // Another room in its place: the one it replaces ends, and an owner's says so. Not when the room carries on under
         // a new code (moveTogether): its people have moved with it.
         together.value?.let { if (moving) it.stop() else it.closeNow() }
-        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L)
-        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L)
+        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, rules = rules)
+        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L, rules = rules)
         together.value = session
         session.start()
         // Not now for a guest's room that comes back: saved as now, a room its host had closed was kept six more hours
         // by every start.
         roomTouchedAt = hostHeardAt ?: System.currentTimeMillis()
-        roomMemory.save(code, owner, session.identityHex, roomTouchedAt)
+        roomMemory.save(code, owner, session.identityHex, roomTouchedAt, rules)
         return session
     }
 
-    /** The room carries on under [code], each phone as it was: what its owner does after sending someone out. */
-    fun moveTogether(code: RoomCode) {
+    /**
+     * The room carries on under [code], each phone as it was: what its owner does after sending someone out, or to lock
+     * the room. With [rules] as the move says them, else as they were.
+     */
+    fun moveTogether(code: RoomCode, rules: RoomRules? = null) {
         val room = together.value ?: return
-        startTogether(code, room.owner, room.relays, room.name, moving = true)
+        startTogether(code, room.owner, room.relays, room.name, moving = true, rules = rules ?: room.rules)
+    }
+
+    /** The owner's rules for the room changed, or a guest heard new ones: kept with the room, so that it comes back with them. */
+    fun keepRoomRules(rules: RoomRules) {
+        val room = together.value?.code ?: return
+        // Off the main thread, as roomAlive.
+        scope.launch(Dispatchers.IO) { roomMemory.rules(room, rules) }
     }
 
     /** The room is over, by the person's own hand or because it was closed: it is forgotten, and does not come back. */
@@ -636,6 +648,7 @@ class MusicService : MediaLibraryService(),
                     identity = saved.identity.hexToBytes(),
                     // A guest goes on from the last time it heard the host, not from now.
                     hostHeardAt = saved.aliveAt.takeIf { !saved.owner },
+                    rules = saved.rules,
                 )
             } finally {
                 togetherComing.value = false

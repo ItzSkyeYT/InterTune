@@ -155,6 +155,8 @@ class ReportTrail(
         CLOSED_BY_HOST("the room's host closed it"),
         CLOSED_HERE("closed the room"),
         SENT_OUT("sent out of the room by its host"),
+        LOCKED("locked the room to newcomers"),
+        LOCKED_OUT("the room was locked, so it could not be joined"),
         MOVED("the room moved to a new code"),
         HOST_AWAY("the room's host went quiet"),
         HOST_BACK("the room's host is back"),

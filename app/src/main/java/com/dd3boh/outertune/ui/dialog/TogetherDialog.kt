@@ -425,7 +425,8 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
     // his pick of the same day).
     val invite = stringResource(R.string.together_invite_line, room.code.webLink)
     var showingQr by rememberSaveable { mutableStateOf(false) }
-    if (showingQr) RoomQrDialog(room.code, onDismiss = { showingQr = false })
+    // Not once the room is locked: its code is no longer the one to share (RoomRules).
+    if (showingQr && !status.locked) RoomQrDialog(room.code, onDismiss = { showingQr = false })
     // The owner's leaving ends the room for everyone: asked first (his word of 17 Oct 2026).
     var confirmingClose by rememberSaveable { mutableStateOf(false) }
     if (confirmingClose) {
@@ -502,34 +503,47 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
         }
 
         Spacer(Modifier.height(20.dp))
-        SectionLabel(stringResource(R.string.together_code))
-        Spacer(Modifier.height(10.dp))
-        CodeChips(room.code, onClick = ::copy)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            // For a phone beside this one: its camera reads the code. Before Copy and Share,
-            // which keep their places and their words.
-            // Copy's own outline: the icon button's default is the stronger one, and it read heavier than its neighbours.
-            OutlinedIconButton(onClick = { showingQr = true }, border = ButtonDefaults.outlinedButtonBorder(enabled = true)) {
-                Icon(Icons.Rounded.QrCode2, contentDescription = stringResource(R.string.together_qr))
+        // Locked, the room shows no code, and no way to share one: only that it is locked (RoomRules).
+        if (!status.locked) {
+            SectionLabel(stringResource(R.string.together_code))
+            Spacer(Modifier.height(10.dp))
+            CodeChips(room.code, onClick = ::copy)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                // For a phone beside this one: its camera reads the code. Before Copy and Share,
+                // which keep their places and their words.
+                // Copy's own outline: the icon button's default is the stronger one, and it read heavier than its neighbours.
+                OutlinedIconButton(onClick = { showingQr = true }, border = ButtonDefaults.outlinedButtonBorder(enabled = true)) {
+                    Icon(Icons.Rounded.QrCode2, contentDescription = stringResource(R.string.together_qr))
+                }
+                OutlinedButton(onClick = ::copy, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.together_copy), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        context.startActivity(
+                            context.shareSheet(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invite))
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.together_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            OutlinedButton(onClick = ::copy, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.together_copy), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            FilledTonalButton(
-                onClick = {
-                    context.startActivity(
-                        context.shareSheet(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invite))
-                    )
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.together_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        }
+        // The owner's lock, under the code or in its place; a guest sees that the room is locked.
+        if (Unreleased.ROOM_PRIVACY && (room.owner || status.locked)) {
+            if (!status.locked) Spacer(Modifier.height(12.dp))
+            RoomLockRow(
+                locked = status.locked,
+                canChange = room.owner,
+                onLock = room::lock,
+                onUnlock = room::unlock,
+            )
         }
 
         Hairline()
@@ -600,13 +614,18 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
             onGiveControl = { haptics.performHapticFeedback(HapticFeedbackType.Confirm); room.handOver(it) },
             onKick = { haptics.performHapticFeedback(HapticFeedbackType.Reject); room.kick(it) },
         )
-        if (!status.leading) {
+        // With only the person in control adding songs, that is what a guest is told here; the owner has its switch below.
+        if (!status.leading && !(room.owner && status.onlyControlAdds)) {
             Spacer(Modifier.height(14.dp))
             Text(
-                stringResource(R.string.together_suggest_hint),
+                stringResource(if (status.onlyControlAdds) R.string.together_only_control else R.string.together_suggest_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (room.owner && Unreleased.ROOM_PRIVACY) {
+            Spacer(Modifier.height(14.dp))
+            OnlyControlAddsRow(on = status.onlyControlAdds, onChange = room::onlyControlAdds)
         }
         Spacer(Modifier.height(24.dp))
         OutlinedButton(

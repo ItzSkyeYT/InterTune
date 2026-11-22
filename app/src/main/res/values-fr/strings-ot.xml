@@ -2545,6 +2545,8 @@
     <string name="together_suggested">Envoyé à l\'hôte</string>
     <string name="together_from_guest">%1$s propose %2$s : il passe ensuite</string>
     <string name="together_last_suggestion">Dernier d\'un invité : %1$s</string>
+    <string name="together_only_control">Seule la personne qui a la main peut ajouter des titres</string>
+    <string name="together_only_control_refused">Seule la personne qui a la main peut ajouter des titres ici. Lancez-le vous-même, puis proposez-le.</string>
     <string name="together_live_hosting">Vous êtes l\'hôte</string>
     <string name="together_live_guest">Vous avez rejoint un salon</string>
     <string name="together_relays_of">Connecté à %1$d relais sur %2$d</string>
@@ -2576,6 +2578,11 @@
     <string name="together_someone_joined">%1$s a rejoint le salon</string>
     <string name="together_someone">Quelqu\'un</string>
     <string name="together_close_room">Fermer le salon</string>
+    <string name="together_lock">Verrouiller le salon</string>
+    <string name="together_locked">Le salon est verrouillé</string>
+    <string name="together_lock_line">Plus personne ne peut entrer, même avec le code.</string>
+    <string name="together_now_locked">L\'hôte a verrouillé le salon. Plus personne ne peut entrer.</string>
+    <string name="together_locked_out">Ce salon est fermé aux nouveaux venus. Demandez à l\'hôte de le déverrouiller et de vous renvoyer une invitation.</string>
     <string name="together_song_unavailable">Ce titre n\'est pas disponible pour vous. Vous entendrez le suivant de l\'hôte.</string>
     <string name="together_paused_here">En pause ici. Appuyez sur lecture pour revenir où en est le salon.</string>
     <string name="together_catch_up_after_cast">Vous rattraperez le salon à la fin du cast.</string>

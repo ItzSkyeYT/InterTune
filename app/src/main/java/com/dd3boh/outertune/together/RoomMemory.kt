@@ -24,12 +24,15 @@ class RoomMemory(private val file: File) {
     // One at a time: the service touches the file off the main thread (MusicService.roomAlive), and saves, loads and
     // forgets it on the main one.
 
-    /** What is kept, and when the room was last alive: for a guest, when it last heard the host (HostAbsence.aliveAt). */
-    data class Saved(val code: String, val owner: Boolean, val identity: String, val aliveAt: Long)
+    /**
+     * What is kept, and when the room was last alive: for a guest, when it last heard the host (HostAbsence.aliveAt). And
+     * the owner's [rules] for the room, so that a room locked stays locked when it comes back.
+     */
+    data class Saved(val code: String, val owner: Boolean, val identity: String, val aliveAt: Long, val rules: RoomRules = RoomRules())
 
     @Synchronized
-    fun save(code: RoomCode, owner: Boolean, identity: String, now: Long) {
-        write(Saved(code.raw, owner, identity, now))
+    fun save(code: RoomCode, owner: Boolean, identity: String, now: Long, rules: RoomRules = RoomRules()) {
+        write(Saved(code.raw, owner, identity, now, rules))
     }
 
     /** The room that is kept, or null: none, one that was last alive more than [FORGET_AFTER_MS] ago, or a file that cannot be read. */
@@ -53,6 +56,12 @@ class RoomMemory(private val file: File) {
         read()?.takeIf { it.code == code.raw }?.let { write(it.copy(aliveAt = now)) }
     }
 
+    /** The owner's rules for the room [code] are [rules] now: kept, if it is still the room kept, as [touch] does. */
+    @Synchronized
+    fun rules(code: RoomCode, rules: RoomRules) {
+        read()?.takeIf { it.code == code.raw }?.let { write(it.copy(rules = rules)) }
+    }
+
     @Synchronized
     fun forget() {
         runCatching { file.delete() }
@@ -65,13 +74,14 @@ class RoomMemory(private val file: File) {
             owner = words.getValue("owner").toBooleanStrict(),
             identity = words.getValue("identity").also { key -> require(key.length == 64 && key.all { it in "0123456789abcdef" }) },
             aliveAt = words.getValue("aliveAt").toLong(),
+            rules = RoomRules.of(words),
         )
     }.getOrNull()
 
     private fun write(saved: Saved) {
         runCatching {
             val temp = File(file.absoluteFile.parentFile, file.name + ".tmp")
-            temp.writeText("code=${saved.code}\nowner=${saved.owner}\nidentity=${saved.identity}\naliveAt=${saved.aliveAt}\n")
+            temp.writeText("code=${saved.code}\nowner=${saved.owner}\nidentity=${saved.identity}\naliveAt=${saved.aliveAt}\n" + saved.rules.lines())
             if (!temp.renameTo(file)) {
                 file.delete()
                 temp.renameTo(file)

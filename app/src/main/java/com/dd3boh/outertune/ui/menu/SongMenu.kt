@@ -448,8 +448,8 @@ fun SongMenu(
                 icon = Icons.Rounded.Group,
                 title = R.string.together_suggest
             ) {
-                guestIn.suggest(song.toMediaMetadata())
-                Toaster.show(context, R.string.together_suggested, Toast.LENGTH_SHORT)
+                // Refused, with its own line, where only the person in control adds songs (RoomRules).
+                if (guestIn.suggest(song.toMediaMetadata())) Toaster.show(context, R.string.together_suggested, Toast.LENGTH_SHORT)
                 onDismiss()
             }
         }

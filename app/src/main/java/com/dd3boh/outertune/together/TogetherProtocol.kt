@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -52,9 +53,17 @@ sealed interface TogetherMessage {
 
     /**
      * Somebody in the room, said every [HERE_MS] so the others know who is still there. The owner's
-     * also says who leads, [lead] being that phone's key: the only word on it anyone takes.
+     * also says who leads, [lead] being that phone's key: the only word on it anyone takes. And its
+     * rules for the room (RoomRules): [locked] to newcomers, and whether [onlyControlAdds] songs.
+     * Both go only when true, so a build from before them reads the same word it always did.
      */
-    data class Here(val name: String, val owner: Boolean, val lead: String? = null) : TogetherMessage
+    data class Here(
+        val name: String,
+        val owner: Boolean,
+        val lead: String? = null,
+        val locked: Boolean = false,
+        val onlyControlAdds: Boolean = false,
+    ) : TogetherMessage
 
     /** A follower's song for the leader to play next. */
     data class Suggest(val songId: String, val title: String, val artist: String, val thumbnail: String, val by: String) : TogetherMessage
@@ -79,8 +88,14 @@ sealed interface TogetherMessage {
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
-    /** The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal). */
-    data class Move(val to: String, val sealedCode: String) : TogetherMessage
+    /**
+     * The owner of a locked room tells the phone with key [to], come by one of the room's old codes, that the room is
+     * closed to newcomers (RoomRules). A build from before it does not know the word and passes it over.
+     */
+    data class LockedOut(val to: String) : TogetherMessage
+
+    /** The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal); [locked] when the room is. */
+    data class Move(val to: String, val sealedCode: String, val locked: Boolean = false) : TogetherMessage
 
     /** The owner closes the room. */
     data object End : TogetherMessage
@@ -124,6 +139,8 @@ sealed interface TogetherMessage {
             is Here -> buildJsonObject {
                 put("t", "here"); put("name", message.name); put("owner", message.owner)
                 message.lead?.let { put("lead", it) }
+                if (message.locked) put("locked", true)
+                if (message.onlyControlAdds) put("onlycontrol", true)
             }
             is Suggest -> buildJsonObject {
                 put("t", "suggest"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
@@ -138,7 +155,11 @@ sealed interface TogetherMessage {
                 put("songs", songsJson(message.songs))
             }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
-            is Move -> buildJsonObject { put("t", "move"); put("to", message.to); put("code", message.sealedCode) }
+            is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
+            is Move -> buildJsonObject {
+                put("t", "move"); put("to", message.to); put("code", message.sealedCode)
+                if (message.locked) put("locked", true)
+            }
             End -> buildJsonObject { put("t", "end") }
         }
 
@@ -176,7 +197,11 @@ sealed interface TogetherMessage {
                 "state" -> State(s("song"), s("title"), s("artist"), l("pos"), o["playing"]!!.jsonPrimitive.boolean, o["speed"]!!.jsonPrimitive.double, l("at"))
                 "ping" -> Ping(l("c"), s("to"))
                 "pong" -> Pong(l("c"), l("h"), s("to"))
-                "here" -> Here(s("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content)
+                "here" -> Here(
+                    s("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content,
+                    locked = o["locked"]?.jsonPrimitive?.booleanOrNull == true,
+                    onlyControlAdds = o["onlycontrol"]?.jsonPrimitive?.booleanOrNull == true,
+                )
                 "suggest" -> Suggest(s("song"), s("title"), s("artist"), thumbnailFor(s("thumb")), s("by"))
                 "queue" -> Queue(
                     songs = songsOf(o),
@@ -185,7 +210,8 @@ sealed interface TogetherMessage {
                 )
                 "propose" -> Propose(songsOf(o), l("pos"), s("by"))
                 "kick" -> Kick(s("to"))
-                "move" -> Move(s("to"), s("code"))
+                "lockedout" -> LockedOut(s("to"))
+                "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.booleanOrNull == true)
                 "end" -> End
                 else -> null
             }

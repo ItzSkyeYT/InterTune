@@ -2747,6 +2747,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_suggested">Sent to the host</string>
     <string name="together_from_guest">%1$s suggested %2$s: it plays next</string>
     <string name="together_last_suggestion">Last from a guest: %1$s</string>
+    <string name="together_only_control">Only the person in control can add songs</string>
+    <string name="together_only_control_refused">Only the person in control can add songs here. Play it yourself, then propose it.</string>
     <string name="together_live_hosting">You\'re hosting</string>
     <string name="together_live_guest">You joined a room</string>
     <string name="together_relays_of">Connected to %1$d of %2$d relays</string>
@@ -2778,6 +2780,11 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_someone_joined">%1$s joined the room</string>
     <string name="together_someone">Someone</string>
     <string name="together_close_room">Close the room</string>
+    <string name="together_lock">Lock the room</string>
+    <string name="together_locked">The room is locked</string>
+    <string name="together_lock_line">No one new can join, even with the code.</string>
+    <string name="together_now_locked">The host locked the room. No one new can join.</string>
+    <string name="together_locked_out">This room is closed to newcomers. Ask the host to unlock it and send you a new invite.</string>
     <string name="together_song_unavailable">This song isn\'t available to you. You\'ll hear the host\'s next one.</string>
     <string name="together_paused_here">Paused here. Press play to go back to where the room is.</string>
     <string name="together_catch_up_after_cast">You\'ll catch up when the cast ends.</string>

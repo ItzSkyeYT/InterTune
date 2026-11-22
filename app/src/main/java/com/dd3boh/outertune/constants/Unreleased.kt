@@ -1209,6 +1209,20 @@ object Unreleased {
     val ROOM_AT_FREE_END = true
 
     /**
+     * A room's owner decides who gets in and who adds songs (his ask of 22 Nov 2026, after the tester build's rooms: rooms
+     * "locked down too so no one can join even if they have the code"; Ti-Die's, the same evening, that a song added by
+     * someone else should not just play). Two switches in the room sheet, the owner's alone (together/RoomLock.kt):
+     * Lock the room moves everyone in it to a new code, told to each alone as sending someone out does, shows no code
+     * while it is locked, and the owner tells whoever comes by an old invite that the room is closed to newcomers; Only
+     * the person in control adds songs refuses the others' Play next in the room with a line that says why. Off by
+     * default, and both said to the room in the owner's word, which a build without them reads as it always did.
+     *
+     * For 0.14, never 0.13. Debug builds only, kept out of the previews that testers get. Without the flag the sheet has
+     * neither switch and nothing of the room changes. Its texts are held from translators, French beside them.
+     */
+    val ROOM_PRIVACY = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
      * 2026 (his decision of 18 Nov 2026: no Pro, ListenBrainz). A card under Last.fm's in Account
      * and sync takes the user token pasted from listenbrainz.org/settings (ListenBrainzFrag); the
