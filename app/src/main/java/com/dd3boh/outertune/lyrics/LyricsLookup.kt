@@ -81,11 +81,15 @@ object LyricsLookup {
      * Plain words do not end the search, since a later provider may have the same song timed; the
      * first plain words found are returned only when nobody has timed ones. Every provider is
      * asked until then, whatever the earlier ones did, including throwing.
+     *
+     * [doubled] tells lyrics whose lines each carry a second copy in another script (LineCopies),
+     * which are passed over as unreadable ones are.
      */
     suspend fun firstFound(
         providers: List<LyricsProvider>,
         query: LyricsQuery,
         readable: (String) -> Boolean = { true },
+        doubled: (String) -> Boolean = { false },
         onFailure: (LyricsProvider, Throwable) -> Unit,
     ): Outcome {
         var plain: String? = null
@@ -120,6 +124,10 @@ object LyricsLookup {
             // lyrics: the next source is asked instead of the markup being kept and shown.
             if (!readable(text)) {
                 onFailure(provider, IllegalStateException("${provider.name} gave lyrics that could not be read"))
+                continue
+            }
+            if (doubled(text)) {
+                onFailure(provider, IllegalStateException("${provider.name} gave lyrics with a second copy of each line in another script"))
                 continue
             }
             if (LyricsMatch.isSynced(text)) return Outcome(text, answered)

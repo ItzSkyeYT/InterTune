@@ -236,7 +236,10 @@ class LyricsHelper @Inject constructor(
             album = mediaMetadata.album?.title,
             duration = knownDuration(mediaMetadata),
         )
-        return LyricsLookup.firstFound(lyricsProviders(), query, readable = { !LyricsMatch.isTtml(it) || readTtml(it) != null }) { _, e ->
+        return LyricsLookup.firstFound(lyricsProviders(), query,
+            readable = { !LyricsMatch.isTtml(it) || readTtml(it) != null },
+            doubled = { LyricsMatch.isTtml(it) && readTtml(it)?.let(LineCopies::doubled) == true },
+        ) { _, e ->
             reportException(e)
         }
     }
