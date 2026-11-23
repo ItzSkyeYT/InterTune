@@ -1054,6 +1054,17 @@ private val itunesInternal = "http://music.apple.com/lyric-ttml-internal"
  */
 internal fun isLyricTtmlInternal(uri: String?): Boolean =
     uri == itunesInternal || uri?.endsWith("/lyric-ttml-internal") == true
+
+/**
+ * Whether [uri] is the namespace of Better Lyrics' Composer, which Unison's lyrics are made in: on
+ * composer.betterlyrics.org, earlier composer.boidu.dev, at times with a mark of the submitter's after it.
+ * Its documents time lines and words the way Apple's do, minutes:seconds from the start of the song, and
+ * some declare no Apple namespace at all. Read with the standard's rules, "0:21.433" is no time at all and
+ * the whole answer was dropped as unreadable (23 Nov 2026, "First Love" from Unison). Only its times are
+ * read the Apple way: its own attributes are not Apple's.
+ */
+internal fun isComposerTtml(uri: String?): Boolean =
+    uri?.startsWith("https://composer.betterlyrics.org/ttml") == true || uri?.startsWith("https://composer.boidu.dev/ttml") == true
 private fun XmlPullParser.skipToEndOfTag() {
     if (eventType != XmlPullParser.START_TAG)
         throw XmlPullParserException("expected start tag in skipToEndOfTag()")
@@ -1271,7 +1282,7 @@ fun parseTtml(
     val declared = (0..<parser.getNamespaceCount(parser.depth)).map { parser.getNamespaceUri(it) }
     val internalNs = declared.firstOrNull { isLyricTtmlInternal(it) } ?: itunesInternal
     val timing = parser.getAttributeValue(internalNs, "timing")
-    val hasItunesNamespace = timing != null || declared.any { it == itunes || isLyricTtmlInternal(it) }
+    val hasItunesNamespace = timing != null || declared.any { it == itunes || isLyricTtmlInternal(it) || isComposerTtml(it) }
     val peopleToType = hashMapOf<String, String>()
     val people = hashMapOf<String, MutableList<String>>()
     val itunesTranslations = hashMapOf<String, HashMap<String, String>>()
