@@ -55,8 +55,17 @@ object LyricsLookup {
      * indistinguishable by shape from "this song has no lyrics" unless something keeps the two
      * apart, and [lyrics] alone cannot: both are null. Only [answered] lets the caller tell the two
      * apart and skip remembering "not found" for a song nobody was actually asked about yet.
+     *
+     * [instrumental]: no source had words, and at least one said the song has none ([Instrumental]).
      */
-    data class Outcome(val lyrics: String?, val answered: Boolean)
+    data class Outcome(val lyrics: String?, val answered: Boolean, val instrumental: Boolean = false)
+
+    /**
+     * A provider's answer that the song has no words: LRCLIB's entry for it marked instrumental, or
+     * KuGou's note in place of lyrics. An answer like any other, and it ends nothing: a later source
+     * may still have words, and words win.
+     */
+    class Instrumental(message: String) : Exception(message)
 
     /**
      * A provider's failure that means it never actually asked anywhere: a precondition it needs
@@ -81,6 +90,7 @@ object LyricsLookup {
     ): Outcome {
         var plain: String? = null
         var answered = false
+        var instrumental = false
         for (provider in providers) {
             currentCoroutineContext().ensureActive()
             if (plain != null && !provider.offersSynced) continue
@@ -100,6 +110,7 @@ object LyricsLookup {
             // provider skipping itself outright because a precondition it needs was not met, which
             // made no request either. Anything else, success or not, is a real answer.
             if (failure == null || (failure !is IOException && failure !is NotAsked)) answered = true
+            if (failure is Instrumental) instrumental = true
             val text = result.getOrNull()
             if (text.isNullOrBlank()) {
                 onFailure(provider, failure ?: IllegalStateException("${provider.name} gave empty lyrics"))
@@ -114,7 +125,7 @@ object LyricsLookup {
             if (LyricsMatch.isSynced(text)) return Outcome(text, answered)
             if (plain == null) plain = text
         }
-        return Outcome(plain, answered)
+        return Outcome(plain, answered, instrumental = plain == null && instrumental)
     }
 
     /**

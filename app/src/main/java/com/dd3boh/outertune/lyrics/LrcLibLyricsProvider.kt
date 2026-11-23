@@ -28,6 +28,9 @@ object LrcLibLyricsProvider : LyricsProvider {
      * The exact lookup can return an entry with plain words only while the search holds timed ones
      * for the same song, as it did for "Samba de Janeiro" at 169 s, so plain words from it are kept
      * aside and the search is still asked.
+     *
+     * With no words anywhere, an entry for the song marked instrumental makes the answer
+     * [LyricsLookup.Instrumental] ([LyricsMatch.saysInstrumental]).
      */
     override suspend fun getLyrics(query: LyricsQuery): Result<String> = lookUp(query, LrcLib::get, LrcLib::search)
 
@@ -38,23 +41,27 @@ object LrcLibLyricsProvider : LyricsProvider {
         search: suspend (title: String, artist: String) -> List<Track>,
     ): Result<String> = runCatching {
         var plain: String? = null
+        var instrumental = false
         for (artist in query.artistVariants) {
             // The exact lookup refuses an empty artist, and a length it does not take, with a 400, where
             // the search takes the title alone and needs no length.
             if (query.duration in 1..EXACT_MAX_DURATION && artist.isNotBlank()) {
                 exactOrNull { exact(query.searchTitle, artist, query.duration) }?.let { track ->
+                    if (LyricsMatch.saysInstrumental(listOf(track), query)) instrumental = true
                     LyricsMatch.chooseLrcLib(listOf(track), query)?.let { text ->
                         if (LyricsMatch.isSynced(text)) return@runCatching text
                         if (plain == null) plain = text
                     }
                 }
             }
-            LyricsMatch.chooseLrcLib(search(query.searchTitle, artist), query)?.let { text ->
+            val found = search(query.searchTitle, artist)
+            if (LyricsMatch.saysInstrumental(found, query)) instrumental = true
+            LyricsMatch.chooseLrcLib(found, query)?.let { text ->
                 if (LyricsMatch.isSynced(text)) return@runCatching text
                 if (plain == null) plain = text
             }
         }
-        plain ?: throw IllegalStateException("Lyrics unavailable")
+        plain ?: throw if (instrumental) LyricsLookup.Instrumental("LRCLIB marks this song as instrumental") else IllegalStateException("Lyrics unavailable")
     }
 
     /**

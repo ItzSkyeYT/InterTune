@@ -2475,6 +2475,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="album_not_loaded_body">YouTube did not send it, so only the songs InterTune already had are shown.</string>
     <string name="lyrics_refetch_failed">Lyrics could not be fetched. Check the connection.</string>
     <string name="lyrics_refetch_none">No other lyrics were found, so these stay.</string>
+    <string name="lyrics_instrumental">No lyrics, this one\'s instrumental</string>
     <string name="play_search_failed">The search did not work, so nothing was played.</string>
     <string name="proxy_address_format">Type the address as host:port, for example 127.0.0.1:8118.</string>
     <string name="proxy_address_missing">No proxy is used until an address is set here.</string>

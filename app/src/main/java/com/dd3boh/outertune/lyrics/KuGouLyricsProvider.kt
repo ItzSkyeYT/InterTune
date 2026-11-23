@@ -48,6 +48,9 @@ object KuGouLyricsProvider : LyricsProvider {
 
     internal suspend fun lookUp(query: LyricsQuery, requests: Requests): Result<String> = runCatching {
         check(query.knowsDuration) { "No length to check KuGou's timings against" }
+        // KuGou's note that the song has no words is never taken for lyrics. With no words from any
+        // candidate, it makes the answer LyricsLookup.Instrumental.
+        var instrumental = false
         for (artist in query.artistVariants) {
             val songs = requests.songs(query.searchTitle, artist)
             val closest = LyricsMatch.ranked(
@@ -56,16 +59,23 @@ object KuGouLyricsProvider : LyricsProvider {
             )
             for (song in closest.take(2)) {
                 val candidate = requests.candidatesForHash(song.hash).firstOrNull() ?: continue
-                requests.download(candidate)?.let { return@runCatching it }
+                requests.download(candidate)?.let { text ->
+                    if (!KuGou.isInstrumentalNote(text)) return@runCatching text
+                    instrumental = true
+                }
             }
             val byName = LyricsMatch.ranked(
                 requests.candidatesForKeyword(query.searchTitle, artist, query.duration), query, LyricsMatch.SYNCED_TOLERANCE_SEC,
                 title = { it.song }, artist = { it.singer }, duration = { it.duration / 1000.0 },
             )
             for (candidate in byName.take(2)) {
-                requests.download(candidate)?.let { return@runCatching it }
+                requests.download(candidate)?.let { text ->
+                    if (!KuGou.isInstrumentalNote(text)) return@runCatching text
+                    instrumental = true
+                }
             }
         }
+        if (instrumental) throw LyricsLookup.Instrumental("KuGou says this song has no words")
         throw IllegalStateException("No lyrics candidate")
     }
 

@@ -27,9 +27,9 @@ class LyricsLinesTest {
         .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
         .replace(Regex("""(^|\s)//.*$""", RegexOption.MULTILINE), "$1")
 
-    /** The content of one line of the list. */
+    /** The content of one line of the list: up to the box drawn when there are no lyrics. */
     private val line = source.substringAfter("contentType = { _, _ -> LYRICS_LINE },", missingDelimiterValue = "")
-        .substringBefore("if (lyricsModel == uninitializedLyric) {")
+        .substringBefore("if (isNoLyrics(lyricsModel)) {")
 
     @Test
     fun `where the lines are is written only when a line's look changes`() {

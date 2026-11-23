@@ -1106,6 +1106,20 @@ object Unreleased {
     val LYRICS_WORDS_LOOKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * "No lyrics, this one's instrumental" in the lyrics view, where "Lyrics not found" is, for a
+     * song a source says has no words: LRCLIB's entry for it marked instrumental, or KuGou's note
+     * 纯音乐，请欣赏 (LyricsLookup.Instrumental). Of the 200 songs of the 23 Nov 2026 measurement, 26
+     * that found nothing are (Strobe, Cornfield Chase, Gymnopédie No. 1...), and words from any
+     * source still win. The song is kept as LyricsEntity.LYRICS_INSTRUMENTAL, which Refetch writes
+     * only where nothing or "not found" is kept. Its text (lyrics_instrumental) is held from
+     * translators, French beside it. Without the flag such a song is kept and shown as "Lyrics not
+     * found", as before; KuGou's note is no longer taken for lyrics either way.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val INSTRUMENTAL_LINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
      * "allow swiping away an entire selection, the same way you'd do with one song"). The picked rows on screen move
      * under the finger as one, each with the bin behind it, and go only when the finger lets go past the line, as one

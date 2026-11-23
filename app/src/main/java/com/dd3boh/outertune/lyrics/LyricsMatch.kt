@@ -233,6 +233,14 @@ object LyricsMatch {
             .firstOrNull { !it.instrumental && !it.plainLyrics.isNullOrBlank() }?.plainLyrics
     }
 
+    /**
+     * Whether LRCLIB marks this song as having no words: an entry for it, matched as plain words are
+     * (title, artist, within [PLAIN_TOLERANCE_SEC]), flagged instrumental, as Strobe, Cornfield Chase
+     * and Gymnopédie No. 1 are. The lookup used to say only that it had found nothing for them.
+     */
+    fun saysInstrumental(tracks: List<Track>, query: LyricsQuery): Boolean =
+        ranked(tracks, query, PLAIN_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration).any { it.instrumental }
+
     /** Whether lyrics carry timings, as LRC lines like "[00:29.59]Si señor" do. */
     fun isSynced(text: String): Boolean =
         (isTtml(text) && "begin=" in text) || text.lineSequence().any { SYNCED_LINE.matches(it) }
