@@ -134,29 +134,51 @@ object LyricsMatch {
     /**
      * Whether a provider's artist string names one of the song's artists. A song with no artist, or
      * names written in scripts that share nothing, cannot be checked this way, so the title and the
-     * length have to decide on their own.
+     * length have to decide on their own; [ranked] asks more of those.
      */
-    fun artistMatches(artists: List<String>, candidate: String): Boolean {
+    fun artistMatches(artists: List<String>, candidate: String): Boolean =
+        namesArtist(artists, candidate) || writtenOtherwise(artists, candidate)
+
+    /** Whether [candidate] names one of the song's artists the way the song writes them. */
+    private fun namesArtist(artists: List<String>, candidate: String): Boolean {
         if (artists.none { it.isNotBlank() }) return true
         val whole = normaliseArtist(candidate)
         val parts = splitArtists(candidate).let { it + it.flatMap(::scriptParts) }
-        val wanted = (artists + artists.flatMap { it.split(ARTIST_SEPARATOR) } + artists.joinToString(", "))
+        return wantedArtists(artists).any { it == whole || it in parts }
+    }
+
+    /**
+     * Whether [candidate] and the song's artists are written in scripts that share nothing, so that
+     * neither can be checked against the other.
+     *
+     * KuGou names artists in their own script: 米津玄師 where YouTube Music has Kenshi Yonezu, and
+     * 周杰伦 for Jay Chou. Rejecting those threw away the right song whenever the player had the name
+     * in Latin letters. The title is still checked, which keeps out the artist's other songs.
+     */
+    private fun writtenOtherwise(artists: List<String>, candidate: String): Boolean {
+        val ours = scripts(wantedArtists(artists))
+        val theirs = scripts(splitArtists(candidate) + normaliseArtist(candidate))
+        return ours.isNotEmpty() && theirs.isNotEmpty() && ours.none { it in theirs }
+    }
+
+    private fun wantedArtists(artists: List<String>): List<String> =
+        (artists + artists.flatMap { it.split(ARTIST_SEPARATOR) } + artists.joinToString(", "))
             .map(::normaliseArtist)
             .filter { it.isNotEmpty() }
             .let { it + it.flatMap(::scriptParts) }
-        if (wanted.any { it == whole || it in parts }) return true
-        // KuGou names artists in their own script: 米津玄師 where YouTube Music has Kenshi Yonezu, and
-        // 周杰伦 for Jay Chou. Rejecting those threw away the right song whenever the player had the name
-        // in Latin letters. The title is still checked, which keeps out the artist's other songs.
-        val ours = scripts(wanted)
-        val theirs = scripts(parts + whole)
-        return ours.isNotEmpty() && theirs.isNotEmpty() && ours.none { it in theirs }
-    }
 
     /**
      * The items that are this song by this artist, closest in length first, and only those within
      * [tolerance] seconds. With no length known, every match is kept in the provider's order, and
      * it is up to the caller not to trust any timings.
+     *
+     * An artist written in a script that shares nothing with the song's is taken for theirs only
+     * with the same title once cleaned, and only from a provider that names none of the song's
+     * artists the song's way anywhere in its answer: one that does knows them by that name, and the
+     * other name is someone else's. NetEase gave BTS's "Dynamite" Mai Kuraki's "DYNAMITE" (倉木麻衣,
+     * 200.5 s against 200), listed beside "Dynamite (Live)" by "BTS (防弹少年团)", and gave Jay Chou's
+     * 晴天 GYBeat's "晴天 (女声版)", a cover (the 23 Nov 2026 measurement). KuGou's 米津玄師 for
+     * Kenshi Yonezu and 宇多田ヒカル for Hikaru Utada still pass: it names neither in Latin letters.
      */
     fun <T> ranked(
         items: List<T>,
@@ -166,7 +188,13 @@ object LyricsMatch {
         artist: (T) -> String,
         duration: (T) -> Double?,
     ): List<T> {
-        val matching = items.filter { titleMatches(query.searchTitle, title(it)) && artistMatches(query.artists, artist(it)) }
+        val knowsTheName = items.any { namesArtist(query.artists, artist(it)) }
+        val matching = items.filter { item ->
+            val itemTitle = title(item)
+            val itemArtist = artist(item)
+            titleMatches(query.searchTitle, itemTitle) && (namesArtist(query.artists, itemArtist) ||
+                (!knowsTheName && writtenOtherwise(query.artists, itemArtist) && sameTitle(query.searchTitle, itemTitle)))
+        }
         if (!query.knowsDuration) return matching
         return matching
             .mapNotNull { item -> duration(item)?.let { abs(it - query.duration) to item } }
@@ -175,20 +203,28 @@ object LyricsMatch {
             .map { it.second }
     }
 
+    /** Whether two titles are the same once cleaned, with nothing added to either. */
+    private fun sameTitle(a: String, b: String): Boolean {
+        val whole = keys(cleanTitle(a)).first
+        return whole.isNotEmpty() && whole == keys(cleanTitle(b)).first
+    }
+
     /**
      * LRCLIB's best answer for the song: timed lyrics from the closest entry within a few seconds,
      * or failing that plain words from one within [PLAIN_TOLERANCE_SEC]. With no length to check
      * against, plain words only, because timings from an unknown version are as likely wrong as
      * right.
+     *
+     * Ranked over every entry LRCLIB gave, so that [ranked] sees how it names the artist, and only
+     * then narrowed to the entries with words.
      */
     fun chooseLrcLib(tracks: List<Track>, query: LyricsQuery): String? {
-        val usable = tracks.filter { !it.instrumental }
         if (query.knowsDuration) {
-            ranked(usable.filter { !it.syncedLyrics.isNullOrBlank() }, query, SYNCED_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
-                .firstOrNull()?.let { return it.syncedLyrics }
+            ranked(tracks, query, SYNCED_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
+                .firstOrNull { !it.instrumental && !it.syncedLyrics.isNullOrBlank() }?.let { return it.syncedLyrics }
         }
-        return ranked(usable.filter { !it.plainLyrics.isNullOrBlank() }, query, PLAIN_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
-            .firstOrNull()?.plainLyrics
+        return ranked(tracks, query, PLAIN_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
+            .firstOrNull { !it.instrumental && !it.plainLyrics.isNullOrBlank() }?.plainLyrics
     }
 
     /** Whether lyrics carry timings, as LRC lines like "[00:29.59]Si señor" do. */
