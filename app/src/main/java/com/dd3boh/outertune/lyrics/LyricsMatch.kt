@@ -54,11 +54,17 @@ object LyricsMatch {
      * Bracket or dash-suffix contents that describe the upload or the edit rather than the song:
      * "Video Edit", "Radio Edit", "7" Edit", "Official Music Video", "Lyrics", "Remastered 2011",
      * "feat. Someone". Checked against the whole contents, so "(It Goes Like)" stays.
+     *
+     * With what music videos add on YouTube (23 Nov 2026): "Official MV", "M/V", "Lyrical",
+     * "Full Video Song 4K", "(Song)", and "Премьера клипа" (a video's premiere, in Russian).
      */
     private val VERSION_TAG = Regex(
         "^(?:" +
-            "(?:official\\s+)?(?:(?:hd|hq|4k)\\s+)?(?:(?:music|lyrics?)\\s+)?(?:video|audio|visuali[sz]er|videoclip|clip)" +
-            "(?:\\s+(?:officiel(?:le)?|oficial|ufficiale))?(?:\\s+(?:hd|hq|4k))?" +
+            "(?:official\\s+)?(?:(?:hd|hq|4k|8k)\\s+)?(?:(?:music|lyrics?|lyrical|full)\\s+)?" +
+            "(?:video|audio|visuali[sz]er|videoclip|clip|lyrical|mv|m/v)(?:\\s+song)?" +
+            "(?:\\s+(?:officiel(?:le)?|oficial|ufficiale))?(?:\\s+(?:hd|hq|4k|8k))?" +
+            "|(?:full\\s+|video\\s+|audio\\s+)?song" +
+            "|премьера(?:\\s+клипа)?|(?:официальн(?:ое|ый)\\s+)?(?:видео|клип|видеоклип)" +
             "|official|lyrics?|with\\s+lyrics|letra|paroles|hd|hq|4k|mono|stereo|explicit|clean|edit" +
             "|(?:\\d{4}\\s+)?(?:digital(?:ly)?\\s+)?remaster(?:ed)?(?:\\s+version)?(?:\\s+\\d{4})?" +
             "|remasterizad[oa]|remasteris[ée]e?|rimasterizzat[oa]" +
@@ -251,7 +257,7 @@ object LyricsMatch {
             .trim()
             .replace(SPACES, " ")
 
-    private fun isVersionTag(contents: String): Boolean {
+    internal fun isVersionTag(contents: String): Boolean {
         val t = contents.trim()
             .replace("’’", "\"").replace("''", "\"")
             .replace('″', '"').replace('“', '"').replace('”', '"').replace('’', '\'')
@@ -282,7 +288,7 @@ object LyricsMatch {
         return whole to normalise(split(cleaned).first).ifEmpty { whole }
     }
 
-    private fun normaliseArtist(s: String): String {
+    internal fun normaliseArtist(s: String): String {
         val n = normalise(BRACKET.replace(s, " ").replace(Regex("""\s+-\s+topic$""", RegexOption.IGNORE_CASE), ""))
         return if (n.endsWith("vevo") && n.length > 4) n.removeSuffix("vevo").trim() else n
     }
