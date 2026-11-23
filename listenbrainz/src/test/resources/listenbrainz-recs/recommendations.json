@@ -1,0 +1,199 @@
+{
+ "count": 0,
+ "offset": 0,
+ "playlist_count": 8,
+ "playlists": [
+  {
+   "playlist": {
+    "annotation": "We made this Daily Jams playlist from your recommended tracks to create a comfortable playlist of music you've not listened to recently.",
+    "creator": "troi-bot",
+    "date": "2026-11-22T23:02:57.778110+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "daily-jams"
+       },
+       "expires_at": "2026-12-06T23:02:51.268054"
+      },
+      "collaborators": [
+       "example_listener"
+      ],
+      "created_for": "example_listener",
+      "creator": "troi-bot",
+      "last_modified_at": "2026-11-22T23:02:57.778110+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/b3c266c5-a45c-4c8c-88cf-35a5a39826dd",
+    "title": "Daily Jams for example_listener, 2026-11-23 Mon",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "<p>The ListenBrainz Weekly Exploration playlist helps you discover new music! \n    It may require active listening and skips. The playlist features tracks you haven't heard before, \n    selected by a collaborative filtering algorithm.</p>\n\n    <p>Updated every Monday morning based on your timezone.</p>\n",
+    "creator": "listenbrainz",
+    "date": "2026-08-23T22:13:00.700111+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "weekly-exploration"
+       },
+       "expires_at": "2026-09-06T22:12:57.892750+00:00"
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-08-23T22:13:00.700111+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/55f2a01f-3974-46ca-8461-a8a84886eba4",
+    "title": "Weekly Exploration for example_listener, week of 2026-08-24 Mon",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "<p>The ListenBrainz Weekly Jams playlist features songs that you have listened to before, \n    arranged into a comfortable playlist that doesn't require active listening on your part.</p>\n\n    <p>Generated on Monday morning, in accordance with your timezone settings.</p>\n",
+    "creator": "listenbrainz",
+    "date": "2026-08-23T22:07:21.126678+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "weekly-jams"
+       },
+       "expires_at": "2026-09-06T22:07:08.989997+00:00"
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-08-23T22:07:21.126678+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/54cc305b-f68e-4ab8-a2b9-3188727a3b5b",
+    "title": "Weekly Jams for example_listener, week of 2026-08-24 Mon",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "<p>The ListenBrainz Weekly Jams playlist features songs that you have listened to before, \n    arranged into a comfortable playlist that doesn't require active listening on your part.</p>\n\n    <p>Generated on Monday morning, in accordance with your timezone settings.</p>\n",
+    "creator": "listenbrainz",
+    "date": "2026-08-16T22:07:13.829812+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "weekly-jams"
+       },
+       "expires_at": "2026-08-30T22:07:10.725719+00:00"
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-08-16T22:07:13.829812+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/97311398-1604-4bb3-8a6e-435e5e241dd2",
+    "title": "Weekly Jams for example_listener, week of 2026-08-17 Mon",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "<p>The ListenBrainz Weekly Exploration playlist helps you discover new music! \n    It may require active listening and skips. The playlist features tracks you haven't heard before, \n    selected by a collaborative filtering algorithm.</p>\n\n    <p>Updated every Monday morning based on your timezone.</p>\n",
+    "creator": "listenbrainz",
+    "date": "2026-07-28T12:24:12.184152+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "weekly-exploration"
+       },
+       "expires_at": "2026-08-11T12:24:12.180226+00:00"
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-07-28T12:24:12.184152+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/865982ba-7d21-48f5-81ce-893a3f341faa",
+    "title": "Weekly Exploration for example_listener, week of 2026-07-28 Tue",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "\n            <p>\n                This playlist contains the top tracks for example_listener that were first listened to in 2025.\n            </p>\n            <p>\n                For more information on how this playlist is generated, please see our\n                <a href=\"https://musicbrainz.org/doc/YIM2025Playlists\">Year in Music 2025 Playlists</a> page.\n            </p>\n        ",
+    "creator": "listenbrainz",
+    "date": "2026-02-22T10:42:29.813561+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "top-discoveries-of-2025"
+       }
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-02-22T10:42:29.813561+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/3c8f40f3-0e59-4275-8b86-8f3d3588b4d8",
+    "title": "Top Discoveries of 2025 for example_listener",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "\n            <p>\n                This playlist features recordings that were listened to by users similar to example_listener in 2025.\n                It is a discovery playlist that aims to introduce you to new music that other similar users\n                enjoy. It may require more active listening and may contain tracks that are not to your taste.\n            </p>\n            <p>\n                The users similar to you who contributed to this playlist: <a href=\"https://listenbrainz.org/user/musicbosun\">musicbosun</a>, <a href=\"https://listenbrainz.org/user/TheNoNinja\">TheNoNinja</a>, <a href=\"https://listenbrainz.org/user/Violet&Red\">Violet&Red</a>.\n            </p>\n            <p>\n                For more information on how this playlist is generated, please see our\n                <a href=\"https://musicbrainz.org/doc/YIM2025Playlists\">Year in Music 2025 Playlists</a> page.\n            </p>\n        ",
+    "creator": "listenbrainz",
+    "date": "2026-02-22T10:26:09.147289+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "top-missed-recordings-of-2025"
+       }
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-02-22T10:26:09.147289+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/b0a1c836-9635-4080-a676-a48a9b74b853",
+    "title": "Top Missed Recordings of 2025 for example_listener",
+    "track": []
+   }
+  },
+  {
+   "playlist": {
+    "annotation": "\n            <p>\n                This playlist contains the top tracks for example_listener that were first listened to in 2024.\n            </p>\n            <p>\n                For more information on how this playlist is generated, please see our\n                <a href=\"https://musicbrainz.org/doc/YIM2024Playlists\">Year in Music 2024 Playlists</a> page.\n            </p>\n        ",
+    "creator": "listenbrainz",
+    "date": "2026-02-22T08:46:22.037451+00:00",
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#playlist": {
+      "additional_metadata": {
+       "algorithm_metadata": {
+        "source_patch": "top-discoveries-of-2024"
+       }
+      },
+      "created_for": "example_listener",
+      "creator": "listenbrainz",
+      "last_modified_at": "2026-02-22T08:46:22.037451+00:00",
+      "public": true
+     }
+    },
+    "identifier": "https://listenbrainz.org/playlist/ab38c78b-e6a2-4ce3-8d16-e87afa8d70d3",
+    "title": "Top Discoveries of 2024 for example_listener",
+    "track": []
+   }
+  }
+ ]
+}

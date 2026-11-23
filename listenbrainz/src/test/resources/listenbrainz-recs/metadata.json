@@ -1,0 +1,258 @@
+{
+ "3f483b9f-ce72-431e-b0f3-b1042459d462": {
+  "artist": {
+   "artist_credit_id": 616347,
+   "artists": [
+    {
+     "area": "United Kingdom",
+     "artist_mbid": "2d68f237-4e00-424a-a03e-d16993d1da15",
+     "begin_year": 1980,
+     "gender": "Male",
+     "join_phrase": "",
+     "name": "Max Cooper",
+     "rels": {
+      "free streaming": "https://www.deezer.com/artist/181041",
+      "lyrics": "https://genius.com/artists/Max-cooper",
+      "official homepage": "http://maxcooper.net/",
+      "purchase for download": "https://www.qobuz.com/us-en/interpreter/max-cooper/747659",
+      "social network": "https://www.instagram.com/maxcoopermax/",
+      "streaming": "https://www.qobuz.com/us-en/interpreter/max-cooper/747659",
+      "wikidata": "https://www.wikidata.org/wiki/Q6794665",
+      "youtube": "https://www.youtube.com/channel/UCuisDAMnvHMYuLFRedMgmVw"
+     },
+     "type": "Person"
+    }
+   ],
+   "name": "Max Cooper"
+  },
+  "recording": {
+   "first_release_date": "2026-05-08",
+   "isrcs": [
+    "FR2X42614402"
+   ],
+   "length": 278268,
+   "name": "The Shape of Memory",
+   "rels": [],
+   "url_rels": [
+    {
+     "type": "free streaming",
+     "url": "https://open.spotify.com/track/2ZpFFr4Sgch7Gd1Z8MCtcB"
+    },
+    {
+     "type": "purchase for download",
+     "url": "https://open.qobuz.com/track/390780014"
+    },
+    {
+     "type": "free streaming",
+     "url": "https://www.deezer.com/track/3829281501"
+    },
+    {
+     "type": "purchase for download",
+     "url": "https://music.apple.com/gb/song/1875959514"
+    },
+    {
+     "type": "streaming",
+     "url": "https://music.apple.com/gb/song/1875959514"
+    },
+    {
+     "type": "streaming",
+     "url": "https://tidal.com/track/496610959"
+    },
+    {
+     "type": "streaming",
+     "url": "https://open.qobuz.com/track/390780014"
+    },
+    {
+     "type": "purchase for download",
+     "url": "https://maxcooper.bandcamp.com/track/the-shape-of-memory"
+    },
+    {
+     "type": "free streaming",
+     "url": "https://maxcooper.bandcamp.com/track/the-shape-of-memory"
+    }
+   ]
+  },
+  "release": {
+   "album_artist_name": "Max Cooper",
+   "caa_id": 45086266949,
+   "caa_release_mbid": "c3f413b6-a3f5-4d14-b1fe-f5929bce985e",
+   "mbid": "c3f413b6-a3f5-4d14-b1fe-f5929bce985e",
+   "name": "Feeling Is Structure",
+   "release_group_mbid": "d9c4c045-594f-4ff1-b1a5-118cdfd8dd88",
+   "year": 2026
+  }
+ },
+ "4a8392cc-1594-41ab-88fe-2437663668ed": {
+  "artist": {
+   "artist_credit_id": 81468,
+   "artists": [
+    {
+     "area": "United States",
+     "artist_mbid": "cbef45a9-7acb-4325-94c9-70081ac8d1b8",
+     "begin_year": 1977,
+     "gender": "Male",
+     "join_phrase": "",
+     "name": "Tycho",
+     "rels": {
+      "free streaming": "https://www.deezer.com/artist/63750",
+      "official homepage": "https://tychomusic.com/",
+      "purchase for download": "https://www.beatport.com/artist/tycho/10519",
+      "purchase for mail-order": "https://boomkat.com/artists/tycho",
+      "social network": "https://www.instagram.com/tychomusic/",
+      "streaming": "https://tidal.com/artist/3599935",
+      "wikidata": "https://www.wikidata.org/wiki/Q3608376",
+      "youtube": "https://www.youtube.com/channel/UCWzGCSf-1fluXYvVOuh-aVA"
+     },
+     "type": "Person"
+    }
+   ],
+   "name": "Tycho"
+  },
+  "recording": {
+   "first_release_date": "2026-03-04",
+   "isrcs": [
+    "GBCFB2600048"
+   ],
+   "length": 228943,
+   "name": "Forge",
+   "rels": []
+  },
+  "release": {
+   "album_artist_name": "Tycho",
+   "caa_id": 44546400584,
+   "caa_release_mbid": "51514c3f-4f6c-49bb-9fad-8539117b8a46",
+   "mbid": "2b95d8c1-bf2a-4703-b9ec-a54f380e8c7f",
+   "name": "Forge",
+   "release_group_mbid": "8312b7dc-e506-443f-afde-1749a917cb1e",
+   "year": 2026
+  }
+ },
+ "5b44c236-cbb0-4e54-a8b1-c344b76e1b8f": {
+  "artist": {
+   "artist_credit_id": 81468,
+   "artists": [
+    {
+     "area": "United States",
+     "artist_mbid": "cbef45a9-7acb-4325-94c9-70081ac8d1b8",
+     "begin_year": 1977,
+     "gender": "Male",
+     "join_phrase": "",
+     "name": "Tycho",
+     "rels": {
+      "free streaming": "https://www.deezer.com/artist/63750",
+      "official homepage": "https://tychomusic.com/",
+      "purchase for download": "https://www.beatport.com/artist/tycho/10519",
+      "purchase for mail-order": "https://boomkat.com/artists/tycho",
+      "social network": "https://www.instagram.com/tychomusic/",
+      "streaming": "https://tidal.com/artist/3599935",
+      "wikidata": "https://www.wikidata.org/wiki/Q3608376",
+      "youtube": "https://www.youtube.com/channel/UCWzGCSf-1fluXYvVOuh-aVA"
+     },
+     "type": "Person"
+    }
+   ],
+   "name": "Tycho"
+  },
+  "recording": {
+   "first_release_date": "2013-10-14",
+   "isrcs": [
+    "US2J71309901"
+   ],
+   "length": 283636,
+   "name": "Awake",
+   "rels": []
+  },
+  "release": {
+   "album_artist_name": "Tycho",
+   "caa_id": 8490230955,
+   "caa_release_mbid": "0b2a9196-d842-4a2b-89ea-d77838789384",
+   "mbid": "d313ee0c-7d70-46f2-8ee7-226a48892f1a",
+   "name": "Awake",
+   "release_group_mbid": "b4eab0c5-3d27-411f-b2b7-a03a30ced66b",
+   "year": 2014
+  }
+ },
+ "db66924f-49ee-4d86-b565-2d86b82fed2d": {
+  "artist": {
+   "artist_credit_id": 2422389,
+   "artists": [
+    {
+     "area": "United States",
+     "artist_mbid": "cbef45a9-7acb-4325-94c9-70081ac8d1b8",
+     "begin_year": 1977,
+     "gender": "Male",
+     "join_phrase": " feat. ",
+     "name": "Tycho",
+     "rels": {
+      "free streaming": "https://www.deezer.com/artist/63750",
+      "official homepage": "https://tychomusic.com/",
+      "purchase for download": "https://www.beatport.com/artist/tycho/10519",
+      "purchase for mail-order": "https://boomkat.com/artists/tycho",
+      "social network": "https://www.instagram.com/tychomusic/",
+      "streaming": "https://tidal.com/artist/3599935",
+      "wikidata": "https://www.wikidata.org/wiki/Q3608376",
+      "youtube": "https://www.youtube.com/channel/UCWzGCSf-1fluXYvVOuh-aVA"
+     },
+     "type": "Person"
+    },
+    {
+     "area": "Los Angeles",
+     "artist_mbid": "8dd6ee40-3c0e-4b19-8c41-7139d7d0b4c8",
+     "begin_year": 1996,
+     "gender": "Male",
+     "join_phrase": "",
+     "name": "Saint Sinner",
+     "rels": {
+      "free streaming": "https://www.deezer.com/artist/12142942",
+      "official homepage": "https://www.heysaintsinner.com/",
+      "social network": "https://www.instagram.com/heysaintsinner/",
+      "streaming": "https://tidal.com/artist/8604046",
+      "youtube": "https://www.youtube.com/channel/UCw5Kzq2VyJ1JXetoBEx2fbA"
+     },
+     "type": "Person"
+    }
+   ],
+   "name": "Tycho feat. Saint Sinner"
+  },
+  "recording": {
+   "first_release_date": "2020-11-10",
+   "isrcs": [
+    "GBCFB2000644"
+   ],
+   "length": 237419,
+   "name": "Japan (Satin Jackets remix)",
+   "rels": [],
+   "url_rels": [
+    {
+     "type": "streaming",
+     "url": "https://music.apple.com/gb/song/1537554943"
+    },
+    {
+     "type": "streaming",
+     "url": "https://tidal.com/track/160072998"
+    },
+    {
+     "type": "free streaming",
+     "url": "https://open.spotify.com/track/7D9N2bsbRaHTQlT4sJMmta"
+    },
+    {
+     "type": "free streaming",
+     "url": "https://www.deezer.com/track/1121619872"
+    },
+    {
+     "type": "purchase for download",
+     "url": "https://music.apple.com/gb/song/1537554943"
+    }
+   ]
+  },
+  "release": {
+   "album_artist_name": "Tycho",
+   "caa_id": 23298340224,
+   "caa_release_mbid": "8b22be01-356a-4b09-b928-de475c5826d0",
+   "mbid": "8d121dc1-9606-4b05-9514-e504e4ffe0a2",
+   "name": "Japan (Satin Jackets remix)",
+   "release_group_mbid": "e8c47bf6-8980-4adf-9390-2b079870cee6",
+   "year": 2020
+  }
+ }
+}
