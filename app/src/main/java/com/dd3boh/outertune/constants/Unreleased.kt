@@ -1257,6 +1257,22 @@ object Unreleased {
     val LB_SIMILAR = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * ListenBrainz's own picks for someone who connected ListenBrainz (his ask of 23 Nov 2026: "Can we get started on
+     * the listenbrainz recommendations"), for 0.14. Two things, both read from the connected account's public pages on
+     * ListenBrainz with its name alone, no token (ListenBrainzRecommendations), and kept on the phone
+     * (ListenBrainzRecs): the playlists it makes for them (Daily Jams, Weekly Exploration, Weekly Jams, the newest
+     * year's Top Missed Recordings and Top Discoveries) as a shelf on Home, From ListenBrainz, each playable, its songs
+     * found on YouTube Music the import's way (ImportMatcher: a confident match only), the others left out and counted
+     * on the card; and the recordings its recommender picked that they never listened to, as a few cards at the end of
+     * Discover something new, after the engine's own (LbRecs.intoDiscover), with "Picked for you by ListenBrainz" as
+     * their caption. Without an account nothing is asked and nothing is kept; disconnecting forgets it all. Its texts
+     * are held from translators, French beside them. Without the flag nothing is asked, kept or drawn.
+     *
+     * Debug builds only, until he has seen it on a phone with a real account.
+     */
+    val LB_RECS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
      * S25U: "the haptics aren't really noticeable... how custom can we make them?"): Off, Light or Strong, with one buzz
      * of the pick as it is made. Light is today's haptics, exactly: the view's own feedback, which Android's Touch

@@ -75,6 +75,8 @@ import com.dd3boh.outertune.utils.similarSourceOf
 import com.dd3boh.outertune.utils.LastFmSimilar
 import com.dd3boh.outertune.utils.LbSimilar
 import com.dd3boh.outertune.utils.ListenBrainzSimilar
+import com.dd3boh.outertune.listenbrainz.LbRecs
+import com.dd3boh.outertune.listenbrainz.ListenBrainzRecs
 import com.dd3boh.outertune.constants.ListenBrainzSimilarSinceKey
 import com.dd3boh.outertune.constants.orOffered
 import com.dd3boh.outertune.models.MediaMetadata
@@ -131,6 +133,9 @@ private const val SIMILAR_WAIT_MS = 20_000L
 /** One line under a card: a feature name and, for the seed and artist reasons, what it names. */
 data class CardReason(val key: String, val arg: String?)
 
+/** The reason of a Discover card ListenBrainz picked (Unreleased.LB_RECS). */
+const val LISTENBRAINZ_REASON = "lb"
+
 /**
  * Whether YouTube's row is the Quick picks row on screen: on the YouTube source, or when the
  * engine or Try both has fallen back to YouTube's shelf (engineFallback == 2). HomeScreen draws by
@@ -158,6 +163,7 @@ class HomeViewModel @Inject constructor(
     val syncUtils: SyncUtils,
     private val lastFmSimilar: LastFmSimilar,
     private val listenBrainzSimilar: ListenBrainzSimilar,
+    private val listenBrainzRecs: ListenBrainzRecs,
 ) : ViewModel() {
 
     // ---- Impressions: what Quick picks showed, so the engine can learn from what was passed over.
@@ -375,6 +381,10 @@ class HomeViewModel @Inject constructor(
     /** Which played song led to each Discover card, where one did: "New to you" would only repeat the heading. */
     val discoverReasons = MutableStateFlow<Map<String, CardReason>>(emptyMap())
     private var discoverPool: List<Song> = emptyList()
+    /** ListenBrainz's picks for the end of the Discover row (Unreleased.LB_RECS), read at its builds. */
+    private var listenBrainzPool: List<Song> = emptyList()
+    /** How many Discover builds have turned ListenBrainz's picks, so each build shows the next ones. */
+    private var listenBrainzTurn = 0
     private var lastDiscoverRow: BuiltRow? = null
     private var lastDiscoverBuildAt = 0L
     private var lastDiscoverSession = -1L
@@ -459,17 +469,39 @@ class HomeViewModel @Inject constructor(
         if (!discoverWanted()) {
             lastDiscoverRow = null
             discoverPool = emptyList()
+            listenBrainzPool = emptyList()
             discover.value = null
             return
         }
         discoverBuilding.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
             discoverLock.withLock {
+                val builtBefore = lastDiscoverBuildAt
                 discoverPool = runCatching { buildDiscoverRow(force) }.onFailure { reportException(it) }.getOrDefault(emptyList())
+                listenBrainzPool = runCatching { listenBrainzPicks(turn = lastDiscoverBuildAt != builtBefore) }.onFailure { reportException(it) }.getOrDefault(emptyList())
             }
             discoverBuilding.decrementAndGet()
             tidyRows()
         }
+    }
+
+    /**
+     * ListenBrainz's picks for Discover (Unreleased.LB_RECS): the songs it recommends that were never played there,
+     * none heard here either, as Discover's own rule has it, each with its caption. A new build of the row [turn]s
+     * them, so it shows the next ones; a row that stands keeps its own.
+     */
+    private suspend fun listenBrainzPicks(turn: Boolean): List<Song> {
+        if (!Unreleased.LB_RECS) return emptyList()
+        val ids = listenBrainzRecs.picks.value
+        if (ids.isEmpty()) return emptyList()
+        val heard = knownNow()
+        val byId = database.songsByIds(ids).first().associateBy { it.id }
+        val songs = ids.mapNotNull { byId[it] }.filterNot { heard.knows(it.id, it.song.title, it.artists.firstOrNull()?.name) }
+        if (songs.isEmpty()) return emptyList()
+        discoverReasons.value = discoverReasons.value + songs.associate { it.id to CardReason(LISTENBRAINZ_REASON, null) }
+        if (turn) listenBrainzTurn++
+        val from = (listenBrainzTurn * LbRecs.DISCOVER_SHARE) % songs.size
+        return songs.drop(from) + songs.take(from)
     }
 
     private var discoverShownIds: List<String> = emptyList()
@@ -930,6 +962,7 @@ class HomeViewModel @Inject constructor(
         val block = hidden.blocked
         val quickPicksPool = block.library(quickPicksPool)
         val discoverPool = block.library(discoverPool)
+        val listenBrainzPool = block.library(listenBrainzPool)
         val forgottenPool = block.library(forgottenPool)
         val keepListeningPool = block.library(keepListeningPool)
         // And AI songs, out of every row, the library's too, but never a song of the library itself
@@ -1004,7 +1037,11 @@ class HomeViewModel @Inject constructor(
         leanOnScreen.value = leanOnScreenOf(engineRow, if (ytShown) emptyList() else quickPicks.value.orEmpty(), laneOf, source)
         // Under Quick picks, so it gives way to it; nothing just played, like Quick picks.
         // Held while a build is running, and claiming nothing then, as it is not what will be shown.
-        if (discoverBuilding.get() == 0) discover.value = if (discoverWanted()) songs(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).take(20) else null
+        // ListenBrainz's picks after the engine's own, which keep the first places (LbRecs.intoDiscover).
+        if (discoverBuilding.get() == 0) discover.value = if (discoverWanted()) LbRecs.intoDiscover(
+            songs(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST),
+            songs(listenBrainzPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST),
+        ) else null
         forgottenFavorites.value = songs(forgottenPool).take(20)
         keepListening.value = local(keepListeningPool)
         // Nor a row "Similar to" a blocked artist, or a song of theirs, which would show their face.
@@ -1172,6 +1209,8 @@ class HomeViewModel @Inject constructor(
     val keepListening = MutableStateFlow<List<LocalItem>?>(null)
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
     val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
+    /** The playlists ListenBrainz made for the connected account (Unreleased.LB_RECS), ready to play. */
+    val listenBrainzShelf = listenBrainzRecs.shelf
     val homePage = MutableStateFlow<HomePage?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
 
@@ -1206,6 +1245,8 @@ class HomeViewModel @Inject constructor(
      */
     private suspend fun load(force: Boolean, localOnly: Boolean = false) {
         isLoading.value = true
+        // ListenBrainz's picks for a connected account (Unreleased.LB_RECS), in the background and only what is due.
+        listenBrainzRecs.refresh()
         val source = quickPicksSource()
         foundQuickPicksThisLoad = false
         lifted = null
@@ -1817,6 +1858,11 @@ class HomeViewModel @Inject constructor(
                 lastDiscoverBuildAt = 0L
                 refresh(force = true)
             }
+        }
+        // ListenBrainz's picks as they come (Unreleased.LB_RECS): a Discover row with nothing to show takes them at
+        // once; one on screen keeps its songs until its next build, as it does for its own.
+        if (Unreleased.LB_RECS) viewModelScope.launch {
+            listenBrainzRecs.picks.drop(1).collect { if (discover.value.isNullOrEmpty()) refreshDiscover(force = false) }
         }
     }
 }

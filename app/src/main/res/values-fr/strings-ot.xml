@@ -800,6 +800,12 @@
     <string name="discover_something_new">Découvrir du nouveau</string>
     <string name="discover_row_description">Une rangée sous la Sélection Rapide, de titres que vous n\'avez jamais écoutés</string>
     <string name="discover_row_info">Des titres que vous n\'avez jamais écoutés, choisis d\'après ce que vous écoutez. Tirez vers le bas pour en voir d\'autres.</string>
+    <string name="listenbrainz_recs_title" translatable="false">De ListenBrainz</string>
+    <plurals name="listenbrainz_recs_missing" translatable="false">
+        <item quantity="one">%1$d introuvable</item>
+        <item quantity="many">%1$d introuvables</item>
+        <item quantity="other">%1$d introuvables</item>
+    </plurals>
     <string name="recognition_service_none_heard">Rien de reconnu pour l\'instant</string>
     <string name="recognition_service_stop">Arrêter</string>
     <plurals name="recognition_service_added">
@@ -977,6 +983,7 @@
     <string name="chip_learning">Écoutez quelques titres en mode %1$s et cette rangée l\'apprendra : %2$d sur %3$d pour l\'instant.</string>
     <string name="reason_new">Nouveau pour vous</string>
     <string name="reason_wildcard">Un joker parmi vos titres proches</string>
+    <string name="reason_listenbrainz" translatable="false">Choisi pour vous par ListenBrainz</string>
     <string name="quick_picks_try_both_label">Essayer les deux : Meilleures recommandations et l\'autre source, l\'une après l\'autre</string>
     <string name="quick_picks_showing_library">Sélection de votre bibliothèque affichée : pas encore assez d\'écoute pour Meilleures recommandations</string>
     <string name="quick_picks_showing_youtube">Sélection de YouTube affichée : pas encore assez d\'écoute pour Meilleures recommandations</string>
