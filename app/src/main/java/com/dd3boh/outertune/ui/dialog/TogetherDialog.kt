@@ -165,6 +165,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -434,8 +435,10 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
     // his pick of the same day).
     val invite = stringResource(R.string.together_invite_line, room.code.webLink)
     var showingQr by rememberSaveable { mutableStateOf(false) }
-    // Not while the room is locked: its code is not to be shared then (RoomLock).
+    // Not while the room is locked: its code is not to be shared then (RoomLock). Closed for good as it locks, so that it
+    // does not come back by itself when the room is unlocked.
     if (showingQr && !status.roomLocked) RoomQrDialog(room.code, onDismiss = { showingQr = false })
+    if (Unreleased.ROOM_LOCK) LaunchedEffect(status.roomLocked) { if (status.roomLocked) showingQr = false }
     // The owner's leaving ends the room for everyone: asked first (his word of 17 Oct 2026).
     var confirmingClose by rememberSaveable { mutableStateOf(false) }
     if (confirmingClose) {

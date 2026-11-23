@@ -839,7 +839,8 @@ class TogetherSession(
             // The host sees each newcomer come in, by the name they chose (his word of 21 Nov 2026: no sign on the S25U
             // that the Pixel was joining). Once: a guest heard again after a while away comes in again.
             if (owner && newcomer && !message.owner) {
-                Toaster.show(service, service.getString(R.string.together_someone_joined, message.name.ifBlank { service.getString(R.string.together_someone) }))
+                // Not while the room is locked: the only ones let in then are its own, back after the move (RoomLock).
+                if (!roomLock.locked) Toaster.show(service, service.getString(R.string.together_someone_joined, message.name.ifBlank { service.getString(R.string.together_someone) }))
             }
             if (message.owner && ownerKey == null) {
                 ownerKey = from
@@ -1343,6 +1344,8 @@ class TogetherSession(
         if (!Unreleased.ROOM_LOCK || owner || locked == roomLock.locked) return
         roomLock = roomLock.heard(locked, now)
         showRoomLock()
+        // Kept with the room, so that it comes back after a restart showing no code while it is locked.
+        service.roomLock(code, roomLock)
         // Unlocked, whoever was not let in may come in now.
         if (!locked) {
             sentOut -= lockedOut

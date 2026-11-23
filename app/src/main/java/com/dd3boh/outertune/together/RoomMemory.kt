@@ -27,8 +27,9 @@ class RoomMemory(private val file: File) {
     /**
      * What is kept, and when the room was last alive: for a guest, when it last heard the host (HostAbsence.aliveAt). And
      * who was in control as this phone last knew it ([lead], a phone's key in the room), so that the room comes back with
-     * control where it was (TogetherSession's lead). Null in a file from before 22 Nov 2026. And for the owner of a room
-     * locked, or with old codes it still answers at, its [lock] (RoomLock); null for any other room.
+     * control where it was (TogetherSession's lead). Null in a file from before 22 Nov 2026. And for a room locked, or
+     * whose owner still answers at old codes, its [lock] (RoomLock): the owner's, or as a guest last heard it; null for
+     * any other room.
      */
     data class Saved(
         val code: String, val owner: Boolean, val identity: String, val aliveAt: Long, val lead: String? = null,
@@ -67,7 +68,7 @@ class RoomMemory(private val file: File) {
         read()?.takeIf { it.code == code.raw }?.let { write(it.copy(lead = key)) }
     }
 
-    /** The owner's lock of the room [code] is [lock] now (RoomLock). Only if it is still the room kept, as for [touch]. */
+    /** The lock of the room [code] is [lock] now (RoomLock). Only if it is still the room kept, as for [touch]. */
     @Synchronized
     fun lock(code: RoomCode, lock: RoomLock) {
         read()?.takeIf { it.code == code.raw }?.let { write(it.copy(lock = lock)) }

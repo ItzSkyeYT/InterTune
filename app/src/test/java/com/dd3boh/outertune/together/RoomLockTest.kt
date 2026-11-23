@@ -249,6 +249,8 @@ class RoomLockTest {
         assertTrue(moved, "if (message.to == me && (from == ownerKey || ledIn())) {" in moved)
         assertTrue(moved, "if (inRoom) inControl(from)" in moved)
         assertTrue(moved, "if (Unreleased.ROOM_LOCK && message.locked) heardLock(true, now)" in moved)
+        // Coming back under the new code, they are not announced to the host as newcomers: nobody new gets in while locked.
+        assertTrue(event, "if (!roomLock.locked) Toaster.show(service, service.getString(R.string.together_someone_joined," in event)
         assertTrue("private fun ledIn(): Boolean = Unreleased.ROOM_LOCK && ownerKey == null && joiningNow && answeredAt == 0L" in session)
     }
 
@@ -274,7 +276,9 @@ class RoomLockTest {
         assertEquals(RoomLock(lockedAt = 7L), RoomLock.of("7;not-a-key;NOPE"))
         // The service keeps it as the room starts, and gives it back to the room that comes back.
         val start = body(service, "fun startTogether(")
-        assertTrue(start, "if (owner && Unreleased.ROOM_LOCK && lock.line() != null) roomMemory.lock(code, lock)" in start)
+        assertTrue(start, "if (Unreleased.ROOM_LOCK && lock.line() != null) roomMemory.lock(code, lock)" in start)
+        // A guest keeps what it heard too, so that its sheet shows no code when the room comes back still locked.
+        assertTrue("service.roomLock(code, roomLock)" in body(session, "private fun heardLock("))
         assertTrue("roomLock = saved.lock," in body(service, "private fun rejoinSavedRoom()"))
         assertTrue("scope.launch(Dispatchers.IO) { roomMemory.lock(code, lock) }" in body(service, "fun roomLock("))
         val source = File(src, "together/RoomMemory.kt").readText()
@@ -286,6 +290,7 @@ class RoomLockTest {
     @Test
     fun `nobody's sheet shows the code while the room is locked, and the host locks it in Room settings`() {
         assertTrue("if (showingQr && !status.roomLocked) RoomQrDialog(room.code, onDismiss = { showingQr = false })" in sheet)
+        assertTrue("LaunchedEffect(status.roomLocked) { if (status.roomLocked) showingQr = false }" in sheet)
         val invite = sheet.substringAfter("WalkFrom(WalkStop.INVITE)").substringBefore("WalkTo(WalkStop.INVITE)")
         val locked = invite.indexOf("if (Unreleased.ROOM_LOCK && status.roomLocked) {")
         assertTrue(invite, locked >= 0)

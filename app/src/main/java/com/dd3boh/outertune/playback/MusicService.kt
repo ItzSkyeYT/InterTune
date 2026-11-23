@@ -565,7 +565,7 @@ class MusicService : MediaLibraryService(),
         scope.launch(Dispatchers.IO) { roomMemory.lead(code, key) }
     }
 
-    /** The owner's lock of the room [code] is [lock] now (RoomLock): kept, so that the room comes back with it. */
+    /** The lock of the room [code] is [lock] now (RoomLock), the owner's or as a guest heard it: kept, so that the room comes back with it. */
     fun roomLock(code: RoomCode, lock: RoomLock) {
         scope.launch(Dispatchers.IO) { roomMemory.lock(code, lock) }
     }
@@ -611,7 +611,7 @@ class MusicService : MediaLibraryService(),
         roomTouchedAt = hostHeardAt ?: System.currentTimeMillis()
         roomMemory.save(code, owner, session.identityHex, roomTouchedAt, lead)
         // A room that is locked, or has old codes to answer at, is kept with them (RoomLock): written only then.
-        if (owner && Unreleased.ROOM_LOCK && lock.line() != null) roomMemory.lock(code, lock)
+        if (Unreleased.ROOM_LOCK && lock.line() != null) roomMemory.lock(code, lock)
         return session
     }
 
