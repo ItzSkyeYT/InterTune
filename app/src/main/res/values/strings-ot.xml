@@ -2750,6 +2750,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_walk_close">This closes the room for everyone.</string>
     <string name="together_start">Start a room</string>
     <string name="together_code">Room code</string>
+    <!-- In place of the room's code while its host has it locked (RoomLock): no one's sheet shows the code then. -->
+    <string name="together_locked_line">The room is locked, so no one new can join.</string>
     <string name="together_join">Join</string>
     <string name="together_copy">Copy</string>
     <string name="together_waiting">Waiting for the host</string>
@@ -2824,6 +2826,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_everyone_seeks">Let everyone move in the song</string>
     <string name="together_everyone_seeks_explain">Just for them, until they catch up.</string>
     <string name="together_everyone_arranges">Let everyone change the queue</string>
+    <string name="together_lock">Lock the room</string>
+    <string name="together_lock_explain">No one new can join, even with the code.</string>
+    <string name="together_unlock">Unlock</string>
     <!-- Said to the person in control when a guest moved or took out a song in the room's queue (Arrange): the guest's name. -->
     <string name="together_arranged">%1$s changed the queue</string>
     <string name="together_kicked">You were removed from the room</string>
@@ -2831,10 +2836,13 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_host_away">The host is away</string>
     <string name="together_host_gone">The host didn\'t come back, so the room ended.</string>
     <string name="together_nobody">Nobody answered in this room. It may be closed, or the code may be wrong.</string>
+    <string name="together_locked_out">This room is locked. Ask the host to unlock it, then try again.</string>
     <string name="together_failed">Something went wrong in the room, so you left it. Join again to carry on.</string>
     <string name="together_joining">Joining the room</string>
     <string name="together_youre_in">You\'re in the room</string>
     <string name="together_someone_joined">%1$s joined the room</string>
+    <!-- Said to the host when someone tried to join its locked room: the name they chose. -->
+    <string name="together_knocked">%1$s tried to join, but the room is locked</string>
     <string name="together_someone">Someone</string>
     <string name="together_close_room">Close the room</string>
     <string name="together_song_unavailable">This song isn\'t available to you. You\'ll hear the host\'s next one.</string>

@@ -27,9 +27,13 @@ class RoomMemory(private val file: File) {
     /**
      * What is kept, and when the room was last alive: for a guest, when it last heard the host (HostAbsence.aliveAt). And
      * who was in control as this phone last knew it ([lead], a phone's key in the room), so that the room comes back with
-     * control where it was (TogetherSession's lead). Null in a file from before 22 Nov 2026.
+     * control where it was (TogetherSession's lead). Null in a file from before 22 Nov 2026. And for the owner of a room
+     * locked, or with old codes it still answers at, its [lock] (RoomLock); null for any other room.
      */
-    data class Saved(val code: String, val owner: Boolean, val identity: String, val aliveAt: Long, val lead: String? = null)
+    data class Saved(
+        val code: String, val owner: Boolean, val identity: String, val aliveAt: Long, val lead: String? = null,
+        val lock: RoomLock? = null,
+    )
 
     @Synchronized
     fun save(code: RoomCode, owner: Boolean, identity: String, now: Long, lead: String? = null) {
@@ -63,6 +67,12 @@ class RoomMemory(private val file: File) {
         read()?.takeIf { it.code == code.raw }?.let { write(it.copy(lead = key)) }
     }
 
+    /** The owner's lock of the room [code] is [lock] now (RoomLock). Only if it is still the room kept, as for [touch]. */
+    @Synchronized
+    fun lock(code: RoomCode, lock: RoomLock) {
+        read()?.takeIf { it.code == code.raw }?.let { write(it.copy(lock = lock)) }
+    }
+
     @Synchronized
     fun forget() {
         runCatching { file.delete() }
@@ -76,6 +86,7 @@ class RoomMemory(private val file: File) {
             identity = words.getValue("identity").also { key -> require(key.length == 64 && key.all { it in "0123456789abcdef" }) },
             aliveAt = words.getValue("aliveAt").toLong(),
             lead = words["lead"]?.takeIf(::isKey),
+            lock = words["lock"]?.let(RoomLock::of),
         )
     }.getOrNull()
 
@@ -86,7 +97,8 @@ class RoomMemory(private val file: File) {
             val temp = File(file.absoluteFile.parentFile, file.name + ".tmp")
             temp.writeText(
                 "code=${saved.code}\nowner=${saved.owner}\nidentity=${saved.identity}\naliveAt=${saved.aliveAt}\n" +
-                    saved.lead?.let { "lead=$it\n" }.orEmpty()
+                    saved.lead?.let { "lead=$it\n" }.orEmpty() +
+                    saved.lock?.line()?.let { "lock=$it\n" }.orEmpty()
             )
             if (!temp.renameTo(file)) {
                 file.delete()

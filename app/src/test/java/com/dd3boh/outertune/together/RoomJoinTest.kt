@@ -98,10 +98,13 @@ class RoomJoinTest {
     @Test
     fun `a room's moments go into a report, and never its code or anyone's name`() {
         val trail = main("utils/ReportTrail.kt")
+        val room = trail.substringAfter("enum class Room(val words: String) {").substringBefore("\n    }\n")
         val words = Regex("""^\s+[A-Z_]+\("([^"]*)"\),?$""", RegexOption.MULTILINE)
-            .findAll(trail.substringAfter("enum class Room(val words: String) {").substringBefore("\n    }\n"))
+            .findAll(room)
             .map { it.groupValues[1] }.toList()
-        assertEquals(15, words.size)
+        // Every moment read, one per line of the enum, so none of them escapes the look below.
+        assertEquals(room.lines().count { it.isNotBlank() }, words.size)
+        assertTrue(words.size >= 15)
         words.forEach { assertFalse(it, '$' in it || '%' in it) }
         // The session's log lines that reports keep never carry the code.
         assertFalse(Regex("""Log\.[iwe]\(TAG, "[^"\n]*\$\{?code\b""").containsMatchIn(session))

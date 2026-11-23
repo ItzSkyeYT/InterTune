@@ -246,6 +246,7 @@ import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.together.RoomMemory
+import com.dd3boh.outertune.together.RoomLock
 import com.dd3boh.outertune.together.hexToBytes
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.dialog.togetherName
@@ -564,6 +565,11 @@ class MusicService : MediaLibraryService(),
         scope.launch(Dispatchers.IO) { roomMemory.lead(code, key) }
     }
 
+    /** The owner's lock of the room [code] is [lock] now (RoomLock): kept, so that the room comes back with it. */
+    fun roomLock(code: RoomCode, lock: RoomLock) {
+        scope.launch(Dispatchers.IO) { roomMemory.lock(code, lock) }
+    }
+
     /**
      * Opens a room, hosting or following, in place of any already open. Main thread. Null on a service that has
      * stopped: a room made there is held by nothing and stopped by nothing (onDestroy has run), and went on saying it
@@ -572,7 +578,8 @@ class MusicService : MediaLibraryService(),
      *
      * [identity] is the key a room that comes back signs with, the same as before (RoomMemory). [hostHeardAt] is, for a
      * guest's room that comes back, when it last heard the host: kept as the room's time, and the host's absence counted
-     * from it. [lead] is who was in control as this phone last knew it, for a room that comes back.
+     * from it. [lead] is who was in control as this phone last knew it, for a room that comes back. [roomLock] is the
+     * room's lock as a room that moves or comes back had it (RoomLock), kept with the owner's room.
      */
     fun startTogether(
         code: RoomCode,
@@ -583,6 +590,7 @@ class MusicService : MediaLibraryService(),
         identity: ByteArray? = null,
         hostHeardAt: Long? = null,
         lead: String? = null,
+        roomLock: RoomLock? = null,
     ): TogetherSession? {
         if (destroyed) {
             Log.w(TAG, "No room is made on a service that has stopped")
@@ -593,21 +601,38 @@ class MusicService : MediaLibraryService(),
         // Another room in its place: the one it replaces ends, and an owner's says so. Not when the room carries on under
         // a new code (moveTogether): its people have moved with it.
         together.value?.let { if (moving) it.stop() else it.closeNow() }
-        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead)
-        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L)
+        val lock = roomLock ?: RoomLock()
+        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, roomLock = lock, hostHeardAt = hostHeardAt ?: 0L, lead = lead)
+        else TogetherSession(this, code, owner, relays, name, roomLock = lock, hostHeardAt = hostHeardAt ?: 0L)
         together.value = session
         session.start()
         // Not now for a guest's room that comes back: saved as now, a room its host had closed was kept six more hours
         // by every start.
         roomTouchedAt = hostHeardAt ?: System.currentTimeMillis()
         roomMemory.save(code, owner, session.identityHex, roomTouchedAt, lead)
+        // A room that is locked, or has old codes to answer at, is kept with them (RoomLock): written only then.
+        if (owner && Unreleased.ROOM_LOCK && lock.line() != null) roomMemory.lock(code, lock)
         return session
     }
 
-    /** The room carries on under [code], each phone as it was: what its owner does after sending someone out. */
+    /**
+     * The room carries on under [code], each phone as it was: what its owner does after sending someone out or locking
+     * the room. With Unreleased.ROOM_LOCK each phone keeps its key, so that a locked room's owner knows its own people
+     * (RoomLock), and the room's lock goes with it; a guest that was in the room is in the new one at once, and is not
+     * told it is joining.
+     */
     fun moveTogether(code: RoomCode) {
         val room = together.value ?: return
-        startTogether(code, room.owner, room.relays, room.name, moving = true)
+        if (!Unreleased.ROOM_LOCK) {
+            startTogether(code, room.owner, room.relays, room.name, moving = true)
+            return
+        }
+        startTogether(
+            code, room.owner, room.relays, room.name, moving = true,
+            identity = room.identityHex.hexToBytes(),
+            hostHeardAt = if (!room.owner && room.inRoom) System.currentTimeMillis() else null,
+            roomLock = room.roomLock,
+        )
     }
 
     /** The room is over, by the person's own hand or because it was closed: it is forgotten, and does not come back. */
@@ -646,6 +671,8 @@ class MusicService : MediaLibraryService(),
                     hostHeardAt = saved.aliveAt.takeIf { !saved.owner },
                     // Control where it was: a host's restart no longer takes it from the guest who has it.
                     lead = saved.lead,
+                    // A locked room comes back locked, with its own people and its old codes (RoomLock).
+                    roomLock = saved.lock,
                 )
             } finally {
                 togetherComing.value = false

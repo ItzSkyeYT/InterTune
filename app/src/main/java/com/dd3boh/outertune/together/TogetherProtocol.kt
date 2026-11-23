@@ -65,11 +65,13 @@ sealed interface TogetherMessage {
      * is not taken after a newer one (LeadWord). Null from builds before 22 Nov 2026, taken as ever.
      * And the owner's [settings], who may do what (RoomSettings): null from anyone else, and from
      * an owner on an older build. [arranges]: this phone, given control, takes a guest's change to
-     * the queue ([Arrange]), which a build before this one drops.
+     * the queue ([Arrange]), which a build before this one drops. And [locked]: the owner's word that
+     * the room is closed to newcomers (RoomLock), sent only when true, so the word of a room never
+     * locked is as it always was.
      */
     data class Here(
         val name: String, val owner: Boolean, val lead: String? = null, val leadSince: Long? = null,
-        val settings: RoomSettings? = null, val arranges: Boolean = false,
+        val settings: RoomSettings? = null, val arranges: Boolean = false, val locked: Boolean = false,
     ) : TogetherMessage
 
     /**
@@ -119,8 +121,18 @@ sealed interface TogetherMessage {
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
-    /** The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal). */
-    data class Move(val to: String, val sealedCode: String) : TogetherMessage
+    /**
+     * The owner tells the phone with key [to] that the room is locked (RoomLock): it came by an invite from before the
+     * lock, or with the room's code from someone in it. The others in the room pass that phone over from then on. A
+     * build before this one does not know the word and drops it unread.
+     */
+    data class LockedOut(val to: String) : TogetherMessage
+
+    /**
+     * The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal); [locked] when the room
+     * is locked (RoomLock), sent only when true.
+     */
+    data class Move(val to: String, val sealedCode: String, val locked: Boolean = false) : TogetherMessage
 
     /** The owner closes the room. */
     data object End : TogetherMessage
@@ -166,6 +178,7 @@ sealed interface TogetherMessage {
                 put("t", "here"); put("name", message.name); put("owner", message.owner)
                 message.settings?.let { put("settings", it.toJson()) }
                 if (message.arranges) put("arranges", true)
+                if (message.locked) put("locked", true)
                 message.lead?.let { put("lead", it) }
                 message.leadSince?.let { put("since", it) }
             }
@@ -192,7 +205,11 @@ sealed interface TogetherMessage {
             }
             is NotNow -> buildJsonObject { put("t", "notnow"); put("to", message.to); put("song", message.songId) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
-            is Move -> buildJsonObject { put("t", "move"); put("to", message.to); put("code", message.sealedCode) }
+            is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
+            is Move -> buildJsonObject {
+                put("t", "move"); put("to", message.to); put("code", message.sealedCode)
+                if (message.locked) put("locked", true)
+            }
             End -> buildJsonObject { put("t", "end") }
         }
 
@@ -250,12 +267,17 @@ sealed interface TogetherMessage {
                 "propose" -> Propose(songsOf(o), l("pos"), s("by"))
                 "notnow" -> NotNow(s("to"), s("song"))
                 "kick" -> Kick(s("to"))
-                "move" -> Move(s("to"), s("code"))
+                "lockedout" -> LockedOut(s("to"))
+                "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.content == "true")
                 "end" -> End
                 else -> null
             }
-            // The owner's room settings, one more field of its Here (RoomSettings): none from an older build.
-            return if (message is Here) message.copy(settings = RoomSettings.of(o["settings"]), arranges = o["arranges"]?.jsonPrimitive?.content == "true") else message
+            // The owner's room settings, one more field of its Here (RoomSettings): none from an older build. And whether its
+            // room is locked (RoomLock): an older build says nothing, an open room.
+            return if (message is Here) message.copy(
+                settings = RoomSettings.of(o["settings"]), arranges = o["arranges"]?.jsonPrimitive?.content == "true",
+                locked = o["locked"]?.jsonPrimitive?.content == "true",
+            ) else message
         }
     }
 }
