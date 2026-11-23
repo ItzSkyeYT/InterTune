@@ -2845,6 +2845,13 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_paused_here">Paused here. Press play to go back to where the room is.</string>
     <string name="together_catch_up_after_cast">You\'ll catch up when the cast ends.</string>
     <string name="together_in_room">In a room</string>
+    <!-- Reactions in a room (Unreleased.ROOM_REACTIONS): held from translators while the flag holds them back. Only TalkBack reads these. -->
+    <string name="together_react" translatable="false">React</string>
+    <string name="together_reaction_heart" translatable="false">Heart</string>
+    <string name="together_reaction_fire" translatable="false">Fire</string>
+    <string name="together_reaction_laugh" translatable="false">Laughing</string>
+    <string name="together_reaction_wow" translatable="false">Surprised</string>
+    <string name="together_reaction_clap" translatable="false">Clapping</string>
     <string name="settings_together_description">Your name in rooms, and how closely phones keep in step</string>
     <string name="together_settings_you">You</string>
     <string name="together_settings_step">Keeping in step</string>

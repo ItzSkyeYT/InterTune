@@ -116,6 +116,13 @@ sealed interface TogetherMessage {
      */
     data class NotNow(val to: String, val songId: String) : TogetherMessage
 
+    /**
+     * Someone's [reaction] (Unreleased.ROOM_REACTIONS), shown for a moment on every phone in the room with who sent it
+     * (RoomReactions). It goes by the reaction's name: a build that knows fewer reads one it does not know as nothing, and a
+     * build before reactions drops the word unread, as any word it does not know, so it stays as it was.
+     */
+    data class React(val reaction: Reaction) : TogetherMessage
+
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
@@ -191,6 +198,7 @@ sealed interface TogetherMessage {
                 put("songs", songsJson(message.songs))
             }
             is NotNow -> buildJsonObject { put("t", "notnow"); put("to", message.to); put("song", message.songId) }
+            is React -> buildJsonObject { put("t", "react"); put("r", message.reaction.wire) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
             is Move -> buildJsonObject { put("t", "move"); put("to", message.to); put("code", message.sealedCode) }
             End -> buildJsonObject { put("t", "end") }
@@ -249,6 +257,7 @@ sealed interface TogetherMessage {
                 "arrange" -> Arrange(s("song"), after = o["after"]?.jsonPrimitive?.content, remove = o["remove"]?.jsonPrimitive?.content == "true")
                 "propose" -> Propose(songsOf(o), l("pos"), s("by"))
                 "notnow" -> NotNow(s("to"), s("song"))
+                "react" -> Reaction.ofWire(o["r"]?.jsonPrimitive?.content)?.let(::React)
                 "kick" -> Kick(s("to"))
                 "move" -> Move(s("to"), s("code"))
                 "end" -> End

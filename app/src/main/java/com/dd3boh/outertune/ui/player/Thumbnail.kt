@@ -224,6 +224,8 @@ fun Thumbnail(
                         // In a room, YouTube Music's version of a file on the phone in control: a quiet tag over the cover,
                         // inside its square, so nothing of the player moves (RoomVersionTag).
                         RoomVersionTag(mediaMetadata?.id, Modifier.align(Alignment.BottomStart))
+                        // In a room with others, its reactions and the button to send one, over the cover the same way.
+                        RoomReactionsOnCover(mediaMetadata?.id, Modifier.matchParentSize())
                     }
                 }
             }

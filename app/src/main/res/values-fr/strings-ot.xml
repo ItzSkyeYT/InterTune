@@ -2642,6 +2642,12 @@
     <string name="together_paused_here">En pause ici. Appuyez sur lecture pour revenir où en est le salon.</string>
     <string name="together_catch_up_after_cast">Vous rattraperez le salon à la fin du cast.</string>
     <string name="together_in_room">Dans un salon</string>
+    <string name="together_react">Réagir</string>
+    <string name="together_reaction_heart">Cœur</string>
+    <string name="together_reaction_fire">Feu</string>
+    <string name="together_reaction_laugh">Rire</string>
+    <string name="together_reaction_wow">Surprise</string>
+    <string name="together_reaction_clap">Applaudissements</string>
     <string name="settings_together_description">Votre nom dans les salons, et à quel point les téléphones restent synchronisés</string>
     <string name="together_settings_you">Vous</string>
     <string name="together_settings_step">Rester synchronisé</string>

@@ -640,6 +640,11 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 )
             }
         }
+        // Reactions, once someone else is in the room: the five, and under each who sent it lately (RoomReactionRow).
+        if (Unreleased.ROOM_REACTIONS && status.others > 0) {
+            Spacer(Modifier.height(16.dp))
+            RoomReactionRow(room)
+        }
         WalkTo(WalkStop.PLAYING)
         // A guest's song waiting for this phone's answer: here too, since this sheet covers the card at the top of the app.
         WalkFrom(WalkStop.PROPOSAL)
