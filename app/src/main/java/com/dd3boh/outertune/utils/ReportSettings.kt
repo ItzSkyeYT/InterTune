@@ -24,6 +24,7 @@ import com.dd3boh.outertune.constants.DownloadPathKey
 import com.dd3boh.outertune.constants.EnableBetterLyricsKey
 import com.dd3boh.outertune.constants.EnableKugouKey
 import com.dd3boh.outertune.constants.EnableLrcLibKey
+import com.dd3boh.outertune.constants.EnableNetEaseKey
 import com.dd3boh.outertune.constants.EnableYouTubeCaptionsKey
 import com.dd3boh.outertune.constants.EnableYouTubeLyricsKey
 import com.dd3boh.outertune.constants.EqualizerEnabledKey
@@ -139,6 +140,7 @@ object ReportSettings {
     private val kuGou = Flag(EnableKugouKey, "KuGou", true)
     private val lrcLib = Flag(EnableLrcLibKey, "LrcLib", true)
     private val betterLyrics = Flag(EnableBetterLyricsKey, "Better Lyrics", true)
+    private val netEase = Flag(EnableNetEaseKey, "NetEase", true)
     private val youTubeLyrics = Flag(EnableYouTubeLyricsKey, "YouTube Music lyrics", true)
     private val youTubeCaptions = Flag(EnableYouTubeCaptionsKey, "YouTube captions", true)
     private val localFirst = Flag(LyricSourcePrefKey, "prefer saved lyrics", true)
@@ -154,7 +156,7 @@ object ReportSettings {
     private val AREAS: Map<Area, List<Spec>> = mapOf(
         Area.PLAYBACK to listOf(audioQuality, normalisation, skipSilence, offload, equalizer, spatial, fade, skipOnError, ProxySpec, battery),
         Area.DOWNLOADS to listOfNotNull(audioQuality, DownloadQualitySpec.takeIf { Unreleased.DOWNLOAD_QUALITY }, wifiOnly, likedDownload, downloadFolder, fileFormat.takeIf { Unreleased.DOWNLOAD_FORMATS }, bitrate.takeIf { Unreleased.DOWNLOAD_FORMATS }, ProxySpec, battery),
-        Area.LYRICS to listOf(kuGou, lrcLib, betterLyrics, youTubeLyrics, youTubeCaptions, localFirst, sourceOrder),
+        Area.LYRICS to listOfNotNull(kuGou, lrcLib, betterLyrics, netEase.takeIf { Unreleased.LYRICS_NETEASE }, youTubeLyrics, youTubeCaptions, localFirst, sourceOrder),
         Area.RECOGNITION to listOf(keepListening, pauseOnSpeaker, listenSeconds, autoAdd, keepAwake),
         Area.CASTING to listOf(audioQuality, ProxySpec, battery),
     )

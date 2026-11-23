@@ -434,6 +434,8 @@ val PauseSearchHistoryKey = booleanPreferencesKey("pauseSearchHistory")
 val EnableKugouKey = booleanPreferencesKey("enableKugou")
 val EnableLrcLibKey = booleanPreferencesKey("enableLrcLib")
 val EnableBetterLyricsKey = booleanPreferencesKey("enableBetterLyrics")
+/** NetEase Cloud Music among the lyrics sources (Unreleased.LYRICS_NETEASE). */
+val EnableNetEaseKey = booleanPreferencesKey("enableNetEase")
 val EnableYouTubeLyricsKey = booleanPreferencesKey("enableYouTubeLyrics")
 val EnableYouTubeCaptionsKey = booleanPreferencesKey("enableYouTubeCaptions")
 
