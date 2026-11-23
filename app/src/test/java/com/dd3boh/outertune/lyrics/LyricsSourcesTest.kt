@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.lyrics
 
+import com.dd3boh.outertune.constants.Unreleased
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,28 +16,39 @@ import org.junit.Test
 /** The order the lyrics sources are asked in (Unreleased.LYRICS_SOURCES). */
 class LyricsSourcesTest {
 
+    /** Unison, where its flag has it: the debug build these tests run in (Unreleased.LYRICS_UNISON). */
+    private val unison = listOfNotNull("unison".takeIf { Unreleased.LYRICS_UNISON })
+
     @Test
     fun `nothing set is Better Lyrics first, then the order they were always asked in`() {
-        val always = listOf("better_lyrics", "youtube_captions", "lrclib", "kugou", "youtube_music")
+        val always = listOf("better_lyrics") + unison + listOf("youtube_captions", "lrclib", "kugou", "youtube_music")
         assertEquals(always, LyricsSources.order(null))
         assertEquals(always, LyricsSources.order(""))
     }
 
     @Test
     fun `a set order is kept`() {
-        val mine = listOf("lrclib", "kugou", "youtube_music", "better_lyrics", "youtube_captions")
+        val mine = listOf("lrclib", "kugou", "youtube_music", "better_lyrics", "youtube_captions") + unison
         assertEquals(mine, LyricsSources.order(LyricsSources.encode(mine)))
     }
 
     @Test
     fun `a source the setting does not name takes its default place at the end`() {
         // A store from a version with fewer sources, or one written by hand.
-        assertEquals(listOf("kugou", "lrclib", "better_lyrics", "youtube_captions", "youtube_music"), LyricsSources.order("kugou,lrclib"))
+        assertEquals(listOf("kugou", "lrclib", "better_lyrics") + unison + listOf("youtube_captions", "youtube_music"), LyricsSources.order("kugou,lrclib"))
     }
 
     @Test
     fun `unknown and repeated ids are left out`() {
-        assertEquals(listOf("lrclib", "better_lyrics", "youtube_captions", "kugou", "youtube_music"), LyricsSources.order("musixmatch, lrclib,lrclib ,"))
+        assertEquals(listOf("lrclib", "better_lyrics") + unison + listOf("youtube_captions", "kugou", "youtube_music"), LyricsSources.order("musixmatch, lrclib,lrclib ,"))
+    }
+
+    @Test
+    fun `Unison is asked right after Better Lyrics where its flag is on, and is in no order where it is off`() {
+        assertEquals(Unreleased.LYRICS_UNISON, UnisonLyricsProvider.ID in LyricsSources.DEFAULT)
+        if (Unreleased.LYRICS_UNISON) assertEquals(LyricsSources.DEFAULT.indexOf(LyricsSources.BETTER_LYRICS) + 1, LyricsSources.DEFAULT.indexOf(UnisonLyricsProvider.ID))
+        // A saved order naming it, from a debug build, drops it in a build without it.
+        assertEquals(Unreleased.LYRICS_UNISON, UnisonLyricsProvider.ID in LyricsSources.order("unison,lrclib"))
     }
 
     @Test

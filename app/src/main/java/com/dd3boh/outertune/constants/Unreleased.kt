@@ -1106,6 +1106,21 @@ object Unreleased {
     val LYRICS_WORDS_LOOKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * Unison among the lyrics sources (UnisonLyricsProvider; Ti-Die's #145, his yes of 23 Nov 2026): lyrics people
+     * sync by hand for Better Lyrics, often word by word, asked by the song's YouTube id first, then by title, artist
+     * and length, and taken only when the app's own title, artist and length checks agree. Asked right after Better
+     * Lyrics (LyricsSources.DEFAULT), with its own tick under Lyrics sources. Its licence wants a credit wherever its
+     * lyrics show: one quiet line under their last line, "Lyrics from Unison · submitted by" its submitter, both linked
+     * (UnisonCredit, LyricsCreditLine). Its texts are held from translators, French beside them.
+     *
+     * Without the flag Unison is in no order and never asked, and a saved order naming it drops it. Lyrics kept from
+     * it before (a backup from a debug build) still show their credit, which the licence asks for in every build.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_UNISON = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
      * "allow swiping away an entire selection, the same way you'd do with one song"). The picked rows on screen move
      * under the finger as one, each with the bin behind it, and go only when the finger lets go past the line, as one

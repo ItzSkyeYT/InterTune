@@ -24,7 +24,7 @@ object LyricsSources {
      * The order before anyone changes it: Better Lyrics first, since what it has is timed word by
      * word, then the order the others were always asked in.
      */
-    val DEFAULT = listOf(BETTER_LYRICS, YOUTUBE_CAPTIONS, LRCLIB, KUGOU, YOUTUBE_MUSIC)
+    val DEFAULT = listOfNotNull(BETTER_LYRICS, UnisonLyricsProvider.sourceId, YOUTUBE_CAPTIONS, LRCLIB, KUGOU, YOUTUBE_MUSIC)
 
     /** Every source, in the order [saved] gives and then the default one for the rest. */
     fun order(saved: String?): List<String> {

@@ -128,6 +128,7 @@ import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.Speed
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.lyrics.KeptCredits
 import com.dd3boh.outertune.lyrics.LyricsShare
 import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.lyrics.LyricsLatin
@@ -242,6 +243,8 @@ fun Lyrics(
     val isSynced = remember(lyricsModel) {
         lyricsModel is SemanticLyrics.SyncedLyrics
     }
+    // Who to thank for these lyrics, when they are Unison's (UnisonCredit): shown under their last line.
+    val credit = remember(lyricsModel) { KeptCredits.of(lyricsModel) }
 
     LaunchedEffect(playerLyrics) {
         lyricsModel = playerLyrics?.second
@@ -1002,6 +1005,22 @@ fun Lyrics(
                                 }
                             )
                         }
+                    }
+                }
+                // Unison's credit, under the last line: its licence asks for it wherever its lyrics show.
+                // After the lines, so each line keeps its place in the list.
+                if (credit != null && lines.isNotEmpty()) {
+                    item(contentType = "credit") {
+                        LyricsCreditLine(
+                            credit = credit,
+                            color = textColor.copy(alpha = 0.6f),
+                            fontSize = (lyricsFontSize * 0.6f).sp,
+                            textAlign = when (lyricsTextPosition) {
+                                LyricsPosition.LEFT -> TextAlign.Left
+                                LyricsPosition.CENTER -> TextAlign.Center
+                                LyricsPosition.RIGHT -> TextAlign.Right
+                            },
+                        )
                     }
                 }
             }

@@ -436,6 +436,8 @@ val EnableLrcLibKey = booleanPreferencesKey("enableLrcLib")
 val EnableBetterLyricsKey = booleanPreferencesKey("enableBetterLyrics")
 val EnableYouTubeLyricsKey = booleanPreferencesKey("enableYouTubeLyrics")
 val EnableYouTubeCaptionsKey = booleanPreferencesKey("enableYouTubeCaptions")
+/** Unison among the lyrics sources (Unreleased.LYRICS_UNISON). */
+val EnableUnisonKey = booleanPreferencesKey("enableUnison")
 
 /** The order the lyrics sources are asked in: their ids joined by commas. See LyricsSources. */
 val LyricsSourceOrderKey = stringPreferencesKey("lyricsSourceOrder")

@@ -39,6 +39,7 @@ class LyricsHelper @Inject constructor(
         LyricsSources.LRCLIB to LrcLibLyricsProvider,
         LyricsSources.KUGOU to KuGouLyricsProvider,
         LyricsSources.YOUTUBE_MUSIC to YouTubeLyricsProvider,
+        UnisonLyricsProvider.ID to UnisonLyricsProvider,
     )
 
     /** The sources in the order set under Lyrics sources (see LyricsSources), those switched off left out. */
