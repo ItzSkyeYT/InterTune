@@ -6,11 +6,17 @@
 
 package com.dd3boh.outertune.together
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.edit
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -19,16 +25,20 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.constants.TogetherCatchUpKey
 import com.dd3boh.outertune.constants.TogetherDelayKey
+import com.dd3boh.outertune.constants.TogetherEveryoneArrangesKey
+import com.dd3boh.outertune.constants.TogetherEveryoneSeeksKey
 import com.dd3boh.outertune.constants.TogetherToleranceKey
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.extensions.toMediaItem
+import com.dd3boh.outertune.migration.ImportSearch
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.Varispeed
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.ReportTrail
+import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.Toaster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -87,10 +97,11 @@ class TogetherSession(
      */
     hostHeardAt: Long = 0L,
     /**
-     * The owner's rules for the room (RoomRules), as a room that moves to a new code or comes back had them. A guest's
-     * are what it last heard from the owner, and its owner's word puts them right.
+     * Who was in control as this phone last knew it, for a room that comes back (RoomMemory): a host's room comes back
+     * with control where it was, not taken from the guest who had it by the host's own restart, and nobody is told of a
+     * change that is none (ControlNews). Null for a room made or joined now.
      */
-    rules: RoomRules = RoomRules(),
+    lead: String? = null,
 ) {
     data class Status(
         val relaysConnected: Int = 0,
@@ -105,14 +116,14 @@ class TogetherSession(
         val waitingForHost: Boolean = true,
         /** The follower paused, picked another song or seeked: it plays on its own until [catchUp]. */
         val ownWay: Boolean = false,
+        /** The owner's room settings, who may do what: its own on the owner, else as last heard; null before, or from an older build. */
+        val settings: RoomSettings? = null,
+        /** The person in control takes a guest's change to the queue (Arrange): its Here says so, a build before this one's does not. */
+        val leaderArranges: Boolean = false,
         /** The leader's last song from someone else, "title, by whom". */
         val lastSuggestion: String? = null,
         /** The others heard in the room lately, the owner first. */
         val members: List<Member> = emptyList(),
-        /** The room is closed to newcomers: no code is shown or shared (RoomRules). */
-        val locked: Boolean = false,
-        /** Only the person in control adds songs: the others' Play next in the room is refused (RoomRules). */
-        val onlyControlAdds: Boolean = false,
         /** Whether this phone leads. */
         val leading: Boolean = false,
         /** Who leads, by name, when it is someone else. */
@@ -124,10 +135,21 @@ class TogetherSession(
         val pausedHere: Boolean = false,
         /** A guest on its own: its song is proposed to the leader and waits for an answer. */
         val proposed: Boolean = false,
-        /** The leader: a guest's song and queue, waiting for a yes or a no. */
-        val proposal: Proposal? = null,
+        /** The leader: guests' songs and the queues after them, each waiting for Play it or Not now, the oldest first (ProposalLine). */
+        val proposals: List<Proposal> = emptyList(),
         /** The host's song fails on this phone (YouTube refuses it here): it waits on it, and takes the next one by itself. */
         val songUnavailable: Boolean = false,
+        /** Behind the room on a line that can't keep up: what comes in never reaches where the room is (DataWait). */
+        val tooSlow: Boolean = false,
+        /**
+         * Following: the one in control plays a song from its files that isn't on YouTube Music, which nothing here can
+         * play (PhoneSongs). This phone waits for the room's next song and says why.
+         */
+        val songOnlyThere: Boolean = false,
+        /** In control: this phone plays a song from its files that isn't on YouTube Music, and the others hear nothing. */
+        val songOnlyHere: Boolean = false,
+        /** Following: the room's song is YouTube Music's version of a file on the phone in control (PhoneSongs.Heard). */
+        val songMatched: Boolean = false,
         /** A guest that has heard nothing of the host for a while: it says the host is away (HostAbsence). */
         val hostAway: Boolean = false,
         /** This phone casts. Following, it then follows nothing until the cast ends (GuestCast). */
@@ -136,8 +158,11 @@ class TogetherSession(
         val catchUpAfterCast: Boolean = false,
     )
 
-    /** A guest's own song and the queue after it, proposed to this phone as the leader: see [propose]. */
-    data class Proposal(val songs: List<TogetherMessage.Song>, val positionMs: Long, val by: String, val receivedAt: Long)
+    /**
+     * A guest's own song and the queue after it, proposed to this phone as the leader: see [propose]. [from] is the
+     * guest's key in the room, so that its newer proposal takes the place of its older one; never shown.
+     */
+    data class Proposal(val songs: List<TogetherMessage.Song>, val positionMs: Long, val by: String, val receivedAt: Long, val from: String = "")
 
     /** Someone else in the room: [key] is their key for this session, the name their phone's. */
     data class Member(val key: String, val name: String, val owner: Boolean, val leader: Boolean) {
@@ -185,22 +210,11 @@ class TogetherSession(
 
     /** When the owner was last heard, 0 before it is. */
     private var ownerHeardAt = 0L
-
-    /** The owner's rules for the room: its own, or as a guest last heard them (RoomRules). */
-    var rules: RoomRules = rules
-        private set
-
-    /** The owner of a locked room listens at its old codes too, to tell whoever comes by one that it is closed (atDoor). */
-    private val doors = if (owner && Unreleased.ROOM_PRIVACY) rules.doors.filter { it != code } else emptyList()
-    private val doorAnswers = DoorAnswers()
-
-    /** A guest moved here because the room was locked: told so as it moved, and nothing more is said of its joining. */
-    private val movedLocked = !owner && hostHeardAt == 0L && rules.locked
     private val pool = RelayPool(
         urls = relays,
         filter = buildJsonObject {
             put("kinds", JsonArray(listOf(JsonPrimitive(TogetherMessage.KIND))))
-            put("#t", JsonArray((listOf(code) + doors).map { JsonPrimitive(it.tag) }))
+            put("#t", JsonArray(listOf(JsonPrimitive(code.tag))))
             put("since", System.currentTimeMillis() / 1000 - 30)
         },
         client = OkHttpClient(),
@@ -210,8 +224,29 @@ class TogetherSession(
     /** Who made the room: this phone, or the first that said so in its Here. */
     private var ownerKey: String? = if (owner) me else null
     /** Who everyone follows: the owner's word, or before it, whoever sends the playback. */
-    private var leaderKey: String? = if (owner) me else null
+    private var leaderKey: String? = if (owner) lead ?: me else null
     private val leading: Boolean get() = leaderKey == me
+
+    /** When the lead last moved, by this phone's clock: the owner says it with its word on who leads (LeadWord). */
+    private var leadGivenAt = startedAt
+
+    /** Who is in control as this phone's person was last told: see [inControl]. */
+    private val news = ControlNews(before = if (owner) leaderKey else lead)
+
+    /** The owner's newest word on who leads, so that an older one is not taken after it. */
+    private val leadWord = LeadWord()
+
+    /**
+     * When a relay last answered again after none did, or this phone woke from a sleep: the owner counts a leader's
+     * silence from then too (LeaderGone).
+     */
+    private var hearingSince = startedAt
+
+    /** The room's last look: one long after it is a phone that slept ([LeaderGone.ASLEEP_MS]). */
+    private var lastLookAt = startedAt
+
+    /** When the owner last told a phone that played for the room without control who has it: see [answerStray]. */
+    private var strayAnsweredAt = 0L
     private var lastState: TogetherMessage.State? = null
     private val hostLine = HostLine()
     private var roomQueue: TogetherMessage.Queue? = null
@@ -246,6 +281,13 @@ class TogetherSession(
     private val guestCast = GuestCast()
     /** The host's song this phone cannot play: see [holdsFailed]. */
     private val refusal = HostSongRefusal()
+    /** Songs from files here, as the others hear them while this phone is in control: see [PhoneSongs]. */
+    private val phoneSongs = PhoneSongs(
+        scope = scope,
+        search = ImportSearch::songs,
+        answered = ::phoneSongAnswered,
+        mayAsk = { !Throttle.isBlocked },
+    )
     /** The room's queue this phone's own was last made to match, so it is compared once per word. */
     private var matchedQueue: TogetherMessage.Queue? = null
     private var currentId: String? = service.exoPlayer.currentMediaItem?.mediaId
@@ -258,7 +300,26 @@ class TogetherSession(
     /** The song this phone proposed to the leader, until the leader plays it or this phone moves on. */
     private var proposedSongId: String? = null
 
-    private val _status = MutableStateFlow(Status(waitingForHost = !owner, leading = owner))
+    /** The proposals' notification while InterTune is not in front, and the receiver of its buttons (ProposalNotice). */
+    private val notice = ProposalNotice(service)
+    private var noticeRegistered = false
+    private val noticeAnswer = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Only the one it showed: another may be the one asked by now.
+            val first = _status.value.proposals.firstOrNull()
+            if (first == null || intent.getLongExtra(ProposalNotice.EXTRA_AT, -1L) != first.receivedAt) {
+                syncNotice()
+                return
+            }
+            when (intent.getStringExtra(ProposalNotice.EXTRA_ANSWER)) {
+                ProposalNotice.PLAY -> acceptProposal()
+                ProposalNotice.NOT_NOW -> dismissProposal()
+            }
+        }
+    }
+
+    // A host's room that comes back with control elsewhere (lead) waits for that phone, as any follower does.
+    private val _status = MutableStateFlow(Status(waitingForHost = !leading, leading = leading, settings = if (owner) RoomSettings() else null))
     val status: StateFlow<Status> = _status
 
     /** Whether this phone follows someone now: its player's repeat mode is then the room's, not its own choice. */
@@ -297,7 +358,12 @@ class TogetherSession(
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-            if (!leading && reason == Player.DISCONTINUITY_REASON_SEEK && !service.castOn) listenerChose("a seek")
+            if (!leading && reason == Player.DISCONTINUITY_REASON_SEEK && !service.castOn) {
+                // In the room's song while only the one in control moves in it (RoomSettings): held, see seekHeldHere.
+                if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex && seekHeld(_status.value)) {
+                    seekHeldHere(abs(newPosition.positionMs - oldPosition.positionMs))
+                } else listenerChose("a seek")
+            }
         }
 
         override fun onEvents(player: Player, events: Player.Events) {
@@ -326,10 +392,14 @@ class TogetherSession(
         ReportTrail.thisRun.room(how)
         // A guest sees that it is joining, and then that it is in (answered) or not (nobodyAnswered): the invite's Join
         // closed and nothing said what was going on (his word of 21 Nov 2026).
-        if (joiningNow && !movedLocked) Toaster.show(service, R.string.together_joining)
-        showRules()
+        if (joiningNow) Toaster.show(service, R.string.together_joining)
         pool.start()
         service.exoPlayer.addListener(listener)
+        // The proposal notification's buttons, for as long as the room lasts. One left from before a restart answers nothing.
+        noticeRegistered = runCatching {
+            ContextCompat.registerReceiver(service, noticeAnswer, IntentFilter(ProposalNotice.action(service)), ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.onFailure { Log.w(TAG, "Could not listen for the proposal notification's buttons", it) }.isSuccess
+        notice.hide()
         scope.launch {
             var before = 0
             pool.connected.collect { n ->
@@ -345,6 +415,8 @@ class TogetherSession(
                 if (n == 0 && before > 0) wentDark = true else if (n > 0) wentDark = false
                 // The wait for an answer counts only while a relay answers: no network is no empty room.
                 if (n == 0) lookingSince = System.currentTimeMillis()
+                // Nor is it the leader's silence: the owner hears the room again from now (LeaderGone).
+                if (n > 0 && before == 0) hearingSince = System.currentTimeMillis()
                 // A relay that has just come up hears this phone at once. The Here said as the
                 // room opened went nowhere, no relay being up yet, and the leader answers a
                 // newcomer only once it hears it: a guest waited for the leader's next beat.
@@ -361,6 +433,14 @@ class TogetherSession(
                 lock.maxNudge = tuning.maxNudge
                 delayMs = tuning.delayMs
                 _status.value = _status.value.copy(toleranceMs = tuning.toleranceMs)
+            }
+        }
+        // The owner's room settings, set once and kept for every room it makes, as its name in rooms is (his word of
+        // 22 Nov 2026), in Settings > Listen together or the room's sheet, the same keys (RoomSettings): said in its Here
+        // as the room opens, and at once as they change.
+        if (owner) scope.launch {
+            service.dataStore.data.collect { prefs ->
+                ownSettings(RoomSettings(everyoneSeeks = prefs[TogetherEveryoneSeeksKey] == true, everyoneArranges = prefs[TogetherEveryoneArrangesKey] == true))
             }
         }
         scope.launch {
@@ -406,6 +486,7 @@ class TogetherSession(
                 castLook()
                 if (!leading) follow()
                 watchHost()
+                watchLeader()
                 // Four looks a second while the room plays; one every two seconds while it is paused there and here, or
                 // while this phone leads. A word from the leader, a play or a pause here, a new lead or Catch up wakes it.
                 val every = lookEveryMs(leading, lastState?.playing, service.exoPlayer.playWhenReady)
@@ -435,6 +516,9 @@ class TogetherSession(
             if (repeatTaken) service.exoPlayer.repeatMode = repeatBefore
         }
         pool.stop()
+        notice.hide()
+        if (noticeRegistered) runCatching { service.unregisterReceiver(noticeAnswer) }
+        noticeRegistered = false
         scope.cancel()
         Log.i(TAG, "Left the room")
     }
@@ -491,27 +575,86 @@ class TogetherSession(
 
     private fun sayHere() = send(
         TogetherMessage.Here(
-            name, owner, lead = if (owner) leaderKey else null,
-            locked = owner && rules.locked, onlyControlAdds = owner && rules.onlyControlAdds,
+            name, owner, lead = if (owner) leaderKey else null, leadSince = if (owner) leadGivenAt else null,
+            settings = if (owner) _status.value.settings else null, arranges = true,
         )
     )
+
+    /**
+     * The owner takes control back from the phone it gave it to once that phone has gone (LeaderGone), and everyone is
+     * told. A look that comes long after the one before is this phone waking from a sleep: what it did not hear
+     * meanwhile is its own silence, not the leader's.
+     */
+    private fun watchLeader() {
+        val now = System.currentTimeMillis()
+        if (now - lastLookAt > LeaderGone.ASLEEP_MS) hearingSince = now
+        lastLookAt = now
+        if (!owner || leading) return
+        val key = leaderKey ?: return
+        if (!LeaderGone.now(now, leadGivenAt, heard[key] ?: 0L, hearingSince, _status.value.relaysConnected)) return
+        // By name when it was heard: a host's room that comes back may never hear the phone it had given control to.
+        val gone = said[key]?.first?.ifBlank { null }
+        Log.i(TAG, "Nothing from the leader for ${LeaderGone.QUIET_MS / 1000} s with a relay up: the owner leads again")
+        lead(me)
+        sayHere()
+        inControl(me, wentQuiet = gone)
+    }
+
+    /**
+     * Who is in control now, by the owner's word, or for the owner by its own doing: this phone's person is told once, as
+     * it changes (ControlNews), and the room is remembered with it for when it comes back (RoomMemory). [wentQuiet] names
+     * the phone the owner took control back from because it had gone.
+     */
+    private fun inControl(key: String, wentQuiet: String? = null) {
+        if (news.told != key) service.roomLead(code, key)
+        if (!news.now(key)) return
+        val text = when {
+            key != me -> service.getString(R.string.together_control_theirs, nameOf(key))
+            wentQuiet != null -> service.getString(R.string.together_control_back, wentQuiet)
+            else -> service.getString(R.string.together_control_yours)
+        }
+        Log.i(TAG, "Told that ${if (key == me) "this phone" else key.take(8)} is in control now")
+        Toaster.show(service, text, Toast.LENGTH_LONG)
+    }
+
+    /** The name [key] said in the room, or "Someone" before it is heard. */
+    private fun nameOf(key: String): String = said[key]?.first?.ifBlank { null } ?: service.getString(R.string.together_someone)
+
+    /**
+     * A phone played for the room without control: one that missed the owner's word (its connection lost and back, or a
+     * word dropped on the way). The owner says at once who has it, as it does for a newcomer, rather than at its next
+     * Here ten seconds on, while a guest that had lost the leader may follow that phone. Once a beat at most.
+     */
+    private fun answerStray(now: Long) {
+        if (now - strayAnsweredAt < TogetherMessage.HEARTBEAT_MS) return
+        strayAnsweredAt = now
+        Log.i(TAG, "A phone without control played for the room: told who has it")
+        sayHere()
+    }
 
     private fun sendState() {
         val player = service.exoPlayer
         val item = player.currentMediaItem ?: return
+        // A song from a file here goes as the others can hear it, its match on YouTube Music or a made-up id, never as
+        // itself, and only once it is known which: see PhoneSongs.
+        val fromFile = if (fromThisPhone(item.metadata?.isLocal, item.mediaId)) {
+            phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = true) ?: return
+        } else null
+        onlyHere(fromFile is PhoneSongs.OnlyHere)
         lastSentState = System.currentTimeMillis()
         val metadata = item.mediaMetadata
         send(
             TogetherMessage.State(
-                songId = item.mediaId,
-                title = metadata.title?.toString().orEmpty(),
-                artist = metadata.artist?.toString().orEmpty(),
+                songId = fromFile?.id ?: item.mediaId,
+                title = fromFile?.title ?: metadata.title?.toString().orEmpty(),
+                artist = fromFile?.artist ?: metadata.artist?.toString().orEmpty(),
                 // Where its sound is, not its player: a leader on Bluetooth is that much behind
                 // what its player says, and the followers aim at what is heard.
                 positionMs = player.currentPosition - delayMs,
                 playing = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING),
                 speed = player.playbackParameters.speed.toDouble(),
                 atMs = lastSentState,
+                fromFile = fromFile is PhoneSongs.Heard,
             )
         )
     }
@@ -532,9 +675,10 @@ class TogetherSession(
     }
 
     /**
-     * This phone's queue from the song playing on, in the order it plays, without the songs from files on this phone: no
-     * other phone can play them, and an untagged file's name was its title, shown in every guest's queue (review 2,
-     * 18 Nov 2026). The song playing still says its own name in the State: the room shows what the host plays.
+     * This phone's queue from the song playing on, in the order it plays. A song from a file on this phone never goes as
+     * itself: no other phone can play it, and an untagged file's name was its title, shown in every guest's queue (review
+     * 2, 18 Nov 2026). It goes as the same recording on YouTube Music once one is found by its tags, and is left out while
+     * it is looked for or when none is (PhoneSongs); the next few are looked for while this phone is in control.
      */
     private fun ownQueue(): List<TogetherMessage.Song> {
         val player = service.exoPlayer
@@ -543,6 +687,7 @@ class TogetherSession(
         val window = Timeline.Window()
         val songs = mutableListOf<TogetherMessage.Song>()
         var index = player.currentMediaItemIndex
+        var ahead = 0
         while (index != C.INDEX_UNSET && songs.size < TogetherMessage.QUEUE_SONGS) {
             val item = timeline.getWindow(index, window).mediaItem
             if (!fromThisPhone(item.metadata?.isLocal, item.mediaId)) {
@@ -554,10 +699,38 @@ class TogetherSession(
                     // Never a file's path: a song from the phone has it as its picture (TogetherMessage.thumbnailFor).
                     thumbnail = TogetherMessage.thumbnailFor(metadata.artworkUri?.toString()),
                 )
+            } else {
+                val heard = phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = leading && ahead++ < PhoneSongs.AHEAD)
+                if (heard is PhoneSongs.Heard) songs += heard.song
             }
             index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
         }
         return songs
+    }
+
+    /**
+     * A song from a file here has its answer (PhoneSongs): the room hears at once of the one playing, which waited for it,
+     * and of those to come with the queue, once none is left to look for.
+     */
+    private fun phoneSongAnswered(id: String, more: Boolean) {
+        if (!leading) return
+        if (service.exoPlayer.currentMediaItem?.mediaId == id) {
+            sendState()
+            sendQueue()
+        } else if (!more) {
+            queueSoon()
+        }
+    }
+
+    /**
+     * In control, whether the song playing is one from a file here that the others can't hear: said in the room's sheet,
+     * and once as it starts while others are in the room, so that whoever is in control knows why they hear nothing (Niko
+     * played the file in place of YouTube Music's song, and learnt it from the others, 22 Nov 2026).
+     */
+    private fun onlyHere(only: Boolean) {
+        if (only == _status.value.songOnlyHere) return
+        _status.value = _status.value.copy(songOnlyHere = only)
+        if (only && heard.isNotEmpty()) Toaster.show(service, R.string.together_song_only_here, Toast.LENGTH_LONG)
     }
 
     private fun send(message: TogetherMessage) {
@@ -569,57 +742,19 @@ class TogetherSession(
         }
     }
 
-    /** [message] at one of the room's old codes, [door]: sealed with its key and filed under its tag (atDoor). */
-    private fun sendAtDoor(door: RoomCode, message: TogetherMessage) {
-        scope.launch {
-            val event = withContext(Dispatchers.Default) {
-                NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", door.tag)), door.seal(TogetherMessage.encode(message, sender = me)))
-            }
-            pool.publish(event)
-        }
-    }
-
     /**
      * A word from the relays. One that cannot be taken is said in the log and Report a problem's steps and passed over:
      * never the end of the room, nor of the app.
      */
     private fun onIncoming(incoming: Incoming) {
         try {
-            val door = doorOf(incoming.event)
-            when {
-                door != null -> atDoor(door, incoming)
-                incoming.live -> onEvent(incoming.event)
-                else -> fromBefore(incoming.event)
-            }
+            if (incoming.live) onEvent(incoming.event) else fromBefore(incoming.event)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "A word in the room could not be taken: ${e.javaClass.simpleName}", e)
             ReportTrail.thisRun.room(ReportTrail.Room.BAD_WORD)
         }
-    }
-
-    /** The old code of this room that [event] came by, when this phone owns the room and listens there (doors). */
-    private fun doorOf(event: NostrEvent): RoomCode? {
-        if (doors.isEmpty()) return null
-        val tag = event.roomTag() ?: return null
-        return doors.firstOrNull { it.tag == tag }
-    }
-
-    /**
-     * A word at one of the room's old codes, kept as a door while the room is locked (RoomRules): someone new says they
-     * are there, by an invite shared before the lock, and is told plainly that the room is closed to newcomers. Only a
-     * live word: what a relay kept from before is the room as it was, its own people included.
-     */
-    private fun atDoor(door: RoomCode, incoming: Incoming) {
-        val event = incoming.event
-        val from = event.pubkey
-        if (!incoming.live || !rules.locked || from == me || event.kind != TogetherMessage.KIND) return
-        val message = door.open(event.content)?.let { TogetherMessage.decodeFrom(it, from) } ?: return
-        if (message !is TogetherMessage.Here || message.owner) return
-        if (!doorAnswers.answer(from, System.currentTimeMillis())) return
-        Log.i(TAG, "${from.take(8)} came by an old code of the locked room: told it is closed to newcomers")
-        sendAtDoor(door, TogetherMessage.LockedOut(from))
     }
 
     /**
@@ -671,7 +806,7 @@ class TogetherSession(
             said[from] = message.name to message.owner
             // The host sees each newcomer come in, by the name they chose (his word of 21 Nov 2026: no sign on the S25U
             // that the Pixel was joining). Once: a guest heard again after a while away comes in again.
-            if (owner && newcomer && !message.owner && !rules.justLocked(now)) {
+            if (owner && newcomer && !message.owner) {
                 Toaster.show(service, service.getString(R.string.together_someone_joined, message.name.ifBlank { service.getString(R.string.together_someone) }))
             }
             if (message.owner && ownerKey == null) {
@@ -683,14 +818,24 @@ class TogetherSession(
                 endedBefore()
                 return
             }
-            if (from == ownerKey && message.lead != null && message.lead != leaderKey) lead(message.lead)
-            // The owner's rules for the room, as its word says them now: closed to newcomers or not, and who adds songs.
-            if (from == ownerKey && !owner) heardRules(message.locked, message.onlyControlAdds, now)
+            // The owner's word on who leads, never an older one after a newer one (LeadWord); a change is told here once.
+            if (from == ownerKey && message.lead != null && leadWord.take(message.leadSince)) {
+                if (message.lead != leaderKey) lead(message.lead)
+                inControl(message.lead)
+            }
             // A newcomer hears at once who leads, instead of at the owner's next Here.
             if (owner && greeted.add(from)) sayHere()
+            // The owner's room settings, from its own word alone (RoomSettings): none from an owner on an older build.
+            if (!owner && from == ownerKey && message.settings != _status.value.settings) {
+                _status.value = _status.value.copy(settings = message.settings)
+                Log.i(TAG, "The owner's room settings: ${message.settings ?: "none said"}")
+            }
+            // Whether this phone, given control, takes a guest's change to the queue (Arrange): an older build drops it.
+            if (message.arranges) arrangers += from else arrangers -= from
         }
         said.keys.retainAll(heard.keys)
         if (from == ownerKey) ownerHeardAt = now
+        if (owner && message is TogetherMessage.State && from != leaderKey) answerStray(now)
         when (message) {
             is TogetherMessage.Ping -> if (leading && message.to == me) {
                 send(TogetherMessage.Pong(message.askedAtMs, System.currentTimeMillis(), from))
@@ -712,10 +857,20 @@ class TogetherSession(
                         proposedSongId = null
                         catchUp()
                     }
+                    // A song from the files of the one in control that isn't on YouTube Music: never shown by its made-up id,
+                    // and said once as it starts, unless this phone plays on its own (holdForPhoneSong).
+                    val onlyThere = fromThisPhone(null, message.songId)
+                    if (onlyThere && !_status.value.songOnlyThere && !ownWay) {
+                        val who = said[from]?.first?.ifBlank { null } ?: service.getString(R.string.together_someone)
+                        Toaster.show(service, service.getString(R.string.together_song_only_there, who), Toast.LENGTH_LONG)
+                    }
                     _status.value = _status.value.copy(
-                        hostSong = listOf(message.title.ifBlank { message.songId }, message.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                        hostSong = listOf(message.title.ifBlank { if (onlyThere) "" else message.songId }, message.artist)
+                            .filter { it.isNotBlank() }.joinToString(" · ").ifEmpty { null },
                         hostSongId = message.songId,
                         waitingForHost = false,
+                        songOnlyThere = onlyThere,
+                        songMatched = message.fromFile && !onlyThere,
                     )
                 }
             }
@@ -735,12 +890,26 @@ class TogetherSession(
                     }
                 }
             }
+            // A guest's move or removal in the room's queue, while the owner lets everyone change it (RoomSettings).
+            is TogetherMessage.Arrange -> if (leading && _status.value.settings?.everyoneArranges == true) arranged(message, from)
             is TogetherMessage.Propose -> if (leading && message.songs.isNotEmpty()) {
-                _status.value = _status.value.copy(proposal = Proposal(message.songs, message.positionMs, message.by, now))
+                // It waits for Play it or Not now, after any other guest's (ProposalLine).
+                val proposal = Proposal(message.songs, message.positionMs, message.by, now, from)
+                _status.value = _status.value.copy(proposals = ProposalLine.add(_status.value.proposals, proposal))
+                // And as a notification while InterTune is not in front.
+                syncNotice()
                 // By key, never by the name they chose: see RoomHealth.
                 Log.i(TAG, "${from.take(8)} proposed ${message.songs.first().id} and ${message.songs.size - 1} after it")
             }
-            is TogetherMessage.Suggest -> if (leading && rules.mayAdd(leads = false)) {
+            is TogetherMessage.NotNow -> if (!leading && message.to == me && from == leaderKey && message.songId == proposedSongId) {
+                // The one in control said Not now: Propose is back, for this song later or another one.
+                proposedSongId = null
+                _status.value = _status.value.copy(proposed = false)
+                val who = said[from]?.first?.ifBlank { null } ?: service.getString(R.string.together_someone)
+                Toaster.show(service, service.getString(R.string.together_proposal_not_now, who))
+                Log.i(TAG, "The leader said not now to ${message.songId}")
+            }
+            is TogetherMessage.Suggest -> if (leading) {
                 val song = MediaMetadata(
                     id = message.songId,
                     title = message.title,
@@ -749,13 +918,22 @@ class TogetherSession(
                     thumbnailUrl = message.thumbnail.ifBlank { null },
                     genre = null,
                 )
-                service.enqueueNext(listOf(song.toMediaItem()))
-                Log.i(TAG, "${from.take(8)} suggested ${message.songId}: next in the queue")
-                _status.value = _status.value.copy(lastSuggestion = "${message.title}, ${message.by}")
-                Toaster.show(service, service.getString(R.string.together_from_guest, message.by, message.title), Toast.LENGTH_LONG)
-            } else if (leading) {
-                // Only the person in control adds songs here (RoomRules): a build from before the switch sends anyway.
-                Log.i(TAG, "${from.take(8)} suggested ${message.songId}: not added, only the person in control adds songs")
+                if (message.batch.isBlank() || message.count <= 1) {
+                    putSuggested(listOf(song), message.atEnd, message.by)
+                } else {
+                    // One action's songs, sorted by their place whatever order the relays brought them in.
+                    val key = "$from/${message.batch}"
+                    val first = suggestions.isNew(key)
+                    val whole = suggestions.add(key, message.index, message.count, song)
+                    if (whole != null) {
+                        putSuggested(whole, message.atEnd, message.by)
+                    } else if (first) {
+                        scope.launch {
+                            delay(SUGGEST_WAIT_MS)
+                            suggestions.flush(key)?.let { putSuggested(it, message.atEnd, message.by) }
+                        }
+                    }
+                }
             }
             is TogetherMessage.Kick -> if (from == ownerKey && message.to == me) {
                 Log.i(TAG, "Sent out of the room by its owner")
@@ -763,25 +941,14 @@ class TogetherSession(
                 closed(R.string.together_kicked)
                 return
             }
-            // Come by an old code of a room locked since: closed to newcomers, said plainly. Never from someone else than the
-            // one who made the room, once this phone knows who that is.
-            is TogetherMessage.LockedOut -> if (Unreleased.ROOM_PRIVACY && !owner && message.to == me && (ownerKey == null || from == ownerKey)) {
-                Log.i(TAG, "The room is locked: closed to newcomers")
-                ReportTrail.thisRun.room(ReportTrail.Room.LOCKED_OUT)
-                closed(R.string.together_locked_out)
-                return
-            }
             is TogetherMessage.Move -> if (from == ownerKey && message.to == me) {
                 val next = PairSeal.open(secret, from, message.sealedCode)?.let(RoomCode::parse)
                 if (next != null && next != code) {
                     Log.i(TAG, "The owner moved the room to a new code")
                     ReportTrail.thisRun.room(ReportTrail.Room.MOVED)
-                    // Moved because the owner locked the room: said here, once, and the room that follows says nothing of
-                    // joining (movedLocked).
-                    if (Unreleased.ROOM_PRIVACY && message.locked && !rules.locked) {
-                        Toaster.show(service, R.string.together_now_locked, Toast.LENGTH_LONG)
-                    }
-                    service.moveTogether(next, if (Unreleased.ROOM_PRIVACY) rules.heard(message.locked, rules.onlyControlAdds, now) else null)
+                    // The owner is in control in the new room: said here, where the names are known (kick).
+                    inControl(from)
+                    service.moveTogether(next)
                     return
                 }
             }
@@ -802,7 +969,7 @@ class TogetherSession(
     /** The room's first live answer to this guest: see [joiningNow]. */
     private fun answered(now: Long) {
         answeredAt = now
-        if (joiningNow && !movedLocked) Toaster.show(service, R.string.together_youre_in)
+        if (joiningNow) Toaster.show(service, R.string.together_youre_in)
         Log.i(TAG, "The room answered after ${now - startedAt} ms")
         ReportTrail.thisRun.roomAnswered(now - startedAt)
     }
@@ -832,7 +999,10 @@ class TogetherSession(
     private fun lead(key: String) {
         if (key == leaderKey && lastState != null) return
         Log.i(TAG, "The lead is with ${if (key == me) "this phone" else key.take(8)}")
+        if (key != leaderKey) proposalsAfterLeadMoved()
         leaderKey = key
+        // Always later than the last one, so a clock set back a little never makes the owner's new word look old (LeadWord).
+        leadGivenAt = maxOf(System.currentTimeMillis(), leadGivenAt + 1)
         gap = ClockGap()
         pingsToLeader = 0
         lastState = null
@@ -865,21 +1035,96 @@ class TogetherSession(
             members = members,
             leading = leading,
             leaderName = leaderKey?.takeIf { it != me }?.let { said[it]?.first }?.ifBlank { null },
+            leaderArranges = leaderKey.let { it != null && (it == me || it in arrangers) },
         )
     }
 
-    /** The owner hands the lead to [member]; it stays the owner. */
+    /** The owner hands the lead to [member]; it stays the owner. Everyone is told, the owner too (inControl). */
     fun handOver(member: Member) {
         if (!owner || member.key == me || member.key !in heard) return
         lead(member.key)
         sayHere()
+        inControl(member.key)
     }
 
-    /** The owner takes the lead back. */
+    /** The owner takes the lead back, and everyone is told. */
     fun takeBack() {
         if (!owner || leading) return
         lead(me)
         sayHere()
+        inControl(me)
+    }
+
+    /** Who said in their Here that, given control, they take a guest's change to the queue (Arrange). */
+    private val arrangers = mutableSetOf<String>()
+
+    /**
+     * A guest that may change the room's queue ([guestArranges]) moved [songId] in its own copy, to come right after
+     * [after], the song playing when null: the person in control moves it there too (arranged), and its next queue
+     * brings it to everyone, this guest included.
+     */
+    fun arrangeMoved(songId: String, after: String?) {
+        if (!guestArranges(_status.value)) return
+        send(TogetherMessage.Arrange(songId, after = after))
+        Log.i(TAG, "Moved $songId in the room's queue")
+    }
+
+    /** A guest that may change the room's queue took [songId] out of its own copy: the person in control takes it out too. */
+    fun arrangeRemoved(songId: String) {
+        if (!guestArranges(_status.value)) return
+        send(TogetherMessage.Arrange(songId, remove = true))
+        Log.i(TAG, "Took $songId out of the room's queue")
+    }
+
+    /**
+     * A guest's change to the room's queue, made by the person in control as its own drag or swipe in the queue sheet is
+     * (Queue.kt), the queue board and the player alike, so that its next queue brings it to everyone (queueSoon). Never
+     * the song playing, which a guest does not move or take out (RoomArrange); a song or a place not in the queue here
+     * changes nothing.
+     */
+    private fun arranged(message: TogetherMessage.Arrange, from: String) {
+        val player = service.player
+        val current = player.currentMediaItemIndex
+        val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        val at = RoomArrange.placeOf(ids, message.songId, current) ?: return
+        if (message.remove) {
+            if (!service.queueBoard.removeCurrentQueueSong(at)) return
+            player.removeMediaItem(at)
+        } else {
+            val to = RoomArrange.moveTo(ids, at, message.after, current) ?: return
+            if (to == at) return
+            service.queueBoard.moveSong(at, to)
+            player.moveMediaItem(at, to)
+            // Where the guest put it, the adaptive queue leaves it, as after a drag here.
+            service.noteMovedByHand(message.songId)
+        }
+        // By key, never by the name they chose: see RoomHealth.
+        Log.i(TAG, "${from.take(8)} ${if (message.remove) "took out" else "moved"} ${message.songId} in the queue")
+        val by = said[from]?.first?.ifBlank { null } ?: service.getString(R.string.together_someone)
+        Toaster.show(service, service.getString(R.string.together_arranged, by))
+    }
+
+    /** The owner's room settings are [settings] now: everyone hears them at once, a newcomer as it comes. */
+    private fun ownSettings(settings: RoomSettings) {
+        if (settings == _status.value.settings) return
+        _status.value = _status.value.copy(settings = settings)
+        Log.i(TAG, "Room settings: $settings")
+        sayHere()
+    }
+
+    /**
+     * A move in the room's song while only the person in control may move in it ([seekHeld]): this phone stays with the
+     * room, where before it went its own way, and the next look puts it back where the room is. The seek bar does not
+     * move at all then (RoomOnBar.kt); this is for the other ways in: the notification, a watch, a lyric line, the seek
+     * buttons. [movedMs] is how far it went: the app's own seeks in place, as an effect is switched on, say nothing.
+     */
+    private fun seekHeldHere(movedMs: Long) {
+        if (System.currentTimeMillis() < ownCommandUntil) return
+        lock.reset()
+        wake.trySend(Unit)
+        if (movedMs < HELD_SAID_MS) return
+        Log.i(TAG, "A move in the song held: back to where the room is")
+        Toaster.show(service, seekHeldLine(service, _status.value))
     }
 
     /**
@@ -892,80 +1137,17 @@ class TogetherSession(
         send(TogetherMessage.Kick(member.key))
         val next = RoomCode.generate()
         heard.keys.filter { it != member.key && it !in sentOut }.forEach { key ->
-            PairSeal.seal(secret, key, next.raw)?.let { send(TogetherMessage.Move(key, it, locked = rules.locked)) }
+            PairSeal.seal(secret, key, next.raw)?.let { send(TogetherMessage.Move(key, it)) }
         }
         Log.i(TAG, "Sent ${member.id} out; the room moves to a new code")
-        Toaster.show(service, service.getString(R.string.together_removed, member.name.ifBlank { member.id }), Toast.LENGTH_LONG)
+        // The new room starts with the owner in control (new keys for everyone): said with the rest when someone else had it.
+        val removed = if (leading) R.string.together_removed else R.string.together_removed_control
+        Toaster.show(service, service.getString(removed, member.name.ifBlank { member.id }), Toast.LENGTH_LONG)
         // Long enough for the messages to leave before this session closes with the old code.
         scope.launch {
             delay(MOVE_AFTER_MS)
             service.moveTogether(next)
         }
-    }
-
-    /**
-     * The owner closes the room to newcomers (RoomRules): everyone in it moves to a new code, each told it alone, as when
-     * someone is sent out, and the code shared until now becomes a door, where a newcomer is told the room is closed. No
-     * code is shown while it is locked. As with sending someone out, the lead comes back to the owner with the move.
-     */
-    fun lock() {
-        if (!owner || rules.locked || locking || !Unreleased.ROOM_PRIVACY) return
-        locking = true
-        val next = RoomCode.generate()
-        heard.keys.filter { it !in sentOut }.forEach { key ->
-            PairSeal.seal(secret, key, next.raw)?.let { send(TogetherMessage.Move(key, it, locked = true)) }
-        }
-        val locked = rules.lockedFrom(code, System.currentTimeMillis())
-        // Shown at once; the room's own word stays as it was until the move, so that a guest learns of the lock from its
-        // Move alone, and says so once.
-        _status.value = _status.value.copy(locked = true)
-        Log.i(TAG, "The room is locked: everyone in it moves to a new code")
-        ReportTrail.thisRun.room(ReportTrail.Room.LOCKED)
-        // As kick: long enough for the messages to leave first. Who adds songs as it is then.
-        scope.launch {
-            delay(MOVE_AFTER_MS)
-            service.moveTogether(next, locked.copy(onlyControlAdds = rules.onlyControlAdds))
-        }
-    }
-
-    /** A lock under way: the room moves to its new code in a moment. */
-    private var locking = false
-
-    /** The owner opens the room again: its code, a new one since the lock, can be shared. The old invites stay dead. */
-    fun unlock() {
-        if (!owner || !rules.locked) return
-        rules = rules.copy(lockedAt = 0L)
-        changedRules()
-        Log.i(TAG, "The room is open to newcomers again")
-    }
-
-    /** The owner's switch: only the person in control adds songs, or anyone (RoomRules). */
-    fun onlyControlAdds(on: Boolean) {
-        if (!owner || !Unreleased.ROOM_PRIVACY || rules.onlyControlAdds == on) return
-        rules = rules.copy(onlyControlAdds = on)
-        changedRules()
-        Log.i(TAG, if (on) "Only the person in control adds songs" else "Anyone in the room adds songs")
-    }
-
-    /** The owner's rules changed here: shown, told to the room at once, and kept with it. */
-    private fun changedRules() {
-        showRules()
-        sayHere()
-        service.keepRoomRules(rules)
-    }
-
-    /** A guest hears the owner's rules ([locked], [onlyControlAdds]) at [now]: taken, shown and kept when they changed. */
-    private fun heardRules(locked: Boolean, onlyControlAdds: Boolean, now: Long) {
-        if (!Unreleased.ROOM_PRIVACY) return
-        val taken = rules.heard(locked, onlyControlAdds, now)
-        if (taken == rules) return
-        rules = taken
-        showRules()
-        service.keepRoomRules(taken)
-    }
-
-    private fun showRules() {
-        _status.value = _status.value.copy(locked = rules.locked, onlyControlAdds = rules.onlyControlAdds)
     }
 
     /** Leave; the owner's leaving closes the room for everyone. */
@@ -986,19 +1168,43 @@ class TogetherSession(
         service.stopTogether()
     }
 
+    /** A follower's song for the leader to play next. */
+    fun suggest(song: MediaMetadata) = suggestAll(listOf(song), atEnd = false)
+
     /**
-     * A follower's song for the leader to play next. False, with a line that says why, when only the person in control
-     * adds songs here (RoomRules): nothing is sent then.
+     * A follower's songs for the leader: in [songs]' order after the song playing, or at the end of its queue when
+     * [atEnd]. One batch, each message with its place, so a newer host sorts them; an older host takes them as they
+     * arrive (and puts an "end" next), which is why the "next" ones are sent last-first (RoomPlayNext.sendOrder).
      */
-    fun suggest(song: MediaMetadata): Boolean {
-        if (!rules.mayAdd(leading)) {
-            Toaster.show(service, R.string.together_only_control_refused, Toast.LENGTH_LONG)
-            Log.i(TAG, "Not suggested: only the person in control adds songs here")
-            return false
+    fun suggestAll(songs: List<MediaMetadata>, atEnd: Boolean) {
+        val batch = java.util.UUID.randomUUID().toString().take(8)
+        RoomPlayNext.sendOrder(songs, atEnd).forEach { (i, song) ->
+            send(
+                TogetherMessage.Suggest(
+                    song.id, song.title, song.artists.joinToString { it.name },
+                    TogetherMessage.thumbnailFor(song.thumbnailUrl), name,
+                    atEnd = atEnd, batch = if (songs.size > 1) batch else "", index = i, count = songs.size,
+                )
+            )
         }
-        send(TogetherMessage.Suggest(song.id, song.title, song.artists.joinToString { it.name }, TogetherMessage.thumbnailFor(song.thumbnailUrl), name))
-        Log.i(TAG, "Suggested ${song.id} to the room")
-        return true
+        Log.i(TAG, "Suggested ${songs.size} songs to the room (${if (atEnd) "end" else "next"})")
+    }
+
+    private val suggestions = RoomPlayNext.Collector<MediaMetadata>()
+
+    /** The leader puts what a guest added in its queue, in one go, and says so once. */
+    private fun putSuggested(songs: List<MediaMetadata>, atEnd: Boolean, by: String) {
+        if (songs.isEmpty()) return
+        val items = songs.map { it.toMediaItem() }
+        if (atEnd) service.enqueueEnd(items) else service.enqueueNext(items)
+        Log.i(TAG, "A guest added ${songs.size} songs: ${if (atEnd) "end" else "next"} in the queue")
+        _status.value = _status.value.copy(lastSuggestion = "${songs.first().title}, $by")
+        val text = when {
+            songs.size > 1 -> service.resources.getQuantityString(R.plurals.together_from_guest_many, songs.size, by, songs.size)
+            atEnd -> service.getString(R.string.together_from_guest_end, by, songs.first().title)
+            else -> service.getString(R.string.together_from_guest, by, songs.first().title)
+        }
+        Toaster.show(service, text, Toast.LENGTH_LONG)
     }
 
     /**
@@ -1017,29 +1223,77 @@ class TogetherSession(
     }
 
     /**
-     * The leader's yes: the proposed queue plays here from where the guest is by now, so the guest
-     * hears no jump when it comes back, and the room follows as it follows any song.
+     * The leader's yes: the guest's song plays now, from where the guest is by now after a quick answer, so the guest
+     * hears no jump when it comes back, and the room follows as it follows any song. The room's own queue goes on after
+     * it. The songs after it in the guest's queue, which every proposal carries (an old guest's too), come only when the
+     * one in control chose them, [withQueue]: the room was handed all of them unasked (#testers, 22 Nov 2026: "did it
+     * send the whole queue?").
      */
-    fun acceptProposal() {
-        val proposal = _status.value.proposal ?: return
-        _status.value = _status.value.copy(proposal = null)
+    fun acceptProposal(withQueue: Boolean = false) {
+        val proposal = _status.value.proposals.firstOrNull() ?: return
+        _status.value = _status.value.copy(proposals = ProposalLine.without(_status.value.proposals, proposal))
+        syncNotice()
         if (!leading) return
-        val songs = proposal.songs.map(::metadataOf)
-        service.playQueue(ListQueue(items = songs), replace = true, origin = PlayOrigin.EXTERNAL)
-        Log.i(TAG, "Playing the song proposed, ${songs.first().id}, and what came after it")
+        val songs = ProposalLine.toPlay(proposal, withQueue).map(::metadataOf)
+        val player = service.exoPlayer
+        val playedBefore = player.currentMediaItem != null
+        // Next in the queue, then straight to it: the room's queue stays after it.
+        service.enqueueNext(songs.map { it.toMediaItem() })
+        Log.i(TAG, "Playing the song proposed, ${songs.first().id}, and ${songs.size - 1} after it")
         scope.launch {
-            // The queue loads a moment after it is asked for; the guest's spot is then a little further on.
+            // The queue takes the songs a moment after it is asked to.
             val first = songs.first().id
-            val loaded = withTimeoutOrNull(PROPOSAL_LOAD_MS) {
-                while (service.exoPlayer.currentMediaItem?.mediaId != first) delay(100)
-            }
-            if (loaded != null) service.exoPlayer.seekTo(proposal.positionMs + (System.currentTimeMillis() - proposal.receivedAt))
+            val index = withTimeoutOrNull(PROPOSAL_LOAD_MS) {
+                var found: Int? = null
+                while (found == null) {
+                    found = proposedSongIndex(player, first, playedBefore)
+                    if (found == null) delay(100)
+                }
+                found
+            } ?: return@launch
+            // From the top after a long wait for the answer (ProposalLine.startAt).
+            player.seekTo(index, ProposalLine.startAt(proposal.positionMs, System.currentTimeMillis() - proposal.receivedAt))
+            player.playWhenReady = true
         }
     }
 
-    /** The leader's no, or its putting it off: the guest plays on its own as before. */
+    /** Where the song put in for a yes is: next after the song playing, or playing in a player that held nothing. */
+    private fun proposedSongIndex(player: Player, id: String, playedBefore: Boolean): Int? {
+        if (!playedBefore) return player.currentMediaItemIndex.takeIf { player.currentMediaItem?.mediaId == id }
+        val next = player.nextMediaItemIndex
+        return next.takeIf { it != C.INDEX_UNSET && player.getMediaItemAt(it).mediaId == id }
+    }
+
+    /**
+     * The leader's no, or its putting it off: the guest plays on its own as before, and is told, so that its Propose comes
+     * back (NotNow; a build before this one does not know the word and stays as it was). The next one waiting is asked.
+     */
     fun dismissProposal() {
-        _status.value = _status.value.copy(proposal = null)
+        val proposal = _status.value.proposals.firstOrNull() ?: return
+        _status.value = _status.value.copy(proposals = ProposalLine.without(_status.value.proposals, proposal))
+        if (leading && proposal.from.isNotEmpty()) send(TogetherMessage.NotNow(proposal.from, proposal.songs.first().id))
+        syncNotice()
+    }
+
+    /** The proposal notification follows the line, for this phone while it is in control (ProposalLine.noticeStep). */
+    private fun syncNotice() {
+        val first = _status.value.proposals.firstOrNull()?.takeIf { leading }
+        when (ProposalLine.noticeStep(first, notice.showing, notice.inFront())) {
+            ProposalLine.NoticeStep.HIDE -> notice.hide()
+            ProposalLine.NoticeStep.KEEP -> Unit
+            ProposalLine.NoticeStep.SHOW -> if (first != null) notice.show(first)
+        }
+    }
+
+    /**
+     * Control moved to another phone. Proposals are for whoever is in control: the songs proposed to this phone can't be
+     * played from here any more, and the one this phone proposed went to someone no longer in control, so Propose comes
+     * back for the new one.
+     */
+    private fun proposalsAfterLeadMoved() {
+        proposedSongId = null
+        _status.value = _status.value.copy(proposals = emptyList(), proposed = false)
+        syncNotice()
     }
 
     /**
@@ -1055,9 +1309,19 @@ class TogetherSession(
         ownWay = false
         pausedHere = false
         matchedQueue = null
+        // The leader's song asked for afresh: one asked for before and never got was waited for at every look (CatchUp).
+        loadingSong = null
+        dataWait.reset()
+        heldFor = null
         lock.reset()
         roomQueue?.let { takeRepeat(it.repeat) }
-        _status.value = _status.value.copy(ownWay = false, pausedHere = false, locked = false, proposed = false, catchUpAfterCast = false)
+        // Stopped on an error while on its own, on the room's song: started again, or the room says it can't play here.
+        val player = service.exoPlayer
+        if (CatchUp.restarts(player.playbackState, player.currentMediaItem?.mediaId, lastState?.songId)) {
+            Log.i(TAG, "Stopped on the leader's song: starting it again")
+            player.prepare()
+        }
+        _status.value = _status.value.copy(ownWay = false, pausedHere = false, locked = false, proposed = false, catchUpAfterCast = false, tooSlow = false)
         Log.i(TAG, "Catching up with the leader")
         wake.trySend(Unit)
     }
@@ -1127,6 +1391,9 @@ class TogetherSession(
     private fun listenerPlayed(playWhenReady: Boolean) {
         val room = lastState ?: return
         if (ownWay) return
+        // The room's song is one from the files of the one in control, which nothing here can play (holdForPhoneSong): a
+        // pause or a play here changes nothing of the room's.
+        if (fromThisPhone(null, room.songId)) return
         pausedHere = PauseHere.after(pausedHere, playWhenReady, room.playing) ?: return
         lock.reset()
         if (pausedHere) ownSpeed()
@@ -1154,18 +1421,13 @@ class TogetherSession(
         val state = lastState ?: return
         // A leader silent this long has left: the follower plays on by itself and says so.
         if (System.currentTimeMillis() - lastStateAt > HOST_TIMEOUT_MS) {
-            // The owner takes back a lead it handed to a phone that has gone; anyone else waits
-            // for whoever leads next.
-            if (owner) {
-                Log.i(TAG, "No word from the leader for ${HOST_TIMEOUT_MS / 1000} s: the owner leads again")
-                lead(me)
-                sayHere()
-                return
-            }
-            Log.i(TAG, "No word from the leader for ${HOST_TIMEOUT_MS / 1000} s: playing on alone")
+            Log.i(TAG, "No playback from the leader for ${HOST_TIMEOUT_MS / 1000} s: playing on alone")
             lastState = null
             hostLine.clear()
-            leaderKey = null
+            // Anyone else waits for whoever leads next. The owner keeps the one it gave control to and waits for its
+            // playback: it takes control back only from a phone that has gone (watchLeader), never from one that is
+            // there and plays nothing for a while.
+            if (!owner) leaderKey = null
             ownSpeed()
             _status.value = _status.value.copy(waitingForHost = true, driftMs = null)
             return
@@ -1177,10 +1439,17 @@ class TogetherSession(
         // The host's next song: whatever failed before is behind.
         refusal.songIs(state.songId)
         if (_status.value.songUnavailable && refusal.refusedId == null) _status.value = _status.value.copy(songUnavailable = false)
+        if (dataWait.songIs(state.songId) || (_status.value.tooSlow && !dataWait.tooSlow)) _status.value = _status.value.copy(tooSlow = false)
         // Marked paused here while its player plays: the play was missed, and it is back with the room.
         if (pausedHere && player.playWhenReady) listenerPlayed(true)
         // Paused here by the listener: the room plays on, and play brings this phone back to it.
         if (ownWay || pausedHere) return
+        // A song from the files of the one in control that isn't on YouTube Music: nothing here can play it.
+        if (fromThisPhone(null, state.songId)) {
+            holdForPhoneSong(player, state)
+            return
+        }
+        heldFor = null
         val now = System.currentTimeMillis()
         if (player.currentMediaItem?.mediaId != state.songId) {
             toLeadersSong(player, state, now)
@@ -1243,7 +1512,7 @@ class TogetherSession(
         }
         health.drift(target - local)
         when (val decision = lock.decide(target, local, state.speed, now)) {
-            is Follow.Seek -> if (Follow.jumpNow(decision.positionMs, local, player.bufferedPosition)) {
+            is Follow.Seek -> if (dataWait.jumps(decision.positionMs, local, player.bufferedPosition, now)) {
                 waitingForData = false
                 seek(player, decision.positionMs)
             } else {
@@ -1261,7 +1530,10 @@ class TogetherSession(
                 speed(player, decision.speed)
             }
         }
-        _status.value = _status.value.copy(driftMs = target - local, locked = lock.locked)
+        if (dataWait.tooSlow != _status.value.tooSlow) {
+            Log.i(TAG, if (dataWait.tooSlow) "Too slow a line to keep up with the leader: playing on behind" else "The song has come in as far as the leader")
+        }
+        _status.value = _status.value.copy(driftMs = target - local, locked = lock.locked, tooSlow = dataWait.tooSlow)
     }
 
     /**
@@ -1283,8 +1555,35 @@ class TogetherSession(
         return true
     }
 
+    /** The room's song this phone stopped for, as nothing here can play it: see [holdForPhoneSong]. */
+    private var heldFor: String? = null
+
+    /**
+     * The one in control plays a song from its files that isn't on YouTube Music (PhoneSongs): nothing here can play it,
+     * and its made-up id is never asked for (asked for, it failed with no word, Ti-Die's "that song isnt working", 22 Nov
+     * 2026). This phone stops, once and by the room's doing, the sheet says why, and the room's next song plays here as
+     * any other. A play pressed meanwhile is the listener's: it plays on what it had.
+     */
+    private fun holdForPhoneSong(player: Player, state: TogetherMessage.State) {
+        loadingSong = null
+        waitingFor = null
+        if (heldFor == state.songId) return
+        heldFor = state.songId
+        lock.reset()
+        ownSpeed()
+        _status.value = _status.value.copy(driftMs = null, locked = false)
+        Log.i(TAG, "The leader plays a song from its phone that isn't on YouTube Music: nothing to play here until its next one")
+        if (player.playWhenReady) {
+            mine()
+            player.playWhenReady = false
+        }
+    }
+
     /** Behind the leader past what has come in, playing on until it has: see Follow.jumpNow. */
     private var waitingForData = false
+
+    /** How long it waits for that, at most: see DataWait. */
+    private val dataWait = DataWait()
 
     /** The leader plays [state]'s song and this phone does not, yet. */
     private fun toLeadersSong(player: Player, state: TogetherMessage.State, now: Long) {
@@ -1364,7 +1663,9 @@ class TogetherSession(
         mine(QUEUE_SWAP_MS)
         service.playQueue(
             ListQueue(items = room.songs.map(::metadataOf)),
-            playWhenReady = player.playWhenReady,
+            // As the room wants it when the swap lands, not as it was when asked: a guest that caught up from a pause of
+            // its own was paused again by it, and stayed paused here (CatchUp).
+            playWhenReady = CatchUp.swapPlays(pausedHere, lastState?.playing, player.playWhenReady),
             replace = true,
             origin = PlayOrigin.EXTERNAL,
         )
@@ -1470,6 +1771,9 @@ class TogetherSession(
     companion object {
         private const val TAG = "Together"
 
+        /** How long a host waits for the rest of a guest's batch of songs before using what came. */
+        private const val SUGGEST_WAIT_MS = 2500L
+
         /** The follower's look every two seconds: in the phone's log, not in a report. */
         private const val SYNC_TAG = "TogetherSync"
         private const val SYNC_TICK_MS = 250L
@@ -1494,6 +1798,8 @@ class TogetherSession(
         private const val QUEUE_EVERY_BEATS = 15
         /** The owner leaves an old room this long after telling everyone where the new one is. */
         private const val MOVE_AFTER_MS = 1_500L
+        /** A held move in the song this far or more says why it went back (seekHeldHere). */
+        private const val HELD_SAID_MS = 1_000L
         private const val END_AFTER_MS = 800L
 
         /** Public Nostr relays, as many as OpenTune sends to: a room lasts while any one answers. */

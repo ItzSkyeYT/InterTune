@@ -165,6 +165,7 @@ import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.extensions.toggleRepeatMode
+import com.dd3boh.outertune.together.guestArranges
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.ui.component.BottomSheet
@@ -466,6 +467,22 @@ fun BoxScope.QueueContent(
     // preferences
     var lockQueue by rememberPreference(LockQueueKey, defaultValue = false)
 
+    // Listen together: a guest that follows plays the room's queue, which only the person in control changes
+    // (queueIsTheRooms). Its songs are not dragged, swiped away or removed here, and a line says whose they are. Only
+    // those two are read from the room's status, through derivedStateOf: the status changes four times a second while
+    // a guest follows a room that plays (its drift), and the whole queue would be composed again each time.
+    val room by playerConnection.service.together.collectAsState()
+    val roomStatus = room?.status?.collectAsState()
+    val roomsQueue by remember(roomStatus) {
+        derivedStateOf { roomStatus?.value.let { queueIsTheRooms(inRoom = it != null, leading = it?.leading == true, ownWay = it?.ownWay == true) } }
+    }
+    val roomLeaderName by remember(roomStatus) { derivedStateOf { roomStatus?.value?.leaderName } }
+    // Unless the host lets everyone change the queue and the person in control takes a guest's changes (guestArranges):
+    // then a guest moves and removes songs here as ever, all but the one playing, and each change goes to the person in
+    // control (TogetherSession.arrangeMoved, arrangeRemoved), whose next queue brings it to everyone.
+    val roomArranges by remember(roomStatus) { derivedStateOf { roomStatus?.value?.let(::guestArranges) == true } }
+    val roomReadOnly = roomsQueue && !roomArranges
+
     // player
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
     val isPlaying by playerConnection.isPlaying.collectAsState()
@@ -684,8 +701,8 @@ fun BoxScope.QueueContent(
     // holds nothing, and it is not asked to remove what it does not hold: the songs come out of the
     // queue board alone, as a drag moves them, and the song on the mini player is read from the
     // board again, since the one it showed may be among them. A song in the queue twice shows both
-    // rows picked, so both go.
-    val removeSelected: (() -> Unit)? = if (lockQueue || (detachedHead && !movesStoredQueue)) null else {
+    // rows picked, so both go. Not in the room's queue on a guest that may not change it (roomReadOnly): they came back.
+    val removeSelected: (() -> Unit)? = if (lockQueue || roomReadOnly || (detachedHead && !movesStoredQueue)) null else {
         {
             val picked = selectedItems.toSet()
             val places = mutableSongs.indices.filter { mutableSongs[it].hashCode() in picked }.sortedDescending()
@@ -695,18 +712,22 @@ fun BoxScope.QueueContent(
             val notes = RemovalNotes(at = System.currentTimeMillis(), whole = wholeBefore(places.size))
             for (place in places) {
                 val song = mutableSongs.getOrNull(place) ?: continue
+                // Never the song the room plays, on a guest: what plays now is the person in control's.
+                if (roomArranges && place == currentWindowIndex) continue
                 if (qb.removeCurrentQueueSong(place)) {
                     notes.removals += playerConnection.service.noteRemovedByHand(song)
                     ActivityLog.note(context, database, song.id, SignalKind.REMOVED_FROM_QUEUE)
                     if (loaded) playerConnection.player.removeMediaItem(place)
                     mutableSongs.removeAt(place)
                     taken += QueueUndo.Taken(place, song)
+                    if (roomArranges) room?.arrangeRemoved(song.id)
                 }
             }
             notes.dropped = dropIfEmptied()
             if (!loaded) playerConnection.storedQueueEdited()
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            offerUndo(queueId, taken, notes)
+            // Not on a guest: the next queue from the person in control would take an Undo back.
+            if (!roomArranges) offerUndo(queueId, taken, notes)
             onExitSelectionMode()
         }
     }
@@ -815,6 +836,8 @@ fun BoxScope.QueueContent(
                     }
                     // Where the listener put it, the adaptive queue leaves it.
                     mutableSongs.getOrNull(to)?.id?.let { playerConnection.service.noteMovedByHand(it) }
+                    // A guest that may change the room's queue: the person in control moves it there too (Arrange).
+                    if (roomArranges) mutableSongs.getOrNull(to)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(to - 1)?.id) }
                 }
                 // Cleared either way. A drag dropped where it started used to leave it set, and
                 // the next drag then moved from where the last one had begun.
@@ -1375,9 +1398,23 @@ fun BoxScope.QueueContent(
             }
         }
 
+        // Over the songs while they are the room's on a guest, in the status bar's room above them, and still while they
+        // scroll. Not a row of the list: that is out of sight whenever the queue opens on its song, and the list's places
+        // are the queue's (the opening scroll, the song held at an edge).
+        val roomLine = roomsQueue && (!detachedHead || movesStoredQueue)
+        if (roomLine) {
+            QueueRoomLine(
+                leaderName = roomLeaderName,
+                modifier = Modifier.padding(
+                    start = contentPadding.calculateStartPadding(listDirection),
+                    top = contentPadding.calculateTopPadding(),
+                    end = contentPadding.calculateEndPadding(listDirection),
+                ),
+            )
+        }
         Box(
             modifier = Modifier
-                .padding(top = contentPadding.calculateTopPadding())
+                .padding(top = if (roomLine) 0.dp else contentPadding.calculateTopPadding())
                 .movesListFromHeldRow(lazySongsListState)
         ) {
         LazyColumn(
@@ -1422,6 +1459,9 @@ fun BoxScope.QueueContent(
                 // from then goes stale. Removing a song shifts every later one down without changing
                 // its key, and a second swipe then removed the song after the one swiped.
                 val currentIndex by rememberUpdatedState(index)
+                // Not moved or swiped away: the room's queue on a guest that may not change it, and on one that may, the
+                // song the room plays.
+                val roomFixed = roomReadOnly || (roomArranges && index == currentWindowIndex)
                 ReorderableItem(
                     state = reorderableState,
                     key = QueueRows.key(window)
@@ -1445,10 +1485,12 @@ fun BoxScope.QueueContent(
                             val loaded = playerConnection.player.mediaItemCount > 0
                             if (loaded) playerConnection.player.removeMediaItem(swipedIndex)
                             mutableSongs.removeAt(swipedIndex)
+                            if (roomArranges) room?.arrangeRemoved(window.id)
                             notes.dropped = dropIfEmptied()
                             if (!loaded) playerConnection.storedQueueEdited()
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            offerUndo(queueId, listOf(QueueUndo.Taken(swipedIndex, window)), notes)
+                            // Not on a guest: the next queue from the person in control would take an Undo back.
+                            if (!roomArranges) offerUndo(queueId, listOf(QueueUndo.Taken(swipedIndex, window)), notes)
                         }
                         removed
                     }
@@ -1488,8 +1530,8 @@ fun BoxScope.QueueContent(
                                     }
                                     // Not over search results, as in a playlist: the results are not redrawn
                                     // after a move, so a second drag started from rows that were no longer
-                                    // where they showed.
-                                    if (!lockQueue && (!detachedHead || movesStoredQueue) && !isSearching) {
+                                    // where they showed. Nor in the room's queue on a guest, where it may not be changed (roomFixed).
+                                    if (!lockQueue && !roomFixed && (!detachedHead || movesStoredQueue) && !isSearching) {
                                         Icon(
                                             imageVector = Icons.Rounded.DragHandle,
                                             contentDescription = null,
@@ -1548,8 +1590,9 @@ fun BoxScope.QueueContent(
                     // in a Mix queue, the next change in a line that is not swiped with the row.
                     Column {
                         // Before play after a restart too (movesStoredQueue), as Remove from queue is: the songs
-                        // leave the saved queue alone, the player holding nothing yet.
-                        if (!lockQueue && (!inSelectMode || Unreleased.QUEUE_SWIPE_PICKED) && (!detachedHead || movesStoredQueue)) {
+                        // leave the saved queue alone, the player holding nothing yet. Not in the room's queue on a
+                        // guest, where it may not be changed (roomFixed).
+                        if (!lockQueue && !roomFixed && (!inSelectMode || Unreleased.QUEUE_SWIPE_PICKED) && (!detachedHead || movesStoredQueue)) {
                             SwipeToRemoveBox(
                                 onRemove = if (swipesPicked) removePickedSwiped else removeSwiped,
                                 state = if (swipesPicked || window.hashCode() in pickedLeaving) pickedSwipe else ownSwipe,
@@ -1912,6 +1955,8 @@ fun BoxScope.QueueContent(
                             .fillMaxWidth()
                             .padding(horizontal = PlayerHorizontalPadding)
                     ) {
+                        // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
+                        val orderHeld by rememberOrderHeld(playerConnection)
                         Box(modifier = Modifier.weight(1f)) {
                             // Shuffle and repeat say what they are on a long press, their state too ("Repeat
                             // off"), by the name screen readers hear (Niko, 11 Nov 2026).
@@ -1926,6 +1971,7 @@ fun BoxScope.QueueContent(
                                     color = iconButtonColor,
                                     enabled = barWorks,
                                     onClick = {
+                                        if (orderHeld) return@ShuffleButton sayOrderHeld(context, playerConnection)
                                         // As the player's: under Strong as a like, read before the tap turns it.
                                         val feel = buttonFeel(turnsOff = shuffleModeEnabled)
                                         playerConnection.loadQueueIfEmpty()
@@ -2045,6 +2091,7 @@ fun BoxScope.QueueContent(
                                     color = iconButtonColor,
                                     enabled = barWorks,
                                     onClick = {
+                                        if (orderHeld) return@RepeatButton sayOrderHeld(context, playerConnection)
                                         val feel = buttonFeel(turnsOff = repeatMode == REPEAT_MODE_ONE)
                                         playerConnection.player.toggleRepeatMode()
                                         haptic.felt(feel, HapticFeedbackType.SegmentFrequentTick)

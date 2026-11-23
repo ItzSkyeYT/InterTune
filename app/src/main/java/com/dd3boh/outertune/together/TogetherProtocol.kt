@@ -15,10 +15,12 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonArray
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -43,6 +45,11 @@ sealed interface TogetherMessage {
         val playing: Boolean,
         val speed: Double,
         val atMs: Long,
+        /**
+         * The song is YouTube Music's version of a file on the leader's phone (PhoneSongs.Heard): the others say it may not
+         * be exactly what the leader plays (his word of 22 Nov 2026). Sent only when true; builds before it ignore it.
+         */
+        val fromFile: Boolean = false,
     ) : TogetherMessage
 
     /** A follower asking the leader's clock, [askedAtMs] on its own. */
@@ -53,20 +60,29 @@ sealed interface TogetherMessage {
 
     /**
      * Somebody in the room, said every [HERE_MS] so the others know who is still there. The owner's
-     * also says who leads, [lead] being that phone's key: the only word on it anyone takes. And its
-     * rules for the room (RoomRules): [locked] to newcomers, and whether [onlyControlAdds] songs.
-     * Both go only when true, so a build from before them reads the same word it always did.
+     * also says who leads, [lead] being that phone's key: the only word on it anyone takes. And since
+     * when, [leadSince] by the owner's clock: relays do not keep order, and an older word on who leads
+     * is not taken after a newer one (LeadWord). Null from builds before 22 Nov 2026, taken as ever.
+     * And the owner's [settings], who may do what (RoomSettings): null from anyone else, and from
+     * an owner on an older build. [arranges]: this phone, given control, takes a guest's change to
+     * the queue ([Arrange]), which a build before this one drops.
      */
     data class Here(
-        val name: String,
-        val owner: Boolean,
-        val lead: String? = null,
-        val locked: Boolean = false,
-        val onlyControlAdds: Boolean = false,
+        val name: String, val owner: Boolean, val lead: String? = null, val leadSince: Long? = null,
+        val settings: RoomSettings? = null, val arranges: Boolean = false,
     ) : TogetherMessage
 
-    /** A follower's song for the leader to play next. */
-    data class Suggest(val songId: String, val title: String, val artist: String, val thumbnail: String, val by: String) : TogetherMessage
+    /**
+     * A follower's song for the leader to play next, or at the end of its queue when [atEnd]. An older host
+     * does not know "end" and puts it next, which is acceptable. [batch], [index] and [count] say it is one of
+     * [count] songs of one action, [index] 0 being the one that plays first: relays do not keep the order of
+     * messages, so a newer host collects the batch and sorts it. Older hosts (and old guests, who send none of
+     * the three) go by arrival, which is why a guest still sends "next" songs last-first.
+     */
+    data class Suggest(
+        val songId: String, val title: String, val artist: String, val thumbnail: String, val by: String,
+        val atEnd: Boolean = false, val batch: String = "", val index: Int = 0, val count: Int = 1,
+    ) : TogetherMessage
 
     /**
      * The leader's queue from the song playing on, in the order it plays, what autoplay added
@@ -75,6 +91,14 @@ sealed interface TogetherMessage {
      * room (his word of 17 Oct 2026: shared "so the client has an idea what will happen").
      */
     data class Queue(val songs: List<Song>, val repeat: Int, val shuffle: Boolean) : TogetherMessage
+
+    /**
+     * A guest's change to the room's queue, for the person in control to make while the owner lets everyone change it
+     * (RoomSettings.everyoneArranges): [songId] moved to come right after [after], the song playing when that is null,
+     * or taken out when [remove]. A build before this one drops it, so a guest makes the change only where the person in
+     * control said in its Here that it takes them ([Here.arranges]).
+     */
+    data class Arrange(val songId: String, val after: String? = null, val remove: Boolean = false) : TogetherMessage
 
     data class Song(val id: String, val title: String, val artist: String, val thumbnail: String)
 
@@ -85,17 +109,18 @@ sealed interface TogetherMessage {
      */
     data class Propose(val songs: List<Song>, val positionMs: Long, val by: String) : TogetherMessage
 
+    /**
+     * The leader's Not now to the guest with key [to], for the song [songId] it proposed: the guest's Propose comes back
+     * instead of saying "Proposed" for good (22 Nov 2026). A build before this one never sends it, and drops it unread as
+     * a word it does not know, so it stays as it was.
+     */
+    data class NotNow(val to: String, val songId: String) : TogetherMessage
+
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
-    /**
-     * The owner of a locked room tells the phone with key [to], come by one of the room's old codes, that the room is
-     * closed to newcomers (RoomRules). A build from before it does not know the word and passes it over.
-     */
-    data class LockedOut(val to: String) : TogetherMessage
-
-    /** The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal); [locked] when the room is. */
-    data class Move(val to: String, val sealedCode: String, val locked: Boolean = false) : TogetherMessage
+    /** The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal). */
+    data class Move(val to: String, val sealedCode: String) : TogetherMessage
 
     /** The owner closes the room. */
     data object End : TogetherMessage
@@ -133,33 +158,41 @@ sealed interface TogetherMessage {
             is State -> buildJsonObject {
                 put("t", "state"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
                 put("pos", message.positionMs); put("playing", message.playing); put("speed", message.speed); put("at", message.atMs)
+                if (message.fromFile) put("file", true)
             }
             is Ping -> buildJsonObject { put("t", "ping"); put("c", message.askedAtMs); put("to", message.to) }
             is Pong -> buildJsonObject { put("t", "pong"); put("c", message.askedAtMs); put("h", message.hostMs); put("to", message.to) }
             is Here -> buildJsonObject {
                 put("t", "here"); put("name", message.name); put("owner", message.owner)
+                message.settings?.let { put("settings", it.toJson()) }
+                if (message.arranges) put("arranges", true)
                 message.lead?.let { put("lead", it) }
-                if (message.locked) put("locked", true)
-                if (message.onlyControlAdds) put("onlycontrol", true)
+                message.leadSince?.let { put("since", it) }
             }
             is Suggest -> buildJsonObject {
                 put("t", "suggest"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
                 put("thumb", thumbnailFor(message.thumbnail)); put("by", message.by)
+                if (message.atEnd) put("end", true)
+                if (message.batch.isNotBlank() && message.count > 1) {
+                    put("batch", message.batch); put("i", message.index); put("n", message.count)
+                }
             }
             is Queue -> buildJsonObject {
                 put("t", "queue"); put("repeat", message.repeat); put("shuffle", message.shuffle)
                 put("songs", songsJson(message.songs))
             }
+            is Arrange -> buildJsonObject {
+                put("t", "arrange"); put("song", message.songId)
+                message.after?.let { put("after", it) }
+                if (message.remove) put("remove", true)
+            }
             is Propose -> buildJsonObject {
                 put("t", "propose"); put("pos", message.positionMs); put("by", message.by)
                 put("songs", songsJson(message.songs))
             }
+            is NotNow -> buildJsonObject { put("t", "notnow"); put("to", message.to); put("song", message.songId) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
-            is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
-            is Move -> buildJsonObject {
-                put("t", "move"); put("to", message.to); put("code", message.sealedCode)
-                if (message.locked) put("locked", true)
-            }
+            is Move -> buildJsonObject { put("t", "move"); put("to", message.to); put("code", message.sealedCode) }
             End -> buildJsonObject { put("t", "end") }
         }
 
@@ -193,28 +226,36 @@ sealed interface TogetherMessage {
         private fun decodeObject(o: JsonObject): TogetherMessage? {
             fun s(key: String) = o[key]!!.jsonPrimitive.content
             fun l(key: String) = o[key]!!.jsonPrimitive.long
-            return when (s("t")) {
-                "state" -> State(s("song"), s("title"), s("artist"), l("pos"), o["playing"]!!.jsonPrimitive.boolean, o["speed"]!!.jsonPrimitive.double, l("at"))
+            val message = when (s("t")) {
+                "state" -> State(
+                    s("song"), s("title"), s("artist"), l("pos"), o["playing"]!!.jsonPrimitive.boolean, o["speed"]!!.jsonPrimitive.double, l("at"),
+                    fromFile = o["file"]?.jsonPrimitive?.boolean == true,
+                )
                 "ping" -> Ping(l("c"), s("to"))
                 "pong" -> Pong(l("c"), l("h"), s("to"))
-                "here" -> Here(
-                    s("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content,
-                    locked = o["locked"]?.jsonPrimitive?.booleanOrNull == true,
-                    onlyControlAdds = o["onlycontrol"]?.jsonPrimitive?.booleanOrNull == true,
+                "here" -> Here(s("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content, o["since"]?.jsonPrimitive?.longOrNull)
+                "suggest" -> Suggest(
+                    s("song"), s("title"), s("artist"), thumbnailFor(s("thumb")), s("by"),
+                    atEnd = o["end"]?.jsonPrimitive?.booleanOrNull == true,
+                    batch = o["batch"]?.jsonPrimitive?.content.orEmpty().take(16),
+                    index = o["i"]?.jsonPrimitive?.intOrNull ?: 0,
+                    count = (o["n"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 64),
                 )
-                "suggest" -> Suggest(s("song"), s("title"), s("artist"), thumbnailFor(s("thumb")), s("by"))
                 "queue" -> Queue(
                     songs = songsOf(o),
                     repeat = o["repeat"]!!.jsonPrimitive.int,
                     shuffle = o["shuffle"]!!.jsonPrimitive.boolean,
                 )
+                "arrange" -> Arrange(s("song"), after = o["after"]?.jsonPrimitive?.content, remove = o["remove"]?.jsonPrimitive?.content == "true")
                 "propose" -> Propose(songsOf(o), l("pos"), s("by"))
+                "notnow" -> NotNow(s("to"), s("song"))
                 "kick" -> Kick(s("to"))
-                "lockedout" -> LockedOut(s("to"))
-                "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.booleanOrNull == true)
+                "move" -> Move(s("to"), s("code"))
                 "end" -> End
                 else -> null
             }
+            // The owner's room settings, one more field of its Here (RoomSettings): none from an older build.
+            return if (message is Here) message.copy(settings = RoomSettings.of(o["settings"]), arranges = o["arranges"]?.jsonPrimitive?.content == "true") else message
         }
     }
 }

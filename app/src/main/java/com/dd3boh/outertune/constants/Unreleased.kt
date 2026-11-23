@@ -621,6 +621,25 @@ object Unreleased {
     val CAST_AIRPLAY = true
 
     /**
+     * InterTune Recap, the year told as a story (recap/Recaps.kt, ui/screens/recap): worked out on
+     * the phone from the listen log, nothing uploaded. From the reveal day (RecapCalendar) it opens
+     * once by itself, full screen and easy to close, and after that a banner at the top of Settings
+     * opens it whenever wanted. Its first opening each year is counted as a banner's is, from
+     * every install (PollChecker.recapOpened). The builds that have it (the debug app, the Preview,
+     * the Tester app) have two rows in the developer options, one that opens it at once and one that
+     * makes today the reveal day; the debug app alone has a made-up year to write from adb
+     * (RecapSample).
+     *
+     * For the December release: the numbers, the slides, the share cards and the way in, and the
+     * sound under the slides (RecapSound): each slide's song from its Most replayed peak, the
+     * listener's music paused while it plays, the last song slid into their queue at the end. Its
+     * texts are held back from translators for now. When it ships: set this to true and add its
+     * name to ReleasedFlagsTest, or delete it with the checks that read it, in RecapEntry (twice),
+     * SettingsScreen, SettingsTwoPane, DeveloperFrag and RecapSample.
+     */
+    val RECAP = BuildConfig.PREVIEW_FEATURES
+
+    /**
      * Songs put in with Play next stay next when a song is picked out of a list: they play right
      * after the picked song, in the order they stood, then the list (PlayNextWaiting), as Spotify's
      * "Next in queue" does. Asked for in issue #42 (23 Oct 2026). Without it a pick leaves them in
@@ -1207,20 +1226,6 @@ object Unreleased {
      * On for everyone in 0.13, his pick of 20 Nov 2026 (the calls page: "the Preview's way for everyone in 0.13").
      */
     val ROOM_AT_FREE_END = true
-
-    /**
-     * A room's owner decides who gets in and who adds songs (his ask of 22 Nov 2026, after the tester build's rooms: rooms
-     * "locked down too so no one can join even if they have the code"; Ti-Die's, the same evening, that a song added by
-     * someone else should not just play). Two switches in the room sheet, the owner's alone (together/RoomLock.kt):
-     * Lock the room moves everyone in it to a new code, told to each alone as sending someone out does, shows no code
-     * while it is locked, and the owner tells whoever comes by an old invite that the room is closed to newcomers; Only
-     * the person in control adds songs refuses the others' Play next in the room with a line that says why. Off by
-     * default, and both said to the room in the owner's word, which a build without them reads as it always did.
-     *
-     * For 0.14, never 0.13. Debug builds only, kept out of the previews that testers get. Without the flag the sheet has
-     * neither switch and nothing of the room changes. Its texts are held from translators, French beside them.
-     */
-    val ROOM_PRIVACY = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
