@@ -66,7 +66,7 @@ object LyricsMatch {
             "|(?:full\\s+|video\\s+|audio\\s+)?song" +
             "|премьера(?:\\s+клипа)?|(?:официальн(?:ое|ый)\\s+)?(?:видео|клип|видеоклип)" +
             "|official|lyrics?|with\\s+lyrics|letra|paroles|hd|hq|4k|mono|stereo|explicit|clean|edit" +
-            "|(?:\\d{4}\\s+)?(?:digital(?:ly)?\\s+)?remaster(?:ed)?(?:\\s+version)?(?:\\s+\\d{4})?" +
+            "|(?:\\d{4}\\s+)?(?:digital(?:ly)?\\s+)?remaster(?:ed)?(?:\\s+(?:version|edition))?(?:\\s+\\d{4})?" +
             "|remasterizad[oa]|remasteris[ée]e?|rimasterizzat[oa]" +
             "|(?:radio|video|single|album|clean|explicit|short|original|7\\s*(?:\"|'|_|in|inch)?)\\s+(?:edit|version|mix|cut)" +
             "|(?:feat\\.?|ft\\.?|featuring|with)\\s+.+" +
@@ -123,11 +123,20 @@ object LyricsMatch {
         return title
     }
 
-    /** Whether two titles name the same song, recorded the same way. */
+    /**
+     * Whether two titles name the same song, recorded the same way: [a] the song's own, [b] a
+     * source's.
+     *
+     * An edition named only in the source's title is another release of the song: "Barsaat" took
+     * "Barsaat (Brand New Day Edition)" as an addition the song's title happened to leave off, and
+     * Unison's plain words with it (23 Nov 2026). An edition the song's own title names may still be
+     * missing from the source's, as a remix name often is from LRCLIB's.
+     */
     fun titleMatches(a: String, b: String): Boolean {
         val ca = cleanTitle(a)
         val cb = cleanTitle(b)
         if (markers(ca) != markers(cb)) return false
+        if (!editions(ca).containsAll(editions(cb))) return false
         val (wholeA, baseA) = keys(ca)
         val (wholeB, baseB) = keys(cb)
         if (wholeA.isEmpty() || wholeB.isEmpty()) return false
@@ -279,6 +288,12 @@ object LyricsMatch {
         DASH_SUFFIX.find(base)?.let { m -> held += m.groupValues[1]; base = base.substring(0, m.range.first) }
         return base to held
     }
+
+    private val EDITION = Regex("""\b(?:edition|edicion|edizione)\b""")
+
+    /** The brackets and dash suffix of a cleaned title that name an edition, normalised: "brand new day edition". */
+    private fun editions(cleaned: String): Set<String> =
+        split(cleaned).second.map(::normalise).filter { EDITION.containsMatchIn(it) }.toSet()
 
     private fun markers(cleaned: String): Set<String> =
         split(cleaned).second
