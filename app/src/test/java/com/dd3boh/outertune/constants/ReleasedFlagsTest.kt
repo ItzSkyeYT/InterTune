@@ -44,6 +44,7 @@ class ReleasedFlagsTest {
         "REPEAT_LIT_BOX", "CAST_AT_TOP", "LOCAL_REMOVE", "PLAYLIST_YT_SEARCH", "HAPTICS_MORE", "VARISPEED",
         "ROOM_AT_FREE_END", "LIVING_TUNE", "HAPTICS_FEEL", "LISTENBRAINZ",
         "ROOM_HAND_ON",
+        "RECAP", "RECAP_MOMENTS",
     )
 
     private val sources = File("src/main/java/com/dd3boh/outertune")
