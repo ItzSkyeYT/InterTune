@@ -131,6 +131,7 @@ import com.dd3boh.outertune.viewmodels.AlbumViewModel
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
 import com.dd3boh.outertune.db.entities.AlbumWithSongs
+import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.paneTop
@@ -238,7 +239,7 @@ fun AlbumScreen(
     }
 
     // The album's artists, each a link to the artist's page.
-    val artistLinks: @Composable (AlbumWithSongs, androidx.compose.ui.graphics.Color) -> androidx.compose.ui.text.AnnotatedString = { albumWithSongsLocal, color ->
+    val artistLinks: @Composable (List<ArtistEntity>, androidx.compose.ui.graphics.Color) -> androidx.compose.ui.text.AnnotatedString = { artists, color ->
         val linkStyles = linkStylesWithFocus()
         buildAnnotatedString {
             withStyle(
@@ -247,13 +248,13 @@ fun AlbumScreen(
                     color = color
                 ).toSpanStyle()
             ) {
-                albumWithSongsLocal.artists.fastForEachIndexed { index, artist ->
+                artists.fastForEachIndexed { index, artist ->
                     withLink(
                         LinkAnnotation.Clickable(artist.id, linkStyles) {
                             navController.navigate("artist/${artist.id}")
                         }
                     ) { append(artist.name) }
-                    if (index != albumWithSongsLocal.artists.lastIndex) {
+                    if (index != artists.lastIndex) {
                         append(", ")
                     }
                 }
@@ -452,7 +453,7 @@ fun AlbumScreen(
                         fontSizeRange = FontSizeRange(16.sp, 22.sp)
                     )
 
-                    Text(artistLinks(albumWithSongsLocal, MaterialTheme.colorScheme.onBackground))
+                    Text(artistLinks(albumWithSongsLocal.artists, MaterialTheme.colorScheme.onBackground))
 
                     Text(
                         text = if (albumWithSongsLocal.album.year != null) {
@@ -494,6 +495,12 @@ fun AlbumScreen(
     val bigHeader: @Composable (AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
         val album = albumWithSongsLocal.album
         val songs = albumWithSongsLocal.songs
+        // An album of files often names no artist of its own, which left an empty line under its title: the
+        // artists most of its songs name, then.
+        val credited = albumWithSongsLocal.artists.ifEmpty {
+            songs.filter { it.artists.isNotEmpty() }.groupBy { song -> song.artists.map { it.id } }
+                .maxByOrNull { it.value.size }?.value?.first()?.artists.orEmpty()
+        }
         BigCoverHeader(
             cover = { side ->
                 val url = album.thumbnailUrl
@@ -508,9 +515,9 @@ fun AlbumScreen(
                 )
             },
             title = album.title,
-            byline = {
-                Text(artistLinks(albumWithSongsLocal, MaterialTheme.colorScheme.primary), textAlign = TextAlign.Center)
-            },
+            byline = if (credited.isNotEmpty()) {
+                { Text(artistLinks(credited, MaterialTheme.colorScheme.primary), textAlign = TextAlign.Center) }
+            } else null,
             facts = coverFacts(
                 year = album.year ?: songs.mapNotNull { it.song.year }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
                 // Only files say a genre: YouTube Music's album page has none.
