@@ -1298,4 +1298,23 @@ object Unreleased {
      */
     // On for everyone in 0.13, Strong by default: his pick of 20 Nov 2026 after feeling it ("vibration is fine").
     val HAPTICS_FEEL = true
+
+    /**
+     * Album and playlist pages under a big cover, the way #289 asks (Ti-Die and Niko in #testers, 27 Nov 2026; his "yep",
+     * for 0.14 or earlier, never 0.13). An album, from YouTube Music or from files: its cover big and centred, a little
+     * smaller than the player's, the title, the artist, the year, the genre when the files say it and the album's length
+     * under it, then Play and Shuffle as before. Its songs without a cover each, their track number kept, the artist only
+     * when it is not the album's (a feat.), the length and the download mark kept. Beside the number one mark: the heart
+     * on a liked song, else the library mark on a YouTube song in the library, else a dot on the album's two most played
+     * songs (one when the second has under half the first's plays): YouTube Music's own counts on its album page, your
+     * own plays for files (AlbumPopular). With Dynamic theme on the page takes the cover's colours, and with a player
+     * background other than the theme's a soft gradient of them lies behind it, darker as it scrolls; once one of its
+     * songs plays, the player's own background fades in there, so the player opens over the same picture (CoverPage).
+     * A playlist's page gets the same big cover, theme and background, its songs as they are. Everything else the pages
+     * do stays: menus, selection, downloads, likes, Shuffle, Start radio, local files.
+     *
+     * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag
+     * the pages are what they were.
+     */
+    val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 }

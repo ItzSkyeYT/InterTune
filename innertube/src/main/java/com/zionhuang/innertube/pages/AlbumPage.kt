@@ -17,7 +17,17 @@ data class AlbumPage(
     val album: AlbumItem,
     val songs: List<SongItem>,
     val otherVersions: List<AlbumItem>,
+    /** The rows of the album's own page with what they say of their plays ([trackPlays]), empty where it has none. */
+    val plays: List<TrackPlays> = emptyList(),
 ) {
+    /**
+     * A row of an album's own page: its title, and its play count as the page words it in the language asked
+     * ("1.2B plays", "1,2 Md lectures", "再生回数 12億 回"), null where the row says none. Only that page has the counts:
+     * the playlist page the songs are read from has the album's name in that column, and it often lists other videos
+     * of the same songs, so a count is matched to a song by its title, not by its id.
+     */
+    data class TrackPlays(val title: String, val plays: String?)
+
     companion object {
         fun getPlaylistId(response: BrowseResponse): String? {
             var playlistId = response.microformat?.microformatDataRenderer?.urlCanonical?.substringAfterLast('=')
@@ -85,11 +95,7 @@ data class AlbumPage(
          * artists and every row the album's cover.
          */
         fun getSongs(response: BrowseResponse, album: AlbumItem): List<SongItem> {
-            val tabs = response.contents?.singleColumnBrowseResultsRenderer?.tabs ?: response.contents?.twoColumnBrowseResultsRenderer?.tabs
-            val shelfRenderer = tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents
-                ?.firstNotNullOfOrNull { it.musicShelfRenderer }
-                ?: response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer?.contents
-                    ?.firstNotNullOfOrNull { it.musicShelfRenderer }
+            val shelfRenderer = ownShelf(response)
 
             val songs = shelfRenderer?.contents?.getItems()?.mapNotNull {
                 getSong(it, album)
@@ -98,6 +104,28 @@ data class AlbumPage(
             }
             return songs ?: emptyList()
         }
+
+        /** The shelf of songs under an album's own header, or null when its page has none. */
+        private fun ownShelf(response: BrowseResponse) =
+            (response.contents?.singleColumnBrowseResultsRenderer?.tabs ?: response.contents?.twoColumnBrowseResultsRenderer?.tabs)
+                ?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents
+                ?.firstNotNullOfOrNull { it.musicShelfRenderer }
+                ?: response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer?.contents
+                    ?.firstNotNullOfOrNull { it.musicShelfRenderer }
+
+        /**
+         * What the rows of an album's own page say of their plays, in its order (TrackPlays). The count is the third
+         * column, a plain text with a digit in it; on the playlist page that column is a link to the album, and a row
+         * with no count there has none.
+         */
+        fun trackPlays(response: BrowseResponse): List<TrackPlays> =
+            ownShelf(response)?.contents?.getItems().orEmpty().mapNotNull { row ->
+                val title = row.flexColumns.firstOrNull()?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
+                    ?.joinToString("") { it.text }?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val third = row.flexColumns.getOrNull(2)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs.orEmpty()
+                val plays = third.singleOrNull()?.takeIf { run -> run.navigationEndpoint == null && run.text.any { it.isDigit() } }?.text
+                TrackPlays(title, plays)
+            }
 
         fun getSong(renderer: MusicResponsiveListItemRenderer, album: AlbumItem? = null): SongItem? {
             return SongItem(

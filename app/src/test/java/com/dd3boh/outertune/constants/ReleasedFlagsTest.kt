@@ -148,6 +148,20 @@ class ReleasedFlagsTest {
         assertTrue("CROSSFADE" !in inEveryBuild || "AUTOMIX" in inEveryBuild)
     }
 
+    @Test
+    fun `the pages under a big cover stay in the debug app, read where they are drawn`() {
+        // #289, to be judged from pictures (27 Nov 2026): out of the previews testers get, and never in 0.13.
+        assertEquals(DEBUG_ONLY, flags["COVER_PAGES"])
+        assertFalse("COVER_PAGES" in inEveryBuild)
+        assertEquals(
+            setOf(
+                "ui/screens/AlbumScreen.kt", "viewmodels/AlbumViewModel.kt",
+                "ui/screens/playlist/LocalPlaylistScreen.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt",
+            ),
+            readers("COVER_PAGES"),
+        )
+    }
+
     // ---- what went on for 0.11.5 ----
     //
     // For each: where it is read, and the check as it is written. A condition added to one of
@@ -246,6 +260,8 @@ class ReleasedFlagsTest {
                 "ui/component/LyricsCard.kt",
                 "ui/screens/settings/fragments/ThemeFrag.kt",
                 "ui/screens/walkthrough/Walkthrough.kt",
+                // The player's background behind a page under its big cover while one of its songs plays (COVER_PAGES).
+                "ui/screens/CoverPage.kt",
             ),
             readers("LIVING_BACKGROUND"),
         )

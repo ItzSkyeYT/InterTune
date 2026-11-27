@@ -331,7 +331,9 @@ object YouTube {
             otherVersions = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)?.musicCarouselShelfRenderer?.contents
                 ?.mapNotNull { it.musicTwoRowItemRenderer }
                 ?.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
-                .orEmpty()
+                .orEmpty(),
+            // Read from the answer already here, with no request of its own.
+            plays = AlbumPage.trackPlays(response),
         )
     }
 

@@ -3,9 +3,11 @@ package com.dd3boh.outertune.viewmodels
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.AlbumRows
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.utils.AlbumAnswerPretend
+import com.dd3boh.outertune.utils.AlbumPopular
 import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
@@ -46,6 +48,13 @@ class AlbumViewModel @Inject constructor(
     /** What the last load's failure came to, for the page to say why (WhyStopped); null when it did not fail. */
     val failedKind = MutableStateFlow<WhyStopped.Kind?>(null)
 
+    /**
+     * The plays YouTube Music's page shows for each of the album's songs, each row's title with its count in the page's
+     * order (AlbumPopular.counted), for the dots of the page under its big cover (Unreleased.COVER_PAGES). Read from the
+     * answer the album loads with. Empty for files, and until the album has loaded.
+     */
+    val pagePlays = MutableStateFlow<List<Pair<String, Long?>>>(emptyList())
+
     init {
         load()
         // Another language for YouTube (the app's, or the YouTube Music rows): the page loads again in it.
@@ -84,6 +93,7 @@ class AlbumViewModel @Inject constructor(
                 YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
                 // Set before the wait below, so the other versions are ready when the songs appear.
                 otherVersions.value = it.otherVersions
+                if (Unreleased.COVER_PAGES) pagePlays.value = AlbumPopular.counted(it.plays, YouTube.locale.hl)
                 val mapped = database.albumWithSongs(albumId).first()?.songs.orEmpty().map { song -> song.id }
                 if (AlbumRows.pageAddsSongs(album?.album, mapped, it.songs.map { song -> song.id }) ||
                     AlbumRows.pageAddsArtist(album?.artists.orEmpty().map { a -> a.id }, it.album.artists.orEmpty().map { a -> a.name })
