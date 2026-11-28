@@ -89,7 +89,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - "Vibration", in "Look and feel": Off, or five steps on a slider from faint to strong, strong by default. Light and Strong are two of the steps, so a choice made before stays, and on Strong each button has its own feel. The seek bar ticks as you drag it and clicks at either end (#176), and the queue ticks once per song as you scroll it by hand.
 - In "Pinned buttons", the player's three dots move between the bars like the other buttons, but never off the player. Until you move them, they stay where your style always had them, and in Classic at the bottom they stand under the controls without moving them.
 - Settings has an "App language" row that switches the whole app at once, and says Partly translated under the languages still mostly in English.
-- "Living blur" is tuned on the whole screen: "Tune on the whole screen", under its sample in "Look and feel", opens its colours, intensity and smoothing.
+- "Living blur" is tuned on the whole screen: "Edit", on its sample in "Look and feel", opens its colours, intensity and smoothing.
 - "Group the player buttons" is gone: with "Liquid glass" on, the playback buttons always share one bar.
 - With "Living blur" on, the cover no longer has a glow round it, in the player or in the sample in settings.
 - Repeat and shuffle stand on a lit box when they're on, and off is the plain icon (#182).
