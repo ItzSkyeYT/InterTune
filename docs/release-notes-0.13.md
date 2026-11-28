@@ -181,6 +181,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - "Select all" on a very large list no longer closes the app when you switch to another app.
 - A back swipe no longer closes the app when a page opens or closes just as it begins, and with "Back animations" off the pages no longer follow your finger (#210).
 - On Android 10, songs on the phone are found and play: the library used to stay empty there.
+- On Android 13 and newer, InterTune asks once to show notifications, the first time you start a sleep timer, a download or a room, so the sleep timer's countdown and download progress show.
 - The Last.fm and YouTube Music sign-in pages no longer load ad networks or trackers.
 - Songs restored on a new phone no longer count as downloaded when their files stayed on the old phone (#278).
 - A song whose artists showed as one name, like "Hoax, So What, & Dynamite MC", gets each artist back after the update, and "View artist" offers every artist, even those with no page on YouTube Music.
