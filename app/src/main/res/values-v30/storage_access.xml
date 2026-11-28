@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 11 and later: off again, or an update takes the music permission away (#298). -->
+    <bool name="request_legacy_storage">false</bool>
+</resources>

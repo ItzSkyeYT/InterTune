@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.scanners
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -17,7 +18,11 @@ import java.io.File
  * opened, unless the app asks for the old way with requestLegacyExternalStorage. Without it the
  * local library found no song on Android 10 ("Some songs couldn't be read") and a song already in
  * it did not play. Upstream OuterTune fixed the same in 44ae23618, "app: Fix file access on Q".
- * Android 11 and later ignore the flag and read paths through their own storage again.
+ * Android 11 and later read paths through their own storage again and ignore the flag, but not when
+ * it is new: an update that asks for it where the version before did not has the app's storage and
+ * music permissions taken away (revokeStoragePermissionsIfScopeExpanded), and every song on the phone
+ * fails with "Permission denied" (#298, seen on the emulators of Android 11 and 17: granted before the
+ * update, not after it). So only Android 10 is asked, by a value that changes with Android's version.
  */
 class AndroidTenReadsPathsTest {
 
@@ -25,12 +30,29 @@ class AndroidTenReadsPathsTest {
         .substringAfter("<application")
         .substringBefore(">")
 
+    /** What each values folder that has the switch says, by the Android version it starts at (0: every version). */
+    private val asked: Map<Int, String> = File("src/main/res").listFiles()!!
+        .filter { it.name.startsWith("values") && File(it, "storage_access.xml").exists() }
+        .associate { folder ->
+            val from = if (folder.name == "values") 0 else folder.name.removePrefix("values-v").toInt()
+            from to Regex("""<bool name="request_legacy_storage">(\w+)</bool>""")
+                .find(File(folder, "storage_access.xml").readText())!!.groupValues[1]
+        }
+
+    private fun askedOn(api: Int): String = asked.getValue(asked.keys.filter { it <= api }.max())
+
     @Test
     fun `Android 10 lets the app read the phone's storage by path`() {
         assertTrue(
-            "the app asks Android 10 for the files' paths (has: $application)",
-            "android:requestLegacyExternalStorage=\"true\"" in application,
+            "the app asks by Android's version (has: $application)",
+            "android:requestLegacyExternalStorage=\"@bool/request_legacy_storage\"" in application,
         )
+        assertEquals("true", askedOn(29))
+    }
+
+    @Test
+    fun `no other Android is asked, so no update takes the music permission away`() {
+        for (api in (24..28) + (30..40)) assertEquals("API $api", "false", askedOn(api))
     }
 
     @Test
