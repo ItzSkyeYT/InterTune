@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -72,6 +73,25 @@ class CinematicSchemeTest {
         assertTrue("light onBackground luminance", light.onBackground.luminance() < 0.1f)
         assertTrue("dark background luminance", dark.background.luminance() < 0.05f)
         assertTrue("dark onBackground luminance", dark.onBackground.luminance() > 0.8f)
+    }
+
+    @Test
+    fun `design tokens follow a foreign Material scheme`() {
+        // The masthead and every empty state render in the Material You appearance too. Their
+        // tokens must describe that scheme, not the Cinematic dark palette (which drew light ink
+        // on a light page before this mapping existed).
+        val lightTokens = cinematicColorsFor(light)
+        assertEquals(light.onBackground, lightTokens.text)
+        assertEquals(light.onSurfaceVariant, lightTokens.textMuted)
+        assertEquals(light.primary, lightTokens.accent)
+        assertEquals(light.onPrimary, lightTokens.onAccent)
+        assertEquals(light.outlineVariant, lightTokens.hairline)
+        assertFalse(lightTokens.isDark)
+
+        val darkTokens = cinematicColorsFor(dark)
+        assertEquals(dark.background, darkTokens.background)
+        assertEquals(dark.surface, darkTokens.backgroundSecondary)
+        assertTrue(darkTokens.isDark)
     }
 
     @Test

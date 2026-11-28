@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.theme.cinematic.CinematicTheme
+import com.dd3boh.outertune.ui.theme.cinematic.LocalCinematicColors
+import com.dd3boh.outertune.ui.theme.cinematic.cinematicColorsFor
 import com.google.material.color.dynamiccolor.DynamicScheme
 import com.google.material.color.hct.Hct
 import com.google.material.color.scheme.SchemeTonalSpot
@@ -96,6 +98,10 @@ fun OuterTuneTheme(
         // never gives these controls focus in the first place.
         CompositionLocalProvider(
             LocalRippleConfiguration provides RippleConfiguration(rippleAlpha = KeyFocusRippleAlpha),
+            // The design components (masthead, empty states) are also shown in this appearance;
+            // without this they kept the Cinematic dark palette and drew light ink on a light
+            // Material You page.
+            LocalCinematicColors provides cinematicColorsFor(colorScheme),
             content = content,
         )
     }

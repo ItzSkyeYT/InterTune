@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /**
@@ -54,6 +55,13 @@ data class CinematicColors(
     val isDark: Boolean,
 )
 
+/**
+ * Whether the Cinematic appearance is the active one. Components that share a file with upstream
+ * styling use it to keep Material You exactly as it was; colour alone cannot answer this, because
+ * [LocalCinematicColors] is valid in both appearances.
+ */
+val LocalCinematicActive = staticCompositionLocalOf { false }
+
 val LocalCinematicColors = staticCompositionLocalOf {
     CinematicColors(
         background = CinematicPalette.Background,
@@ -78,6 +86,39 @@ val LocalCinematicColors = staticCompositionLocalOf {
         isDark = true,
     )
 }
+
+/**
+ * The Cinematic tokens for any Material scheme.
+ *
+ * The design components are used outside the Cinematic appearance too (the Home masthead and every
+ * empty state). Without this mapping they fell back to the dark palette while Material You was in
+ * its light appearance, drawing near-white text on a near-white page. `OuterTuneTheme` provides
+ * this in the Material You branch, so `LocalCinematicColors` always describes the active theme.
+ */
+fun cinematicColorsFor(scheme: ColorScheme): CinematicColors = CinematicColors(
+    background = scheme.background,
+    backgroundSecondary = scheme.surface,
+    surface = scheme.surfaceVariant,
+    surfaceElevated = scheme.surfaceContainerHighest,
+    text = scheme.onBackground,
+    textMuted = scheme.onSurfaceVariant,
+    accent = scheme.primary,
+    // Not inversePrimary: in Material You's light scheme that can be a pastel that all but
+    // disappears in the masthead well. The mapped tokens only decorate, never carry text.
+    accentStrong = scheme.primary,
+    divider = scheme.outlineVariant,
+    accentContainer = scheme.primaryContainer,
+    accentSoft = scheme.primary.copy(alpha = 0.12f),
+    accentLine = scheme.primary.copy(alpha = 0.22f),
+    onAccent = scheme.onPrimary,
+    glowCyan = scheme.tertiary,
+    rose = scheme.error,
+    success = scheme.tertiary,
+    hairline = scheme.outlineVariant,
+    hairlineStrong = scheme.outline,
+    subtleFill = scheme.onSurface.copy(alpha = 0.03f),
+    isDark = scheme.background.luminance() < 0.5f,
+)
 
 /** The dark scheme that the Cinematic Music design is built for. */
 fun cinematicDarkColorScheme(pureBlack: Boolean = false): ColorScheme {
@@ -188,11 +229,16 @@ val CinematicShapes = Shapes(
     extraLarge = RoundedCornerShape(CinematicDimens.RadiusXLarge),
 )
 
-/** A softer ripple than Material's default, matching the design's quiet press states. */
+/**
+ * A softer ripple than Material's default, matching the design's quiet press states.
+ *
+ * The focused state keeps upstream's raised 0.30: on a small D-pad phone the focus ring is the
+ * only way to see where input will go, and the design's quiet press must not dim it.
+ */
 private val CinematicRipple = RippleConfiguration(
     rippleAlpha = RippleAlpha(
         draggedAlpha = 0.14f,
-        focusedAlpha = 0.22f,
+        focusedAlpha = 0.30f,
         hoveredAlpha = 0.06f,
         pressedAlpha = 0.10f,
     )
@@ -273,6 +319,7 @@ fun CinematicTheme(
     ) {
         CompositionLocalProvider(
             LocalCinematicColors provides colors,
+            LocalCinematicActive provides true,
             LocalRippleConfiguration provides CinematicRipple,
             content = content,
         )

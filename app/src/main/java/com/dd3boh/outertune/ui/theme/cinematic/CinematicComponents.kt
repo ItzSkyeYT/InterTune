@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -61,6 +62,11 @@ import androidx.compose.ui.unit.sp
 fun Modifier.cinematicAppBackground(enabled: Boolean = true): Modifier {
     if (!enabled) return background(MaterialTheme.colorScheme.surface)
     val colors = LocalCinematicColors.current
+    // Pure black means pure black: the near-black gradient would make the setting a lie, and
+    // OLED owners choose it to switch pixels off, not to get #0A0B12.
+    if (colors.isDark && colors.background.luminance() < 0.01f) {
+        return drawBehind { drawRect(Color.Black) }
+    }
     val top = if (colors.isDark) Color(0xFF0A0B12) else Color(0xFFFBF9FF)
     val middle = colors.background
     val bottom = if (colors.isDark) Color(0xFF06070A) else colors.backgroundSecondary
@@ -274,6 +280,7 @@ fun CinematicTag(text: String, modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.labelSmall,
         color = colors.textMuted,
         maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(CircleShape)
             .border(1.dp, colors.hairline, CircleShape)

@@ -63,6 +63,7 @@ import com.dd3boh.outertune.ui.utils.rememberGlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.STILL_ALPHA
 import com.dd3boh.outertune.ui.utils.shrinkToFit
+import com.dd3boh.outertune.ui.theme.cinematic.LocalCinematicActive
 
 /**
  * The top of a screen the way One UI 8 draws it: no bar at all, just a back circle and the title
@@ -201,15 +202,20 @@ val LocalTopBarTitle = staticCompositionLocalOf { true }
 val LocalTopBarUp = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
- * The title pill's text. Instrument Serif at 20sp: the Cinematic design gives screen titles
- * the display face, and a serif inside the floating pill is what makes a detail page read as
- * part of the same app as Home rather than as a settings utility.
+ * The title pill's text. Instrument Serif at 20sp in the Cinematic appearance: the design gives
+ * screen titles the display face, and a serif inside the floating pill is what makes a detail
+ * page read as part of the same app as Home rather than as a settings utility. Material You
+ * keeps the upstream bold 18sp, which the Cinematic change had unintentionally replaced.
  */
 val TopBarTitleStyle: TextStyle
-    @Composable get() = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal)
+    @Composable get() = if (LocalCinematicActive.current) {
+        MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal)
+    } else {
+        MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+    }
 
 /**
- * The title, bold, in a pill the height of the back circle. Nothing at all while it is empty.
+ * The title, in a pill the height of the back circle. Nothing at all while it is empty.
  *
  * [shrinks] is for a page's own title, which gets smaller before it is cut, down to three quarters
  * of its size: in French at a large font size "Compte et Synchronisation" ended at "Synchronisa…".
