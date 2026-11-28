@@ -74,11 +74,15 @@
       paths, as on every other version. Without it Android 10 runs the app under scoped storage,
       which keeps it from the files other apps wrote, while the scanners and the player open songs
       by path: the library found no song there and a song on the phone did not play (upstream fixed
-      it in 44ae23618, "app: Fix file access on Q"). Android 11 and later ignore it and read paths.
+      it in 44ae23618, "app: Fix file access on Q").
+      On Android 10 only (values-v29/storage_access.xml), never a plain true. Android 11 and later
+      ignore it, but an update that newly asks for it has the app's storage and music permissions
+      taken away (Android's revokeStoragePermissionsIfScopeExpanded): every song on the phone then
+      fails with "Permission denied" until music access is allowed again (#298).
     -->
     <application
         android:name=".App"
-        android:requestLegacyExternalStorage="true"
+        android:requestLegacyExternalStorage="@bool/request_legacy_storage"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
