@@ -87,7 +87,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 
 - "Pinned buttons", in "Look and feel", draws each of the player's bars as a box: hold a button and drag it into one, from one to another or back to Not shown, and a full one says so. A tap on a button offers the same moves, and TalkBack has them too.
 - "Vibration", in "Look and feel": Off, or five steps on a slider from faint to strong, strong by default. Light and Strong are two of the steps, so a choice made before stays, and on Strong each button has its own feel. The seek bar ticks as you drag it and clicks at either end (#176), and the queue ticks once per song as you scroll it by hand.
-- "Three-dots button", in "Look and feel", puts the player's three dots at the top or the bottom. Until you pick, they stay where your style always had them, and in Classic at the bottom they stand under the controls without moving them.
+- In "Pinned buttons", the player's three dots move between the bars like the other buttons, but never off the player. Until you move them, they stay where your style always had them, and in Classic at the bottom they stand under the controls without moving them.
 - Settings has an "App language" row that switches the whole app at once, and says Partly translated under the languages still mostly in English.
 - "Living blur" is tuned on the whole screen: "Tune on the whole screen", under its sample in "Look and feel", opens its colours, intensity and smoothing.
 - "Group the player buttons" is gone: with "Liquid glass" on, the playback buttons always share one bar.
