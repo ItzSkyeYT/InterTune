@@ -32,8 +32,8 @@ import com.dd3boh.outertune.constants.QueueButtonKey
 import com.dd3boh.outertune.constants.QueueBackClosesPlayerKey
 import com.dd3boh.outertune.constants.QueueLeftOpenKey
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import com.dd3boh.outertune.ui.theme.cinematic.CinematicDimens
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.foundation.shape.CornerSize
@@ -2356,12 +2356,13 @@ private fun SeekBar(
         interactionSource = seekInteraction,
         thumb = {
             // The design's .scrubber thumb: a 14dp disc sitting in a 4dp track, instead of
-            // the expressive 4x36 bar.
+            // the expressive 4x36 bar. Tinted with the player's own ink, not onSurface: over a
+            // cover-derived gradient that colour is what the times and title beside it use.
             Box(
                 modifier = Modifier
-                    .size(14.dp)
+                    .size(CinematicDimens.SeekThumb)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurface)
+                    .background(color)
             )
         },
         track = { sliderState ->
@@ -2441,16 +2442,17 @@ private fun PlayerCircleButton(
             .offset(y = 5.dp)
             .size(36.dp)
             .clip(CircleShape)
-            // A quiet tinted well with a hairline, as the design's .icon-button, rather than
-            // a solid accent disc: these are secondary actions beside the title.
-            .background(container.copy(alpha = 0.16f))
-            .border(1.dp, container.copy(alpha = 0.28f), CircleShape)
+            // A solid disc, as this button has always been. Phase one made it a 16%-alpha well
+            // and guessed the glyph's tint from the caller's colour; that left the icon in a
+            // faint primary over an arbitrary cover and was not readable everywhere. The filled
+            // circle is the proven contrast pair (container/onContainer comes from the theme).
+            .background(container)
             .clickable(onClick = onClick)
     ) {
         Icon(
             painter = painter,
             contentDescription = contentDescription,
-            tint = if (content == MaterialTheme.colorScheme.onPrimary) container else content,
+            tint = content,
             modifier = Modifier.offset(x = nudge).size(22.dp)
         )
     }

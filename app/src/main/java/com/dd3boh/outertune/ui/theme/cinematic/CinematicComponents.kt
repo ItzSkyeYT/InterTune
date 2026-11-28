@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,22 +41,25 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The fixed atmosphere behind the app, translated from the design's `body::before`:
- * a lavender wash from the top-left, a faint cyan breath at the top-right, and a vertical
- * near-black gradient. Drawn with drawBehind so it costs no layout or recomposition.
+ * The app's atmosphere, translated from the design's `body::before`: a lavender wash from the
+ * top-left, a faint cyan breath at the top-right, and a vertical near-black gradient.
+ *
+ * One implementation paints both the root of the app ([cinematicAppBackground]) and any screen
+ * that wants a backdrop of its own ([CinematicBackdrop]), so the two can never drift apart.
+ * `drawBehind` costs no layout and no recomposition.
  */
 @Composable
-fun CinematicBackdrop(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
+fun Modifier.cinematicAppBackground(enabled: Boolean = true): Modifier {
+    if (!enabled) return background(MaterialTheme.colorScheme.surface)
     val colors = LocalCinematicColors.current
     val top = if (colors.isDark) Color(0xFF0A0B12) else Color(0xFFFBF9FF)
     val middle = colors.background
@@ -63,28 +67,32 @@ fun CinematicBackdrop(
     val accentWash = colors.accent.copy(alpha = if (colors.isDark) 0.18f else 0.10f)
     val cyanWash = colors.glowCyan.copy(alpha = if (colors.isDark) 0.07f else 0.05f)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .drawBehind {
-                drawRect(Brush.verticalGradient(listOf(top, middle, bottom)))
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(accentWash, Color.Transparent),
-                        center = Offset(size.width * 0.12f, -size.height * 0.08f),
-                        radius = size.maxDimension * 0.95f,
-                    )
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(cyanWash, Color.Transparent),
-                        center = Offset(size.width, 0f),
-                        radius = size.maxDimension * 0.6f,
-                    )
-                )
-            },
-        content = content,
-    )
+    return drawBehind {
+        drawRect(Brush.verticalGradient(listOf(top, middle, bottom)))
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(accentWash, Color.Transparent),
+                center = Offset(size.width * 0.12f, -size.height * 0.08f),
+                radius = size.maxDimension * 0.95f,
+            )
+        )
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(cyanWash, Color.Transparent),
+                center = Offset(size.width, 0f),
+                radius = size.maxDimension * 0.6f,
+            )
+        )
+    }
+}
+
+/** A screen that wants the app's atmosphere inside itself (rather than from the app root). */
+@Composable
+fun CinematicBackdrop(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(modifier = modifier.fillMaxSize().cinematicAppBackground(), content = content)
 }
 
 /** The small uppercase tracking label that introduces a screen or a section. */
@@ -174,8 +182,10 @@ fun CinematicSectionHeader(
                 maxLines = 1,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    // 48dp tall, so the label is as easy to hit as the heading beside it.
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .defaultMinSize(minHeight = CinematicDimens.MinTouchTarget)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
     }
@@ -204,7 +214,8 @@ fun CinematicPrimaryButton(
                 ),
                 shape,
             )
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .defaultMinSize(minHeight = CinematicDimens.MinTouchTarget)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -234,9 +245,10 @@ fun CinematicGhostButton(
     Row(
         modifier = modifier
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.025f), shape)
-            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), shape)
-            .clickable(onClick = onClick)
+            .background(colors.subtleFill, shape)
+            .border(BorderStroke(1.dp, colors.hairline), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .defaultMinSize(minHeight = CinematicDimens.MinTouchTarget)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -264,7 +276,7 @@ fun CinematicTag(text: String, modifier: Modifier = Modifier) {
         maxLines = 1,
         modifier = modifier
             .clip(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
+            .border(1.dp, colors.hairline, CircleShape)
             .padding(horizontal = 9.dp, vertical = 4.dp),
     )
 }
@@ -277,10 +289,47 @@ fun CinematicTag(text: String, modifier: Modifier = Modifier) {
 fun CinematicEmptyState(
     icon: ImageVector,
     title: String,
-    body: String,
+    body: String? = null,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+) = CinematicEmptyStateContent(
+    modifier = modifier,
+    actionLabel = actionLabel,
+    onAction = onAction,
+    title = title,
+    body = body,
+) {
+    Icon(icon, contentDescription = null, tint = LocalCinematicColors.current.accent, modifier = Modifier.size(30.dp))
+}
+
+/** The same empty state for the many drawable (non-vector) icons the app already ships. */
+@Composable
+fun CinematicEmptyState(
+    painter: Painter,
+    title: String,
+    body: String? = null,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) = CinematicEmptyStateContent(
+    modifier = modifier,
+    actionLabel = actionLabel,
+    onAction = onAction,
+    title = title,
+    body = body,
+) {
+    Icon(painter, contentDescription = null, tint = LocalCinematicColors.current.accent, modifier = Modifier.size(30.dp))
+}
+
+@Composable
+private fun CinematicEmptyStateContent(
+    title: String,
+    body: String?,
+    modifier: Modifier,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+    glyph: @Composable () -> Unit,
 ) {
     val colors = LocalCinematicColors.current
     Column(
@@ -302,7 +351,7 @@ fun CinematicEmptyState(
                 .border(1.dp, colors.accentLine, RoundedCornerShape(22.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = colors.accent, modifier = Modifier.size(30.dp))
+            glyph()
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -311,13 +360,15 @@ fun CinematicEmptyState(
             color = colors.text,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textMuted,
-            textAlign = TextAlign.Center,
-        )
+        if (!body.isNullOrBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+                textAlign = TextAlign.Center,
+            )
+        }
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(18.dp))
             CinematicPrimaryButton(text = actionLabel, onClick = onAction)
@@ -406,7 +457,7 @@ fun CinematicGlowCard(
                 ),
                 shape,
             )
-            .border(1.dp, Color.White.copy(alpha = 0.06f), shape)
+            .border(1.dp, colors.hairline, shape)
     ) {
         Box(Modifier.padding(contentPadding)) {
             content()

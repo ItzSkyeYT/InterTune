@@ -39,6 +39,14 @@ object CinematicPalette {
     val AccentLine = Color(0x38A78BFA)      // accent at 22%: borders on accent cards
     val SurfaceHover = Color(0x0AFFFFFF)    // white at 4%: row hover / press
     val SurfaceOutline = Color(0x14FFFFFF)  // white at 8%: hairlines on cards
+    /**
+     * Theme-aware hairlines. Components must use these rather than `Color.White.copy(...)`: a
+     * white line is invisible on the light appearance, which is how the phase-one buttons and
+     * tags lost their edges there.
+     */
+    val Hairline = Color(0x1AFFFFFF)        // white at 10% on dark
+    val HairlineStrong = Color(0x29FFFFFF)  // white at 16% on dark
+    val SubtleFill = Color(0x08FFFFFF)      // white at 3% on dark
     val OnAccent = Color(0xFF0A0713)
     val CyanGlow = Color(0xFF22D3EE)
     val Rose = Color(0xFFFF7F9C)
@@ -59,6 +67,9 @@ object CinematicPalette {
     val LightAccentStrong = Color(0xFF5A3BD0)
     val LightDivider = Color(0xFFE1DCEA)
     val LightAccentContainer = Color(0xFFE7DFFF)
+    val LightHairline = Color(0x1F15121C)        // ink at 12% on light
+    val LightHairlineStrong = Color(0x3315121C)  // ink at 20% on light
+    val LightSubtleFill = Color(0x0A15121C)      // ink at 4% on light
 }
 
 /**
@@ -89,6 +100,12 @@ object CinematicDimens {
     val ContentBottomPadding = 48.dp
     val RailItemWidth = 148.dp
     val GridGap = 14.dp
+
+    /** The smallest touch target Android's own guidance allows; every tappable token uses it. */
+    val MinTouchTarget = 48.dp
+    val SettingsIconWell = 34.dp
+    val PlayerCircle = 36.dp
+    val SeekThumb = 14.dp
 }
 
 /**

@@ -46,6 +46,11 @@ data class CinematicColors(
     val glowCyan: Color,
     val rose: Color,
     val success: Color,
+    /** Hairline borders that read on this appearance (white on dark, ink on light). */
+    val hairline: Color,
+    val hairlineStrong: Color,
+    /** A barely-there fill for ghost buttons and tags. */
+    val subtleFill: Color,
     val isDark: Boolean,
 )
 
@@ -67,6 +72,9 @@ val LocalCinematicColors = staticCompositionLocalOf {
         glowCyan = CinematicPalette.CyanGlow,
         rose = CinematicPalette.Rose,
         success = CinematicPalette.Success,
+        hairline = CinematicPalette.Hairline,
+        hairlineStrong = CinematicPalette.HairlineStrong,
+        subtleFill = CinematicPalette.SubtleFill,
         isDark = true,
     )
 }
@@ -206,7 +214,9 @@ fun CinematicTheme(
     val scheme = remember(darkTheme, pureBlack) {
         if (darkTheme) cinematicDarkColorScheme(pureBlack) else cinematicLightColorScheme()
     }
-    val colors = remember(darkTheme) {
+    // pureBlack is a key: without it, toggling the setting while the Cinematic look was on kept
+    // the old backdrop (black in the scheme, not in LocalCinematicColors) until a process restart.
+    val colors = remember(darkTheme, pureBlack) {
         if (darkTheme) {
             CinematicColors(
                 background = if (pureBlack) Color.Black else CinematicPalette.Background,
@@ -225,6 +235,9 @@ fun CinematicTheme(
                 glowCyan = CinematicPalette.CyanGlow,
                 rose = CinematicPalette.Rose,
                 success = CinematicPalette.Success,
+                hairline = CinematicPalette.Hairline,
+                hairlineStrong = CinematicPalette.HairlineStrong,
+                subtleFill = CinematicPalette.SubtleFill,
                 isDark = true,
             )
         } else {
@@ -245,6 +258,9 @@ fun CinematicTheme(
                 glowCyan = Color(0xFF0E7C8C),
                 rose = Color(0xFFC2185B),
                 success = Color(0xFF1B7F5A),
+                hairline = CinematicPalette.LightHairline,
+                hairlineStrong = CinematicPalette.LightHairlineStrong,
+                subtleFill = CinematicPalette.LightSubtleFill,
                 isDark = false,
             )
         }

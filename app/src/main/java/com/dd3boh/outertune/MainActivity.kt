@@ -334,6 +334,7 @@ import com.dd3boh.outertune.ui.component.UpdatePrompt
 import com.dd3boh.outertune.ui.component.UpdateWaitPhase
 import com.dd3boh.outertune.ui.component.updateWaitPhase
 import com.dd3boh.outertune.ui.component.UPDATE_SETTLE_MS
+import com.dd3boh.outertune.ui.theme.cinematic.cinematicAppBackground
 import com.dd3boh.outertune.utils.INSTALL_RECHECK_MS
 import kotlinx.coroutines.delay
 import android.provider.Settings
@@ -1247,7 +1248,10 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .onSizeChanged { laidOutWidth = it.width }
-                        .background(MaterialTheme.colorScheme.surface)
+                        // The Cinematic appearance paints its own atmosphere here, behind every
+                        // destination, so the app reads as one surface rather than dark screens
+                        // with a styled Home. Every other appearance keeps the flat surface fill.
+                        .then(Modifier.cinematicAppBackground(cinematicTheme))
                 ) {
                     Log.v(MAIN_TAG, "RC-2.2")
 
