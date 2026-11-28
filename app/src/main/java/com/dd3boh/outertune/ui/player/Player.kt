@@ -32,6 +32,7 @@ import com.dd3boh.outertune.constants.QueueButtonKey
 import com.dd3boh.outertune.constants.QueueBackClosesPlayerKey
 import com.dd3boh.outertune.constants.QueueLeftOpenKey
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Lyrics
@@ -1401,10 +1402,12 @@ fun BottomSheetPlayer(
                         ) {
                             Text(
                                 text = mediaMetadata.title,
-                                style = MaterialTheme.typography.titleLarge,
+                                // The now-playing title is the design's .now-playing__title:
+                                // Instrument Serif, sentence case, regular weight.
+                                style = MaterialTheme.typography.headlineLarge,
                                 fontSize = titleSize,
                                 color = onBackgroundColor,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
@@ -1426,7 +1429,7 @@ fun BottomSheetPlayer(
                                     text = artist.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontSize = artistSize,
-                                    color = onBackgroundColor,
+                                    color = onBackgroundColor.copy(alpha = 0.72f),
                                     maxLines = 1,
                                     modifier = Modifier
                                         .basicMarquee(
@@ -1447,7 +1450,7 @@ fun BottomSheetPlayer(
                                         text = ", ",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontSize = artistSize,
-                                        color = onBackgroundColor,
+                                        color = onBackgroundColor.copy(alpha = 0.72f),
                                         maxLines = 1
                                     )
                                 }
@@ -2352,9 +2355,13 @@ private fun SeekBar(
         // stop dot at the end, the same slider the backup settings already use.
         interactionSource = seekInteraction,
         thumb = {
-            SliderDefaults.Thumb(
-                interactionSource = seekInteraction,
-                thumbSize = DpSize(4.dp, 36.dp),
+            // The design's .scrubber thumb: a 14dp disc sitting in a 4dp track, instead of
+            // the expressive 4x36 bar.
+            Box(
+                modifier = Modifier
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface)
             )
         },
         track = { sliderState ->
@@ -2434,14 +2441,17 @@ private fun PlayerCircleButton(
             .offset(y = 5.dp)
             .size(36.dp)
             .clip(CircleShape)
-            .background(container)
+            // A quiet tinted well with a hairline, as the design's .icon-button, rather than
+            // a solid accent disc: these are secondary actions beside the title.
+            .background(container.copy(alpha = 0.16f))
+            .border(1.dp, container.copy(alpha = 0.28f), CircleShape)
             .clickable(onClick = onClick)
     ) {
         Icon(
             painter = painter,
             contentDescription = contentDescription,
-            tint = content,
-            modifier = Modifier.offset(x = nudge).size(24.dp)
+            tint = if (content == MaterialTheme.colorScheme.onPrimary) container else content,
+            modifier = Modifier.offset(x = nudge).size(22.dp)
         )
     }
 }

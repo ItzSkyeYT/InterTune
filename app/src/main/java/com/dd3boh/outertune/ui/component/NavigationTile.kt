@@ -2,6 +2,7 @@ package com.dd3boh.outertune.ui.component
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,8 +52,11 @@ fun NavigationTile(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
+                // The design's icon well: a rounded square tinted with the accent, not a
+                // neutral grey circle.
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
                 .clickable(onClick = onClick)
                 // The button is the circle, and its name is written under it, outside it: a
                 // screen reader had a button with nothing to say, then a word that did nothing.
@@ -59,7 +64,8 @@ fun NavigationTile(
         ) {
             Icon(
                 painter = painterResource(icon),
-                contentDescription = null
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
             )
         }
 
@@ -99,6 +105,7 @@ fun NavigationTile(
             Icon(
                 icon,
                 contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
             )
             Text(
@@ -119,8 +126,11 @@ fun NavigationTile(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(56.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
+                // The design's icon well: a rounded square tinted with the accent, not a
+                // neutral grey circle.
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
                 .clickable(onClick = onClick)
                 // The button is the circle, and its name is written under it, outside it: a
                 // screen reader had a button with nothing to say, then a word that did nothing.
@@ -128,7 +138,8 @@ fun NavigationTile(
         ) {
             Icon(
                 icon,
-                contentDescription = null
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
             )
         }
 

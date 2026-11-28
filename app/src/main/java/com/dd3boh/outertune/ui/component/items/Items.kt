@@ -91,6 +91,7 @@ import com.dd3boh.outertune.constants.GridThumbnailHeight
 import com.dd3boh.outertune.constants.ListItemHeight
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.ui.theme.cinematic.CinematicDimens
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.RecentActivityEntity
 import com.dd3boh.outertune.models.MediaMetadata
@@ -138,18 +139,18 @@ inline fun ListItem(
             modifier // playing highlight
                 .height(ListItemHeight)
                 .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(CinematicDimens.RadiusSmall))
                 .background(
                     color = // selected active
-                        if (isSelected == true) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.secondaryContainer
+                        if (isSelected == true) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f)
+                        else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
                 )
         } else if (isSelected == true) {
             modifier // inactive selected
                 .height(ListItemHeight)
                 .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(color = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.4f))
+                .clip(RoundedCornerShape(CinematicDimens.RadiusSmall))
+                .background(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
         } else {
             modifier // default
                 .height(ListItemHeight)
@@ -191,7 +192,9 @@ inline fun ListItem(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
+                // Manrope SemiBold, as a Cinematic song row: bold at 14sp read heavier than
+                // the design's 14.5/600 and swallowed the two-line rhythm of the list.
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

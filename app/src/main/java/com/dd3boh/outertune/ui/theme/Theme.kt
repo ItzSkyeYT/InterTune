@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.ui.theme.cinematic.CinematicTheme
 import com.google.material.color.dynamiccolor.DynamicScheme
 import com.google.material.color.hct.Hct
 import com.google.material.color.scheme.SchemeTonalSpot
@@ -45,8 +46,19 @@ fun OuterTuneTheme(
     pureBlack: Boolean = false,
     highContrastCompat: Boolean,
     themeColor: Color = DefaultThemeColor,
+    /**
+     * The Cinematic Music design system instead of Material You's dynamic colour. The palette,
+     * type and shapes then come from ui/theme/cinematic, and the cover-derived accent is not
+     * used: the design has its own accent. Light/dark and pure black are still honoured.
+     */
+    cinematic: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    if (cinematic) {
+        CinematicTheme(darkTheme = darkTheme, pureBlack = pureBlack, content = content)
+        return
+    }
+
     val colorScheme = remember(darkTheme, pureBlack, themeColor) {
        if (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val systemTheme = if (darkTheme) {

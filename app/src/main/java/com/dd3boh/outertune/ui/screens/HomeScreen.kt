@@ -69,6 +69,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.SdCard
@@ -152,6 +153,7 @@ import com.dd3boh.outertune.ui.component.items.SongGridItem
 import com.dd3boh.outertune.ui.component.items.SongListItem
 import com.dd3boh.outertune.ui.component.items.YouTubeGridItem
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
+import com.dd3boh.outertune.ui.theme.cinematic.CinematicBrandHeader
 import com.dd3boh.outertune.ui.component.shimmer.GridItemPlaceHolder
 import com.valentinilk.shimmer.shimmer
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
@@ -618,6 +620,19 @@ fun HomeScreen(
             state = lazylistState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
         ) {
+            // The Cinematic masthead. It scrolls away with the page instead of pinning itself,
+            // so it introduces Home without taking room from the music.
+            item(key = "cinematic_brand", contentType = "cinematic_brand") {
+                CinematicBrandHeader(
+                    title = stringResource(R.string.app_name),
+                    tagline = stringResource(R.string.cinematic_edition),
+                    icon = Icons.Rounded.GraphicEq,
+                    modifier = Modifier
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                        .animateItem(),
+                )
+            }
+
             item(key = "tiles", contentType = "tiles") {
                 Row(
                     modifier = Modifier

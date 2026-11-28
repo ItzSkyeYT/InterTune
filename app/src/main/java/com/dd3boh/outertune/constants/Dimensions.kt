@@ -35,7 +35,9 @@ val ListThumbnailSize = 48.dp
 val GridThumbnailHeight = 96.dp
 val AlbumThumbnailSize = 144.dp
 
-val ThumbnailCornerRadius = 6.dp
+// 14dp: the Cinematic look's --radius-sm. Artwork keeps one rounding everywhere
+// (song rows, album tiles, mini player) so the app reads as one surface.
+val ThumbnailCornerRadius = 14.dp
 val AlbumCornerRadius = 16.dp
 val MenuCornerRadius = 16.dp
 val DialogCornerRadius = 32.dp

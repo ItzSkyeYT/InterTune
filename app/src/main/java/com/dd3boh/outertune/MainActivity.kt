@@ -72,8 +72,10 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.datastore.preferences.core.edit
@@ -165,6 +167,7 @@ import com.dd3boh.outertune.constants.DEFAULT_ENABLED_TABS
 import com.dd3boh.outertune.constants.DarkMode
 import com.dd3boh.outertune.constants.DarkModeKey
 import com.dd3boh.outertune.constants.DefaultOpenTabKey
+import com.dd3boh.outertune.constants.CinematicThemeKey
 import com.dd3boh.outertune.constants.DynamicThemeKey
 import com.dd3boh.outertune.constants.EnabledTabsKey
 import com.dd3boh.outertune.constants.HighContrastKey
@@ -778,6 +781,8 @@ class MainActivity : ComponentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
 
             val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
+            // The Cinematic Music appearance. On by default; off returns Material You.
+            val cinematicTheme by rememberPreference(CinematicThemeKey, defaultValue = true)
             val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
             val highContrastCompat by rememberPreference(HighContrastKey, defaultValue = false)
             val chosenPureBlack by rememberPreference(PureBlackKey, defaultValue = false)
@@ -980,7 +985,8 @@ class MainActivity : ComponentActivity() {
                 darkTheme = useDarkTheme,
                 pureBlack = pureBlack,
                 highContrastCompat = highContrastCompat,
-                themeColor = themeColor
+                themeColor = themeColor,
+                cinematic = cinematicTheme,
             ) {
                 Log.v(MAIN_TAG, "RC-2.1")
 
@@ -2142,6 +2148,16 @@ class MainActivity : ComponentActivity() {
                                                 if (slimNav) Modifier.semantics { contentDescription = tabName } else Modifier
                                             ),
                                             selected = tabSelected,
+                                            // The design's navigation: the selected tab's glyph takes the
+                                            // accent, its label stays in the reading colour, and the
+                                            // indicator is the accent at low strength.
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            ),
                                             icon = {
                                                 Icon(
                                                     screen.icon,
@@ -2246,6 +2262,13 @@ class MainActivity : ComponentActivity() {
                                         NavigationRailItem(
                                             modifier = if (slimNav) Modifier.semantics { contentDescription = tabName } else Modifier,
                                             selected = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true,
+                                            colors = NavigationRailItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            ),
                                             icon = {
                                                 Icon(
                                                     screen.icon,

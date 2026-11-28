@@ -11,6 +11,12 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
  * Appearance
  */
 val DynamicThemeKey = booleanPreferencesKey("dynamicTheme")
+/**
+ * The Cinematic Music appearance (ui/theme/cinematic): the app's lavender-on-near-black
+ * design language. Default on, because it is the app's identity; switching it off returns
+ * the Material You dynamic theme, which stays supported.
+ */
+val CinematicThemeKey = booleanPreferencesKey("cinematicTheme")
 val HighContrastKey = booleanPreferencesKey("highContrast")
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")
 // playerGlass was the separate "vivid player background" switch, folded into

@@ -200,9 +200,13 @@ val LocalTopBarTitle = staticCompositionLocalOf { true }
  */
 val LocalTopBarUp = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** The title pill's text: bold, about 18sp, which is what Samsung's measured. */
+/**
+ * The title pill's text. Instrument Serif at 20sp: the Cinematic design gives screen titles
+ * the display face, and a serif inside the floating pill is what makes a detail page read as
+ * part of the same app as Home rather than as a settings utility.
+ */
 val TopBarTitleStyle: TextStyle
-    @Composable get() = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
+    @Composable get() = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal)
 
 /**
  * The title, bold, in a pill the height of the back circle. Nothing at all while it is empty.

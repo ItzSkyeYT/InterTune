@@ -153,6 +153,8 @@ fun MiniPlayer(
         PlaybackOrder {
             LinearProgressIndicator(
                 progress = { (position().toFloat() / duration).coerceIn(0f, 1f) },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
                 drawStopIndicator = { },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -220,7 +222,8 @@ fun MiniPlayer(
                     ) {
                         Icon(
                             imageVector = if (playbackState == Player.STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            tint = iconButtonColor,
+                            // The one accent mark of the bar, as the design's .mini-player__toggle.
+                            tint = MaterialTheme.colorScheme.primary,
                             // The three buttons were bare pictures: a screen reader had nothing to read out
                             // for them, and nothing that drives the app by what is on screen could find
                             // them. They are named as the widget names its own.
@@ -272,14 +275,14 @@ fun MiniMediaInfo(
         Box(
             modifier = Modifier
                 .padding(6.dp)
-                .size(48.dp)
+                .size(42.dp)
         ) {
             AsyncImage(
                 model = mediaMetadata.getThumbnailModel(px, px),
                 contentDescription = null,
                 modifier = Modifier
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                    .clip(RoundedCornerShape(12.dp))
             )
 
             androidx.compose.animation.AnimatedVisibility(
@@ -327,16 +330,16 @@ fun MiniMediaInfo(
             Text(
                 text = mediaMetadata.title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = ownDirection,
             )
             Text(
                 text = mediaMetadata.artists.joinToString { it.name },
-                color = MaterialTheme.colorScheme.secondary,
-                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = ownDirection,

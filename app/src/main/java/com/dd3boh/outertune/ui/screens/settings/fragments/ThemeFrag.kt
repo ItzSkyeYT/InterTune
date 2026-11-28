@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.DEFAULT_PLAYER_BACKGROUND
+import com.dd3boh.outertune.constants.CinematicThemeKey
 import com.dd3boh.outertune.constants.DarkMode
 import com.dd3boh.outertune.constants.DarkModeKey
 import com.dd3boh.outertune.constants.DynamicThemeKey
@@ -103,6 +104,7 @@ import kotlin.math.roundToInt
 fun ColumnScope.ThemeAppFrag() {
     val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val (dynamicTheme, onDynamicThemeChange) = rememberPreference(DynamicThemeKey, defaultValue = true)
+    val (cinematicTheme, onCinematicThemeChange) = rememberPreference(CinematicThemeKey, defaultValue = true)
     val (highContrastCompat, onHccChange) = rememberPreference(HighContrastKey, defaultValue = false)
 
     val (pureBlack, onPureBlackChange) = rememberPreference(PureBlackKey, defaultValue = false)
@@ -136,6 +138,18 @@ fun ColumnScope.ThemeAppFrag() {
     )
 
     SwitchPreference(
+        modifier = Modifier.settingRow(R.string.cinematic_look),
+        title = { Text(stringResource(R.string.cinematic_look)) },
+        description = stringResource(R.string.cinematic_look_description),
+        icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+        checked = cinematicTheme,
+        onCheckedChange = onCinematicThemeChange
+    )
+
+    // Material You is the alternative appearance, so its own switches only matter while it is on.
+    AnimatedVisibility(cinematicTheme.not()) {
+    Column {
+    SwitchPreference(
         modifier = Modifier.settingRow(R.string.enable_dynamic_theme),
         title = { Text(stringResource(R.string.enable_dynamic_theme)) },
         description = stringResource(R.string.enable_dynamic_theme_description),
@@ -152,6 +166,8 @@ fun ColumnScope.ThemeAppFrag() {
             checked = highContrastCompat,
             onCheckedChange = onHccChange
         )
+    }
+    }
     }
     // Battery use on Saver shows the dark theme in pure black, as Android's own battery saver does
     // (BatteryUse.darkTheme): both rows are greyed and show it, and keep what was set for after.
