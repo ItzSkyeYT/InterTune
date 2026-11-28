@@ -892,6 +892,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognition_phone_continue">Continue</string>
     <string name="recognition_phone_needs_notifications">InterTune needs notifications to give you the song.</string>
     <string name="recognise_tap_to_listen">Tap to listen</string>
+    <string name="recognition_needs_microphone">InterTune needs the microphone to listen. Tap to allow it in Android\'s settings.</string>
     <string name="recognise_screen_off_hint">You can turn the screen off while recognition is running.</string>
     <string name="recognise_history_title">Recognised this session</string>
     <string name="recognise_clear_history">Clear</string>
@@ -1914,6 +1915,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="import_library_error_no_title">There is no column of song titles in that file. Its first line reads: %1$s</string>
     <string name="import_library_error_no_tracks">That file has column names but no songs under them.</string>
     <string name="import_library_error_not_songs">That is a list of albums or artists. Only songs can be imported for now: export the playlist or your liked songs instead.</string>
+    <string name="import_library_error_backup">That file is a backup, not a list of songs. Use Restore, or Import from Metrolist for one from Metrolist.</string>
     <string name="import_library_contents">%1$s in %2$s</string>
     <string name="import_library_checked">Looked up %1$d of %2$d</string>
     <string name="import_library_matched">Matched</string>
@@ -2600,6 +2602,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="export_done_title">Export finished</string>
     <string name="export_stopped_title">Export stopped</string>
     <string name="export_names_more">%1$s and %2$d more</string>
+    <!-- An export into a folder that cannot be written (deleted, or its permission gone): said in the sheet, with the button that picks another folder, or in a toast when the sheet is closed (so 70 characters at most). -->
+    <string name="export_folder_refused">InterTune can\'t write to this folder. Nothing was exported.</string>
+    <string name="export_choose_folder">Choose another folder</string>
     <plurals name="export_exported">
         <item quantity="one">%1$d song exported</item>
         <item quantity="other">%1$d songs exported</item>
@@ -2824,6 +2829,7 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%1$d songs added to the room; the rest stayed out</item>
     </plurals>
     <string name="together_suggested_files">Songs from your files can\'t be played by the others</string>
+    <string name="together_suggested_none">Nothing added to the room: the list came back empty. Try again.</string>
     <string name="together_from_guest">%1$s suggested %2$s: it plays next</string>
     <string name="together_from_guest_end">%1$s added %2$s to the end of the queue</string>
     <plurals name="together_from_guest_many">
@@ -3445,6 +3451,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="metrolist_import_too_old">This backup comes from InnerTune or an older Metrolist. For InnerTune\'s, use Restore. For Metrolist, update it and make a new backup.</string>
     <string name="metrolist_import_other_file">Choose another file</string>
     <string name="metrolist_import_failed">Couldn\'t read this backup</string>
+    <string name="restore_is_metrolist">This is a backup from Metrolist. Import it to bring over your likes, playlists and plays.</string>
     <string name="err_download_not_on_phone">This song is marked as downloaded, but its file is missing or incomplete on this phone. Download it again when you\'re online.</string>
     <!-- The library search when it finds nothing, under "No results found". -->
     <string name="library_search_none">Not in your library</string>

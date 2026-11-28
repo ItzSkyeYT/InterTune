@@ -707,6 +707,7 @@
     <string name="recognition_phone_continue">Continuer</string>
     <string name="recognition_phone_needs_notifications">InterTune a besoin des notifications pour vous donner le titre.</string>
     <string name="recognise_tap_to_listen">Appuyez pour écouter</string>
+    <string name="recognition_needs_microphone">InterTune a besoin du micro pour écouter. Touchez pour l\'autoriser dans les réglages d\'Android.</string>
     <string name="recognise_screen_off_hint">Vous pouvez éteindre l\'écran pendant l\'identification.</string>
     <string name="recognise_history_title">Reconnus pendant cette session</string>
     <string name="recognise_clear_history">Effacer</string>
@@ -1543,6 +1544,7 @@
     <string name="import_library_error_no_title">Ce fichier n\'a pas de colonne avec le nom des titres. Sa première ligne est : %1$s</string>
     <string name="import_library_error_no_tracks">Ce fichier a des noms de colonnes, mais aucun titre en dessous.</string>
     <string name="import_library_error_not_songs">C\'est une liste d\'albums ou d\'artistes. Seuls les titres peuvent être importés pour l\'instant : exportez plutôt la playlist ou vos titres aimés.</string>
+    <string name="import_library_error_backup">Ce fichier est une sauvegarde, pas une liste de titres. Utilisez Restaurer, ou Importer depuis Metrolist pour une sauvegarde Metrolist.</string>
     <string name="import_library_contents">%1$s dans %2$s</string>
     <string name="import_library_checked">%1$d sur %2$d recherchés</string>
     <string name="import_library_matched">Trouvés</string>
@@ -2400,6 +2402,8 @@
     <string name="export_done_title">Export terminé</string>
     <string name="export_stopped_title">Export arrêté</string>
     <string name="export_names_more">%1$s et %2$d autres</string>
+    <string name="export_folder_refused">InterTune ne peut pas écrire dans ce dossier. Rien n\'a été exporté.</string>
+    <string name="export_choose_folder">Choisir un autre dossier</string>
     <plurals name="export_exported">
         <item quantity="one">%1$d titre exporté</item>
         <item quantity="many">%1$d titres exportés</item>
@@ -2611,6 +2615,7 @@
         <item quantity="other">%1$d titres ajoutés au salon ; les autres sont restés dehors</item>
     </plurals>
     <string name="together_suggested_files">Les titres de vos fichiers ne peuvent pas être lus par les autres</string>
+    <string name="together_suggested_none">Rien n\'a été ajouté au salon : la liste est revenue vide. Réessayez.</string>
     <string name="together_from_guest">%1$s propose %2$s : il passe ensuite</string>
     <string name="together_from_guest_end">%1$s a ajouté %2$s à la fin de la file</string>
     <plurals name="together_from_guest_many">
@@ -3255,6 +3260,7 @@
     <string name="metrolist_import_too_old">Cette sauvegarde vient d\'InnerTune ou d\'un ancien Metrolist. Pour celle d\'InnerTune, utilisez Restaurer. Pour Metrolist, mettez-le à jour et faites une nouvelle sauvegarde.</string>
     <string name="metrolist_import_other_file">Choisir un autre fichier</string>
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>
+    <string name="restore_is_metrolist">C\'est une sauvegarde de Metrolist. Importez-la pour récupérer vos j\'aime, vos playlists et vos écoutes.</string>
     <string name="err_download_not_on_phone">Ce titre est marqué comme téléchargé, mais son fichier manque ou est incomplet sur ce téléphone. Téléchargez-le à nouveau une fois en ligne.</string>
     <!-- The library search when it finds nothing (#200), under "No results found", held from translators. -->
     <string name="library_search_none">Pas dans votre bibliothèque</string>
