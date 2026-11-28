@@ -124,6 +124,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - A song YouTube no longer has says so, with Retry and Report. One the app set aside as gone is asked for again when you play it.
 - "Discover" shows only songs you have never heard, and so does a queue a Discover song starts. "New to you" is only said of those. "New songs only" and "Never heard" are gone: whoever had either is on "Discover".
 - Home's Discover row comes up faster on a big library.
+- "Advanced", in the player's menu, is now called "Tempo and Pitch".
 - In "Tempo and Pitch", the tempo moves 1% at a time between 90% and 110%, to make a song a little faster or slower.
 - Podcasts and videos that YouTube dubs into other languages play in the language they were made in (#151).
 - Shorts, lives, embedded videos and links shared with words around them open in the app, and a link that opens nothing says why.
@@ -179,6 +180,9 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - A YouTube playlist or channel link with nothing in it (one that ends in list=null) no longer closes the app (#244).
 - "What's playing?" no longer closes the app when YouTube lists the same song twice among what it found.
 - "Select all" on a very large list no longer closes the app when you switch to another app.
+- "What's playing?" keeps the music going when the microphone is refused, and a line under its button opens Android's settings to allow it.
+- Play on a queue that has ended starts it again from its first song, from the widget, the notification or the mini player after a restart, and Play on the widget no longer closes the app when nothing plays.
+- Liked artists show their picture in "Library > Artists" instead of an empty circle. One liked before gets it the next time you open their page.
 - A back swipe no longer closes the app when a page opens or closes just as it begins, and with "Back animations" off the pages no longer follow your finger (#210).
 - On Android 10, songs on the phone are found and play: the library used to stay empty there.
 - On Android 13 and newer, InterTune asks once to show notifications, the first time you start a sleep timer, a download or a room, so the sleep timer's countdown and download progress show.
