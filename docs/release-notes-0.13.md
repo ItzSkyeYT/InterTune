@@ -177,7 +177,10 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - The app no longer closes on an Amazon Echo Show while it gets what YouTube's streams need (#263).
 - Signing in says what's wrong on a phone whose web view can't start, instead of closing the app (#221, #256, #275).
 - A YouTube playlist or channel link with nothing in it (one that ends in list=null) no longer closes the app (#244).
+- "What's playing?" no longer closes the app when YouTube lists the same song twice among what it found.
+- "Select all" on a very large list no longer closes the app when you switch to another app.
 - A back swipe no longer closes the app when a page opens or closes just as it begins, and with "Back animations" off the pages no longer follow your finger (#210).
+- On Android 10, songs on the phone are found and play: the library used to stay empty there.
 - The Last.fm and YouTube Music sign-in pages no longer load ad networks or trackers.
 - Songs restored on a new phone no longer count as downloaded when their files stayed on the old phone (#278).
 - A song whose artists showed as one name, like "Hoax, So What, & Dynamite MC", gets each artist back after the update, and "View artist" offers every artist, even those with no page on YouTube Music.
@@ -194,6 +197,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - "Report a problem" keeps the steps that led to a fault (#138).
 - "Karaoke style lyrics" light the right word, Arabic and Hebrew lines included, show the words that have no timing of their own, and keep joined letters, as in Arabic or Devanagari, evenly dim (#165).
 - Restore shows every file, so a backup can be picked whatever type the phone gives it.
+- Backups from InnerTune restore on Android 7 to 10, and backups from OuterTune 0.7.0 to 0.7.4 restore even when their saved queue lost a song.
 - Scan folders picked in Downloads or Documents on Android 9 are read, and a song the scanner can't open no longer ends the scan (#243).
 - A local song or album with no artist tag greys out "View artist", so it no longer opens an empty list (#150).
 - A local song without a cover shows a solid cover with a note, drawn by Ti-Die, in the app, the notification and the widget (#150).
