@@ -109,7 +109,7 @@
     <string name="sync_progress_success">Synchronisation terminée</string>
     <string name="tab_arrangement_home_required">L\'onglet Accueil est obligatoire.</string>
     <string name="scanner_manual_btn">Déclencher la synchronisation manuelle</string>
-    <string name="scanner_missing_storage_perm">Le scanner local a besoin de l\'autorisation de stockage.</string>
+    <string name="scanner_missing_storage_perm">Le scanner de médias locaux nécessite des autorisations d\'accès au stockage pour fonctionner</string>
     <string name="scanner_scan_fail">Échec de l\'analyse</string>
     <string name="scanner_ytm_link_fail">La tâche de liaison des artistes YouTube a échoué</string>
     <string name="scanner_ytm_link_success">Le travail de création de liens vers les artistes YouTube est terminé</string>
@@ -1301,7 +1301,7 @@
     </plurals>
     <string name="recommendations_recent_not_counted">, pas comptée comme lecture</string>
     <string name="recommendations_recent_yesterday">hier à %1$s</string>
-    <string name="recommendations_recent_day_time">%1$s à %2$s</string>
+    <string name="recommendations_recent_day_time">%1$s, %2$s</string>
     <string name="recommendations_recent_not_learned">, ne lui apprend rien</string>
     <string name="recommendations_origin_search">recherche</string>
     <string name="recommendations_origin_quick_picks">Sélection Rapide</string>
@@ -2657,7 +2657,7 @@
     <string name="together_role_guest">%1$s choisit la musique. Vous pouvez ajouter des titres, et couper le son juste pour vous.</string>
     <string name="together_role_guest_controls">%1$s a la main, et tout le monde peut contrôler la musique.</string>
     <string name="together_control_older">%1$s a une version plus ancienne d\'InterTune : lui seul contrôle la musique.</string>
-    <string name="together_take_back">Reprendre la main</string>
+    <string name="together_take_back">Choisissez la musique</string>
     <string name="together_give_control">Donner la main</string>
     <string name="together_give_control_to">Donner la main à %1$s</string>
     <string name="together_control_yours">Vous avez la main : vous choisissez la musique pour tout le monde.</string>
@@ -2847,9 +2847,9 @@
     <string name="recap_this_year_here">Tout ici vient de cette année, calculé sur ce téléphone.</string>
     <string name="recap_note_read_kick">De votre Recap %1$s</string>
     <plurals name="recap_note_read_title">
-        <item quantity="one">Un mot de %1$s</item>
-        <item quantity="many">%2$s mots de %1$s</item>
-        <item quantity="other">%2$s mots de %1$s</item>
+        <item quantity="one">%2$s note de votre %1$s</item>
+        <item quantity="many">%2$s notes de votre %1$s</item>
+        <item quantity="other">%2$s notes de votre %1$s</item>
     </plurals>
     <string name="recap_note_read_strip">vous, il y a un an</string>
     <string name="recap_note_written_on">Écrit le %1$s</string>
@@ -2860,9 +2860,9 @@
     <string name="recap_alert_title">Votre Recap %1$s est là</string>
     <string name="recap_alert_line">Votre année en musique, prête quand vous l\'êtes.</string>
     <plurals name="recap_alert_notes" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Et un mot de vous, il y a un an</item>
-        <item quantity="many">Et %1$d mots de vous, il y a un an</item>
-        <item quantity="other">Et %1$d mots de vous, il y a un an</item>
+        <item quantity="one">Et %1$d note de votre vous passé, il y a un an</item>
+        <item quantity="many">Et %1$d notes de votre vous passé, il y a un an</item>
+        <item quantity="other">Et %1$d notes de votre vous passé, il y a un an</item>
     </plurals>
     <string name="recap_minutes_kick_since">Depuis le %1$s, vous avez écouté</string>
     <string name="recap_minutes_kick_year">En %1$s, vous avez écouté</string>
@@ -2872,14 +2872,14 @@
         <item quantity="other">minutes</item>
     </plurals>
     <plurals name="recap_minutes_hours">
-        <item quantity="one">Soit %1$s heure de musique.</item>
-        <item quantity="many">Soit %1$s heures de musique.</item>
-        <item quantity="other">Soit %1$s heures de musique.</item>
+        <item quantity="one">Cela fait %1$s heure de musique.</item>
+        <item quantity="many">Cela fait %1$s heures de musique.</item>
+        <item quantity="other">Cela fait %1$s heures de musique.</item>
     </plurals>
     <plurals name="recap_minutes_days">
-        <item quantity="one">Soit %1$s journée entière de musique.</item>
-        <item quantity="many">Soit %1$s jours de musique.</item>
-        <item quantity="other">Soit %1$s jours de musique.</item>
+        <item quantity="one">Cela fait %1$s journée entière de musique.</item>
+        <item quantity="many">Cela fait %1$s jours de musique.</item>
+        <item quantity="other">Cela fait %1$s jours de musique.</item>
     </plurals>
     <plurals name="recap_minutes_days_half">
         <item quantity="one">Soit %1$s jour et demi de musique.</item>
@@ -2978,12 +2978,12 @@
     <string name="recap_auto_title">Auto vous a trouvé %1$s</string>
     <string name="recap_auto_line">La Sélection Rapide vous l\'a fait écouter le %1$s, et vous l\'avez gardé.</string>
     <plurals name="recap_auto_brought_since">
-        <item quantity="one">Depuis le %2$s, Auto vous a apporté %1$s nouveau titre, ce point.</item>
+        <item quantity="one">Depuis le %2$s, Auto vous a apporté %1$s nouveau titre, un point chacun.</item>
         <item quantity="many">Depuis le %2$s, Auto vous a apporté %1$s nouveaux titres, un point chacun.</item>
         <item quantity="other">Depuis le %2$s, Auto vous a apporté %1$s nouveaux titres, un point chacun.</item>
     </plurals>
     <plurals name="recap_auto_brought">
-        <item quantity="one">Auto vous a apporté %1$s nouveau titre, ce point.</item>
+        <item quantity="one">Auto vous a apporté %1$s nouveau titre, un point chacun.</item>
         <item quantity="many">Auto vous a apporté %1$s nouveaux titres, un point chacun.</item>
         <item quantity="other">Auto vous a apporté %1$s nouveaux titres, un point chacun.</item>
     </plurals>
@@ -3032,9 +3032,9 @@
         <item quantity="other">%1$s lectures le %2$s, le jour où vous l\'avez trouvé.</item>
     </plurals>
     <plurals name="recap_line_in_a_row">
-        <item quantity="one">%1$s fois d\'affilée le %2$s.</item>
-        <item quantity="many">%1$s fois d\'affilée le %2$s.</item>
-        <item quantity="other">%1$s fois d\'affilée le %2$s.</item>
+        <item quantity="one">%1$s fois d\'affilée sur %2$s.</item>
+        <item quantity="many">%1$s fois d\'affilée sur %2$s.</item>
+        <item quantity="other">%1$s fois d\'affilée sur %2$s.</item>
     </plurals>
     <plurals name="recap_line_best_day">
         <item quantity="one">%1$s lecture le %2$s, son plus grand jour.</item>
@@ -3044,9 +3044,9 @@
     <string name="recap_line_first">Écouté pour la première fois le %1$s.</string>
     <string name="recap_skipped_kick">Celui que vous zappiez sans arrêt</string>
     <plurals name="recap_skipped_times" tools:ignore="ImpliedQuantity">
-        <item quantity="one">fois zappé</item>
-        <item quantity="many">fois zappé</item>
-        <item quantity="other">fois zappé</item>
+        <item quantity="one">saut</item>
+        <item quantity="many">sauts</item>
+        <item quantity="other">sauts</item>
     </plurals>
     <plurals name="recap_skipped_finished">
         <item quantity="one">Vous l\'avez quand même laissé finir %1$s fois.</item>
@@ -3056,9 +3056,9 @@
     <string name="recap_skipped_never">Il n\'est jamais allé jusqu\'au bout.</string>
     <string name="recap_skipped_stamp">Zappé</string>
     <plurals name="recap_skips">
-        <item quantity="one">%1$s fois zappé</item>
-        <item quantity="many">%1$s fois zappé</item>
-        <item quantity="other">%1$s fois zappé</item>
+        <item quantity="one">%1$s saut</item>
+        <item quantity="many">%1$s sauts</item>
+        <item quantity="other">%1$s sauts</item>
     </plurals>
     <string name="recap_back_kick">Celui que vous avez retrouvé</string>
     <string name="recap_back_stamp">De retour</string>
@@ -3129,7 +3129,7 @@
     <string name="recap_note_sealed_line">Le Recap de l\'an prochain ouvrira ce que vous avez scellé.</string>
     <string name="recap_note_another">En écrire un autre</string>
     <string name="recap_note_full">C\'est votre mot pour cette année. Le Recap de l\'an prochain vous l\'ouvrira.</string>
-    <string name="recap_note_failed">Impossible de sceller votre mot : le téléphone manque peut-être de place. Libérez-en un peu, puis touchez Sceller à nouveau.</string>
+    <string name="recap_note_failed">Impossible de sceller votre note : le téléphone manque peut-être de place. Libérez-en un peu, puis touchez Sceller à nouveau.</string>
     <string name="recap_thanks_title">Merci</string>
     <!-- The thank-you words and their signature: his, approved in English and in French on 25 Oct 2026. -->
     <string name="recap_thanks_words">Merci d\'avoir utilisé InterTune cette année. C\'est un petit projet que je fais sur mon temps libre, et j\'ai adoré chaque moment (et c\'est toujours le cas !). Merci pour vos signalements de bugs, vos idées et vos traductions, et un grand merci à tous ceux qui ont fait un don. C\'est grâce à vous que ça continue !</string>
