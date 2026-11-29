@@ -1,8 +1,25 @@
-# Getting InterTune into F-Droid
+# InterTune on F-Droid
 
-Issue [#14](https://github.com/ItzSkyeYT/InterTune/issues/14) asks for it. This is what is needed, what is already true, and the two routes in the order worth taking them.
+InterTune has been on [F-Droid](https://f-droid.org/packages/dev.skye.intertune/) since 16 October 2026. Issue [#14](https://github.com/ItzSkyeYT/InterTune/issues/14) asked for it, and [merge request 49229](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/49229) added it. This page says how it works now, then how it got there.
 
-## Where the repository already stands
+## How it works now
+
+- **F-Droid publishes our own APK.** It builds each `v` tag from source and compares the result with the APK on the GitHub release. When they match byte for byte, the signature aside, it publishes ours, signed with our key. So installs from F-Droid and from GitHub update each other, and a version that doesn't match isn't published. Both builds run Gradle on Java 21: another Java gives another APK.
+- **New versions come from the tags.** F-Droid's bot adds a new tag to the recipe by itself (`AutoUpdateMode: Version`, `UpdateCheckMode: Tags ^v`), within days, and a merge request on the day of the tag is quicker. The version then shows up after F-Droid's next build run.
+- **It has everything the GitHub build has**, Last.fm, news and questions included. Their keys are in the committed `services.properties` and only work in an APK signed with our key, which F-Droid's is. A copy installed by an F-Droid client gets its updates there (`utils/InstallSource.kt`).
+- **Its page shows our texts.** The description, the pictures and the changelog come from `fastlane/metadata/android` at the tag. A description holds 4,000 characters at most, and F-Droid cuts the rest. Its reviewers asked for every connection the app makes to be listed there, so a new one is added to `full_description.txt` in the same change.
+
+## What every release has to do
+
+- Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+- Write `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`. F-Droid shows exactly this file, so it is the changelog people read.
+- Build and sign the APK from that commit, check that an unsigned build from another folder is the same, tag the commit `v<version>`, and put the APK on the GitHub release as `InterTune-<version>-core-release-<versionCode>.apk`, the name the recipe looks for.
+
+## How it got there
+
+Everything below was written in September 2026, before F-Droid took InterTune in. It is kept as a record, not as a to-do list.
+
+## Where the repository already stood
 
 Checked on 12 September 2026, against the published 0.10.7 apk and the tree it was built from.
 
@@ -22,8 +39,6 @@ SHA-256  69c6b5fbf1220a44206e8a3a098f41c78af7f94d2fa56eb3165ca40b9199a2a7
 SHA-1    b2753483bb52715810360d1e08ce1ebbe22b1abc
 CN=InterTune, OU=Development, O=skye.dev, C=FR
 ```
-
-F-Droid's own repository signs with its own key, so an install from there cannot be updated over an install from GitHub, in either direction. Moving either way means uninstalling first, which takes the library with it unless somebody backs it up. The 0.11 release notes say so and point at Settings > Backup and restore, and that line should be repeated whenever the F-Droid listing actually lands.
 
 ## IzzyOnDroid is not a route, and here is why
 
@@ -140,19 +155,3 @@ Their submission queue says it plainly: packaging it yourself and opening a merg
 5. **Watch your fork's CI.** GitLab runs their pipeline on the push. If it fails, the log says which check, and the fix is usually one line of metadata.
 
 6. **Open the merge request** against `fdroid/fdroiddata`, fill in their template, and link the request for packaging issue so the two are tied together. Then answer questions; commits get squashed when it is merged.
-
-## What every release has to do from now on
-
-- Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
-- Write `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`. F-Droid shows exactly this file, so it is the changelog people read.
-- Tag it `vX.Y.Z` and let the workflow build it.
-- Add a `Builds:` entry to the recipe draft, with the version name and code in the output path.
-
-## What an F-Droid build will not have
-
-Both are settings that hide themselves rather than failing:
-
-- **Last.fm scrobbling**, which needs an API key the repository does not carry.
-- **The questions**, which need the poll endpoints the repository does not carry.
-
-Everything else, including the local player, YouTube Music, downloads, lyrics, the recommendation engine and the home screen widget, is in the build from source.
