@@ -214,67 +214,7 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 
 What's being worked on, roughly in order. `[x]` is done, `[~]` is built and being tested, `[ ]` is still to do. Nothing here has a date, and plans can change. Ideas are welcome in #feature-requests on [Discord](https://discord.gg/68jmqhMjXk) or as a [GitHub issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose).
 
-<details>
-<summary><b>Next: 0.13</b> · 53 of 56 done, 3 to test</summary>
-
-`[x]` Listen together: one person plays, friends follow the same song in real time\
-`[x]` In a room, a guest who casts to a TV or speaker plays on their own, and catches up with the room when the cast ends\
-`[x]` Invites to a room keep its code out of the website's logs and out of chat apps' link previews\
-`[x]` In a room everyone sees who's picking the music, and the host can hand control to someone and take it back\
-`[x]` The host can leave a room without closing it: they hand it to someone and everyone keeps listening\
-`[x]` Propose a song to whoever's picking the music, they get a notification with Play it or Not now\
-`[x]` Rooms work like a Spotify Jam: guests listen along and can mute, and the host can let everyone control the music\
-`[x]` Songs other people add in a room don't change your own recommendations\
-`[x]` Songs from your own files play in a room as their YouTube Music version\
-`[x]` How rooms work: a short tutorial that also walks you through the room's sheet\
-`[x]` AirPlay speakers in the cast list\
-`[x]` The equalizer and volume levelling on AirPlay speakers too, and Signal path shows the speaker you cast to\
-`[x]` Casting to speakers that only take uncompressed audio, like a Zeppelin Wireless\
-`[x]` Don't play this song: radios, autoplay and Shuffle never bring it back ([#78](https://github.com/ItzSkyeYT/InterTune/issues/78))\
-`[x]` Pick several songs in the queue and remove them at once\
-`[x]` Swipe a song out of the queue, and Undo brings it back ([#141](https://github.com/ItzSkyeYT/InterTune/issues/141))\
-`[x]` Block an artist\
-`[x]` Your playlists in your own order, dragged where you want them\
-`[x]` What's playing works offline and names the song once you're back online ([#48](https://github.com/ItzSkyeYT/InterTune/issues/48))\
-`[x]` What you have heard shows each song with its cover and menu, like every other list\
-`[x]` Scrobbling to ListenBrainz, beside Last.fm or instead of it ([#159](https://github.com/ItzSkyeYT/InterTune/issues/159))\
-`[x]` Albums carry on into a radio when they end\
-`[~]` A sleep timer with more ways to stop: at a clock time, or at the end of the song, the album or the queue\
-`[x]` Pick a playlist's cover\
-`[x]` Downloads other apps can use: .m4a or .opus files with the title, artist and cover\
-`[x]` Downloads at a quality of their own, apart from the streaming quality\
-`[x]` Downloads as MP3, M4A, FLAC or WAV, at a bitrate that follows what YouTube sent, and Export to folder\
-`[x]` Liked songs kept in sync with your downloads: unliking removes a download the app made itself ([#64](https://github.com/ItzSkyeYT/InterTune/issues/64))\
-`[x]` A floating dock without the glass on Android 11 and 12\
-`[x]` Tempo in 1% steps between 90% and 110%\
-`[x]` The playing song stays in view at the top or bottom of a long queue ([#81](https://github.com/ItzSkyeYT/InterTune/issues/81))\
-`[x]` Choose which lyrics sources are used, and in what order\
-`[x]` Find songs you saved twice, in Liked or your library ([#47](https://github.com/ItzSkyeYT/InterTune/issues/47))\
-`[x]` A Widgets page in Settings: each widget on your home screen, how it looks and its main choices\
-`[x]` An Animations switch, for older and smaller phones\
-`[x]` A short note when the phone's battery saver pauses things like word-by-word lyrics\
-`[x]` A radio keeps going when YouTube Music refuses it: other ways to ask, then picks from your own listening\
-`[x]` Stats shows how many of the songs you liked InterTune found for you, and where\
-`[~]` News, polls and update checks still reach you when GitHub can't be reached\
-`[x]` On a weak connection the app waits and tries again before saying YouTube can't be reached, and says it in a small line on Home that local songs never see\
-`[x]` Your year in InterTune, a recap\
-`[x]` Save your recap as a video to share, with its music\
-`[x]` Four more Recap slides from your own year: your seasons, your 2 AM songs, the week you couldn't stop and the one you came back to\
-`[x]` Choose what's in the three-dot menus\
-`[x]` Arrange the player's buttons by dragging them into boxes shaped like the player's bars\
-`[x]` In Classic, the player's three-dots button at the top or at the bottom\
-`[x]` A song tapped on the Shelf widget plays without opening the app\
-`[x]` Albums and artists in your own order too\
-`[x]` Repeat and shuffle on a lit box when they're on, so off no longer looks greyed out ([#182](https://github.com/ItzSkyeYT/InterTune/issues/182))\
-`[x]` The cast button with the player's buttons by the title, where you can move it like them, and a small badge on the mini player during a cast or a room\
-`[x]` Remove a song on your phone from the library, or leave out a whole folder, with Undo\
-`[x]` A playlist's search looks on YouTube Music too, with an add button on each song\
-`[x]` Varispeed: the pitch follows the speed, like a record ([#225](https://github.com/ItzSkyeYT/InterTune/issues/225))\
-`[~]` More haptic feedback, and Vibration as Off or five steps on a slider, with the queue ticking like a wheel as you scroll it ([#176](https://github.com/ItzSkyeYT/InterTune/issues/176))\
-`[x]` A full-screen tuner for Living blur's colours and movement\
-`[x]` Bring your library over from a Metrolist backup, from its Android app or its new one
-
-</details>
+What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13).
 
 <details>
 <summary><b>0.14: recommendations rebuilt</b></summary>
@@ -295,12 +235,12 @@ What's being worked on, roughly in order. `[x]` is done, `[~]` is built and bein
 <details>
 <summary><b>After 0.13</b></summary>
 
+`[x]` Save your recap as a video to share, with its music\
 `[ ]` Premium accounts get the 256 kbps stream\
 `[ ]` Lyrics videos\
 `[ ]` Better word by word lyrics\
 `[ ]` Match your library from another service by logging in to it\
 `[x]` A switch to keep Liquid glass's layout, the player and its buttons where they are, drawn without the glass\
-`[ ]` The "Group the player buttons" setting goes, the buttons stay grouped as they are by default\
 `[ ]` Discord Rich Presence: what you play on your Discord profile, off until you turn it on (it signs in to Discord as you)\
 `[ ]` Connect your devices over your Wi-Fi: a phone, watch, TV or tablet as the remote or the speaker, paired once, off until you turn it on *(after 0.14)*\
 `[ ]` Paste or share a YouTube link to play it as a song and download it *(0.13.5)*\
