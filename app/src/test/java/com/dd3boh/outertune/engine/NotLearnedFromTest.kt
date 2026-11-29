@@ -104,8 +104,9 @@ class NotLearnedFromTest {
         val theirs = setOf("stay", "respect", "age")
         fun rows(learn: Boolean) = (1L..40L).map { EngineRow.build(evening(learn), random = Random(it)) }
         val learned = rows(learn = true)
-        assertTrue("learned from, they are picks: the test can tell", learned.any { row -> row.cards.any { it.songId in theirs } })
-        assertTrue("and lead to others", learned.any { row -> row.cards.any { it.songId.startsWith("far") } })
+        // Learned from, they are what the row starts from (a seed is never a card itself) and lead to others.
+        assertTrue("the test can tell", learned.any { row -> row.seeds.any { it in theirs } })
+        assertTrue("and can tell where they lead", learned.any { row -> row.cards.any { it.songId.startsWith("far") } })
         for (row in rows(learn = false)) {
             assertTrue("a row is built all the same", row.cards.isNotEmpty())
             // Nothing of this phone's own leads to these songs or to the ones their lists name: hearing them is the only way in.
