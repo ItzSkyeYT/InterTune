@@ -121,4 +121,16 @@ class DownloadFolderSaysSoTest {
         assertEquals("%d titres sont encore dans l\\'application. Les déplacer dans ce dossier maintenant ?", french["other"])
         assertEquals(french["other"], french["many"])
     }
+
+    /** "1 song downloaded, kept inside the app" put the folder's message away before it could be read (29 Nov 2026). */
+    @Test
+    fun `whichever message comes last after a download says that the folder does not open`() {
+        val says = File("src/main/java/com/dd3boh/outertune/playback/downloadManager/DownloadSays.kt").readText()
+        val whenDone = says.substringAfter("fun whenDone(").substringBefore("\n    }\n")
+        val why = whenDone.indexOf("there == 0 && folderCannotOpen() -> context.getString(R.string.dl_folder_cannot_open_notice)")
+        assertTrue(whenDone, why >= 0)
+        assertTrue("before the plain words", why < whenDone.indexOf("R.plurals.dl_simple_saved_inside"))
+        assertTrue("after a song that is in the folder", whenDone.indexOf("R.plurals.dl_simple_saved_to") < why)
+        assertTrue(util.contains("DownloadSays(context) { localMgr.folderState.value == DownloadFolderState.CANNOT_OPEN }"))
+    }
 }
