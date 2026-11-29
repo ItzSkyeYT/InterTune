@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.screens.recap
 
 import androidx.compose.foundation.layout.fillMaxHeight
+import com.dd3boh.outertune.recap.Recaps
 import com.dd3boh.outertune.recap.WhereFrom
 import android.graphics.Bitmap
 import android.os.Build
@@ -622,11 +623,9 @@ internal fun MinutesSlide(s: SlideScope) {
         Grow(room)
         val days = minutes / 1440.0
         val half = Math.round(days * 2) / 2.0
+        val hours = Recaps.wholeHours(minutes)
         val time = when {
-            days < 1 -> {
-                val hours = max(1L, Math.round(minutes / 60.0)).toInt()
-                pluralStringResource(R.plurals.recap_minutes_hours, hours, w.number(hours))
-            }
+            days < 1 -> hours?.let { pluralStringResource(R.plurals.recap_minutes_hours, it, w.number(it)) }
             half % 1.0 == 0.0 -> pluralStringResource(R.plurals.recap_minutes_days, half.toInt(), w.number(half.toInt()))
             else -> {
                 val whole = floor(half).toInt()
@@ -637,10 +636,12 @@ internal fun MinutesSlide(s: SlideScope) {
             val songMinutes = w.minutes(m.ms)
             w.boldPlural(R.plurals.recap_minutes_top, w.quantity(songMinutes), w.number(songMinutes) to true, s.shown.song(m.songId)?.title.orEmpty() to true)
         }
-        Text(
-            if (most != null) AnnotatedString("$time ") + most else AnnotatedString(time),
-            style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 4.6f),
-        )
+        val line = when {
+            time == null -> most
+            most == null -> AnnotatedString(time)
+            else -> AnnotatedString("$time ") + most
+        }
+        if (line != null) Text(line, style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 4.6f))
     }
 }
 

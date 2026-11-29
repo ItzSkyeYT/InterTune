@@ -15,6 +15,7 @@ import com.dd3boh.outertune.db.LibrarySql
 import com.dd3boh.outertune.db.LocalFolderDates
 import com.dd3boh.outertune.db.LocalSongFile
 import com.dd3boh.outertune.db.LocalSql
+import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.RecordedDownload
 import com.dd3boh.outertune.db.StatsSql
 import com.dd3boh.outertune.db.entities.PlayCountEntity
@@ -47,7 +48,7 @@ interface SongsDao {
             FROM (
                 SELECT songId, SUM(playTime) AS totalPlayTime
                 FROM event
-                WHERE timestamp > :fromTimeStamp
+                WHERE timestamp > :fromTimeStamp AND ${RecommendationSql.LEARNED_FROM}
                 GROUP BY songId
                 ORDER BY totalPlayTime DESC
                 LIMIT :limit

@@ -60,13 +60,15 @@ object RadioSql {
 
     /**
      * The listener's own: the songs heard for half a minute or more in the listening sessions the
-     * song was heard in, those that shared the most sessions with it first, then the latest.
+     * song was heard in, those that shared the most sessions with it first, then the latest. Only plays to learn
+     * from, on both sides: not someone else's in a listening room (RecommendationSql.LEARNED_FROM).
      */
     const val HEARD_WITH = """
         SELECT song.* FROM song
         JOIN (SELECT other.songId AS id, COUNT(DISTINCT other.sessionId) AS sessions, MAX(other.startedAt) AS lastAt
               FROM listen seed JOIN listen other ON other.sessionId = seed.sessionId
               WHERE seed.songId = :songId AND other.songId != :songId AND other.playedMs >= 30000
+                AND seed.learn = 1 AND other.learn = 1
               GROUP BY other.songId) heard
           ON song.id = heard.id
         ORDER BY heard.sessions DESC, heard.lastAt DESC
@@ -75,7 +77,7 @@ object RadioSql {
 
     /**
      * The songs of the song's own artists, those the listener heard most first (half a minute or
-     * more counts), then those liked, then the rest.
+     * more counts, of plays to learn from), then those liked, then the rest.
      */
     const val BY_ITS_ARTISTS = """
         SELECT song.* FROM song
@@ -83,7 +85,7 @@ object RadioSql {
               WHERE m.artistId IN (SELECT artistId FROM song_artist_map WHERE songId = :songId)
                 AND m.songId != :songId) theirs
           ON song.id = theirs.id
-        LEFT JOIN (SELECT songId, COUNT(*) AS plays FROM listen WHERE playedMs >= 30000 GROUP BY songId) heard
+        LEFT JOIN (SELECT songId, COUNT(*) AS plays FROM listen WHERE playedMs >= 30000 AND learn = 1 GROUP BY songId) heard
           ON heard.songId = song.id
         ORDER BY COALESCE(heard.plays, 0) DESC, song.liked DESC, song.id
         LIMIT :limit
