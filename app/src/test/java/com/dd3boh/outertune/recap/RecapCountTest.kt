@@ -39,14 +39,19 @@ class RecapCountTest {
     }
 
     @Test
-    fun `it is sent as a banner's opening is, once per install, from every install`() {
+    fun `it is sent as a banner's opening is, once per install, and only with Count this install on`() {
         val recap = body("recapOpened")
         val banner = body("viewed")
         // The same event, written down first through the same record of what was opened.
         assertTrue("Polls.UMAMI_VIEW_EVENT" in recap && "Polls.UMAMI_VIEW_EVENT" in banner)
         assertTrue("firstOpening(RecapCount.id(year))" in recap)
         assertTrue("firstOpening(id)" in banner)
-        // Counted for everyone, not only with News from InterTune switched on (24 Oct 2026).
+        // Only for someone who said yes to being counted (29 Nov 2026; for everyone from 24 Oct until then), asked
+        // before anything is written down: a no records nothing, and a later yes counts the next opening.
+        val asked = recap.indexOf("if (!context.dataStore.get(UsageCountEnabledKey, false)) return@withContext")
+        assertTrue("the Recap's count does not ask for Count this install", asked >= 0)
+        assertTrue("asked after something was written", asked < recap.indexOf("firstOpening(RecapCount.id(year))"))
+        // Neither news nor questions stands for that yes.
         assertFalse("the Recap's count asks for news", "AnnouncementsEnabledKey" in recap || "PollsEnabledKey" in recap)
         // Not in a build without the maintainer's keys.
         assertTrue("Polls.isConfigured" in recap)
