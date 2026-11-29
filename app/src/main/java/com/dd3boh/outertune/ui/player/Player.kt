@@ -236,6 +236,7 @@ import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -479,10 +480,15 @@ fun BottomSheetPlayer(
     // while it loads, so the song's own fills in below; a cast receiver has one all along, and two
     // quick skips while casting showed the first song's length for the second.
     val songId = mediaMetadata?.id
-    var position by rememberSaveable(playbackState, songId) {
+    // A restored song shows where it stopped until it is loaded into the player, which on a cold
+    // start is not until play or a tap on a control (see PlayerConnection.restoredPosition).
+    val restoredPosition by playerConnection.restoredPosition.collectAsState()
+    // Read anew as that goes: kept from the empty player, the 0 was shown for half a second as Shuffle loaded the
+    // saved queue (review of 29 Nov 2026).
+    var position by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.currentPosition)
     }
-    var duration by rememberSaveable(playbackState, songId) {
+    var duration by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.duration)
     }
     // The seek bar's faint rumble while it is dragged (Unreleased.HAPTICS_MORE, #176), and below Android 14 its
@@ -493,9 +499,6 @@ fun BottomSheetPlayer(
         mutableStateOf<Long?>(null)
     }
 
-    // A restored song shows where it stopped until it is loaded into the player, which on a cold
-    // start is not until play (see PlayerConnection.restoredPosition).
-    val restoredPosition by playerConnection.restoredPosition.collectAsState()
     // Asked for, and not read here. The position moves twice a second while a song plays, and read
     // in this body it had the whole sheet composed again each time, on every screen: the mini
     // player, the strip of covers and every control. Only the seek bar and the mini player's line
@@ -578,8 +581,12 @@ fun BottomSheetPlayer(
     // went on writing into the old song's state, and the time and both progress bars stood still
     // from the change of song until the next pause, seek or buffering.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(playbackState, songId, lifecycleOwner) {
-        if (playbackState != STATE_READY) return@LaunchedEffect
+    // Loaded but not prepared, as when Shuffle or a seek puts the saved queue into the player before the first play
+    // after a restart: nothing was read then, and the time stood still through a seek (the end-to-end test of
+    // 29 Nov 2026). Never with an empty player, which has nothing to read.
+    val loadedUnprepared = playbackState == STATE_IDLE && restoredPosition == null && queueWindows.isNotEmpty()
+    LaunchedEffect(playbackState, songId, lifecycleOwner, loadedUnprepared) {
+        if (playbackState != STATE_READY && !loadedUnprepared) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(500)
