@@ -1,12 +1,11 @@
 <!--
-This is a personal fork, so pull requests are not expected — but a small, tested, single-purpose one
-gets read.
+Thank you for this! A small, tested pull request that does one thing is the easiest to merge.
+CONTRIBUTING.md has the details, and Discord is the place to ask before something bigger:
+https://discord.gg/68jmqhMjXk
 
-Worth knowing before you spend a weekend on it: InterTune is deliberately a minimal diff against
-upstream v0.10.1. Rebases onto newer upstream, portrait redesigns and translations are out of scope,
-as is extending glass onto song rows, grids, artwork, the lyrics body or the tablet nav rail — the
-README says why. Anything inside what the fork already changed — the landscape player, liquid glass,
-artwork loading, playback — is fair game.
+Out of scope: rebases onto newer upstream, and redesigns of the portrait player, whose buttons keep
+their places. Glass stays on floating controls: not on song rows, grids, artwork, the lyrics body or
+the tablet nav rail. Translations go through Weblate: https://hosted.weblate.org/engage/intertune/
 
 Delete any section below that does not apply rather than leaving it empty.
 -->
@@ -22,7 +21,7 @@ Fixes #
 
 <!--
 UI changes only; delete this section otherwise. For anything animated, gesture-driven or inside the
-landscape player, record a video rather than taking a screenshot — two defects in this fork's own
+landscape player, record a video rather than taking a screenshot: two defects in our own
 landscape work were invisible in a still.
 -->
 
@@ -41,10 +40,10 @@ https://github.com/ItzSkyeYT/InterTune#building -->
 
 ## Scope
 
-<!-- Leave a box unticked and say why rather than ticking it dishonestly — an explained exception is
-fine, a silent one is not. -->
+<!-- Leave a box unticked and say why if it doesn't fit: an explained exception is fine, a silent one
+is not. -->
 
-- [ ] Stays on the `v0.10.1` base — no rebase onto newer upstream, no `lite` branch behaviour
+- [ ] Stays on the `v0.10.1` base: no rebase onto newer upstream, no `lite` branch behaviour
 - [ ] Leaves the portrait player alone, or is deliberately about portrait
 - [ ] Any new user-facing strings are in `strings-ot.xml`
 - [ ] No drive-by refactors riding along

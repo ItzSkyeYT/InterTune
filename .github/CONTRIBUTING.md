@@ -1,6 +1,6 @@
 # Building
 
-Building needs JDK 21. From a clone with its submodules (taglib, and ffMetadataEx for the full flavour) to an app:
+Building needs JDK 21. From a clone with its submodules (taglib, innertubex, and ffMetadataEx for the full flavour) to an app:
 
 ```bash
 git clone --recurse-submodules https://github.com/ItzSkyeYT/InterTune.git
@@ -43,7 +43,7 @@ illustrates the convention rather than because it happened here.
 
 ## Reporting issues
 
-Found something broken? Open an [issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose) with the bug form, or post in #bug-reports on the [Discord server](https://discord.gg/68jmqhMjXk). In the app, Settings > About > Submit a bug report shows the last thing that went wrong, ready to copy into the report.
+Found something broken? Open an [issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose) with the bug form, or post in #bug-reports on the [Discord server](https://discord.gg/68jmqhMjXk). In the app, Settings > About > Report a problem shows the last thing that went wrong. It can send it to us with no account, open the bug form with it on GitHub, or share it as a file to post on Discord.
 
 Everyone who reports issues is thanked in the [README](https://github.com/ItzSkyeYT/InterTune#people). Thank you!
 
@@ -51,15 +51,11 @@ Everyone who reports issues is thanked in the [README](https://github.com/ItzSky
 
 We use Weblate. Thank you for the libre tier.
 
-There are two string files and they are translated in two different places, because only one of
-them belongs to this fork.
+There are two string files, and both are translated on
+[our Weblate page](https://hosted.weblate.org/projects/intertune/).
 
-- `strings-ot.xml` is InterTune's own, and by far the larger of the two. It is translated on
-  [our Weblate page](https://hosted.weblate.org/projects/intertune/).
-- `strings.xml` comes from OuterTune and is translated on
-  [their Weblate page](https://hosted.weblate.org/projects/outertune/). It reaches this repository
-  through upstream merges, so translating it here would mean a merge and a sync writing over each
-  other every time.
+- `strings-ot.xml` is InterTune's own, and by far the larger of the two. On Weblate it is called Strings.
+- `strings.xml` comes from OuterTune. On Weblate it is called Core strings. InterTune merges nothing from upstream any more, so what is translated on OuterTune's own Weblate page doesn't reach it.
 
 ### Important
 
@@ -115,8 +111,7 @@ AI tools are welcome. You are still the author of what you send, so:
   are in the `Database schema changes` section
 - For multi-part commits where all parts are required for functionality, use
   `[1/2], [2/2], etc`. [See example](https://github.com/OuterTune/OuterTune/pull/59/commits)
-- Do not mess with translation files directly. `strings-ot.xml` is managed on our Weblate and
-  `strings.xml` on upstream's.
+- Do not mess with translation files directly. Both string files are managed on our Weblate.
 
 ### Tags
 
