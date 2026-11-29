@@ -23,7 +23,7 @@
 
 </div>
 
-InterTune is a free, open-source YouTube Music client for Android, forked from [OuterTune](https://github.com/OuterTune/OuterTune) (which came from [InnerTune](https://github.com/z-huang/InnerTune)). It plays YouTube Music and the music on your phone in one queue, works out recommendations on the phone from what you skip and like, casts to Chromecast, FCast and DLNA, shows synced lyrics, recognises songs and works in Android Auto. No ads, no tracking, no account needed.
+InterTune is a free, open-source YouTube Music client for Android, forked from [OuterTune](https://github.com/OuterTune/OuterTune) (which came from [InnerTune](https://github.com/z-huang/InnerTune)). It plays YouTube Music and the music on your phone in one queue, works out recommendations on the phone from what you skip and like, casts to Chromecast, FCast, DLNA and AirPlay, lets friends listen together, shows synced lyrics, recognises songs and works in Android Auto. No ads, no tracking, no account needed.
 
 > **Warning:** the "InterTune" apps on Google Play and on other APK sites are not this one: they are other companies' apps, with ads. Get InterTune only from this page, Obtainium, F-Droid, Orion Store or OpenAPK.
 
@@ -37,7 +37,7 @@ InterTune is a free, open-source YouTube Music client for Android, forked from [
 [<img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">](https://rookieenough.github.io/Orion-Data/redirect.html?id=intertune)
 [<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/badge_openapk.png" alt="Get it on OpenAPK" height="60">](https://www.openapk.net/intertune/dev.skye.intertune/)
 
-Android 7.0 or later. Once installed, InterTune updates itself.
+Android 7.0 or later. Once installed, InterTune can look for new versions and install them with your OK.
 
 </div>
 
@@ -92,12 +92,13 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 
 **Playback**
 
-- Listen together: friends hear the same song at the same time, from a code or a QR *(0.13)*
+- Listen together: friends hear the same song at the same time, from a code, a link or a QR
 - Songs play to the end, with several ways round it when YouTube refuses a stream
 - Songs YouTube gave a new id play again, or are set aside with the reason
-- Fade between tracks, and a sleep timer that fades out
+- Fade between tracks
+- A sleep timer that fades out, at a time or at the end of the song, the album or the queue
 - Radios that learn from your skips and likes, and swap in fresh picks
-- Cast to a Chromecast, an FCast receiver, a DLNA TV or an AirPlay speaker *(AirPlay in 0.13)*
+- Cast to a Chromecast, an FCast receiver, a DLNA TV or an AirPlay speaker
 - The highest audio quality available, with the real codec and bitrate shown
 
 </td>
@@ -110,7 +111,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Head tracking where the phone allows it
 - Quieter as you walk away from the phone, on Bluetooth headphones
 - Volume levelling that works, and a volume slider that goes past 100%
-- Varispeed: the pitch follows the speed, like a record *(0.13)*
+- Varispeed: the pitch follows the speed, like a record
 
 </td>
 </tr>
@@ -122,7 +123,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Best recommendations: Quick picks made on your phone from how you listen
 - See why each song is there, and steer the row with dials and moods
 - A second row of songs you have never played
-- Don't play this song, or block an artist: radios and Shuffle never bring them back *(0.13)*
+- Don't play this song, or block an artist: radios and Shuffle never bring them back
 - A Home without hour-long mixes or previews
 
 </td>
@@ -134,7 +135,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Keep listening runs in the background with the screen off
 - It can fill a playlist with everything it hears
 - It tells a sped-up edit or a remix from the original
-- It works offline, and names the song once you're back online *(0.13)*
+- It works offline, and names the song once you're back online
 
 </td>
 </tr>
@@ -144,21 +145,23 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 **Library**
 
 - Import playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, SoundCloud, Qobuz or a CSV file
-- Bring your whole library over from Metrolist *(0.13)*
+- Bring your whole library over from Metrolist
 - Your own music files beside YouTube Music
 - Downloads for offline listening, which can wait for Wi-Fi
-- Downloads as MP3, M4A, FLAC or WAV, with the title, artist and cover, at a quality of their own *(0.13)*
-- Your playlists, albums and artists in your own order *(0.13)*
-- Sync that never loses songs, and scrobbling to ListenBrainz beside Last.fm *(0.13)*
+- Downloads as MP3, M4A, FLAC or WAV, with the title, artist and cover (a WAV can't hold the cover), at a quality of their own
+- Export to folder, for songs already on your phone
+- Your playlists, albums and artists in your own order
+- Sync that never loses songs, and scrobbling to Last.fm, ListenBrainz or both
 - Automatic backups, a history of every play, and stats that stay on your phone
+- InterTune Recap, from 2 December: your year in music, worked out on your phone
 
 </td>
 <td width="50%" valign="top">
 
 **Lyrics**
 
-- Synced lyrics from LRCLIB and KuGou
-- Choose which lyrics sources are used, and in what order *(0.13)*
+- Synced lyrics from Better Lyrics (word by word), YouTube's captions, LRCLIB and KuGou
+- Choose which lyrics sources are used, and in what order
 - Search for other lyrics, or edit them yourself
 - Chinese lyrics found in either script
 - A line in Latin letters under Japanese (romaji, kanji kept), Korean, Chinese, Russian and more, from Android 10
@@ -176,7 +179,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Layouts for a phone on its side and for tablets
 - A home screen widget
 - Android Auto with "Hey Google, play"
-- Choose what's in the three-dot menus, and how strongly the buttons vibrate *(0.13)*
+- Arrange the player's buttons, choose what's in the three-dot menus, and how strongly the buttons vibrate
 - A three-page setup, and a page of what is new after each update
 
 </td>
@@ -193,14 +196,16 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 </tr>
 </table>
 
-Marked *(0.13)*: coming in the next version.
-
 Every change in detail, and why this fork exists: [docs/FEATURES.md](https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/docs/FEATURES.md)
 
 ## Good to know
 
 - **Coming from OuterTune?** InterTune installs beside it, as `dev.skye.intertune`. Back up in OuterTune (Settings > Backup and restore) and restore the file here.
 - **Signing in is optional.** There is a small chance that YouTube restricts or closes an account used with InterTune. Everything works without one.
+- **Listen together** needs Android 8 or newer, and InterTune 0.13 on every phone in the room.
+- **Songs on your phone** need Android's Music and audio permission (Files and media, or Storage, before Android 13). If they don't show up or don't play, allow it for InterTune in Android's settings, choose your music folders in Settings > Local media > Configure scan locations, and tap Scan.
+- **On Android 13 and newer**, InterTune asks once to show notifications, the first time you start a sleep timer, a download or a room. Without them you don't see the timer's countdown or a download's progress. You can allow them any time in Android's settings.
+- **Last.fm scrobbling stays free** after 1 December 2026. Only Last.fm's similar songs need a paid plan from that day, so similar songs come from YouTube alone.
 - **Why playback breaks in other apps**, and what InterTune does about it: [docs/403.md](https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/docs/403.md)
 - **InterTune stands with [Keep Android Open](https://keepandroidopen.org/).** It will not join Google's developer registration, which would tie every Android app to an ID handed to Google.
 - If InterTune is useful to you, a star on this page helps other people find the real one.
