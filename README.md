@@ -191,7 +191,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Updates come through the app and wait for your OK
 - Crash reports only if you say yes
 - An anonymous install count only if you say yes
-- The first time you open each year's Recap, it's counted: the Recap's name and the app's version are sent, and nothing about you or your listening
+- The first time you open each year's Recap is counted only if you turned on "Count this install": its year and the app's version are sent, and nothing about you or your listening
 
 </td>
 </tr>

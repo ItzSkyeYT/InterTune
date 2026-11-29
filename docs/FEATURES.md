@@ -91,7 +91,7 @@ OuterTune 0.10.1 already had local files, downloads, account sync, synced lyrics
 - **News and questions, only if you say yes**: they come from GitHub, intertune.app and Cloudflare, or GitLab when those are down, and InterTune only believes what is signed with its own key.
 - **Crash reports**: after a crash, InterTune offers to report it the next time it opens, to us with no account or on GitHub, with the error filled in. Report a problem, in Settings > About, does the same for anything else. Nothing is sent unless you choose.
 - **An anonymous install count, only if you say yes**: once a day, a random name replaced every month, the app and Android versions, and whether it came from F-Droid. Nothing about what you listen to.
-- **Opening your Recap is counted, once a year**, on every install, whatever you answered about news and the install count. The first time, InterTune's counter gets the Recap's name and the app's version, and nothing about you or your listening.
+- **Opening your Recap is counted only if "Count this install" is on**, once a year. InterTune's counter gets the Recap's year and the app's version, and nothing about you or your listening. With it off, opening your Recap isn't counted.
 
 Smaller repairs are listed in [docs/CHANGES.md](https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/docs/CHANGES.md#smaller-fixes), along with [what this does and does not answer upstream](https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/docs/CHANGES.md#upstream-issues), such as searching the word "null" crashing the app ([#1190](https://github.com/OuterTune/OuterTune/issues/1190)).
 
