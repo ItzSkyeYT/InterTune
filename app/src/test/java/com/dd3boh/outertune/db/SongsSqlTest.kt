@@ -83,4 +83,24 @@ class SongsSqlTest {
         assertEquals(listOf("d", "c"), mostPlayedSongIds(fromTimeStamp = -1L, limit = 2, offset = 0))
         assertEquals(listOf("b", "a"), mostPlayedSongIds(fromTimeStamp = -1L, limit = 2, offset = 2))
     }
+
+    /** Keep listening and "Similar to" on Home, the widget and Android Auto (29 Nov 2026: a room's songs were in them). */
+    @Test
+    fun `the most played songs leave out the plays not to learn from`() {
+        fun playAs(id: String, learn: Int, playTime: Long) {
+            event(id, 0, playTime)
+            exec(
+                "INSERT INTO listen(songId, startedAt, endedAt, tzOffsetMin, playedMs, durationMs, ratio, endReason, origin, originSlot, " +
+                    "queueId, autoplayDepth, sessionId, counted, learn, sourceEventId) VALUES ('$id', 1, 2, 0, $playTime, 200000, 1.0, 1, 0, -1, " +
+                    "0, 0, 1, 1, $learn, (SELECT MAX(id) FROM event))"
+            )
+        }
+        song("own"); song("theirs"); song("both"); song("before listens")
+        playAs("own", learn = 1, playTime = 100_000L)
+        playAs("theirs", learn = 0, playTime = 900_000L)
+        // Of a song both played, only this phone's own plays count.
+        playAs("both", learn = 1, playTime = 50_000L); playAs("both", learn = 0, playTime = 900_000L)
+        event("before listens", 0, playTime = 70_000L)
+        assertEquals(listOf("own", "before listens", "both"), mostPlayedSongIds(fromTimeStamp = -1L))
+    }
 }

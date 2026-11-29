@@ -623,10 +623,10 @@ object Unreleased {
 
     /**
      * InterTune Recap, the year told as a story (recap/Recaps.kt, ui/screens/recap): worked out on
-     * the phone from the listen log, nothing uploaded. From the reveal day (RecapCalendar) it opens
+     * the phone from the listen log, which is not uploaded. From the reveal day (RecapCalendar) it opens
      * once by itself, full screen and easy to close, and after that a banner at the top of Settings
-     * opens it whenever wanted. Its first opening each year is counted as a banner's is, from
-     * every install (PollChecker.recapOpened). The builds that have it (the debug app, the Preview,
+     * opens it whenever wanted. Its first opening each year is counted as a banner's is, only with
+     * Count this install on (PollChecker.recapOpened). The builds that have it (the debug app, the Preview,
      * the Tester app) have two rows in the developer options, one that opens it at once and one that
      * makes today the reveal day; the debug app alone has a made-up year to write from adb
      * (RecapSample).

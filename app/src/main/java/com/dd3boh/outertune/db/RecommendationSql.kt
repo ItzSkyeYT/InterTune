@@ -12,6 +12,14 @@ package com.dd3boh.outertune.db
  * recommendation row that is subtly wrong still looks like a recommendation row.
  */
 object RecommendationSql {
+    /**
+     * A counted play (an event) to learn from: not someone else's song in a listening room (together/WhoAdded), nor one
+     * from a queue told "Don't learn from this" or from a session forgotten. Every row that is made from what was played
+     * asks it (29 Nov 2026: only Quick picks did, so a room's songs came back in the others). A play from before listens
+     * were kept has no listen and counts. Stats, History and the Recap do not ask: they are what was heard.
+     */
+    const val LEARNED_FROM = "NOT EXISTS (SELECT 1 FROM listen WHERE listen.sourceEventId = event.id AND listen.learn = 0)"
+
 
     /**
      * The songs the listener chose not to play, each with its title and first artist as the library has them, so that
@@ -107,17 +115,63 @@ object RecommendationSql {
         SELECT song.*
         FROM (SELECT songId AS eid, SUM(playTime) AS oldPlayTime
               FROM event
-              WHERE timestamp < (:now - 86400000 * 30)
+              WHERE timestamp < (:now - 86400000 * 30) AND $LEARNED_FROM
               GROUP BY songId
               HAVING COUNT(*) >= 3) AS old
                  LEFT JOIN (SELECT songId, SUM(playTime) AS newPlayTime
                             FROM event
-                            WHERE timestamp > (:now - 86400000 * 30)
+                            WHERE timestamp > (:now - 86400000 * 30) AND $LEARNED_FROM
                             GROUP BY songId) AS recent
                            ON recent.songId = old.eid
                  JOIN song ON song.id = old.eid
         WHERE 0.2 * old.oldPlayTime > COALESCE(recent.newPlayTime, 0)
         ORDER BY old.oldPlayTime DESC
         LIMIT 100
+    """
+
+    /** Keep listening's albums on Home, the most listened to first. */
+    const val KEEP_LISTENING_ALBUMS = """
+        SELECT album.*, count(song.dateDownload) downloadCount
+        FROM album
+            JOIN song ON album.id = song.albumId
+            JOIN event ON song.id = event.songId
+        WHERE event.timestamp > :fromTimeStamp AND $LEARNED_FROM
+        GROUP BY album.id
+        ORDER BY SUM(event.playTime) DESC
+        LIMIT :limit OFFSET :offset;
+    """
+
+    /**
+     * Home's most played artists, for Keep listening and for the rows "Similar to" them. Their songs' plays by month
+     * (playCount) do not say whose song each play was, so the counted ones not to learn from are taken off ([LEARNED_FROM]
+     * says which those are, and the same months are looked at).
+     */
+    const val MOST_PLAYED_ARTISTS = """
+        SELECT 
+            artist.*,
+            COUNT(song.id) AS songCount,
+            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+        FROM artist
+            LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
+            LEFT JOIN song ON sam.songId = song.id
+            LEFT JOIN (
+                SELECT 
+                    song AS songId, 
+                    SUM(count) AS songTotalPlays
+                FROM playCount
+                WHERE year > :fromYear OR (year = :fromYear AND month >= :fromMonth)
+                GROUP BY song
+            ) AS pc ON sam.songId = pc.songId
+            LEFT JOIN (
+                SELECT songId, COUNT(*) AS notLearned
+                FROM listen
+                WHERE learn = 0 AND counted = 1
+                    AND CAST(strftime('%Y%m', startedAt / 1000, 'unixepoch', 'localtime') AS INTEGER) >= :fromYear * 100 + :fromMonth
+                GROUP BY songId
+            ) AS notMine ON sam.songId = notMine.songId
+        WHERE song.inLibrary IS NOT NULL
+        GROUP BY artist.id
+        ORDER BY SUM(MAX(COALESCE(pc.songTotalPlays, 0) - COALESCE(notMine.notLearned, 0), 0)) DESC
+        LIMIT :limit
     """
 }

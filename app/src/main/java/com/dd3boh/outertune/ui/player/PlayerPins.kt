@@ -17,13 +17,26 @@ import com.dd3boh.outertune.constants.PlayerPinsKey
 
 /**
  * A button the player can keep outside its menu (issue #27, for 0.13: "I would like the pinned
- * buttons to be configurable, so you could have other ones or even none pinned").
+ * buttons to be configurable, so you could have other ones or even none pinned"): the four it has
+ * always had, almost every entry of its menu (not Don't play this song), and Listen together (his word of 18 Oct 2026).
  *
  * CAST is the cast button, one of them since 0.13 (his word of 20 Nov 2026: "fix the cast button layout or like put
- * it somewhere as right now it looks bad on both portrait and landscape"): by the title until someone moves it, at
- * the far end, so the others stay where they were; in the menu while it is pinned nowhere.
+ * it somewhere as right now it looks bad on both portrait and landscape"): by the title until someone moves it,
+ * outside the four, so they stay where they were; in the menu while it is pinned nowhere.
  */
-enum class PlayerPin { SHARE, LYRICS, TIMER, LIKE, CAST }
+enum class PlayerPin {
+    SHARE, LYRICS, TIMER, LIKE,
+    RADIO, ADD_TO_QUEUE, ADD_TO_PLAYLIST, REMOVE_FROM_PLAYLIST, DOWNLOAD, LIBRARY, ARTIST, ALBUM, OPEN_FILE_LOCATION,
+    DETAILS, EQUALIZER, ADVANCED, SIGNAL_PATH, RECENTRE, LISTEN_TOGETHER,
+    CAST,
+}
+
+/** The menu's entries and Listen together, which stand further from the menu than any of the four, in the menu's own order. */
+private val FromTheMenu = listOf(
+    PlayerPin.RADIO, PlayerPin.ADD_TO_QUEUE, PlayerPin.ADD_TO_PLAYLIST, PlayerPin.REMOVE_FROM_PLAYLIST, PlayerPin.DOWNLOAD,
+    PlayerPin.LIBRARY, PlayerPin.ARTIST, PlayerPin.ALBUM, PlayerPin.OPEN_FILE_LOCATION, PlayerPin.DETAILS, PlayerPin.EQUALIZER,
+    PlayerPin.ADVANCED, PlayerPin.SIGNAL_PATH, PlayerPin.RECENTRE, PlayerPin.LISTEN_TOGETHER,
+)
 
 /**
  * Where the player pins buttons, with the order they stand in there and how many fit. The menu
@@ -38,17 +51,17 @@ enum class PinPlace(val order: List<PlayerPin>, val most: Int, val defaults: Lis
      * Classic's circles beside the title: like until somebody chooses, the sleep timer in the menu as in Connected since
      * 0.13 (his pick of 20 Nov 2026); an install set up before keeps the timer it had there ([ClassicPinsBefore013]).
      */
-    CLASSIC(listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.LIKE), 3, listOf(PlayerPin.CAST, PlayerPin.LIKE)),
+    CLASSIC(FromTheMenu + listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.LIKE), 3, listOf(PlayerPin.CAST, PlayerPin.LIKE)),
 
     /** Connected's pair beside the title: share and like, and the cast button in front of them. */
-    CONNECTED_TITLE(listOf(PlayerPin.CAST, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.SHARE, PlayerPin.LIKE), 2, listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LIKE)),
+    CONNECTED_TITLE(FromTheMenu + listOf(PlayerPin.CAST, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.SHARE, PlayerPin.LIKE), 2, listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LIKE)),
 
     /**
      * Connected's row under the controls: lyrics, then the menu. The sleep timer is in the menu by default since 0.13 (his
      * word of 19 Nov 2026, "the sleep timer should be by default in the three dot menu"); an install set up before keeps
      * the timer it had there ([PinsBefore013]).
      */
-    CONNECTED_ROW(listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LIKE, PlayerPin.LYRICS, PlayerPin.TIMER), 3, listOf(PlayerPin.LYRICS)),
+    CONNECTED_ROW(FromTheMenu + listOf(PlayerPin.CAST, PlayerPin.SHARE, PlayerPin.LIKE, PlayerPin.LYRICS, PlayerPin.TIMER), 3, listOf(PlayerPin.LYRICS)),
 }
 
 /**

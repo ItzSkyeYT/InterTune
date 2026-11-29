@@ -33,10 +33,17 @@ object ListenReporting {
     /**
      * Whether a counted play is also registered in YouTube's watch history. Not for local files,
      * not while remote history is paused or YouTube is throttling us, and not signed out: the ping
-     * then had no account to land in, and cost a whole extra /player request per song.
+     * then had no account to land in, and cost a whole extra /player request per song. Nor someone else's song in a
+     * listening room ([someoneElses], together/WhoAdded): YouTube makes its recommendations from that history, and what
+     * others play in a room never touches this phone's. It stays in the phone's own history, and is scrobbled as ever.
      */
-    fun pingsYouTubeHistory(isLocal: Boolean, loggedIn: Boolean, remoteHistoryPaused: Boolean, throttled: Boolean): Boolean =
-        !isLocal && loggedIn && !remoteHistoryPaused && !throttled
+    fun pingsYouTubeHistory(
+        isLocal: Boolean,
+        loggedIn: Boolean,
+        remoteHistoryPaused: Boolean,
+        throttled: Boolean,
+        someoneElses: Boolean = false,
+    ): Boolean = !isLocal && loggedIn && !remoteHistoryPaused && !throttled && !someoneElses
 
     /** Whose /player request gives the address a play is reported to. */
     enum class AddressFrom(val label: String) {

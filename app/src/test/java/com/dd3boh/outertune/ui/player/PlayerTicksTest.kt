@@ -31,7 +31,7 @@ class PlayerTicksTest {
     /** BottomSheetPlayer from where the position is first kept to the end of the function. */
     private val sheet = player
         .substringAfter("fun BottomSheetPlayer(", missingDelimiterValue = "")
-        .substringAfter("var position by rememberSaveable(playbackState, songId) {", missingDelimiterValue = "")
+        .substringAfter("var position by rememberSaveable(playbackState, songId, restoredPosition == null) {", missingDelimiterValue = "")
         .substringBefore("\n}\n")
 
     @Test

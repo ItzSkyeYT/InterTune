@@ -289,12 +289,20 @@ class BackupRestoreViewModel @Inject constructor(
                                 inputStream.copyTo(outputStream)
                             }
 
-                            databaseValidated = try {
+                            // By itself first: Room deletes a damaged file and opens an empty one in its place,
+                            // which then passed the check below and replaced the library (BackupWriter.librarySongs).
+                            val songs = BackupWriter.librarySongs(probeFile)
+                            if (songs == null) Log.e(TAG, "The backup's database is not a whole library")
+                            databaseValidated = songs != null && try {
                                 val t = InternalDatabase.newTestInstance(context, InternalDatabase.TEST_DB_NAME)
                                 try {
                                     // A database that opens and migrates but fails
-                                    // PRAGMA integrity_check is refused here.
-                                    t.openHelper.writableDatabase.isDatabaseIntegrityOk
+                                    // PRAGMA integrity_check is refused here, and so is one that held
+                                    // songs and has none once Room has opened it, whatever emptied it.
+                                    val opened = t.openHelper.writableDatabase
+                                    val kept = opened.query("SELECT COUNT(*) FROM song").use { if (it.moveToFirst()) it.getLong(0) else 0L }
+                                    if (!BackupWriter.keepsSongs(songs, kept)) Log.e(TAG, "Room left none of the backup's $songs songs")
+                                    opened.isDatabaseIntegrityOk && BackupWriter.keepsSongs(songs, kept)
                                 } finally {
                                     // In a finally, so a failed open or migration above does not
                                     // leave the probe file held open for the next attempt.

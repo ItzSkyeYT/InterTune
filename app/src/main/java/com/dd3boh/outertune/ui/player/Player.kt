@@ -236,6 +236,7 @@ import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -479,10 +480,15 @@ fun BottomSheetPlayer(
     // while it loads, so the song's own fills in below; a cast receiver has one all along, and two
     // quick skips while casting showed the first song's length for the second.
     val songId = mediaMetadata?.id
-    var position by rememberSaveable(playbackState, songId) {
+    // A restored song shows where it stopped until it is loaded into the player, which on a cold
+    // start is not until play or a tap on a control (see PlayerConnection.restoredPosition).
+    val restoredPosition by playerConnection.restoredPosition.collectAsState()
+    // Read anew as that goes: kept from the empty player, the 0 was shown for half a second as Shuffle loaded the
+    // saved queue (review of 29 Nov 2026).
+    var position by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.currentPosition)
     }
-    var duration by rememberSaveable(playbackState, songId) {
+    var duration by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.duration)
     }
     // The seek bar's faint rumble while it is dragged (Unreleased.HAPTICS_MORE, #176), and below Android 14 its
@@ -493,9 +499,6 @@ fun BottomSheetPlayer(
         mutableStateOf<Long?>(null)
     }
 
-    // A restored song shows where it stopped until it is loaded into the player, which on a cold
-    // start is not until play (see PlayerConnection.restoredPosition).
-    val restoredPosition by playerConnection.restoredPosition.collectAsState()
     // Asked for, and not read here. The position moves twice a second while a song plays, and read
     // in this body it had the whole sheet composed again each time, on every screen: the mini
     // player, the strip of covers and every control. Only the seek bar and the mini player's line
@@ -578,8 +581,12 @@ fun BottomSheetPlayer(
     // went on writing into the old song's state, and the time and both progress bars stood still
     // from the change of song until the next pause, seek or buffering.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(playbackState, songId, lifecycleOwner) {
-        if (playbackState != STATE_READY) return@LaunchedEffect
+    // Loaded but not prepared, as when Shuffle or a seek puts the saved queue into the player before the first play
+    // after a restart: nothing was read then, and the time stood still through a seek (the end-to-end test of
+    // 29 Nov 2026). Never with an empty player, which has nothing to read.
+    val loadedUnprepared = playbackState == STATE_IDLE && restoredPosition == null && queueWindows.isNotEmpty()
+    LaunchedEffect(playbackState, songId, lifecycleOwner, loadedUnprepared) {
+        if (playbackState != STATE_READY && !loadedUnprepared) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(500)
@@ -1104,17 +1111,34 @@ fun BottomSheetPlayer(
             // rule of 15 Nov 2026); without it, as in a release, right before the menu in both styles.
             val room by playerConnection.service.together.collectAsState()
             val inRoom = room != null
-            val roomAtFreeEnd = inRoom && Unreleased.ROOM_AT_FREE_END
-            val roomBeforeMenu = inRoom && !Unreleased.ROOM_AT_FREE_END
+            var showRoom by rememberSaveable { mutableStateOf(false) }
+            if (showRoom) TogetherSheet(onDismiss = { showRoom = false })
+
+            // The menu's entries among this style's pins, with their dialogs over the player
+            // (PinActions). A room's own button stands apart only while the room is not pinned.
+            // In Classic the ones drawn: beside the queue's circle the one furthest out gives way, and counted here
+            // all the same, a pinned Listen together left a room with no button at all (review of 29 Nov 2026).
+            val stylePins = remember(pins, buttonsStyle, queueLayout.queueButton) {
+                if (buttonsStyle == PlayerButtonsStyle.CLASSIC)
+                    PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueLayout.queueButton)).toSet()
+                else (pins[PinPlace.CONNECTED_TITLE].orEmpty() + pins[PinPlace.CONNECTED_ROW].orEmpty()).toSet()
+            }
+            // The cast button as one of the player's buttons (PlayerPin.CAST): not on a tablet's two panes, which keep
+            // theirs at the top right, nor without casting.
+            val castLook = rememberCastLook()
+            val castShown = castLook != null && !tabletTwoPane
+            val pinActions = rememberPinActions(mediaMetadata, navController, state, stylePins, inRoom, openRoom = { showRoom = true }, cast = castLook.takeIf { castShown })
+            val roomApart = inRoom && PlayerPin.LISTEN_TOGETHER !in stylePins
+            // Where that button goes, as said above; a pinned room's button is its pin, in the pins' place.
+            val roomAtFreeEnd = roomApart && Unreleased.ROOM_AT_FREE_END
+            val roomBeforeMenu = roomApart && !Unreleased.ROOM_AT_FREE_END
             // Connected's room button sits by the title, at the free end of the pair, in the normal player (his pick
             // of 19 Nov 2026): the row under the controls never takes it, so nothing there moves or narrows when a
             // room starts or ends, at any width. A full row on a 360 dp phone had no room for it even hung at 42 dp,
             // and every button moved and narrowed from 56 to 52 dp. The pair is anchored at the end, so share and
-            // like stay where they are and the title is one segment narrower while the room lasts. In every build:
-            // rooms are in no release yet. A small player keeps it in its row, counted in with the others.
-            val roomByTitle = inRoom && !compactPlayer
-            var showRoom by rememberSaveable { mutableStateOf(false) }
-            if (showRoom) TogetherSheet(onDismiss = { showRoom = false })
+            // like stay where they are and the title is one segment narrower while the room lasts. A pinned room is
+            // its pin and stays in the pins' place. A small player keeps it in its row, counted in with the others.
+            val roomByTitle = roomApart && !compactPlayer
 
             // Glass for the connected buttons whenever the player has it: they are separate buttons,
             // apart from the transport buttons' bar.
@@ -1123,6 +1147,11 @@ fun BottomSheetPlayer(
             val shareLink = rememberShareLink()
             val shareSong: () -> Unit = {
                 mediaMetadata?.let { song ->
+                    // A file on the phone has no link to share: its Share is greyed, and says why if reached anyway.
+                    if (song.isLocal) {
+                        Toaster.show(context, R.string.pin_not_for_local)
+                        return@let
+                    }
                     ActivityLog.note(context, database, song.id, SignalKind.SHARE)
                     shareLink(ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration, song.album != null)) {}
                 }
@@ -1176,10 +1205,7 @@ fun BottomSheetPlayer(
                     onClick = { showRoom = true }
                 )
             }
-            // The cast button as one of the player's buttons (PlayerPin.CAST), filled in the timer's on colour while a
-            // receiver plays. Not on a tablet's two panes, which keep theirs at the top right, nor without casting.
-            val castLook = rememberCastLook()
-            val castShown = castLook != null && !tabletTwoPane
+            // The cast button as 0.13 draws it, filled in the timer's on colour while a receiver plays and saying where it plays.
             val castCircle: @Composable () -> Unit = {
                 castLook?.let { cast ->
                     PlayerCircleButton(
@@ -1207,8 +1233,6 @@ fun BottomSheetPlayer(
                 if (!showLyrics) mediaMetadata?.id?.let { ActivityLog.note(context, database, it, SignalKind.LYRICS) }
                 showLyrics = !showLyrics
             }
-            // A local file has no link to share, so a pinned share stays away while one plays.
-            val canShareSong = mediaMetadata?.isLocal == false
             val shareCircle: @Composable () -> Unit = {
                 PlayerCircleButton(
                     painter = rememberVectorPainter(Icons.Rounded.Share),
@@ -1231,26 +1255,31 @@ fun BottomSheetPlayer(
                     tap = Feel.FIRM,
                 )
             }
-            val pinCircle: @Composable (PlayerPin) -> Unit = { pin ->
+            val pinCircle: @Composable (PlayerPin) -> Unit = { pin -> PinGreyed(pinActions.unavailable(pin)) {
                 when (pin) {
                     PlayerPin.SHARE -> shareCircle()
                     PlayerPin.LYRICS -> lyricsCircle()
                     PlayerPin.TIMER -> timerCircle()
                     PlayerPin.LIKE -> likeCircle()
                     PlayerPin.CAST -> castCircle()
+                    else -> {
+                        val on = pinActions.on(pin)
+                        val busy = pinActions.busy(pin)
+                        PlayerCircleButton(
+                            painter = pinPainter(pin, on, busy),
+                            contentDescription = pinLabel(pin, on, busy),
+                            container = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                            content = if (on) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+                            onClick = { pinActions.run(pin) },
+                        )
+                    }
                 }
-            }
-            /** A pin the player can draw now: share needs a link, the cast button casting (and no tablet's own). */
-            fun drawable(pin: PlayerPin): Boolean = when (pin) {
-                PlayerPin.SHARE -> canShareSong
-                PlayerPin.CAST -> castShown
-                else -> true
-            }
+            } }
 
             /** Classic's pins by the title, as many as fit there beside the queue's circle or without it. */
             fun classicPins(queueCircle: Boolean): List<PlayerPin> =
                 PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueCircle))
-                    .filter(::drawable)
+                    .filter(pinActions.shown)
 
             val classicButtons: @Composable RowScope.() -> Unit = {
                 Log.v(TAG, "PLR-3.xa")
@@ -1295,7 +1324,7 @@ fun BottomSheetPlayer(
                     // The queue first and the menu last with the pins between, half on each side, and a
                     // listening room's circle while one is on: see classicSideColumns.
                     val pinned = classicPins(queueCircle = true)
-                    val (onLeft, onRight) = classicSideColumns(pinned, inRoom, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END, menu = menuAtTop)
+                    val (onLeft, onRight) = classicSideColumns(pinned, roomApart, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END, menu = menuAtTop)
                     for (circle in if (left) onLeft else onRight) {
                         when (circle) {
                             SideCircle.Queue -> queueCircle()
@@ -1311,7 +1340,7 @@ fun BottomSheetPlayer(
             // nearly square where they meet. A local file has no link to share, so it gets like alone.
             // Connected's pair by the title: share and like as they have always been, and the timer
             // and lyrics in share's colours while off, their own while on.
-            val titleSegment: @Composable (PlayerPin, Shape) -> Unit = { pin, shape ->
+            val titleSegment: @Composable (PlayerPin, Shape) -> Unit = { pin, shape -> PinGreyed(pinActions.unavailable(pin)) {
                 val liked = currentSong?.song?.liked == true
                 when (pin) {
                     PlayerPin.SHARE -> PlayerActionSegment(
@@ -1373,14 +1402,28 @@ fun BottomSheetPlayer(
                             modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
                         )
                     }
+                    else -> {
+                        val on = pinActions.on(pin)
+                        val busy = pinActions.busy(pin)
+                        PlayerActionSegment(
+                            painter = pinPainter(pin, on, busy),
+                            contentDescription = pinLabel(pin, on, busy),
+                            shape = shape,
+                            container = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                            content = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = { pinActions.run(pin) },
+                            backdrop = buttonBackdrop,
+                            glassIntensity = glassIntensity,
+                        )
+                    }
                 }
-            }
+            } }
 
             val connectedButtons: @Composable RowScope.() -> Unit = {
                 Log.v(TAG, "PLR-3.xa")
                 Spacer(modifier = Modifier.width(10.dp))
 
-                val titlePins = pins[PinPlace.CONNECTED_TITLE].orEmpty().filter(::drawable)
+                val titlePins = pins[PinPlace.CONNECTED_TITLE].orEmpty().filter(pinActions.shown)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.offset(y = 4.dp)
@@ -1466,18 +1509,18 @@ fun BottomSheetPlayer(
             // always has it, so there it is simply one of four, all centred together.
             val quickActions: @Composable () -> Unit = {
                 val inactive = onBackgroundColor.copy(alpha = 0.12f)
-                val rowPins = pins[PinPlace.CONNECTED_ROW].orEmpty().filter(::drawable)
+                val rowPins = pins[PinPlace.CONNECTED_ROW].orEmpty().filter(pinActions.shown)
                 // The room's segment is in this row only in a small player (roomInRow): the normal player has it by
                 // the title (roomByTitle). Here it is counted in with the rest, first with ROOM_AT_FREE_END, else right
                 // before the menu, and the row is centred with it in.
-                val roomInRow = inRoom && !roomByTitle
+                val roomInRow = roomApart && !roomByTitle
                 val rowRoomFirst = roomAtFreeEnd && roomInRow
                 val rowRoomBeforeMenu = roomBeforeMenu && roomInRow
                 val actionWidth = if (compactPlayer) {
                     compactQuickActionWidth(
                         rowWidth = windowWidth() - hPadding * 2,
                         // The queue, the pins, the room while one is on, and the menu.
-                        count = rowPins.size + 1 + (if (menuAtBottom) 1 else 0) + (if (inRoom) 1 else 0),
+                        count = rowPins.size + 1 + (if (menuAtBottom) 1 else 0) + (if (roomApart) 1 else 0),
                         gap = ConnectedButtonGap,
                         preferred = QuickActionWidth,
                     )
@@ -1535,7 +1578,7 @@ fun BottomSheetPlayer(
                     rowPins.forEachIndexed { i, pin ->
                         val shape = shapeAt(pinsAt + i)
                         val liked = currentSong?.song?.liked == true
-                        when (pin) {
+                        PinGreyed(pinActions.unavailable(pin)) { when (pin) {
                             PlayerPin.LYRICS -> PlayerActionSegment(
                                 painter = rememberVectorPainter(Icons.Rounded.Lyrics),
                                 contentDescription = stringResource(R.string.toggle_lyrics),
@@ -1605,7 +1648,23 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
                                 )
                             }
-                        }
+                            else -> {
+                                val on = pinActions.on(pin)
+                                val busy = pinActions.busy(pin)
+                                PlayerActionSegment(
+                                    painter = pinPainter(pin, on, busy),
+                                    contentDescription = pinLabel(pin, on, busy),
+                                    shape = shape,
+                                    container = if (on) MaterialTheme.colorScheme.primary else inactive,
+                                    filled = on,
+                                    content = if (on) MaterialTheme.colorScheme.onPrimary else onBackgroundColor,
+                                    width = actionWidth,
+                                    backdrop = buttonBackdrop,
+                                    glassIntensity = glassIntensity,
+                                    onClick = { pinActions.run(pin) },
+                                )
+                            }
+                        } }
                     }
                     if (rowRoomBeforeMenu) roomSegment(roomBeforeMenuAt)
                     if (menuAtBottom) PlayerActionSegment(

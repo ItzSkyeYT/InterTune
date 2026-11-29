@@ -88,6 +88,20 @@ class SessionPlayer(player: Player) : ForwardingPlayer(player) {
         super.play()
     }
 
+    /** Whether Play on a queue that has played to its end starts it again: not for a guest who only listens in a room. */
+    var startsOverWhenEnded: () -> Boolean = { true }
+
+    /**
+     * Play asked of the session itself and not by a key, as Android's media controls ask it (and a car's screen): on a
+     * queue that has played to its end, media3 1.8.0 first seeks to the start of the song it stands on, the last one,
+     * and plays that one again (Util.handlePlayButtonAction). Play starts the queue again from its first song in the
+     * app (playSafe) and on the widget (EndedQueuePress), so it does here too (the end-to-end test of 29 Nov 2026).
+     */
+    override fun seekToDefaultPosition() {
+        if (playbackState == Player.STATE_ENDED && mediaItemCount > 0 && startsOverWhenEnded()) seekTo(0, 0L)
+        else super.seekToDefaultPosition()
+    }
+
     override fun getMediaMetadata(): MediaMetadata {
         val told = super.getMediaMetadata()
         val (stored, name) = renamed ?: return told

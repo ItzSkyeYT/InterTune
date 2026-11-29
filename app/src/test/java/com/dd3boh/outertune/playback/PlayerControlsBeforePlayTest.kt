@@ -34,6 +34,25 @@ class PlayerControlsBeforePlayTest {
         assertEquals("shuffle and repeat", 2, Regex("""enabled = !orderHeld,""").findAll(player).count())
     }
 
+    /**
+     * After a restart with shuffle on, the first tap on Shuffle did nothing and the time went to 0:00 (the end-to-end
+     * test of 29 Nov 2026): the tap read the routed player, which hears of the queue just loaded a turn later, and
+     * nothing read the time of a player that is loaded and not prepared.
+     */
+    @Test
+    fun `the first tap on shuffle turns the saved queue's shuffle, and the time is read once the queue is loaded`() {
+        val shuffle = File("src/main/java/com/dd3boh/outertune/playback/PlayerConnection.kt").readText()
+            .substringAfter("fun triggerShuffle() {").substringBefore("\n    }\n")
+        assertTrue(shuffle, shuffle.contains("val active = service.activePlayer\n        active.shuffleModeEnabled = !active.shuffleModeEnabled"))
+        assertFalse("the routed player is a turn behind", shuffle.contains("player.shuffleModeEnabled = !player.shuffleModeEnabled"))
+        val sheet = File("src/main/java/com/dd3boh/outertune/ui/player/Player.kt").readText()
+        assertTrue(sheet.contains("val loadedUnprepared = playbackState == STATE_IDLE && restoredPosition == null && queueWindows.isNotEmpty()"))
+        // The place and the length are read anew as the restored place goes, not half a second later by the loop.
+        assertTrue(sheet.contains("var position by rememberSaveable(playbackState, songId, restoredPosition == null) {"))
+        assertTrue(sheet.contains("var duration by rememberSaveable(playbackState, songId, restoredPosition == null) {"))
+        assertTrue(sheet.contains("if (playbackState != STATE_READY && !loadedUnprepared) return@LaunchedEffect"))
+    }
+
     @Test
     fun `shuffle and the seek steps load the saved queue first, as skip and play do`() {
         // Shuffle belongs to the saved queue, which brings its own shuffle with it (QueueBoard.setCurrQueue): loaded on
