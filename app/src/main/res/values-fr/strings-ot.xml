@@ -2450,7 +2450,7 @@
     <string name="backup_part_photos">Photos des playlists</string>
     <string name="backup_part_photos_note">Les couvertures choisies sur votre téléphone</string>
     <string name="backup_part_signins">Vos connexions</string>
-    <string name="backup_part_signins_note">YouTube Music et Last.fm</string>
+    <string name="backup_part_signins_note">YouTube Music, Last.fm et ListenBrainz</string>
     <string name="backup_part_signins_warning">Toute personne qui a ce fichier pourrait utiliser ces comptes.</string>
     <string name="backup_parts_confirm">Sauvegarder</string>
     <string name="animations_title">Animations</string>

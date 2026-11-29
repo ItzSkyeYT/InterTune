@@ -2723,7 +2723,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="backup_part_photos">Playlist photos</string>
     <string name="backup_part_photos_note">Covers you picked from your phone</string>
     <string name="backup_part_signins">Your sign-ins</string>
-    <string name="backup_part_signins_note">YouTube Music and Last.fm</string>
+    <string name="backup_part_signins_note">YouTube Music, Last.fm and ListenBrainz</string>
     <string name="backup_part_signins_warning">Anyone with this file could use these accounts.</string>
     <string name="backup_parts_confirm">Back up</string>
     <!-- The Animations switch, first row of Look and feel (Animations, his yes of 4 Nov 2026): held from translators until his go, their French beside them in values-fr. -->
