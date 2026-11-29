@@ -616,11 +616,12 @@
     <string name="grp_usage_count">Comptage anonyme</string>
     <string name="usage_count_enabled">Compter cette installation</string>
     <string name="usage_count_enabled_description">Un message anonyme par jour, pour savoir combien de personnes utilisent InterTune.</string>
-    <string name="usage_count_enabled_info">Envoyé une fois par jour :\n• un nom aléatoire, nouveau chaque mois\n• si l\'application vient de F-Droid\n• les versions de l\'application et d\'Android\nJamais ce que vous écoutez, votre compte ni rien de lié à votre téléphone.</string>
+    <string name="usage_count_enabled_info">Envoyé une fois par jour :\n• un nom aléatoire, nouveau chaque mois\n• si l\'application vient de F-Droid\n• les versions de l\'application et d\'Android\nEnvoyé à la première ouverture du Recap de chaque année :\n• son année et la version de l\'application\nJamais ce que vous écoutez, votre compte ni rien de lié à votre téléphone.</string>
     <string name="usage_count_forget">Prendre un nouveau nom</string>
     <string name="usage_count_forget_description">Abandonne le nom aléatoire sous lequel cette installation est comptée. Le prochain comptage en utilise un nouveau.</string>
     <string name="usage_count_opt_in_title">Compter cette installation ?</string>
     <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
+    <string name="usage_count_recap">La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l\'application.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
@@ -2449,7 +2450,7 @@
     <string name="backup_part_photos">Photos des playlists</string>
     <string name="backup_part_photos_note">Les couvertures choisies sur votre téléphone</string>
     <string name="backup_part_signins">Vos connexions</string>
-    <string name="backup_part_signins_note">YouTube Music et Last.fm</string>
+    <string name="backup_part_signins_note">YouTube Music, Last.fm et ListenBrainz</string>
     <string name="backup_part_signins_warning">Toute personne qui a ce fichier pourrait utiliser ces comptes.</string>
     <string name="backup_parts_confirm">Sauvegarder</string>
     <string name="animations_title">Animations</string>
@@ -2809,7 +2810,7 @@
     <string name="recap_open">Ouvrir le Recap</string>
     <string name="recap_start_first">Le premier, depuis vos débuts le %1$s.</string>
     <string name="recap_start_year">Tout ce que vous avez écouté en %1$s.</string>
-    <string name="recap_start_foot">Calculé sur ce téléphone. Rien n\'a été envoyé.</string>
+    <string name="recap_start_foot">Calculé sur ce téléphone, sans envoyer vos écoutes.</string>
     <string name="recap_working">Calcul de votre année</string>
     <string name="recap_too_little">Pas encore assez de musique en %1$s pour un Recap.</string>
     <string name="recap_close">Fermer</string>

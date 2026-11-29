@@ -24,6 +24,7 @@ import com.dd3boh.outertune.constants.RevokedSigningKeysKey
 import com.dd3boh.outertune.constants.SignedNewsKey
 import com.dd3boh.outertune.constants.SignedNewsSeqKey
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.extensions.isInternetConnected
 import com.dd3boh.outertune.recap.RecapCount
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -61,14 +62,15 @@ import javax.inject.Singleton
  *  - on first opening a poll or an announcement, one POST carrying its id, its text, whether it
  *    was a poll or an announcement, and the app version: once per install, never again for it
  *  - on first opening a year's InterTune Recap, the same POST with "recap" for what it was
- *    ([recapOpened], [RecapCount]): once per install for each year, from every install
+ *    ([recapOpened], [RecapCount]): once per install for each year, only with Count this install on
  * No account, no device id, no install id, no library, nothing derived from the hardware. Umami
  * works out its own visitor figure server side from a rotating hash it computes itself, so the app
  * has no need to identify anyone and does not.
  *
  * Opt in, and silent about it. Until [PollsEnabledKey] or [AnnouncementsEnabledKey] is true nothing
  * is fetched at all, so there is not even a request to explain. Each only shows what it is for.
- * The one count sent without either is the Recap's first opening each year ([recapOpened]).
+ * The one count sent without either is the Recap's first opening each year ([recapOpened]), and that
+ * one asks for [UsageCountEnabledKey] instead.
  */
 @Singleton
 class PollChecker @Inject constructor(
@@ -431,11 +433,16 @@ class PollChecker @Inject constructor(
      * User-Agent, written down before it is sent.
      *
      * A banner can only be opened by someone who said yes to news or to questions, since nothing
-     * is fetched otherwise. The Recap is worked out on the phone and opens for everyone, and its
-     * opening is counted for everyone too (decided on 24 Oct 2026): a bare number, the same kind
-     * of count as a banner's, with nothing in it about the phone, the listening or the person.
+     * is fetched otherwise. The Recap is worked out on the phone and opens for everyone, but its
+     * opening is counted only for someone who turned on Count this install (decided on 29 Nov 2026;
+     * for everyone from 24 Oct until then, in no release), where the count is named. A bare number,
+     * the same kind of count as a banner's, with nothing in it about the phone, the listening or
+     * the person.
      */
     suspend fun recapOpened(year: Int) = withContext(Dispatchers.IO) {
+        // Before anything is written down: a no records and sends nothing, and after a later yes
+        // the next opening counts.
+        if (!context.dataStore.get(UsageCountEnabledKey, false)) return@withContext
         // Nor while a stand-in document is on the phone: nothing is sent then (standIn).
         if (!firstOpening(RecapCount.id(year)) || !Polls.isConfigured || standIn() != null) return@withContext
         send(Polls.UMAMI_VIEW_EVENT, JSONObject().apply { RecapCount.data(year, BuildConfig.VERSION_NAME).forEach { (k, v) -> put(k, v) } })
