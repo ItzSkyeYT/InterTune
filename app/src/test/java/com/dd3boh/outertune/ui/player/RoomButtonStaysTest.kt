@@ -30,7 +30,9 @@ import kotlin.math.abs
  * a room (the look he turned down for the queue button on 11 Nov 2026); without it, as in a release, the
  * room's button is where next-013 has it. In Connected's normal player it sits by the title instead, at the
  * free end of the pair, in every build (his pick of 19 Nov 2026): a full row on a 360 dp phone had no room for
- * it. Partly read from the source: what Compose draws where cannot be looked at on the JVM.
+ * it. Partly read from the source: what Compose draws where cannot be looked at on the JVM. A pinned
+ * Listen together is the room's button, in the pins' place (PlayerPinsTest), so the button
+ * placed here is the room's own one, roomApart: in a room and not pinned.
  */
 class RoomButtonStaysTest {
     private val folder = File("src/main/java/com/dd3boh/outertune")
@@ -65,8 +67,8 @@ class RoomButtonStaysTest {
     @Test
     fun `the room's button at the row's free end in every build since his pick of 20 Nov, and the old place still drawn without the flag`() {
         assertTrue("val ROOM_AT_FREE_END = true" in File(folder, "constants/Unreleased.kt").readText())
-        assertTrue("val roomAtFreeEnd = inRoom && Unreleased.ROOM_AT_FREE_END" in player)
-        assertTrue("val roomBeforeMenu = inRoom && !Unreleased.ROOM_AT_FREE_END" in player)
+        assertTrue("val roomAtFreeEnd = roomApart && Unreleased.ROOM_AT_FREE_END" in player)
+        assertTrue("val roomBeforeMenu = roomApart && !Unreleased.ROOM_AT_FREE_END" in player)
         // Classic's circles: the queue, the pins, the room and the menu, as on next-013.
         assertInOrder(
             classicRow,
@@ -97,7 +99,7 @@ class RoomButtonStaysTest {
 
     @Test
     fun `held back, a small player's columns are next-013's`() {
-        assertTrue("classicSideColumns(pinned, inRoom, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END, menu = menuAtTop)" in player)
+        assertTrue("classicSideColumns(pinned, roomApart, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END, menu = menuAtTop)" in player)
         for (pins in pinSets) for (inRoom in listOf(false, true)) {
             assertEquals("$pins, in a room $inRoom", next013Columns(pins, inRoom), classicSideColumns(pins, inRoom, roomAtFreeEnd = false))
         }
@@ -120,7 +122,7 @@ class RoomButtonStaysTest {
         // His pick of 19 Nov 2026, in every build; a small player keeps it in its row, counted in with the others. A
         // circle of its own beside the pair, sliding out from under it (Ti-Die, his yes of 20 Nov 2026). A long press
         // says its name as on every button (his word of 21 Nov 2026).
-        assertTrue("val roomByTitle = inRoom && !compactPlayer" in player)
+        assertTrue("val roomByTitle = roomApart && !compactPlayer" in player)
         val pair = player.substringAfter("val connectedButtons: @Composable RowScope.() -> Unit = {").substringBefore("val actionButtons")
         assertInOrder(
             pair,
@@ -146,7 +148,7 @@ class RoomButtonStaysTest {
         assertTrue(segment, "OptionalLongPressLabel(contentDescription) {" in segment)
         assertFalse("onLongClick" in segment)
         assertTrue(segment, ".then(if (circle) Modifier.size(40.dp) else Modifier.height(40.dp).widthIn(min = width))" in segment)
-        assertTrue("val roomInRow = inRoom && !roomByTitle" in connectedRow)
+        assertTrue("val roomInRow = roomApart && !roomByTitle" in connectedRow)
         assertTrue("val rowRoomFirst = roomAtFreeEnd && roomInRow" in connectedRow)
         assertTrue("val rowRoomBeforeMenu = roomBeforeMenu && roomInRow" in connectedRow)
     }

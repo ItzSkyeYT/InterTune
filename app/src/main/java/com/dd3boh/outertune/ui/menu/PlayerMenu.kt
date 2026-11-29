@@ -861,7 +861,7 @@ fun <T : Comparable<T>> ValueAdjuster(
  * dense and the reorder query shifts everything after the removed row, so deleting in place leaves
  * a gap that later sorts trip over.
  */
-private fun removeFromPlaylist(
+internal fun removeFromPlaylist(
     database: MusicDatabase,
     playlist: Playlist,
     songId: String,

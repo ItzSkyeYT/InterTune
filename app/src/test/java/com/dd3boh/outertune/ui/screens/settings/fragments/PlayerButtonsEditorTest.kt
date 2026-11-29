@@ -66,8 +66,11 @@ class PlayerButtonsEditorTest {
     @Test
     fun `the limits are the player's, Classic one fewer beside the queue's circle, the others their own`() {
         assertTrue("most = { place -> if (place == PinPlace.CLASSIC) PlayerPins.classicMost(queueAsButton) else place.most }," in page)
-        // Cast only where the app casts, as the chips had it.
-        assertTrue("available = PlayerPin.entries.filter { it != PlayerPin.CAST || Unreleased.CASTING }," in page)
+        // Cast only where the app casts, as the chips had it: through pinOffered, which also offers every entry of the
+        // player's menu, and Listen together where rooms are.
+        assertTrue("available = PlayerPin.entries.filter { pinOffered(it) }," in page)
+        val actions = File(folder, "ui/player/PinActions.kt").readText()
+        assertTrue("PlayerPin.CAST -> Unreleased.CASTING" in actions.substringAfter("fun pinOffered(").substringBefore("\n}"))
     }
 
     @Test

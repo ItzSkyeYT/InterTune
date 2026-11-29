@@ -6,6 +6,9 @@
 
 package com.dd3boh.outertune.playback
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -116,8 +119,8 @@ class HeadTracking(
     /** Whether the listener wants tracking, whether or not there is anything to track with. */
     private var wantRunning = false
 
-    /** The sensor currently feeding the renderer, if any. */
-    private var attached: Sensor? = null
+    /** The sensor currently feeding the renderer, if any. Kept so that the screen follows it: the player's Recentre is greyed without one. */
+    private var attached: Sensor? by mutableStateOf(null)
 
     /** Whether a tracker is actually feeding the renderer. */
     val isRunning: Boolean

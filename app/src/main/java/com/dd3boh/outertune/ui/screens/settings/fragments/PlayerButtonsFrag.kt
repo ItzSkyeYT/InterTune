@@ -6,7 +6,6 @@
 
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +19,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SmartButton
 import androidx.compose.material.icons.rounded.Speaker
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -33,12 +29,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import com.dd3boh.outertune.ui.player.pinLabel
+import com.dd3boh.outertune.ui.player.pinOffered
+import com.dd3boh.outertune.ui.player.pinPainter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -128,7 +124,7 @@ fun ColumnScope.PlayerButtonsFrag() {
                     pins = pins,
                     queueButton = queueAsButton,
                     menuPlace = MenuPlaces.read(menuPlaceRaw, style),
-                    icon = { pinIcon(it) },
+                    icon = { pinPainter(it, on = it == PlayerPin.LIKE) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
@@ -181,8 +177,8 @@ fun ColumnScope.PlayerButtonsFrag() {
             places = places,
             // Classic has one fewer while the queue has a circle there; the cast button always has room.
             most = { place -> if (place == PinPlace.CLASSIC) PlayerPins.classicMost(queueAsButton) else place.most },
-            // Cast only where there is casting.
-            available = PlayerPin.entries.filter { it != PlayerPin.CAST || Unreleased.CASTING },
+            // Every entry of the player's menu, Listen together where rooms are, cast where there is casting.
+            available = PlayerPin.entries.filter { pinOffered(it) },
             queueButton = queueAsButton,
             // The three-dots button where its place, Top or Bottom, has it: in that bar of the player, or in Classic's
             // corner. The editor is the one way to move it since its own row of Top and Bottom left (28 Nov 2026).
@@ -190,8 +186,8 @@ fun ColumnScope.PlayerButtonsFrag() {
             menuBar = { MenuPlaces.barOf(buttonsStyle, it) },
             onMenuMove = { onMenuPlaceRawChange(MenuPlaces.write(menuPlaceRaw, buttonsStyle, it)) },
             onPinsChange = { onPinsRawChange(PlayerPins.write(it)) },
-            name = { pinName(it) },
-            icon = { pinIcon(it) },
+            name = { pinLabel(it) },
+            icon = { pinPainter(it, on = it == PlayerPin.LIKE) },
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         )
     }
@@ -228,25 +224,4 @@ fun ColumnScope.PlayerButtonsFrag() {
             onCheckedChange = onOutputPillChange
         )
     }
-}
-
-@Composable
-private fun pinName(pin: PlayerPin): String = stringResource(
-    when (pin) {
-        PlayerPin.SHARE -> R.string.share
-        PlayerPin.LYRICS -> R.string.player_pin_lyrics
-        PlayerPin.TIMER -> R.string.sleep_timer
-        PlayerPin.LIKE -> R.string.action_like
-        PlayerPin.CAST -> R.string.cast
-    }
-)
-
-/** A pin's icon, on its chip and in the style's picture. */
-@Composable
-private fun pinIcon(pin: PlayerPin): Painter = when (pin) {
-    PlayerPin.SHARE -> rememberVectorPainter(Icons.Rounded.Share)
-    PlayerPin.LYRICS -> rememberVectorPainter(Icons.Rounded.Lyrics)
-    PlayerPin.TIMER -> rememberVectorPainter(Icons.Rounded.Timer)
-    PlayerPin.LIKE -> painterResource(R.drawable.favorite)
-    PlayerPin.CAST -> rememberVectorPainter(Icons.Rounded.Cast)
 }

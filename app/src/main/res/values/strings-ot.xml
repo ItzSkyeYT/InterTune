@@ -2421,6 +2421,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="player_pins_menu_stays">Always shown</string>
     <!-- Said in red beside Classic's corner under the controls when it refuses a button, and by TalkBack for that move. -->
     <string name="player_pins_classic_menu_only">In Classic, only the menu goes here. Connected lets you pin buttons under the controls.</string>
+    <!-- A player button that can do nothing for the song playing, greyed: what a tap on it says (PinGreyed). -->
+    <string name="pin_not_for_local">Not for a local file</string>
+    <string name="pin_no_album">No album for this song</string>
+    <string name="pin_only_local">Only for a file on this phone</string>
+    <string name="pin_not_in_playlist">Not in one of your playlists</string>
+    <string name="pin_head_tracking_off">Head tracking is off</string>
     <string name="player_menu_place">Three-dots button</string>
     <string name="player_menu_top">Top</string>
     <string name="player_menu_bottom">Bottom</string>
