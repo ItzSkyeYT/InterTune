@@ -57,7 +57,7 @@ OuterTune 0.10.1 already had local files, downloads, account sync, synced lyrics
 - **Sharp artwork on the player.** YouTube covers there were fetched at 120px and stretched ([#1247](https://github.com/OuterTune/OuterTune/issues/1247)).
 - **Liquid glass** (off by default): the bottom bar, mini player and player controls become frosted glass over whatever scrolls beneath them. The glass needs Android 13 or newer; older phones get the floating dock without it.
 - **Living blur**, one of the player backgrounds: the cover's colours, moving with the music. Edit, on its sample in Look and feel, opens its colours, intensity and smoothing on the whole screen.
-- **Player buttons**: Classic, or Connected, which puts cast, share and like together by the title, and lyrics and the menu in a row under the controls. Pinned buttons, in Look and feel, draws the player's bars as boxes to drag them into. The seekbar is the M3E one, and top bars float the way One UI 8 draws them.
+- **Player buttons**: Classic, or Connected, which puts cast, share and like together by the title, and lyrics and the menu in a row under the controls. Pinned buttons, in Look and feel, draws the player's bars as boxes to drag buttons into, and almost any entry of the player's menu can be one. The seekbar is the M3E one, and top bars float the way One UI 8 draws them.
 - **Vibration**: Off, or five steps from faint to strong. It's on Strong until you change it, with its own feel for each button.
 - **Three-dot menus**: hold any entry of one to choose what it shows.
 - **Animations off**, a switch in Look and feel for older phones, and an **App language** of its own in Settings > Library and content.
