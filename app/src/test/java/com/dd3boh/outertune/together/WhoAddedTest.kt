@@ -193,6 +193,8 @@ class WhoAddedTest {
         val theirs = heard.copy(learn = false)
         assertEquals(0.0, Signals.value(theirs, null), 0.0)
         assertTrue(EngineListens.picks(listOf(theirs)).isEmpty())
+        // What the engine adds up from its listens is held by NotLearnedFromTest, the rows made in the database by
+        // RecommendationSqlTest, and the queue a room leaves by AfterRoomTest: on 29 Nov 2026 only these two were.
     }
 
     // The wiring: where the room puts songs in, it says whose; the listen and the queue's run ask.
@@ -229,15 +231,15 @@ class WhoAddedTest {
     @Test
     fun `the listen of someone else's song is written not to learn from, and this phone's own as ever`() {
         val note = body(service, "private fun noteTransition(")
-        assertTrue(note.indexOf("val roomLearns = together.value?.learnsFrom(id)") in 0 until note.indexOf("val info = StartInfo("))
+        assertTrue(note.indexOf("val roomLearns = roomTeaches(id)") in 0 until note.indexOf("val info = StartInfo("))
         assertTrue("learn = (q?.learn ?: true) && roomLearns != false," in note)
         // the listen row takes it from the play's start, as it takes the queue's own switch
         assertTrue("learn = info.learn, runId = info.runId" in body(service, "private fun openListen("))
         // the queue's run hears it and takes nothing from it
-        assertTrue("learns = together.value?.learnsFrom(it.mediaId) != false," in service)
+        assertTrue("learns = roomTeaches(it.mediaId) != false," in service)
         // a like is kept, and answered by nothing
         val like = body(service, "fun toggleLike(")
-        assertTrue(like.indexOf("if (together.value?.learnsFrom(song.id) == false) return@launch") in 0 until like.indexOf("heard.liked(song.id)"))
+        assertTrue(like.indexOf("if (roomTeaches(song.id) == false) return@launch") in 0 until like.indexOf("heard.liked(song.id)"))
         // a swipe out says nothing against its artists
         assertTrue("heard.removedByHand(song.id, song.title, song.artists.map { it.name }, learns)" in body(service, "fun noteRemovedByHand("))
         // a skip of it rests nothing, as it teaches nothing

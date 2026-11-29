@@ -43,10 +43,10 @@ class RadioSqlTest {
     private fun edge(from: String, to: String, source: Int = 0) =
         exec("INSERT INTO related_song_map(id, songId, relatedSongId, fetchedAt, source) VALUES (${++edgeId}, '$from', '$to', 0, $source)")
 
-    private fun listen(song: String, session: Long, playedMs: Long = 120_000, at: Long = session) {
+    private fun listen(song: String, session: Long, playedMs: Long = 120_000, at: Long = session, learn: Boolean = true) {
         exec("""INSERT INTO listen(id, songId, startedAt, endedAt, tzOffsetMin, playedMs, durationMs, ratio, endReason, origin,
             originSlot, queueId, autoplayDepth, sessionId, counted, learn)
-            VALUES (${++listenId}, '$song', $at, ${at + playedMs}, 0, $playedMs, 200000, 0.6, 1, 0, -1, 0, 0, $session, 1, 1)""")
+            VALUES (${++listenId}, '$song', $at, ${at + playedMs}, 0, $playedMs, 200000, 0.6, 1, 0, -1, 0, 0, $session, 1, ${if (learn) 1 else 0})""")
     }
 
     private fun artist(id: String) = exec("INSERT INTO artist(id, name, lastUpdateTime, isLocal) VALUES ('$id', 'Name $id', 0, 0)")
@@ -102,5 +102,20 @@ class RadioSqlTest {
             st.executeQuery(bind(RadioSql.EXCLUSIONS_IN_FORCE, now = 1000)).use { rs -> buildList { while (rs.next()) add(rs.getString("targetId")) } }
         }
         assertEquals(listOf("a", "x"), rows)
+    }
+
+    /** Someone else's songs in a listening room (29 Nov 2026), a queue told "Don't learn from this", a session forgotten. */
+    @Test
+    fun `a radio goes by plays to learn from alone`() {
+        listen("seed", 1); listen("a", 1)
+        listen("seed", 2); listen("b", 2, learn = false)
+        // A session where the seed itself was someone else's says nothing of what this phone hears with it.
+        listen("seed", 3, learn = false); listen("c", 3)
+        assertEquals(listOf("a"), ids(bind(RadioSql.HEARD_WITH)))
+
+        artist("one"); by("seed", "one"); by("d", "one"); by("e", "one")
+        listen("e", 4)
+        repeat(5) { listen("d", 5L + it, learn = false) }
+        assertEquals("heard most, by this phone's own plays", listOf("e", "d"), ids(bind(RadioSql.BY_ITS_ARTISTS)))
     }
 }
