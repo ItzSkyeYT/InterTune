@@ -6,10 +6,10 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 
 ## InterTune Recap
 
-- From 2 December, InterTune Recap plays back your year in music: the songs, artists and albums you played most. It's worked out on your phone and nothing is uploaded.
-- Share any slide, and save your Recap's songs to a playlist.
+- From 2 December, InterTune Recap plays back your year in music: the songs and artists you played most. It's worked out on your phone, without uploading your listening.
+- Share your number one song or your year on a card, and get your Recap's songs as a playlist.
 - At the end, write a note to next year's you. It stays sealed on your phone and in your backups, and next year's Recap opens it.
-- It's on Home until the end of January, to open again any time.
+- It's on Home until you've watched it or January ends, and in Settings and Stats all year.
 
 ## Listen together
 
@@ -20,7 +20,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - The camera is only asked for when you scan a room's QR code, and you can revoke it as soon as you've scanned the code.
 - Guests listen, like in a Spotify jam: their skip, shuffle, repeat and seek buttons are shown off, and their play button mutes their own phone. Tapping a song asks whether to leave the room to play it.
 - The host can switch on "Let everyone control the music": then everyone can play, pause, skip, seek and change the queue for the whole room. It's set once for every room you make, in "Settings > Listen together" or on the room's sheet.
-- Guests can add songs too: "Play next" puts a song right after the one playing, for everyone, and "Add to queue" puts it at the end of the room's queue.
+- Guests can add songs too: "Play next" puts a song right after the one playing, for everyone, and "Add to queue" puts it in the room's queue.
 - One person chooses the music, and control only changes from the host's decision: the host can give it to someone else, take it back, remove someone or close the room, and everyone is told who has it now.
 - Whoever is in control can tap a song to play it now, and the songs everyone added stay queued after it. Starting a whole album, playlist or radio switches the room to it, and the added songs that haven't played yet go right after its first song.
 - The host can leave without closing the room: it goes on with a new host, whoever is in control or else whoever has been there longest.
@@ -34,7 +34,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 
 ## Downloads
 
-- Where downloads go, in "Settings > Storage and downloads", is one plain choice: "Inside the app", or "In a folder other apps can read too".
+- Where downloads go, in "Settings > Storage and downloads", is one plain choice: "Inside the app", or "In a folder" that other apps can read too.
 - Songs downloaded to a folder are files other apps and cars can play, with their title, artist and cover.
 - "File format" can save them as MP3, M4A, FLAC or WAV, with a "Bitrate" that follows what YouTube sent unless you pick one.
 - Choosing a folder offers to move the songs you already downloaded, with a notification while they move.
@@ -86,6 +86,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 ## The look
 
 - "Pinned buttons", in "Look and feel", draws each of the player's bars as a box: hold a button and drag it into one, from one to another or back to Not shown, and a full one says so. A tap on a button offers the same moves, and TalkBack has them too.
+- Almost any entry of the player's menu can now be a button on the player, like "Start radio", "Add to queue", "Download", "Equalizer" or "Listen together". One that can't do anything for the song playing is greyed out, and a tap says why.
 - "Vibration", in "Look and feel": Off, or five steps on a slider from faint to strong, strong by default. Light and Strong are two of the steps, so a choice made before stays, and on Strong each button has its own feel. The seek bar ticks as you drag it and clicks at either end (#176), and the queue ticks once per song as you scroll it by hand.
 - In "Pinned buttons", the player's three dots move between the bars like the other buttons, but never off the player. Until you move them, they stay where your style always had them, and in Classic at the bottom they stand under the controls without moving them.
 - Settings has an "App language" row that switches the whole app at once, and says Partly translated under the languages still mostly in English.
@@ -127,7 +128,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - "Advanced", in the player's menu, is now called "Tempo and Pitch".
 - In "Tempo and Pitch", the tempo moves 1% at a time between 90% and 110%, to make a song a little faster or slower.
 - Podcasts and videos that YouTube dubs into other languages play in the language they were made in (#151).
-- Shorts, lives, embedded videos and links shared with words around them open in the app, and a link that opens nothing says why.
+- Shorts, lives and embedded videos open in the app when you share them to it, even with words around the link, and a YouTube link it can't open says so.
 
 ## The queue
 
@@ -143,8 +144,8 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 
 - "Lyrics sources", in "Settings > Lyrics", lets you pick the places lyrics come from and their order.
 - Duets keep both voices: a second singer marked "other" is read as the second voice, and lyrics that name a singer they never list are no longer lost.
-- With "Karaoke style lyrics" on, a lyrics video lights each word as it's sung.
-- "Karaoke style lyrics" keep moving with Android's battery saver on. Only "Saver", picked in "Battery use", stops them, and the lyrics settings say so.
+- With "Word-by-word lyrics" on, a lyrics video lights each word as it's sung.
+- "Word-by-word lyrics" keep moving with Android's battery saver on. Only "Saver", picked in "Battery use", stops them, and the lyrics settings say so.
 
 ## Stats
 
@@ -158,7 +159,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 
 ## Reports and polls
 
-- "Report a problem" and the crash page add the settings that matter and the steps taken just before, never a song, a search or a person.
+- "Report a problem" and the crash page add the settings that matter and the steps taken just before, with no song, search or person in them.
 - A report that can't be sent says why and what to do (#187).
 - The player's error screen has a Report button that opens "Report a problem" with that error.
 - "Report a problem" opens on the latest session where something went wrong, marked in red.
@@ -200,7 +201,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - Searching a big library no longer holds the screen up while you type.
 - Likes reach YouTube Music in the order you tapped them.
 - "Report a problem" keeps the steps that led to a fault (#138).
-- "Karaoke style lyrics" light the right word, Arabic and Hebrew lines included, show the words that have no timing of their own, and keep joined letters, as in Arabic or Devanagari, evenly dim (#165).
+- "Word-by-word lyrics" light the right word, Arabic and Hebrew lines included, show the words that have no timing of their own, and keep joined letters, as in Arabic or Devanagari, evenly dim (#165).
 - Restore shows every file, so a backup can be picked whatever type the phone gives it.
 - Backups from InnerTune restore on Android 7 to 10, and backups from OuterTune 0.7.0 to 0.7.4 restore even when their saved queue lost a song.
 - Scan folders picked in Downloads or Documents on Android 9 are read, and a song the scanner can't open no longer ends the scan (#243).
@@ -216,6 +217,6 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - Opening the app from its widget no longer shows a white border in the dark theme, and a new phone starts in the theme you picked (#213).
 - Going to another tab and back brings back the search you left open there (#166).
 - Opening the player no longer leaves the search box's cursor handle floating over it (#167).
-- The "What's playing" widget and the notification channels in Android's settings use the app's language.
+- The "What's playing?" widget and the notification channels in Android's settings use the app's language.
 - Home's Quick picks stop on a whole column after a fling or a turn of the phone.
 - Dutch reads more like Dutch, and Bulgarian, French, Russian, Spanish and Ukrainian were brought up to date by their translators.
