@@ -1703,6 +1703,7 @@ class MusicService : MediaLibraryService(),
         // pauses never go through it (TogetherSession.askedPause, review of 27 Nov 2026).
         sessionPlayer.onAskedPause = { together.value?.askedPause() == true }
         sessionPlayer.onAskedPlay = { byHand() }
+        sessionPlayer.startsOverWhenEnded = { together.value?.listens != true }
         // A guest who only listens in a room: the notification and the lock screen offer no skip or seek (RoomSessionCommands).
         scope.launch {
             together.flatMapLatest { room -> room?.status?.map(::listensOnly) ?: flowOf(false) }
