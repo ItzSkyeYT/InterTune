@@ -54,7 +54,8 @@ class BackupSignInsTest {
     @Test
     fun `the backup sheet's note names every account whose sign-in goes in the file`() {
         // What leaves the phone is said whole (TASTE.md): ListenBrainz came in with its token, and the note was left behind.
-        val names = mapOf(InnerTubeCookieKey to "YouTube Music", LastFmSessionKey to "Last.fm", ListenBrainzTokenKey to "ListenBrainz")
+        // Pair, not "to": a setting's key has a "to" of its own, for a value to write.
+        val names = mapOf(Pair(InnerTubeCookieKey, "YouTube Music"), Pair(LastFmSessionKey, "Last.fm"), Pair(ListenBrainzTokenKey, "ListenBrainz"))
         assertEquals("a new account needs its name in the note", SignIns.SERVICES.map { it.first() }.toSet(), names.keys)
         for (folder in listOf("values", "values-fr")) {
             val note = File("src/main/res/$folder/strings-ot.xml").readText()
