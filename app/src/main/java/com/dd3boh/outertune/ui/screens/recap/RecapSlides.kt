@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -843,6 +844,27 @@ internal fun StreakSlide(s: SlideScope) {
     }
 }
 
+/** Where the streak's two labels go under the calendar, in pixels: near their weeks, never over each other, never past its sides. */
+internal object StreakTags {
+    /** Kept between them: they are turned a little, so their corners stick out by about 2 dp. */
+    val GAP = 10.dp
+
+    /**
+     * The left edges of "Day 1" and of "Day N", [first] and [last] wide, which would like to be at [firstAt] and [lastAt].
+     * Too close, they go side by side, "Day 1" on the left; where [width] has no room for both, only "Day N" is shown.
+     */
+    fun places(firstAt: Int, lastAt: Int, first: Int, last: Int, width: Int, gap: Int): Pair<Int?, Int> {
+        val a = firstAt.coerceIn(0, max(0, width - first))
+        val b = lastAt.coerceIn(0, max(0, width - last))
+        val missing = a + first + gap - b
+        if (missing <= 0) return a to b
+        val both = first + gap + last
+        if (both > width) return null to b
+        val left = (a - missing / 2).coerceIn(0, width - both)
+        return left to left + first + gap
+    }
+}
+
 /** Every day of the Recap as a square, a column a week from Monday: the streak in violet, laid in one after another, other days with music in faint ink. */
 @Composable
 private fun Calendar(s: SlideScope, room: SlideRoom) {
@@ -912,15 +934,22 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
         }
         // "Day 1" under the streak's first week, "Day 64" under its last.
         val pinTop = 16.dp + gridHeight + 8.dp
-        Tag(stringResource(R.string.recap_streak_day_first), s, at = 3.2f, turn = -6f, modifier = Modifier.offset(x = ((cell + gap) * firstCol - 20.dp).coerceAtLeast(0.dp), y = pinTop))
-        Tag(
-            stringResource(R.string.recap_streak_day_n, w.number(streak.days)), s, at = 4.2f, turn = 5f,
-            modifier = Modifier.layout { m, cs ->
-                val p = m.measure(cs.copy(minWidth = 0, minHeight = 0))
-                val x = ((cell + gap) * lastCol - 20.dp).roundToPx().coerceIn(0, max(0, cs.maxWidth - p.width))
-                layout(p.width, p.height) { p.place(x, pinTop.roundToPx()) }
+        Layout(
+            content = {
+                Tag(stringResource(R.string.recap_streak_day_first), s, at = 3.2f, turn = -6f)
+                Tag(stringResource(R.string.recap_streak_day_n, w.number(streak.days)), s, at = 4.2f, turn = 5f)
             },
-        )
+            modifier = Modifier.fillMaxSize(),
+        ) { tags, cs ->
+            val (first, last) = tags.map { it.measure(cs.copy(minWidth = 0, minHeight = 0)) }
+            fun under(col: Int) = ((cell + gap) * col - 20.dp).roundToPx()
+            val (firstX, lastX) = StreakTags.places(under(firstCol), under(lastCol), first.width, last.width, cs.maxWidth, StreakTags.GAP.roundToPx())
+            // place, not placeRelative: the squares are drawn from the left in every language.
+            layout(cs.maxWidth, cs.maxHeight) {
+                firstX?.let { first.place(it, pinTop.roundToPx()) }
+                last.place(lastX, pinTop.roundToPx())
+            }
+        }
     }
 }
 
