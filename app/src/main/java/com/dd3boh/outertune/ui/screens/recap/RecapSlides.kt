@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import com.dd3boh.outertune.recap.Recaps
 import com.dd3boh.outertune.recap.WhereFrom
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.PathMeasure
+import android.graphics.Typeface
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -88,14 +92,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -111,6 +118,7 @@ import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -200,9 +208,26 @@ internal object RecapFit {
     fun belowCard(copy: Boolean): Dp =
         CARD_TOP + SHARE_GAP + PILL + SAVE_GAP + PILL + CARD_AIR + if (copy) COPY_GAP + COPY else 0.dp
 
+    /** The year's card is never smaller than this: on a phone on its side its buttons left it a thumbnail. There the slide scrolls. */
+    val CARD_LEAST = 200.dp
+
     /** The year's card: 300 dp across at most, in the 9 to 16 of the picture shared, with its buttons beneath it in what room there is. */
     fun cardWidth(roomWidth: Dp, roomHeight: Dp, copy: Boolean): Dp =
-        minOf(300.dp, roomWidth, (roomHeight - belowCard(copy)) * (9f / 16f))
+        minOf(300.dp, roomWidth, maxOf(CARD_LEAST, (roomHeight - belowCard(copy)) * (9f / 16f)))
+
+    /** The song's bar: its height, the line each of its two texts has, and how many times larger than usual they can be in it. */
+    val BAR = 52.dp
+    val BAR_LINE = 24.dp
+    const val BAR_MOST = 1.5f
+
+    /**
+     * How large, in dp, text of [size] is drawn in a place that can't grow with it: as large as the
+     * phone's text size makes it ([asked], in dp), up to [most] times its usual size.
+     */
+    fun textSize(size: Float, asked: Float, most: Float): Float = min(asked, size * most)
+
+    /** The height of a line in em, for a line [line] dp high under text drawn at [size] dp. */
+    fun lineEm(line: Float, size: Float): Float = line / size
 
     /** How much smaller to draw what needs [need] of height in a space of [width] by [height]: 1 where it fits. */
     fun zoom(width: Dp, height: Dp, need: Dp, fontScale: Float): Float {
@@ -238,6 +263,23 @@ internal object RecapType {
     val tag = TextStyle(fontFamily = display, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 1.em)
     val button = TextStyle(fontFamily = display, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 1.em)
 }
+
+/** The size of a text in a place that can't grow with the phone's text size (RecapFit.textSize): never more than [most] times [size]. */
+@Composable
+internal fun fitted(size: Float, most: Float = 1f): TextUnit =
+    with(LocalDensity.current) { fittedDp(size, most).dp.toSp() }
+
+/**
+ * A line [height] high for a text of fitted([size], [most]), whatever the phone's text size. In em:
+ * since Android 14 larger text doesn't grow in a straight line, and there Compose makes a line height
+ * in sp so many times the text's size. 24 dp written in sp was 28 dp at a text size of 1.5.
+ */
+@Composable
+internal fun fittedLine(height: Dp, size: Float, most: Float = 1f): TextUnit = RecapFit.lineEm(height.value, fittedDp(size, most)).em
+
+@Composable
+private fun fittedDp(size: Float, most: Float): Float =
+    with(LocalDensity.current) { RecapFit.textSize(size, size.sp.toDp().value, most) }
 
 /** A tap on a button of a slide: its own, never also a tap on the story behind it. */
 internal fun Modifier.recapClick(onClick: () -> Unit): Modifier = clickable(onClick = onClick)
@@ -415,9 +457,125 @@ internal fun Sticker(
     }
 }
 
-/** A round lemon badge with a paper edge. */
+/**
+ * Keeps a round badge's words inside its ring. They are any time or date, in any language and in the
+ * phone's own condensed face, and the circle is narrow where the first line stands: "6:01 PM" fits,
+ * "10:45 PM" and "28 janv." are wider.
+ */
+internal object BadgeFit {
+    /** The badge's white edge, which no letter reaches: its soft inner side leaves about a dp between them. */
+    val RING = 4.dp
+
+    /** How wide the small words may be, as a part of the badge: wider than that they take two lines. */
+    const val SMALL = 0.72f
+    const val STEP = 0.03f
+    const val LEAST = 0.55f
+
+    /** How far apart, in px, the points are that stand for a letter's outline. */
+    private const val APART = 1.5f
+
+    /**
+     * A line of words: points along its letters' outlines, x from its middle and then y from its baseline, and how far
+     * its baseline is below the top of all the words it belongs to.
+     */
+    class Line(val outline: FloatArray, val baseline: Float)
+
+    /**
+     * How large to draw the [main] words, as a part of their usual size: the largest at which every letter is within
+     * [radius] of the middle, theirs and the [small] words' under them. Both stand in the middle together, [mainHeight]
+     * high at the usual size and [smallHeight], which stays. Small words that fit at no size have no say.
+     */
+    fun size(radius: Float, main: List<Line>, mainHeight: Float, small: List<Line>, smallHeight: Float): Float {
+        fun inside(lines: List<Line>, top: Float, k: Float) = lines.all { line ->
+            (line.outline.indices step 2).all { hypot(line.outline[it] * k, top + (line.baseline + line.outline[it + 1]) * k) <= radius }
+        }
+        fun top(k: Float) = -(mainHeight * k + smallHeight) / 2f
+        fun mainFits(k: Float) = inside(main, top(k), k)
+        fun smallFits(k: Float) = inside(small, top(k) + mainHeight * k, 1f)
+        val sizes = generateSequence(1f) { it - STEP }.takeWhile { it > LEAST - STEP / 2f }.toList()
+        return sizes.firstOrNull { mainFits(it) && smallFits(it) } ?: sizes.firstOrNull(::mainFits) ?: LEAST
+    }
+
+    /** Whether every line of [layout] but the first begins after a space: in Japanese, "1月28日" broke before its last letter. */
+    fun breaksAtSpaces(layout: TextLayoutResult, text: String): Boolean =
+        betweenWords((1 until layout.lineCount).map { layout.getLineStart(it) }, text)
+
+    /** Whether there is a space right before each of [starts] in [text]. */
+    fun betweenWords(starts: List<Int>, text: String): Boolean = starts.all { it in 1..text.length && text[it - 1].isWhitespace() }
+
+    /** The lines [layout] puts [text] on: the words themselves. */
+    fun broken(layout: TextLayoutResult, text: String): List<String> =
+        (0 until layout.lineCount).map { text.substring(layout.getLineStart(it), layout.getLineEnd(it, visibleEnd = true)).trim() }
+
+    /** Those lines as [face] draws them at [px], each where [layout] has it, [down] px further. */
+    fun lines(layout: TextLayoutResult, text: String, face: Typeface, px: Float, spacing: Float = 0f, down: Float = 0f): List<Line> {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textSize = px; letterSpacing = spacing }
+        return broken(layout, text).mapIndexed { i, words ->
+            val path = android.graphics.Path()
+            paint.getTextPath(words, 0, words.length, -paint.measureText(words) / 2f, 0f, path)
+            Line(points(path), down + layout.getLineBaseline(i))
+        }
+    }
+
+    /** Points all along [path], x and then y. */
+    private fun points(path: android.graphics.Path): FloatArray {
+        val found = ArrayList<Float>()
+        val measure = PathMeasure(path, false)
+        val at = FloatArray(2)
+        do {
+            var along = 0f
+            while (along <= measure.length) {
+                if (measure.getPosTan(along, at, null)) {
+                    found += at[0]
+                    found += at[1]
+                }
+                along += APART
+            }
+        } while (measure.nextContour())
+        return found.toFloatArray()
+    }
+}
+
+/**
+ * A round lemon badge with a paper edge. It is a picture, so its words don't grow with the phone's text
+ * size. [small] takes two lines where one would be wider than the circle ("première écoute"), and
+ * [main] is drawn smaller where a letter would touch the ring (BadgeFit), on the lines it has at its
+ * usual size.
+ */
 @Composable
 internal fun Badge(main: String, s: SlideScope, at: Float, turn: Float, side: Dp, modifier: Modifier = Modifier, small: String? = null, size: Float = 26f) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val centre = androidx.compose.ui.text.style.TextAlign.Center
+    val usual = fittedDp(size, 1f)
+    val smallSize = fittedDp(11f, 1f)
+    // The half dp between its letters that the app's text has, in em: in sp it would grow.
+    val spacing = 0.5f / 11f
+    val smallStyle = LocalTextStyle.current.merge(
+        TextStyle(fontSize = fitted(11f), lineHeight = fittedLine(13.dp, 11f), fontWeight = FontWeight.Bold, letterSpacing = spacing.em, textAlign = centre)
+    )
+    val smallLayout = remember(small, smallStyle, side, density) {
+        small?.let { measurer.measure(it, smallStyle, maxLines = 2, constraints = Constraints(maxWidth = with(density) { (side * BadgeFit.SMALL).roundToPx() })) }
+    }
+    // One line stands where it always did, in the middle of 24 dp. Two are set closer, which leaves the words above them more of the circle.
+    val (above, under) = if ((smallLayout?.lineCount ?: 0) > 1) 5.dp to 2.dp else 8.5.dp to 5.5.dp
+    fun mainStyle(k: Float) = with(density) { RecapType.tag.copy(fontSize = (usual * k).dp.toSp(), lineHeight = 0.95.em, textAlign = centre) }
+    val (words, fit) = remember(main, smallLayout, side, usual, density) {
+        with(density) {
+            val wrapped = measurer.measure(main, mainStyle(1f), maxLines = 2, constraints = Constraints(maxWidth = side.roundToPx()))
+            // On two lines only where a space is between them, and otherwise on one, however wide.
+            val layout = if (BadgeFit.breaksAtSpaces(wrapped, main)) wrapped else measurer.measure(main, mainStyle(1f), softWrap = false, maxLines = 1)
+            val fit = BadgeFit.size(
+                radius = (side / 2 - BadgeFit.RING).toPx(),
+                main = BadgeFit.lines(layout, main, RecapFaces.typeface(900), usual.dp.toPx()),
+                mainHeight = layout.size.height.toFloat(),
+                small = smallLayout?.let { BadgeFit.lines(it, small.orEmpty(), Typeface.DEFAULT_BOLD, smallSize.dp.toPx(), spacing, above.toPx()) }.orEmpty(),
+                smallHeight = smallLayout?.let { above.toPx() + it.size.height + under.toPx() } ?: 0f,
+            )
+            // Smaller words would fit on fewer lines, where they would have to be smaller still.
+            BadgeFit.broken(layout, main).joinToString("\n") to fit
+        }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -426,10 +584,13 @@ internal fun Badge(main: String, s: SlideScope, at: Float, turn: Float, side: Dp
             .size(side)
             .shadow(9.dp, CircleShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
             .background(RecapInk.Lemon, CircleShape)
-            .border(4.dp, RecapInk.White, CircleShape),
+            .border(BadgeFit.RING, RecapInk.White, CircleShape),
     ) {
-        Text(main, style = RecapType.tag.copy(fontSize = size.sp, lineHeight = 0.95.em), color = RecapInk.Ink, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (small != null) Text(small, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink, modifier = Modifier.padding(top = 3.dp))
+        Text(words, style = mainStyle(fit), color = RecapInk.Ink, maxLines = 2, softWrap = false)
+        if (small != null) Text(
+            small, style = smallStyle, color = RecapInk.Ink, maxLines = 2,
+            modifier = Modifier.widthIn(max = side * BadgeFit.SMALL).padding(top = above, bottom = under),
+        )
     }
 }
 
