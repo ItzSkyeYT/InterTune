@@ -233,8 +233,9 @@ object StreamCheck {
      * gone would have the app looking for another copy of everything it is asked to play.
      *
      * A song taken down on a copyright claim reads "It was removed following a copyright removal
-     * request by ..." (30 Nov 2026, every client's answer). No other word here is in that sentence:
-     * it showed as a raw error, and no other copy of the song was looked for.
+     * request by ..." (30 Nov 2026: the answer of five of the six clients asked, while YouTube Music's
+     * web client says "Video unavailable"). No other word here is in that sentence: it showed as a
+     * raw error, and no other copy of the song was looked for.
      */
     private val GONE = listOf(
         "video is not available", "video unavailable", "video is unavailable",

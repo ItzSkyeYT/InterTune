@@ -58,7 +58,6 @@ import com.dd3boh.outertune.constants.DarkMode
 import com.dd3boh.outertune.constants.DarkModeKey
 import com.dd3boh.outertune.LocalBatteryMode
 import com.dd3boh.outertune.playback.BatteryUse
-import com.dd3boh.outertune.constants.PlayerBackgroundStyle
 import com.dd3boh.outertune.constants.PlayerBackgroundStyleKey
 import com.dd3boh.outertune.ui.component.rememberSignedIn
 import com.dd3boh.outertune.ui.utils.fadingEdge
@@ -112,14 +111,7 @@ fun ThumbnailPlaybackError(
         BatteryUse.darkTheme(if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON, batteryMode)
     }
 
-    val textColor = when (playerBackground) {
-        PlayerBackgroundStyle.FOLLOW_THEME -> MaterialTheme.colorScheme.secondary
-        else ->
-            if (useDarkTheme)
-                MaterialTheme.colorScheme.onSurface
-            else
-                MaterialTheme.colorScheme.onPrimary
-    }
+    val textColor = onPlayerBackground(playerBackground, useDarkTheme)
 
     // Decomposing what the user actually saw, "Source error (2000): Unexpected P: Sign in to
     // confirm you're not a bot": "Source error" is ExoPlaybackException, 2000 is
