@@ -43,7 +43,7 @@ class ReleasedFlagsTest {
         "LISTEN_TOGETHER", "METROLIST_IMPORT", "SAVER_NOTE",
         "REPEAT_LIT_BOX", "CAST_AT_TOP", "LOCAL_REMOVE", "PLAYLIST_YT_SEARCH", "HAPTICS_MORE", "VARISPEED",
         "ROOM_AT_FREE_END", "LIVING_TUNE", "HAPTICS_FEEL", "LISTENBRAINZ",
-        "ROOM_HAND_ON", "DOWNLOAD_COPIES_CLEANUP",
+        "ROOM_HAND_ON",
     )
 
     private val sources = File("src/main/java/com/dd3boh/outertune")
@@ -305,7 +305,9 @@ class ReleasedFlagsTest {
     // ---- what goes on for 0.13 ----
 
     @Test
-    fun `the clean-up of the extra download copies is in every build, read where it was written, its texts open`() {
+    fun `the clean-up of the extra download copies is in debug builds only, read where it was written, its texts open`() {
+        // It could keep a file cut short and delete the whole ones (30 Nov 2026): not for testers either, until it can tell.
+        assertEquals(DEBUG_ONLY, flags["DOWNLOAD_COPIES_CLEANUP"])
         assertEquals(
             setOf(
                 "playback/DownloadUtil.kt", "playback/DownloadCopiesCleanup.kt", "ui/component/DownloadCopiesNote.kt",
