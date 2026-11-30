@@ -4,7 +4,6 @@ import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import org.apache.commons.lang3.RandomStringUtils
 import java.time.LocalDateTime
 
 /** A data class, like every row: a song carries its genres, and has to equal its own re-read. */
@@ -26,6 +25,6 @@ data class GenreEntity(
 ) {
 
     companion object {
-        fun generateGenreId() = "LG" + RandomStringUtils.insecure().next(8, true, false)
+        fun generateGenreId() = "LG" + LocalIds.letters()
     }
 }

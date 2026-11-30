@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.models
 
+import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.LocalIds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -84,7 +86,7 @@ class ArtistCreditTest {
         val source = File("src/main/java/com/dd3boh/outertune/db/entities/ArtistEntity.kt").readText()
         assertTrue(
             "ArtistEntity.generateArtistId changed: ArtistCredit.isMadeUp must follow it",
-            "\"LA\" + RandomStringUtils.insecure().next(8, true, false)" in source,
+            "\"LA\" + LocalIds.letters()" in source && LocalIds.LENGTH == 8 && ArtistCredit.isMadeUp(ArtistEntity.generateArtistId()),
         )
     }
 
