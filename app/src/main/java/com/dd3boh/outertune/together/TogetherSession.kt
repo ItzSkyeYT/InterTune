@@ -220,7 +220,10 @@ class TogetherSession(
     val identityHex: String get() = secret.toHex()
 
     /** Who put each song of the room's queue in: only this phone's own teach its recommendations (WhoAdded). */
-    private val whoAdded = WhoAdded(me).also { added -> carried?.let(added::takeOver) }
+    private val whoAdded = WhoAdded(me, before = service::leftByRoom).also { added -> carried?.let(added::takeOver) }
+
+    /** Grows each time whose a song is changes here, so that it is kept then (MusicService.keepRoomSongs). */
+    val songsChanged: Int get() = whoAdded.changes
 
     /**
      * Whether the song [songId], playing here now, teaches this phone's recommendations (MusicService.noteTransition): not
@@ -573,6 +576,14 @@ class TogetherSession(
                 HostAbsence.aliveAt(owner, System.currentTimeMillis(), ownerHeardAt)?.let(service::roomAlive)
                 sayHere()
                 delay(TogetherMessage.HERE_MS)
+            }
+        }
+        // Whose the songs are, kept as it changes and not only at the room's end: a process that ends without a word
+        // (a force-stop, an update, Android itself) has no moment to keep it.
+        scope.launch {
+            while (isActive) {
+                service.keepRoomSongs(this@TogetherSession)
+                delay(SONGS_KEPT_MS)
             }
         }
         // The leader's beat: where it is every couple of seconds, and its queue now and then.
@@ -2459,6 +2470,9 @@ class TogetherSession(
     }
 
     companion object {
+        /** How often a room looks whether whose its songs are has changed (MusicService.keepRoomSongs): only a change is written. */
+        private const val SONGS_KEPT_MS = 2_000L
+
         private const val TAG = "Together"
 
         /** How long a host waits for the rest of a guest's batch of songs before using what came. */

@@ -584,6 +584,36 @@ class MusicService : MediaLibraryService(),
         val songs = room?.carriedSongs() ?: return
         afterRoom.over(queueBoard.getCurrentQueue()?.id ?: return, songs.theirs, songs.mine)
     }
+
+    /**
+     * Whether someone else put [songId] in the queue playing before the room that is on knew of it: in an earlier room with
+     * that queue, or in this one before the app was ended in the middle of it (WhoAdded).
+     */
+    fun leftByRoom(songId: String): Boolean = afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)
+
+    /** The queue and the room's count of changes ([TogetherSession.songsChanged]) last kept, and last seen. */
+    private var whoseKept: Pair<Long, Int>? = null
+    private var whoseSeen: Pair<Long, Int>? = null
+
+    /**
+     * Whose [room]'s songs are, kept while it is on and not only as it ends. A process that ended in the middle of a room,
+     * by a force-stop or an update, forgot it: the room came back, the host sent its whole queue as its own, and a guest's
+     * songs in it taught the host's recommendations (found by a tester, 30 Nov 2026). Looked at every two seconds, and
+     * written only when it changed and is the same twice in a row: never under the queue that was playing before while a
+     * guest's phone loads the room's. Main thread, written off it.
+     */
+    fun keepRoomSongs(room: TogetherSession) {
+        if (together.value !== room) return
+        val now = (queueBoard.getCurrentQueue()?.id ?: return) to room.songsChanged
+        if (now == whoseKept) return
+        if (now != whoseSeen) {
+            whoseSeen = now
+            return
+        }
+        whoseKept = now
+        val songs = room.carriedSongs()
+        scope.launch(Dispatchers.IO) { afterRoom.over(now.first, songs.theirs, songs.mine) }
+    }
     private var roomTouchedAt = 0L
 
     /**
@@ -663,6 +693,9 @@ class MusicService : MediaLibraryService(),
         val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, way = way)
         else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way)
         together.value = session
+        // Another room counts its changes from the start again.
+        whoseKept = null
+        whoseSeen = null
         session.start()
         // Not now for a guest's room that comes back: saved as now, a room its host had closed was kept six more hours
         // by every start.

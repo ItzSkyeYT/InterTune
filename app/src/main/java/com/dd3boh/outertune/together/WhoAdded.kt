@@ -19,14 +19,26 @@ package com.dd3boh.outertune.together
  * this one. A song with no word on it never came through the room: this phone's own pick or its own radio. One that is
  * this phone's stays so for the room's life: a later word from the room never takes it away, and a song put in both
  * by this phone and by someone else is its own too.
+ *
+ * [before] says whether someone else put a song in the queue playing before this room knew of it: in an earlier room with
+ * that queue, or in this one before the app was ended in the middle of it (AfterRoom). Sent by this phone, it stays theirs.
  */
-class WhoAdded(private val me: String, private val kept: Int = KEPT) {
+class WhoAdded(
+    private val me: String,
+    private val kept: Int = KEPT,
+    private val before: (String) -> Boolean = { false },
+) {
     /** Song to the key of the phone that put it in, [me] for this one, the newest word last. */
     private val by = LinkedHashMap<String, String>()
+
+    /** How many times whose a song is has changed, so that it can be kept as it does (MusicService.keepRoomSongs). */
+    var changes = 0
+        private set
 
     /** The phone with [key] put [id] in the room's queue: kept, unless it is this phone's own already. */
     fun put(id: String, key: String) {
         val owner = if (by[id] == me) me else key
+        if (by[id] != owner) changes++
         by.remove(id)
         by[id] = owner
         while (by.size > kept) by.remove(by.keys.first())
@@ -52,12 +64,11 @@ class WhoAdded(private val me: String, private val kept: Int = KEPT) {
 
     /**
      * This phone sends [id] to the room, in its queue or a proposal: whom to name for it, null when it is this phone's own.
-     * A song with no word on it is, from now on.
+     * A song with no word on it is, from now on, unless someone else put it in [before] this room knew of it.
      */
     fun sent(id: String): String? {
-        val owner = by[id]
-        if (owner == null) put(id, me)
-        return owner?.takeIf { it != me }
+        val owner = by[id] ?: (if (before(id)) SOMEONE else me).also { put(id, it) }
+        return owner.takeIf { it != me }
     }
 
     /** Whether [id] teaches this phone's recommendations: its own, or a song that never came through the room. */
