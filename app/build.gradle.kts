@@ -52,8 +52,8 @@ android {
         applicationId = "com.adeebmuhammad.cinematicmusic"
         minSdk = 24
         targetSdk = 36
-        versionCode = 105
-        versionName = "0.12.13"
+        versionCode = 106
+        versionName = "0.12.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Obfuscated, not encrypted, and the difference matters. Anything the app can read, so
