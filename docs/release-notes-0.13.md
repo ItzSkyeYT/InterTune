@@ -168,7 +168,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - The app no longer closes when a play press from the notification, a headset or the widget can't start the song, on a slow phone or just before you swipe the app away (#184, #195, #204, #208, #216). On Android 8 and 9 a very slow start now takes the foreground at once.
 - On Android 10 to 13, a play press from headphones, a car or the widget on a player paused for a while no longer gets the app closed when the song doesn't start (#195, #232).
 - The app no longer closes now and then when you shuffle or change the queue, and the shuffled order is saved (#236).
-- On Android 13 and older, new songs on your phone no longer go missing after you reopen InterTune, and starting a new queue no longer replaces an old one.
+- On Android 11 and possibly other older versions, new songs on your phone no longer go missing after you reopen InterTune, and starting a new queue no longer replaces an old one.
 - A crash in the player's play-time counter is gone (#189, #192, #209, #211, #212).
 - The player's notification is redrawn only when one of its buttons changes, so some phones no longer choke on it (#206, #288).
 - Restoring a backup no longer stops the app just as it swaps the library (#286, #287).
