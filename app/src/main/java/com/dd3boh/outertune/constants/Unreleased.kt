@@ -1047,11 +1047,14 @@ object Unreleased {
      * 23 Nov 2026: five of each of his 397 songs). A card at the top of Library > Downloaded songs says
      * how many there are and the room they take, with Remove and Not now; nothing is deleted before
      * Remove, and each song keeps one file. Without the flag nothing is looked for and the card never
-     * shows. On for everyone in 0.13 (his word of 27 Nov 2026: "only if it works well and is robust
-     * enough"), after a skeptic's tests and an emulator walk with real downloads, planted copies and
-     * look-alikes (experiments/bugs/dvd-copies-1123/robust-1127); its texts open to translators.
+     * shows. It was to be on for everyone in 0.13 (his word of 27 Nov 2026: "only if it works well and is
+     * robust enough"). It isn't: on 30 Nov 2026 a tester's Remove kept a copy cut short, which the scan had
+     * recorded as the song's file, and deleted the two whole ones. The largest isn't always the whole one
+     * either (a copy from Wi-Fi is about twice a whole download from mobile data, cut or not), so it needs
+     * to know which files are whole before it removes one. Debug builds only until then, so not for
+     * testers; its texts stay open to translators.
      */
-    val DOWNLOAD_COPIES_CLEANUP = true
+    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * The adaptive queue reads a skip by what the skipped song is like (an idea of 9 Nov 2026). A song

@@ -8,6 +8,7 @@ package com.dd3boh.outertune.together
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +58,27 @@ class AfterRoomTest {
     }
 
     @Test
+    fun `the app ended in the middle of a room, a guest's song stays theirs as it comes back and once it is over`() {
+        val me = "a".repeat(64)
+        val room = WhoAdded(me)
+        assertNull(room.sent("mine1"))
+        room.put("guest1", "b".repeat(64))
+        // Kept while the room was on. Then the process ends without a word, and everything but the file is gone.
+        AfterRoom(file).over(7L, room.carried().theirs, room.carried().mine)
+        val kept = AfterRoom(file)
+        assertTrue(kept.isTheirs(7L, "guest1"))
+        // The host's room comes back with its queue, which it sends whole.
+        val back = WhoAdded(me, before = { kept.isTheirs(7L, it) })
+        assertEquals(WhoAdded.SOMEONE, back.sent("guest1"))
+        assertNull(back.sent("mine1"))
+        kept.over(7L, back.carried().theirs, back.carried().mine)
+        for (later in listOf(kept, AfterRoom(file))) {
+            assertTrue("still the guest's", later.isTheirs(7L, "guest1"))
+            assertFalse("still this phone's", later.isTheirs(7L, "mine1"))
+        }
+    }
+
+    @Test
     fun `a room of this phone's own songs leaves nothing`() {
         AfterRoom(file).over(7L, theirs = emptyList(), mine = listOf("mine1"))
         assertFalse(file.exists())
@@ -96,6 +118,21 @@ class AfterRoomTest {
         assertTrue(asks, "afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)" in asks && "together.value?.learnsFrom(songId)" in asks)
         assertEquals("nobody asks the room alone", 1, Regex("""learnsFrom\(""").findAll(service).count())
         assertEquals("the play, the like, the swipe out and the queue's run, twice", 5, Regex("""(?<!fun )roomTeaches\(""").findAll(service).count())
+    }
+
+    @Test
+    fun `whose the songs are is kept while the room is on, once it has changed and is the same twice in a row`() {
+        val keep = body("fun keepRoomSongs(")
+        assertTrue(keep, "if (together.value !== room) return" in keep)
+        val steps = listOf("if (now == whoseKept) return", "if (now != whoseSeen) {", "whoseKept = now", "scope.launch(Dispatchers.IO) { afterRoom.over(")
+        assertEquals(keep, steps.map { keep.indexOf(it) }.sorted(), steps.map { keep.indexOf(it) })
+        assertFalse(keep, steps.any { it !in keep })
+        val start = body("fun startTogether(")
+        assertTrue(start, start.indexOf("whoseKept = null") in 0 until start.indexOf("session.start()") && "whoseSeen = null" in start)
+        val session = File("src/main/java/com/dd3boh/outertune/together/TogetherSession.kt").readText()
+        assertTrue("WhoAdded(me, before = service::leftByRoom)" in session)
+        assertTrue("service.keepRoomSongs(this@TogetherSession)" in session)
+        assertTrue("afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)" in service.substringAfter("fun leftByRoom(").substringBefore("\n\n"))
     }
 
     @Test

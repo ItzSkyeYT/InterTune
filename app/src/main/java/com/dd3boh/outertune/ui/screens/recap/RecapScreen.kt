@@ -718,7 +718,7 @@ private fun SongPill(song: RecapSongShown?, night: Boolean, still: Boolean, mute
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(bottom = 12.dp)
             .widthIn(max = 366.dp)
-            .height(52.dp)
+            .height(RecapFit.BAR)
             .shadow(10.dp, shape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
             .clip(shape)
             .background(if (night) RecapInk.NightPill else RecapInk.Ink)
@@ -746,9 +746,10 @@ private fun SongPill(song: RecapSongShown?, night: Boolean, still: Boolean, mute
                     modifier = Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(RecapInk.Cream.copy(alpha = 0.1f)),
                 )
                 Spacer(Modifier.width(10.dp))
+                // The bar is as high at any text size, so its two lines are too, and its words grow only as far as they fit in them.
                 Column(Modifier.widthIn(max = 230.dp)) {
-                    Text(shownSong.title, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = RecapInk.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(shownSong.artists, fontSize = 12.sp, color = RecapInk.Cream.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shownSong.title, fontSize = fitted(13.5f, RecapFit.BAR_MOST), lineHeight = fittedLine(RecapFit.BAR_LINE, 13.5f, RecapFit.BAR_MOST), fontWeight = FontWeight.Bold, color = RecapInk.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shownSong.artists, fontSize = fitted(12f, RecapFit.BAR_MOST), lineHeight = fittedLine(RecapFit.BAR_LINE, 12f, RecapFit.BAR_MOST), color = RecapInk.Cream.copy(alpha = 0.72f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

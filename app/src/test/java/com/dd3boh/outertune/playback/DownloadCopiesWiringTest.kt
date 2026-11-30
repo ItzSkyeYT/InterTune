@@ -30,8 +30,8 @@ class DownloadCopiesWiringTest {
     private fun body(text: String, start: String) = text.substringAfter(start).substringBefore("\n    }\n")
 
     @Test
-    fun `the cleanup is in every build, and nothing is looked for or shown but under its flag`() {
-        assertTrue(flags.contains("val DOWNLOAD_COPIES_CLEANUP = true"))
+    fun `the cleanup is in debug builds only, and nothing is looked for or shown but under its flag`() {
+        assertTrue(flags.contains("val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\""))
         assertTrue("nothing is looked for without it", cleanup.contains("if (!Unreleased.DOWNLOAD_COPIES_CLEANUP || _state.value is State.Removing) return"))
         assertTrue("and no card", note.contains("if (!Unreleased.DOWNLOAD_COPIES_CLEANUP) return"))
         val start = util.substringAfter("firstListing.countDown()").substringBefore("dropSongCacheCopiesOfDownloads()")
