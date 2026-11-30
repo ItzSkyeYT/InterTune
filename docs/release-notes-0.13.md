@@ -40,7 +40,6 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - Choosing a folder offers to move the songs you already downloaded, with a notification while they move.
 - "Download quality" gives downloads a quality of their own, apart from what you stream.
 - "Export to folder", in a song's menu or when you pick songs, saves songs already on your phone to a folder in the format you choose.
-- "Downloaded songs" offers to remove the extra copies of songs an old bug left in the download folder, keeping one file of each. "Not now" asks again a week later.
 - "Remove the download with the like", under "Automatically download your liked songs", takes a song's download away when you unlike it and leaves the songs you downloaded yourself (#64).
 - After a download the app says where the songs went, and a folder that can't be opened says so.
 - A song being converted keeps converting when you leave the app.
@@ -128,7 +127,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - "Advanced", in the player's menu, is now called "Tempo and Pitch".
 - In "Tempo and Pitch", the tempo moves 1% at a time between 90% and 110%, to make a song a little faster or slower.
 - Podcasts and videos that YouTube dubs into other languages play in the language they were made in (#151).
-- Shorts, lives and embedded videos open in the app when you share them to it, even with words around the link, and a YouTube link it can't open says so.
+- Shorts, lives and embedded videos open in the app when you share them to it, even with words around the link, and a video it can't play says so.
 
 ## The queue
 
@@ -173,6 +172,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - A crash in the player's play-time counter is gone (#189, #192, #209, #211, #212).
 - The player's notification is redrawn only when one of its buttons changes, so some phones no longer choke on it (#206, #288).
 - Restoring a backup no longer stops the app just as it swaps the library (#286, #287).
+- Restoring a damaged backup no longer empties your library. It's refused, and nothing changes.
 - On some Xiaomi phones the player no longer stops with a crash after a long listen (#270, #271).
 - A Quick Settings tile no longer closes InterTune when the phone's Quick Settings restart (#227).
 - The "What's playing?" tile no longer closes the app when Quick Settings closes before its question shows.
