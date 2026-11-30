@@ -398,6 +398,7 @@ fun AlbumScreen(
                                         onDismiss = menuState::dismiss,
                                     )
                                 }
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                             }
                         ) {
                             Icon(

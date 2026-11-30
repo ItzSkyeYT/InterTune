@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,7 +48,7 @@ fun RowScope.SelectHeader(
     onRemoveFromQueue: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-
+    val haptic = LocalHapticFeedback.current
     // As wide as its content: the pill the lists float over their foot, the queue's too. The queue's
     // Remove from queue is an item of the pill's menu and not a button beside the close (testers found it
     // "mysterious and dangerous" there; 15 Nov 2026). Undo after it stays as the queue offers it.
@@ -77,6 +79,7 @@ fun RowScope.SelectHeader(
                             onRemoveFromQueue = onRemoveFromQueue,
                         )
                     }
+                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                 }
             ) {
                 Icon(

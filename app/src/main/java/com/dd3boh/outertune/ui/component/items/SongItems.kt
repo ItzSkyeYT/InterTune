@@ -181,7 +181,7 @@ fun SongListItem(
                                 }
                             }
 
-                            haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
+                            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                         }
                     ) {
                         Icon(
