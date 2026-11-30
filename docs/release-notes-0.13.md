@@ -24,7 +24,6 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - One person chooses the music, and control only changes from the host's decision: the host can give it to someone else, take it back, remove someone or close the room, and everyone is told who has it now.
 - Whoever is in control can tap a song to play it now, and the songs everyone added stay queued after it. Starting a whole album, playlist or radio switches the room to it, and the added songs that haven't played yet go right after its first song.
 - The host can leave without closing the room: it goes on with a new host, whoever is in control or else whoever has been there longest.
-- If your connection is too slow to keep up, you're moved to where the room is, or told your connection can't keep up.
 - When the person in control plays a song from their own files, everyone else hears it from YouTube Music, which can be a slightly different version, and the room says so when it can't find it there. A file downloaded from YouTube plays for them as that exact song.
 - A short tour, "How rooms work", opens in your first room and again from the room's sheet or "Settings > Listen together". After its pages, a walk over the room's own sheet shows what each part does.
 - The host sees who joins, and nobody can join a closed room.
@@ -169,6 +168,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - The app no longer closes when a play press from the notification, a headset or the widget can't start the song, on a slow phone or just before you swipe the app away (#184, #195, #204, #208, #216). On Android 8 and 9 a very slow start now takes the foreground at once.
 - On Android 10 to 13, a play press from headphones, a car or the widget on a player paused for a while no longer gets the app closed when the song doesn't start (#195, #232).
 - The app no longer closes now and then when you shuffle or change the queue, and the shuffled order is saved (#236).
+- On Android 13 and older, starting a new queue after reopening InterTune no longer replaces an old one.
 - A crash in the player's play-time counter is gone (#189, #192, #209, #211, #212).
 - The player's notification is redrawn only when one of its buttons changes, so some phones no longer choke on it (#206, #288).
 - Restoring a backup no longer stops the app just as it swaps the library (#286, #287).
