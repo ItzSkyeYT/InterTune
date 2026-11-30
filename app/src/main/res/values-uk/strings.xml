@@ -282,7 +282,7 @@
     <string name="backup_create_failed">Не вдалося створити резервну копію</string>
     <string name="restore_failed">Не вдалося відновити з резервної копії</string>
     <string name="discord_integration">Інтеграція з Discord</string>
-    <string name="discord_information">InterTune використовує бібліотеку KizzyRPC для встановлення статусу вашого облікового запису Discord. Це передбачає використання підключення через Discord Gateway, що може вважатися порушенням умов використання Discord. Однак, наразі немає відомих випадків блокування облікових записів користувачів з цієї причини. Використовуйте на свій страх і ризик.\n\nInterTune буде зчитувати тільки ваш токен, а все інше зберігається локально.</string>
+    <string name="discord_information">Cinematic Music використовує бібліотеку KizzyRPC для встановлення статусу вашого облікового запису Discord. Це передбачає використання підключення через Discord Gateway, що може вважатися порушенням умов використання Discord. Однак, наразі немає відомих випадків блокування облікових записів користувачів з цієї причини. Використовуйте на свій страх і ризик.\n\nCinematic Music буде зчитувати тільки ваш токен, а все інше зберігається локально.</string>
     <string name="dismiss">Закрити</string>
     <string name="options">Налаштування</string>
     <string name="preview">Попередній перегляд</string>
@@ -298,7 +298,7 @@
     <string name="use_login_for_browse">Використовуйте логін для перегляду вмісту</string>
     <string name="action_login">Увійти</string>
     <string name="favorite_artists">Улюблені виконавці</string>
-    <string name="crash_report_title">Збій InterTune минулого разу</string>
+    <string name="crash_report_title">Збій Cinematic Music минулого разу</string>
     <string name="crash_report_text">Перепрошуємо. Помилка нижче залишилась на цьому телефоні і нічого не було нікуди надіслано. Повідомлення про помилку допомагає полагодити її на вашому девайсі.</string>
     <string name="crash_report_github">Повідомити про помилку на GitHub</string>
     <string name="crash_report_copy">Копіювати</string>

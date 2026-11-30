@@ -113,6 +113,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // Look and feel
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.animations_title, R.string.animations_description, words = listOf(R.string.search_words_animations), there = Unreleased.ANIMATIONS_SWITCH),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.back_animations, R.string.back_animations_description, words = listOf(R.string.search_words_back_animations)),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.cinematic_look, R.string.cinematic_look_description),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.enable_dynamic_theme, R.string.enable_dynamic_theme_description, words = listOf(R.string.search_words_dynamic_theme)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.high_contrast, R.string.high_contrast_description, under = R.string.enable_dynamic_theme),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.dark_theme, words = listOf(R.string.search_words_dark_theme)),
@@ -288,8 +289,6 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_ADVANCED, R.string.dev_settings_title, R.string.dev_settings_description, words = listOf(R.string.search_words_developer)),
 
     // About
-    SettingEntry(Tour.ROUTE_ABOUT, R.string.attribution_title),
-    SettingEntry(Tour.ROUTE_ABOUT, R.string.oss_licenses_title, words = listOf(R.string.search_words_licenses)),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.walkthrough_start, words = listOf(R.string.search_words_tutorial)),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.welcome_back_entry, words = listOf(R.string.search_words_whats_new)),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.tour_closer_entry, words = listOf(R.string.search_words_tutorial)),

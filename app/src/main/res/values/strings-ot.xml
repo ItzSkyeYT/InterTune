@@ -47,7 +47,7 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <!-- Player -->
     <!-- A YouTube link pasted in the search or shared to the app (youtubeNavigator): a video that is no song on YouTube Music, and no answer at all (with Retry; offline it says error_no_internet). For 0.13, the French beside them in values-fr. -->
-    <string name="err_invalid_ytm_song">InterTune can\'t play this video. It isn\'t a song on YouTube Music.</string>
+    <string name="err_invalid_ytm_song">Cinematic Music can\'t play this video. It isn\'t a song on YouTube Music.</string>
     <string name="link_open_failed">Couldn\'t open this link. Try again in a moment.</string>
     <string name="err_play_next_on_error">Couldn\'t play it. Playing the next song.</string>
     <string name="err_stop_on_error">Error occurred. Playback stopped</string>
@@ -190,7 +190,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="adaptive_pick_mark">New pick</string>
     <!-- End of Keep radios up to date, 0.12. -->
     <string name="playback_auth_mode">Use my account to play</string>
-    <string name="playback_auth_mode_description">Whether InterTune can ask YouTube for songs as your account. Some songs need it.</string>
+    <string name="playback_auth_mode_description">Whether Cinematic Music can ask YouTube for songs as your account. Some songs need it.</string>
     <string name="playback_auth_never">Never</string>
     <string name="playback_auth_when_refused">Only when a song is refused</string>
     <string name="playback_auth_always">Always</string>
@@ -262,7 +262,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="help_contact_email_inquiries">Other questions (email)</string>
     <string name="help_support_forum">Help and support (Via GitHub)</string>
     <string name="help_discord">Official Discord</string>
-    <string name="help_translate">Help translate InterTune (Via Weblate)</string>
+    <string name="help_translate">Help translate Cinematic Music (Via Weblate)</string>
     <string name="no_updates_available">No updates available</string>
     <string name="update_check_failed">Could not check for updates</string>
     <string name="oss_licenses_title">Open source licenses</string>
@@ -348,7 +348,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="queue_button_description">Opens the queue from a button instead of pulling it up.</string>
     <string name="media_control_buttons">Media control buttons</string>
     <string name="android_auto_missing">Not showing in your car?</string>
-    <string name="android_auto_missing_body">Android Auto only lists apps that Google Play installed, so it hides InterTune. To bring it in: open Android Auto\'s settings on your phone and tap the Version line ten times. Then open Developer settings from the menu at the top and turn on Unknown sources.</string>
+    <string name="android_auto_missing_body">Android Auto only lists apps that Google Play installed, so it hides Cinematic Music. To bring it in: open Android Auto\'s settings on your phone and tap the Version line ten times. Then open Developer settings from the menu at the top and turn on Unknown sources.</string>
     <string name="media_control_buttons_explain">Visible in the notification and on the lock screen. Tap the two you want, in order.</string>
     <string name="media_control_repeat">Repeat</string>
     <string name="loudness_repair">Fix song volumes</string>
@@ -370,7 +370,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="oobe_update_auto_description">Download it in the background so it\'s ready. Android will still ask you first.</string>
     <string name="oobe_polls_answered">You can change this any time in Settings</string>
     <string name="oobe_usage_count_answered">You can change this any time in Settings</string>
-    <string name="poll_title">A question from InterTune</string>
+    <string name="poll_title">A question from Cinematic Music</string>
     <string name="poll_dismiss">Dismiss this question</string>
     <string name="poll_close">Close</string>
     <string name="poll_send">Send my answer</string>
@@ -381,7 +381,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="grp_polls">Questions and news</string>
     <string name="polls_enabled">Occasional questions</string>
     <string name="polls_enabled_description">Now and then, about what to build next</string>
-    <string name="polls_enabled_info">Now and then InterTune fetches a short question from GitHub, intertune.app and Cloudflare (GitLab when those are down), and shows it on Home. Your answer is anonymous.</string>
+    <string name="polls_enabled_info">Now and then Cinematic Music fetches a short question from GitHub and Cloudflare (GitLab when those are down), and shows it on Home. Your answer is anonymous.</string>
     <string name="polls_none">No questions right now</string>
     <string name="polls_one_waiting">There is a question waiting</string>
     <string name="news_one_waiting">There is news waiting</string>
@@ -389,7 +389,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="polls_forget">Let me be asked again</string>
     <string name="announcement_banner_hint">Tap to read</string>
     <string name="announcement_dismiss">Dismiss this announcement</string>
-    <string name="announcement_title">News from InterTune</string>
+    <string name="announcement_title">News from Cinematic Music</string>
     <string name="shortcut_play_liked">Play liked songs</string>
     <string name="shortcut_no_liked_songs">No liked songs yet</string>
     <string name="announcement_done">Got it</string>
@@ -400,33 +400,33 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="catch_up_body">These settings need your say-so, and this install has never been asked.</string>
     <string name="catch_up_done">Done</string>
     <!-- Under the questions of that screen once every one has its answer. %1$s is its button, catch_up_done. -->
-    <string name="catch_up_all_answered">Thank you!</string>
+    <string name="catch_up_all_answered">Thank you! Tap \"%1$s\" to finish.</string>
     <string name="polls_opt_in_title">Ask you the occasional question?</string>
-    <string name="polls_opt_in_body">Now and then InterTune can ask a short question on Home about what to build next. Answers and first opens are counted anonymously, and you can turn this off in Settings any time.</string>
+    <string name="polls_opt_in_body">Now and then Cinematic Music can ask a short question on Home about what to build next. Answers and first opens are counted anonymously, and you can turn this off in Settings any time.</string>
     <string name="polls_opt_in_yes">Yes, ask me</string>
     <string name="polls_opt_in_no">No thanks</string>
-    <string name="news_enabled">News from InterTune</string>
+    <string name="news_enabled">News from Cinematic Music</string>
     <string name="news_enabled_description">New features and other news</string>
-    <string name="news_enabled_info">Now and then InterTune fetches news from GitHub, intertune.app and Cloudflare (GitLab when those are down), and shows it on Home. Opening one sends its title and the app version, to count readers.</string>
-    <string name="news_opt_in_title">Get news from InterTune?</string>
-    <string name="news_opt_in_body">Now and then InterTune can show a short announcement on Home, like a new feature. Opening one is counted anonymously, and you can turn this off in Settings any time.</string>
+    <string name="news_enabled_info">Now and then Cinematic Music fetches news from GitHub and Cloudflare (GitLab when those are down), and shows it on Home. Opening one sends its title and the app version, to count readers.</string>
+    <string name="news_opt_in_title">Get news from Cinematic Music?</string>
+    <string name="news_opt_in_body">Now and then Cinematic Music can show a short announcement on Home, like a new feature. Opening one is counted anonymously, and you can turn this off in Settings any time.</string>
     <string name="news_opt_in_yes">Yes, show me</string>
     <string name="oobe_news_answered">You can change this any time in Settings, under Questions and news.</string>
     <string name="grp_usage_count">Anonymous count</string>
     <string name="usage_count_enabled">Count this install</string>
-    <string name="usage_count_enabled_description">One anonymous message a day, to know how many people use InterTune.</string>
+    <string name="usage_count_enabled_description">One anonymous message a day, to know how many people use Cinematic Music.</string>
     <!-- The (i) of Count this install: what it sends. -->
     <string name="usage_count_enabled_info">Sent once a day:\n• a random name, new every month\n• if you got the app from F-Droid\n• the app and Android versions\nNever what you play, your account or anything tied to your phone.</string>
     <string name="usage_count_forget">Get a new name</string>
     <string name="usage_count_forget_description">Drops the random name this install is counted under. The next count uses a new one.</string>
     <string name="usage_count_opt_in_title">Count this install?</string>
-    <string name="usage_count_opt_in_body">Once a day InterTune can send a short message saying it\'s still in use: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives no download figures, so this is the only way to know how many people use InterTune. You can turn it off any time.</string>
+    <string name="usage_count_opt_in_body">Once a day Cinematic Music can send a short message saying it\'s still in use: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives no download figures, so this is the only way to know how many people use Cinematic Music. You can turn it off any time.</string>
     <string name="usage_count_opt_in_yes">Yes, count me</string>
     <string name="grp_updates">Updates</string>
     <string name="update_available_title">Available</string>
     <string name="update_available_description">Opens the release page to read what changed and download it yourself.</string>
     <string name="update_install">Download and install</string>
-    <string name="update_prompt_title">InterTune %1$s is available</string>
+    <string name="update_prompt_title">Cinematic Music %1$s is available</string>
     <string name="update_prompt_ready">Already downloaded and ready to install.</string>
     <string name="update_prompt_needs_permission">Downloaded and ready. Android needs your permission the first time.</string>
     <string name="update_prompt_allow">Continue</string>
@@ -436,14 +436,14 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_prompt_fdroid">Update in F-Droid</string>
     <string name="update_fdroid_note">This copy came from F-Droid, so updates come from there. F-Droid builds each release itself, so a new one can take a little while.</string>
     <string name="update_fdroid_source">Updates come from F-Droid</string>
-    <string name="update_check_description_fdroid">Checks GitHub and intertune.app so you know when a release exists. Your copy came from F-Droid, so that is where it gets installed from, and F-Droid may not have built it yet.</string>
+    <string name="update_check_description_fdroid">Checks GitHub so you know when a release exists. Your copy came from F-Droid, so that is where it gets installed from, and F-Droid may not have built it yet.</string>
     <string name="update_auto">Download updates automatically</string>
     <string name="update_auto_description">Downloads new versions in the background so they\'re ready. Android still asks you before installing.</string>
     <string name="update_install_description">Downloads the new version and asks Android to install it. Nothing is installed without your OK.</string>
     <string name="update_downloading">Downloading, %1$d%%. Tap to stop.</string>
     <string name="update_downloading_indeterminate">Downloading. Tap to stop.</string>
     <string name="update_awaiting_confirmation">Ready. Android will ask you to confirm the install.</string>
-    <string name="update_needs_permission">Android needs your permission for InterTune to install apps. Tap to open that setting, then come back and try again.</string>
+    <string name="update_needs_permission">Android needs your permission for Cinematic Music to install apps. Tap to open that setting, then come back and try again.</string>
     <string name="update_install_failed">Could not install: %1$s. You can still download it yourself from the release page.</string>
     <string name="update_blocked_samsung">The install did not go through: Samsung\'s Auto Blocker probably stopped it. Turn it off, then come back here and the install starts again by itself. You can turn Auto Blocker back on right after.</string>
     <string name="auto_blocker_note">Updated. If you turned Auto Blocker off for this, you can turn it back on now.</string>
@@ -454,15 +454,15 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_skip">Skip this version</string>
     <string name="update_installed_version">Installed version</string>
     <string name="update_check">Tell me about updates</string>
-    <string name="update_check_description">Checks GitHub and intertune.app for a new version each time you open the app. Nothing installs without your OK.</string>
+    <string name="update_check_description">Checks GitHub for a new version each time you open the app. Nothing installs without your OK.</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="audio_offload">Enable offload</string>
     <string name="audio_offload_description">Can save battery, but may cause playback glitches on some phones.</string>
     <string name="keep_alive_title">Prevent system killing app</string>
-    <string name="keep_alive_description">Use a persistent foreground service to prevent InterTune from being closed in the background</string>
+    <string name="keep_alive_description">Use a persistent foreground service to prevent Cinematic Music from being closed in the background</string>
     <string name="persistent_queue_desc_ot">Restore previous open queue(s) when the app starts</string>
     <string name="min_playback_duration">Minimum playback duration</string>
-    <string name="min_playback_duration_description">How much of a song has to play to count as a play, for play counts, the most played and your YouTube history. This doesn\'t affect InterTune\'s history.</string>
+    <string name="min_playback_duration_description">How much of a song has to play to count as a play, for play counts, the most played and your YouTube history. This doesn\'t affect Cinematic Music\'s history.</string>
     <string name="swipe2Queue">Swipe to queue</string>
     <string name="swipe2Queue_description">Swipe a song to play it next.</string>
     <string name="seek_increment">Seek increment</string>
@@ -634,7 +634,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="dl_migrate_description">Moves downloads from the app\'s own storage to your phone\'s storage.</string>
     <string name="dl_migrate_confirm">This will migrate ALL internal downloads to \"%s\", and this action cannot be undone. Continue?</string>
     <string name="dl_main_path_title">Set external download folder…</string>
-    <string name="dl_main_path_description">Pick an empty folder: InterTune may change or delete files in it.</string>
+    <string name="dl_main_path_description">Pick an empty folder: Cinematic Music may change or delete files in it.</string>
     <string name="dl_oobe_tooltip">Songs are downloaded to the app\'s private storage. To download to a folder you can reach, choose one here; you can change it later in Settings.</string>
     <string name="dl_rescan_title">Rescan download folders…</string>
     <string name="dl_rescan_description">Do this if you changed files in your download folders yourself.</string>
@@ -651,7 +651,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="dl_size_used_cache">Internal: %s used</string>
     <string name="dl_size_used_main">External: %s used</string>
     <string name="dl_size_used_extra">Extra imports: %s used</string>
-    <string name="dl_storage_tooltip">Internal downloads stay in the app\'s own storage. External ones go to a folder you choose: pick an empty one, as InterTune may change or delete files there. Extra import folders are only read.</string>
+    <string name="dl_storage_tooltip">Internal downloads stay in the app\'s own storage. External ones go to a folder you choose: pick an empty one, as Cinematic Music may change or delete files there. Extra import folders are only read.</string>
     <string name="restart_to_apply_changes">An app restart is required for changes to take effect</string>
 
 <!-- Privacy settings -->
@@ -672,7 +672,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="max_queues_title">Maximum number of queues</string>
 
 <!-- Setup wizard -->
-    <string name="oobe_welcome_message">Welcome to InterTune</string>
+    <string name="oobe_welcome_message">Welcome to Cinematic Music</string>
     <string name="oobe_welcome_tip">For the best experience, we recommend completing a quick setup to personalize key settings like theme, YouTube account, local media, and downloads.</string>
 
     <!-- Landing -->
@@ -685,8 +685,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="oobe_cross_platform_sync">Cross-Platform Sync</string>
     <string name="oobe_cross_platform_sync_description">Keep your music in harmony across devices</string>
     <string name="oobe_update_check_title">Tell you about updates?</string>
-    <string name="oobe_update_check_description">InterTune isn\'t on an app store, so it checks GitHub and intertune.app for new versions when you open it. It can download and install them for you (Android asks you first).</string>
-    <string name="oobe_update_check_description_fdroid">You got InterTune from F-Droid, so F-Droid keeps it up to date and you don\'t need this. It can still check GitHub and intertune.app and tell you about a new version, usually a bit before F-Droid has it.</string>
+    <string name="oobe_update_check_description">Cinematic Music isn\'t on an app store, so it checks GitHub for new versions when you open it. It can download and install them for you (Android asks you first).</string>
+    <string name="oobe_update_check_description_fdroid">You got Cinematic Music from F-Droid, so F-Droid keeps it up to date and you don\'t need this. It can still check GitHub and tell you about a new version, usually a bit before F-Droid has it.</string>
     <string name="oobe_update_check_yes">Yes, check</string>
     <string name="oobe_update_check_no">No thanks</string>
     <string name="oobe_update_check_answered">You can change this any time in Settings, under Updates.</string>
@@ -694,7 +694,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="oobe_use_backup">I have a backup</string>
 
     <!-- Interface setup page -->
-    <string name="oobe_interface_subtitle">Customize how InterTune looks and what content it shows you.</string>
+    <string name="oobe_interface_subtitle">Customize how Cinematic Music looks and what content it shows you.</string>
 
     <!-- Account setup page -->
     <string name="oobe_ytm_logon_title">Account</string>
@@ -711,7 +711,7 @@ while also allowing users to translate our app as well. New, specific strings to
 
     <!-- Setup complete -->
     <string name="oobe_complete_title">You\'re All Set!</string>
-    <string name="oobe_complete">InterTune is set up and ready to use. Explore your music, discover new tracks, and enjoy the experience!</string>
+    <string name="oobe_complete">Cinematic Music is set up and ready to use. Explore your music, discover new tracks, and enjoy the experience!</string>
 
     <!-- The short setup (ShortSetup.kt), on in every build from 0.11.5 (Unreleased.SHORT_SETUP). -->
     <string name="setup_welcome_body">Good to have you here. This is what you get.</string>
@@ -741,12 +741,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="setup_choices_title">A few questions</string>
     <string name="setup_choices_body">You can change your mind later in Settings.</string>
     <string name="setup_updates_question">Hear about new versions?</string>
-    <string name="setup_updates_line">Looks on GitHub and intertune.app for a new version when you open the app.</string>
-    <string name="setup_updates_line_fdroid">F-Droid keeps your copy up to date. This looks on GitHub and intertune.app, where a release appears a little earlier.</string>
+    <string name="setup_updates_line">Looks on GitHub for a new version when you open the app.</string>
+    <string name="setup_updates_line_fdroid">F-Droid keeps your copy up to date. This looks on GitHub, where a release appears a little earlier.</string>
     <string name="setup_updates_short">New versions</string>
-    <string name="setup_word_question">A word from InterTune now and then?</string>
+    <string name="setup_word_question">A word from Cinematic Music now and then?</string>
     <string name="setup_word_line">A piece of news or a short question on Home, a few times a year.</string>
-    <string name="setup_word_short">A word from InterTune</string>
+    <string name="setup_word_short">A word from Cinematic Music</string>
     <string name="setup_count_question">Count this install?</string>
     <string name="setup_count_line">One short message a day that says this install is in use. Never what you play.</string>
     <string name="setup_count_short">Count this install</string>
@@ -844,15 +844,15 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="stop_music_on_task_clear_description">Stop the music when you swipe the app away from your recent apps.</string>
     <string name="enable_dynamic_theme_description">The app\'s colours follow the cover of the song playing.</string>
     <string name="pure_black_description">Saves a little battery on OLED screens.</string>
-    <string name="min_playback_duration_short">How much of a song has to play to count as a play, in InterTune and in your YouTube Music history.</string>
+    <string name="min_playback_duration_short">How much of a song has to play to count as a play, in Cinematic Music and in your YouTube Music history.</string>
     <string name="throttle_banner_title">YouTube has paused this connection</string>
     <plurals name="throttle_banner_body">
         <item quantity="one">Recommendations, downloads and sync are on hold for about a minute. Songs you tap still try to play.</item>
         <item quantity="other">Recommendations, downloads and sync are on hold for about %1$d minutes. Songs you tap still try to play.</item>
     </plurals>
     <string name="share_audio_focus">Let other apps play at the same time</string>
-    <string name="share_audio_focus_description">InterTune doesn\'t stop other apps\' sound when it plays.</string>
-    <string name="share_audio_focus_explain">InterTune keeps playing alongside other apps, and doesn\'t turn itself down for navigation or alarms. Calls still mute it.</string>
+    <string name="share_audio_focus_description">Cinematic Music doesn\'t stop other apps\' sound when it plays.</string>
+    <string name="share_audio_focus_explain">Cinematic Music keeps playing alongside other apps, and doesn\'t turn itself down for navigation or alarms. Calls still mute it.</string>
     <string name="resume_on_bluetooth">Bluetooth auto-resume</string>
     <string name="resume_on_bluetooth_description">If Bluetooth drops and comes back soon after, the music starts again.</string>
     <string name="sleep_timer_notif_end_of_song">The music stops at the end of this song</string>
@@ -882,15 +882,15 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognition_phone_note">Uses Android\'s screen recording to find songs playing from other apps. Only the audio from the recording is taken.</string>
     <string name="recognition_phone_tile">Song on this device</string>
     <string name="recognition_service_title_phone">Listening to this device</string>
-    <string name="recognition_phone_found_tap">tap to open in InterTune</string>
+    <string name="recognition_phone_found_tap">tap to open in Cinematic Music</string>
     <string name="recognition_phone_nothing">No song found on this device</string>
     <string name="recognition_phone_nothing_hint">Try again while the song is playing.</string>
     <string name="recognition_phone_results_channel">Songs found on this device</string>
-    <string name="recognition_phone_needs_permission">InterTune needs the microphone to listen to this device too.</string>
-    <string name="recognition_phone_heard_nothing">No sound came through from the device. InterTune\'s own songs are left out, and some apps block recording.</string>
+    <string name="recognition_phone_needs_permission">Cinematic Music needs the microphone to listen to this device too.</string>
+    <string name="recognition_phone_heard_nothing">No sound came through from the device. Cinematic Music\'s own songs are left out, and some apps block recording.</string>
     <string name="recognition_room_tile">Song around you</string>
     <string name="recognition_phone_continue">Continue</string>
-    <string name="recognition_phone_needs_notifications">InterTune needs notifications to give you the song.</string>
+    <string name="recognition_phone_needs_notifications">Cinematic Music needs notifications to give you the song.</string>
     <string name="recognise_tap_to_listen">Tap to listen</string>
     <string name="recognise_screen_off_hint">You can turn the screen off while recognition is running.</string>
     <string name="recognise_history_title">Recognised this session</string>
@@ -898,7 +898,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognise_settings">Song recognition</string>
 
     <!-- Walkthrough -->
-    <string name="walkthrough_title_first">Welcome to InterTune</string>
+    <string name="walkthrough_title_first">Welcome to Cinematic Music</string>
     <string name="walkthrough_description">A quick run through the app and anything added since you last opened it.</string>
     <string name="walkthrough_progress">%1$d of %2$d</string>
     <string name="walkthrough_skip">Skip</string>
@@ -910,7 +910,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="tour_search_body">Search your library and YouTube Music from the same box.</string>
     <string name="tour_quickpicks_title">Quick picks</string>
     <string name="tour_quickpicks_body">Discover reaches further out than Auto.</string>
-    <string name="tour_recognise_body">Tap this and hold the phone up. InterTune listens through the microphone for a few seconds and names the song playing around you.</string>
+    <string name="tour_recognise_body">Tap this and hold the phone up. Cinematic Music listens through the microphone for a few seconds and names the song playing around you.</string>
     <string name="tour_library_title">Your library lives here</string>
     <string name="tour_library_body">Playlists, albums, artists and everything saved to this device.</string>
     <string name="tour_settings_body">You\'ll find these in Settings.</string>
@@ -986,8 +986,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_player_pins_here">Tap a button to pin it to the player, and tap it again to put it back in the menu.</string>
     <string name="new_settings_search_here">Type what you want to change, typos and all, and tap a result to land right on it.</string>
     <string name="new_battery_use_here">Pick Full, Balanced or Saver in here, and Saver comes on with the phone\'s battery saver.</string>
-    <!-- About in a fork's build, in place of InterTune's name and logo (FORKS.md, his yes of 27 Oct 2026). -->
-    <string name="unofficial_build">Unofficial build. This app is based on InterTune but is not InterTune, and InterTune\'s maker does not support it.</string>
+    <!-- About in a fork's build, in place of Cinematic Music's name and logo (FORKS.md, his yes of 27 Oct 2026). -->
+    <string name="unofficial_build">Unofficial build. This app is based on Cinematic Music but is not Cinematic Music, and Cinematic Music\'s maker does not support it.</string>
     <string name="new_import_body">Bring your playlists from Spotify, Apple Music, Deezer and others. Each song is looked up on YouTube Music.</string>
     <string name="new_import_way">Import from another app is in here. It brings your playlists over from Spotify, Apple Music and others.</string>
     <string name="new_import_here">Pick the app your playlists are in and follow its three steps.</string>
@@ -1020,7 +1020,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="tour_settings_look_title">How it looks and sounds</string>
     <string name="tour_settings_look_body">Theme and the player\'s background, sound quality and spatial audio, naming a song, lyrics.</string>
     <string name="tour_settings_kept_title">What is kept</string>
-    <string name="tour_settings_kept_body">Downloads and the space they take, backups, your listening history, and whether InterTune may ask you a question or count this install.</string>
+    <string name="tour_settings_kept_body">Downloads and the space they take, backups, your listening history, and whether Cinematic Music may ask you a question or count this install.</string>
     <string name="tour_settings_rest_title">Updates and the rest</string>
     <string name="tour_settings_rest_body">New versions, how Quick picks chooses, the switches most people never need, and this walk again under About.</string>
 
@@ -1077,7 +1077,7 @@ while also allowing users to translate our app as well. New, specific strings to
 
     <string name="walkthrough_recognition_title">Name a song playing near you</string>
     <string name="walkthrough_settings_title">All of it is a setting</string>
-    <string name="recognise_settings_description">What happens when you ask InterTune to name what is playing.</string>
+    <string name="recognise_settings_description">What happens when you ask Cinematic Music to name what is playing.</string>
     <string name="recognise_keep_listening_desc">The big button keeps going until you stop it, instead of stopping after one song.</string>
     <string name="recognise_keep_listening_explain">\"Keep listening\" doesn\'t stop after the first song and adds each new one it hears, even with the screen off. It uses the mic and data the whole time, so it costs battery.</string>
     <string name="recognise_pause_title">Pause my music while listening</string>
@@ -1102,18 +1102,18 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognise_playlist_name">Heard on %1$s</string>
     <string name="recognise_save_failed">Could not save the playlist</string>
     <string name="lastfm_connect">Connect a Last.fm account</string>
-    <string name="lastfm_connect_description">Sign in on Last.fm\'s own page and approve InterTune. Your password never goes through this app.</string>
+    <string name="lastfm_connect_description">Sign in on Last.fm\'s own page and approve Cinematic Music. Your password never goes through this app.</string>
     <string name="lastfm_connected_as">Connected as %1$s</string>
     <string name="lastfm_disconnect_description">Tap to disconnect. Nothing already scrobbled is removed.</string>
     <string name="lastfm_scrobble">Scrobble what I play</string>
     <string name="lastfm_scrobble_description">Adds the songs you finish to your Last.fm history. Off, you stay connected without recording anything.</string>
     <string name="lastfm_unavailable">Not available in this build</string>
-    <string name="lastfm_unavailable_description">This copy of InterTune was built without a Last.fm key. Official releases have one.</string>
+    <string name="lastfm_unavailable_description">This copy of Cinematic Music was built without a Last.fm key. Official releases have one.</string>
     <string name="lastfm_login_failed">Last.fm would not start the login: %1$s</string>
     <string name="lastfm_ended">Last.fm no longer works here</string>
     <string name="lastfm_ended_description">Last.fm turned this app\'s key away, so nothing more is sent to it. Your scrobbles stay on Last.fm.</string>
     <string name="polls_unavailable">Not available in this build</string>
-    <string name="polls_unavailable_description">This copy of InterTune was built without a source for questions.</string>
+    <string name="polls_unavailable_description">This copy of Cinematic Music was built without a source for questions.</string>
     <string name="playlist_empty_title">Let\'s find something for this playlist</string>
     <string name="playlist_empty_search_hint">Search for songs</string>
     <string name="playlist_empty_hint">Search above to add your first song.</string>
@@ -1193,7 +1193,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognition_msg_secret">Somewhere in here a Fourier transform is having the time of its life</string>
     <string name="background_channel">Background checks</string>
     <string name="background_update_title">A new version is available</string>
-    <string name="background_update_text">InterTune %1$s is ready to install.</string>
+    <string name="background_update_text">Cinematic Music %1$s is ready to install.</string>
     <string name="background_poll_title">A new question</string>
     <string name="background_check_interval">Check in the background</string>
     <string name="background_check_interval_desc">How often to check for updates and questions while the app is closed.</string>
@@ -1263,7 +1263,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="spatial_audio_status_platform_off">The phone has its own spatial audio, switched off.</string>
     <string name="spatial_audio_status_platform_on">The phone has its own spatial audio, switched on.</string>
     <string name="spatial_audio_status_unreadable">Could not read: %1$s</string>
-    <string name="spatial_audio_status_explain">First, whether InterTune can follow your head on this phone. Then, whether the phone has spatial audio of its own: \"Surround upmix\" needs it.</string>
+    <string name="spatial_audio_status_explain">First, whether Cinematic Music can follow your head on this phone. Then, whether the phone has spatial audio of its own: \"Surround upmix\" needs it.</string>
     <string name="spatial_audio_needs_13">Needs Android 13 or later.</string>
     <string name="recommendations">Recommendations</string>
     <string name="queue_learn_off">Don\'t learn from this</string>
@@ -1334,7 +1334,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="familiarity_description">Songs you\'ve enjoyed lately and are due to hear again: %1$d of 20 cards.</string>
     <string name="why_these_lane_again">%1$d you come back to</string>
     <string name="similar_source">Similar songs from</string>
-    <string name="login_reassurance">This is Google\'s own sign-in page. InterTune never sees your password. It keeps only the sign-in YouTube Music hands back.</string>
+    <string name="login_reassurance">This is Google\'s own sign-in page. Cinematic Music never sees your password. It keeps only the sign-in YouTube Music hands back.</string>
     <string name="login_secure">Secure connection</string>
     <string name="login_signing_in_as">Signing in as %1$s</string>
     <string name="login_no_account_picked">No account from this phone</string>
@@ -1342,7 +1342,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="login_pick_account">Pick one</string>
     <string name="login_another_account">Another account</string>
     <string name="login_not_secure">Not a secure connection</string>
-    <string name="login_reassurance_other_page">InterTune never sees your password. It keeps only the sign-in YouTube Music hands back.</string>
+    <string name="login_reassurance_other_page">Cinematic Music never sees your password. It keeps only the sign-in YouTube Music hands back.</string>
     <string name="login_no_page_yet">No page yet</string>
     <!-- The sign-in page once the sign-in is made, on in every build from 0.11.5 (Unreleased.LOGIN_RETURNS). -->
     <string name="login_signed_in_as">Signed in as %1$s</string>
@@ -1998,14 +1998,14 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- No longer shown: from 0.12.5 the first share asks once and keeps the answer (ShareLinks.START). To go, with its translations, once the released line has 0.12.5: 0.12.1's InterfaceFrag still reads it. -->
     <string name="share_link_ask">Ask each time</string>
     <string name="share_link_choice_title">Which link?</string>
-    <string name="share_link_youtube_music_description">Opens in YouTube Music or in InterTune</string>
+    <string name="share_link_youtube_music_description">Opens in YouTube Music or in Cinematic Music</string>
     <string name="share_link_page_description">They pick their own app: Spotify, Apple Music, Deezer and others</string>
     <!-- Links you share from 0.12.5: the line under the question the first share asks (%1$s is the Settings screen, Library and content), and the row's value before anything is picked. -->
     <string name="share_link_choice_kept">Your pick is kept for later shares. You can change it any time in Settings, under %1$s.</string>
     <string name="share_link_not_chosen">Not chosen yet</string>
-    <!-- Open links in InterTune (OpenLinks): %1$s is the build's own name, InterTune, InterTune Preview or InterTune Debug. -->
+    <!-- Open links in Cinematic Music (OpenLinks): %1$s is the build's own name, Cinematic Music, Cinematic Music Preview or Cinematic Music Debug. -->
     <string name="open_links_title">Open links in %1$s</string>
-    <string name="open_links_description">YouTube Music and intertune.app links open here. Off, another app like InterTune Preview can open them.</string>
+    <string name="open_links_description">YouTube Music links open here. Off, another app can open them.</string>
     <string name="open_links_android_off">Android\'s own link setting is off for this app, so no link opens here.</string>
     <string name="open_links_android_settings">Android\'s link settings</string>
     <string name="favourites_strict" translatable="false">Favourites only</string>
@@ -2058,12 +2058,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="problem_report_copy">Copy</string>
     <string name="problem_report_copied">Copied</string>
     <string name="problem_report_close">Close</string>
-    <!-- Send to InterTune (Unreleased.REPORT_RELAY): for translators only after his yes on the words (kept off visionos-fix until then). -->
-    <string name="problem_report_send">Send to InterTune</string>
+    <!-- Send to Cinematic Music (Unreleased.REPORT_RELAY): for translators only after his yes on the words (kept off visionos-fix until then). -->
+    <string name="problem_report_send">Send to Cinematic Music</string>
     <string name="problem_report_what">What happened? (optional)</string>
     <string name="problem_report_contact">How to reach you (optional)</string>
     <string name="problem_report_contact_hint">Discord name or email</string>
-    <string name="problem_report_contact_note">Only the InterTune team sees this.</string>
+    <string name="problem_report_contact_note">Only the Cinematic Music team sees this.</string>
     <string name="problem_report_sent">Sent as #%1$d</string>
     <string name="problem_report_sent_body">Anyone can follow it on GitHub, no account needed.</string>
     <string name="problem_report_open_issue">Open #%1$d</string>
@@ -2071,10 +2071,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="problem_report_held">Sent. It goes on GitHub once someone has looked at it.</string>
     <string name="problem_report_send_failed">Couldn\'t send it. Try again, or copy it and post it in #bug-reports.</string>
     <string name="problem_report_failed_build">The site doesn\'t take this build\'s name yet. Pick GitHub above, or copy the report.</string>
-    <string name="problem_report_failed_network">No connection to InterTune. Check your network and try again.</string>
+    <string name="problem_report_failed_network">No connection to Cinematic Music. Check your network and try again.</string>
     <string name="problem_report_failed_busy">Too many reports from this connection today. Try again tomorrow, or pick GitHub above.</string>
     <string name="problem_report_failed_long">This report is too long to send. Copy it, or pick GitHub above: it keeps the end.</string>
-    <string name="problem_report_failed_site">The InterTune site or GitHub had a problem. Try again in a minute, or pick GitHub above.</string>
+    <string name="problem_report_failed_site">The Cinematic Music site or GitHub had a problem. Try again in a minute, or pick GitHub above.</string>
     <!-- The two ways a report goes, picked at the top of Report a problem and the crash page; the pick is kept. For translators only after his yes. -->
     <string name="report_way_anonymous">Anonymous</string>
     <string name="report_way_github">GitHub account</string>
@@ -2211,7 +2211,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_video_making">Making the video…</string>
     <string name="lyrics_video_failed">The video could not be made</string>
     <string name="lyrics_video_size">The video is %1$s</string>
-    <!-- %1$s is where the lyrics card or video went: Movies/InterTune, Pictures/InterTune, or the file's name where the system asked. -->
+    <!-- %1$s is where the lyrics card or video went: Movies/Cinematic Music, Pictures/Cinematic Music, or the file's name where the system asked. -->
     <string name="lyrics_saved">Saved: %1$s</string>
     <plurals name="lyrics_picked_video">
         <item quantity="one">%1$d line, %2$s</item>
@@ -2227,8 +2227,32 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">A picture takes up to %1$d lines, a video %2$d minutes of the song</item>
     </plurals>
     <string name="queue_from_search">“%1$s”</string>
-    <string name="support_title">Support InterTune</string>
-    <string name="support_text">InterTune is free and has no ads. To give something back, use InterTune\'s Ko-fi or GitHub Sponsors and say if you want your name here. For crypto, message the developer on Discord.</string>
+    <string name="about_project_title">About Cinematic Music</string>
+    <string name="about_project_tagline">A passion project by Adeeb Muhammad.</string>
+    <string name="about_project_body">Cinematic Music is an independent, open-source music player project created by Adeeb Muhammad.</string>
+    <string name="about_project_body_2">What started as an appreciation for music, design and software development grew into an effort to create a music player with a distinctive cinematic experience. The goal was to bring together thoughtful design, smooth interactions and a familiar music-listening experience.</string>
+    <string name="about_developer_title">About the developer</string>
+    <string name="about_developer_name">Adeeb Muhammad</string>
+    <string name="about_developer_body">I\'m a developer and technology enthusiast who enjoys exploring software development, experimenting with UI/UX design and building projects that bring ideas to life.</string>
+    <string name="about_developer_body_2">Cinematic Music is one of those projects — an opportunity to learn, experiment, create and contribute something back to the open-source community.</string>
+    <string name="about_developer_link">GitHub: github.com/Adeeb-muhammad</string>
+    <string name="about_thanks_title">Special thanks to InterTune</string>
+    <string name="about_thanks_body">This project would not have been possible in its current form without the work and inspiration of InterTune and its contributors.</string>
+    <string name="about_thanks_body_2">InterTune has been a major inspiration behind Cinematic Music. Its approach to music playback, application architecture and open-source development provided the foundation on which this project was built.</string>
+    <string name="about_thanks_body_3">Cinematic Music reuses and adapts substantial portions of InterTune\'s original codebase. Many of its underlying functionalities and implementations are made possible by the work of its original developers.</string>
+    <string name="about_thanks_body_4">My sincere thanks go to everyone who contributed to InterTune and made their work available to the community.</string>
+    <string name="about_thanks_link">Original project: InterTune on GitHub</string>
+    <string name="about_open_source_title">Open Source. No Profit. Just Passion.</string>
+    <string name="about_open_source_body">Cinematic Music is a non-commercial, open-source project.</string>
+    <string name="about_open_source_body_2">It is developed and shared for personal enjoyment, learning and the wider open-source community — not for financial profit. There are no intentions to commercialise the work or claim ownership of the contributions made by the original InterTune developers.</string>
+    <string name="about_open_source_body_3">Cinematic Music respects the original project\'s authorship and licensing. It is distributed under the applicable GPL-3.0 terms, with the required source code and notices preserved.</string>
+    <string name="about_appreciation_title">A note of appreciation</string>
+    <string name="about_appreciation_body">To the developers who build, maintain and share open-source software: thank you.</string>
+    <string name="about_appreciation_body_2">Your work inspires others to learn, experiment and create things of their own. Cinematic Music is one small example of that inspiration.</string>
+    <string name="about_closing">Made with passion by Adeeb Muhammad.</string>
+    <string name="about_closing_thanks">With gratitude to InterTune and the open-source community.</string>
+    <string name="support_title">Support Cinematic Music</string>
+    <string name="support_text">Cinematic Music is free and has no ads. To give something back, use Cinematic Music\'s Ko-fi or GitHub Sponsors and say if you want your name here. For crypto, message the developer on Discord.</string>
     <string name="support_thanks">Thanks to those who already gave:</string>
     <string name="support_discord">Open Discord</string>
     <string name="support_kofi">Donate on Ko-fi</string>
@@ -2246,13 +2270,13 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">New queue \"%2$s\", %1$d songs, now playing</item>
     </plurals>
     <!-- The update dialog from the tap on Install until Android has installed it (UpdatePrompt, UpdateWaitPhase), and the Install row of Settings > Updates. -->
-    <string name="update_wait_title">Installing InterTune %1$s</string>
+    <string name="update_wait_title">Installing Cinematic Music %1$s</string>
     <string name="update_wait_preparing">Handing the update to Android. Its window opens in a moment.</string>
     <string name="update_wait_waiting">Android is waiting for your answer. Tap \"%1$s\" in its window to install.</string>
     <!-- The words on Android's own install button for an update, as the phone shows them in this language: "Update" from Android 12, "Install" before. -->
     <string name="update_wait_android_update">Update</string>
     <string name="update_wait_android_install">Install</string>
-    <string name="update_wait_installing">Android is installing it, which can take a minute. InterTune then closes by itself and the music stops. Open it again to use the new version.</string>
+    <string name="update_wait_installing">Android is installing it, which can take a minute. Cinematic Music then closes by itself and the music stops. Open it again to use the new version.</string>
     <string name="update_wait_show_window">Show Android\'s window again</string>
     <string name="update_wait_stop">Stop</string>
     <string name="queue_back_closes_player">Back from the queue closes the player</string>
@@ -2291,7 +2315,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="battery_follow_phone_now">\"Saver\" now: the phone\'s battery saver is on.</string>
     <!-- The note said twice at most when the phone's battery saver puts the app on Saver (SaverNote, Unreleased.SAVER_NOTE). -->
     <string name="saver_note_title">Battery saver is on</string>
-    <string name="saver_note_body">InterTune saves battery too: the moving background and sound effects pause (not the equalizer), the theme goes black and syncs wait for Wi-Fi. Everything\'s back when the saver turns off.</string>
+    <string name="saver_note_body">Cinematic Music saves battery too: the moving background and sound effects pause (not the equalizer), the theme goes black and syncs wait for Wi-Fi. Everything\'s back when the saver turns off.</string>
     <!-- The search at the top of Settings (SettingsSearch.kt, Unreleased.SETTINGS_SEARCH). %1$s is what was typed. -->
     <string name="search_settings">Search settings</string>
     <string name="search_settings_none">No setting matches \"%1$s\".</string>
@@ -2311,7 +2335,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="search_words_local">local files, MP3, FLAC, music on the phone</string>
     <string name="search_words_folders">folders, music folder, storage</string>
     <string name="search_words_back_animations">predictive back, gesture</string>
-    <string name="search_words_dynamic_theme">Material You, wallpaper, colours, colors</string>
+    <string name="search_words_dynamic_theme">Blue UI, Material You, wallpaper, colours, colors</string>
     <string name="search_words_dark_theme">dark mode, night mode, light mode</string>
     <string name="search_words_pure_black">AMOLED, OLED, black</string>
     <string name="search_words_glass">glass, transparency, blur</string>
@@ -2467,19 +2491,19 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="region_note_body">YouTube Music has no free plan in South Korea, so YouTube shows songs, albums and mixes there only to Premium members. Songs in your playlists still play, and search still finds videos. A Premium account, or a VPN or proxy outside Korea, brings the rest back.</string>
     <string name="region_note_proxy">Proxy settings</string>
     <string name="proxy_restart_title">Restart to apply the proxy setting</string>
-    <string name="proxy_restart_description">InterTune picks up the proxy when it starts. Tap to restart it now. The music stops.</string>
+    <string name="proxy_restart_description">Cinematic Music picks up the proxy when it starts. Tap to restart it now. The music stops.</string>
     <!-- Why search, radios, mixes or Home stopped loading (WhyStopped): on Home, on a search, album or playlist page that failed, and under a radio that did not start. -->
     <string name="why_stopped_sign_in_title">Your YouTube sign-in expired</string>
-    <string name="why_stopped_sign_in_body">YouTube no longer accepts the sign-in InterTune keeps, so search, radios and mixes don\'t load. Sign in again to bring them back.</string>
+    <string name="why_stopped_sign_in_body">YouTube no longer accepts the sign-in Cinematic Music keeps, so search, radios and mixes don\'t load. Sign in again to bring them back.</string>
     <string name="why_stopped_sign_in_again">Sign in again</string>
     <string name="why_stopped_unreachable_title">YouTube can\'t be reached</string>
     <string name="why_stopped_unreachable_body_plain">The connection may just be weak. Downloaded and local songs still play.</string>
-    <string name="why_stopped_unreachable_body">This connection isn\'t getting through to YouTube. If you use a VPN, make sure its split tunnelling includes InterTune, or try another network.</string>
-    <!-- Under a radio's songs in the queue when YouTube gave the radio nothing and InterTune picked them itself (LocalRadio, Unreleased.RADIO_FALLBACK). -->
-    <string name="radio_from_intertune_title">Picked by InterTune</string>
+    <string name="why_stopped_unreachable_body">This connection isn\'t getting through to YouTube. If you use a VPN, make sure its split tunnelling includes Cinematic Music, or try another network.</string>
+    <!-- Under a radio's songs in the queue when YouTube gave the radio nothing and Cinematic Music picked them itself (LocalRadio, Unreleased.RADIO_FALLBACK). -->
+    <string name="radio_from_intertune_title">Picked by Cinematic Music</string>
     <string name="radio_from_intertune_body">YouTube sent no radio</string>
     <string name="album_not_loaded_title">This album did not load</string>
-    <string name="album_not_loaded_body">YouTube did not send it, so only the songs InterTune already had are shown.</string>
+    <string name="album_not_loaded_body">YouTube did not send it, so only the songs Cinematic Music already had are shown.</string>
     <string name="lyrics_refetch_failed">Lyrics could not be fetched. Check the connection.</string>
     <string name="lyrics_refetch_none">No other lyrics were found, so these stay.</string>
     <string name="play_search_failed">The search did not work, so nothing was played.</string>
@@ -2514,7 +2538,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="menu_block_artist">Block artist</string>
     <string name="block_artist_which">Block which artist?</string>
     <string name="block_artist_title">Block %1$s?</string>
-    <string name="block_artist_body">Their songs, albums and face disappear from InterTune: search, Home, radios, your library and playlists. Their songs are skipped. Unblock any time in Settings &gt; Library and content &gt; Blocked artists.</string>
+    <string name="block_artist_body">Their songs, albums and face disappear from Cinematic Music: search, Home, radios, your library and playlists. Their songs are skipped. Unblock any time in Settings &gt; Library and content &gt; Blocked artists.</string>
     <string name="block_artist_confirm">Block</string>
     <string name="unblock">Unblock</string>
     <string name="blocked_artists">Blocked artists</string>
@@ -2540,7 +2564,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- The settings search's words for Blocked artists: open to translators, as every search word is (SettingsSearchTest). -->
     <string name="search_words_blocked_artists">ban, hide, mute, blocklist</string>
     <!-- The crash page when the update check has already found a newer version (CrashReportDialog, the dead-ends audit 1.10). -->
-    <string name="crash_newer_title">InterTune %1$s is out</string>
+    <string name="crash_newer_title">Cinematic Music %1$s is out</string>
     <string name="crash_newer_body">It may already fix this crash. Update first, then report it if it comes back.</string>
     <string name="crash_newer_update">Update</string>
     <!-- Share as a file under a report (ReportFile, Unreleased.REPORT_FILE). -->
@@ -2608,7 +2632,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <!-- What's new in 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_block_artist_title">Block an artist</string>
-    <string name="new_block_artist_body">Block artist, in a song\'s menu or on their page, takes their songs, albums and picture out of InterTune.</string>
+    <string name="new_block_artist_body">Block artist, in a song\'s menu or on their page, takes their songs, albums and picture out of Cinematic Music.</string>
     <string name="new_block_artist_way">The artists you blocked are listed in here.</string>
     <string name="new_block_artist_here">Everyone you blocked, to unblock them or to block an artist by name.</string>
     <string name="new_dont_play_title">Keep a song from playing</string>
@@ -2639,7 +2663,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_downloads_move_body">Choosing a download folder now offers to move the songs you already downloaded, with a notification while they move. If the folder can\'t be opened, the app says so.</string>
     <string name="new_downloads_move_here">Choose the folder here. Songs you downloaded before can move there with it.</string>
     <string name="new_original_audio_title">Podcasts and videos in their own language</string>
-    <string name="new_original_audio_body">When YouTube dubs a podcast or a video into other languages, InterTune now plays the language it was made in.</string>
+    <string name="new_original_audio_body">When YouTube dubs a podcast or a video into other languages, Cinematic Music now plays the language it was made in.</string>
     <string name="new_together_title">Listen together</string>
     <string name="new_together_body">Start a room and your friends hear what you play, in step, each on their own phone. Listen together is on Home, beside Account, and in the player\'s menu.</string>
     <string name="new_airplay_title">AirPlay speakers in the cast list</string>
@@ -2673,8 +2697,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_custom_order_way">Your playlists are in Library, under Playlists.</string>
     <string name="new_custom_order_here">Pick Custom order here, then drag a playlist by its handle to where you want it.</string>
     <!-- What's new in 0.12.8 (Walkthrough.kt, V0_12_8). -->
-    <string name="new_report_send_title">Send a report to InterTune</string>
-    <string name="new_report_send_body">Report a problem can now send the report to InterTune itself, no GitHub account needed. Or share it as a file to post on Discord.</string>
+    <string name="new_report_send_title">Send a report to Cinematic Music</string>
+    <string name="new_report_send_body">Report a problem can now send the report to Cinematic Music itself, no GitHub account needed. Or share it as a file to post on Discord.</string>
     <string name="new_backup_parts_title">Backups leave your sign-ins out</string>
     <string name="new_backup_parts_body">Backup now asks what goes in the file. Your YouTube Music and Last.fm sign-ins only go in if you tick them.</string>
     <string name="new_backup_parts_way">Backups are made and restored in here.</string>
@@ -2687,10 +2711,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_lyrics_video_long_title">Lyrics videos up to ten minutes</string>
     <string name="new_lyrics_video_long_body">Long-press a line of the lyrics to share a video of up to ten minutes of the song. With Living blur on, its background moves with the music.</string>
     <string name="new_share_cards_title">Shared songs show their cover</string>
-    <string name="new_share_cards_body">A song shared as InterTune\'s page shows its name and cover in chat apps.</string>
+    <string name="new_share_cards_body">A song shared as Cinematic Music\'s page shows its name and cover in chat apps.</string>
     <!-- The backup sheet (BackupParts): what goes in a backup file, the sign-ins off by default (his yes, 4 Nov 2026). -->
     <string name="backup_parts_title">What goes in the backup</string>
-    <string name="backup_parts_note">Restore it on any phone with InterTune.</string>
+    <string name="backup_parts_note">Restore it on any phone with Cinematic Music.</string>
     <string name="backup_part_library">Library</string>
     <string name="backup_part_library_note">Songs, playlists, history and stats</string>
     <string name="backup_part_settings">Settings</string>
@@ -2733,8 +2757,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="remove_download_read_only">This file is in an extra import folder, only read: delete it there.</string>
     <!-- Read out by screen readers for the playing song's row held at the top or the foot of the queue while the list is scrolled away from it (#81): a tap puts the list back at the song. -->
     <string name="queue_held_row_label">go back to the song playing</string>
-    <!-- Stats, Found with InterTune (his idea of 6 Nov 2026): a card among the findings. %1$s is how many of the songs the listener liked InterTune played them first, in the accent colour; under it the split by where those first plays came from, and "Only known since" the day the app began to note where songs come from. -->
-    <string name="stats_found">InterTune found %1$s of the songs you liked.</string>
+    <!-- Stats, Found with Cinematic Music (his idea of 6 Nov 2026): a card among the findings. %1$s is how many of the songs the listener liked Cinematic Music played them first, in the accent colour; under it the split by where those first plays came from, and "Only known since" the day the app began to note where songs come from. -->
+    <string name="stats_found">Cinematic Music found %1$s of the songs you liked.</string>
     <!-- Where the first plays came from: radios, and the songs played next after one picked by hand; then Home's rows other than Quick picks and Discover something new. -->
     <string name="found_way_radios">Radios</string>
     <string name="found_way_home">Other rows of Home</string>
@@ -2782,7 +2806,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- The invite dialog, on a phone that hosts a room: joining the other one closes this one for everyone (MusicService.startTogether). -->
     <string name="together_join_closes_yours">You host a room: joining this one closes yours for everyone. To keep it going, hand it on first with Leave.</string>
     <string name="together_share">Share</string>
-    <string name="together_invite_line">Join my room on InterTune:\n%1$s</string>
+    <string name="together_invite_line">Join my room on Cinematic Music:\n%1$s</string>
     <!-- Under the player's seek bar, between the two times, beside Catch up, while a guest in a listening room plays on its own (RoomOnBar). As short as it can be. -->
     <!-- Said when a guest touches the seek bar while the host lets only the person in control move in the song (RoomSettings): the name is the person in control's. -->
     <string name="together_seek_held">%1$s decides where the song is</string>
@@ -2829,7 +2853,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_you">You</string>
     <string name="together_host">Host</string>
     <!-- Read out by TalkBack for the spanner on the circle of the app's developer in a room's people list (DevBadge). -->
-    <string name="together_developer">InterTune\'s developer</string>
+    <string name="together_developer">Cinematic Music\'s developer</string>
     <string name="together_behind">Behind</string>
     <string name="together_ahead">Ahead</string>
     <string name="together_nothing_playing">Nothing playing yet</string>
@@ -2839,7 +2863,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_role_in_control">You choose the music. Anyone in the room can add songs.</string>
     <string name="together_role_guest">%1$s chooses the music. You can add songs, and mute just for you.</string>
     <string name="together_role_guest_controls">%1$s is in control, and everyone can control the music.</string>
-    <string name="together_control_older">%1$s has an older InterTune, so only they control the music.</string>
+    <string name="together_control_older">%1$s has an older Cinematic Music, so only they control the music.</string>
     <string name="together_take_back">Choose the music</string>
     <string name="together_give_control">Give control</string>
     <string name="together_give_control_to">Give control to %1$s</string>
@@ -2883,7 +2907,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_youre_in">You\'re in the room</string>
     <string name="together_someone_joined">%1$s joined the room</string>
     <!-- Said to the host when the app's developer joins, proven by his key (DevBadge): his name. -->
-    <string name="together_dev_joined">%1$s, InterTune\'s developer, joined the room</string>
+    <string name="together_dev_joined">%1$s, Cinematic Music\'s developer, joined the room</string>
     <string name="together_someone">Someone</string>
     <string name="together_close_room">Close the room</string>
     <string name="together_song_unavailable">This song isn\'t available to you. You\'ll hear the host\'s next one.</string>
@@ -2910,16 +2934,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_delay_explain">Bluetooth headphones and speakers play late. Set how late, and this phone makes up for it in rooms.</string>
     <string name="together_qr">QR code</string>
     <string name="together_qr_title">Scan to join</string>
-    <string name="together_qr_hint">Point the other phone\'s camera at this. It opens the room in InterTune.</string>
+    <string name="together_qr_hint">Point the other phone\'s camera at this. It opens the room in Cinematic Music.</string>
     <string name="together_close_room_title">Close the room?</string>
     <string name="together_close_room_text">Everyone in it leaves, and its code stops working.</string>
-    <string name="together_close_room_older">To hand it on instead, the others need to update InterTune.</string>
+    <string name="together_close_room_older">To hand it on instead, the others need to update Cinematic Music.</string>
     <string name="together_leave_title">Leave the room?</string>
     <string name="together_hand_on">Hand it to %1$s</string>
     <string name="together_hand_on_text">Everyone keeps listening, with %1$s as the host.</string>
     <string name="together_scan">Scan a QR code</string>
     <string name="together_scan_hint">Point the camera at the QR code on the other phone.</string>
-    <string name="together_scan_refused">Scanning needs the camera. Allow it for InterTune in the phone\'s settings, or type the code.</string>
+    <string name="together_scan_refused">Scanning needs the camera. Allow it for Cinematic Music in the phone\'s settings, or type the code.</string>
     <string name="together_proposal_title">%1$s proposes a song</string>
     <string name="together_proposal_notice">%1$s proposes %2$s</string>
     <string name="together_proposals_channel">Room proposals</string>
@@ -2994,8 +3018,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Over the queue's songs on a guest that follows a listening room (QueueRoomLine), where songs are not moved or removed: whose queue it is, by the name of the person in control, or the host until their name is known. Play next is the song menu's item. -->
     <string name="together_queue_theirs">%1$s chooses the music. Add a song with Play next.</string>
     <string name="together_queue_host">The host chooses the music. Add a song with Play next.</string>
-    <!-- InterTune Recap, behind Unreleased.RECAP: held back from translators until the words are agreed. -->
-    <string name="recap_name" translatable="false">InterTune Recap</string>
+    <!-- Cinematic Music Recap, behind Unreleased.RECAP: held back from translators until the words are agreed. -->
+    <string name="recap_name" translatable="false">Cinematic Music Recap</string>
     <string name="recap_short" translatable="false">Recap</string>
     <string name="recap_open">Open Recap</string>
     <string name="recap_start_first">Your first one, since you started on %1$s.</string>
@@ -3008,7 +3032,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recap_previous">Previous</string>
     <string name="recap_sound_on">Sound on</string>
     <string name="recap_sound_off">Sound off</string>
-    <string name="recap_banner_title">Your InterTune Recap</string>
+    <string name="recap_banner_title">Your Cinematic Music Recap</string>
     <string name="recap_banner_line">Your year in music. Open it again any time.</string>
     <string name="recap_hours_minutes">%1$s h %2$s min</string>
     <string name="recap_minutes_only">%1$s min</string>
@@ -3017,10 +3041,10 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%1$s plays</item>
     </plurals>
     <string name="recap_share">Share this</string>
-    <string name="recap_first_kick">Your first InterTune Recap</string>
-    <string name="recap_year_kick">Your InterTune Recap</string>
+    <string name="recap_first_kick">Your first Cinematic Music Recap</string>
+    <string name="recap_year_kick">Your Cinematic Music Recap</string>
     <string name="recap_first_title">Since you started on %1$s</string>
-    <string name="recap_year_title">Your %1$s on InterTune</string>
+    <string name="recap_year_title">Your %1$s on Cinematic Music</string>
     <string name="recap_first_song_at">The first song, at %1$s</string>
     <string name="recap_first_song_on">The year\'s first song, on %1$s</string>
     <plurals name="recap_days_since">
@@ -3143,7 +3167,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <string name="recap_best_of_them">The best of them:</string>
     <string name="recap_best_find_line">First played on %1$s, %2$s since</string>
-    <string name="recap_only_kick">Only on InterTune</string>
+    <string name="recap_only_kick">Only on Cinematic Music</string>
     <string name="recap_auto_chip" translatable="false">Auto</string>
     <!-- For translators: the words under the song's plays, a big number. \n is a line break on the slide; keep it. %1$s is a date. -->
     <plurals name="recap_auto_plays_since">
@@ -3237,13 +3261,13 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">Nothing for %1$s day after %2$s, then you found it again on %3$s.</item>
         <item quantity="other">Nothing for %1$s days after %2$s, then you found it again on %3$s.</item>
     </plurals>
-    <!-- The Recap's slide of where the songs came from (WhereFromSlide), for someone with nothing for Only on InterTune: its kicker, the headline round the first source, the line about its song, a row's share, the giant share's mark, and since when. -->
+    <!-- The Recap's slide of where the songs came from (WhereFromSlide), for someone with nothing for Only on Cinematic Music: its kicker, the headline round the first source, the line about its song, a row's share, the giant share's mark, and since when. -->
     <string name="recap_from_kick">Where your songs came from</string>
     <string name="recap_from_mostly">Mostly from %1$s</string>
     <string name="recap_from_top">%1$s came from there more than any other song: %2$s.</string>
     <string name="recap_from_percent">%1$s%%</string>
     <string name="recap_from_percent_mark" translatable="false" formatted="false">%</string>
-    <string name="recap_from_since">Since %1$s, when InterTune began keeping where each song came from.</string>
+    <string name="recap_from_since">Since %1$s, when Cinematic Music began keeping where each song came from.</string>
     <!-- Where-from's sources: a row's name, then the same in the headline's "Mostly from …". -->
     <string name="recap_from_playlists">Your playlists</string>
     <string name="recap_from_radios">Radios</string>
@@ -3294,7 +3318,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recap_note_full">That\'s your note for this year. Next year\'s Recap opens it for you.</string>
     <string name="recap_note_failed">Couldn\'t seal your note. The phone may be out of space: free some up and tap Seal it again.</string>
     <string name="recap_thanks_title" translatable="false">Thank you</string>
-    <string name="recap_thanks_words" translatable="false">Thank you for using InterTune this year. It\'s a small project I make in my free time, and I\'ve loved every bit of it (still do!). Thank you for reporting bugs, sharing ideas and translating, and a big thank you to everyone who donated. You\'re the reason it keeps going!</string>
+    <string name="recap_thanks_words" translatable="false">Thank you for using Cinematic Music this year. It\'s a small project I make in my free time, and I\'ve loved every bit of it (still do!). Thank you for reporting bugs, sharing ideas and translating, and a big thank you to everyone who donated. You\'re the reason it keeps going!</string>
     <string name="recap_thanks_signature" translatable="false">Mel</string>
     <string name="recap_see_you_first">See you next December. %1$s, your first song here, plays you out.</string>
     <string name="recap_see_you_year">See you next December. %1$s, your first song this year, plays you out.</string>
@@ -3307,9 +3331,9 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">play %1$s</item>
         <item quantity="other">plays %1$s</item>
     </plurals>
-    <string name="recap_card_site" translatable="false">intertune.app</string>
+    <string name="recap_card_site" translatable="false">Cinematic Music</string>
     <string name="recap_card_made_here">Made on my phone</string>
-    <string name="recap_card_my_year">My %1$s on InterTune</string>
+    <string name="recap_card_my_year">My %1$s on Cinematic Music</string>
     <string name="recap_card_top_songs">Top songs</string>
     <string name="recap_card_top_artists">Top artists</string>
     <!-- The words under the three numbers on the year's card: its minutes, the listening hour, the longest streak's days. -->
@@ -3332,7 +3356,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recap_pause">Pause</string>
     <string name="recap_play">Play</string>
     <!-- Save as a playlist, under the year's card. The name is the playlist's: the Recap's year goes in at %1$s. -->
-    <string name="recap_playlist_name">Your %1$s on InterTune</string>
+    <string name="recap_playlist_name">Your %1$s on Cinematic Music</string>
     <string name="recap_playlist_save">Save as a playlist</string>
     <string name="recap_playlist_saved">Saved</string>
     <string name="recap_playlist_open">Open</string>
@@ -3348,8 +3372,8 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">On YouTube Music: %1$s of %2$s songs</item>
     </plurals>
     <!-- A download folder saved that does not open (DownloadFolderState): under its row on Settings > Storage, and said once, in a toast (so 70 characters at most, ToastLengthTest), when a download cannot be moved into it. Then the question after a folder is chosen while downloads are still inside the app. -->
-    <string name="dl_folder_cannot_open">InterTune can\'t open this folder any more. New downloads stay inside the app until you choose it again.</string>
-    <string name="dl_folder_cannot_open_notice">InterTune can\'t open your download folder. Downloads stay in the app.</string>
+    <string name="dl_folder_cannot_open">Cinematic Music can\'t open this folder any more. New downloads stay inside the app until you choose it again.</string>
+    <string name="dl_folder_cannot_open_notice">Cinematic Music can\'t open your download folder. Downloads stay in the app.</string>
     <string name="dl_move_here_title">Move your downloads here?</string>
     <plurals name="dl_move_here_text">
         <item quantity="one">%d song is still inside the app. Move it to this folder now?</item>
@@ -3395,9 +3419,9 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%d songs are still inside the app.</item>
     </plurals>
     <string name="dl_simple_choose_again">Choose it again</string>
-    <string name="dl_simple_inside_line">Only InterTune can play them.</string>
+    <string name="dl_simple_inside_line">Only Cinematic Music can play them.</string>
     <string name="dl_simple_in_folder">In a folder</string>
-    <string name="dl_simple_in_folder_line">Ordinary files, for other apps too. Pick an empty folder: InterTune may change or delete files in it.</string>
+    <string name="dl_simple_in_folder_line">Ordinary files, for other apps too. Pick an empty folder: Cinematic Music may change or delete files in it.</string>
     <plurals name="dl_simple_saved_to">
         <item quantity="one">%1$d song saved to %2$s</item>
         <item quantity="other">%1$d songs saved to %2$s</item>
@@ -3422,7 +3446,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="metrolist_import_done_title">Imported from Metrolist</string>
     <string name="metrolist_import_done">New songs: %1$d\nNewly liked: %2$d\nNew in your library: %3$d\nNew playlists: %4$d\nPlays added: %5$d</string>
     <string name="metrolist_import_not_metrolist">This isn\'t a Metrolist backup. In Metrolist, make one under Settings, Backup and restore.</string>
-    <string name="metrolist_import_ours">This is an InterTune or OuterTune backup. Use Restore for it.</string>
+    <string name="metrolist_import_ours">This is an Cinematic Music or OuterTune backup. Use Restore for it.</string>
     <string name="metrolist_import_too_old">This backup comes from InnerTune or an older Metrolist. For InnerTune\'s, use Restore. For Metrolist, update it and make a new backup.</string>
     <string name="metrolist_import_other_file">Choose another file</string>
     <string name="metrolist_import_failed">Couldn\'t read this backup</string>
@@ -3468,7 +3492,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="listenbrainz_disconnect_description">Tap to disconnect. Nothing already sent is removed.</string>
     <string name="listenbrainz_scrobble">Scrobble what I play</string>
     <string name="listenbrainz_scrobble_description">When off, nothing is sent and you stay connected.</string>
-    <string name="listenbrainz_scrobble_explain">Sent for each song you finish:\n• its title, artist, album and length\n• when you played it, and its YouTube Music link\n• InterTune\'s name and version\nThe song playing goes too, without the time. Your listens are public there, and nothing goes while \"Pause listen history\" is on.</string>
+    <string name="listenbrainz_scrobble_explain">Sent for each song you finish:\n• its title, artist, album and length\n• when you played it, and its YouTube Music link\n• Cinematic Music\'s name and version\nThe song playing goes too, without the time. Your listens are public there, and nothing goes while \"Pause listen history\" is on.</string>
     <string name="listenbrainz_refused">ListenBrainz no longer accepts your token</string>
     <string name="listenbrainz_refused_description">Paste the new one from your settings page. Listens waiting here go out once it works.</string>
     <string name="search_words_listenbrainz">listenbrainz, scrobble, scrobbling</string>
@@ -3502,7 +3526,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="quick_picks_leaning_new">Leaning toward songs you have never heard</string>
     <string name="chip_lean_new">Never heard</string>
     <string name="adventurousness_description_lean_new">Set by Quick picks leaning toward songs you have never heard: %1$d of 20 cards.</string>
-    <string name="together_invite_text">Join my room on InterTune. Tap the link, or type the code %1$s under Listen together.\n%2$s</string>
+    <string name="together_invite_text">Join my room on Cinematic Music. Tap the link, or type the code %1$s under Listen together.\n%2$s</string>
     <!-- Still read by the released app; the next version no longer uses them. -->
     <!-- Still read by the released app; the next version no longer uses them. -->
     <string name="spatial_bass_description" translatable="false">Low notes skip the effect and keep their weight.</string>

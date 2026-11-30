@@ -33,11 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.SettingsSuggest
 import androidx.compose.material.icons.rounded.Translate
@@ -183,24 +181,75 @@ fun AboutScreen(
 
         Spacer(Modifier.height(4.dp))
 
-        if (BuiltInKeys.official) Row(
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(vertical = 16.dp)
+        // The project's account of itself: what it is, who makes it, what it owes to
+        // InterTune, and how it is shared. Prose rather than settings rows, so it reads as
+        // the page's own text.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
-            IconLabelButton(
-                text = "GitHub",
-                painter = painterResource(R.drawable.github),
-                onClick = { uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune") },
-                modifier = Modifier.padding(horizontal = 8.dp)
+            AboutSection(
+                title = stringResource(R.string.about_project_title),
+                paragraphs = listOf(
+                    stringResource(R.string.about_project_tagline),
+                    stringResource(R.string.about_project_body),
+                    stringResource(R.string.about_project_body_2)
+                )
             )
-
-            // InterTune's own wiki. It used to point at upstream's, which sent our users to another
-            // project's documentation for an app that has diverged from it.
-            IconLabelButton(
-                text = stringResource(R.string.wiki),
-                icon = Icons.Outlined.Info,
-                onClick = { uriHandler.openUri(com.dd3boh.outertune.constants.WikiLinks.HOME) },
-                modifier = Modifier.padding(horizontal = 8.dp)
+            AboutSection(
+                title = stringResource(R.string.about_developer_title),
+                lead = stringResource(R.string.about_developer_name),
+                paragraphs = listOf(
+                    stringResource(R.string.about_developer_body),
+                    stringResource(R.string.about_developer_body_2)
+                ),
+                linkLabel = stringResource(R.string.about_developer_link),
+                linkUrl = "https://github.com/Adeeb-muhammad"
+            )
+            AboutSection(
+                title = stringResource(R.string.about_thanks_title),
+                paragraphs = listOf(
+                    stringResource(R.string.about_thanks_body),
+                    stringResource(R.string.about_thanks_body_2),
+                    stringResource(R.string.about_thanks_body_3),
+                    stringResource(R.string.about_thanks_body_4)
+                ),
+                linkLabel = stringResource(R.string.about_thanks_link),
+                linkUrl = "https://github.com/ItzSkyeYT/InterTune"
+            )
+            AboutSection(
+                title = stringResource(R.string.about_open_source_title),
+                paragraphs = listOf(
+                    stringResource(R.string.about_open_source_body),
+                    stringResource(R.string.about_open_source_body_2),
+                    stringResource(R.string.about_open_source_body_3)
+                )
+            )
+            AboutSection(
+                title = stringResource(R.string.about_appreciation_title),
+                paragraphs = listOf(
+                    stringResource(R.string.about_appreciation_body),
+                    stringResource(R.string.about_appreciation_body_2)
+                )
+            )
+            Text(
+                text = stringResource(R.string.about_closing),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp)
+            )
+            Text(
+                text = stringResource(R.string.about_closing_thanks),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp)
             )
         }
 
@@ -209,28 +258,6 @@ fun AboutScreen(
         Column(
             modifier = Modifier.padding(horizontal = 16.dp)
         ) {
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                PreferenceEntry(
-                    modifier = Modifier.settingRow(R.string.attribution_title),
-                    title = { Text(stringResource(R.string.attribution_title)) },
-                    icon = { Icon(Icons.Rounded.Groups, null) },
-                    onClick = {
-                        navController.toSettings("settings/about/attribution")
-                    }
-                )
-                PreferenceEntry(
-                    modifier = Modifier.settingRow(R.string.oss_licenses_title),
-                    title = { Text(stringResource(R.string.oss_licenses_title)) },
-                    icon = { Icon(Icons.Rounded.Description, null) },
-                    onClick = {
-                        navController.toSettings("settings/about/oss_licenses")
-                    }
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -421,4 +448,60 @@ fun AboutScreen(
     }
 
     FloatingTopBar(title = stringResource(R.string.about), navController = navController)
+}
+
+/**
+ * One titled block of the About page's own text: a heading, an optional name set in bold, its
+ * paragraphs, and at most one link.
+ */
+@Composable
+private fun AboutSection(
+    title: String,
+    paragraphs: List<String>,
+    lead: String? = null,
+    linkLabel: String? = null,
+    linkUrl: String? = null,
+) {
+    val uriHandler = LocalUriHandler.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 18.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        if (lead != null) {
+            Text(
+                text = lead,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+
+        paragraphs.forEach { paragraph ->
+            Text(
+                text = paragraph,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+
+        if (linkLabel != null && linkUrl != null) {
+            Text(
+                text = linkLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .clickable { uriHandler.openUri(linkUrl) }
+            )
+        }
+    }
 }

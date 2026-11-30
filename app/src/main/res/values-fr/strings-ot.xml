@@ -64,8 +64,8 @@
     <string name="scanner_online_artist_linking">Essayer de lier les artistes des fichiers locaux avec ceux de YouTube Music</string>
     <string name="import_failed_songs">Impossible d\'importer</string>
     <string name="dev_settings_title">Activer les paramètres du développeur</string>
-    <string name="oobe_welcome_message">Bienvenue sur InterTune</string>
-    <string name="oobe_complete">InterTune est configuré et prêt à l\'emploi. Explorez votre musique, découvrez de nouveaux morceaux et profitez pleinement de l\'expérience !</string>
+    <string name="oobe_welcome_message">Bienvenue sur Cinematic Music</string>
+    <string name="oobe_complete">Cinematic Music est configuré et prêt à l\'emploi. Explorez votre musique, découvrez de nouveaux morceaux et profitez pleinement de l\'expérience !</string>
     <string name="action_next">Suivant</string>
     <string name="action_skip">Passer</string>
     <string name="folders">Dossiers</string>
@@ -76,7 +76,7 @@
     <string name="token_adv_login_description">Avancé : collez un jeton de connexion pour sauter la page de connexion. Attention : toute personne qui a ce jeton peut utiliser votre compte YouTube.</string>
     <string name="audio_offload_description">Peut économiser la batterie, mais peut causer des problèmes de lecture sur certains téléphones.</string>
     <string name="min_playback_duration">Durée minimale de lecture</string>
-    <string name="min_playback_duration_description">La part d\'un titre à écouter pour qu\'il compte comme lu, pour le nombre de lectures, les plus écoutés et votre historique YouTube. Cela ne change pas l\'historique d\'InterTune.</string>
+    <string name="min_playback_duration_description">La part d\'un titre à écouter pour qu\'il compte comme lu, pour le nombre de lectures, les plus écoutés et votre historique YouTube. Cela ne change pas l\'historique d\'Cinematic Music.</string>
     <string name="lyrics_prefer_local">Préférez les fichiers de paroles locaux</string>
     <string name="lyrics_settings_title">Paroles</string>
     <string name="slim_navbar_title">Barre de navigation fine</string>
@@ -88,7 +88,7 @@
     <string name="persistent_queue_desc_ot">Restaurer les précédentes files d\'attente ouvertes au démarrage de l\'application</string>
     <string name="lyrics_multiline_title">Lire les paroles sur plusieurs lignes</string>
     <string name="m3u_import_playlist">Importer une playlist (m3u)</string>
-    <string name="keep_alive_description">Utilisez un service de premier plan persistant pour empêcher la fermeture d\'InterTune en arrière-plan</string>
+    <string name="keep_alive_description">Utilisez un service de premier plan persistant pour empêcher la fermeture d\'Cinematic Music en arrière-plan</string>
     <string name="lyrics_multiline_description">Traitez toutes les lignes entre les points de synchronisation comme un seul texte lyrique</string>
     <string name="local_library_enable_description">La désactivation masquera la bibliothèque locale de l\'application</string>
     <string name="lyrics_font_Size">Taille de la police</string>
@@ -205,7 +205,7 @@
     <string name="clear_song_cache_confirm">Êtes-vous sûr de vouloir vider le cache des chansons ?</string>
     <string name="dl_extra_path_title">Configurer des emplacements d’importation supplémentaires…</string>
     <string name="dl_extra_path_dialog_title">Emplacements d\'importation supplémentaires</string>
-    <string name="dl_main_path_description">Choisissez un dossier vide : InterTune peut y modifier ou supprimer des fichiers.</string>
+    <string name="dl_main_path_description">Choisissez un dossier vide : Cinematic Music peut y modifier ou supprimer des fichiers.</string>
     <string name="dl_rescan_confirm">Réanalyser tous les dossiers de téléchargement maintenant ? Cela peut prendre un moment.</string>
     <string name="oobe_ytm_integration">Intégration de YouTube Music</string>
     <string name="oobe_ytm_integration_description">Accédez à vos morceaux préférés en toute transparence</string>
@@ -221,7 +221,7 @@
     <string name="oobe_downloads_subtitle">Choisissez un dossier dans lequel les titres téléchargés seront enregistrés.</string>
     <string name="oobe_complete_title">Vous êtes prêt !</string>
     <string name="scan_paths_description">Sélectionnez les dossiers sur votre stockage local pour rechercher des titres</string>
-    <string name="oobe_interface_subtitle">Personnalisez l\'apparence d\'InterTune et le contenu qu\'il vous montre.</string>
+    <string name="oobe_interface_subtitle">Personnalisez l\'apparence d\'Cinematic Music et le contenu qu\'il vous montre.</string>
     <string name="scanner_rejected_dir">Sélection non valide. Un dossier d\'analyse ne peut pas être un sous-dossier du dossier de téléchargement, ni le dossier de téléchargement lui-même.</string>
     <string name="scanner_holds_download_dir">Ce dossier contient votre dossier de téléchargement (%s), il ne peut donc pas être un dossier d\'analyse</string>
     <string name="scanner_overlap_kept">Chevauche votre dossier de téléchargement ; conservé tel quel car il était déjà enregistré</string>
@@ -246,7 +246,7 @@
     <string name="dl_size_used_cache">Interne : %s utilisés</string>
     <string name="dl_size_used_main">Externe : %s utilisés</string>
     <string name="dl_size_used_extra">Importations supplémentaires : %s utilisés</string>
-    <string name="dl_storage_tooltip">Les téléchargements internes restent dans le stockage de l\'application. Les externes vont dans un dossier que vous choisissez : prenez-en un vide, car InterTune peut y modifier ou supprimer des fichiers. Les dossiers d\'importation en plus sont seulement lus.</string>
+    <string name="dl_storage_tooltip">Les téléchargements internes restent dans le stockage de l\'application. Les externes vont dans un dossier que vous choisissez : prenez-en un vide, car Cinematic Music peut y modifier ou supprimer des fichiers. Les dossiers d\'importation en plus sont seulement lus.</string>
     <string name="scanner_sensitivity_L0">Prendre le premier résultat fourni par YouTube lorsque la recherche sur YouTube est activée ; sinon, rechercher une correspondance avec le titre</string>
     <string name="app_info_title">Informations sur l\'application</string>
     <string name="device_info_title">Informations sur l\'appareil</string>
@@ -254,7 +254,7 @@
     <string name="help_contact_email_inquiries">Autres questions (e-mail)</string>
     <string name="help_support_forum">Aide et support (via GitHub)</string>
     <string name="wiki">Wiki</string>
-    <string name="err_invalid_ytm_song">InterTune ne peut pas lire cette vidéo. Ce n\'est pas un titre de YouTube Music.</string>
+    <string name="err_invalid_ytm_song">Cinematic Music ne peut pas lire cette vidéo. Ce n\'est pas un titre de YouTube Music.</string>
     <string name="link_open_failed">Impossible d\'ouvrir ce lien. Réessayez dans un moment.</string>
     <string name="err_restore_incompatible_database">Impossible de restaurer une base de données incompatible</string>
     <string name="m3u_import_failed">Aucun titre trouvé. Fichier M3U non valide ou aucun titre correspondant n\'a été trouvé.</string>
@@ -357,7 +357,7 @@
     <string name="quick_picks_source_description">D\'où viennent les titres de la « Sélection Rapide ». « YouTube Music » reprend les suggestions de YouTube, « Votre bibliothèque » des titres liés à ce que vous écoutez, « Meilleures recommandations » apprend de votre écoute, et « Essayer les deux » alterne « Meilleures recommandations » et les suggestions de YouTube Music.</string>
     <string name="oobe_update_auto_description">Télécharger en arrière-plan pour qu\'elle soit prête. Android vous demandera quand même d\'abord.</string>
     <string name="oobe_polls_answered">Vous pouvez changer cela à tout moment dans les Paramètres</string>
-    <string name="poll_title">Une question d\'InterTune</string>
+    <string name="poll_title">Une question d\'Cinematic Music</string>
     <string name="poll_dismiss">Ignorer cette question</string>
     <string name="poll_close">Fermer</string>
     <string name="poll_send">Envoyer ma réponse</string>
@@ -366,7 +366,7 @@
     <string name="poll_not_now">Pas maintenant</string>
     <string name="announcement_banner_hint">Touchez pour lire</string>
     <string name="announcement_dismiss">Ignorer cette annonce</string>
-    <string name="announcement_title">Des nouvelles d\'InterTune</string>
+    <string name="announcement_title">Des nouvelles d\'Cinematic Music</string>
     <string name="shortcut_play_liked">Lire les titres aimés</string>
     <string name="shortcut_no_liked_songs">Aucun titre aimé pour l\'instant</string>
     <string name="announcement_done">Compris</string>
@@ -378,7 +378,7 @@
     <string name="grp_polls">Questions et nouvelles</string>
     <string name="polls_enabled">Questions occasionnelles</string>
     <string name="polls_enabled_description">De temps en temps, sur ce qu\'il faudrait créer</string>
-    <string name="polls_enabled_info">De temps en temps, InterTune récupère une courte question sur GitHub, intertune.app et Cloudflare (GitLab s\'ils ne répondent pas), et l\'affiche sur l\'accueil. Votre réponse est anonyme.</string>
+    <string name="polls_enabled_info">De temps en temps, Cinematic Music récupère une courte question sur GitHub, intertune.app et Cloudflare (GitLab s\'ils ne répondent pas), et l\'affiche sur l\'accueil. Votre réponse est anonyme.</string>
     <string name="polls_none">Aucune question pour le moment</string>
     <string name="polls_one_waiting">Une question vous attend</string>
     <string name="news_one_waiting">Il y a une nouvelle en attente</string>
@@ -390,19 +390,19 @@
     <string name="catch_up_done">Terminé</string>
     <string name="catch_up_all_answered">Merci !</string>
     <string name="polls_opt_in_title">Vous poser une question de temps en temps ?</string>
-    <string name="polls_opt_in_body">De temps en temps, InterTune peut poser une courte question sur l\'accueil à propos de la suite. Les réponses et les premières ouvertures sont comptées anonymement, et vous pouvez désactiver cela à tout moment dans les paramètres.</string>
+    <string name="polls_opt_in_body">De temps en temps, Cinematic Music peut poser une courte question sur l\'accueil à propos de la suite. Les réponses et les premières ouvertures sont comptées anonymement, et vous pouvez désactiver cela à tout moment dans les paramètres.</string>
     <string name="polls_opt_in_yes">Oui, posez-moi des questions</string>
     <string name="polls_opt_in_no">Non merci</string>
-    <string name="news_enabled">Des nouvelles d\'InterTune</string>
+    <string name="news_enabled">Des nouvelles d\'Cinematic Music</string>
     <string name="news_enabled_description">Nouveautés et autres actualités</string>
-    <string name="news_enabled_info">De temps en temps, InterTune récupère des annonces sur GitHub, intertune.app et Cloudflare (GitLab s\'ils ne répondent pas), et les affiche sur l\'accueil. En ouvrir une envoie son titre et la version de l\'application, pour compter les lecteurs.</string>
-    <string name="news_opt_in_title">Recevoir des nouvelles d\'InterTune ?</string>
-    <string name="news_opt_in_body">De temps en temps, InterTune peut afficher une courte annonce sur l\'accueil, comme une nouveauté. L\'ouverture est comptée anonymement, et vous pouvez désactiver cela à tout moment dans les paramètres.</string>
+    <string name="news_enabled_info">De temps en temps, Cinematic Music récupère des annonces sur GitHub, intertune.app et Cloudflare (GitLab s\'ils ne répondent pas), et les affiche sur l\'accueil. En ouvrir une envoie son titre et la version de l\'application, pour compter les lecteurs.</string>
+    <string name="news_opt_in_title">Recevoir des nouvelles d\'Cinematic Music ?</string>
+    <string name="news_opt_in_body">De temps en temps, Cinematic Music peut afficher une courte annonce sur l\'accueil, comme une nouveauté. L\'ouverture est comptée anonymement, et vous pouvez désactiver cela à tout moment dans les paramètres.</string>
     <string name="news_opt_in_yes">Oui, montrez-moi</string>
     <string name="oobe_news_answered">Vous pouvez changer cela à tout moment dans Paramètres, sous Questions et nouvelles.</string>
     <string name="update_available_description">Ouvre la page de la version pour lire les nouveautés et la télécharger vous-même.</string>
     <string name="update_install">Télécharger et installer</string>
-    <string name="update_prompt_title">InterTune %1$s est disponible</string>
+    <string name="update_prompt_title">Cinematic Music %1$s est disponible</string>
     <string name="update_prompt_ready">Déjà téléchargée et prête à être installée.</string>
     <string name="update_prompt_needs_permission">Téléchargée et prête. Android a besoin de votre autorisation la première fois.</string>
     <string name="update_prompt_allow">Continuer</string>
@@ -415,7 +415,7 @@
     <string name="update_downloading">Téléchargement, %1$d%%. Touchez pour arrêter.</string>
     <string name="update_downloading_indeterminate">Téléchargement. Touchez pour arrêter.</string>
     <string name="update_awaiting_confirmation">Prête. Android va vous demander de confirmer l\'installation.</string>
-    <string name="update_needs_permission">Android a besoin de votre autorisation pour qu\'InterTune installe des applications. Touchez pour ouvrir ce paramètre, puis revenez et réessayez.</string>
+    <string name="update_needs_permission">Android a besoin de votre autorisation pour qu\'Cinematic Music installe des applications. Touchez pour ouvrir ce paramètre, puis revenez et réessayez.</string>
     <string name="update_install_failed">Installation impossible : %1$s. Vous pouvez toujours la télécharger vous-même depuis la page de la version.</string>
     <string name="update_blocked_samsung">L\'installation n\'a pas abouti : le Bloqueur automatique de Samsung l\'a sans doute empêchée. Désactivez-le, puis revenez ici et l\'installation recommence toute seule. Vous pouvez réactiver le Bloqueur automatique juste après.</string>
     <string name="auto_blocker_note">Mise à jour terminée. Si vous avez désactivé le Bloqueur automatique pour cela, vous pouvez le réactiver maintenant.</string>
@@ -424,7 +424,7 @@
     <string name="update_try_again">Réessayer</string>
     <string name="update_open_page">Ouvrir plutôt la page de la version</string>
     <string name="update_check_description">Vérifie sur GitHub et intertune.app s\'il y a une nouvelle version à chaque ouverture. Rien ne s\'installe sans votre accord.</string>
-    <string name="oobe_update_check_description">InterTune n\'est pas sur une boutique d\'applications : elle consulte GitHub et intertune.app à l\'ouverture pour trouver les nouvelles versions. Elle peut les télécharger et les installer pour vous (Android vous demande d\'abord).</string>
+    <string name="oobe_update_check_description">Cinematic Music n\'est pas sur une boutique d\'applications : elle consulte GitHub et intertune.app à l\'ouverture pour trouver les nouvelles versions. Elle peut les télécharger et les installer pour vous (Android vous demande d\'abord).</string>
     <string name="look_and_feel">Apparence</string>
     <string name="grp_privacy_and_history">Confidentialité et historique</string>
     <string name="grp_storage_and_downloads">Stockage et téléchargements</string>
@@ -470,7 +470,7 @@
     <string name="stop_music_on_task_clear_description">Arrêter la musique quand vous balayez l\'application hors des applications récentes.</string>
     <string name="enable_dynamic_theme_description">Les couleurs de l\'application suivent la pochette du titre en cours.</string>
     <string name="pure_black_description">Économise un peu de batterie sur les écrans OLED.</string>
-    <string name="min_playback_duration_short">La part d\'un titre à écouter pour qu\'il compte comme lu, dans InterTune et dans votre historique YouTube Music.</string>
+    <string name="min_playback_duration_short">La part d\'un titre à écouter pour qu\'il compte comme lu, dans Cinematic Music et dans votre historique YouTube Music.</string>
     <string name="throttle_banner_title">YouTube a suspendu cette connexion</string>
     <!-- General -->
     <string name="back">Retour</string>
@@ -579,7 +579,7 @@
     <string name="adaptive_pick_mark">Nouvelle suggestion</string>
     <!-- End of Keep radios up to date, 0.12. -->
     <string name="playback_auth_mode">Utiliser mon compte pour lire</string>
-    <string name="playback_auth_mode_description">Si InterTune peut demander les titres à YouTube avec votre compte. Certains titres l\'exigent.</string>
+    <string name="playback_auth_mode_description">Si Cinematic Music peut demander les titres à YouTube avec votre compte. Certains titres l\'exigent.</string>
     <string name="playback_auth_never">Jamais</string>
     <string name="playback_auth_when_refused">Seulement quand un titre est refusé</string>
     <string name="playback_auth_always">Toujours</string>
@@ -598,7 +598,7 @@
     <string name="proxy_examples">Le format est hôte:port, par exemple 127.0.0.1:8118. Tor via Orbot donne 127.0.0.1:8118 pour HTTP ou 127.0.0.1:9050 pour SOCKS, mais YouTube retient souvent les résultats de recherche et les mix via Tor. Évitez les listes de proxys publics : celui qui en gère un voit tout ce que vous récupérez.</string>
     <!-- About settings -->
     <string name="help_discord">Discord officiel</string>
-    <string name="help_translate">Aider à traduire InterTune (via Weblate)</string>
+    <string name="help_translate">Aider à traduire Cinematic Music (via Weblate)</string>
     <!-- Player settings -->
     <string name="player_buttons_style">Boutons du lecteur</string>
     <string name="player_buttons_style_description">Connectés place caster, partager et j\'aime près du titre, et les paroles et le menu sur une rangée sous les commandes.</string>
@@ -615,12 +615,12 @@
     <string name="oobe_usage_count_answered">Vous pouvez changer cela à tout moment dans les Paramètres</string>
     <string name="grp_usage_count">Comptage anonyme</string>
     <string name="usage_count_enabled">Compter cette installation</string>
-    <string name="usage_count_enabled_description">Un message anonyme par jour, pour savoir combien de personnes utilisent InterTune.</string>
+    <string name="usage_count_enabled_description">Un message anonyme par jour, pour savoir combien de personnes utilisent Cinematic Music.</string>
     <string name="usage_count_enabled_info">Envoyé une fois par jour :\n• un nom aléatoire, nouveau chaque mois\n• si l\'application vient de F-Droid\n• les versions de l\'application et d\'Android\nJamais ce que vous écoutez, votre compte ni rien de lié à votre téléphone.</string>
     <string name="usage_count_forget">Prendre un nouveau nom</string>
     <string name="usage_count_forget_description">Abandonne le nom aléatoire sous lequel cette installation est comptée. Le prochain comptage en utilise un nouveau.</string>
     <string name="usage_count_opt_in_title">Compter cette installation ?</string>
-    <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
+    <string name="usage_count_opt_in_body">Une fois par jour, Cinematic Music peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent Cinematic Music. Vous pouvez le désactiver à tout moment.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
@@ -653,7 +653,7 @@
     <string name="liked_autodownload_finished_failed">%1$d sur %2$d titres aimés téléchargés. %3$d en échec.</string>
     <string name="liked_autodownload_stopped_failed">Arrêté. %1$d téléchargés et %2$d en échec, le reste a été annulé.</string>
     <!-- Setup wizard -->
-    <string name="oobe_update_check_description_fdroid">Vous avez InterTune via F-Droid : F-Droid la tient à jour et vous n\'avez pas besoin de ceci. Elle peut quand même consulter GitHub et intertune.app, et vous prévenir d\'une nouvelle version, en général un peu avant F-Droid.</string>
+    <string name="oobe_update_check_description_fdroid">Vous avez Cinematic Music via F-Droid : F-Droid la tient à jour et vous n\'avez pas besoin de ceci. Elle peut quand même consulter GitHub et intertune.app, et vous prévenir d\'une nouvelle version, en général un peu avant F-Droid.</string>
     <!-- M3U -->
     <string name="export_playlists_m3u">Exporter les playlists en M3U</string>
     <string name="export_playlists_m3u_description">Chaque playlist de votre bibliothèque dans un fichier lisible partout.</string>
@@ -672,8 +672,8 @@
         <item quantity="other">Les recommandations, les téléchargements et la synchronisation sont en pause pendant environ %1$d minutes. Toucher un titre tente quand même de le lire.</item>
     </plurals>
     <string name="share_audio_focus">Laisser d\'autres applications jouer en même temps</string>
-    <string name="share_audio_focus_description">InterTune n\'arrête pas le son des autres applis quand elle joue.</string>
-    <string name="share_audio_focus_explain">InterTune continue de jouer en même temps que les autres applications, et ne baisse plus pour la navigation ou les alarmes. Les appels le coupent toujours.</string>
+    <string name="share_audio_focus_description">Cinematic Music n\'arrête pas le son des autres applis quand elle joue.</string>
+    <string name="share_audio_focus_explain">Cinematic Music continue de jouer en même temps que les autres applications, et ne baisse plus pour la navigation ou les alarmes. Les appels le coupent toujours.</string>
     <string name="resume_on_bluetooth">Reprise automatique en Bluetooth</string>
     <string name="resume_on_bluetooth_description">Si le Bluetooth se coupe et revient peu après, la musique reprend.</string>
     <string name="sleep_timer_notif_end_of_song">La musique s\'arrête à la fin de ce titre</string>
@@ -697,22 +697,22 @@
     <string name="recognition_phone_note">Utilise l\'enregistrement d\'écran d\'Android pour trouver les titres joués par d\'autres applis. Seul le son de l\'enregistrement est pris.</string>
     <string name="recognition_phone_tile">Titre sur cet appareil</string>
     <string name="recognition_service_title_phone">À l\'écoute de cet appareil</string>
-    <string name="recognition_phone_found_tap">touchez pour l\'ouvrir dans InterTune</string>
+    <string name="recognition_phone_found_tap">touchez pour l\'ouvrir dans Cinematic Music</string>
     <string name="recognition_phone_nothing">Aucun titre trouvé sur cet appareil</string>
     <string name="recognition_phone_nothing_hint">Réessayez pendant que le titre joue.</string>
     <string name="recognition_phone_results_channel">Titres trouvés sur cet appareil</string>
-    <string name="recognition_phone_needs_permission">InterTune a aussi besoin du micro pour écouter cet appareil.</string>
-    <string name="recognition_phone_heard_nothing">Aucun son n\'est venu de l\'appareil. Les titres d\'InterTune sont laissés de côté, et certaines applis bloquent l\'enregistrement.</string>
+    <string name="recognition_phone_needs_permission">Cinematic Music a aussi besoin du micro pour écouter cet appareil.</string>
+    <string name="recognition_phone_heard_nothing">Aucun son n\'est venu de l\'appareil. Les titres d\'Cinematic Music sont laissés de côté, et certaines applis bloquent l\'enregistrement.</string>
     <string name="recognition_room_tile">Titre autour de vous</string>
     <string name="recognition_phone_continue">Continuer</string>
-    <string name="recognition_phone_needs_notifications">InterTune a besoin des notifications pour vous donner le titre.</string>
+    <string name="recognition_phone_needs_notifications">Cinematic Music a besoin des notifications pour vous donner le titre.</string>
     <string name="recognise_tap_to_listen">Appuyez pour écouter</string>
     <string name="recognise_screen_off_hint">Vous pouvez éteindre l\'écran pendant l\'identification.</string>
     <string name="recognise_history_title">Reconnus pendant cette session</string>
     <string name="recognise_clear_history">Effacer</string>
     <string name="recognise_settings">Reconnaissance musicale</string>
     <!-- Walkthrough -->
-    <string name="walkthrough_title_first">Bienvenue sur InterTune</string>
+    <string name="walkthrough_title_first">Bienvenue sur Cinematic Music</string>
     <string name="walkthrough_description">Un rapide tour de l\'application et de tout ce qui a été ajouté depuis votre dernière visite.</string>
     <string name="walkthrough_progress">%1$d sur %2$d</string>
     <string name="walkthrough_skip">Passer</string>
@@ -724,13 +724,13 @@
     <string name="tour_search_body">Cherchez dans votre bibliothèque et sur YouTube Music depuis le même champ.</string>
     <string name="tour_quickpicks_title">Sélection Rapide</string>
     <string name="tour_quickpicks_body">Découverte va chercher plus loin qu\'Auto.</string>
-    <string name="tour_recognise_body">Appuyez ici et levez le téléphone. InterTune écoute quelques secondes avec le micro et vous dit quel titre passe autour de vous.</string>
+    <string name="tour_recognise_body">Appuyez ici et levez le téléphone. Cinematic Music écoute quelques secondes avec le micro et vous dit quel titre passe autour de vous.</string>
     <string name="tour_library_title">Votre bibliothèque est ici</string>
     <string name="tour_library_body">Playlists, albums, artistes et tout ce qui est enregistré sur cet appareil.</string>
     <string name="tour_settings_body">Vous les trouverez dans les Paramètres.</string>
     <string name="walkthrough_recognition_title">Identifier un titre qui passe près de vous</string>
     <string name="walkthrough_settings_title">Tout est réglable</string>
-    <string name="recognise_settings_description">Ce qui arrive quand vous demandez à InterTune d\'identifier la musique qui passe.</string>
+    <string name="recognise_settings_description">Ce qui arrive quand vous demandez à Cinematic Music d\'identifier la musique qui passe.</string>
     <string name="recognise_keep_listening_desc">Le grand bouton continue jusqu\'à ce que vous l\'arrêtiez, au lieu de s\'arrêter après un titre.</string>
     <string name="recognise_keep_listening_explain">« Écoute continue » ne s\'arrête pas au premier titre et ajoute chaque nouveau titre entendu, même écran éteint. Le micro et les données servent tout du long, donc cela consomme de la batterie.</string>
     <string name="recognise_pause_title">Mettre ma musique en pause pendant l\'écoute</string>
@@ -749,18 +749,18 @@
     <string name="recognise_playlist_name">Entendu le %1$s</string>
     <string name="recognise_save_failed">Impossible d\'enregistrer la playlist</string>
     <string name="lastfm_connect">Connecter un compte Last.fm</string>
-    <string name="lastfm_connect_description">Connectez-vous sur la page de Last.fm et autorisez InterTune. Votre mot de passe ne passe jamais par cette application.</string>
+    <string name="lastfm_connect_description">Connectez-vous sur la page de Last.fm et autorisez Cinematic Music. Votre mot de passe ne passe jamais par cette application.</string>
     <string name="lastfm_connected_as">Connecté en tant que %1$s</string>
     <string name="lastfm_disconnect_description">Appuyez pour vous déconnecter. Rien de ce qui a déjà été scrobblé n\'est supprimé.</string>
     <string name="lastfm_scrobble">Scrobbler ce que j\'écoute</string>
     <string name="lastfm_scrobble_description">Ajoute les titres que vous terminez à votre historique Last.fm. Désactivé, vous restez connecté sans rien enregistrer.</string>
     <string name="lastfm_unavailable">Indisponible dans cette version</string>
-    <string name="lastfm_unavailable_description">Cette copie d\'InterTune a été compilée sans clé Last.fm. Les versions officielles en ont une.</string>
+    <string name="lastfm_unavailable_description">Cette copie d\'Cinematic Music a été compilée sans clé Last.fm. Les versions officielles en ont une.</string>
     <string name="lastfm_login_failed">Last.fm n\'a pas voulu lancer la connexion : %1$s</string>
     <string name="lastfm_ended">Last.fm ne fonctionne plus ici</string>
     <string name="lastfm_ended_description">Last.fm a refusé la clé de l\'application : plus rien ne lui est envoyé. Vos scrobbles restent sur Last.fm.</string>
     <string name="polls_unavailable">Indisponible dans cette version</string>
-    <string name="polls_unavailable_description">Cette copie d\'InterTune a été compilée sans source de questions.</string>
+    <string name="polls_unavailable_description">Cette copie d\'Cinematic Music a été compilée sans source de questions.</string>
     <string name="playlist_empty_title">Trouvons quelque chose pour cette playlist</string>
     <string name="playlist_empty_search_hint">Rechercher des titres</string>
     <string name="playlist_empty_hint">Cherchez ci-dessus pour ajouter votre premier titre.</string>
@@ -842,7 +842,7 @@
     <string name="recognition_msg_secret">Quelque part là-dedans, une transformée de Fourier s\'amuse comme jamais</string>
     <string name="background_channel">Vérifications en arrière-plan</string>
     <string name="background_update_title">Une nouvelle version est disponible</string>
-    <string name="background_update_text">Vous pouvez installer InterTune %1$s.</string>
+    <string name="background_update_text">Vous pouvez installer Cinematic Music %1$s.</string>
     <string name="background_poll_title">Une nouvelle question</string>
     <string name="background_check_interval">Vérifier en arrière-plan</string>
     <string name="background_check_interval_desc">À quelle fréquence chercher les mises à jour et les questions quand l\'application est fermée.</string>
@@ -913,7 +913,7 @@
     <string name="spatial_audio_status_platform_off">Le téléphone a son propre audio spatial, désactivé.</string>
     <string name="spatial_audio_status_platform_on">Le téléphone a son propre audio spatial, activé.</string>
     <string name="spatial_audio_status_unreadable">Lecture impossible : %1$s</string>
-    <string name="spatial_audio_status_explain">D\'abord, si InterTune peut suivre votre tête sur ce téléphone. Ensuite, si le téléphone a son propre audio spatial : « Conversion surround » en a besoin.</string>
+    <string name="spatial_audio_status_explain">D\'abord, si Cinematic Music peut suivre votre tête sur ce téléphone. Ensuite, si le téléphone a son propre audio spatial : « Conversion surround » en a besoin.</string>
     <string name="spatial_audio_needs_13">Nécessite Android 13 ou plus récent.</string>
     <string name="recommendations">Recommandations</string>
     <string name="queue_learn_off">Ne pas apprendre de cette file</string>
@@ -990,7 +990,7 @@
     <string name="familiarity_description">Des titres appréciés récemment qu\'il est temps de réentendre : %1$d cartes sur 20.</string>
     <string name="why_these_lane_again">%1$d auxquels vous revenez</string>
     <string name="similar_source">Source des titres similaires</string>
-    <string name="login_reassurance">C\'est la page de connexion de Google elle-même. InterTune ne voit jamais votre mot de passe et ne garde que la connexion renvoyée par YouTube Music.</string>
+    <string name="login_reassurance">C\'est la page de connexion de Google elle-même. Cinematic Music ne voit jamais votre mot de passe et ne garde que la connexion renvoyée par YouTube Music.</string>
     <string name="login_secure">Connexion sécurisée</string>
     <string name="login_signing_in_as">Connexion en tant que %1$s</string>
     <string name="login_no_account_picked">Aucun compte de ce téléphone</string>
@@ -998,7 +998,7 @@
     <string name="login_pick_account">En choisir un</string>
     <string name="login_another_account">Autre compte</string>
     <string name="login_not_secure">Connexion non sécurisée</string>
-    <string name="login_reassurance_other_page">InterTune ne voit jamais votre mot de passe et ne garde que la connexion renvoyée par YouTube Music.</string>
+    <string name="login_reassurance_other_page">Cinematic Music ne voit jamais votre mot de passe et ne garde que la connexion renvoyée par YouTube Music.</string>
     <string name="login_no_page_yet">Pas encore de page</string>
     <string name="lastfm_opt_in_title">Des titres similaires via Last.fm aussi ?</string>
     <string name="lastfm_opt_in_body">Meilleures recommandations peut interroger Last.fm en plus de YouTube pour trouver des titres proches des vôtres, et privilégier celui qui en trouve que vous gardez. Pour cela, elle envoie à Last.fm le nom et l\'artiste de chaque titre écouté, et une fois ceux du mois dernier et ceux que vous avez aimés. Rien d\'autre, et aucun compte. Vous pourrez changer cela plus tard dans Paramètres, sous Recommandations.</string>
@@ -1630,12 +1630,12 @@
     <string name="share_link_page">Une page pour toutes les applis de musique</string>
     <string name="share_link_ask">Demander à chaque fois</string>
     <string name="share_link_choice_title">Quel lien ?</string>
-    <string name="share_link_youtube_music_description">S\'ouvre dans YouTube Music ou dans InterTune</string>
+    <string name="share_link_youtube_music_description">S\'ouvre dans YouTube Music ou dans Cinematic Music</string>
     <string name="share_link_page_description">La personne choisit son appli : Spotify, Apple Music, Deezer et d\'autres</string>
     <string name="share_link_choice_kept">Votre choix est gardé pour les prochains partages. Vous pouvez le changer à tout moment dans Paramètres, sous %1$s.</string>
     <string name="share_link_not_chosen">Pas encore choisi</string>
     <string name="open_links_title">Ouvrir les liens dans %1$s</string>
-    <string name="open_links_description">Les liens YouTube Music et intertune.app s\'ouvrent ici. Désactivé, une autre appli comme InterTune Preview peut les ouvrir.</string>
+    <string name="open_links_description">Les liens YouTube Music et intertune.app s\'ouvrent ici. Désactivé, une autre appli comme Cinematic Music Preview peut les ouvrir.</string>
     <string name="open_links_android_off">Le réglage des liens d\'Android est désactivé pour cette appli : aucun lien ne s\'y ouvre.</string>
     <string name="open_links_android_settings">Réglages des liens d\'Android</string>
     <string name="stats_nothing_played">Rien n\'a été joué sur cette période.</string>
@@ -1680,9 +1680,9 @@
     <string name="setup_updates_line">Regarde sur GitHub et intertune.app s\'il y a une nouvelle version à l\'ouverture de l\'application.</string>
     <string name="setup_updates_line_fdroid">F-Droid tient votre copie à jour. Ceci regarde sur GitHub et intertune.app, où une version paraît un peu plus tôt.</string>
     <string name="setup_updates_short">Nouvelles versions</string>
-    <string name="setup_word_question">Un mot d\'InterTune de temps en temps ?</string>
+    <string name="setup_word_question">Un mot d\'Cinematic Music de temps en temps ?</string>
     <string name="setup_word_line">Une nouveauté ou une courte question sur l\'accueil, quelques fois par an.</string>
-    <string name="setup_word_short">Un mot d\'InterTune</string>
+    <string name="setup_word_short">Un mot d\'Cinematic Music</string>
     <string name="setup_count_question">Compter cette installation ?</string>
     <string name="setup_count_line">Un court message par jour pour dire que cette installation sert. Jamais ce que vous écoutez.</string>
     <string name="setup_count_short">Compter l\'installation</string>
@@ -1699,7 +1699,7 @@
     <string name="login_signed_in">Compte connecté</string>
     <string name="login_going_back">Retour à l\'écran précédent.</string>
     <string name="android_auto_missing">Absent de votre voiture ?</string>
-    <string name="android_auto_missing_body">Android Auto n\'affiche que les applications installées par Google Play, il masque donc InterTune. Pour l\'ajouter : ouvrez les paramètres d\'Android Auto sur votre téléphone et touchez dix fois la ligne Version. Ouvrez ensuite les paramètres pour les développeurs depuis le menu en haut et activez Sources inconnues.</string>
+    <string name="android_auto_missing_body">Android Auto n\'affiche que les applications installées par Google Play, il masque donc Cinematic Music. Pour l\'ajouter : ouvrez les paramètres d\'Android Auto sur votre téléphone et touchez dix fois la ligne Version. Ouvrez ensuite les paramètres pour les développeurs depuis le menu en haut et activez Sources inconnues.</string>
     <string name="problem_report_title">Signaler un problème</string>
     <string name="problem_report_found">Voici la dernière chose qui a mal tourné, telle que l\'application l\'a notée, avec ce qui l\'a précédée. Les titres en cours de lecture y figurent. Rien ne quitte le téléphone sauf si vous l\'envoyez.</string>
     <string name="problem_report_latest_problem">Dernière session avec un problème</string>
@@ -1712,11 +1712,11 @@
     <string name="problem_report_copy">Copier</string>
     <string name="problem_report_copied">Copié</string>
     <string name="problem_report_close">Fermer</string>
-    <string name="problem_report_send">Envoyer à InterTune</string>
+    <string name="problem_report_send">Envoyer à Cinematic Music</string>
     <string name="problem_report_what">Que s\'est-il passé\u00A0? (facultatif)</string>
     <string name="problem_report_contact">Comment vous joindre (facultatif)</string>
     <string name="problem_report_contact_hint">Pseudo Discord ou e-mail</string>
-    <string name="problem_report_contact_note">Seule l\'équipe d\'InterTune le voit.</string>
+    <string name="problem_report_contact_note">Seule l\'équipe d\'Cinematic Music le voit.</string>
     <string name="problem_report_sent">Envoyé sous le n°\u00A0%1$d</string>
     <string name="problem_report_sent_body">Tout le monde peut le suivre sur GitHub, sans compte.</string>
     <string name="problem_report_open_issue">Ouvrir le n°\u00A0%1$d</string>
@@ -1724,10 +1724,10 @@
     <string name="problem_report_held">Envoyé. Il paraîtra sur GitHub une fois relu.</string>
     <string name="problem_report_send_failed">Envoi impossible. Réessayez, ou copiez-le et postez-le dans #bug-reports.</string>
     <string name="problem_report_failed_build">Le site n\'accepte pas encore le nom de cette version. Choisissez GitHub ci-dessus, ou copiez le rapport.</string>
-    <string name="problem_report_failed_network">Pas de connexion à InterTune. Vérifiez votre réseau et réessayez.</string>
+    <string name="problem_report_failed_network">Pas de connexion à Cinematic Music. Vérifiez votre réseau et réessayez.</string>
     <string name="problem_report_failed_busy">Trop de rapports depuis cette connexion aujourd\'hui. Réessayez demain, ou choisissez GitHub ci-dessus.</string>
     <string name="problem_report_failed_long">Ce rapport est trop long pour être envoyé. Copiez-le, ou choisissez GitHub ci-dessus : il en garde la fin.</string>
-    <string name="problem_report_failed_site">Le site d\'InterTune ou GitHub a eu un problème. Réessayez dans une minute, ou choisissez GitHub ci-dessus.</string>
+    <string name="problem_report_failed_site">Le site d\'Cinematic Music ou GitHub a eu un problème. Réessayez dans une minute, ou choisissez GitHub ci-dessus.</string>
     <string name="report_way_anonymous">Anonyme</string>
     <string name="report_way_github">Compte GitHub</string>
     <string name="report_way_anonymous_note">Sans compte. Vous recevez un lien pour le suivre.</string>
@@ -1775,7 +1775,7 @@
     <string name="tour_settings_look_title">L\'apparence et le son</string>
     <string name="tour_settings_look_body">Le thème et le fond du lecteur, la qualité du son et l\'audio spatial, la reconnaissance musicale, les paroles.</string>
     <string name="tour_settings_kept_title">Ce qui est conservé</string>
-    <string name="tour_settings_kept_body">Les téléchargements et la place qu\'ils prennent, les sauvegardes, votre historique d\'écoute, et si InterTune peut vous poser une question ou compter cette installation.</string>
+    <string name="tour_settings_kept_body">Les téléchargements et la place qu\'ils prennent, les sauvegardes, votre historique d\'écoute, et si Cinematic Music peut vous poser une question ou compter cette installation.</string>
     <string name="tour_settings_rest_title">Mises à jour et le reste</string>
     <string name="tour_settings_rest_body">Les nouvelles versions, la façon dont la Sélection Rapide choisit, les réglages dont la plupart des gens n\'ont jamais besoin, et cette visite à nouveau sous À propos.</string>
     <string name="tour_closer_question_title">Regarder les réglages de plus près ?</string>
@@ -1880,8 +1880,8 @@
     <string name="new_player_pins_here">Touchez un bouton pour l\'épingler sur le lecteur, et touchez-le à nouveau pour le remettre dans le menu.</string>
     <string name="new_settings_search_here">Tapez ce que vous voulez changer, même avec des fautes, et touchez un résultat pour y arriver directement.</string>
     <string name="new_battery_use_here">Choisissez ici Complète, Équilibrée ou Économie, et Économie s\'active avec l\'économiseur de batterie du téléphone.</string>
-    <!-- About in a fork's build, in place of InterTune's name and logo (FORKS.md, his yes of 27 Oct 2026). -->
-    <string name="unofficial_build">Version non officielle. Cette appli est basée sur InterTune mais n\'est pas InterTune, et son créateur ne la prend pas en charge.</string>
+    <!-- About in a fork's build, in place of Cinematic Music's name and logo (FORKS.md, his yes of 27 Oct 2026). -->
+    <string name="unofficial_build">Version non officielle. Cette appli est basée sur Cinematic Music mais n\'est pas Cinematic Music, et son créateur ne la prend pas en charge.</string>
     <plurals name="welcome_card_since">
         <item quantity="one">%1$d nouveauté depuis la %2$s</item>
         <item quantity="many">%1$d nouveautés depuis la %2$s</item>
@@ -2024,8 +2024,8 @@
     <string name="equalizer_headphones_offline">AutoEq est injoignable. Réessayez avec une connexion.</string>
     <string name="equalizer_headphones_no_curve">Ce modèle n\'a pas de courbe à dix bandes. Essayez une autre de ses mesures.</string>
     <string name="equalizer_headphones_none_found">Aucun modèle de ce nom.</string>
-    <string name="support_title">Soutenir InterTune</string>
-    <string name="support_text">InterTune est gratuit et sans publicité. Pour donner, passez par le Ko-fi d\'InterTune ou GitHub Sponsors et dites si vous voulez figurer ici. Pour la crypto, écrivez au développeur sur Discord.</string>
+    <string name="support_title">Soutenir Cinematic Music</string>
+    <string name="support_text">Cinematic Music est gratuit et sans publicité. Pour donner, passez par le Ko-fi d\'Cinematic Music ou GitHub Sponsors et dites si vous voulez figurer ici. Pour la crypto, écrivez au développeur sur Discord.</string>
     <string name="support_thanks">Merci à ceux qui ont déjà donné :</string>
     <string name="support_discord">Ouvrir Discord</string>
     <string name="support_kofi">Faire un don sur Ko-fi</string>
@@ -2046,13 +2046,13 @@
         <item quantity="other">Nouvelle file d\'attente «\u00A0%2$s\u00A0», %1$d titres, en lecture</item>
     </plurals>
     <!-- The update dialog from the tap on Install until Android has installed it (UpdatePrompt, UpdateWaitPhase), and the Install row of Settings > Updates. -->
-    <string name="update_wait_title">Installation d\'InterTune %1$s</string>
+    <string name="update_wait_title">Installation d\'Cinematic Music %1$s</string>
     <string name="update_wait_preparing">La mise à jour est transmise à Android. Sa fenêtre s\'ouvre dans un instant.</string>
     <string name="update_wait_waiting">Android attend votre réponse. Touchez «\u00A0%1$s\u00A0» dans sa fenêtre pour installer.</string>
     <!-- The words on Android's own install button for an update, as the phone shows them in this language: "Update" from Android 12, "Install" before. -->
     <string name="update_wait_android_update">Mettre à jour</string>
     <string name="update_wait_android_install">Installer</string>
-    <string name="update_wait_installing">Android l\'installe, ce qui peut prendre une minute. InterTune se ferme ensuite toute seule et la musique s\'arrête. Rouvrez-la pour utiliser la nouvelle version.</string>
+    <string name="update_wait_installing">Android l\'installe, ce qui peut prendre une minute. Cinematic Music se ferme ensuite toute seule et la musique s\'arrête. Rouvrez-la pour utiliser la nouvelle version.</string>
     <string name="update_wait_show_window">Rouvrir la fenêtre d\'Android</string>
     <string name="update_wait_stop">Arrêter</string>
     <string name="queue_back_closes_player">Le retour depuis la file d\'attente ferme le lecteur</string>
@@ -2086,7 +2086,7 @@
     <string name="battery_follow_phone_now">« Économie » en ce moment : l\'économiseur du téléphone est activé.</string>
     <!-- The note said twice at most when the phone's battery saver puts the app on Saver (SaverNote, Unreleased.SAVER_NOTE). -->
     <string name="saver_note_title">L\'économiseur de batterie est activé</string>
-    <string name="saver_note_body">InterTune économise aussi la batterie : le fond animé et les effets sonores se mettent en pause (pas l\'égaliseur), le thème passe en noir et les synchronisations attendent le Wi-Fi. Tout revient quand l\'économiseur s\'arrête.</string>
+    <string name="saver_note_body">Cinematic Music économise aussi la batterie : le fond animé et les effets sonores se mettent en pause (pas l\'égaliseur), le thème passe en noir et les synchronisations attendent le Wi-Fi. Tout revient quand l\'économiseur s\'arrête.</string>
     <!-- The search at the top of Settings (SettingsSearch.kt). -->
     <string name="search_settings">Rechercher dans les paramètres</string>
     <string name="search_settings_none">Aucun paramètre ne correspond à «\u00A0%1$s\u00A0».</string>
@@ -2278,17 +2278,17 @@
     <string name="region_note_body">YouTube Music n\'a pas d\'offre gratuite en Corée du Sud : là-bas, YouTube ne montre les titres, les albums et les mix qu\'aux abonnés Premium. Les titres de vos playlists se lisent quand même, et la recherche trouve toujours les vidéos. Un compte Premium, ou un VPN ou un proxy hors de Corée, fait revenir le reste.</string>
     <string name="region_note_proxy">Réglages du proxy</string>
     <string name="proxy_restart_title">Redémarrer pour appliquer le réglage du proxy</string>
-    <string name="proxy_restart_description">InterTune prend le proxy au démarrage. Touchez pour redémarrer maintenant. La musique s\'arrête.</string>
+    <string name="proxy_restart_description">Cinematic Music prend le proxy au démarrage. Touchez pour redémarrer maintenant. La musique s\'arrête.</string>
     <string name="why_stopped_sign_in_title">Votre connexion YouTube a expiré</string>
-    <string name="why_stopped_sign_in_body">YouTube n\'accepte plus la connexion que garde InterTune, donc la recherche, les radios et les mix ne se chargent pas. Reconnectez-vous pour les retrouver.</string>
+    <string name="why_stopped_sign_in_body">YouTube n\'accepte plus la connexion que garde Cinematic Music, donc la recherche, les radios et les mix ne se chargent pas. Reconnectez-vous pour les retrouver.</string>
     <string name="why_stopped_sign_in_again">Se reconnecter</string>
     <string name="why_stopped_unreachable_title">Impossible de joindre YouTube</string>
     <string name="why_stopped_unreachable_body_plain">La connexion est peut-être juste faible. Les titres téléchargés et locaux se lisent toujours.</string>
-    <string name="why_stopped_unreachable_body">Cette connexion n\'arrive pas jusqu\'à YouTube. Si vous utilisez un VPN, vérifiez que son split tunneling inclut InterTune, ou essayez un autre réseau.</string>
-    <string name="radio_from_intertune_title">Choisis par InterTune</string>
+    <string name="why_stopped_unreachable_body">Cette connexion n\'arrive pas jusqu\'à YouTube. Si vous utilisez un VPN, vérifiez que son split tunneling inclut Cinematic Music, ou essayez un autre réseau.</string>
+    <string name="radio_from_intertune_title">Choisis par Cinematic Music</string>
     <string name="radio_from_intertune_body">YouTube n\'a pas envoyé de radio</string>
     <string name="album_not_loaded_title">Cet album ne s\'est pas chargé</string>
-    <string name="album_not_loaded_body">YouTube ne l\'a pas envoyé, donc seuls les titres qu\'InterTune avait déjà sont affichés.</string>
+    <string name="album_not_loaded_body">YouTube ne l\'a pas envoyé, donc seuls les titres qu\'Cinematic Music avait déjà sont affichés.</string>
     <string name="lyrics_refetch_failed">Paroles non récupérées. Vérifiez la connexion.</string>
     <string name="lyrics_refetch_none">Pas d\'autres paroles trouvées, celles-ci restent donc.</string>
     <string name="play_search_failed">La recherche n\'a pas abouti, rien n\'a été lancé.</string>
@@ -2324,7 +2324,7 @@
     <string name="menu_block_artist">Bloquer l\'artiste</string>
     <string name="block_artist_which">Bloquer quel artiste\u00A0?</string>
     <string name="block_artist_title">Bloquer %1$s\u00A0?</string>
-    <string name="block_artist_body">Ses titres, ses albums et son visage disparaissent d\'InterTune\u00A0: recherche, Accueil, radios, votre bibliothèque et vos playlists. Ses titres sont passés. Débloquez à tout moment dans Paramètres &gt; Bibliothèque et Contenu &gt; Artistes bloqués.</string>
+    <string name="block_artist_body">Ses titres, ses albums et son visage disparaissent d\'Cinematic Music\u00A0: recherche, Accueil, radios, votre bibliothèque et vos playlists. Ses titres sont passés. Débloquez à tout moment dans Paramètres &gt; Bibliothèque et Contenu &gt; Artistes bloqués.</string>
     <string name="block_artist_confirm">Bloquer</string>
     <string name="unblock">Débloquer</string>
     <string name="blocked_artists">Artistes bloqués</string>
@@ -2348,7 +2348,7 @@
     <string name="exclusion_reason_dont_play">Ne plus jouer ce titre</string>
     <string name="exclusions_dont_play_note">Ne plus jouer ce titre va plus loin : le titre reste hors des radios et de la lecture automatique, et n\'est joué que si vous le choisissez.</string>
     <string name="search_words_blocked_artists">bannir, masquer, ignorer, liste noire</string>
-    <string name="crash_newer_title">InterTune %1$s est disponible</string>
+    <string name="crash_newer_title">Cinematic Music %1$s est disponible</string>
     <string name="crash_newer_body">Cette version corrige peut-être déjà ce plantage. Mettez à jour d\'abord, puis signalez-le s\'il revient.</string>
     <string name="crash_newer_update">Mettre à jour</string>
     <string name="problem_report_share_file">Partager en fichier</string>
@@ -2418,9 +2418,9 @@
     <string name="new_lyrics_video_long_title">Des vidéos de paroles jusqu\'à dix minutes</string>
     <string name="new_lyrics_video_long_body">Appuyez longuement sur une ligne des paroles pour partager une vidéo qui prend jusqu\'à dix minutes du titre. Avec le Flou vivant, son fond bouge avec la musique.</string>
     <string name="new_share_cards_title">Les titres partagés montrent leur pochette</string>
-    <string name="new_share_cards_body">Un titre partagé en page InterTune affiche son nom et sa pochette dans les applis de discussion.</string>
+    <string name="new_share_cards_body">Un titre partagé en page Cinematic Music affiche son nom et sa pochette dans les applis de discussion.</string>
     <string name="backup_parts_title">Ce que contient la sauvegarde</string>
-    <string name="backup_parts_note">À restaurer sur n\'importe quel téléphone avec InterTune.</string>
+    <string name="backup_parts_note">À restaurer sur n\'importe quel téléphone avec Cinematic Music.</string>
     <string name="backup_part_library">Bibliothèque</string>
     <string name="backup_part_library_note">Titres, playlists, historique et statistiques</string>
     <string name="backup_part_settings">Paramètres</string>
@@ -2448,7 +2448,7 @@
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_block_artist_title">Bloquer un artiste</string>
-    <string name="new_block_artist_body">Bloquer l\'artiste, dans le menu d\'un titre ou sur sa page, retire ses titres, ses albums et son visage d\'InterTune.</string>
+    <string name="new_block_artist_body">Bloquer l\'artiste, dans le menu d\'un titre ou sur sa page, retire ses titres, ses albums et son visage d\'Cinematic Music.</string>
     <string name="new_block_artist_way">Les artistes que vous avez bloqués sont listés ici.</string>
     <string name="new_block_artist_here">Tous ceux que vous avez bloqués, pour les débloquer ou bloquer un artiste par son nom.</string>
     <string name="new_dont_play_title">Empêcher un titre de jouer</string>
@@ -2479,7 +2479,7 @@
     <string name="new_downloads_move_body">Choisir un dossier de téléchargement propose maintenant d\'y déplacer les titres déjà téléchargés, avec une notification pendant le déplacement. Si le dossier ne s\'ouvre pas, l\'application le dit.</string>
     <string name="new_downloads_move_here">Choisissez le dossier ici. Les titres déjà téléchargés peuvent y être déplacés avec lui.</string>
     <string name="new_original_audio_title">Podcasts et vidéos dans leur langue d\'origine</string>
-    <string name="new_original_audio_body">Quand YouTube double un podcast ou une vidéo dans d\'autres langues, InterTune joue maintenant la langue d\'origine.</string>
+    <string name="new_original_audio_body">Quand YouTube double un podcast ou une vidéo dans d\'autres langues, Cinematic Music joue maintenant la langue d\'origine.</string>
     <string name="new_together_title">Écouter ensemble</string>
     <string name="new_together_body">Créez un salon et vos amis entendent ce que vous jouez, en même temps, chacun sur son téléphone. Écouter ensemble est sur l\'accueil, à côté de Compte, et dans le menu du lecteur.</string>
     <string name="new_airplay_title">Caster vers les enceintes AirPlay</string>
@@ -2511,8 +2511,8 @@
     <string name="new_custom_order_way">Vos playlists sont dans Bibliothèque, sous Playlists.</string>
     <string name="new_custom_order_here">Choisissez Personnalisé ici, puis faites glisser une playlist par sa poignée là où vous la voulez.</string>
     <!-- Nouveautés de 0.12.8 (Walkthrough.kt, V0_12_8). -->
-    <string name="new_report_send_title">Envoyer un rapport à InterTune</string>
-    <string name="new_report_send_body">Signaler un problème peut maintenant envoyer le rapport à InterTune, sans compte GitHub. Ou le partager en fichier pour le poster sur Discord.</string>
+    <string name="new_report_send_title">Envoyer un rapport à Cinematic Music</string>
+    <string name="new_report_send_body">Signaler un problème peut maintenant envoyer le rapport à Cinematic Music, sans compte GitHub. Ou le partager en fichier pour le poster sur Discord.</string>
     <string name="new_backup_parts_title">Les sauvegardes laissent vos connexions de côté</string>
     <string name="new_backup_parts_body">Sauvegarder demande maintenant ce que contient le fichier. Vos connexions YouTube Music et Last.fm n\'y vont que si vous les cochez.</string>
     <string name="new_backup_parts_way">Les sauvegardes se font et se restaurent ici.</string>
@@ -2527,7 +2527,7 @@
     <string name="remove_download_refused">Fichier non supprimé. Vérifiez le dossier de téléchargement.</string>
     <string name="remove_download_read_only">Dans un emplacement d’importation, en lecture seule : supprimez-le là.</string>
     <string name="queue_held_row_label">revenir au titre en cours</string>
-    <string name="stats_found">InterTune vous a fait découvrir %1$s des titres que vous aimez.</string>
+    <string name="stats_found">Cinematic Music vous a fait découvrir %1$s des titres que vous aimez.</string>
     <string name="found_way_radios">Radios</string>
     <string name="found_way_home">Autres rangées de l\'accueil</string>
     <string name="version_card_title">Votre carte</string>
@@ -2571,7 +2571,7 @@
     <string name="together_join_title">Rejoindre ce salon d\'écoute ?</string>
     <string name="together_join_closes_yours">Vous êtes l’hôte d’un salon : rejoindre celui-ci ferme le vôtre pour tout le monde. Pour qu’il continue, confiez-le d’abord avec Quitter.</string>
     <string name="together_share">Partager</string>
-    <string name="together_invite_line">Rejoins mon salon sur InterTune :\n%1$s</string>
+    <string name="together_invite_line">Rejoins mon salon sur Cinematic Music :\n%1$s</string>
     <string name="together_seek_held">%1$s décide où en est le titre</string>
     <string name="together_seek_held_host">L\'hôte décide où en est le titre</string>
     <string name="together_order_held">%1$s décide de l\'aléatoire et de la répétition</string>
@@ -2618,7 +2618,7 @@
     <string name="together_people">Dans le salon</string>
     <string name="together_you">Vous</string>
     <string name="together_host">Hôte</string>
-    <string name="together_developer">Développeur d\'InterTune</string>
+    <string name="together_developer">Développeur d\'Cinematic Music</string>
     <string name="together_behind">En retard</string>
     <string name="together_ahead">En avance</string>
     <string name="together_nothing_playing">Rien en lecture pour l\'instant</string>
@@ -2628,7 +2628,7 @@
     <string name="together_role_in_control">Vous choisissez la musique. Tout le monde dans le salon peut ajouter des titres.</string>
     <string name="together_role_guest">%1$s choisit la musique. Vous pouvez ajouter des titres, et couper le son juste pour vous.</string>
     <string name="together_role_guest_controls">%1$s a la main, et tout le monde peut contrôler la musique.</string>
-    <string name="together_control_older">%1$s a une version plus ancienne d\'InterTune : lui seul contrôle la musique.</string>
+    <string name="together_control_older">%1$s a une version plus ancienne d\'Cinematic Music : lui seul contrôle la musique.</string>
     <string name="together_take_back">Reprendre la main</string>
     <string name="together_give_control">Donner la main</string>
     <string name="together_give_control_to">Donner la main à %1$s</string>
@@ -2665,7 +2665,7 @@
     <string name="together_joining">Connexion au salon</string>
     <string name="together_youre_in">Vous êtes dans le salon</string>
     <string name="together_someone_joined">%1$s a rejoint le salon</string>
-    <string name="together_dev_joined">%1$s, le développeur d\'InterTune, a rejoint le salon</string>
+    <string name="together_dev_joined">%1$s, le développeur d\'Cinematic Music, a rejoint le salon</string>
     <string name="together_someone">Quelqu\'un</string>
     <string name="together_close_room">Fermer le salon</string>
     <string name="together_song_unavailable">Ce titre n\'est pas disponible pour vous. Vous entendrez le suivant de l\'hôte.</string>
@@ -2692,16 +2692,16 @@
     <string name="together_delay_explain">Les casques et enceintes Bluetooth jouent en retard. Indiquez de combien, et ce téléphone compense dans les salons.</string>
     <string name="together_qr">Code QR</string>
     <string name="together_qr_title">Scannez pour rejoindre</string>
-    <string name="together_qr_hint">Pointez l\'appareil photo de l\'autre téléphone ici. Il ouvre le salon dans InterTune.</string>
+    <string name="together_qr_hint">Pointez l\'appareil photo de l\'autre téléphone ici. Il ouvre le salon dans Cinematic Music.</string>
     <string name="together_close_room_title">Fermer le salon ?</string>
     <string name="together_close_room_text">Tout le monde le quitte, et son code ne marche plus.</string>
-    <string name="together_close_room_older">Pour le confier à quelqu\'un, les autres doivent mettre à jour InterTune.</string>
+    <string name="together_close_room_older">Pour le confier à quelqu\'un, les autres doivent mettre à jour Cinematic Music.</string>
     <string name="together_leave_title">Quitter le salon ?</string>
     <string name="together_hand_on">Le confier à %1$s</string>
     <string name="together_hand_on_text">Tout le monde continue d\'écouter, avec %1$s comme hôte.</string>
     <string name="together_scan">Scanner un code QR</string>
     <string name="together_scan_hint">Pointez l\'appareil photo vers le code QR de l\'autre téléphone.</string>
-    <string name="together_scan_refused">Le scan a besoin de l\'appareil photo. Autorisez-le pour InterTune dans les réglages du téléphone, ou tapez le code.</string>
+    <string name="together_scan_refused">Le scan a besoin de l\'appareil photo. Autorisez-le pour Cinematic Music dans les réglages du téléphone, ou tapez le code.</string>
     <string name="together_proposal_title">%1$s propose un titre</string>
     <string name="together_proposal_notice">%1$s propose %2$s</string>
     <string name="together_proposals_channel">Propositions dans les salons</string>
@@ -2781,8 +2781,8 @@
     </plurals>
     <string name="together_queue_theirs">%1$s choisit la musique. Ajoutez un titre avec « Suivant ».</string>
     <string name="together_queue_host">L\'hôte choisit la musique. Ajoutez un titre avec « Suivant ».</string>
-    <!-- InterTune Recap (Unreleased.RECAP): held from translators in values until the words are agreed. -->
-    <string name="recap_name">InterTune Recap</string>
+    <!-- Cinematic Music Recap (Unreleased.RECAP): held from translators in values until the words are agreed. -->
+    <string name="recap_name">Cinematic Music Recap</string>
     <string name="recap_short">Recap</string>
     <string name="recap_open">Ouvrir le Recap</string>
     <string name="recap_start_first">Le premier, depuis vos débuts le %1$s.</string>
@@ -2795,7 +2795,7 @@
     <string name="recap_previous">Précédent</string>
     <string name="recap_sound_on">Son activé</string>
     <string name="recap_sound_off">Son coupé</string>
-    <string name="recap_banner_title">Votre InterTune Recap</string>
+    <string name="recap_banner_title">Votre Cinematic Music Recap</string>
     <string name="recap_banner_line">Votre année en musique. Rouvrez-le quand vous voulez.</string>
     <string name="recap_hours_minutes">%1$s h %2$s min</string>
     <string name="recap_minutes_only">%1$s min</string>
@@ -2805,10 +2805,10 @@
         <item quantity="other">%1$s lectures</item>
     </plurals>
     <string name="recap_share">Partager</string>
-    <string name="recap_first_kick">Votre premier InterTune Recap</string>
-    <string name="recap_year_kick">Votre InterTune Recap</string>
+    <string name="recap_first_kick">Votre premier Cinematic Music Recap</string>
+    <string name="recap_year_kick">Votre Cinematic Music Recap</string>
     <string name="recap_first_title">Depuis vos débuts le %1$s</string>
-    <string name="recap_year_title">Votre %1$s sur InterTune</string>
+    <string name="recap_year_title">Votre %1$s sur Cinematic Music</string>
     <string name="recap_first_song_at">Le premier titre, à %1$s</string>
     <string name="recap_first_song_on">Le premier titre de l\'année, le %1$s</string>
     <plurals name="recap_days_since">
@@ -2940,7 +2940,7 @@
     </plurals>
     <string name="recap_best_of_them">Le meilleur d\'entre eux :</string>
     <string name="recap_best_find_line">Écouté pour la première fois le %1$s, %2$s depuis</string>
-    <string name="recap_only_kick">Seulement sur InterTune</string>
+    <string name="recap_only_kick">Seulement sur Cinematic Music</string>
     <string name="recap_auto_chip">Auto</string>
     <plurals name="recap_auto_plays_since">
         <item quantity="one">lecture depuis\nle %1$s</item>
@@ -3049,7 +3049,7 @@
     <string name="recap_from_top">%1$s en est venu plus que tout autre titre : %2$s.</string>
     <string name="recap_from_percent">%1$s %%</string>
     <string name="recap_from_percent_mark" formatted="false">%</string>
-    <string name="recap_from_since">Depuis le %1$s, quand InterTune a commencé à noter d\'où venait chaque titre.</string>
+    <string name="recap_from_since">Depuis le %1$s, quand Cinematic Music a commencé à noter d\'où venait chaque titre.</string>
     <string name="recap_from_playlists">Vos playlists</string>
     <string name="recap_from_radios">Radios</string>
     <string name="recap_from_search">Recherche</string>
@@ -3104,7 +3104,7 @@
     <string name="recap_note_failed">Impossible de sceller votre mot : le téléphone manque peut-être de place. Libérez-en un peu, puis touchez Sceller à nouveau.</string>
     <string name="recap_thanks_title">Merci</string>
     <!-- The thank-you words and their signature: his, approved in English and in French on 25 Oct 2026. -->
-    <string name="recap_thanks_words">Merci d\'avoir utilisé InterTune cette année. C\'est un petit projet que je fais sur mon temps libre, et j\'ai adoré chaque moment (et c\'est toujours le cas !). Merci pour vos signalements de bugs, vos idées et vos traductions, et un grand merci à tous ceux qui ont fait un don. C\'est grâce à vous que ça continue !</string>
+    <string name="recap_thanks_words">Merci d\'avoir utilisé Cinematic Music cette année. C\'est un petit projet que je fais sur mon temps libre, et j\'ai adoré chaque moment (et c\'est toujours le cas !). Merci pour vos signalements de bugs, vos idées et vos traductions, et un grand merci à tous ceux qui ont fait un don. C\'est grâce à vous que ça continue !</string>
     <string name="recap_thanks_signature">Mel</string>
     <string name="recap_see_you_first">Rendez-vous en décembre prochain. %1$s, votre premier titre ici, vous raccompagne.</string>
     <string name="recap_see_you_year">Rendez-vous en décembre prochain. %1$s, votre premier titre de l\'année, vous raccompagne.</string>
@@ -3118,9 +3118,9 @@
         <item quantity="many">lectures %1$s</item>
         <item quantity="other">lectures %1$s</item>
     </plurals>
-    <string name="recap_card_site">intertune.app</string>
+    <string name="recap_card_site">Cinematic Music</string>
     <string name="recap_card_made_here">Fait sur mon téléphone</string>
-    <string name="recap_card_my_year">Mon %1$s sur InterTune</string>
+    <string name="recap_card_my_year">Mon %1$s sur Cinematic Music</string>
     <string name="recap_card_top_songs">Titres préférés</string>
     <string name="recap_card_top_artists">Artistes préférés</string>
     <plurals name="recap_card_minutes" tools:ignore="ImpliedQuantity">
@@ -3142,7 +3142,7 @@
     <string name="recap_pause">Pause</string>
     <string name="recap_play">Lecture</string>
     <!-- Enregistrer comme playlist, sous la carte de l'année (30 Oct 2026 ; mots validés le 30 Oct, EN et FR, "I trust you with the words"). "playlist" comme partout dans l'app ("Enregistrer la file d'attente comme playlist"). -->
-    <string name="recap_playlist_name">Votre %1$s sur InterTune</string>
+    <string name="recap_playlist_name">Votre %1$s sur Cinematic Music</string>
     <string name="recap_playlist_save">Enregistrer comme playlist</string>
     <string name="recap_playlist_saved">Enregistrée</string>
     <string name="recap_playlist_open">Ouvrir</string>
@@ -3156,7 +3156,7 @@
         <item quantity="many">Sur YouTube Music : %1$s sur %2$s titres</item>
         <item quantity="other">Sur YouTube Music : %1$s sur %2$s titres</item>
     </plurals>
-    <string name="dl_folder_cannot_open">InterTune ne peut plus ouvrir ce dossier. Les nouveaux téléchargements restent dans l\'application tant que vous ne l\'avez pas choisi à nouveau.</string>
+    <string name="dl_folder_cannot_open">Cinematic Music ne peut plus ouvrir ce dossier. Les nouveaux téléchargements restent dans l\'application tant que vous ne l\'avez pas choisi à nouveau.</string>
     <string name="dl_folder_cannot_open_notice">Dossier inaccessible : les téléchargements restent dans l\'application.</string>
     <string name="dl_move_here_title">Déplacer vos téléchargements ici ?</string>
     <plurals name="dl_move_here_text">
@@ -3205,9 +3205,9 @@
         <item quantity="other">%d titres sont encore dans l\'application.</item>
     </plurals>
     <string name="dl_simple_choose_again">Le choisir à nouveau</string>
-    <string name="dl_simple_inside_line">Seul InterTune peut les lire.</string>
+    <string name="dl_simple_inside_line">Seul Cinematic Music peut les lire.</string>
     <string name="dl_simple_in_folder">Dans un dossier</string>
-    <string name="dl_simple_in_folder_line">Des fichiers ordinaires, pour d\'autres applications aussi. Choisissez un dossier vide : InterTune peut y modifier ou supprimer des fichiers.</string>
+    <string name="dl_simple_in_folder_line">Des fichiers ordinaires, pour d\'autres applications aussi. Choisissez un dossier vide : Cinematic Music peut y modifier ou supprimer des fichiers.</string>
     <plurals name="dl_simple_saved_to">
         <item quantity="one">%1$d titre enregistré dans %2$s</item>
         <item quantity="many">%1$d titres enregistrés dans %2$s</item>
@@ -3234,7 +3234,7 @@
     <string name="metrolist_import_done_title">Importé depuis Metrolist</string>
     <string name="metrolist_import_done">Nouveaux titres : %1$d\nNouveaux titres aimés : %2$d\nAjoutés à votre bibliothèque : %3$d\nNouvelles playlists : %4$d\nÉcoutes ajoutées : %5$d</string>
     <string name="metrolist_import_not_metrolist">Ce n\'est pas une sauvegarde Metrolist. Dans Metrolist, créez-en une dans Paramètres, Sauvegarde et restauration.</string>
-    <string name="metrolist_import_ours">C\'est une sauvegarde InterTune ou OuterTune. Utilisez Restaurer.</string>
+    <string name="metrolist_import_ours">C\'est une sauvegarde Cinematic Music ou OuterTune. Utilisez Restaurer.</string>
     <string name="metrolist_import_too_old">Cette sauvegarde vient d\'InnerTune ou d\'un ancien Metrolist. Pour celle d\'InnerTune, utilisez Restaurer. Pour Metrolist, mettez-le à jour et faites une nouvelle sauvegarde.</string>
     <string name="metrolist_import_other_file">Choisir un autre fichier</string>
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>
@@ -3277,7 +3277,7 @@
     <string name="listenbrainz_disconnect_description">Appuyez pour vous déconnecter. Rien de ce qui a déjà été envoyé n\'est supprimé.</string>
     <string name="listenbrainz_scrobble">Scrobbler ce que j\'écoute</string>
     <string name="listenbrainz_scrobble_description">Désactivé, rien n\'est envoyé et vous restez connecté.</string>
-    <string name="listenbrainz_scrobble_explain">Envoyé pour chaque titre terminé :\n• son nom, son artiste, son album et sa durée\n• l\'heure d\'écoute et son lien YouTube Music\n• le nom et la version d\'InterTune\nLe titre en cours part aussi, sans l\'heure. Vos écoutes y sont publiques, et rien ne part tant que « Suspendre l\'historique d\'écoute » est activé.</string>
+    <string name="listenbrainz_scrobble_explain">Envoyé pour chaque titre terminé :\n• son nom, son artiste, son album et sa durée\n• l\'heure d\'écoute et son lien YouTube Music\n• le nom et la version d\'Cinematic Music\nLe titre en cours part aussi, sans l\'heure. Vos écoutes y sont publiques, et rien ne part tant que « Suspendre l\'historique d\'écoute » est activé.</string>
     <string name="listenbrainz_refused">ListenBrainz n\'accepte plus votre jeton</string>
     <string name="listenbrainz_refused_description">Collez le nouveau depuis votre page de paramètres. Les écoutes en attente partiront dès que ça fonctionnera.</string>
     <string name="search_words_listenbrainz">listenbrainz, scrobble, scrobbling</string>
@@ -3310,7 +3310,7 @@
     <string name="quick_picks_leaning_new">Privilégie les titres que vous n\'avez jamais écoutés</string>
     <string name="chip_lean_new">Jamais écoutés</string>
     <string name="adventurousness_description_lean_new">Fixé par la Sélection Rapide, qui privilégie les titres que vous n\'avez jamais écoutés : %1$d cartes sur 20.</string>
-    <string name="together_invite_text">Rejoins mon salon sur InterTune. Touche le lien, ou tape le code %1$s dans Écouter ensemble.\n%2$s</string>
+    <string name="together_invite_text">Rejoins mon salon sur Cinematic Music. Touche le lien, ou tape le code %1$s dans Écouter ensemble.\n%2$s</string>
     <!-- Still read by the released app; the next version no longer uses them. -->
     <!-- Still read by the released app; the next version no longer uses them. -->
     <string name="player_living_strength_description">À quel point le fond et le halo bougent avec la musique.</string>

@@ -56,13 +56,13 @@ object ShareLinks {
      * (decided on 23 Oct 2026). Share and the row in Settings both read the setting with this as
      * its default, so that the two never tell different stories.
      */
-    val START = ShareLinkKind.ASK
+    val START = ShareLinkKind.YOUTUBE_MUSIC
 
     /**
      * What Settings offers. Not [START]: a pick in Settings is as lasting as one made in the
      * question, and a row offering "ask" that then asked only once would say one thing and do another.
      */
-    val CHOICES = listOf(ShareLinkKind.YOUTUBE_MUSIC, ShareLinkKind.PAGE)
+    val CHOICES = listOf(ShareLinkKind.YOUTUBE_MUSIC)
 
     private val videoId = Regex("[A-Za-z0-9_-]{11}")
 

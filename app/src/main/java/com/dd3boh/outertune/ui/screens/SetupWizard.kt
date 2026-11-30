@@ -1004,13 +1004,6 @@ fun SetupWizard(
                                             onClick = { uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune") },
                                             modifier = Modifier.padding(horizontal = 8.dp)
                                         )
-
-                                        IconLabelButton(
-                                            text = "Wiki",
-                                            icon = Icons.Outlined.Info,
-                                            onClick = { uriHandler.openUri(com.dd3boh.outertune.constants.WikiLinks.HOME) },
-                                            modifier = Modifier.padding(horizontal = 8.dp)
-                                        )
                                     }
                                     Text(
                                         text = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) | ${BuildConfig.FLAVOR}",

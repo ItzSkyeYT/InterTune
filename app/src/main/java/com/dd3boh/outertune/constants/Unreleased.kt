@@ -634,7 +634,7 @@ object Unreleased {
      * translatable.
      */
     // On in every build from 0.12.8, picked on 4 Nov 2026.
-    val REPORT_RELAY = true
+    val REPORT_RELAY = false
 
     /**
      * What's playing with no connection (issue #48, planned for 0.13 on 26 Oct 2026): a listen

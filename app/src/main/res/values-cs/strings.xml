@@ -282,14 +282,14 @@
     <string name="default_">Výchozí</string>
     <string name="theme">Motiv</string>
     <string name="player_text_alignment">Zarovnání textu přehrávače</string>
-    <string name="discord_information">InterTune používá knihovnu KizzyRPC, aby mohl nastavit váš stav na Discordu. Tato funkce zahrnuje připojení k bráně Discord, což může být považováno za porušení podmínek společnosti Discord. Neexistují nicméně žádné známé případy uzamčení účtu z tohoto důvodu. Používejte na vlastní nebezpečí. \n \nInterTune pouze extrahuje váš token, vše ostatní je uloženo lokálně.</string>
+    <string name="discord_information">Cinematic Music používá knihovnu KizzyRPC, aby mohl nastavit váš stav na Discordu. Tato funkce zahrnuje připojení k bráně Discord, což může být považováno za porušení podmínek společnosti Discord. Neexistují nicméně žádné známé případy uzamčení účtu z tohoto důvodu. Používejte na vlastní nebezpečí. \n \nCinematic Music pouze extrahuje váš token, vše ostatní je uloženo lokálně.</string>
     <string name="enable_discord_rpc">Povolit stav na Discordu</string>
     <string name="action_logout">Odhlásit se</string>
     <string name="use_login_for_browse">Použít účet pro procházení obsahu</string>
     <string name="use_login_for_browse_desc">Může ovlivnit obsah, který se vám zobrazí – při přihlášení například mohou být zobrazena například alba, která jsou dostupná pouze s Premium účtem</string>
     <string name="action_login">Přihlásit se</string>
     <string name="favorite_artists">Oblíbení umělci</string>
-    <string name="crash_report_title">InterTune při posledním spuštěním spadl</string>
+    <string name="crash_report_title">Cinematic Music při posledním spuštěním spadl</string>
     <string name="crash_report_text">Omlouváme se. Chyba níže zůstala lokálně zaznamenaná a nic nebylo posláno. Nahlášení pomáhá k rychlejší opravě chyb.</string>
     <string name="crash_report_github">Nahlásit na Github</string>
     <string name="crash_report_copy">Kopírovat</string>

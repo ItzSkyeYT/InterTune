@@ -49,11 +49,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.skye.intertune"
+        applicationId = "com.adeebmuhammad.cinematicmusic"
         minSdk = 24
         targetSdk = 36
-        versionCode = 103
-        versionName = "0.12.11"
+        versionCode = 105
+        versionName = "0.12.13"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Obfuscated, not encrypted, and the difference matters. Anything the app can read, so
@@ -145,12 +145,12 @@ android {
             manifestPlaceholders["carScreens"] = "false"
             // The widget's settings: a dialog. Where Unreleased.WIDGET_ON_WALLPAPER is on (every debuggable
             // build), a full window over the wallpaper; a dialog there lets the home screen show through.
-            manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.InterTune.WidgetConfig"
+            manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.CinematicMusic.WidgetConfig"
         }
         debug {
             applicationIdSuffix = ".debug"
             manifestPlaceholders["carScreens"] = "true"
-            manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.InterTune.WidgetConfig.Wallpaper"
+            manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.CinematicMusic.WidgetConfig.Wallpaper"
         }
 
         // A debug build that installs beside the release and the debug build, for trying a
@@ -221,7 +221,7 @@ android {
         variant.outputs
             .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
             .forEach { output ->
-                var outputFileName = "InterTune-${variant.versionName}-${output.baseName}-${output.versionCode}.apk"
+                var outputFileName = "CinematicMusic-${variant.versionName}-${output.baseName}-${output.versionCode}.apk"
                 output.outputFileName = outputFileName
             }
     }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    What the phone's own search knows of InterTune (search/SystemSearch.kt). includeInGlobalSearch
+    What the phone's own search knows of Cinematic Music (search/SystemSearch.kt). includeInGlobalSearch
     is what puts the app in One UI's "Apps to search in"; the suggestions come from the provider
     named by system_search_authority, which is per build. In every build from 0.12.
 -->

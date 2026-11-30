@@ -100,6 +100,10 @@ class UpdateChecker @Inject constructor(
      * was ([shouldOffer]).
      */
     suspend fun check(force: Boolean = false, manual: Boolean = false): Update? = withContext(Dispatchers.IO) {
+        // Cinematic Music is a personal fork with no release channel of its own. The service this
+        // used to ask belongs to another project, and its APK would install as a different app, so
+        // nothing is fetched and no update is ever offered.
+        return@withContext null
         // Debug builds only: the fake-update file stands in for a release, whatever the switch
         // says, so the whole install can be tried on an emulator. See FAKE_UPDATE_FILE.
         fakeUpdate()?.let { fake ->

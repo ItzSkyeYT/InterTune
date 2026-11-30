@@ -274,13 +274,13 @@
     <string name="enable_lrclib">LrcLib গানের লিরিক্স প্রদানকারী সক্রিয় করুন</string>
     <string name="hide_explicit">স্পষ্ট বিষয়বস্তু লুকান</string>
     <string name="discord_integration">ডিসকর্ড ইন্টিগ্রেশন</string>
-    <string name="discord_information">InterTune আপনার Discord অ্যাকাউন্টের স্ট্যাটাস সেট করার জন্য KizzyRPC লাইব্রেরি ব্যবহার করে। এর মধ্যে Discord Gateway সংযোগ ব্যবহার করা হয়, যা Discord-এর পরিষেবার শর্তাবলীর (TOS) লঙ্ঘন হিসেবে বিবেচিত হতে পারে। তবে, এই কারণে ব্যবহারকারীর অ্যাকাউন্ট সাসপেন্ড হওয়ার কোনো পরিচিত ঘটনা নেই। ব্যবহার আপনার নিজের ঝুঁকিতে করুন।\n\nInterTune শুধুমাত্র আপনার টোকেন সংগ্রহ করবে, এবং বাকী সবকিছু স্থানীয়ভাবে সংরক্ষিত থাকবে।</string>
+    <string name="discord_information">Cinematic Music আপনার Discord অ্যাকাউন্টের স্ট্যাটাস সেট করার জন্য KizzyRPC লাইব্রেরি ব্যবহার করে। এর মধ্যে Discord Gateway সংযোগ ব্যবহার করা হয়, যা Discord-এর পরিষেবার শর্তাবলীর (TOS) লঙ্ঘন হিসেবে বিবেচিত হতে পারে। তবে, এই কারণে ব্যবহারকারীর অ্যাকাউন্ট সাসপেন্ড হওয়ার কোনো পরিচিত ঘটনা নেই। ব্যবহার আপনার নিজের ঝুঁকিতে করুন।\n\nCinematic Music শুধুমাত্র আপনার টোকেন সংগ্রহ করবে, এবং বাকী সবকিছু স্থানীয়ভাবে সংরক্ষিত থাকবে।</string>
     <string name="dismiss">বাতিল করুন</string>
     <string name="options">বিকল্পসমূহ</string>
     <string name="preview">প্রিভিউ</string>
     <string name="enable_discord_rpc">রিচ প্রেজেন্স সক্ষম করুন</string>
     <string name="favorite_artists">প্রিয় শিল্পী</string>
-    <string name="crash_report_title">InterTune শেষবার চালানোর সময় অ্যাপটি ক্র্যাশ করেছিল।</string>
+    <string name="crash_report_title">Cinematic Music শেষবার চালানোর সময় অ্যাপটি ক্র্যাশ করেছিল।</string>
     <string name="crash_report_text">দুঃখিত, এমনটি হওয়ায় আমরা আন্তরিকভাবে দুঃখিত। নিচের ত্রুটির তথ্যটি এই ফোনেই সংরক্ষিত ছিল, অন্য কোথাও পাঠানো হয়নি। ত্রুটিটি রিপোর্ট করলে আপনার ডিভাইসেই সমস্যাটি সমাধান করতে আমাদের সাহায্য হবে।</string>
     <string name="crash_report_github">GitHub-এ রিপোর্ট করুন।</string>
     <string name="crash_report_copy">কপি</string>

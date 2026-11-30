@@ -146,7 +146,7 @@ fun ColumnScope.ThemeAppFrag() {
         onCheckedChange = onCinematicThemeChange
     )
 
-    // Material You is the alternative appearance, so its own switches only matter while it is on.
+    // Blue UI is the other appearance, so its own switches only matter while it is on.
     AnimatedVisibility(cinematicTheme.not()) {
     Column {
     SwitchPreference(

@@ -782,7 +782,7 @@ class MainActivity : ComponentActivity() {
             val snackbarHostState = remember { SnackbarHostState() }
 
             val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
-            // The Cinematic Music appearance. On by default; off returns Material You.
+            // The Cinematic Music appearance. On by default; off is Blue UI (Material You).
             val cinematicTheme by rememberPreference(CinematicThemeKey, defaultValue = true)
             val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
             val highContrastCompat by rememberPreference(HighContrastKey, defaultValue = false)

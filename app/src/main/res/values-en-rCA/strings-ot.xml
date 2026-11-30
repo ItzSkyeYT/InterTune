@@ -16,7 +16,7 @@
     <string name="quick_picks_source_description">Where \"Quick picks\" gets its songs. \"YouTube Music\" uses YouTube\'s picks for you, \"Your library\" songs related to what you play, \"Best recommendations\" learns from how you listen, and \"Try both\" mixes it with another source.</string>
     <string name="oobe_update_auto_description">Download it in the background so it\'s ready. Android still asks you first.</string>
     <string name="oobe_polls_answered">You can change this any time in Settings, under Questions and news.</string>
-    <string name="poll_title">A question from InterTune</string>
+    <string name="poll_title">A question from Cinematic Music</string>
     <string name="poll_banner_hint">Tap to answer, or dismiss with the cross</string>
     <string name="poll_dismiss">Dismiss this question</string>
     <string name="poll_close">Close</string>
@@ -26,7 +26,7 @@
     <string name="grp_polls">Questions and news</string>
     <string name="polls_enabled">Ask me the occasional question</string>
     <string name="polls_enabled_description">A short question on Home now and then, about what to build next.</string>
-    <string name="polls_enabled_info">Now and then InterTune fetches a short question from GitHub and shows it on Home. Answering sends the question, your answer and the app version, and opening it sends its title and the app version. Never your account, device or library.</string>
+    <string name="polls_enabled_info">Now and then Cinematic Music fetches a short question from GitHub and shows it on Home. Answering sends the question, your answer and the app version, and opening it sends its title and the app version. Never your account, device or library.</string>
     <string name="polls_none">No question right now</string>
     <string name="polls_one_waiting">There is a question waiting</string>
     <string name="polls_forget">Let me be asked again</string>
@@ -35,7 +35,7 @@
     <string name="catch_up_body">These settings need your say-so, and this install has never been asked.</string>
     <string name="catch_up_done">Done</string>
     <string name="polls_opt_in_title">Ask you the occasional question?</string>
-    <string name="polls_opt_in_body">Now and then InterTune can ask a short question on Home about what to build next. Answers and first opens are counted anonymously, and you can turn this off in Settings any time.</string>
+    <string name="polls_opt_in_body">Now and then Cinematic Music can ask a short question on Home about what to build next. Answers and first opens are counted anonymously, and you can turn this off in Settings any time.</string>
     <string name="polls_opt_in_yes">Yes, ask me</string>
     <string name="polls_opt_in_no">No thanks</string>
     <string name="grp_updates">Updates</string>
@@ -57,7 +57,7 @@
     <string name="loudness_repair_running">Checking song %1$d of %2$d, fixed %3$d so far. Tap to stop.</string>
     <string name="loudness_repair_stopped">Stopped. Fixed %1$d songs, the rest are still to do. Tap to carry on.</string>
     <string name="oobe_update_check_answered">You can change this any time in Settings, under Updates.</string>
-    <string name="oobe_update_check_description">InterTune isn\'t on an app store, so it checks GitHub for new versions when you open it. It can download and install them for you, and Android always asks you first.</string>
+    <string name="oobe_update_check_description">Cinematic Music isn\'t on an app store, so it checks GitHub for new versions when you open it. It can download and install them for you, and Android always asks you first.</string>
     <string name="oobe_update_check_no">No thanks</string>
     <string name="oobe_update_check_title">Tell you about updates?</string>
     <string name="oobe_update_check_yes">Yes, check</string>
@@ -140,16 +140,16 @@
     <string name="grp_lastfm">Last.fm</string>
     <string name="lastfm_login_title">Last.fm</string>
     <string name="lastfm_connect">Connect a Last.fm account</string>
-    <string name="lastfm_connect_description">Sign in on Last.fm\'s own page and approve InterTune. Your password never goes through this app.</string>
+    <string name="lastfm_connect_description">Sign in on Last.fm\'s own page and approve Cinematic Music. Your password never goes through this app.</string>
     <string name="lastfm_connected_as">Connected as %1$s</string>
     <string name="lastfm_disconnect_description">Tap to disconnect. Nothing already scrobbled is removed.</string>
     <string name="lastfm_scrobble">Scrobble what I play</string>
     <string name="lastfm_scrobble_description">Adds the songs you finish to your Last.fm history. Off, you stay connected without recording anything.</string>
     <string name="lastfm_unavailable">Not available in this build</string>
-    <string name="lastfm_unavailable_description">This copy of InterTune was built without a Last.fm key. Official releases have one.</string>
+    <string name="lastfm_unavailable_description">This copy of Cinematic Music was built without a Last.fm key. Official releases have one.</string>
     <string name="lastfm_login_failed">Last.fm would not start the login: %1$s</string>
     <string name="polls_unavailable">Not available in this build</string>
-    <string name="polls_unavailable_description">This copy of InterTune was built without a source for questions.</string>
+    <string name="polls_unavailable_description">This copy of Cinematic Music was built without a source for questions.</string>
     <string name="playlist_empty_title">Let\'s find something for this playlist</string>
     <string name="playlist_empty_search_hint">Search for songs</string>
     <string name="playlist_empty_hint">Search above to add your first song.</string>
@@ -199,7 +199,7 @@
     <string name="recognition_msg_secret">Somewhere in here a Fourier transform is having the time of its life</string>
     <string name="background_channel">Background checks</string>
     <string name="background_update_title">A new version is available</string>
-    <string name="background_update_text">InterTune %1$s is ready to install.</string>
+    <string name="background_update_text">Cinematic Music %1$s is ready to install.</string>
     <string name="background_poll_title">A new question</string>
     <string name="background_check_interval">Check in the background</string>
     <string name="background_check_interval_desc">How often to check for updates and questions while the app is closed.</string>
@@ -249,6 +249,6 @@
     <string name="share_link_page">A page for any music app</string>
     <string name="share_link_ask">Ask each time</string>
     <string name="share_link_choice_title">Which link?</string>
-    <string name="share_link_youtube_music_description">Opens in YouTube Music or in InterTune</string>
+    <string name="share_link_youtube_music_description">Opens in YouTube Music or in Cinematic Music</string>
     <string name="share_link_page_description">They pick their own app: Spotify, Apple Music, Deezer and others</string>
 </resources>

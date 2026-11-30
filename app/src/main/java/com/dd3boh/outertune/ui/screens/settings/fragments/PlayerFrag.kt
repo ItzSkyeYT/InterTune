@@ -556,7 +556,6 @@ fun ColumnScope.HeadTrackingFrag() {
     // told that is only half of it: the other half is being able to say so when your headphones
     // do have it and this still says they do not.
     val reportLinks = listOfNotNull(
-        ExplainLink(stringResource(R.string.link_wiki), HEAD_TRACKING_WIKI),
         // InterTune's tracker, not a fork's (FORKS.md).
         ExplainLink(stringResource(R.string.link_report), HEAD_TRACKING_ISSUE).takeIf { BuiltInKeys.official },
     )

@@ -147,6 +147,9 @@ class PollChecker @Inject constructor(
      * [force] skips the rate limit, for the check button on the settings screen.
      */
     suspend fun check(force: Boolean = false): Poll? = withContext(Dispatchers.IO) {
+        // Polls, news and the daily usage count all came from the upstream project's server. This
+        // fork talks to nothing of theirs, so there is nothing to show and nothing to send.
+        return@withContext null
         if (!Polls.isConfigured) return@withContext null
 
         val store = context.dataStore
