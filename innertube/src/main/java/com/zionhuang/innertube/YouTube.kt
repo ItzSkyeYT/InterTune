@@ -328,10 +328,8 @@ object YouTube {
                 !listedSongs.isNullOrEmpty() -> listedSongs
                 else -> AlbumPage.getSongs(response, album)
             },
-            otherVersions = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)?.musicCarouselShelfRenderer?.contents
-                ?.mapNotNull { it.musicTwoRowItemRenderer }
-                ?.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
-                .orEmpty()
+            shelf = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)
+                ?.musicCarouselShelfRenderer?.let(AlbumPage::getShelf),
         )
     }
 
