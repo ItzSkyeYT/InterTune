@@ -102,7 +102,7 @@ class RoomHandOnAnswerTest {
         assertTrue(become, become.indexOf("backWithRoom()") in 0 until become.indexOf("if (!leading) lead(me)"))
         val back = body(session, "private fun backWithRoom()")
         assertTrue(back, "if (leading || (!ownWay && !pausedHere)) return" in back)
-        assertTrue(back, "player.seekTo(index, (leaderAt(room, System.currentTimeMillis()) + delayMs).coerceAtLeast(0))" in back)
+        assertTrue(back, "player.seekTo(index, (leaderAt(room, System.currentTimeMillis()) + delayMs).coerceIn(0, TogetherMessage.PAST_ANY_SONG_MS))" in back)
         assertTrue(back, "player.playWhenReady = room.playing" in back)
         assertTrue(back, "mine(SONG_SWITCH_MS)" in back)
     }
