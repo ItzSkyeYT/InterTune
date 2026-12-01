@@ -1,5 +1,7 @@
 # Forks of InterTune
 
+These rules are for sharing your own version of InterTune. If you only forked it to send us a pull request, they don't apply: keep InterTune's name, icon, app ID, version and services, and don't add an APK.
+
 InterTune is GPL-3.0: you may fork it, change it and share it. These rules are not optional, and they apply before you share a single build.
 
 1. **Rename it.** Your fork gets its own name and its own icon everywhere: the app, the repository, the README and any store listing. "InterTune" and its logo stay with this app.
