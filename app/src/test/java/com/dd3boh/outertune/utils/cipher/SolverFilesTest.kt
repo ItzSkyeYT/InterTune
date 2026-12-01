@@ -70,7 +70,24 @@ class SolverFilesTest {
         assertEquals(second, files.current()?.id)
         assertNull(files.script(first))
         assertNull(files.prepared(first))
-        assertEquals(setOf("current", "$second.player.js"), folder.list()?.toSet())
+        assertEquals(setOf("current", "$second.tv.player.js"), folder.list()?.toSet())
+    }
+
+    @Test
+    fun `the web page's script an older version kept is never read again, even for the same player, and goes`() = runBlocking {
+        // As 0.12.11 and older kept it: the solver fails on it since 23 Nov 2026 (PlayerScripts.address).
+        folder.mkdirs()
+        File(folder, "current").writeText("$first 1000000")
+        File(folder, "$first.player.js").writeText(scriptOf(first))
+        File(folder, "$first.prepared.js").writeText("prepared from the web page's script")
+        assertNull(files.script(first))
+        assertNull(files.prepared(first))
+
+        val network = Network(first, ::scriptOf)
+        val taken = PlayerScripts(network.fetch, files) { 1_000_001L }.current()
+        assertEquals("within six hours too, the page and the TV's script are fetched", listOf(PlayerScripts.IFRAME_API, PlayerScripts.address(first)), network.asked)
+        assertEquals(20_381, taken?.signatureTimestamp)
+        assertEquals(setOf("current", "$first.tv.player.js"), folder.list()?.toSet())
     }
 
     @Test
@@ -82,7 +99,7 @@ class SolverFilesTest {
             assertNull(odd, files.prepared(odd))
         }
         assertTrue("nothing was written anywhere", folder.list().isNullOrEmpty())
-        assertTrue(folder.parentFile?.list()?.none { it == "escape.player.js" } != false)
+        assertTrue(folder.parentFile?.list()?.none { it.startsWith("escape.") } != false)
     }
 
     @Test
