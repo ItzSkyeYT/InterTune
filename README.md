@@ -23,7 +23,7 @@
 
 </div>
 
-InterTune is a free, open-source YouTube Music client for Android, forked from [OuterTune](https://github.com/OuterTune/OuterTune) (which came from [InnerTune](https://github.com/z-huang/InnerTune)). It plays YouTube Music and the music on your phone in one queue, works out recommendations on the phone from what you skip and like, casts to Chromecast, FCast and DLNA, shows synced lyrics, recognises songs and works in Android Auto. No ads, no tracking, no account needed.
+InterTune is a free, open-source YouTube Music client for Android, forked from [OuterTune](https://github.com/OuterTune/OuterTune) (which came from [InnerTune](https://github.com/z-huang/InnerTune)). It plays YouTube Music and the music on your phone in one queue, works out recommendations on the phone from what you skip and like, casts to Chromecast, FCast, DLNA and AirPlay, lets friends listen together, shows synced lyrics, recognises songs and works in Android Auto. No ads, no tracking, no account needed.
 
 > **Warning:** the "InterTune" apps on Google Play and on other APK sites are not this one: they are other companies' apps, with ads. Get InterTune only from this page, Obtainium, F-Droid, Orion Store or OpenAPK.
 
@@ -37,7 +37,7 @@ InterTune is a free, open-source YouTube Music client for Android, forked from [
 [<img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">](https://rookieenough.github.io/Orion-Data/redirect.html?id=intertune)
 [<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/badge_openapk.png" alt="Get it on OpenAPK" height="60">](https://www.openapk.net/intertune/dev.skye.intertune/)
 
-Android 7.0 or later. Once installed, InterTune updates itself.
+Android 7.0 or later. Once installed, InterTune can look for new versions and install them all by itself.
 
 </div>
 
@@ -74,12 +74,14 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 ## Screenshots
 
 <div align="center">
-<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/01.jpg" width="30%" alt="Home">
-<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/02.jpg" width="30%" alt="Player">
-<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/03.jpg" width="30%" alt="Lyrics">
-<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/04.jpg" width="30%" alt="Library">
-<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/05.jpg" width="30%" alt="Album">
-<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/06.jpg" width="30%" alt="Artist">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/01.jpg" width="24%" alt="Home">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/02.jpg" width="24%" alt="Player">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/03.jpg" width="24%" alt="Lyrics">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/04.jpg" width="24%" alt="Library">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/05.jpg" width="24%" alt="Album">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/06.jpg" width="24%" alt="Artist">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/07.jpg" width="24%" alt="Listen together">
+<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/fastlane/metadata/android/en-US/images/phoneScreenshots/08.jpg" width="24%" alt="Import from another app">
 </div>
 
 ## Features
@@ -90,12 +92,13 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 
 **Playback**
 
-- Listen together: friends hear the same song at the same time, from a code or a QR *(0.13)*
+- Listen together: friends hear the same song at the same time, from a code, a link or a QR
 - Songs play to the end, with several ways round it when YouTube refuses a stream
 - Songs YouTube gave a new id play again, or are set aside with the reason
-- Fade between tracks, and a sleep timer that fades out
+- Fade between tracks
+- A sleep timer that fades out, at a time or at the end of the song, the album or the queue
 - Radios that learn from your skips and likes, and swap in fresh picks
-- Cast to a Chromecast, an FCast receiver, a DLNA TV or an AirPlay speaker *(AirPlay in 0.13)*
+- Cast to a Chromecast, an FCast receiver, a DLNA TV or an AirPlay speaker
 - The highest audio quality available, with the real codec and bitrate shown
 
 </td>
@@ -108,7 +111,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Head tracking where the phone allows it
 - Quieter as you walk away from the phone, on Bluetooth headphones
 - Volume levelling that works, and a volume slider that goes past 100%
-- Varispeed: the pitch follows the speed, like a record *(0.13)*
+- Varispeed: the pitch follows the speed, like a record
 
 </td>
 </tr>
@@ -120,7 +123,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Best recommendations: Quick picks made on your phone from how you listen
 - See why each song is there, and steer the row with dials and moods
 - A second row of songs you have never played
-- Don't play this song, or block an artist: radios and Shuffle never bring them back *(0.13)*
+- Don't play this song, or block an artist: radios and Shuffle never bring them back
 - A Home without hour-long mixes or previews
 
 </td>
@@ -132,7 +135,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Keep listening runs in the background with the screen off
 - It can fill a playlist with everything it hears
 - It tells a sped-up edit or a remix from the original
-- It works offline, and names the song once you're back online *(0.13)*
+- It works offline, and names the song once you're back online
 
 </td>
 </tr>
@@ -142,21 +145,23 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 **Library**
 
 - Import playlists from Spotify, Apple Music, Deezer, Tidal, Amazon Music, SoundCloud, Qobuz or a CSV file
-- Bring your whole library over from Metrolist *(0.13)*
+- Bring your whole library over from Metrolist
 - Your own music files beside YouTube Music
 - Downloads for offline listening, which can wait for Wi-Fi
-- Downloads as MP3, M4A, FLAC or WAV, with the title, artist and cover, at a quality of their own *(0.13)*
-- Your playlists, albums and artists in your own order *(0.13)*
-- Sync that never loses songs, and scrobbling to ListenBrainz beside Last.fm *(0.13)*
+- Downloads as MP3, M4A, FLAC or WAV, with the title, artist and cover (a WAV can't hold the cover), at a quality of their own
+- Export to folder, for songs already on your phone
+- Your playlists, albums and artists in your own order
+- Sync that never loses songs, and scrobbling to Last.fm, ListenBrainz or both
 - Automatic backups, a history of every play, and stats that stay on your phone
+- InterTune Recap, from 2 December: your year in music, worked out on your phone
 
 </td>
 <td width="50%" valign="top">
 
 **Lyrics**
 
-- Synced lyrics from LRCLIB and KuGou
-- Choose which lyrics sources are used, and in what order *(0.13)*
+- Synced lyrics from Better Lyrics (word by word), YouTube's captions, LRCLIB and KuGou
+- Choose which lyrics sources are used, and in what order
 - Search for other lyrics, or edit them yourself
 - Chinese lyrics found in either script
 - A line in Latin letters under Japanese (romaji, kanji kept), Korean, Chinese, Russian and more, from Android 10
@@ -174,7 +179,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Layouts for a phone on its side and for tablets
 - A home screen widget
 - Android Auto with "Hey Google, play"
-- Choose what's in the three-dot menus, and how strongly the buttons vibrate *(0.13)*
+- Arrange the player's buttons, choose what's in the three-dot menus, and how strongly the buttons vibrate
 - A three-page setup, and a page of what is new after each update
 
 </td>
@@ -186,12 +191,11 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - Updates come through the app and wait for your OK
 - Crash reports only if you say yes
 - An anonymous install count only if you say yes
+- The first time you open each year's Recap is counted only if you turned on "Count this install": its year and the app's version are sent, and nothing about you or your listening
 
 </td>
 </tr>
 </table>
-
-Marked *(0.13)*: coming in the next version.
 
 Every change in detail, and why this fork exists: [docs/FEATURES.md](https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/docs/FEATURES.md)
 
@@ -199,6 +203,10 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 
 - **Coming from OuterTune?** InterTune installs beside it, as `dev.skye.intertune`. Back up in OuterTune (Settings > Backup and restore) and restore the file here.
 - **Signing in is optional.** There is a small chance that YouTube restricts or closes an account used with InterTune. Everything works without one.
+- **Listen together** needs Android 8 or newer, and InterTune 0.13 on every phone in the room.
+- **Songs on your phone** need Android's Music and audio permission (Files and media, or Storage, before Android 13). If they don't show up or don't play, allow it for InterTune in Android's settings, choose your music folders in Settings > Local media > Configure scan locations, and tap Scan.
+- **On Android 13 and newer**, InterTune asks once to show notifications, the first time you start a sleep timer, a download or a room. Without them you don't see the timer's countdown or a download's progress. You can allow them any time in Android's settings.
+- **Last.fm scrobbling stays free** after 1 December 2026. Only Last.fm's similar songs need a paid plan from that day, so similar songs come from YouTube alone.
 - **Why playback breaks in other apps**, and what InterTune does about it: [docs/403.md](https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/docs/403.md)
 - **InterTune stands with [Keep Android Open](https://keepandroidopen.org/).** It will not join Google's developer registration, which would tie every Android app to an ID handed to Google.
 - If InterTune is useful to you, a star on this page helps other people find the real one.
@@ -207,67 +215,7 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 
 What's being worked on, roughly in order. `[x]` is done, `[~]` is built and being tested, `[ ]` is still to do. Nothing here has a date, and plans can change. Ideas are welcome in #feature-requests on [Discord](https://discord.gg/68jmqhMjXk) or as a [GitHub issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose).
 
-<details>
-<summary><b>Next: 0.13</b> · 53 of 56 done, 3 to test</summary>
-
-`[x]` Listen together: one person plays, friends follow the same song in real time\
-`[x]` In a room, a guest who casts to a TV or speaker plays on their own, and catches up with the room when the cast ends\
-`[x]` Invites to a room keep its code out of the website's logs and out of chat apps' link previews\
-`[x]` In a room everyone sees who's picking the music, and the host can hand control to someone and take it back\
-`[x]` The host can leave a room without closing it: they hand it to someone and everyone keeps listening\
-`[x]` Propose a song to whoever's picking the music, they get a notification with Play it or Not now\
-`[x]` Rooms work like a Spotify Jam: guests listen along and can mute, and the host can let everyone control the music\
-`[x]` Songs other people add in a room don't change your own recommendations\
-`[x]` Songs from your own files play in a room as their YouTube Music version\
-`[x]` How rooms work: a short tutorial that also walks you through the room's sheet\
-`[x]` AirPlay speakers in the cast list\
-`[x]` The equalizer and volume levelling on AirPlay speakers too, and Signal path shows the speaker you cast to\
-`[x]` Casting to speakers that only take uncompressed audio, like a Zeppelin Wireless\
-`[x]` Don't play this song: radios, autoplay and Shuffle never bring it back ([#78](https://github.com/ItzSkyeYT/InterTune/issues/78))\
-`[x]` Pick several songs in the queue and remove them at once\
-`[x]` Swipe a song out of the queue, and Undo brings it back ([#141](https://github.com/ItzSkyeYT/InterTune/issues/141))\
-`[x]` Block an artist\
-`[x]` Your playlists in your own order, dragged where you want them\
-`[x]` What's playing works offline and names the song once you're back online ([#48](https://github.com/ItzSkyeYT/InterTune/issues/48))\
-`[x]` What you have heard shows each song with its cover and menu, like every other list\
-`[x]` Scrobbling to ListenBrainz, beside Last.fm or instead of it ([#159](https://github.com/ItzSkyeYT/InterTune/issues/159))\
-`[x]` Albums carry on into a radio when they end\
-`[~]` A sleep timer with more ways to stop: at a clock time, or at the end of the song, the album or the queue\
-`[x]` Pick a playlist's cover\
-`[x]` Downloads other apps can use: .m4a or .opus files with the title, artist and cover\
-`[x]` Downloads at a quality of their own, apart from the streaming quality\
-`[x]` Downloads as MP3, M4A, FLAC or WAV, at a bitrate that follows what YouTube sent, and Export to folder\
-`[x]` Liked songs kept in sync with your downloads: unliking removes a download the app made itself ([#64](https://github.com/ItzSkyeYT/InterTune/issues/64))\
-`[x]` A floating dock without the glass on Android 11 and 12\
-`[x]` Tempo in 1% steps between 90% and 110%\
-`[x]` The playing song stays in view at the top or bottom of a long queue ([#81](https://github.com/ItzSkyeYT/InterTune/issues/81))\
-`[x]` Choose which lyrics sources are used, and in what order\
-`[x]` Find songs you saved twice, in Liked or your library ([#47](https://github.com/ItzSkyeYT/InterTune/issues/47))\
-`[x]` A Widgets page in Settings: each widget on your home screen, how it looks and its main choices\
-`[x]` An Animations switch, for older and smaller phones\
-`[x]` A short note when the phone's battery saver pauses things like word-by-word lyrics\
-`[x]` A radio keeps going when YouTube Music refuses it: other ways to ask, then picks from your own listening\
-`[x]` Stats shows how many of the songs you liked InterTune found for you, and where\
-`[~]` News, polls and update checks still reach you when GitHub can't be reached\
-`[x]` On a weak connection the app waits and tries again before saying YouTube can't be reached, and says it in a small line on Home that local songs never see\
-`[x]` Your year in InterTune, a recap\
-`[x]` Save your recap as a video to share, with its music\
-`[x]` Four more Recap slides from your own year: your seasons, your 2 AM songs, the week you couldn't stop and the one you came back to\
-`[x]` Choose what's in the three-dot menus\
-`[x]` Arrange the player's buttons by dragging them into boxes shaped like the player's bars\
-`[x]` In Classic, the player's three-dots button at the top or at the bottom\
-`[x]` A song tapped on the Shelf widget plays without opening the app\
-`[x]` Albums and artists in your own order too\
-`[x]` Repeat and shuffle on a lit box when they're on, so off no longer looks greyed out ([#182](https://github.com/ItzSkyeYT/InterTune/issues/182))\
-`[x]` The cast button with the player's buttons by the title, where you can move it like them, and a small badge on the mini player during a cast or a room\
-`[x]` Remove a song on your phone from the library, or leave out a whole folder, with Undo\
-`[x]` A playlist's search looks on YouTube Music too, with an add button on each song\
-`[x]` Varispeed: the pitch follows the speed, like a record ([#225](https://github.com/ItzSkyeYT/InterTune/issues/225))\
-`[~]` More haptic feedback, and Vibration as Off or five steps on a slider, with the queue ticking like a wheel as you scroll it ([#176](https://github.com/ItzSkyeYT/InterTune/issues/176))\
-`[x]` A full-screen tuner for Living blur's colours and movement\
-`[x]` Bring your library over from a Metrolist backup, from its Android app or its new one
-
-</details>
+What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13).
 
 <details>
 <summary><b>0.14: recommendations rebuilt</b></summary>
@@ -288,12 +236,13 @@ What's being worked on, roughly in order. `[x]` is done, `[~]` is built and bein
 <details>
 <summary><b>After 0.13</b></summary>
 
+`[ ]` Downloaded songs offers to remove the extra copies an old bug left, once it can tell which files are complete *(0.13.1)*\
+`[x]` Save your recap as a video to share, with its music\
 `[ ]` Premium accounts get the 256 kbps stream\
 `[ ]` Lyrics videos\
 `[ ]` Better word by word lyrics\
 `[ ]` Match your library from another service by logging in to it\
 `[x]` A switch to keep Liquid glass's layout, the player and its buttons where they are, drawn without the glass\
-`[ ]` The "Group the player buttons" setting goes, the buttons stay grouped as they are by default\
 `[ ]` Discord Rich Presence: what you play on your Discord profile, off until you turn it on (it signs in to Discord as you)\
 `[ ]` Connect your devices over your Wi-Fi: a phone, watch, TV or tablet as the remote or the speaker, paired once, off until you turn it on *(after 0.14)*\
 `[ ]` Paste or share a YouTube link to play it as a song and download it *(0.13.5)*\
@@ -440,7 +389,7 @@ InterTune stands on a lot of other people's work.
 
 GPL-3.0-only. See [LICENSE](https://github.com/ItzSkyeYT/InterTune/tree/visionos-fix/LICENSE).
 
-Forking InterTune? Read the [fork rules](docs/FORKS.md) first: they apply before you share a single build.
+Sharing your own version of InterTune? Read the [fork rules](docs/FORKS.md) first: they apply before you share a single build. They don't apply to pull requests.
 
 <details>
 <summary>Why "only"</summary>

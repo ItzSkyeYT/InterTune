@@ -22,7 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.dd3boh.outertune.ui.screens.recap.rememberRecapOnShow
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapInStats
 import com.dd3boh.outertune.ui.screens.recap.RecapBanner
 import com.dd3boh.outertune.ui.screens.recap.RecapNotesDialog
 import androidx.compose.ui.unit.dp
@@ -122,9 +122,9 @@ fun StatsScreen(
 
     // Two rows abreast when the phone is on its side, one otherwise (Landscape.kt).
     val columns = rememberListColumns()
-    // The year's InterTune Recap, from its reveal day until the next year's, as at the top of Settings:
-    // the way back to it from the page of the numbers it is made of (asked for in #general, 22 Nov 2026).
-    val recapYear = rememberRecapOnShow()
+    // The year's InterTune Recap, from its reveal day until the end of February: the way back to it
+    // from the page of the numbers it is made of (asked for in #general, 22 Nov 2026).
+    val recapYear = rememberRecapInStats()
     LazyColumn(
         state = lazyListState,
         contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)

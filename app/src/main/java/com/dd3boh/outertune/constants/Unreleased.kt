@@ -637,8 +637,11 @@ object Unreleased {
      * texts are held back from translators for now. When it ships: set this to true and add its
      * name to ReleasedFlagsTest, or delete it with the checks that read it, in RecapEntry (twice),
      * SettingsScreen, SettingsTwoPane, DeveloperFrag and RecapSample.
+     *
+     * On for everyone from 0.13 (his "Show it" of 27 Nov 2026: the Recap leads 0.13's cover and
+     * notes); RecapCalendar keeps it shut until 2 December.
      */
-    val RECAP = BuildConfig.PREVIEW_FEATURES
+    val RECAP = true
 
     /**
      * Four more of the Recap's slides, each from the phone's own play history (his "Yeah can we do all
@@ -650,7 +653,7 @@ object Unreleased {
      * (RecapSample). His yes of 24 Nov 2026 for 0.13, for everyone: on wherever the Recap is (RECAP), and
      * turned on for the release together with it.
      */
-    val RECAP_MOMENTS = BuildConfig.PREVIEW_FEATURES
+    val RECAP_MOMENTS = true
 
     /**
      * Songs put in with Play next stay next when a song is picked out of a list: they play right

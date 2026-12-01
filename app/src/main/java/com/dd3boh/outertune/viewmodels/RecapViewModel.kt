@@ -16,9 +16,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.RecapPlaylistOnYouTubeMusicKey
+import com.dd3boh.outertune.constants.RecapOpenedOnKey
 import com.dd3boh.outertune.constants.RecapWatchedKey
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.playback.MusicService
+import com.dd3boh.outertune.recap.RecapCalendar
 import com.dd3boh.outertune.recap.RecapNote
 import com.dd3boh.outertune.recap.RecapNotesOpen
 import com.dd3boh.outertune.recap.RecapPlayer
@@ -43,6 +45,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import javax.inject.Inject
 
 /** Where working out a Recap has got to. */
@@ -108,8 +111,8 @@ class RecapViewModel @Inject constructor(
     }
 
     /**
-     * The story reached its year card: watched, so Home's banner is gone for [year] (RecapWatchedKey);
-     * Settings' and the Stats page's stay. Kept on this phone only, never sent.
+     * The story reached its year card: watched, so Home's banner is gone for [year] (RecapWatchedKey).
+     * Kept on this phone only, never sent.
      */
     fun watched(year: Int) {
         viewModelScope.launch {
@@ -117,9 +120,21 @@ class RecapViewModel @Inject constructor(
         }
     }
 
-    /** The story was opened: with Count this install on, counted once per install and year, a bare number (PollChecker.recapOpened). */
+    /**
+     * The story was opened: with Count this install on, counted once per install and year, a bare
+     * number (PollChecker.recapOpened). And its day is written down, the first time, for Settings'
+     * banner (RecapOpenedOnKey): on this phone only, never sent.
+     */
     fun opened(year: Int) {
         viewModelScope.launch { pollChecker.recapOpened(year) }
+        viewModelScope.launch {
+            runCatching {
+                context.dataStore.edit {
+                    val known = it[RecapOpenedOnKey]?.let(LocalDate::ofEpochDay)
+                    RecapCalendar.openedOn(LocalDate.now(), year, known)?.let { day -> it[RecapOpenedOnKey] = day.toEpochDay() }
+                }
+            }
+        }
     }
 
     /**

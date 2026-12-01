@@ -4,11 +4,11 @@ InterTune's own strings are translated on Weblate's libre tier, at <https://host
 
 ## Hosting
 
-Libre hosting was requested on 21 Sep 2026 (ticket 2014781 with care@weblate.org) and is pending approval. Until it is approved the project runs on a trial, which ends on 5 Oct 2026; the billing page (<https://hosted.weblate.org/billing/>) shows both. InterTune qualifies: GPL-3.0-only, public repository, no paywall.
+Libre hosting was requested on 21 Sep 2026 (ticket 2014781 with care@weblate.org) and approved on 8 Oct 2026. InterTune qualifies: GPL-3.0-only, public repository, no paywall.
 
-## The component
+## The components
 
-One component for `strings-ot.xml`.
+Strings is the component for `strings-ot.xml`.
 
 | Setting | Value |
 | --- | --- |
@@ -24,7 +24,7 @@ One component for `strings-ot.xml`.
 | Language code style | Default based on the file format |
 | Language filter | `^(?!en[-_]r?CA$)[^.]+$` |
 
-**`strings.xml` has no component.** Those 243 strings came from OuterTune, and the reason given for leaving them out was that they arrive through upstream merges. InterTune stays on upstream 0.10.1 and merges nothing from upstream any more, so that reason is gone and translations made on OuterTune's Weblate never reach InterTune. Adding a component for them is open: it would put every string in one place, and 20 languages have only these.
+**`strings.xml` is Core strings**, made from Strings on 26 Oct 2026: the same repository and GitHub app, the file mask `app/src/main/res/values-*/strings.xml` and the base file `app/src/main/res/values/strings.xml`. Its texts came from OuterTune. InterTune stays on upstream 0.10.1 and merges nothing from upstream any more, so translations made on OuterTune's Weblate never reach it. Some languages have only these so far: their translators can add them to Strings too.
 
 **Leave the language code style on the default.** The file format is already Android String Resource, so the default resolves to Android naming and keeps the legacy codes the existing folders use: `values-in` not `values-id`, `values-iw` not `values-he`, `values-b+sr+Latn` for Serbian Latin. Forcing another style writes a second folder beside each of those and splits the language in two, half translated in each.
 
@@ -34,7 +34,7 @@ One component for `strings-ot.xml`.
 
 **Why `en_CA` is excluded at all.** `values-en-rCA` is not a translation. It is English, and it is what en-GB and en-AU devices read ahead of `values/`, maintained by hand alongside the source. Left in, Weblate would offer it to translators as a language and eventually overwrite it.
 
-## The second component: the store listing
+## The store listing's component
 
 `fastlane/metadata/android/` is what F-Droid shows on the app's page, and it was English only.
 
@@ -71,8 +71,8 @@ Components lock themselves on repository errors (Lock on error), which keeps tra
 - **Translation instructions** tell translators to keep it short and plain, to leave InterTune, YouTube Music, Last.fm and Shazam as they are, to keep placeholders such as `%1$s`, to comment rather than guess, and where to report the old strings that are not on Weblate.
 - **Use shared translation memory** is on, so common words arrive with suggestions from every project on Hosted Weblate.
 
-## After it is running
+## F-Droid
 
-Add the engage link to the F-Droid recipe, which has no `Translation` field yet:
+The recipe's `Translation` field is the engage link, so F-Droid's page for the app links to Weblate too:
 
     Translation: https://hosted.weblate.org/engage/intertune/

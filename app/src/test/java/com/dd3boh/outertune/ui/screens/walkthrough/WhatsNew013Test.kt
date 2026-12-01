@@ -26,8 +26,8 @@ import java.io.File
  */
 class WhatsNew013Test {
 
-    private val v01210 = 102
-    private val v013 = 103
+    private val v01211 = 103 // 0.12.11, the release everyone comes to 0.13 from
+    private val v013 = 104
     private val main = File("src/main/java/com/dd3boh/outertune")
 
     private fun source(path: String) = File(main, path).readText()
@@ -41,7 +41,7 @@ class WhatsNew013Test {
 
     @Test
     fun `the page is the headline features, each with a Show me, and the smaller things are kept, not listed`() {
-        val page = newThingsFor(v01210, buildVersionCode = v013)
+        val page = newThingsFor(v01211, buildVersionCode = v013)
         assertEquals(
             listOf("together", "airplay", "listenbrainz", "file_format", "block_artist", "custom_order", "varispeed", "vibration", "metrolist_import"),
             page.map { it.id },

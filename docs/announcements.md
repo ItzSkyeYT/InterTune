@@ -70,7 +70,7 @@ Only `id`, `banner` and `title` are needed.
 | `actions` | Up to three buttons, each `{ "label": ..., "url": ... }`. The first is the big one. Every button also closes the announcement. With no buttons there is a single "Got it". |
 | `actionLabel`, `actionUrl` | The older single button. Still read, and ignored when `actions` is there. |
 | `startsAt`, `expiresAt` | When to start and stop showing it. `"2026-10-01"` is a day in UTC, and `expiresAt` runs to the end of that day. `"2026-10-01T18:00:00+02:00"` is an exact time. Milliseconds still work, and so does a timestamp in seconds. |
-| `minVersionCode`, `maxVersionCode` | Which builds show it. 0.10.9.5 is 89, 0.10.9.6 is 90, 0.11 is 91, 0.11.1 is 92, 0.11.5 is 93. |
+| `minVersionCode`, `maxVersionCode` | Which builds show it. 0.10.9.5 is 89, 0.10.9.6 is 90, 0.11 is 91, 0.11.1 is 92, 0.11.5 is 93, 0.11.6 is 94, 0.12 is 95, 0.12.1 is 96, 0.12.5 is 97, 0.12.6 is 98, 0.12.7 is 99, 0.12.8 is 100, 0.12.9 is 101, 0.12.10 is 102, 0.12.11 is 103, 0.13 is 104. |
 | `minSdk`, `maxSdk` | Which Android versions show it, as API levels, both ends included. See "Some phones only" below. |
 | `devices` | Which devices show it: a list of names. See "Some phones only" below. |
 | `translations` | The same words in other languages, keyed by language (`"fr"`) or language and region (`"pt-BR"`). Each can have `banner`, `title`, `body` and `actions`; anything left out comes from the main text. A translated button can leave out its `url`, and takes the address of the button in the same place. The first language on the phone's list that has a translation, or that the main text is written in (see `language`), wins; a phone with neither gets the main text. |
@@ -133,7 +133,7 @@ A choice of a question can carry `then`: a second question, asked right after th
 - One level only: a choice inside `then` has no `then` of its own.
 - It is sent in the same answer as the first question. For the example, somebody who picked polish and ticked icons and spacing sends `answer_id` `polish,polish/icons,polish/spacing` (a follow-up's picks as `<choice id>/<follow-up choice id>`), with `answer` holding the first question's label only. Words typed for an Other go in `text` as before, one box to a line if there are two. So no choice `id` may hold `/` or `,`.
 - A follow-up can be left with nothing picked, so it never costs the first answer. An Other picked in it needs its words.
-- Only builds with follow-ups show them: debug and preview builds since 4 Nov 2026 (`Unreleased.POLL_FOLLOW_UPS`), and releases once it is turned on, 0.13 at the earliest. Every other build ignores `then` and sends the first answer alone, so one poll works for all of them. A `then` the app cannot read is left out, never the question.
+- Only builds with follow-ups show them: releases from 0.13 (versionCode 104), and debug and preview builds since 4 Nov 2026. Every older build ignores `then` and sends the first answer alone, so one poll works for all of them. A `then` the app cannot read is left out, never the question.
 - `tools/polls/gist.py check` refuses a choice id used twice in one question, an id holding `/` or `,`, a `then` with no question or no choices, and a `then` inside a `then`.
 
 ## Trying a question first
@@ -156,4 +156,4 @@ To try the hosts themselves (one down, an older copy, a forged one, the newest t
 - Pictures are downloaded on the phone's connection when the announcement opens. Keep each one well under 1 MB.
 - The app checks at most every six hours, so a change takes up to that long to reach phones. An apply reaches them through the gist without waiting for the other hosts: the newest copy wins wherever it is.
 - Only phones with news or questions switched on fetch the document at all (Settings, Privacy and history, Questions and news). Announcements need News from InterTune on. Phones that had said yes to questions before news had its own switch have news on too.
-- The first time a phone opens an announcement it sends its id, its title and the app version to InterTune's own counter, as `poll_view` with type `announcement`. That is the view count on the dashboard. Nothing else is sent.
+- The first time a phone opens an announcement it sends its id, its title and the app version to InterTune's own counter, as `poll_view` with type `announcement`. That is the view count on the dashboard. Nothing else is sent. The first time a phone opens a year's Recap is counted the same way, with type `recap`, the id `recap-<year>` and the app version, but only with "Count this install" on, news switched on or not.

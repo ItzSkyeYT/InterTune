@@ -65,6 +65,7 @@ import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.RecapOpenedOnKey
 import com.dd3boh.outertune.constants.RecapPopUpShownKey
 import com.dd3boh.outertune.constants.RecapRevealedEarlyKey
 import com.dd3boh.outertune.constants.RecapWatchedKey
@@ -193,8 +194,9 @@ internal fun rememberToday(): LocalDate {
 }
 
 /**
- * The year whose Recap the banner in Settings offers: the one on show (RecapCalendar), when it
- * holds enough music. Null before the first reveal day, and for a year with too little in it.
+ * The year whose Recap the banners offer, each in its own season (below): the one on show
+ * (RecapCalendar), when it holds enough music. Null before the first reveal day, and for a year
+ * with too little in it.
  */
 @Composable
 fun rememberRecapOnShow(): Int? {
@@ -213,7 +215,7 @@ fun rememberRecapOnShow(): Int? {
 /**
  * The year whose Recap the banner at the top of Home opens, or null: [rememberRecapOnShow]'s, in
  * its season only (RecapCalendar.onHome), and only until it was watched as far as its year card
- * (RecapWatchedKey, his ask of 22 Nov 2026). Settings and the Stats page keep their banner the whole year.
+ * (RecapWatchedKey, his ask of 22 Nov 2026).
  */
 @Composable
 fun rememberRecapOnHome(): Int? {
@@ -225,6 +227,34 @@ fun rememberRecapOnHome(): Int? {
         year != null && RecapCalendar.onHome(today, revealedEarly && BuildConfig.PREVIEW_FEATURES)
     }
     return year.takeIf { inSeason && watched < (year ?: 0) }
+}
+
+/**
+ * The year whose Recap the banner at the top of the Stats page opens, or null:
+ * [rememberRecapOnShow]'s, until the end of February (RecapCalendar.inStats, asked for on 1 Dec 2026).
+ */
+@Composable
+fun rememberRecapInStats(): Int? {
+    val year = rememberRecapOnShow()
+    val revealedEarly by rememberPreference(RecapRevealedEarlyKey, defaultValue = false)
+    val today = rememberToday()
+    val there = remember(year, revealedEarly, today) {
+        year != null && RecapCalendar.inStats(today, revealedEarly && BuildConfig.PREVIEW_FEATURES)
+    }
+    return year.takeIf { there }
+}
+
+/**
+ * The year whose Recap the banner at the top of Settings opens, or null: the Stats page's
+ * ([rememberRecapInStats]), and only until two days after its story was opened
+ * (RecapCalendar.inSettings, asked for on 1 Dec 2026).
+ */
+@Composable
+fun rememberRecapInSettings(): Int? {
+    val year = rememberRecapInStats()
+    val openedOn by rememberPreference(RecapOpenedOnKey, defaultValue = 0L)
+    val today = rememberToday()
+    return year?.takeIf { RecapCalendar.inSettings(today, it, openedOn.takeIf { day -> day > 0 }?.let(LocalDate::ofEpochDay)) }
 }
 
 /**
