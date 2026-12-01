@@ -1146,6 +1146,9 @@ internal val FlowerShape = GenericShape { size, _ ->
     close()
 }
 
+/** How far inside the flower its round shadow is, as a part of the face: the circle is where the petals are on average, and the flower hides it. */
+internal const val FLOWER_SHADOW_IN = 0.04f
+
 @Composable
 internal fun ArtistsSlide(s: SlideScope) {
     val r = s.shown.recap
@@ -1158,15 +1161,19 @@ internal fun ArtistsSlide(s: SlideScope) {
         val face = minOf(150.dp, room.width * 0.4f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)) {
             Box(Modifier.size(face).anchor(s, Spot.FACE)) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .enter(s, Entrance.POP, 1.2f, -4f)
-                        .shadow(10.dp, FlowerShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
-                        .background(RecapInk.White, FlowerShape)
-                        .padding(7.dp)
-                ) {
-                    AsyncImage(picture(first.artistId, first.topSongId), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(FlowerShape).background(Color(0xFFDDDAD3)))
+                Box(Modifier.fillMaxSize().enter(s, Entrance.POP, 1.2f, -4f)) {
+                    // Its shadow is a circle's, just inside the flower. Android works out a flower's point by point, and at some
+                    // of the sizes this one grows through it looked for the same point in two outlines that had none in common,
+                    // for twenty seconds and more: the page froze, and the app was closed (#319). A circle's is drawn another way.
+                    Box(Modifier.matchParentSize().padding(face * FLOWER_SHADOW_IN).shadow(10.dp, CircleShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade))
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(RecapInk.White, FlowerShape)
+                            .padding(7.dp)
+                    ) {
+                        AsyncImage(picture(first.artistId, first.topSongId), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(FlowerShape).background(Color(0xFFDDDAD3)))
+                    }
                 }
                 Badge(
                     stringResource(R.string.recap_badge_number_one), s, at = 2.2f, turn = 12f, side = face * 0.41f, size = 19f,
