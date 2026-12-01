@@ -9,7 +9,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - From 2 December, InterTune Recap plays back your year in music: the songs and artists you played most. It's worked out on your phone, without uploading your listening.
 - Share your number one song or your year on a card, and get your Recap's songs as a playlist.
 - At the end, write a note to next year's you. It stays sealed on your phone and in your backups, and next year's Recap opens it.
-- It's on Home until you've watched it or January ends, and in Settings and Stats all year.
+- It's on Home until you've watched it or January ends, and in Stats until the end of February. It leaves Settings two days after you open it, or at the end of February if you never do.
 
 ## Listen together
 

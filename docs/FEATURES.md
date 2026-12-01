@@ -78,7 +78,7 @@ OuterTune 0.10.1 already had local files, downloads, account sync, synced lyrics
 - **Lyrics** come from Better Lyrics (word by word), YouTube's captions, LRCLIB, KuGou and YouTube Music. Lyrics sources, in Settings > Lyrics, sets which are asked and in what order.
 - **History** lists every song you heard for 5 seconds or more, by day, with the time each play started.
 - **Stats that say something**: how much you listened against the period before, the hours you listen at, the song you played most in one day, and how often you played your top songs, artists and albums. Nothing leaves the phone.
-- **InterTune Recap**, from 2 December: your year as a story, with the songs and artists you played most. Two of its slides, your number one song and your year on one card, can be shared, and its songs saved as a playlist. At the end you can seal a note that next year's Recap opens. Its banner stays at the top of Settings and Stats all year.
+- **InterTune Recap**, from 2 December: your year as a story, with the songs and artists you played most. Two of its slides, your number one song and your year on one card, can be shared, and its songs saved as a playlist. At the end you can seal a note that next year's Recap opens. Its banner stays at the top of Stats until the end of February, and leaves Settings two days after you open the Recap, or at the end of February if you never do.
 
 ## Home screen and Android Auto
 
