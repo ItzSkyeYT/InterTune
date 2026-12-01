@@ -16,7 +16,7 @@ import org.junit.Test
 class PlayerScriptsTest {
     /** The line of iframe_api that names the player, in the shape YouTube writes it. */
     private val iframeApi = """var scriptUrl = 'https:\/\/www.youtube.com\/s\/player\/0a1b2c3d\/www-widgetapi.vflset\/www-widgetapi.js';try{var ttPolicy=1}catch(e){}"""
-    private val scriptAddress = "https://www.youtube.com/s/player/0a1b2c3d/player_ias.vflset/en_GB/base.js"
+    private val scriptAddress = "https://www.youtube.com/s/player/0a1b2c3d/tv-player-ias.vflset/tv-player-ias.js"
     private val script = """var _yt_player={};(function(g){var a={signatureTimestamp:20375,other:1};})(_yt_player);"""
 
     private class Pages(val pages: MutableMap<String, String?>) {
@@ -75,7 +75,7 @@ class PlayerScriptsTest {
         assertEquals(listOf(PlayerScripts.IFRAME_API, scriptAddress, PlayerScripts.IFRAME_API), pages.asked)
 
         // A new player: its script is fetched, and its timestamp is the one that goes out from now on.
-        val newAddress = "https://www.youtube.com/s/player/9f8e7d6c/player_ias.vflset/en_GB/base.js"
+        val newAddress = "https://www.youtube.com/s/player/9f8e7d6c/tv-player-ias.vflset/tv-player-ias.js"
         pages.pages[PlayerScripts.IFRAME_API] = iframeApi.replace("0a1b2c3d", "9f8e7d6c")
         pages.pages[newAddress] = script.replace("20375", "20381")
         clock += PlayerScripts.REFRESH_MS
@@ -104,7 +104,7 @@ class PlayerScriptsTest {
         val scripts = scripts(pages)
         val first = scripts.current()!!
 
-        val newAddress = "https://www.youtube.com/s/player/9f8e7d6c/player_ias.vflset/en_GB/base.js"
+        val newAddress = "https://www.youtube.com/s/player/9f8e7d6c/tv-player-ias.vflset/tv-player-ias.js"
         pages.pages[PlayerScripts.IFRAME_API] = iframeApi.replace("0a1b2c3d", "9f8e7d6c")
         pages.pages[newAddress] = "var _yt_player={};"
         clock += PlayerScripts.REFRESH_MS
