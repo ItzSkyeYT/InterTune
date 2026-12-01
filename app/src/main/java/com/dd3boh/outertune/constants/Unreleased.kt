@@ -637,8 +637,11 @@ object Unreleased {
      * texts are held back from translators for now. When it ships: set this to true and add its
      * name to ReleasedFlagsTest, or delete it with the checks that read it, in RecapEntry (twice),
      * SettingsScreen, SettingsTwoPane, DeveloperFrag and RecapSample.
+     *
+     * On for everyone from 0.13 (his "Show it" of 27 Nov 2026: the Recap leads 0.13's cover and
+     * notes); RecapCalendar keeps it shut until 2 December.
      */
-    val RECAP = BuildConfig.PREVIEW_FEATURES
+    val RECAP = true
 
     /**
      * Four more of the Recap's slides, each from the phone's own play history (his "Yeah can we do all
@@ -650,7 +653,7 @@ object Unreleased {
      * (RecapSample). His yes of 24 Nov 2026 for 0.13, for everyone: on wherever the Recap is (RECAP), and
      * turned on for the release together with it.
      */
-    val RECAP_MOMENTS = BuildConfig.PREVIEW_FEATURES
+    val RECAP_MOMENTS = true
 
     /**
      * Songs put in with Play next stay next when a song is picked out of a list: they play right
@@ -1044,11 +1047,14 @@ object Unreleased {
      * 23 Nov 2026: five of each of his 397 songs). A card at the top of Library > Downloaded songs says
      * how many there are and the room they take, with Remove and Not now; nothing is deleted before
      * Remove, and each song keeps one file. Without the flag nothing is looked for and the card never
-     * shows. On for everyone in 0.13 (his word of 27 Nov 2026: "only if it works well and is robust
-     * enough"), after a skeptic's tests and an emulator walk with real downloads, planted copies and
-     * look-alikes (experiments/bugs/dvd-copies-1123/robust-1127); its texts open to translators.
+     * shows. It was to be on for everyone in 0.13 (his word of 27 Nov 2026: "only if it works well and is
+     * robust enough"). It isn't: on 30 Nov 2026 a tester's Remove kept a copy cut short, which the scan had
+     * recorded as the song's file, and deleted the two whole ones. The largest isn't always the whole one
+     * either (a copy from Wi-Fi is about twice a whole download from mobile data, cut or not), so it needs
+     * to know which files are whole before it removes one. Debug builds only until then, so not for
+     * testers; its texts stay open to translators.
      */
-    val DOWNLOAD_COPIES_CLEANUP = true
+    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * The adaptive queue reads a skip by what the skipped song is like (an idea of 9 Nov 2026). A song

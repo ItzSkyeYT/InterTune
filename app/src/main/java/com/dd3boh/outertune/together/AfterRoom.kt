@@ -25,8 +25,9 @@ class AfterRoom(private val file: File) {
     private val left: LinkedHashMap<Long, Set<String>> by lazy { read() }
 
     /**
-     * The room whose queue is [queue] is over, or stops here with the service: [theirs] are the songs others put in, [mine]
-     * this phone's own. What an earlier room left in the same queue stays, unless this phone put the song in since.
+     * The room whose queue is [queue] is over, stops here with the service, or is on and kept so far, for a process that
+     * ends without a word (MusicService.keepRoomSongs): [theirs] are the songs others put in, [mine] this phone's own.
+     * What was kept for the same queue before stays, unless this phone put the song in since.
      */
     @Synchronized
     fun over(queue: Long, theirs: Collection<String>, mine: Collection<String>) {

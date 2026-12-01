@@ -42,7 +42,9 @@ class RecapEntryTest {
         assertTrue("LaunchedEffect(setupDone, quiet, shownYear, early, today, onScreen) {" in popUp)
         assertTrue("RecapCalendar.popUpOwed(now, shownYear, early)" in popUp)
         // So do the banners on Home, in Settings and on the Stats page.
-        for (banner in listOf("fun rememberRecapOnShow(): Int? {", "fun rememberRecapOnHome(): Int? {")) {
+        val banners = listOf("OnShow", "OnHome", "InStats", "InSettings").map { "fun rememberRecap$it(): Int? {" }
+        for (banner in banners) {
+            assertTrue(banner, banner in entry)
             assertTrue(banner, "val today = rememberToday()" in entry.substringAfter(banner).substringBefore("\n}\n"))
         }
     }

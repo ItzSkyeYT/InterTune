@@ -3041,7 +3041,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recap_sound_on">Sound on</string>
     <string name="recap_sound_off">Sound off</string>
     <string name="recap_banner_title">Your InterTune Recap</string>
-    <string name="recap_banner_line">Your year in music. Open it again any time.</string>
+    <string name="recap_banner_line">Your year in music.</string>
     <string name="recap_hours_minutes">%1$s h %2$s min</string>
     <string name="recap_minutes_only">%1$s min</string>
     <plurals name="recap_plays">

@@ -36,9 +36,10 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.recap.RecapDoor
 
 /**
- * "Your InterTune Recap" at the top of Settings, in the Recap's own colours, from its reveal day
- * until the next year's: the way back to it after its pop-up, whenever wanted. [year] is the one
- * on show (rememberRecapOnShow). A tap opens it full screen, as it opened the first time. Given
+ * "Your InterTune Recap" at the top of Settings, the Stats page and Home, in the Recap's own
+ * colours, each from its reveal day for a season of its own (rememberRecapInSettings,
+ * rememberRecapInStats, rememberRecapOnHome): the way back to it after its pop-up. [year] is the
+ * one on show. A tap opens it full screen, as it opened the first time. Given
  * [onNotes] (the Stats page's), a "Your notes" button under its line opens the notes page.
  */
 @Composable

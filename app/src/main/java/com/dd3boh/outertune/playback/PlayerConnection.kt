@@ -181,11 +181,15 @@ class PlayerConnection(
             }
                 .distinctUntilChanged()
                 .collect { (listens, muteButton, _) ->
+                    val changed = roomListens.value != listens
                     roomListens.value = listens
                     roomMuteButton.value = muteButton
                     // The room's shuffle on a guest's buttons (RoomListen.shownShuffle).
                     shuffleModeEnabled.value = shownShuffle()
-                    updateCanSkipPreviousAndNext()
+                    // Of the room, Previous and Next only hang on [roomListens]. Its first word comes as the app opens,
+                    // while the player is empty and the saved queue isn't loaded yet: asked then, both went off until
+                    // Play was tapped, though each loads the saved queue itself (30 Nov 2026, in 0.13 only).
+                    if (changed) updateCanSkipPreviousAndNext()
                 }
         }
 

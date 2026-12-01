@@ -2,8 +2,8 @@
 
 ## Which versions get fixes
 
-Only the latest release. Please update before you report: the app checks for updates by itself, and
-every version is on the [releases page](https://github.com/ItzSkyeYT/InterTune/releases/latest).
+Only the latest release. Please update before you report, with Check for updates in Settings > Updates or
+from the [releases page](https://github.com/ItzSkyeYT/InterTune/releases/latest).
 
 ## Reporting a security problem
 

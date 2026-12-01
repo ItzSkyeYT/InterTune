@@ -32,7 +32,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -167,8 +169,10 @@ fun OnlineSearchResult(
                     },
                     isPlaying = isPlaying,
                     trailingContent = {
+                        val haptic = LocalHapticFeedback.current
                         IconButton(
-                            onClick = { menuState.show { menu() } }
+                            onClick = { menuState.show { menu() }
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)}
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,

@@ -18,8 +18,8 @@ body:
       description: |
         The small line under the app icon on **Settings → About** — all of it, the flavour on the
         end included. That line is not selectable, so it has to be typed. If you still have the APK,
-        its filename says the same thing (`InterTune-0.10.2-core-release-79.apk`).
-      placeholder: "0.10.2 (79) | core"
+        its filename says the same thing (`InterTune-0.13-core-release-104.apk`).
+      placeholder: "0.13 (104) | core"
     validations:
       required: true
 
@@ -89,8 +89,8 @@ body:
       label: What happens
       description: |
         And what you expected instead, if that is anything more specific than the opposite of what
-        happened. If it used to work, say which InterTune version it last worked on — there have
-        only been five releases, so that narrows it a long way.
+        happened. If it used to work, say which InterTune version it last worked on: that narrows
+        it a long way.
       placeholder: |
         The player collapses back to the mini player and the song keeps playing. I expected the
         queue to open. Worked on 0.10.1-8.
@@ -107,7 +107,7 @@ body:
         means YouTube has caught up with the fix, which is the single most useful report I can get.
 
         The cap is on **data, not time**, so three things identify it: your audio quality
-        (**Settings → Player and audio → Audio quality** — Auto, High or Low), roughly how far in it
+        (**Settings → Player and audio → Audio quality**: Highest available, Auto, High or Low), roughly how far in it
         stops, and the exact error text if you can see one.
       placeholder: |
         High, stops about 30 seconds in, every track.
@@ -120,7 +120,7 @@ body:
       description: All optional, one tap each. Only tick what you have actually confirmed — a blank list is fine.
       options:
         - label: Still happens in portrait as well as landscape
-        - label: Still happens with liquid glass turned off (Settings → Appearance)
+        - label: Still happens with Liquid glass turned off (Settings → Look and feel)
         - label: Playback lasts longer if I lower the audio quality
         - label: I am signed in to a YouTube account in the app
 

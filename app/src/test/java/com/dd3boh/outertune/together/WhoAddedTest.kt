@@ -144,6 +144,39 @@ class WhoAddedTest {
     }
 
     @Test
+    fun `what someone put in the queue before this room knew of it stays theirs when this phone sends it`() {
+        // The app was ended in the middle of a room, or a second room has the first one's queue: the host sent the guest's
+        // song with the rest of its queue, and it was the host's from then on (a tester, 30 Nov 2026).
+        val added = WhoAdded(host, before = { it == "guest1" })
+        assertEquals(WhoAdded.SOMEONE, added.sent("guest1"))
+        assertFalse(added.learns("guest1"))
+        assertNull("this phone's own", added.sent("radio1"))
+        assertTrue(added.learns("radio1"))
+        assertEquals(WhoAdded.Carried(mine = listOf("radio1"), theirs = listOf("guest1")), added.carried())
+        assertEquals("and the same the next time it is sent", WhoAdded.SOMEONE, added.sent("guest1"))
+        // Its own once this phone puts it in itself, as ever.
+        added.mine(listOf("guest1"))
+        assertNull(added.sent("guest1"))
+        assertTrue(added.learns("guest1"))
+    }
+
+    @Test
+    fun `each change of whose a song is counts, and a word said again doesn't`() {
+        val added = WhoAdded(host)
+        assertEquals(0, added.changes)
+        added.put("a", guest)
+        added.put("a", guest)
+        assertEquals(1, added.changes)
+        added.sent("b")
+        added.sent("b")
+        assertEquals(2, added.changes)
+        added.mine(listOf("a"))
+        assertEquals(3, added.changes)
+        added.put("a", guest)
+        assertEquals("it stays this phone's", 3, added.changes)
+    }
+
+    @Test
     fun `only so many songs are remembered, the oldest word first`() {
         val added = WhoAdded(host, kept = 3)
         listOf("1", "2", "3", "4").forEach { added.put(it, guest) }
