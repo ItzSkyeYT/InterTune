@@ -389,7 +389,7 @@ InterTune stands on a lot of other people's work.
 
 GPL-3.0-only. See [LICENSE](https://github.com/ItzSkyeYT/InterTune/tree/visionos-fix/LICENSE).
 
-Forking InterTune? Read the [fork rules](docs/FORKS.md) first: they apply before you share a single build.
+Sharing your own version of InterTune? Read the [fork rules](docs/FORKS.md) first: they apply before you share a single build. They don't apply to pull requests.
 
 <details>
 <summary>Why "only"</summary>

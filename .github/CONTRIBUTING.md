@@ -69,6 +69,7 @@ There are two string files, and both are translated on
 
 To make everyone's life easier, there are a set of guidelines that are to be followed when submitting pull requests.
 
+- Keep InterTune's name, icon, app ID, version and services, and don't add an APK: the [fork rules](../docs/FORKS.md) aren't for pull requests.
 - One pull request for one feature/issue, please refrain from tackling many features/issues in one pull request
 - Write a descriptive title and a meaningful description
 - Upload images/video for any UI changes
