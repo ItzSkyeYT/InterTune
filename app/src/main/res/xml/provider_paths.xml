@@ -9,4 +9,8 @@
     <external-cache-path
         name="external_cache"
         path="." />
+    <!-- The lyrics videos, which aren't in the cache (LyricsVideo). No other of the app's own files is shared. -->
+    <files-path
+        name="lyrics_videos"
+        path="lyrics-videos/" />
 </paths>

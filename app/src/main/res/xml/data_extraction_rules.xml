@@ -12,6 +12,9 @@
    The app's own logs, one file per run for Report a problem (logs, RunLogs), belong to this phone
    and stay out of both: up to some megabytes, and of no use on another phone.
 
+   So do the lyrics videos (lyrics-videos, LyricsVideo): made to be shared, up to tens of megabytes
+   each, and cleared after an hour.
+
    So do the words typed on Report a problem or the crash page and not sent yet (ReportDraft):
    they are this phone's, in a file of their own beside the settings, out of the cloud backup with
    the rest of datastore/ and out of a transfer by name.
@@ -46,6 +49,9 @@
             path="library-import/" />
         <exclude
             domain="file"
+            path="lyrics-videos/" />
+        <exclude
+            domain="file"
             path="./exoplayer" />
         <exclude
             domain="file"
@@ -58,6 +64,9 @@
         <exclude
             domain="file"
             path="logs/" />
+        <exclude
+            domain="file"
+            path="lyrics-videos/" />
         <exclude
             domain="file"
             path="datastore/report_draft.preferences_pb" />

@@ -63,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.cancellation.CancellationException
@@ -180,8 +181,8 @@ object LyricsVideo {
 
     /**
      * The video of [clip] from the song [mediaId], read through [source], with frames from
-     * [frames] once the sound is measured. Saved in the cache, named after [title]. [progress] is
-     * told how far it has got, 0 to 1, on the main thread.
+     * [frames] once the sound is measured. Saved in the app's own files ([newFolder]), named after
+     * [title]. [progress] is told how far it has got, 0 to 1, on the main thread.
      */
     suspend fun make(
         context: Context,
@@ -192,11 +193,7 @@ object LyricsVideo {
         frames: (Heard) -> LyricsVideoFrames,
         progress: (Float) -> Unit,
     ): File {
-        val folder = withContext(Dispatchers.IO) {
-            val all = File(context.cacheDir, FOLDER)
-            all.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > KEPT_MS }?.forEach { it.deleteRecursively() }
-            File(all, System.currentTimeMillis().toString()).apply { mkdirs() }
-        }
+        val (folder, free) = withContext(Dispatchers.IO) { newFolder(context.filesDir) to context.filesDir.usableSpace / 1_000_000 }
         // The export outlives no screen, but it need not hold one either.
         val app = context.applicationContext
         // Forward only: a step's own count can start again below where the last one left the bar.
@@ -204,14 +201,17 @@ object LyricsVideo {
         val forward = { at: Float -> if (at > shown) { shown = at; progress(at) } }
         try {
             val sound = File(folder, "sound.m4a")
-            Log.i(TAG, "Making a %.1f s video of $mediaId: H.264 encoders ${encoders()}".format(clip.durationMs / 1000f))
+            Log.i(TAG, "Making a %.1f s video of $mediaId: H.264 encoders ${encoders()}, $free MB free".format(clip.durationMs / 1000f))
             val heard = inStep(Step.SOUND) { cutSound(app, source, mediaId, clip, sound) { forward(it * SOUND_SHARE) } }
             val picture = File(folder, "picture.mp4")
             val painter = withContext(Dispatchers.Default) { frames(heard) }
             inStep(Step.PICTURE) { pictureOf(app, painter, clip, folder, picture) { forward(SOUND_SHARE + it * (1f - SOUND_SHARE - JOIN_SHARE)) } }
             val video = File(folder, LyricsShare.fileName(title, "mp4"))
             withContext(Dispatchers.IO) {
-                inStep(Step.JOIN) { join(picture, sound, video) }
+                inStep(Step.JOIN) {
+                    checkParts(picture, sound)
+                    join(picture, sound, video)
+                }
                 sound.delete()
                 picture.delete()
                 File(folder, BLACK).delete()
@@ -232,6 +232,24 @@ object LyricsVideo {
             if (failure !is CancellationException) Log.e(TAG, "The lyrics video could not be made: ${(failure as? Failed)?.let { "${it.step.name.lowercase()}, ${it.said}" } ?: said(failure)}", failure)
             throw failure
         }
+    }
+
+    /**
+     * A folder of its own for a new video, in the app's own [files], with the old ones cleared away
+     * ([clearOld]). Not in the cache, where videos were up to 0.13. When the phone is short of space
+     * Android empties the cache, every minute if it has to, even of a file still being written. A
+     * picture that had taken 31 s to make was gone when it came to be joined to its sound (#310),
+     * most likely because of that. A finished video could go the same way before the app it was
+     * sent to had read it.
+     */
+    internal fun newFolder(files: File, now: Long = System.currentTimeMillis()): File {
+        clearOld(files, now)
+        return File(File(files, FOLDER), now.toString()).apply { mkdirs() }
+    }
+
+    /** Clears away the videos in [files] made more than [KEPT_MS] ago: Android clears none there, so a new video does, and the app as it starts. */
+    internal fun clearOld(files: File, now: Long = System.currentTimeMillis()) {
+        File(files, FOLDER).listFiles()?.filter { now - it.lastModified() > KEPT_MS }?.forEach { it.deleteRecursively() }
     }
 
     /** Opens the share sheet with [video], from where the app's FileProvider hands it out. False when nothing could take it. */
@@ -520,6 +538,15 @@ object LyricsVideo {
 
     // 3. The two together
 
+    /**
+     * Stops before the join when any of [parts] is gone or empty, and says which are. Android's
+     * extractor says the same of those as of a file it can't read: "Failed to instantiate extractor".
+     */
+    internal fun checkParts(vararg parts: File) {
+        val missing = parts.filter { it.length() == 0L }
+        if (missing.isNotEmpty()) throw IOException(missing.joinToString { "${it.name} is ${if (it.exists()) "empty" else "gone"}" })
+    }
+
     /** [picture]'s video and [sound]'s audio in one file, [into], as they are, in the order of their times. */
     private fun join(picture: File, sound: File, into: File) {
         val video = MediaExtractor().apply { setDataSource(picture.path) }
@@ -632,10 +659,11 @@ object LyricsVideo {
     private fun holdsConstantRate(encoding: Encoding): Boolean =
         if (encoding == Encoding.HARDWARE) constantRate else runCatching { h264Encoders().filter { it.inSoftware() }.any { it.holdsConstantRate() } }.getOrDefault(false)
 
-    private const val FOLDER = "lyrics-videos"
+    /** Where videos are, in the app's files ([newFolder]). The FileProvider's paths and the backup rules name it too. */
+    internal const val FOLDER = "lyrics-videos"
     private const val BLACK = "black.png"
     private const val POLL_MS = 200L
 
-    /** How long a video stays in the cache: the app it was sent to may still be reading it a while after. */
+    /** How long a video stays: the app it was sent to may still be reading it a while after. */
     private const val KEPT_MS = 60L * 60 * 1000
 }

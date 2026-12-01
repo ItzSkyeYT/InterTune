@@ -106,6 +106,7 @@ import com.zionhuang.innertube.YouTube
 import dagger.hilt.android.HiltAndroidApp
 import com.dd3boh.outertune.listenbrainz.ListenBrainzWorker
 import com.dd3boh.outertune.listenbrainz.ListenOutbox
+import com.dd3boh.outertune.lyrics.LyricsVideo
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -175,6 +176,9 @@ class App : Application(), SingletonImageLoader.Factory {
         // 0.11 and 0.11.1 showed a test row that wrote the Bluetooth devices nearby to files in
         // this folder, which Android backs up. Nothing ever read them, so they go.
         GlobalScope.launch(Dispatchers.IO) { ProximityProbe.forgetOldLogs(getExternalFilesDir(null)) }
+        // The lyrics videos of over an hour ago: Android clears nothing in the app's own files, where
+        // they are made (LyricsVideo). In the cache too, where they were up to 0.13.
+        GlobalScope.launch(Dispatchers.IO) { runCatching { for (place in listOf(filesDir, cacheDir)) LyricsVideo.clearOld(place) } }
         // Once Last.fm has refused the app's key (LastFmEnd), its account goes too, once: a
         // sign-in nobody can use stays out of the settings and of backups.
         GlobalScope.launch(Dispatchers.IO) { Scrobbler.forgetIfClosed(dataStore) }
