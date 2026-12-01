@@ -248,7 +248,7 @@ private fun composition(feel: Feel, caps: VibratorCaps): Buzz.Primitives? {
         // Softer than at first, with twice the ticks (Ti-Die, 20 Nov 2026: "increase the frequency of dots but make them less intense").
         Feel.LOW_TICK -> if (caps.sdk >= 31 && lowTick in caps.primitives) listOf(Buzz.Step(lowTick, 0.35f)) else listOf(Buzz.Step(tick, 0.3f))
         // Queue scrolling ticks, slightly stronger than LOW_TICK
-        Feel.MED_TICK -> if (caps.sdk >= 31 && lowTick in caps.primitives) listOf(Buzz.Step(lowTick, 0.42f)) else listOf(Buzz.Step(tick, 0.35f))
+        Feel.MED_TICK -> if (caps.sdk >= 31 && lowTick in caps.primitives) listOf(Buzz.Step(lowTick, 0.45f)) else listOf(Buzz.Step(tick, 0.4f))
         // The seek bar's ends at three quarters of the volume's click (Ti-Die, 23 Nov 2026: "a tad" lower).
         Feel.EDGE -> listOf(Buzz.Step(click, 0.75f))
         // A tick plays no stronger than at 1, so a pop a little firmer is the next primitive up, a click, at half: under
