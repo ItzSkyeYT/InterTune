@@ -7,6 +7,8 @@
 package com.dd3boh.outertune.ui.screens.recap
 
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.dd3boh.outertune.recap.Recaps
 import com.dd3boh.outertune.recap.WhereFrom
 import android.graphics.Bitmap
@@ -113,6 +115,7 @@ import com.dd3boh.outertune.recap.CountdownLine
 import com.dd3boh.outertune.recap.RecapSongShown
 import com.dd3boh.outertune.recap.RecapShown
 import com.dd3boh.outertune.recap.RecapStory
+import com.dd3boh.outertune.ui.utils.readingDirection
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -342,6 +345,15 @@ internal fun around(template: String): Pair<String, String> {
 internal const val MARK = "⁣"
 
 /**
+ * The way [Words] puts its words one after another: the way the sentence reads, whatever the app's own direction is.
+ * The sentence's own words say it, and what is on its strip only when they have no letter (a song's title is in its own
+ * language). In the English app the words of an Arabic or a Hebrew title came out in the opposite order, and in an Arabic
+ * app so did the words of every English heading ("on started you Since", 1 Dec 2026).
+ */
+internal fun wordsDirection(text: String, strip: String?, after: String, app: LayoutDirection): LayoutDirection =
+    readingDirection("$text $after", readingDirection(strip.orEmpty(), app))
+
+/**
  * Words that rise out of their own line one after another, from step [at], [step] steps apart;
  * [strip], when given, sits among them on a strip of the slide's accent, slapped on at [stripAt].
  * Very long words wrap within their own line. Given a name, [behind], confetti passes behind
@@ -367,16 +379,23 @@ internal fun Words(
     val later = after.split(' ').filter { it.isNotEmpty() }
     val gap = with(LocalDensity.current) { (style.fontSize * 0.24f).toDp() }
     fun clear(i: Int, from: Float) = if (behind == null) Modifier else Modifier.overConfetti(s, "$behind/$i", from)
-    FlowRow(
-        modifier.clearAndSetSemantics { contentDescription = listOfNotNull(text, strip, after).joinToString(" ") },
-        horizontalArrangement = Arrangement.spacedBy(gap),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        before.forEachIndexed { i, word -> RisingWord(word, s, at + i * step, style, colour, clear(i, at + i * step)) }
-        if (strip != null) Strip(strip, s, stripAt, stripTurn, style)
-        later.forEachIndexed { i, word ->
-            val from = stripAt + 0.3f + i * step
-            RisingWord(word, s, from, style, colour, clear(before.size + i, from))
+    // It only puts the words in order. The lines stay on the app's side of the page, over the lines under them, and what
+    // is on the strip (a date, a song's title) is written as it is anywhere else in the app: with this direction on it too,
+    // an Arabic date under an English heading came out the other way round, on the other side (RC2, 1 Dec 2026).
+    val app = LocalLayoutDirection.current
+    val reads = wordsDirection(text, strip, after, app)
+    CompositionLocalProvider(LocalLayoutDirection provides reads) {
+        FlowRow(
+            modifier.clearAndSetSemantics { contentDescription = listOfNotNull(text, strip, after).joinToString(" ") },
+            horizontalArrangement = Arrangement.spacedBy(gap, if (reads == app) Alignment.Start else Alignment.End),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            before.forEachIndexed { i, word -> RisingWord(word, s, at + i * step, style, colour, clear(i, at + i * step)) }
+            if (strip != null) CompositionLocalProvider(LocalLayoutDirection provides app) { Strip(strip, s, stripAt, stripTurn, style) }
+            later.forEachIndexed { i, word ->
+                val from = stripAt + 0.3f + i * step
+                RisingWord(word, s, from, style, colour, clear(before.size + i, from))
+            }
         }
     }
 }
