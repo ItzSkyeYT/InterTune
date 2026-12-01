@@ -139,8 +139,8 @@ class RoomListenTest {
     @Test
     fun `a guest's move goes in its word and comes out the same`() {
         val move = TogetherMessage.Control(
-            "ab12", playing = false, songId = "s1", positionMs = 61_000L, shuffle = true, repeat = 2,
-            songs = listOf(TogetherMessage.Song("s2", "Song", "Artist", "")),
+            "ab12", playing = false, songId = "s1-aaaaaaaa", positionMs = 61_000L, shuffle = true, repeat = 2,
+            songs = listOf(TogetherMessage.Song("s2-bbbbbbbb", "Song", "Artist", "")),
         )
         assertEquals(move, TogetherMessage.decodeFrom(TogetherMessage.encode(move, sender = "cd34"), "cd34"))
         val play = TogetherMessage.Control("ab12", playing = true, at = 1_764_200_000_000L)

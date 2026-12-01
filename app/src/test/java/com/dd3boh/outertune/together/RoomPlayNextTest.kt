@@ -46,15 +46,15 @@ class RoomPlayNextTest {
 
     @Test
     fun `Suggest keeps its end flag and batch, and an old message decodes as one song next`() {
-        val m = TogetherMessage.Suggest("x", "t", "a", "", "b", atEnd = true, batch = "ab12", index = 2, count = 5)
+        val m = TogetherMessage.Suggest("dQw4w9WgXcQ", "t", "a", "", "b", atEnd = true, batch = "ab12", index = 2, count = 5)
         assertEquals(m, TogetherMessage.decode(TogetherMessage.encode(m)))
-        val old = TogetherMessage.decode("""{"t":"suggest","song":"x","title":"t","artist":"a","thumb":"","by":"b"}""")
-        assertEquals(TogetherMessage.Suggest("x", "t", "a", "", "b"), old)
+        val old = TogetherMessage.decode("""{"t":"suggest","song":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"","by":"b"}""")
+        assertEquals(TogetherMessage.Suggest("dQw4w9WgXcQ", "t", "a", "", "b"), old)
         // An older host reads the same keys it always did and ignores the new ones.
         val json = TogetherMessage.encode(m)
         for (k in listOf("song", "title", "artist", "thumb", "by")) assertEquals(true, json.contains("\"$k\""))
         // A batch count far too large is held down.
-        val big = TogetherMessage.decode("""{"t":"suggest","song":"x","title":"t","artist":"a","thumb":"","by":"b","batch":"q","i":1,"n":100000}""")
+        val big = TogetherMessage.decode("""{"t":"suggest","song":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"","by":"b","batch":"q","i":1,"n":100000}""")
         assertEquals(64, (big as TogetherMessage.Suggest).count)
     }
 

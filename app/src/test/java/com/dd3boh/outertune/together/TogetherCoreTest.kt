@@ -99,7 +99,7 @@ class TogetherCoreTest {
         val guest = TogetherMessage.Here("Galaxy S25 Ultra", owner = false)
         assertEquals(guest, TogetherMessage.decode(TogetherMessage.encode(guest)))
         val queue = TogetherMessage.Queue(
-            listOf(TogetherMessage.Song("a", "A", "x", ""), TogetherMessage.Song("b", "B \"live\"", "y, z", "https://i.ytimg.com/vi/b/hq.jpg")),
+            listOf(TogetherMessage.Song("aaaaaaaaaaa", "A", "x", ""), TogetherMessage.Song("bbbbbbbbbbb", "B \"live\"", "y, z", "https://i.ytimg.com/vi/b/hq.jpg")),
             repeat = 1,
             shuffle = true,
         )

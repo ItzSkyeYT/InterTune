@@ -188,25 +188,25 @@ class WhoAddedTest {
 
     @Test
     fun `the room's queue names whoever added a song only when it is not the sender's own`() {
-        val queue = TogetherMessage.Queue(listOf(song("x"), song("y", by = guest)), repeat = 0, shuffle = false)
+        val queue = TogetherMessage.Queue(listOf(song("xxxxxxxxxxx"), song("yyyyyyyyyyy", by = guest)), repeat = 0, shuffle = false)
         val text = TogetherMessage.encode(queue)
         val songs = Json.parseToJsonElement(text).jsonObject["songs"]!!.jsonArray.map { it.jsonObject }
         assertFalse("the sender's own song names nobody", "by" in songs[0])
         assertTrue("by" in songs[1])
         assertEquals(queue, TogetherMessage.decode(text))
         // and a proposal, as the queue of the guest that proposes
-        val propose = TogetherMessage.Propose(listOf(song("p", by = host)), positionMs = 1_000, by = "Skye")
+        val propose = TogetherMessage.Propose(listOf(song("ppppppppppp", by = host)), positionMs = 1_000, by = "Skye")
         assertEquals(propose, TogetherMessage.decode(TogetherMessage.encode(propose)))
     }
 
     @Test
     fun `a word from an older build names nobody, and a name that is no key is read as nobody`() {
-        val old = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"x","title":"t","artist":"a","thumb":""}]}"""
+        val old = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":""}]}"""
         assertNull((TogetherMessage.decode(old) as TogetherMessage.Queue).songs.single().by)
         for (bad in listOf("\"Skye\"", "\"${"A".repeat(64)}\"", "123", "{}", "null")) {
-            val text = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"x","title":"t","artist":"a","thumb":"","by":$bad}]}"""
+            val text = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"","by":$bad}]}"""
             val queue = TogetherMessage.decode(text) as? TogetherMessage.Queue
-            assertEquals("the queue itself is still taken: $bad", "x", queue?.songs?.single()?.id)
+            assertEquals("the queue itself is still taken: $bad", "dQw4w9WgXcQ", queue?.songs?.single()?.id)
             assertNull(bad, queue?.songs?.single()?.by)
         }
         assertEquals(WhoAdded.SOMEONE, WhoAdded.named(WhoAdded.SOMEONE))
