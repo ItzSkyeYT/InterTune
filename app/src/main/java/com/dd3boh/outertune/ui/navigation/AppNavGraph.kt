@@ -68,6 +68,8 @@ import com.dd3boh.outertune.ui.screens.library.LibraryScreen
 import com.dd3boh.outertune.ui.screens.library.LibrarySongsScreen
 import com.dd3boh.outertune.ui.screens.playlist.AutoPlaylistScreen
 import com.dd3boh.outertune.ui.screens.playlist.LocalPlaylistScreen
+import com.dd3boh.outertune.ui.screens.mix.MIX_EDITOR_ROUTE
+import com.dd3boh.outertune.ui.screens.mix.MixEditorScreen
 import com.dd3boh.outertune.ui.screens.playlist.OnlinePlaylistScreen
 import com.dd3boh.outertune.ui.screens.search.OnlineSearchResult
 import com.dd3boh.outertune.ui.screens.search.SearchBarContainer
@@ -87,6 +89,7 @@ import com.dd3boh.outertune.ui.screens.settings.LyricsSettings
 import com.dd3boh.outertune.ui.screens.settings.EqualizerSettings
 import com.dd3boh.outertune.ui.screens.settings.PlayerSettings
 import com.dd3boh.outertune.ui.screens.settings.PrivacySettings
+import com.dd3boh.outertune.ui.screens.settings.ListenTogetherSettings
 import com.dd3boh.outertune.ui.screens.settings.RecognitionSettings
 import com.dd3boh.outertune.ui.screens.settings.RecommendationsDataSettings
 import com.dd3boh.outertune.ui.screens.settings.RecommendationsDoingSettings
@@ -101,6 +104,8 @@ import com.dd3boh.outertune.ui.screens.walkthrough.SETTINGS_CLOSER_LOOK
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.TourState
 import com.dd3boh.outertune.ui.screens.walkthrough.TourTargets
+import com.dd3boh.outertune.ui.screens.mix.MixRoutes
+import com.dd3boh.outertune.ui.screens.mix.MixingSettings
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeCard
 import com.dd3boh.outertune.ui.screens.walkthrough.tourAll
 import kotlinx.coroutines.CoroutineScope
@@ -465,6 +470,21 @@ fun NavGraphBuilder.appDestinations(
                 EqualizerSettings(navController, scrollBehavior)
             }
         }
+        // Mix: Settings > Mixing, and the editor of the change from one song into the next.
+        if (Unreleased.AUTOMIX_EDITOR) {
+            screen(MixRoutes.SETTINGS) {
+                MixingSettings(navController, scrollBehavior)
+            }
+            screen(
+                route = MIX_EDITOR_ROUTE,
+                arguments = listOf(
+                    navArgument("from") { type = NavType.StringType },
+                    navArgument("to") { type = NavType.StringType },
+                ),
+            ) {
+                MixEditorScreen(navController)
+            }
+        }
         screen("settings/storage") {
             StorageSettings(navController, scrollBehavior)
         }
@@ -490,6 +510,9 @@ fun NavGraphBuilder.appDestinations(
         }
         screen("settings/privacy") {
             PrivacySettings(navController, scrollBehavior)
+        }
+        screen("settings/together") {
+            ListenTogetherSettings(navController, scrollBehavior)
         }
         screen("settings/recommendations") {
             RecommendationsSettings(navController, scrollBehavior)
@@ -580,8 +603,12 @@ private fun NavGraphBuilder.screen(
     floating: Boolean = true,
     content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable(route = route, arguments = arguments) { entry ->
-    Box(Modifier.fillMaxSize().pageFillWhileLeaving(transition)) {
-        TopBarGlassDestination(floating) { content(entry) }
+    // The page's own Backs, a selection's, a search's, a dialog's, go where they always went, not
+    // behind the nav host's (PagesBack).
+    PageBackOwner {
+        Box(Modifier.fillMaxSize().pageFillWhileLeaving(transition)) {
+            TopBarGlassDestination(floating) { content(entry) }
+        }
     }
     // For the tour, which asks whether a screen is drawn before it decides that a setting it
     // meant to point at there is not on this install. After the content, so that every row that

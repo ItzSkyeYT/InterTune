@@ -43,7 +43,22 @@ data class Spot(val x: Int, val y: Int, val w: Int, val h: Int) {
     fun grown(by: Int): Spot = Spot(x - by, y - by, w + 2 * by, h + 2 * by)
 
     fun at(dx: Int, dy: Int): Spot = Spot(x + dx, y + dy, w, h)
+
+    /**
+     * The padding on each side of a box [boxW] by [boxH] dp that leaves this spot and no more,
+     * mirrored where the language reads right to left: how MusicWidget's At puts each part of a
+     * look in its place. The room left is the spot itself, so a part its spot's size lands on it
+     * whichever corner the views put it in (Glance puts a box's child at its start, and right to
+     * left the start is the right).
+     */
+    fun around(boxW: Int, boxH: Int, rtl: Boolean): Around {
+        val left = if (rtl) boxW - right else x
+        return Around(left.coerceAtLeast(0), y.coerceAtLeast(0), (boxW - left - w).coerceAtLeast(0), (boxH - bottom).coerceAtLeast(0))
+    }
 }
+
+/** The padding round a [Spot] in the box it is placed in, in dp, on the screen's own sides: never a start and an end. */
+data class Around(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /**
  * Where one of the looks puts what it draws, in dp from the widget's top start, decided with the
@@ -244,6 +259,20 @@ object WidgetLooks {
             ShelfLook.BIG_COVER -> bigCover(w, h, s, available, scale, list)
             ShelfLook.CRATE, ShelfLook.RECORDS -> rows(w, h, s, available, scale, list)
         }
+    }
+
+    /**
+     * What is playing, big, for a Shelf whose list has nothing in it yet: Big cover's cover alone,
+     * its words over its top and its pill over its foot, on the Shelf's own background. A widget just
+     * added, or one offline before any list was written, has an empty list: a crate or records then
+     * drew a thin line in a card made for rows, and a list alone its heading on an empty card. A list
+     * alone keeps to no buttons, and its heading waits for its songs. Null where the cover and its
+     * words do not fit, which leaves the line, the tile or the heading.
+     */
+    fun playingBig(w: Int, h: Int, s: WidgetSettings, scale: Float): WidgetPlan? {
+        val list = s.contentShown == WidgetContent.LIST
+        val playing = s.copy(content = WidgetContent.BOTH, buttons = if (list) WidgetButtons.NONE else s.buttons)
+        return bigCover(w, h, playing, available = 0, scale = scale, list = false)
     }
 
     /** The pill of buttons: previous, play and next, or play alone in a circle; the heart is added by [withLike]. */

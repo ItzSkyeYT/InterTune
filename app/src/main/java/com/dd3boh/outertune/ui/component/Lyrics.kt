@@ -15,6 +15,8 @@ import android.content.res.Configuration
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -72,6 +74,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -108,11 +111,15 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.dd3boh.outertune.LocalMenuState
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.BatteryModeKey
 import com.dd3boh.outertune.constants.LyricClickable
 import com.dd3boh.outertune.constants.LyricAutoScrollKey
 import com.dd3boh.outertune.constants.LyricFontSizeKey
 import com.dd3boh.outertune.constants.LyricKaraokeEnable
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.LyricLatinKey
+import com.dd3boh.outertune.constants.LyricsBlurKey
+import com.dd3boh.outertune.constants.LyricsWordsLookKey
 import com.dd3boh.outertune.constants.LyricUpdateSpeed
 import com.dd3boh.outertune.constants.LyricsPosition
 import com.dd3boh.outertune.constants.LyricsTextPositionKey
@@ -121,13 +128,14 @@ import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.Speed
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
-import com.dd3boh.outertune.extensions.isPowerSaver
 import com.dd3boh.outertune.lyrics.LyricsShare
 import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.lyrics.LyricsLatin
 import com.dd3boh.outertune.lyrics.latinTools
 import com.dd3boh.outertune.lyrics.LyricsVideoPlan
 import com.dd3boh.outertune.models.MediaMetadata
+import com.dd3boh.outertune.playback.BatteryUse
+import com.dd3boh.outertune.playback.MusicLevels
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.component.shimmer.TextPlaceholder
@@ -150,6 +158,8 @@ import java.io.File
 import kotlin.time.Duration.Companion.seconds
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.node.Ref
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.media3.common.Player
@@ -193,9 +203,19 @@ fun Lyrics(
     val lyricsClickable by rememberPreference(LyricClickable, true)
     val lyricsAutoScroll by rememberPreference(LyricAutoScrollKey, true)
     val lyricsFancy by rememberPreference(LyricKaraokeEnable, false)
+    // Word by word stands still only with Saver picked by hand in Battery use (BatteryUse.holdsWordByWord): it draws
+    // only while the lyrics are open, so the phone's battery saver leaves it on.
+    val pickedBatteryMode by rememberEnumPreference(BatteryModeKey, BatteryUse.DEFAULT)
+    val wordsHeld = BatteryUse.holdsWordByWord(pickedBatteryMode)
     val lyricsUpdateSpeed by rememberEnumPreference(LyricUpdateSpeed, Speed.MEDIUM)
     var lyricRefreshRate = lyricsUpdateSpeed.toLrcRefreshMillis()
     val showLatin by rememberPreference(LyricLatinKey, false)
+    // Progressive blur, the debug app's trial (LyricsBlur): how strong, or null for the lines as they are.
+    val blurStored by rememberPreference(LyricsBlurKey, "")
+    val blur = if (Unreleased.LYRICS_BLUR) LyricsBlur.strengthOf(blurStored) else null
+    // The looks of the line sung word by word that are being compared, the debug app's (LyricsWordsLook): one, or null for the app's own way.
+    val wordsLookStored by rememberPreference(LyricsWordsLookKey, "")
+    val wordsLook = if (Unreleased.LYRICS_WORDS_LOOKS) LyricsWordsLook.of(wordsLookStored) else null
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
@@ -247,10 +267,20 @@ fun Lyrics(
         R.plurals.lyrics_pick_most_video_minutes, LyricsShare.MOST_LINES, LyricsShare.MOST_LINES, (LyricsVideoPlan.LONGEST_MS / 60_000).toInt(),
     )
 
-    /** The lines with their times in the song, as the timing bar moved them, for a video of them; none for lyrics that are not synced. */
-    fun timedLines(): List<LyricsVideoPlan.Timed>? = if (!isSynced) null else lines.map {
+    /**
+     * The lines with their times in the song, as the timing bar moved them, for a video of them; none
+     * for lyrics that are not synced. With word by word on, their words too, which the video then
+     * lights one by one as this view does (Unreleased.LYRICS_VIDEO_WORDS).
+     */
+    fun timedLines(): List<LyricsVideoPlan.Timed>? = if (!isSynced) null else lines.map { line ->
         LyricsVideoPlan.Timed(
-            it.text, LyricsTiming.songPosition(it.start.toLong(), shiftNow), LyricsTiming.songPosition(it.end.toLong(), shiftNow), it.isTranslated,
+            line.text, LyricsTiming.songPosition(line.start.toLong(), shiftNow), LyricsTiming.songPosition(line.end.toLong(), shiftNow), line.isTranslated,
+            words = if (!Unreleased.LYRICS_VIDEO_WORDS || !lyricsFancy) emptyList() else line.words.orEmpty().map { word ->
+                LyricsVideoPlan.Word(
+                    word.charRange.first, word.charRange.last + 1,
+                    LyricsTiming.songPosition(word.timeRange.first.toLong(), shiftNow), LyricsTiming.songPosition(word.timeRange.last.toLong(), shiftNow),
+                )
+            },
         )
     }
 
@@ -494,6 +524,22 @@ fun Lyrics(
     val lazyListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
+    // Look C: the lines under the one being sung follow it one after the other (LyricsCarry), and
+    // the music is measured while the look is up, for the words' nod, as the Living blur has it measured.
+    val carried = wordsLook == LyricsWordsLook.C && isSynced && lyricsFancy && !wordsHeld
+    val carry = remember { LyricsCarry() }
+    val levels = remember { FloatArray(MusicLevels.VALUES) }
+    DisposableEffect(carried, playerConnection) {
+        val tap = playerConnection.service.levelTap
+        if (carried) tap.watch()
+        onDispose { if (carried) tap.unwatch() }
+    }
+
+    // The blur is there only while the view follows the song: a scroll by hand clears it at its
+    // first move, until the view goes back to the song's line, and so does picking lines.
+    val blurFollows by remember { derivedStateOf { lastPreviewTime == 0L && !keep.picking } }
+    val blurSteps by remember { derivedStateOf { LyricsBlur.steps(lines.map { it.isTranslated }) } }
+
     /** Opens the timing bar on [song], where its lyrics are now, when it is the song playing. */
     fun startTiming(song: String) {
         // The live song, not the one the lyrics menu was opened on, which it keeps. Tapped after
@@ -601,7 +647,8 @@ fun Lyrics(
                 } else {
                     lazyListState.glideToItem(
                         currentLineIndex,
-                        with(density) { 36.dp.toPx().toInt() } + calculateOffset())
+                        with(density) { 36.dp.toPx().toInt() } + calculateOffset(),
+                        carry.takeIf { carried })
                 }
             }
         } else if (lastPreviewTime == 0L) {
@@ -614,7 +661,7 @@ fun Lyrics(
             if (isSeeking) {
                 lazyListState.scrollToItem(0, with(density) { 36.dp.toPx().toInt() })
             } else {
-                lazyListState.glideToItem(0, with(density) { 36.dp.toPx().toInt() })
+                lazyListState.glideToItem(0, with(density) { 36.dp.toPx().toInt() }, carry.takeIf { carried })
             }
         }
     }
@@ -694,6 +741,7 @@ fun Lyrics(
                 }
             } else if (lyricsModel != uninitializedLyric) {
                 val maxW = maxWidth - 48.dp
+                val blurFontPx = with(density) { lyricsFontSize.sp.toPx() }
                 itemsIndexed(
                     items = lines,
                     contentType = { _, _ -> LYRICS_LINE },
@@ -717,11 +765,26 @@ fun Lyrics(
                     val inLine by remember(item) { derivedStateOf { currentPos.toULong() in item.start..item.end + 100.toULong() } }
                     val doneWith by remember(item) { derivedStateOf { currentPos.toULong() > (item.end + 100.toULong()) } }
 
+                    // Look C: the line being sung at full size and the others a little smaller.
+                    val aroundSize = if (!carried) null else animateFloatAsState(
+                        targetValue = if (index == displayedCurrentLineIndex || (index == displayedCurrentLineIndex + 1 && item.isTranslated)) 1f else LyricsWords.AROUND,
+                        animationSpec = tween(LyricsWords.AROUND_MS),
+                        label = "lyricsLineSize",
+                    )
                     val isPicked = picking && index in picked
                     // Unsynced lines touch, so picked ones side by side are lit as one block.
                     val joinsAbove = isPicked && !isSynced && (index - 1) in picked
                     val joinsBelow = isPicked && !isSynced && (index + 1) in picked
                     val seeks = isSynced && lyricsClickable
+                    // How far out of focus the line is (LyricsBlur): by its steps from the line
+                    // being sung while the view follows the song, and not at all otherwise.
+                    val lineBlur = if (blur == null) null else rememberLineBlur(
+                        if (isSynced && lyricsAutoScroll && blurFollows) {
+                            blur.radius(LyricsBlur.distance(blurSteps, index, displayedCurrentLineIndex), blurFontPx)
+                        } else {
+                            0f
+                        }
+                    )
                     Column(
                         horizontalAlignment = when (lyricsTextPosition) {
                             LyricsPosition.LEFT -> Alignment.Start
@@ -730,6 +793,24 @@ fun Lyrics(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (aroundSize == null) Modifier else Modifier.graphicsLayer {
+                                    scaleX = aroundSize.value
+                                    scaleY = aroundSize.value
+                                    // From the side the lines are set on, where their text starts.
+                                    val side = 24.dp.toPx() / size.width.coerceAtLeast(1f)
+                                    transformOrigin = TransformOrigin(
+                                        when (lyricsTextPosition) {
+                                            LyricsPosition.LEFT -> side
+                                            LyricsPosition.CENTER -> 0.5f
+                                            LyricsPosition.RIGHT -> 1f - side
+                                        },
+                                        0.5f,
+                                    )
+                                    // A line under the one being sung follows the view a little later than the line above it.
+                                    translationY = carry.lag(index - displayedCurrentLineIndex, carry.frame)
+                                }
+                            )
                             .padding(
                                 start = 24.dp,
                                 // Unsynced lines touch, with the room above and below them that the
@@ -802,43 +883,71 @@ fun Lyrics(
                                 },
                             )
                     ) {
-                        if (inLine && lyricsFancy && item.words != null && !context.isPowerSaver() && !picking) { // word by word
-                            // now do eye bleach to make lyric line babies
-                            val style = LocalTextStyle.current.copy(
-                                fontSize = lyricsFontSize.sp,
-                                color = textColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                            // Measured once for the line. It was measured again at every read of the
-                            // song, a word at a time.
-                            val textMeasurer = rememberTextMeasurer()
-                            val lyricLines = remember(item, style, maxW, textMeasurer, density) {
-                                karaokeLines(item, splitTextToLines(item.text, style, maxW, textMeasurer, density))
-                            }
+                        if (inLine && lyricsFancy && item.words != null && !wordsHeld && !picking) { // word by word
+                            // The line's words with their times, each where it stands in its text: the line is
+                            // lit from them where each word stands (#165), the app's own way or in the look being
+                            // compared (LyricsWordsLook); and for C how far each nods, weighed against the music
+                            // as the word starts.
+                            val pieces = remember(item) { LyricsWords.pieces(item.text, item.words) }
+                            val nods = remember(pieces, wordsLook) { if (wordsLook == LyricsWordsLook.C) FloatArray(pieces.size) { -1f } else null }
 
                             // Lit as the frames are drawn, at where the song is at each one: the line
                             // asks for every frame while it is being sung and the music plays. Started
                             // again with each player connection, as the lines' own clock above is.
-                            LaunchedEffect(playerConnection) {
+                            LaunchedEffect(playerConnection, nods) {
                                 lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                                     while (isActive) {
                                         if (!playerConnection.isPlaying.value) playerConnection.isPlaying.first { it }
                                         withFrameNanos { frame -> drawnPos = lyricsAt(frame, sliderPositionProvider()) }
+                                        if (nods != null) LyricsWords.weigh(pieces, nods, drawnPos) {
+                                            levels.takeIf { playerConnection.service.levelTap.now(it) }
+                                        }
                                     }
                                 }
                             }
 
-                            lyricLines.forEach {
-                                HorizontalReveal(
-                                    progress = { calculateLineProgress(it, drawnPos) },
-                                    modifier = Modifier
-                                ) {
-                                    Text(
-                                        text = it.text,
-                                        fontSize = lyricFontSizeAdjusted.sp,
-                                        color = textColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                            if (pieces.isNotEmpty()) {
+                                LyricsWordsLine(
+                                    look = wordsLook,
+                                    text = item.text,
+                                    pieces = pieces,
+                                    lineEndMs = item.end.toLong(),
+                                    fontSize = lyricFontSizeAdjusted.sp,
+                                    color = textColor,
+                                    textAlign = when (lyricsTextPosition) {
+                                        LyricsPosition.LEFT -> TextAlign.Left
+                                        LyricsPosition.CENTER -> TextAlign.Center
+                                        LyricsPosition.RIGHT -> TextAlign.Right
+                                    },
+                                    at = { drawnPos },
+                                    weights = nods,
+                                )
+                            } else {
+                                // No word of the line has its letters in the text: lit across the line by its
+                                // time, in rows of its own, as before.
+                                val style = LocalTextStyle.current.copy(
+                                    fontSize = lyricsFontSize.sp,
+                                    color = textColor,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                // Measured once for the line. It was measured again at every read of the
+                                // song, a word at a time.
+                                val textMeasurer = rememberTextMeasurer()
+                                val lyricLines = remember(item, style, maxW, textMeasurer, density) {
+                                    karaokeLines(item, splitTextToLines(item.text, style, maxW, textMeasurer, density))
+                                }
+                                lyricLines.forEach {
+                                    HorizontalReveal(
+                                        progress = { calculateLineProgress(it, drawnPos) },
+                                        modifier = Modifier
+                                    ) {
+                                        Text(
+                                            text = it.text,
+                                            fontSize = lyricFontSizeAdjusted.sp,
+                                            color = textColor,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                             // The words are timed on the line itself; its Latin version is shown whole while it is sung.
@@ -861,28 +970,36 @@ fun Lyrics(
                             val isConsumed = doneWith
                             val isHighlighted =
                                 ((index == displayedCurrentLineIndex || (index == displayedCurrentLineIndex + 1 && item.isTranslated)))
+                            val lineColor = if (isConsumed && !isHighlighted) prevTextColor else textColor
+                            val lineAlpha = if (picking) {
+                                // The picked lines stand out from the rest, whichever is being sung.
+                                if (isPicked) 1f else 0.45f
+                            } else if (!isSynced || isHighlighted) {
+                                1f
+                            } else if (isConsumed) {
+                                0.6f
+                            } else {
+                                0.5f
+                            }
+                            // The text as it was laid out, which a line out of focus is drawn from (LyricsBlur).
+                            val laidOut = remember { Ref<TextLayoutResult>() }
                             Text(
                                 text = remember(item.text, itemLatin, latinSize) { withLatin(item.text, itemLatin, latinSize) },
                                 fontSize = lyricFontSizeAdjusted.sp,
-                                color = if (isConsumed && !isHighlighted) prevTextColor else textColor,
+                                color = lineColor,
                                 textAlign = when (lyricsTextPosition) {
                                     LyricsPosition.LEFT -> TextAlign.Left
                                     LyricsPosition.CENTER -> TextAlign.Center
                                     LyricsPosition.RIGHT -> TextAlign.Right
                                 },
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.alpha(
-                                    if (picking) {
-                                        // The picked lines stand out from the rest, whichever is being sung.
-                                        if (isPicked) 1f else 0.45f
-                                    } else if (!isSynced || isHighlighted) {
-                                        1f
-                                    } else if (isConsumed) {
-                                        0.6f
-                                    } else {
-                                        0.5f
-                                    }
-                                )
+                                onTextLayout = { result -> laidOut.value = result },
+                                // Without the blur's trial, the line behind its dimming, as ever.
+                                modifier = if (lineBlur == null) {
+                                    Modifier.alpha(lineAlpha)
+                                } else {
+                                    Modifier.lyricsLineBlur({ lineBlur.value }, lineAlpha, lineColor) { laidOut.value }
+                                }
                             )
                         }
                     }
@@ -951,7 +1068,10 @@ fun Lyrics(
                     .padding(end = 12.dp, bottom = bottomPadding)
             ) {
                 IconButton(
-                    onClick = { onShowLyricsChange(false) }
+                    onClick = {
+                        haptic.tapTick()
+                        onShowLyricsChange(false)
+                    }
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
@@ -961,6 +1081,7 @@ fun Lyrics(
                 }
                 IconButton(
                     onClick = {
+                        haptic.tapTick()
                         menuState.show {
                             LyricsMenu(
                                 lyricsProvider = {
@@ -1094,6 +1215,10 @@ internal fun lyricsLines(lyrics: SemanticLyrics): List<LyricLine> = when (lyrics
 /**
  * [item] cut into the lines [split] gives, each with its own words and times, for lighting word by
  * word one line after the other.
+ *
+ * Only for a line none of whose words has its letters in its text: every other line lit word by
+ * word is lit where each word stands (LyricsWords.place). The words are handed to the lines here by
+ * counting spaces, which a word timed as two syllables throws off (#165).
  */
 internal fun karaokeLines(item: LyricLine, split: List<String>): List<LyricLine> {
     val lyricLines = ArrayList<LyricLine>()
@@ -1209,7 +1334,10 @@ fun findCurrentLineIndex(lines: List<LyricLine>, position: Long): Int {
 }
 
 /**
- * Get current position in lyric line. Used for word by word lyrics
+ * How far across [line] to light at [currentPositionMs], from 0 to 1: a share counted in words, the
+ * same share for every word whatever its length. Only for a line whose words cannot be placed in its
+ * text (karaokeLines); every other line lit word by word is lit where each word stands (LyricsWords),
+ * since this share lit words not sung yet and fell short of words sung (#165).
  */
 fun calculateLineProgress(line: LyricLine, currentPositionMs: Long): Float {
     val words = line.words
@@ -1304,15 +1432,31 @@ private suspend fun Context.keepLyricsShift(song: String, shiftMs: Long) {
  * it; one moved this way is never scrolling, so a touch is a touch on what it lands on. An item
  * that is not laid out is jumped to.
  */
-private suspend fun LazyListState.glideToItem(index: Int, offset: Int) {
+private suspend fun LazyListState.glideToItem(index: Int, offset: Int, carry: LyricsCarry? = null) {
     val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
     if (item == null) {
         scrollToItem(index, offset)
         return
     }
     var moved = 0f
-    animate(0f, (item.offset + offset).toFloat(), animationSpec = spring()) { value, _ ->
-        moved += dispatchRawDelta(value - moved)
+    if (carry == null) {
+        animate(0f, (item.offset + offset).toFloat(), animationSpec = spring()) { value, _ ->
+            moved += dispatchRawDelta(value - moved)
+        }
+        return
+    }
+    // Look C: each step is told to [carry], which holds the lines under the sung one back by it for a moment.
+    try {
+        animate(0f, (item.offset + offset).toFloat(), animationSpec = spring()) { value, _ ->
+            val by = dispatchRawDelta(value - moved)
+            moved += by
+            carry.moved(System.nanoTime(), by)
+        }
+    } finally {
+        // Those lines are still on their way once the view has arrived, or was stopped on its way.
+        withContext(NonCancellable) {
+            while (carry.busy(System.nanoTime())) withFrameNanos { carry.moved(System.nanoTime(), 0f) }
+        }
     }
 }
 

@@ -1,5 +1,11 @@
 package com.dd3boh.outertune.ui.menu
 
+import com.dd3boh.outertune.constants.PlayerButtonsStyleKey
+import com.dd3boh.outertune.constants.PlayerButtonsStyle
+import com.dd3boh.outertune.constants.PlayerPinsKey
+import com.dd3boh.outertune.ui.player.PinPlace
+import com.dd3boh.outertune.ui.player.PlayerPins
+import com.dd3boh.outertune.ui.player.rememberCastLook
 import com.dd3boh.outertune.ui.component.rememberSleepTimerState
 import com.dd3boh.outertune.ui.component.SleepTimerDialog
 import com.dd3boh.outertune.constants.Unreleased
@@ -29,12 +35,14 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.FilterCenterFocus
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Share
@@ -47,6 +55,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,16 +70,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastSumBy
 import androidx.compose.ui.window.DialogProperties
-import androidx.media3.common.PlaybackParameters
 import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalBatteryMode
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.playback.BatteryUse
+import com.dd3boh.outertune.playback.Varispeed
 import com.dd3boh.outertune.LocalPlayerConnection
 import androidx.compose.foundation.lazy.items
 import com.dd3boh.outertune.ui.dialog.ListDialog
@@ -85,12 +96,18 @@ import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ColorFilter
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.ui.screens.mix.openMixEditor
+import com.dd3boh.outertune.ui.screens.mix.rememberMixMenuEntry
 import com.dd3boh.outertune.constants.MAX_PLAYER_VOLUME
 import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.SyncMode
+import com.dd3boh.outertune.constants.VarispeedKey
 import com.dd3boh.outertune.constants.YtmSyncModeKey
+import com.dd3boh.outertune.models.DislikePlan
+import com.dd3boh.outertune.models.DontPlay
 import com.dd3boh.outertune.models.MediaMetadata
-import com.dd3boh.outertune.models.withArtistIds
+import com.dd3boh.outertune.models.viewRoute
+import com.dd3boh.outertune.models.viewable
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.BigSeekBar
 import com.dd3boh.outertune.ui.component.BottomSheetState
@@ -100,6 +117,8 @@ import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.ArtistDialog
 import com.dd3boh.outertune.ui.dialog.DetailsDialog
 import com.dd3boh.outertune.ui.dialog.SignalPathDialog
+import com.dd3boh.outertune.ui.dialog.TogetherSheet
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.syncCoroutine
@@ -107,8 +126,36 @@ import com.zionhuang.innertube.YouTube
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import kotlin.math.log2
-import kotlin.math.pow
 import kotlin.math.round
+import kotlin.math.roundToInt
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.playback.PlayerConnection
+import com.dd3boh.outertune.ui.component.items.ItemThumbnail
+import com.dd3boh.outertune.ui.player.likeName
+import com.dd3boh.outertune.utils.makeTimeString
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.utils.urlEncode
+
+/**
+ * A song of the queue liked, or its like taken back, from its menu (#219), the way the player's
+ * heart does it: MusicService.toggleLike, which sends the like to YouTube Music, downloads a liked
+ * song when that is set, and tells the adaptive queue when it is the song playing. A song first met
+ * in a radio may have no row yet, so it is stored first, in the same job: the like then never lands
+ * on a row that is not there.
+ */
+internal fun likeFromQueue(database: MusicDatabase, playerConnection: PlayerConnection, song: MediaMetadata) {
+    val service = playerConnection.service
+    database.query {
+        insert(song)
+        service.toggleLike(song.id)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,6 +164,15 @@ fun PlayerMenu(
     navController: NavController,
     playerBottomSheetState: BottomSheetState,
     onDismiss: () -> Unit,
+    /**
+     * The song's own row on top, with its heart, as every other song menu has: for the menu of a
+     * song in the queue, which may not be the one playing (#219: no way to like the song before
+     * from the queue, and nothing in the menu said which song it was for). The player's own menu
+     * leaves it out: the heart is on the player beside it.
+     */
+    songHeader: Boolean = false,
+    /** The player's cast button, pinned or not, is not on screen: the small Classic player's one row has none. */
+    castOffScreen: Boolean = false,
 ) {
     mediaMetadata ?: return
     val context = LocalContext.current
@@ -126,6 +182,13 @@ fun PlayerMenu(
     val clipboardManager = LocalClipboard.current
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
+    // Cast, while the cast button is pinned nowhere in the style shown (PlayerPin.CAST): a way to the cast sheet is
+    // never taken away. Not in a queued song's menu, which is about that song.
+    val buttonsStyle by rememberEnumPreference(PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.CLASSIC)
+    val pinsRaw by rememberPreference(PlayerPinsKey, "")
+    val castPlaces = if (buttonsStyle == PlayerButtonsStyle.CLASSIC) listOf(PinPlace.CLASSIC) else listOf(PinPlace.CONNECTED_TITLE, PinPlace.CONNECTED_ROW)
+    val castInMenu = !songHeader && (castOffScreen || !PlayerPins.castPinned(PlayerPins.read(pinsRaw), castPlaces))
+    val castLook = if (castInMenu) rememberCastLook() else null
 
     val playerConnection = LocalPlayerConnection.current ?: return
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
@@ -157,7 +220,20 @@ fun PlayerMenu(
     var showSelectArtistDialog by rememberSaveable {
         mutableStateOf(false)
     }
-    val artists = remember(mediaMetadata) { mediaMetadata.artists.withArtistIds() }
+    // Every credited artist, one with no page as a search for its name (ArtistLinks).
+    val artists = remember(mediaMetadata) { mediaMetadata.artists.viewable() }
+    // To the song's artist: one at once, several by the choice of them. View artist goes this way, and so does
+    // the artist's name on the song's row on top of a queued song's menu (his ask of 27 Nov 2026).
+    val openArtist: () -> Unit = {
+        if (artists.size == 1) {
+            ActivityLog.note(context, database, mediaMetadata.id, SignalKind.ARTIST_PAGE)
+            artists[0].viewRoute { it.urlEncode() }?.let { navController.navigate(it) }
+            playerBottomSheetState.collapseSoft()
+            onDismiss()
+        } else {
+            showSelectArtistDialog = true
+        }
+    }
 
 
     var showPitchTempoDialog by rememberSaveable {
@@ -171,6 +247,8 @@ fun PlayerMenu(
     }
 
     val (sleepTimerEnabled, sleepTimerTimeLeft) = rememberSleepTimerState(playerConnection)
+    val mixEntry = if (Unreleased.AUTOMIX_EDITOR) rememberMixMenuEntry(mediaMetadata.id) else null
+    val dontPlay = if (Unreleased.ARTIST_BLOCK) rememberDontPlay() else DontPlay.NONE
 
     var showSleepTimerDialog by remember {
         mutableStateOf(false)
@@ -196,6 +274,14 @@ fun PlayerMenu(
         )
     }
 
+    var showTogether by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    if (showTogether) {
+        TogetherSheet(onDismiss = { showTogether = false })
+    }
+
     if (showDetailsDialog) {
         DetailsDialog(
             mediaMetadata = mediaMetadata,
@@ -204,6 +290,69 @@ fun PlayerMenu(
             clipboardManager = clipboardManager,
             setVisibility = { showDetailsDialog = it }
         )
+    }
+
+    if (songHeader) {
+        // The like as stored, so the heart turns as soon as the row is written, and the snapshot
+        // the queue holds until the song has a row of its own.
+        val liked = librarySong?.song?.liked ?: mediaMetadata.liked
+        val haptic = LocalHapticFeedback.current
+        ListItem(
+            title = mediaMetadata.title,
+            // The artist and the length, as every song menu has them, the artist's name a way to the artist.
+            subtitle = {
+                val artistNames = mediaMetadata.artists.joinToString { it.name }
+                val length = makeTimeString(mediaMetadata.duration * 1000L)
+                if (artistNames.isNotEmpty()) {
+                    Text(
+                        text = artistNames,
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        // Shrinks before the length does, so a long line of artists never hides it.
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clickable(enabled = artists.isNotEmpty(), onClickLabel = stringResource(R.string.view_artist), role = Role.Button) {
+                                haptic.tapTick()
+                                openArtist()
+                            }
+                    )
+                }
+                if (length.isNotEmpty()) {
+                    Text(
+                        // joinByBullet's bullet, the two lines being two texts.
+                        text = if (artistNames.isNotEmpty()) " • $length" else length,
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                    )
+                }
+            },
+            thumbnailContent = {
+                ItemThumbnail(
+                    thumbnailUrl = mediaMetadata.thumbnailUrl,
+                    preferredSize = (ListThumbnailSize.value * LocalDensity.current.density).roundToInt(),
+                    isActive = false,
+                    isPlaying = false,
+                    shape = RoundedCornerShape(ThumbnailCornerRadius),
+                    modifier = Modifier.size(ListThumbnailSize)
+                )
+            },
+            trailingContent = {
+                IconButton(
+                    onClick = { likeFromQueue(database, playerConnection, mediaMetadata) }
+                ) {
+                    Icon(
+                        painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
+                        tint = if (liked) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        contentDescription = likeName(liked)
+                    )
+                }
+            }
+        )
+
+        HorizontalDivider()
     }
 
     Row(
@@ -236,6 +385,7 @@ fun PlayerMenu(
     }
 
     GridMenu(
+        kind = MenuKind.PLAYER,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -248,7 +398,7 @@ fun PlayerMenu(
                 icon = Icons.Rounded.Radio,
                 title = R.string.start_radio
             ) {
-                playerConnection.playQueue(YouTubeQueue.radio(mediaMetadata), isRadio = true)
+                playerConnection.playQueue(YouTubeQueue.radio(mediaMetadata), isRadio = true, radioAsked = true)
                 onDismiss()
             }
         GridMenuItem(
@@ -316,17 +466,16 @@ fun PlayerMenu(
         if (artists.isNotEmpty()) {
             GridMenuItem(
                 icon = R.drawable.artist,
-                title = R.string.view_artist
-            ) {
-                if (artists.size == 1) {
-                    ActivityLog.note(context, database, mediaMetadata.id, SignalKind.ARTIST_PAGE)
-                    navController.navigate("artist/${artists[0].id}")
-                    playerBottomSheetState.collapseSoft()
-                    onDismiss()
-                } else {
-                    showSelectArtistDialog = true
-                }
-            }
+                title = R.string.view_artist,
+                onClick = openArtist
+            )
+        } else {
+            // No artist to go to: the entry stays, greyed out, and says so (#150).
+            GridMenuItem(
+                icon = R.drawable.artist,
+                title = R.string.no_artist_found,
+                enabled = false
+            ) {}
         }
         if (mediaMetadata.album != null && !mediaMetadata.isLocal) {
             GridMenuItem(
@@ -347,6 +496,15 @@ fun PlayerMenu(
                 ActivityLog.note(context, database, mediaMetadata.id, SignalKind.SHARE)
                 shareLink(ShareLinks.song(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.map { it.name }, mediaMetadata.duration, mediaMetadata.album != null), onDismiss)
             }
+        // A local file's folder, in the file manager (#150).
+        if (mediaMetadata.isLocal && !mediaMetadata.localPath.isNullOrBlank())
+            GridMenuItem(
+                icon = Icons.Rounded.FolderOpen,
+                title = R.string.open_file_location
+            ) {
+                OpenFileLocation.open(context, mediaMetadata.localPath)
+                onDismiss()
+            }
         GridMenuItem(
             icon = Icons.Rounded.Lyrics,
             title = R.string.toggle_lyrics
@@ -365,8 +523,8 @@ fun PlayerMenu(
             sleepTimerTimeLeft = sleepTimerTimeLeft,
             enabled = sleepTimerEnabled
         ) {
-            if (sleepTimerEnabled) playerConnection.service.sleepTimer.clear()
-            else showSleepTimerDialog = true
+            // The sheet either way: while a timer runs it shows the timer, with Stop timer in it.
+            showSleepTimerDialog = true
         }
         GridMenuItem(
             icon = Icons.Rounded.Equalizer,
@@ -392,7 +550,8 @@ fun PlayerMenu(
         }
         GridMenuItem(
             icon = Icons.Rounded.Tune,
-            title = R.string.advanced
+            // Named for what it opens (it was "Advanced"): Varispeed's texts and TalkBack call it Tempo and Pitch.
+            title = R.string.tempo_and_pitch
         ) {
             showPitchTempoDialog = true
         }
@@ -402,6 +561,47 @@ fun PlayerMenu(
             title = R.string.signal_path
         ) {
             showSignalPath = true
+        }
+        // Don't play this song, as in the song menus, where Block artist stands beside it: after
+        // every item that is always there, before the ones only some moments have (DontPlay). The
+        // song playing is passed over at once.
+        if (Unreleased.ARTIST_BLOCK) {
+            val held = dontPlay.has(mediaMetadata.id)
+            dontPlayMenuItem(held, dislike = DislikePlan.shown(Unreleased.DISLIKE, mediaMetadata.isLocal)) {
+                toggleDontPlay(context, database, mediaMetadata, held, downloadUtil, liked = librarySong?.song?.liked == true)
+                onDismiss()
+            }
+        }
+        if (togetherAvailable) {
+            GridMenuItem(
+                icon = Icons.Rounded.Group,
+                title = R.string.together_title
+            ) {
+                showTogether = true
+            }
+        }
+        if (castLook != null) {
+            GridMenuItem(
+                icon = castLook.icon,
+                title = R.string.cast
+            ) {
+                castLook.open()
+                onDismiss()
+            }
+        }
+        // Mix: the change from this song into the next, shaped by hand, only while a Mix queue
+        // plays, so after every item that is always there. Just after a change it opens that one.
+        // It opens on Simple, a sheet over the player, so the player stays open under it.
+        if (Unreleased.AUTOMIX_EDITOR) {
+            if (mixEntry != null) {
+                GridMenuItem(
+                    icon = R.drawable.ic_mix,
+                    title = if (mixEntry.last) R.string.mix_edit_last_transition else R.string.mix_edit_transition,
+                ) {
+                    navController.openMixEditor(mixEntry.pair)
+                    onDismiss()
+                }
+            }
         }
         // Last, and only while something is actually tracking. It belongs in this menu because the
         // moment you want it is the moment you are listening, but it does not belong above items
@@ -426,6 +626,7 @@ fun PlayerMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { listOf(mediaMetadata) },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName,
@@ -496,7 +697,8 @@ fun PlayerMenu(
             onDismiss = {
                 playerBottomSheetState.collapseSoft()
                 showSelectArtistDialog = false
-            }
+            },
+            onOpened = onDismiss,
         )
     }
 
@@ -507,6 +709,10 @@ fun PitchTempoDialog(
     onDismiss: () -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    // Varispeed (Settings > Player and audio): the pitch follows the speed, so the speed is the one row, as in
+    // Metrolist, where the ask comes from.
+    val (varispeed) = rememberPreference(VarispeedKey, defaultValue = false)
+    val linked = Unreleased.VARISPEED && varispeed
     var tempo by remember {
         mutableFloatStateOf(playerConnection.player.playbackParameters.speed)
     }
@@ -514,7 +720,11 @@ fun PitchTempoDialog(
         mutableIntStateOf(round(12 * log2(playerConnection.player.playbackParameters.pitch)).toInt())
     }
     val updatePlaybackParameters = {
-        playerConnection.player.playbackParameters = PlaybackParameters(tempo, 2f.pow(transposeValue.toFloat() / 12))
+        playerConnection.player.playbackParameters = Varispeed.parameters(tempo, transposeValue, linked)
+    }
+    // A speed set from somewhere else (a media controller) kept its pitch: linked again when the dialog opens.
+    LaunchedEffect(linked) {
+        if (linked && playerConnection.player.playbackParameters.pitch != tempo) updatePlaybackParameters()
     }
 
     AlertDialog(
@@ -543,15 +753,17 @@ fun PitchTempoDialog(
                 ValueAdjuster(
                     icon = Icons.Rounded.SlowMotionVideo,
                     currentValue = tempo,
-                    values = (0..35).map { round((0.25f + it * 0.05f) * 100) / 100 },
+                    values = TEMPO_STEPS,
                     onValueUpdate = {
                         tempo = it
                         updatePlaybackParameters()
                     },
                     valueText = { "x$it" },
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    downName = stringResource(R.string.tempo_slower),
+                    upName = stringResource(R.string.tempo_faster),
+                    modifier = if (linked) Modifier else Modifier.padding(bottom = 12.dp)
                 )
-                ValueAdjuster(
+                if (!linked) ValueAdjuster(
                     icon = Icons.Rounded.Tune,
                     currentValue = transposeValue,
                     values = (-12..12).toList(),
@@ -559,12 +771,21 @@ fun PitchTempoDialog(
                         transposeValue = it
                         updatePlaybackParameters()
                     },
-                    valueText = { "${if (it > 0) "+" else ""}$it" }
+                    valueText = { "${if (it > 0) "+" else ""}$it" },
+                    downName = stringResource(R.string.pitch_lower),
+                    upName = stringResource(R.string.pitch_higher),
                 )
             }
         }
     )
 }
+
+/**
+ * Tempo and Pitch's speeds: 1% at a time from 0.90 to 1.10, where a song is nudged a little faster
+ * or slower, and 5% beyond, so a big change is not fifty taps (his ask of 6 Nov 2026, "change a
+ * song's bpm by little bits"). Whole percents, so each is exact and shown as it is.
+ */
+internal val TEMPO_STEPS: List<Float> = ((25..85 step 5) + (90..110) + (115..200 step 5)).map { it / 100f }
 
 /**
  * The value one step below or above [current] on [values], which run upwards, also when [current]
@@ -581,6 +802,9 @@ fun <T : Comparable<T>> ValueAdjuster(
     values: List<T>,
     onValueUpdate: (T) -> Unit,
     valueText: (T) -> String,
+    // What TalkBack says for the two buttons, which were only "Button" (the walks of 19 Nov 2026).
+    downName: String,
+    upName: String,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -594,15 +818,17 @@ fun <T : Comparable<T>> ValueAdjuster(
             modifier = Modifier.size(28.dp)
         )
 
+        val haptic = LocalHapticFeedback.current
         IconButton(
             enabled = stepValue(values, currentValue, up = false) != null,
             onClick = {
+                haptic.tapTick()
                 stepValue(values, currentValue, up = false)?.let(onValueUpdate)
             }
         ) {
             Icon(
                 imageVector = Icons.Rounded.RemoveCircleOutline,
-                contentDescription = null
+                contentDescription = downName
             )
         }
 
@@ -616,12 +842,13 @@ fun <T : Comparable<T>> ValueAdjuster(
         IconButton(
             enabled = stepValue(values, currentValue, up = true) != null,
             onClick = {
+                haptic.tapTick()
                 stepValue(values, currentValue, up = true)?.let(onValueUpdate)
             }
         ) {
             Icon(
                 imageVector = Icons.Rounded.AddCircleOutline,
-                contentDescription = null
+                contentDescription = upName
             )
         }
     }
@@ -634,7 +861,7 @@ fun <T : Comparable<T>> ValueAdjuster(
  * dense and the reorder query shifts everything after the removed row, so deleting in place leaves
  * a gap that later sorts trip over.
  */
-private fun removeFromPlaylist(
+internal fun removeFromPlaylist(
     database: MusicDatabase,
     playlist: Playlist,
     songId: String,

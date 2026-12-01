@@ -175,8 +175,14 @@ class SettingsIndexTest {
 
         /** Rows that are not settings to search for, by a string of their title, and why. */
         val LEFT_OUT = mapOf(
+            "automix" to "The AutoMix prototype's one switch, drawn only with AUTOMIX on and Mix (AUTOMIX_EDITOR) off, which no build has: each playlist's Mix switch stands in for it.",
             "lastfm_unavailable" to "Says that this build has no Last.fm; there is nothing to set.",
+            "lastfm_ended" to "Says that Last.fm no longer works in the app (LastFmEnd); there is nothing to set.",
             "lastfm_connected_as" to "The connected account, named: \"Connect a Last.fm account\" lights the Scrobble switch beside it instead.",
+            "listenbrainz_connected_as" to "The connected account, named: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
+            "listenbrainz_refused" to "Shown only once ListenBrainz refuses the token, in the connected row's place: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
+            "listenbrainz_needs_email" to "Shown only once ListenBrainz takes the token but wants a verified email for listens, in the connected row's place: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
+            "listenbrainz_account_refused" to "Shown only once ListenBrainz takes the token but no listens from the account, in the connected row's place: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
             "polls_unavailable" to "Says that this build has no questions; there is nothing to set.",
             "polls_one_waiting" to "A question waiting, shown only then.",
             "audio_quality_now" to "What is playing now, a reading.",
@@ -205,6 +211,7 @@ class SettingsIndexTest {
         /** Files whose rows are left out altogether, and why. */
         val LEFT_OUT_FILES = mapOf(
             "fragments/DeveloperFrag.kt" to "The developer's own settings, hidden behind a switch and never translated.",
+            "fragments/DeveloperKeyRow.kt" to "The developer's key, in the same hidden block as DeveloperFrag's rows.",
             "EngineDeveloperSettings.kt" to "The engine's tuning constants, for the developer.",
         )
 

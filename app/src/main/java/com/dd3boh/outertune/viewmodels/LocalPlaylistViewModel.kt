@@ -1,6 +1,7 @@
 package com.dd3boh.outertune.viewmodels
 
 import com.dd3boh.outertune.models.blockedArtists
+import com.dd3boh.outertune.models.ContentFilter
 import com.dd3boh.outertune.models.withoutBlocked
 import android.content.Context
 import android.net.Uri
@@ -16,6 +17,7 @@ import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.utils.PlaylistCovers
+import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.dataStore
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.SongItem
@@ -25,6 +27,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +36,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -104,20 +109,62 @@ class LocalPlaylistViewModel @Inject constructor(
     private val _justAdded = MutableStateFlow<Set<String>>(emptySet())
     val justAdded = _justAdded.asStateFlow()
 
+    /**
+     * What the last search came to when YouTube did not answer it, for the playlist's search on YouTube Music to
+     * say why and offer the fix (FailedNote); null after one that was answered, however few songs it found.
+     */
+    private val _addFailed = MutableStateFlow<WhyStopped.Kind?>(null)
+    val addFailed = _addFailed.asStateFlow()
+
+    /**
+     * The words [addResults] answer. Until they are the words in the field, the search is still to come or on its
+     * way, and the playlist's search on YouTube Music turns its wheel rather than say nothing was found.
+     */
+    private val _addAnswered = MutableStateFlow("")
+    val addAnswered = _addAnswered.asStateFlow()
+
+    /** Goes up for Retry, so the same words are asked again. */
+    private val addRetries = MutableStateFlow(0)
+
+    /**
+     * The songs YouTube sent for the words last answered, each once, before ContentFilter: kept so that a block from
+     * a song's three dots, or a switch, filters the songs on screen again, as the main search does.
+     */
+    private var addSent: List<SongItem> = emptyList()
+
+    fun retryAdd() {
+        addRetries.value++
+    }
+
     @OptIn(FlowPreview::class)
     private fun watchAddQuery() {
+        // A blocked artist's songs, and explicit or video songs while the switches hide them, are left out as the
+        // main search leaves them out (OnlineSearchViewModel): + put a row in that the playlist never showed, so the
+        // + came back at each visit. A block from a song's menu here, or a switch, shows at once.
+        viewModelScope.launch {
+            ContentFilter.changes.drop(1).collect { filter -> _addResults.value = filter.apply(addSent) }
+        }
         viewModelScope.launch {
             // Debounced, because this fires per keystroke and each one is a search request.
-            addQuery.debounce(350).collectLatest { query ->
+            combine(addQuery, addRetries) { query, _ -> query }.debounce(350).collectLatest { query ->
                 if (query.isBlank()) {
+                    addSent = emptyList()
                     _addResults.value = emptyList()
                     _addSearching.value = false
+                    _addFailed.value = null
+                    _addAnswered.value = query
                     return@collectLatest
                 }
                 _addSearching.value = true
-                val result = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()
+                val answer = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
+                // A search the next words cut short comes back as a failure (runCatching): it says nothing.
+                currentCoroutineContext().ensureActive()
+                val result = answer.getOrNull()
+                _addFailed.value = answer.exceptionOrNull()?.let { WhyStopped.kindOf(it) }
                 // Each song once: YouTube's results can list one twice, and the rows are keyed by song (#105).
-                _addResults.value = result?.items?.filterIsInstance<SongItem>().orEmpty().distinctBy { it.id }
+                addSent = result?.items?.filterIsInstance<SongItem>().orEmpty().distinctBy { it.id }
+                _addResults.value = ContentFilter.current.apply(addSent)
+                _addAnswered.value = query
                 _addSearching.value = false
             }
         }
@@ -143,45 +190,19 @@ class LocalPlaylistViewModel @Inject constructor(
         }
     }
 
-    /**
-     * One cover write at a time, so a photo still being read is not overtaken by a pick made after
-     * it: each is the file and the database row written together, in the order they were asked.
-     */
-    private val coverLock = Mutex()
-
     /** The first song's cover again, as a playlist has until another is chosen. */
     fun coverAutomatic() = setCover(null)
 
     /** The cover of one of this playlist's songs, as that song has it (PlaylistCovers.coverOf). */
     fun coverSong(cover: String) = setCover(cover)
 
-    /**
-     * A photo from the phone as the cover: read, brought down to 1024 px, kept as a file of the app's
-     * own and then written to the playlist. One that cannot be read leaves the cover as it was.
-     */
+    /** A photo from the phone as the cover (PlaylistCovers.choosePhoto). */
     fun coverPhoto(uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            coverLock.withLock {
-                val name = PlaylistCovers.importPhoto(context, playlistId, uri) ?: return@withLock
-                write(PlaylistCovers.stored(name), kept = name)
-            }
-        }
+        viewModelScope.launch(Dispatchers.IO) { PlaylistCovers.choosePhoto(context, database, playlistId, uri) }
     }
 
     private fun setCover(cover: String?) {
-        viewModelScope.launch(Dispatchers.IO) { coverLock.withLock { write(cover, kept = null) } }
-    }
-
-    /**
-     * Writes the cover, then deletes the photos it replaced: in that order, so that a cut between
-     * them leaves a file nobody names and never a name with no file. When no row took the write (the
-     * playlist is gone, or has a YouTube playlist behind it) nothing that is named is deleted, and
-     * the photo just kept ([kept]) goes, for nobody names it.
-     */
-    private fun write(cover: String?, kept: String?) {
-        val written = database.transactionNow { setPlaylistCover(playlistId, cover) }
-        if (written > 0) PlaylistCovers.forget(context.filesDir, playlistId, except = kept)
-        else if (kept != null) File(PlaylistCovers.dir(context.filesDir), kept).delete()
+        viewModelScope.launch(Dispatchers.IO) { PlaylistCovers.choose(context, database, playlistId, cover) }
     }
 
     init {

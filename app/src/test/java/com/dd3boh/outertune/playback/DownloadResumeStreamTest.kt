@@ -13,7 +13,7 @@ import java.io.File
 
 /**
  * A download taken up partway at another quality than it began with (Auto: one stream on Wi-Fi, another on
- * mobile data; or Audio quality changed meanwhile) joined the start of one stream and the
+ * mobile data; or Audio quality or Download quality changed meanwhile) joined the start of one stream and the
  * rest of another in one file: only the same itag with another length was caught, and by the song's format
  * row, which the player rewrites whenever it plays. The part is judged by the length its own cache recorded.
  */

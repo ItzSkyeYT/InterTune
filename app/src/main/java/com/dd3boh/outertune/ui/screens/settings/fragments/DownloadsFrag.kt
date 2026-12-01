@@ -20,6 +20,9 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
@@ -32,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -52,9 +57,15 @@ import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.DownloadBitrate
+import com.dd3boh.outertune.constants.DownloadBitrateKey
 import com.dd3boh.outertune.constants.DownloadExtraPathKey
+import com.dd3boh.outertune.constants.DownloadFormat
+import com.dd3boh.outertune.constants.DownloadFormatKey
 import com.dd3boh.outertune.constants.DownloadPathKey
 import com.dd3boh.outertune.constants.DownloadOnWifiOnlyKey
+import com.dd3boh.outertune.constants.DownloadQuality
+import com.dd3boh.outertune.constants.DownloadQualityKey
 import com.dd3boh.outertune.constants.ScanPathsKey
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.extensions.tryOrNull
@@ -76,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.rounded.Favorite
 import com.dd3boh.outertune.constants.LikedAutoDownloadKey
 import com.dd3boh.outertune.constants.LikedDownloadSyncKey
@@ -83,9 +95,16 @@ import com.dd3boh.outertune.constants.Unreleased
 import androidx.compose.material.icons.rounded.HeartBroken
 import com.dd3boh.outertune.constants.LikedAutodownloadMode
 import com.dd3boh.outertune.playback.DownloadUtil
+import com.dd3boh.outertune.playback.downloadManager.DownloadFolderState
+import com.dd3boh.outertune.playback.downloadManager.DownloadFormats
+import com.dd3boh.outertune.playback.downloadManager.DownloadsSimpleLook
+import com.dd3boh.outertune.playback.downloadManager.InsideKeepsFolder
+import com.dd3boh.outertune.playback.hasLanded
+import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.ui.component.EnumListPreference
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.settings.MeaningLine
 import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 
@@ -107,6 +126,8 @@ fun ColumnScope.DownloadsFrag() {
     // Downloads card at all and any setting in it looked missing.
     val downloadCache = LocalPlayerConnection.current?.service?.downloadCache
     val downloadUtil = LocalDownloadUtil.current
+    // The page as it is, or the simpler page he chose, C, where it is on (DownloadsSimpleLook).
+    val look = remember { DownloadsSimpleLook.of(context) }
 
     val (downloadPath, onDownloadPathChange) = rememberPreference(DownloadPathKey, "")
     val (downloadOnWifiOnly, onDownloadOnWifiOnlyChange) = rememberPreference(DownloadOnWifiOnlyKey, defaultValue = false)
@@ -132,6 +153,20 @@ fun ColumnScope.DownloadsFrag() {
     var showClearConfirmDialog by remember {
         mutableStateOf(false)
     }
+    // Where the folder stands as the download manager last opened it, so it follows a change of folder.
+    val folderState by downloadUtil.localMgr.folderState.collectAsState()
+    // The downloads still inside the app once a folder is chosen and opens: the question to move them is up while above 0.
+    var moveHereCount by rememberSaveable {
+        mutableIntStateOf(0)
+    }
+    // The simpler ways: the move asked for from the page puts the question a chosen folder asks,
+    // with the count, or says so when nothing is inside the app.
+    val askToMove: () -> Unit = {
+        coroutineScope.launch {
+            val inside = withContext(Dispatchers.IO) { downloadUtil.downloadsInsideApp() }
+            if (inside > 0) moveHereCount = inside else Toaster.show(context, R.string.dl_simple_nothing_to_move)
+        }
+    }
 
     // advanced
     val (dlPathExtra, onDlPathExtraChange) = rememberPreference(DownloadExtraPathKey, "")
@@ -144,6 +179,39 @@ fun ColumnScope.DownloadsFrag() {
     }
     var showPathsDialog by rememberSaveable {
         mutableStateOf(false)
+    }
+
+    // The simpler page: every download and, of them, the ones still inside the app, counted
+    // again when the folder changes, a move ends or a download lands, for the one row that says
+    // where they are.
+    val allDownloads by downloadUtil.downloads.collectAsState()
+    val landed = remember(allDownloads) { allDownloads.count { hasLanded(it.value) } }
+    var insideCount by remember { mutableIntStateOf(-1) }
+    if (look.oneRow) {
+        LaunchedEffect(folderState, isLoading, landed) {
+            insideCount = withContext(Dispatchers.IO) { downloadUtil.downloadsInsideApp() }
+        }
+    }
+    // The simpler page: the choice of two in place of the folder dialog, and the phone's picker it
+    // opens at once. The folder picked is saved as the dialog's OK saves it, with the question after.
+    var showWhereChoice by rememberSaveable { mutableStateOf(false) }
+    var whereChoiceRefused by remember { mutableStateOf(false) }
+    val pickFolderAtOnce = rememberFolderPicker { uri ->
+        if (uriListFromString(scanPaths).any { FolderNesting.isSameOrInside(uri.toString(), it.toString()) }) {
+            // Part of a scan folder: said under the choices, which open again.
+            whereChoiceRefused = true
+            showWhereChoice = true
+        } else {
+            onDownloadPathChange(stringFromUriList(listOf(uri)))
+            coroutineScope.launch {
+                delay(1000)
+                downloadUtil.cd()
+                val inside = withContext(Dispatchers.IO) { downloadUtil.downloadsInsideApp() }
+                if (downloadUtil.localMgr.folderState.value == DownloadFolderState.OPEN && inside > 0) {
+                    moveHereCount = inside
+                }
+            }
+        }
     }
 
     LaunchedEffect(downloadCache) {
@@ -160,7 +228,6 @@ fun ColumnScope.DownloadsFrag() {
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.download_on_wifi_only_title),
         title = { Text(stringResource(R.string.download_on_wifi_only_title)) },
-        description = stringResource(R.string.download_on_wifi_only_description),
         icon = { Icon(Icons.Rounded.Wifi, null) },
         checked = BatteryUse.downloadsOnWifiOnly(downloadOnWifiOnly, batteryMode),
         isEnabled = !heldOn,
@@ -172,6 +239,30 @@ fun ColumnScope.DownloadsFrag() {
         }
     )
     if (heldOn) SaverHoldsLabel()
+
+    // Downloads in their own quality (Unreleased.DOWNLOAD_QUALITY): Same as playback, or one of the
+    // Audio quality tiers (Highest, High, Low) under the words that row gives them. The download
+    // resolver reads it for each song it fetches, so a change is for the next one: no download is
+    // touched when it changes, and the ones already made stay as they are.
+    if (Unreleased.DOWNLOAD_QUALITY) {
+        val (downloadQuality, onDownloadQualityChange) = rememberEnumPreference(DownloadQualityKey, DownloadQuality.SAME)
+        EnumListPreference(
+            modifier = Modifier.settingRow(R.string.download_quality),
+            title = { Text(stringResource(R.string.download_quality)) },
+            icon = { Icon(Icons.Rounded.HighQuality, null) },
+            content = { MeaningLine(stringResource(R.string.download_quality_description)) },
+            selectedValue = downloadQuality,
+            onValueSelected = onDownloadQualityChange,
+            valueText = {
+                when (it) {
+                    DownloadQuality.SAME -> stringResource(R.string.download_quality_same)
+                    DownloadQuality.MAX -> stringResource(R.string.audio_quality_max)
+                    DownloadQuality.HIGH -> stringResource(R.string.audio_quality_high)
+                    DownloadQuality.LOW -> stringResource(R.string.audio_quality_low)
+                }
+            }
+        )
+    }
 
     EnumListPreference(
         modifier = Modifier.tourTarget(Tour.SETTING_LIKED_AUTODOWNLOAD).settingRow(R.string.like_autodownload),
@@ -202,7 +293,7 @@ fun ColumnScope.DownloadsFrag() {
         val (likedSync, onLikedSyncChange) = rememberPreference(LikedDownloadSyncKey, false)
         val on = likedAutodownload != LikedAutodownloadMode.OFF
         SwitchPreference(
-            modifier = Modifier.settingRow(R.string.liked_download_sync),
+            modifier = Modifier.tourTarget(Tour.SETTING_LIKED_SYNC).settingRow(R.string.liked_download_sync),
             title = { Text(stringResource(R.string.liked_download_sync)) },
             description = stringResource(R.string.liked_download_sync_description),
             icon = { Icon(Icons.Rounded.HeartBroken, null) },
@@ -264,23 +355,108 @@ fun ColumnScope.DownloadsFrag() {
         }
     )
 
-    PreferenceEntry(
-        modifier = Modifier.tourTarget(Tour.SETTING_DOWNLOAD_FOLDER).settingRow(R.string.dl_main_path_title),
-        title = { Text(stringResource(R.string.dl_main_path_title)) },
-        // An icon like the rows around it: without one the row sat flush left, out of line with them.
-        icon = { Icon(Icons.Rounded.Folder, null) },
-        description = if (downloadPath != "") uriListFromString(downloadPath).firstOrNull()
-            ?.let { absoluteFilePathFromUri(context, it) } ?: downloadPath else null,
-        onClick = {
-            showDlPathDialog = true
-        },
-    )
+    // The folder as the page writes it, null when none is saved.
+    val folderPath = if (downloadPath != "") uriListFromString(downloadPath).firstOrNull()
+        ?.let { absoluteFilePathFromUri(context, it) } ?: downloadPath else null
+    if (!look.oneRow) {
+        PreferenceEntry(
+            // The tour's mark is on the simpler page's one row, drawn wherever this one is not (WhereDownloadsGoRow).
+            modifier = Modifier.settingRow(R.string.dl_main_path_title),
+            title = { Text(stringResource(R.string.dl_main_path_title)) },
+            // An icon like the rows around it: without one the row sat flush left, out of line with them.
+            icon = { Icon(Icons.Rounded.Folder, null) },
+            description = folderPath,
+            // A folder saved that does not open says so here, under it, in the page's error colour,
+            // with the way out: the row opens the folder dialog, where it is chosen again (his phone,
+            // 11 Nov 2026, a folder whose permission was gone and every download kept in the app).
+            content = if (downloadPath != "" && folderState == DownloadFolderState.CANNOT_OPEN) {
+                {
+                    Text(
+                        text = stringResource(R.string.dl_folder_cannot_open),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            } else null,
+            onClick = {
+                showDlPathDialog = true
+            },
+        )
+    } else {
+        // The simpler page: one row that says where downloads are now and how many, with the move on
+        // it while songs are still inside the app. A tap opens the choice of two.
+        WhereDownloadsGoRow(
+            folder = folderPath,
+            state = folderState,
+            downloads = landed,
+            inside = insideCount,
+            insideSize = formatFileSize(context, downloadCacheSize),
+            moving = isLoading,
+            onClick = { showWhereChoice = true },
+            onMove = askToMove,
+        )
+    }
 
-    Text(
-        text = stringResource(R.string.dl_size_used_cache, formatFileSize(context, downloadCacheSize)),
-        style = MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-    )
+    // The file a song in the folder is saved as, under the folder (Unreleased.DOWNLOAD_FORMATS): Original, which
+    // is what the download is, or a conversion to MP3, M4A (AAC), FLAC or WAV done on the phone after the download.
+    // MP3 and M4A also have a Bitrate, whose Auto follows what each song was downloaded as. The download code reads
+    // both for the next song it saves: no file is touched when one changes. The names of the formats are not
+    // translated.
+    if (Unreleased.DOWNLOAD_FORMATS) {
+        val (fileFormat, onFileFormatChange) = rememberEnumPreference(DownloadFormatKey, DownloadFormat.ORIGINAL)
+        EnumListPreference(
+            modifier = Modifier.tourTarget(Tour.SETTING_FILE_FORMAT).settingRow(R.string.download_format),
+            title = { Text(stringResource(R.string.download_format)) },
+            icon = { Icon(Icons.Rounded.AudioFile, null) },
+            content = {
+                Column {
+                    MeaningLine(stringResource(R.string.download_format_description))
+                    // WAV has no place for a cover: said where the format is picked.
+                    if (fileFormat == DownloadFormat.WAV) MeaningLine(stringResource(R.string.download_format_wav_no_cover))
+                }
+            },
+            selectedValue = fileFormat,
+            onValueSelected = onFileFormatChange,
+            valueText = {
+                when (it) {
+                    DownloadFormat.ORIGINAL -> stringResource(R.string.download_format_original)
+                    DownloadFormat.MP3 -> "MP3"
+                    DownloadFormat.M4A -> "M4A (AAC)"
+                    DownloadFormat.FLAC -> "FLAC"
+                    DownloadFormat.WAV -> "WAV"
+                }
+            }
+        )
+        if (DownloadFormats.bitrateRowShown(fileFormat)) {
+            val (bitrate, onBitrateChange) = rememberEnumPreference(DownloadBitrateKey, DownloadBitrate.AUTO)
+            EnumListPreference(
+                modifier = Modifier.settingRow(R.string.download_bitrate),
+                title = { Text(stringResource(R.string.download_bitrate)) },
+                icon = { Icon(Icons.Rounded.Speed, null) },
+                content = {
+                    MeaningLine(
+                        stringResource(R.string.download_bitrate_description) +
+                            if (fileFormat == DownloadFormat.M4A) " " + stringResource(R.string.download_bitrate_aac_kept) else ""
+                    )
+                },
+                selectedValue = bitrate,
+                onValueSelected = onBitrateChange,
+                valueText = { choice ->
+                    choice.kbps?.let { stringResource(R.string.download_bitrate_kbps, it) } ?: stringResource(R.string.download_bitrate_auto)
+                }
+            )
+        }
+    }
+
+    // Not on the simpler page, whose one row above says it.
+    if (!look.oneRow) {
+        Text(
+            text = stringResource(R.string.dl_size_used_cache, formatFileSize(context, downloadCacheSize)),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+        )
+    }
 
     if (downloadMainPathSize == -2L && downloadExtraPathSize == -2L) {
         PreferenceEntry(
@@ -300,7 +476,7 @@ fun ColumnScope.DownloadsFrag() {
         ) {
             Text(
                 text = stringResource(
-                    R.string.dl_size_used_main,
+                    if (look.plainWords) R.string.dl_simple_size_folder else R.string.dl_size_used_main,
                     formatFileSize(context, downloadMainPathSize.coerceIn(0, Long.MAX_VALUE))
                 ),
                 style = MaterialTheme.typography.bodyMedium,
@@ -358,7 +534,6 @@ fun ColumnScope.DownloadsFrag() {
         PreferenceEntry(
             modifier = Modifier.settingRow(R.string.dl_rescan_title),
             title = { Text(stringResource(R.string.dl_rescan_title)) },
-            description = stringResource(R.string.dl_rescan_description),
             icon = {
                 if (isLoading) {
                     CircularProgressIndicator(
@@ -376,26 +551,28 @@ fun ColumnScope.DownloadsFrag() {
             isEnabled = !isLoading && !(downloadPath.isEmpty() && dlPathExtra.isEmpty())
         )
 
-        PreferenceEntry(
-            modifier = Modifier.settingRow(R.string.dl_migrate_title),
-            title = { Text(stringResource(R.string.dl_migrate_title)) },
-            description = stringResource(R.string.dl_migrate_description),
-            icon = {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        color = MaterialTheme.colorScheme.secondary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                } else {
-                    Icon(Icons.Rounded.Downloading, null)
-                }
-            },
-            onClick = {
-                showMigrationDialog = true
-            },
-            isEnabled = !isLoading && !downloadPath.isEmpty()
-        )
+        // Not on the simpler page, whose one row above offers the move: it is not offered twice.
+        if (!look.oneRow) {
+            PreferenceEntry(
+                modifier = Modifier.settingRow(R.string.dl_migrate_title),
+                title = { Text(stringResource(R.string.dl_migrate_title)) },
+                icon = {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = MaterialTheme.colorScheme.secondary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Downloading, null)
+                    }
+                },
+                onClick = {
+                    showMigrationDialog = true
+                },
+                isEnabled = !isLoading && !downloadPath.isEmpty()
+            )
+        }
     }
 
 
@@ -433,6 +610,13 @@ fun ColumnScope.DownloadsFrag() {
                 coroutineScope.launch {
                     delay(1000)
                     downloadUtil.cd()
+                    // The folder chosen opens and downloads are still inside the app: asked once,
+                    // here, whether to move them. Choosing a folder used to leave them where they
+                    // were, and the move was a row under Advanced nobody connected with it.
+                    val inside = withContext(Dispatchers.IO) { downloadUtil.downloadsInsideApp() }
+                    if (downloadUtil.localMgr.folderState.value == DownloadFolderState.OPEN && inside > 0) {
+                        moveHereCount = inside
+                    }
                 }
             },
             onReset = {
@@ -452,7 +636,9 @@ fun ColumnScope.DownloadsFrag() {
             val dirPickerLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.OpenDocumentTree()
             ) { uri ->
-                if (tempFilePath.toString() == uri.toString()) return@rememberLauncherForActivityResult
+                // The same folder chosen again still takes its permission: a folder saved whose
+                // permission is gone (a restored backup) is put right by choosing it again, as the
+                // folder's row says.
                 if (uri?.path != null) {
                     // Take persistable URI permission
                     val contentResolver = context.contentResolver
@@ -520,12 +706,48 @@ fun ColumnScope.DownloadsFrag() {
         }
     }
 
+    // The simpler way C: the choice of two that stands in for the folder dialog above.
+    if (showWhereChoice) {
+        WhereDownloadsGoDialog(
+            inFolder = downloadPath != "",
+            refused = whereChoiceRefused,
+            onInside = {
+                showWhereChoice = false
+                whereChoiceRefused = false
+                // The folder dialog's Reset then OK: no folder saved, and the download manager told.
+                // The songs already in the folder stay in Downloads and play offline: the folder is
+                // kept as one of the extra folders the app reads (InsideKeepsFolder).
+                if (downloadPath != "") {
+                    val kept = InsideKeepsFolder.extras(
+                        uriListFromString(downloadPath).firstOrNull()?.toString().orEmpty(),
+                        uriListFromString(dlPathExtra).map { it.toString() },
+                    )
+                    onDlPathExtraChange(stringFromUriList(kept.map { it.toUri() }))
+                    onDownloadPathChange("")
+                    coroutineScope.launch {
+                        delay(1000)
+                        downloadUtil.cd()
+                    }
+                }
+            },
+            onFolder = {
+                showWhereChoice = false
+                whereChoiceRefused = false
+                pickFolderAtOnce()
+            },
+            onDismiss = {
+                showWhereChoice = false
+                whereChoiceRefused = false
+            },
+        )
+    }
+
     if (showClearConfirmDialog) {
         DefaultDialog(
             onDismiss = { showClearConfirmDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.clear_downloads_confirm),
+                    text = stringResource(if (look.plainWords) R.string.dl_simple_clear_confirm else R.string.clear_downloads_confirm),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
@@ -748,6 +970,35 @@ fun ColumnScope.DownloadsFrag() {
                     }
                 ) {
                     Text(text = stringResource(android.R.string.ok))
+                }
+            }
+        )
+    }
+
+    if (moveHereCount > 0) {
+        DefaultDialog(
+            onDismiss = { moveHereCount = 0 },
+            title = { Text(stringResource(R.string.dl_move_here_title)) },
+            content = {
+                Text(
+                    text = pluralStringResource(R.plurals.dl_move_here_text, moveHereCount, moveHereCount),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp)
+                )
+            },
+            buttons = {
+                TextButton(onClick = { moveHereCount = 0 }) {
+                    Text(text = stringResource(R.string.dl_move_here_not_now))
+                }
+
+                TextButton(
+                    onClick = {
+                        moveHereCount = 0
+                        // The move Migrate makes, on its own scope.
+                        downloadUtil.startMigrate()
+                    }
+                ) {
+                    Text(text = stringResource(R.string.dl_move_here_move))
                 }
             }
         )

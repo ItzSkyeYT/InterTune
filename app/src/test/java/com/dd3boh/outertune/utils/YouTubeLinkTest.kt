@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.utils.YouTubeLink.Channel
 import com.dd3boh.outertune.utils.YouTubeLink.Playlist
 import com.dd3boh.outertune.utils.YouTubeLink.Video
@@ -89,6 +90,27 @@ class YouTubeLinkTest {
     }
 
     @Test
+    fun `an id that is the word null opens nothing, as a link with no id`() {
+        // Navigation reads the word null in a route as no value at all: a playlist link with list=null opened
+        // online_playlist/null, the playlist had no id, and the app closed ("Wrong argument type for 'playlistId'",
+        // #244 on 0.12.11). A channel's went the same way through artist/null.
+        for (text in listOf(
+            "https://music.youtube.com/playlist?list=null", "https://www.youtube.com/playlist?list=null&si=AbCdEf",
+            "https://www.youtube.com/playlist?list=nul%6C", "intertune://playlist?list=null",
+            "https://www.youtube.com/embed/videoseries?list=null", "Look at this https://m.youtube.com/playlist?list=null",
+            "https://www.youtube.com/channel/null", "https://www.youtube.com/c/null",
+            "https://music.youtube.com/watch?v=null", "https://youtu.be/null", "intertune://play?v=null",
+        )) {
+            assertNull(text, YouTubeLink.parse(text))
+        }
+        // A song with a list of null beside it is the song alone.
+        assertEquals(Video("dQw4w9WgXcQ", null), YouTubeLink.parse("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=null"))
+        // Only the word itself: an id with it inside is an id.
+        assertEquals(Playlist("PLnull"), YouTubeLink.parse("https://music.youtube.com/playlist?list=PLnull"))
+        assertEquals(Channel("nullsound"), YouTubeLink.parse("https://www.youtube.com/c/nullsound"))
+    }
+
+    @Test
     fun `the share page's own links, the same pages under the app's scheme`() {
         // Brave refuses a page's link to a YouTube address while it keeps YouTube's links for
         // itself ("Open YouTube links in Brave", brave-browser#46614): the share page hands it these.
@@ -122,6 +144,84 @@ class YouTubeLinkTest {
         assertNotNull("a filter for intertune:// links", filter)
         assertTrue(filter!!.contains("android.intent.action.VIEW"))
         assertTrue("or no browser hands it over", filter.contains("android.intent.category.BROWSABLE"))
+    }
+
+    @Test
+    fun `a Short, a live's page, a video in another site's page and the old player's address open the video`() {
+        // The manifest hands the app /v/ and /embed/ links, and people paste Shorts and lives: all of them opened Home and
+        // nothing else (link-download check, 15 Nov 2026).
+        assertEquals(Video("UZg10O3pY_o", null), YouTubeLink.parse("https://www.youtube.com/shorts/UZg10O3pY_o"))
+        assertEquals(Video("UZg10O3pY_o", null), YouTubeLink.parse("https://youtube.com/shorts/UZg10O3pY_o?feature=share"))
+        assertEquals(Video("UZg10O3pY_o", null), YouTubeLink.parse("https://m.youtube.com/shorts/UZg10O3pY_o"))
+        assertEquals(Video("rFZHOHl-L8A", null), YouTubeLink.parse("https://www.youtube.com/live/rFZHOHl-L8A?si=AbCdEfGhIjKlMnOp"))
+        assertEquals(Video("C34LVzYgMuc", null), YouTubeLink.parse("https://www.youtube.com/embed/C34LVzYgMuc"))
+        assertEquals(Video("C34LVzYgMuc", null), YouTubeLink.parse("https://www.youtube.com/embed/C34LVzYgMuc?start=30&autoplay=1"))
+        assertEquals(Video("dQw4w9WgXcQ", null), YouTubeLink.parse("http://www.youtube.com/v/dQw4w9WgXcQ"))
+        assertEquals(Video("dQw4w9WgXcQ", null), YouTubeLink.parse("http://www.youtube.com/v/dQw4w9WgXcQ&hl=en_US&fs=1"))
+        // A whole list played in another site's page is the list.
+        assertEquals(
+            Playlist("PLUl4u3cNGP60g8vnEsLGuA4Kt-d5vNqy9"),
+            YouTubeLink.parse("https://www.youtube.com/embed/videoseries?list=PLUl4u3cNGP60g8vnEsLGuA4Kt-d5vNqy9"),
+        )
+        // The page with no video named, an id that is not one, another site, the app's own scheme: nothing.
+        for (text in listOf(
+            "https://www.youtube.com/shorts", "https://www.youtube.com/shorts/", "https://www.youtube.com/live",
+            "https://www.youtube.com/embed/", "https://www.youtube.com/v/", "https://www.youtube.com/shorts/abc",
+            "https://www.youtube.com/live/not-a-video-id-at-all", "https://www.youtube.com/embed/videoseries",
+            "https://example.com/shorts/UZg10O3pY_o", "intertune://shorts/UZg10O3pY_o", "intertune://embed/C34LVzYgMuc",
+        )) {
+            assertNull(text, YouTubeLink.parse(text))
+        }
+    }
+
+    @Test
+    fun `the YouTube app's own links, which the manifest takes, open the video`() {
+        val song = Video("dQw4w9WgXcQ", null)
+        assertEquals(song, YouTubeLink.parse("vnd.youtube:dQw4w9WgXcQ"))
+        assertEquals(song, YouTubeLink.parse("vnd.youtube://dQw4w9WgXcQ"))
+        assertEquals(song, YouTubeLink.parse("vnd.youtube:dQw4w9WgXcQ?t=42"))
+        assertEquals(song, YouTubeLink.parse("VND.YOUTUBE:dQw4w9WgXcQ"))
+        assertEquals(song, YouTubeLink.parse("vnd.youtube.launch:dQw4w9WgXcQ"))
+        assertEquals(song, YouTubeLink.parse("vnd.youtube://www.youtube.com/watch?v=dQw4w9WgXcQ"))
+        for (text in listOf("vnd.youtube:", "vnd.youtube:watch", "vnd.youtube://example.com/watch?v=dQw4w9WgXcQ", "vnd.other:dQw4w9WgXcQ")) {
+            assertNull(text, YouTubeLink.parse(text))
+        }
+    }
+
+    @Test
+    fun `a link with words around it, as another app's Share sends it, opens what it links to`() {
+        // Shared with its title before it, the whole text was taken for the address and nothing opened (15 Nov 2026).
+        val lecture = Video("C34LVzYgMuc", null)
+        assertEquals(lecture, YouTubeLink.parse("Great lecture https://youtu.be/C34LVzYgMuc"))
+        assertEquals(lecture, YouTubeLink.parse("Beyond the Steppe Frontier\nhttps://youtu.be/C34LVzYgMuc"))
+        assertEquals(lecture, YouTubeLink.parse("Watch this: https://www.youtube.com/watch?v=C34LVzYgMuc."))
+        assertEquals(lecture, YouTubeLink.parse("https://youtu.be/C34LVzYgMuc."))
+        assertEquals(lecture, YouTubeLink.parse("(https://youtu.be/C34LVzYgMuc)"))
+        assertEquals(lecture, YouTubeLink.parse("<https://youtu.be/C34LVzYgMuc>"))
+        // The first link that opens something: another site's before it is passed over.
+        assertEquals(lecture, YouTubeLink.parse("see https://example.com/page and https://youtu.be/C34LVzYgMuc?si=AbCdEf"))
+        assertEquals(
+            Playlist("PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG"),
+            YouTubeLink.parse("my mix https://music.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG !"),
+        )
+        // Words with no YouTube link in them are words to search for.
+        for (text in listOf(
+            "never gonna give you up", "youtu.be is down", "see https://example.com/watch?v=C34LVzYgMuc",
+            "watch?v=C34LVzYgMuc tonight", "music.youtube.com/watch?v=C34LVzYgMuc please",
+        )) {
+            assertNull(text, YouTubeLink.parse(text))
+        }
+    }
+
+    @Test
+    fun `every YouTube address the manifest hands the app with a video in it opens something`() {
+        // The paths of the YouTube filter (AndroidManifest.xml), each with a video: none may open Home and nothing else.
+        for (link in listOf(
+            "https://www.youtube.com/v/C34LVzYgMuc", "https://www.youtube.com/embed/C34LVzYgMuc",
+            "https://www.youtube.com/watch?v=C34LVzYgMuc", "https://youtu.be/C34LVzYgMuc", "vnd.youtube:C34LVzYgMuc",
+        )) {
+            assertEquals(link, Video("C34LVzYgMuc", null), YouTubeLink.parse(link))
+        }
     }
 
     private val bohemian = Video("BSTsnWoslP4", null)
@@ -216,7 +316,7 @@ class YouTubeLinkTest {
     private fun NodeList.elements(): List<Element> = (0 until length).map { item(it) as Element }
 
     @Test
-    fun `Android opens the share page's links in the app, verified, and leaves the rest of the site to the browser`() {
+    fun `Android opens the share page's and rooms' links in the app, verified, and leaves the rest of the site to the browser`() {
         val manifest = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File("src/main/AndroidManifest.xml"))
         val filters = manifest.getElementsByTagName("intent-filter").elements().filter { filter ->
             filter.getElementsByTagName("data").elements().any { "intertune.app" in it.getAttribute("android:host") }
@@ -233,21 +333,26 @@ class YouTubeLinkTest {
         assertEquals(setOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"), all("category", "name"))
         assertEquals(setOf("https"), all("data", "scheme"))
         assertEquals(setOf("intertune.app"), all("data", "host"))
-        // The share page and nothing else of the site. A pathPrefix of "/s" would take /sitemap.xml too, and
-        // any page named with an s, which the app would open on Home with nothing to show.
+        // The share page, a room's invite (Listen together, 15 Nov 2026) and nothing else of the site. A pathPrefix
+        // of "/s" would take /sitemap.xml too, and any page named with an s, which the app would open on Home with
+        // nothing to show.
         for (pattern in listOf("pathPattern", "pathAdvancedPattern", "pathSuffix")) {
             assertTrue(pattern, all("data", pattern).isEmpty())
         }
         val paths = all("data", "path")
         val prefixes = all("data", "pathPrefix")
         fun claimed(path: String) = path in paths || prefixes.any { path.startsWith(it) }
-        for (path in listOf("/s", "/s/", "/s/v/BSTsnWoslP4")) assertTrue(path, claimed(path))
+        assertEquals("a song's page and a room's invite, no other prefix", setOf("/s/v/", "/together/"), prefixes)
+        for (path in listOf("/s", "/s/", "/s/v/BSTsnWoslP4", "/together/7PQLAR9QKRPA")) assertTrue(path, claimed(path))
         // the preview's picture of a song stays the browser's (and the chat app's)
-        for (path in listOf("/", "/wiki/", "/wiki/faq/", "/sitemap.xml", "/settings", "/s/icons/spotify.svg", "/404.html", "/releases/", "/s/card/BSTsnWoslP4.jpg")) {
+        for (path in listOf("/", "/wiki/", "/wiki/faq/", "/sitemap.xml", "/settings", "/s/icons/spotify.svg", "/404.html", "/releases/", "/s/card/BSTsnWoslP4.jpg", "/together")) {
             assertFalse(path, claimed(path))
         }
-        // And every page it takes, the app opens: the page with the song after the #, a song's own page by its id.
+        // And every page it takes, the app opens: the page with the song after the #, a song's own page by its id,
+        // a room by its code.
         for (path in paths) assertNotNull(path, YouTubeLink.parse("https://intertune.app$path#v=BSTsnWoslP4"))
-        for (prefix in prefixes) assertNotNull(prefix, YouTubeLink.parse("https://intertune.app${prefix}BSTsnWoslP4"))
+        assertNotNull(YouTubeLink.parse("https://intertune.app/s/v/BSTsnWoslP4"))
+        assertTrue(RoomCode.isInviteLink("https://intertune.app/together/7PQLAR9QKRPA"))
+        assertNotNull(RoomCode.parse("https://intertune.app/together/7PQLAR9QKRPA"))
     }
 }

@@ -297,10 +297,13 @@ object AdaptiveQueue {
          * A song noted while it is already the one playing is not noted again: the song brought
          * back after the app was closed, and repeat one, would otherwise fill the run with copies
          * of itself. A song that comes back later in the run is heard again ([Entry.replay]).
+         *
+         * Not [learns]: someone else put it in a listening room's queue (together/WhoAdded). The run
+         * hears it, and takes nothing from it: no keep, skip or like, no seed, nothing of its sound.
          */
         fun note(
             queue: Long, id: String, title: String?, artists: List<String> = emptyList(), durationSec: Int = -1,
-            runId: Long = 0L, radio: Boolean = false,
+            runId: Long = 0L, radio: Boolean = false, learns: Boolean = true,
         ) {
             val key = keyOf(queue, runId)
             if (key != run.key) switchTo(key, queue, runId)
@@ -312,10 +315,11 @@ object AdaptiveQueue {
             // song was playing: that one is not heard again for being noted on the way back in.
             val restoredPlaying = first == null && run.playingId == id
             val entry = Entry(Song(id, title, artists, durationSec))
+            entry.theirs = !learns
             entry.replay = id in run.ids && !restoredPlaying
             run.recent.addFirst(entry)
             while (run.recent.size > recentCap) run.recent.removeLast()
-            if (run.start == null) run.start = entry
+            if (run.start == null && learns) run.start = entry
             run.ids.remove(id)
             run.ids.add(id)
             while (run.ids.size > reachedCap) run.ids.remove(run.ids.first())
@@ -328,7 +332,7 @@ object AdaptiveQueue {
             if (!restoredPlaying) run.played++
             // Going back to a song, or tapping it, is asking for it: whatever it was skipped for
             // in this run is forgiven.
-            if (entry.replay) kept(entry)
+            if (entry.replay && learns) kept(entry)
         }
 
         /**
@@ -336,21 +340,22 @@ object AdaptiveQueue {
          * queue loaded under it, as Start radio on the song playing loads its radio. Noted there as
          * [note] notes a song, and liked there when it was liked where it came from, so leaving it
          * early is no verdict against a song liked. The like's picks were the run before's to put in.
+         * Not [learns], as [note] has it: someone else's song in a listening room.
          */
         fun carriedOn(
             queue: Long, id: String, title: String?, artists: List<String> = emptyList(), durationSec: Int = -1,
-            runId: Long = 0L, radio: Boolean = false,
+            runId: Long = 0L, radio: Boolean = false, learns: Boolean = true,
         ) {
             val liked = run.recent.firstOrNull()?.takeIf { it.song.id == id }?.liked == true
-            note(queue, id, title, artists, durationSec, runId, radio)
-            if (liked) run.recent.firstOrNull()?.takeIf { it.song.id == id && !it.liked }?.let { entry ->
+            note(queue, id, title, artists, durationSec, runId, radio, learns)
+            if (liked && learns) run.recent.firstOrNull()?.takeIf { it.song.id == id && !it.liked }?.let { entry ->
                 entry.liked = true
                 kept(entry)
             }
         }
 
-        /** The titles of the last [n] songs heard, newest first, the one playing included. */
-        fun titles(n: Int): List<String?> = run.recent.take(n).map { it.song.title }
+        /** The titles of the last [n] songs heard, newest first, the one playing included, none of someone else's. */
+        fun titles(n: Int): List<String?> = run.recent.asSequence().filter { !it.theirs }.take(n).map { it.song.title }.toList()
 
         /**
          * The titles of the last [n] songs of the run as the listener kept it, newest first: what
@@ -363,13 +368,18 @@ object AdaptiveQueue {
          * picks lost to slowed ones.
          */
         fun keptTitles(n: Int): List<String?> = run.recent.asSequence()
-            .filterIndexed { i, e -> if (i == 0) e.positive else !e.turnedAway }
+            .filterIndexed { i, e -> !e.theirs && (if (i == 0) e.positive else !e.turnedAway) }
             .take(n).map { it.song.title }.toList()
 
         /** The song playing was left as [how] says ([leave]). Called before the next is noted. */
         fun left(how: Leave) {
             val entry = run.recent.firstOrNull() ?: return
             touch()
+            // Someone else's song in a listening room: however it was left, it says nothing.
+            if (entry.theirs) {
+                run.lastLeave = Leave.NEITHER
+                return
+            }
             // A song liked while it played was answered by the like: leaving it early after that
             // says nothing new against it.
             run.lastLeave = if (how == Leave.SKIPPED && entry.liked) Leave.NEITHER else how
@@ -406,7 +416,7 @@ object AdaptiveQueue {
 
         /** The song playing, [id], was liked: a positive at once, and two picks like it to come. */
         fun liked(id: String) {
-            val entry = run.recent.firstOrNull()?.takeIf { it.song.id == id } ?: return
+            val entry = run.recent.firstOrNull()?.takeIf { it.song.id == id && !it.theirs } ?: return
             entry.liked = true
             kept(entry)
             if (id !in run.likeAnswered) run.likePending = id
@@ -429,14 +439,92 @@ object AdaptiveQueue {
 
         /**
          * [id] was swiped out of the queue: its other versions go with it, and its artists take a
-         * skip each. A pick the listener took out is never picked again in this run.
+         * skip each. A pick the listener took out is never picked again in this run. What it changed
+         * comes back, for the queue sheet's Undo to take back with [putBackByHand]. Not [learns]:
+         * someone else put it in a listening room's queue (together/WhoAdded), and it goes saying
+         * nothing against its artists or its title.
          */
-        fun removedByHand(id: String, title: String?, artists: List<String>) {
-            skipped(Song(id, title, artists, -1))
-            run.recent.filter { it.song.id == id }.forEach { it.removed = true }
-            if (run.picks.remove(id) != null) run.dismissed.add(id)
-            run.byHand.remove(id)
+        fun removedByHand(id: String, title: String?, artists: List<String>, learns: Boolean = true): Removal {
+            val r = run
+            val song = Song(id, title, artists, -1)
+            val skippedBefore = r.skippedSongs.toList()
+            val base = title?.let { SongVersions.baseTitle(it, artists.firstOrNull()) }?.takeIf { it.isNotBlank() && learns }
+            val marked = r.recent.filter { it.song.id == id && !it.removed }
+            val seed = r.picks[id]
+            val removal = TakenOut(
+                id = id, run = r,
+                artists = if (learns) artists.map { it.trim().lowercase() }.distinct() else emptyList(),
+                base = base?.takeIf { it !in r.skippedSongs },
+                marked = marked,
+                pickSeed = seed,
+                wasDismissed = id in r.dismissed,
+                wasByHand = id in r.byHand,
+            )
+            if (learns) skipped(song)
+            removal.crowdedOut = skippedBefore.filter { it !in r.skippedSongs }
+            marked.forEach { it.removed = true }
+            if (r.picks.remove(id) != null) r.dismissed.add(id)
+            r.byHand.remove(id)
             touch()
+            return removal
+        }
+
+        /**
+         * Undo of [removal] in the queue sheet: the song is back where it was, and the run takes back
+         * all the removal said about it, as if it had stayed: its artists' skip, its title turned
+         * down, its mark as taken out, its place among the picks or the songs put in by hand. Without
+         * this the next pass found the song turned down and put a fresh pick in its place, and two
+         * removals of one artist undone still cleared that artist from the queue. Applied to the run
+         * it came out of, as a change on top of what that run has learned since: a skip of the same
+         * artist meanwhile still counts.
+         */
+        fun putBackByHand(removal: Removal) {
+            val taken = removal as? TakenOut ?: return
+            val r = taken.run
+            for (artist in taken.artists) {
+                val left = (r.skipsByArtist[artist] ?: 0) - 1
+                if (left > 0) r.skipsByArtist[artist] = left else r.skipsByArtist.remove(artist)
+            }
+            taken.base?.let { r.skippedSongs.remove(it) }
+            // A title pushed out of the list of songs turned down to make room for this one is let back
+            // in, as the oldest, while there is room.
+            val back = taken.crowdedOut.filter { it !in r.skippedSongs }
+            if (back.isNotEmpty()) {
+                val now = r.skippedSongs.toList()
+                r.skippedSongs.clear()
+                r.skippedSongs.addAll((back + now).takeLast(recentCap))
+            }
+            taken.marked.forEach { it.removed = false }
+            taken.pickSeed?.let { seed ->
+                r.picks[taken.id] = seed
+                if (!taken.wasDismissed) r.dismissed.remove(taken.id)
+            }
+            if (taken.wasByHand) r.byHand.add(taken.id)
+            r.changedAt = clock()
+        }
+
+        /** What one [removedByHand] changed in a run, for [putBackByHand]. */
+        interface Removal {
+            /** The song taken out. */
+            val id: String
+        }
+
+        private class TakenOut(
+            override val id: String,
+            val run: Run,
+            /** Its artists, lower-cased, each of which took a skip. */
+            val artists: List<String>,
+            /** Its base title, turned down by the removal: null when it was turned down before. */
+            val base: String?,
+            /** Its entries among the songs heard, marked as taken out by the removal. */
+            val marked: List<Entry>,
+            /** The seed it was picked for, when it was a pass's pick. */
+            val pickSeed: String?,
+            val wasDismissed: Boolean,
+            val wasByHand: Boolean,
+        ) : Removal {
+            /** The titles turned down that the cap pushed out to make room for [base]. */
+            var crowdedOut: List<String> = emptyList()
         }
 
         /**
@@ -508,6 +596,9 @@ object AdaptiveQueue {
                 dismissed = r.dismissed.toSet(), likePending = r.likePending,
                 lastSkipped = r.lastSkipped, playingId = r.recent.firstOrNull()?.song?.id,
                 played = r.played,
+                // Each song by its newest play: one gone back to has a newer entry, which forgave it.
+                skippedIds = r.recent.asSequence().distinctBy { it.song.id }
+                    .filter { it.skipped && !it.liked }.map { it.song.id }.take(SKIPPED_LISTS).toList(),
             )
         }
 
@@ -679,8 +770,11 @@ object AdaptiveQueue {
         var replay = false
         var removed = false
 
+        /** Put in by someone else in a listening room (together/WhoAdded): heard, and never wanted or turned down. */
+        var theirs = false
+
         /** A song the run counts as wanted: kept, liked, or heard again and not skipped since. */
-        val positive: Boolean get() = liked || ((kept || replay) && !skipped && !removed)
+        val positive: Boolean get() = !theirs && (liked || ((kept || replay) && !skipped && !removed))
 
         /** Skipped or swiped out, and not liked. */
         val turnedAway: Boolean get() = (skipped || removed) && !liked
@@ -717,6 +811,11 @@ object AdaptiveQueue {
         val lastSkipped: String?,
         val playingId: String?,
         val played: Int,
+        /**
+         * The songs skipped in this run and not gone back to or liked since, newest first, [SKIPPED_LISTS]
+         * at most: whose related lists say what the listener turns from (SkipSimilar).
+         */
+        val skippedIds: List<String> = emptyList(),
     )
 
     /** One song as it was heard: what it was, by whom, and how long it is (-1 when not known). */
@@ -752,6 +851,9 @@ object AdaptiveQueue {
 
     /** Skips of one artist in a queue before their other songs go. One skip is a mood, two a pattern. */
     const val ARTIST_SKIPS = 2
+
+    /** The run's newest skipped songs whose related lists a pass reads (SkipSimilar). */
+    const val SKIPPED_LISTS = 3
 
     /** Songs in a row it takes to call a run plain. */
     const val PLAIN_RUN = 4

@@ -136,9 +136,21 @@ class InnerTube {
         // against two loads at once, pulling again did nothing until the app was restarted.
         // Generous rather than snappy, because a slow connection is not a broken one.
         install(HttpTimeout) {
-            connectTimeoutMillis = 15_000
-            socketTimeoutMillis = 20_000
-            requestTimeoutMillis = 30_000
+            connectTimeoutMillis = NetworkPatience.connectTimeoutMs(false)
+            socketTimeoutMillis = NetworkPatience.socketTimeoutMs(false)
+            requestTimeoutMillis = NetworkPatience.requestTimeoutMs(false)
+        }
+
+        // A weak connection is not a dead one: a request refused or whose name was not found is asked
+        // again, twice, with a growing pause (NetworkPatience), before anything calls YouTube
+        // unreachable; never offline, after a wait that ran out, or for the request that starts a song.
+        // The longer waits of a weak network are set on each request, in ytClient.
+        install(HttpRequestRetry) {
+            maxRetries = NetworkPatience.MAX_RETRIES
+            retryOnExceptionIf { request, cause ->
+                NetworkPatience.shouldRetry(cause, request.url.encodedPath)
+            }
+            delayMillis { retry -> NetworkPatience.backoffMs(retry) }
         }
 
         // A connection left idle is not used again after a few seconds. One the network dropped
@@ -172,6 +184,13 @@ class InnerTube {
     }
 
     private fun HttpRequestBuilder.ytClient(client: YouTubeClient, setLogin: Boolean = false) {
+        if (NetworkPatience.weak) {
+            timeout {
+                connectTimeoutMillis = NetworkPatience.connectTimeoutMs()
+                socketTimeoutMillis = NetworkPatience.socketTimeoutMs()
+                requestTimeoutMillis = NetworkPatience.requestTimeoutMs()
+            }
+        }
         contentType(ContentType.Application.Json)
         headers {
             append("X-Goog-Api-Format-Version", "1")
@@ -373,6 +392,129 @@ class InnerTube {
         )
     }
 
+    /**
+     * A video's Most replayed heat map, and nothing else: the plain YouTube `next` (the WEB
+     * client; YouTube Music's own answers carry none), masked down to the one list, about 2 KB on
+     * the wire where the whole answer is about 55. A video with no heat map (under about 50,000
+     * views) comes back with the path empty. See [heatMapRequest].
+     */
+    suspend fun heatMap(videoId: String) = httpClient.post("next") { heatMapRequest(videoId) }
+
+    /**
+     * What [heatMap] sends, apart from where it goes, so that it can be read without a network:
+     * as a visitor, whatever account the app is signed in to (no cookie, no Authorization, nobody
+     * it is on behalf of), with the visitor's id and the locale as on every request of somebody
+     * signed out.
+     */
+    fun HttpRequestBuilder.heatMapRequest(videoId: String) {
+        ytClient(YouTubeClient.WEB, setLogin = false)
+        headers { append("X-Goog-FieldMask", HEAT_MAP_MASK) }
+        setBody(
+            NextBody(
+                context = YouTubeClient.WEB.toContext(locale, visitorData, null),
+                videoId = videoId,
+                playlistId = null,
+                playlistSetVideoId = null,
+                index = null,
+                params = null,
+                continuation = null,
+            )
+        )
+    }
+
+    /**
+     * [next] as a visitor, for a radio that [next] could not have: no cookie, no Authorization, no
+     * account named, and [visitorData] as the visitor's id (null for a visitor YouTube has never
+     * seen, whose answer then carries a new one). Asked only after [next] failed or gave nothing.
+     */
+    suspend fun nextAsVisitor(
+        client: YouTubeClient,
+        videoId: String?,
+        playlistId: String?,
+        playlistSetVideoId: String?,
+        index: Int?,
+        params: String?,
+        continuation: String?,
+        visitorData: String?,
+    ) = httpClient.post("next") {
+        visitorNextRequest(client, videoId, playlistId, playlistSetVideoId, index, params, continuation, visitorData)
+    }
+
+    /** What [nextAsVisitor] sends, apart from where it goes, so that a test can read it. */
+    fun HttpRequestBuilder.visitorNextRequest(
+        client: YouTubeClient,
+        videoId: String?,
+        playlistId: String?,
+        playlistSetVideoId: String?,
+        index: Int?,
+        params: String?,
+        continuation: String?,
+        visitorData: String?,
+    ) {
+        ytClient(client, setLogin = false)
+        setBody(
+            NextBody(
+                context = client.toContext(locale, visitorData, null),
+                videoId = videoId,
+                playlistId = playlistId,
+                playlistSetVideoId = playlistSetVideoId,
+                index = index,
+                params = params,
+                continuation = continuation,
+            )
+        )
+    }
+
+    /**
+     * YouTube's own watch-next (www.youtube.com, not YouTube Music), as a visitor: for a client of
+     * YouTube's (WEB, ANDROID_VR) asked for the mix of a song, whose answer holds the mix as a
+     * playlist panel. NewPipe asks a mix so (YoutubeMixPlaylistExtractor). Asked only when YouTube
+     * Music gave a radio nothing.
+     */
+    suspend fun watchNext(
+        client: YouTubeClient,
+        videoId: String,
+        playlistId: String,
+        params: String?,
+        visitorData: String?,
+    ) = httpClient.post(YouTubeClient.API_URL_YOUTUBE + "next") {
+        watchNextRequest(client, videoId, playlistId, params, visitorData)
+    }
+
+    /**
+     * What [watchNext] sends, apart from where it goes. The headers a probe from a refused
+     * connection got answers with (experiments/features/radio-fallback/probe): the client's name
+     * and version, its user agent and the visitor's id; nothing of YouTube Music's, and no account.
+     */
+    fun HttpRequestBuilder.watchNextRequest(
+        client: YouTubeClient,
+        videoId: String,
+        playlistId: String,
+        params: String?,
+        visitorData: String?,
+    ) {
+        contentType(ContentType.Application.Json)
+        headers {
+            append("X-Goog-Api-Format-Version", "1")
+            append("X-YouTube-Client-Name", client.clientId)
+            append("X-YouTube-Client-Version", client.clientVersion)
+            visitorData?.let { append("X-Goog-Visitor-Id", it) }
+        }
+        userAgent(client.userAgent)
+        parameter("prettyPrint", false)
+        setBody(
+            NextBody(
+                context = client.toContext(locale, visitorData, null),
+                videoId = videoId,
+                playlistId = playlistId,
+                playlistSetVideoId = null,
+                index = null,
+                params = params,
+                continuation = null,
+            )
+        )
+    }
+
     suspend fun getSearchSuggestions(
         client: YouTubeClient,
         input: String,
@@ -441,6 +583,23 @@ class InnerTube {
         client: YouTubeClient,
         videoId: String,
     ) = httpClient.post("like/removelike") {
+        ytClient(client, setLogin = true)
+        setBody(
+            LikeBody(
+                context = client.toContext(locale, visitorData, accountId),
+                target = LikeBody.Target.VideoTarget(videoId)
+            )
+        )
+    }
+
+    /**
+     * YouTube Music's thumbs down. It takes the place of a like the song had, as the button does on
+     * YouTube Music, and [unlikeVideo] (removelike) takes either away.
+     */
+    suspend fun dislikeVideo(
+        client: YouTubeClient,
+        videoId: String,
+    ) = httpClient.post("like/dislike") {
         ytClient(client, setLogin = true)
         setBody(
             LikeBody(
@@ -622,5 +781,15 @@ class InnerTube {
                 playlistId = playlistId
             )
         )
+    }
+
+    companion object {
+        /**
+         * The one path [heatMap] asks for, as the X-Goog-FieldMask header: the list of markers under
+         * frameworkUpdates.entityBatchUpdate.mutations[].payload.macroMarkersListEntity, whose
+         * markerType is MARKER_TYPE_HEATMAP (100 markers of startMillis, durationMillis and
+         * intensityScoreNormalized). Read the markers, not the "Most replayed" label beside them.
+         */
+        const val HEAT_MAP_MASK = "frameworkUpdates.entityBatchUpdate.mutations.payload.macroMarkersListEntity.markersList"
     }
 }

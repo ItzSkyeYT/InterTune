@@ -67,6 +67,9 @@ import com.dd3boh.outertune.constants.PlaylistSortType
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.extensions.tryOrNull
 import com.dd3boh.outertune.ui.dialog.AskFirstDialog
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.migration.MetrolistImport
+import androidx.compose.material.icons.rounded.MoveToInbox
 import com.dd3boh.outertune.ui.dialog.InfoLabel
 import com.dd3boh.outertune.ui.component.ListPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
@@ -166,6 +169,14 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
             onDismiss = { toRestore = null },
         )
     }
+
+    // Bringing a Metrolist library over (MetrolistImport): the file is read and what it holds is shown before
+    // anything is written. A file that Restore takes instead is handed to Restore, under its own question.
+    val metrolist by viewModel.metrolist.collectAsState()
+    val metrolistLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.readMetrolist(uri)
+    }
+    MetrolistImportDialogs(viewModel, restore = { toRestore = it })
 
     // Every library playlist as an .m3u in a folder of the user's choosing. A one-off write, so
     // the picker's grant is used here and now and never persisted.
@@ -301,9 +312,23 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
             },
             isEnabled = !restoring && !backingUp,
             onClick = {
-                restoreLauncher.launch(arrayOf("application/octet-stream"))
+                restoreLauncher.launch(BackupRestoreViewModel.PICK_BACKUP)
             }
         )
+        if (Unreleased.METROLIST_IMPORT) {
+            val reading = metrolist == BackupRestoreViewModel.Metrolist.Working
+            PreferenceEntry(
+                modifier = Modifier.tourTarget(Tour.SETTING_METROLIST_IMPORT).settingRow(R.string.metrolist_import),
+                title = { Text(stringResource(R.string.metrolist_import)) },
+                description = stringResource(if (reading) R.string.metrolist_import_reading else R.string.metrolist_import_description),
+                icon = { Icon(Icons.Rounded.MoveToInbox, null) },
+                trailingContent = if (!reading) null else {
+                    { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) }
+                },
+                isEnabled = !reading && !restoring && !backingUp,
+                onClick = { metrolistLauncher.launch(BackupRestoreViewModel.PICK_BACKUP) },
+            )
+        }
     }
     // Which backups a restore takes, and what may need doing after one: under the row they are
     // about. Both stood at the foot of the page, below rows they say nothing of.
@@ -564,7 +589,6 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         PreferenceEntry(
             modifier = Modifier.settingRow(R.string.export_playlists_m3u),
             title = { Text(stringResource(R.string.export_playlists_m3u)) },
-            description = stringResource(R.string.export_playlists_m3u_description),
             icon = { Icon(Icons.Rounded.Output, null) },
             onClick = { exportPlaylistsLauncher.launch(null) }
         )
@@ -840,5 +864,89 @@ private fun BackupPartRow(
                 Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 2.dp))
             }
         }
+    }
+}
+
+/**
+ * Bringing a Metrolist library over (MetrolistImport), wherever its file was picked: what the backup holds, asked
+ * about before anything is written, why one was refused with the one thing to do about it, and what came over. A
+ * file Restore takes instead goes to [restore]. A Metrolist backup picked for Restore is said to be one, with the
+ * import offered for that same file. Backup and restore shows these, and setup too, whose "I have a backup" is where
+ * somebody moving over from Metrolist taps first: there it only said "incompatible database" (a Pixel 5, 28 Nov 2026).
+ */
+@Composable
+fun MetrolistImportDialogs(viewModel: BackupRestoreViewModel, restore: (Uri) -> Unit) {
+    val metrolist by viewModel.metrolist.collectAsState()
+    val metrolistLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.readMetrolist(uri)
+    }
+    when (val m = metrolist) {
+        is BackupRestoreViewModel.Metrolist.Ready -> AskFirstDialog(
+            title = stringResource(R.string.metrolist_import),
+            text = stringResource(R.string.metrolist_import_summary, m.summary.inLibrary, m.summary.liked, m.summary.playlists, m.summary.plays),
+            confirm = stringResource(R.string.metrolist_import_confirm),
+            onConfirm = { viewModel.importMetrolist() },
+            onDismiss = { viewModel.closeMetrolist() },
+        )
+        is BackupRestoreViewModel.Metrolist.Refused -> {
+            val otherFile = m.why == MetrolistImport.Refusal.NOT_METROLIST
+            MetrolistDialog(
+                text = stringResource(
+                    when (m.why) {
+                        MetrolistImport.Refusal.NOT_METROLIST -> R.string.metrolist_import_not_metrolist
+                        MetrolistImport.Refusal.OURS -> R.string.metrolist_import_ours
+                        MetrolistImport.Refusal.TOO_OLD -> R.string.metrolist_import_too_old
+                    }
+                ),
+                action = stringResource(if (otherFile) R.string.metrolist_import_other_file else R.string.action_restore),
+                onAction = {
+                    viewModel.closeMetrolist()
+                    if (otherFile) metrolistLauncher.launch(BackupRestoreViewModel.PICK_BACKUP) else restore(m.uri)
+                },
+                onDismiss = { viewModel.closeMetrolist() },
+            )
+        }
+        // The other way round: Restore was handed Metrolist's backup, which only the import reads.
+        is BackupRestoreViewModel.Metrolist.FromRestore -> MetrolistDialog(
+            title = stringResource(R.string.action_restore),
+            text = stringResource(R.string.restore_is_metrolist),
+            action = stringResource(R.string.metrolist_import),
+            onAction = { viewModel.readMetrolist(m.uri) },
+            onDismiss = { viewModel.closeMetrolist() },
+        )
+        is BackupRestoreViewModel.Metrolist.Done -> MetrolistDialog(
+            title = stringResource(R.string.metrolist_import_done_title),
+            text = stringResource(R.string.metrolist_import_done, m.result.songs, m.result.liked, m.result.inLibrary, m.result.playlists, m.result.plays),
+            action = null,
+            onAction = {},
+            onDismiss = { viewModel.closeMetrolist() },
+        )
+        else -> Unit
+    }
+}
+
+/** Why a Metrolist backup was not taken, with the one thing to do about it, or what came over. */
+@Composable
+private fun MetrolistDialog(
+    title: String = stringResource(R.string.metrolist_import),
+    text: String,
+    action: String?,
+    onAction: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalAlignment = Alignment.Start,
+        title = {
+            Text(title, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+        },
+        buttons = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(if (action == null) android.R.string.ok else android.R.string.cancel))
+            }
+            if (action != null) TextButton(onClick = onAction) { Text(action) }
+        },
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }

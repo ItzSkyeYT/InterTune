@@ -50,7 +50,7 @@ import androidx.compose.ui.Modifier
  */
 @Composable
 fun ColumnScope.PollsFrag() {
-    // Same reasoning as the Last.fm section: a build with no gist and no Umami endpoint cannot
+    // Same reasoning as the Last.fm section: a build with no gist and no counter address cannot
     // ever ask a question, and PollChecker returns early on exactly this check. Offering the
     // switch anyway asks somebody to consent to answers being sent, and then does nothing with
     // that consent forever. Say so rather than leaving a live-looking control.
@@ -78,7 +78,6 @@ fun ColumnScope.PollsFrag() {
         modifier = Modifier.tourTarget(Tour.SETTING_POLLS).settingRow(R.string.polls_enabled),
         title = stringResource(R.string.polls_enabled),
         explanation = stringResource(R.string.polls_enabled_info),
-        description = stringResource(R.string.polls_enabled_description),
         icon = { Icon(Icons.Rounded.Poll, null) },
         checked = enabled,
         onCheckedChange = {
@@ -101,7 +100,6 @@ fun ColumnScope.PollsFrag() {
         modifier = Modifier.settingRow(R.string.news_enabled),
         title = stringResource(R.string.news_enabled),
         explanation = stringResource(R.string.news_enabled_info),
-        description = stringResource(R.string.news_enabled_description),
         icon = { Icon(Icons.Rounded.Campaign, null) },
         checked = newsOn,
         onCheckedChange = {

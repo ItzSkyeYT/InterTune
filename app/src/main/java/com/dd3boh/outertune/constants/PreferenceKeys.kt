@@ -123,6 +123,38 @@ val LastFmUsernameKey = stringPreferencesKey("lastFmUsername")
 
 /** Scrobbling can be paused without disconnecting the account. */
 val LastFmScrobbleKey = booleanPreferencesKey("lastFmScrobble")
+/** Debug builds only: Last.fm's similar songs act as they will from 1 December 2026 (LastFmEnd.similarGone), to walk that before the date. */
+val LastFmActAsEndedKey = booleanPreferencesKey("lastFmActAsEnded")
+/** When Last.fm refused the app's key itself (LastFmEnd.refusesKey): from then it is closed. */
+val LastFmRefusedAtKey = longPreferencesKey("lastFmRefusedAt")
+
+/**
+ * ListenBrainz (Unreleased.LISTENBRAINZ).
+ *
+ * The user token pasted from listenbrainz.org/settings is the whole of the login and the key to
+ * the whole account, so it is kept as the YouTube cookie is: out of Android's cloud backup, in the
+ * app's own backup only with its sign-ins (SignIns.KEYS), never in a log, an error or a report.
+ * [ListenBrainzUserKey] is the account's name, so the settings can say whose it is.
+ */
+val ListenBrainzTokenKey = stringPreferencesKey("listenBrainzToken")
+val ListenBrainzUserKey = stringPreferencesKey("listenBrainzUser")
+
+/** Scrobbling to ListenBrainz can be paused without disconnecting. */
+val ListenBrainzScrobbleKey = booleanPreferencesKey("listenBrainzScrobble")
+
+/**
+ * When ListenBrainz last refused the token (a 401 or a 403, for a token it does not know), absent
+ * while it takes it. Nothing is sent until a token is pasted again; plays keep waiting in the
+ * outbox for it.
+ */
+val ListenBrainzRefusedAtKey = longPreferencesKey("listenBrainzRefusedAt")
+
+/**
+ * Why ListenBrainz takes no listens from the account although it knows the token, by the name of
+ * a ListenBrainzStanding (NEEDS_EMAIL, ACCOUNT_REFUSED); absent while it takes them. Plays keep
+ * waiting in the outbox, and each one finished asks again; a new token would not help.
+ */
+val ListenBrainzAccountRefusedKey = stringPreferencesKey("listenBrainzAccountRefused")
 val AudioGaplessOffloadKey = booleanPreferencesKey("enableGaplessOffload")
 
 val MaxQueuesKey = intPreferencesKey("maxQueues")
@@ -134,6 +166,12 @@ val PersistentQueueKey = booleanPreferencesKey("persistentQueue")
  * naming a queue that is gone, the last queue is taken, as it always was.
  */
 val PlayingQueueKey = longPreferencesKey("playingQueue")
+
+/**
+ * The ids of the queues kept to songs never heard, a Discover pick's (playback/NeverHeardQueue.kt),
+ * so a queue restored after a restart keeps to the rule. The set of songs known is read again then.
+ */
+val NeverHeardQueuesKey = stringSetPreferencesKey("neverHeardQueues")
 
 /**
  * Start playing the restored queue as soon as the app opens, rather than waiting to be told.
@@ -156,6 +194,8 @@ val ResumeOnBluetoothKey = booleanPreferencesKey("resumeOnBluetooth")
 
 val SeekIncrementKey = stringPreferencesKey("seekIncrement")
 val SkipSilenceKey = booleanPreferencesKey("skipSilence")
+/** Varispeed (Unreleased.VARISPEED): the pitch follows the speed in Tempo and Pitch. Off by default. */
+val VarispeedKey = booleanPreferencesKey("varispeed")
 val SkipOnErrorKey = booleanPreferencesKey("skipOnError")
 val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
@@ -168,6 +208,13 @@ val LockQueueKey = booleanPreferencesKey("lockQueue")
 val minPlaybackDurKey = intPreferencesKey("minPlaybackDur")
 val SleepTimerFadeKey = booleanPreferencesKey("sleepTimerFade")
 val SleepTimerFadeDurationKey = intPreferencesKey("sleepTimerFadeDuration")
+
+/**
+ * Let the song finish: when a sleep timer's time is up, the music plays on to the end of the song
+ * it is in, and stops there. Off by default, so a timer stops at the time it says. Set from the
+ * sleep timer's own sheet, and read by the service as it is set, running timer included.
+ */
+val SleepTimerSongFinishKey = booleanPreferencesKey("sleepTimerSongFinish")
 
 /**
  * The sleep timer on a schedule (ScheduledSleep): off by default, from 23:00, for 30 minutes. The
@@ -195,6 +242,41 @@ val TransitionFadeKey = booleanPreferencesKey("transitionFade")
 /** How long each fade lasts, in seconds. One of TransitionFadeEnvelope.SECONDS_CHOICES. */
 val TransitionFadeSecondsKey = intPreferencesKey("transitionFadeSeconds")
 
+/**
+ * Whether a song that ends by itself blends into the next one, as a DJ would play them. Off when
+ * absent, and read only while Unreleased.AUTOMIX is on. While it is on, Fade between tracks is not
+ * used. See AutomixController.
+ */
+val AutomixKey = booleanPreferencesKey("automix")
+
+/**
+ * Whether a song that ends by itself fades out while the next one fades in (Crossfade). Off when
+ * absent, and read only while Unreleased.CROSSFADE is on. It plays on AutoMix's stage, under its
+ * guards and beside it, never in a queue that plays as a mix. While it is on, Fade between tracks
+ * is not used. See playback.automix.Crossfade.
+ */
+val CrossfadeKey = booleanPreferencesKey("crossfade")
+
+/** How long each crossfade lasts, in seconds: one of Crossfade.SECONDS_CHOICES, 6 when absent. */
+val CrossfadeSecondsKey = intPreferencesKey("crossfadeSeconds")
+
+/**
+ * Debug builds only: the style every AutoMix transition is asked to take, by its name in
+ * com.dd3boh.outertune.mix.Style, or absent for the planner's own choice. A style that cannot be
+ * done for a pair is still refused, and that change stays as it is today.
+ */
+val AutomixStyleKey = stringPreferencesKey("automixStyle")
+
+/**
+ * Mix (Unreleased.AUTOMIX_EDITOR): the library playlists whose Mix switch is on, by their id.
+ * Absent or without a playlist's id, that playlist plays as it always did. In the settings, not the
+ * database, so it needs no migration and still travels with a backup.
+ */
+val MixPlaylistsKey = stringSetPreferencesKey("mixPlaylists")
+
+/** Mix: which playlist each queue was started from, as QueueLinks writes them. See MusicService.refreshMix. */
+val MixQueueLinksKey = stringSetPreferencesKey("mixQueueLinks")
+
 
 /**
  * Lyrics
@@ -202,7 +284,6 @@ val TransitionFadeSecondsKey = intPreferencesKey("transitionFadeSeconds")
 val ShowLyricsKey = booleanPreferencesKey("showLyrics")
 val LyricsTextPositionKey = stringPreferencesKey("lyricsTextPosition")
 val MultilineLrcKey = booleanPreferencesKey("multilineLrc")
-val LyricTrimKey = booleanPreferencesKey("lyricTrim")
 /**
  * How far each song's synced lyrics are moved against it, as "songId=ms" pairs joined by commas
  * (LyricsTiming): only the songs somebody moved, so a handful of entries, kept with the settings so
@@ -218,6 +299,19 @@ val LyricClickable = booleanPreferencesKey("lyricClickable")
 val LyricAutoScrollKey = booleanPreferencesKey("lyricAutoScroll")
 val LyricKaraokeEnable = booleanPreferencesKey("lyricKaraokeEnable")
 val LyricUpdateSpeed = stringPreferencesKey("lyricUpdateSpeed")
+/**
+ * The debug app's trial of progressive blur on the lyrics (Unreleased.LYRICS_BLUR): how strong, by
+ * its name in LyricsBlur.Strength, or absent for the lines as they are. Read only with the flag on,
+ * so a backup from a debug build blurs nothing in a release.
+ */
+val LyricsBlurKey = stringPreferencesKey("lyricsBlur")
+
+/**
+ * The debug app's looks of the line sung word by word (Unreleased.LYRICS_WORDS_LOOKS): one by its
+ * name in LyricsWordsLook, or absent for the app's own way. Read only with the flag on, so a backup
+ * from a debug build changes nothing in a release.
+ */
+val LyricsWordsLookKey = stringPreferencesKey("lyricsWordsLook")
 
 /**
  * Show in Latin letters: a line in Japanese, Korean, Chinese, Cyrillic, Greek or an Indian script
@@ -232,6 +326,22 @@ val LyricLatinKey = booleanPreferencesKey("lyricLatin")
 val DownloadExtraPathKey = stringPreferencesKey("dlExtraPath") // previously "downloadExtraPath"
 val DownloadPathKey = stringPreferencesKey("dlPath") // previously "downloadPath"
 val DownloadOnWifiOnlyKey = booleanPreferencesKey("downloadOnWifiOnly")
+
+/**
+ * What downloads are fetched at, a DownloadQuality by name (Unreleased.DOWNLOAD_QUALITY). Never
+ * written but by its own row, and never written for anybody who has not picked one: absent, it
+ * reads as Same as playback, so nothing changes for anyone who never touches it.
+ */
+val DownloadQualityKey = stringPreferencesKey("downloadQuality")
+
+/**
+ * The file format of a download in the download folder, a DownloadFormat by name (Unreleased.DOWNLOAD_FORMATS),
+ * and the bitrate of an MP3 or an M4A, a DownloadBitrate by name. Written only by their own rows;
+ * absent they read as Original and Auto, so nothing changes for anyone who never touches them.
+ */
+val DownloadFormatKey = stringPreferencesKey("downloadFormat")
+val DownloadBitrateKey = stringPreferencesKey("downloadBitrate")
+
 val MaxImageCacheSizeKey = intPreferencesKey("maxImageCacheSize")
 
 /**
@@ -276,8 +386,6 @@ val AdventurousnessKey = intPreferencesKey("adventurousness")
 
 /** The middle of the slider, two explore cards of twenty: see EngineParams.exploreSpan. */
 const val DefaultAdventurousness = 50
-/** The engine row holds only songs new to the listener. */
-val NewSongsOnlyKey = booleanPreferencesKey("newSongsOnly")
 /** A second engine row on Home, under Quick picks, of songs never played. On unless turned off. */
 val DiscoverRowKey = booleanPreferencesKey("discoverRow")
 /** Familiarity 0 to 60: the share of the engine row given to songs heard well lately. */
@@ -309,6 +417,8 @@ val ContextChipKey = intPreferencesKey("contextChip")
 /**
  * What Best recommendations leans toward, a standing choice: a [com.dd3boh.outertune.engine.Lean]
  * name. Unset or unknown means Auto, the usual mix, so nothing changes for anyone who never picks.
+ * A stored Never heard ("NEW") and the old New songs only switch land on the Discover chip once
+ * ([NeverHeardToDiscover]).
  */
 val QuickPicksLeanKey = stringPreferencesKey("quickPicksLean")
 /** Developer overrides of EngineParams, as one JSON object of name to value. */
@@ -367,11 +477,15 @@ val ExcludedScanPathsKey = stringPreferencesKey("exclScanPaths") // previously "
 val LastLocalScanKey = longPreferencesKey("lastLocalScan")
 /** Whether the automatic scan has asked for the storage permission yet. It asks once; see scanInit. */
 val LocalMediaPermissionAskedKey = booleanPreferencesKey("localMediaPermissionAsked")
+/** Whether Android's question about notifications has been put, once for every use that asks it (NotificationAsk). */
+val NotificationsAskedKey = booleanPreferencesKey("notificationsAsked")
 /**
  * Set once TrackTagReread has read the tags of the local songs that had no track or no disc number
  * (issue #39). "trackTagsReread" was the pass of 0.12.5, which looked at the track numbers only.
  */
 val TrackTagsRereadKey = booleanPreferencesKey("trackTagsRereadDiscs")
+/** Set once ArtistCreditRepair has asked about every kept song whose credit was stored as one name. */
+val ArtistCreditRepairedKey = booleanPreferencesKey("artistCreditRepaired")
 
 /**
  * Experimental settings
@@ -393,6 +507,14 @@ val FirstSetupKey = booleanPreferencesKey("firstSetup")
  * anything is told once, in a dialog, on opening the app (accountNoticeOwed).
  */
 val AccountNoticeSeenKey = booleanPreferencesKey("accountNoticeSeen")
+
+/**
+ * The battery saver note (SaverNote): how many times this install has been told that the phone's
+ * battery saver puts the app on Saver, and whether it was told during this time the saver is on
+ * (cleared once the app sees the saver off).
+ */
+val SaverNoteShownKey = intPreferencesKey("saverNoteShown")
+val SaverNoteWaitingKey = booleanPreferencesKey("saverNoteWaiting")
 val SwipeToSkipKey = booleanPreferencesKey("swipeToSkip")
 
 /**
@@ -410,6 +532,12 @@ val SwipeToSkipKey = booleanPreferencesKey("swipeToSkip")
 val SwipeToDismissPlayerKey = booleanPreferencesKey("swipeToDismissPlayer")
 
 /**
+ * How the app's haptics feel: a Vibration (Off, Light, Strong), under Look and feel (Unreleased.HAPTICS_FEEL). Unset, it
+ * reads as Vibration.DEFAULT; a build without the flag never reads it, and plays today's haptics (Haptics.vibration).
+ */
+val VibrationKey = stringPreferencesKey("vibration")
+
+/**
  * What Share sends for a song or an album: a ShareLinkKind. Unset, it reads as ShareLinks.START,
  * nothing chosen yet, and the first share asks; the pick made there or in Settings is kept here.
  */
@@ -423,19 +551,26 @@ val ShareLinkKindKey = stringPreferencesKey("shareLinkKind")
  */
 val ReportWayKey = stringPreferencesKey("reportWay")
 
-/**
- * Whether the transport controls sit inside one shared panel, or stand on their own.
- *
- * Only visible when liquid glass is on, since that panel is the glass slab. Default true keeps the
- * grouped look; off returns to free-standing buttons over the artwork.
- */
-val GroupedPlayerControlsKey = booleanPreferencesKey("groupedPlayerControls")
+// groupedPlayerControls was "Group the player buttons", up to 0.12.11: off, the transport buttons
+// stood on their own over the artwork, without Liquid glass's bar. It went in 0.13 (his ask of
+// 27 Nov 2026) and everyone has the bar. The stored value is left alone, as playerGlass's is.
 
 /** Which set of buttons the player shows. See [PlayerButtonsStyle]. */
 val PlayerButtonsStyleKey = stringPreferencesKey("playerButtonsStyle")
 
 /** The buttons the player keeps outside its menu, per place, as [com.dd3boh.outertune.ui.player.PlayerPins] writes them; today's until chosen. */
 val PlayerPinsKey = stringPreferencesKey("playerPins")
+
+/** Where the three-dots button stands, top or bottom, per style, as [com.dd3boh.outertune.ui.player.MenuPlaces] writes it; today's until chosen. */
+val PlayerMenuPlaceKey = stringPreferencesKey("playerMenuPlace")
+
+/** Set once the player's buttons of an install set up before 0.13 were written down as they were (PinsBefore013). */
+val PinsBefore013Key = booleanPreferencesKey("pinsBefore013")
+
+/** The same for Classic's circles by the title, whose default changed on 20 Nov 2026 (ClassicPinsBefore013). */
+val ClassicPinsBefore013Key = booleanPreferencesKey("classicPinsBefore013")
+/** Set once the cast button has joined the player's buttons of an install set up before (CastPinAtUpdate). */
+val CastPinAddedKey = booleanPreferencesKey("castPinAdded")
 
 /**
  * Whether the player opens the queue from a button beside its other buttons, rather than from the
@@ -459,6 +594,14 @@ val QueueBackClosesPlayerKey = booleanPreferencesKey("queueBackClosesPlayer")
 val QueueLeftOpenKey = booleanPreferencesKey("queueLeftOpen")
 
 /**
+ * Whether the player shows the output button under its controls, the pill that names where the music
+ * plays (this phone, the headphones, a TV) and opens the cast sheet. Off by default since his pick of
+ * 15 Nov 2026: the cast button at the player's top right instead, and nothing under the controls. On
+ * gives back the pill, and the top right stays empty ("the pill should be toggleable").
+ */
+val OutputPillKey = booleanPreferencesKey("outputPill")
+
+/**
  * The two buttons the phone's media controls show beside previous, play and next, in order, as
  * names joined by a comma. Missing means shuffle then repeat, which is what they always showed.
  * See [com.dd3boh.outertune.playback.MediaControlButtons].
@@ -472,6 +615,8 @@ val MediaControlButtonsKey = stringPreferencesKey("mediaControlButtons")
 val SongSortTypeKey = stringPreferencesKey("songSortType")
 val SongSortDescendingKey = booleanPreferencesKey("songSortDescending")
 val FolderSortTypeKey = stringPreferencesKey("folderSortType")
+/** The Folders tab's own arrow for its folders, which always go by name: false is A to Z. The songs have theirs. */
+val FolderSortDescendingKey = booleanPreferencesKey("folderSortDescending")
 val FolderSongSortTypeKey = stringPreferencesKey("folderSongSortType")
 val FolderSongSortDescendingKey = booleanPreferencesKey("folderSongSortDescending")
 val PlaylistSongSortTypeKey = stringPreferencesKey("playlistSongSortType")
@@ -498,8 +643,25 @@ val LibraryFilterKey = stringPreferencesKey("libraryFilter")
 val LibraryViewTypeKey = stringPreferencesKey("libraryViewType")
 
 val PlaylistEditLockKey = booleanPreferencesKey("playlistEditLock")
+// Library > Playlists in Custom order: the playlists' ids in that order, one a line (PlaylistOrder),
+// and whether their order is locked against a stray drag, as a playlist's songs are.
+val PlaylistCustomOrderKey = stringPreferencesKey("playlistCustomOrder")
+val PlaylistsOrderLockKey = booleanPreferencesKey("playlistsOrderLock")
+// Library > Albums and Library > Artists in Custom order: whether their rows can be dragged, as the playlists'.
+val AlbumsOrderLockKey = booleanPreferencesKey("albumsOrderLock")
+val ArtistsOrderLockKey = booleanPreferencesKey("artistsOrderLock")
+// Custom order on the Library page and under Playlists, one order for both: every album, artist and
+// playlist by its key, one a line (LibraryOrder). Until something is dragged after an update it
+// starts from the playlists' order above; the lock above is the lock of both.
+val LibraryCustomOrderKey = stringPreferencesKey("libraryCustomOrder")
+// Entries taken out of the three-dot menus (MENU_CHOICES): "kind:name" pairs one a line, the name being the
+// entry's text resource's name (MenuChoices). Empty: every menu as it comes.
+val MenuHiddenEntriesKey = stringPreferencesKey("menuHiddenEntries")
 
 val SearchSourceKey = stringPreferencesKey("searchSource")
+// Where a playlist's search looks (Unreleased.PLAYLIST_YT_SEARCH): LOCAL the playlist, ONLINE YouTube Music, kept
+// as the library search keeps its own.
+val PlaylistSearchSourceKey = stringPreferencesKey("playlistSearchSource")
 
 val VisitorDataKey = stringPreferencesKey("visitorData")
 
@@ -620,6 +782,18 @@ val BackgroundCheckHoursKey = intPreferencesKey("backgroundCheckHours")
 val PollsEnabledKey = booleanPreferencesKey("pollsEnabled")
 
 /**
+ * The AI filter (AiFilter, Unreleased.AI_FILTER): an AiFilterMode by name, Off, hide from
+ * recommendations, or block everywhere. Unset is Off, and so is anything in a build without the flag.
+ */
+val AiFilterKey = stringPreferencesKey("aiFilter")
+
+/** Channel ids of the artists the listener marked as AI from the artist's menu. See AiFilter.toggle. */
+val AiMarkedArtistsKey = stringSetPreferencesKey("aiMarkedArtists")
+
+/** Channel ids of the artists the listener marked Not AI: never hidden, whatever the list says. */
+val AiNotArtistsKey = stringSetPreferencesKey("aiNotArtists")
+
+/**
  * Whether announcements are shown, separately from questions. Unset means never asked. Someone who
  * had said yes to questions before announcements had their own switch has it set to yes once, the
  * first time the checker runs, since the two used to be one switch.
@@ -652,6 +826,36 @@ val RecogniseListenSecondsKey = intPreferencesKey("recogniseListenSeconds")
 /** Song on this phone's tile has said once why Android asks to record the screen (PhoneListenActivity). */
 val PhoneAudioExplainedKey = booleanPreferencesKey("phoneAudioExplained")
 
+/** Debug builds: the Nostr relays listening rooms use instead of the public ones, comma separated (TogetherSession). */
+val TogetherRelaysKey = stringPreferencesKey("togetherRelays")
+
+/** The name the others in a room see; empty or unset means the phone's own name. */
+val TogetherNameKey = stringPreferencesKey("togetherName")
+
+/** How rooms work has opened by itself once, the first time this phone was in a room (RoomTourOnFirstRoom). */
+val TogetherTourSeenKey = booleanPreferencesKey("togetherTourSeen")
+
+/** How far a follower may drift once in step before it corrects again, in ms (SyncLock). */
+val TogetherToleranceKey = intPreferencesKey("togetherToleranceMs")
+
+/** How much faster or slower a follower plays to catch up, in percent of the speed (SyncLock.maxNudge). */
+val TogetherCatchUpKey = intPreferencesKey("togetherCatchUpPercent")
+
+/** How late this phone's sound comes out (Bluetooth), in ms: the room's timing makes up for it. */
+val TogetherDelayKey = intPreferencesKey("togetherDelayMs")
+
+/** Before 26 Nov 2026, a host's room settings: everyone may move in the song. Read only while [TogetherEveryoneControlsKey] is unset. */
+val TogetherEveryoneSeeksKey = booleanPreferencesKey("togetherEveryoneSeeks")
+
+/** Before 26 Nov 2026, a host's room settings: everyone may change the queue. Read only while [TogetherEveryoneControlsKey] is unset. */
+val TogetherEveryoneArrangesKey = booleanPreferencesKey("togetherEveryoneArranges")
+
+/**
+ * A host's room settings (RoomSettings), from its last room: everyone may control the music. Unset: either of the two
+ * switches before it on (RoomSettings.kept), else off.
+ */
+val TogetherEveryoneControlsKey = booleanPreferencesKey("togetherEveryoneControls")
+
 /** Add confident matches to the playlist without being asked. Continuous runs only. */
 val RecogniseAutoAddKey = booleanPreferencesKey("recogniseAutoAdd")
 
@@ -680,6 +884,48 @@ val WelcomeLookedAtKey = stringPreferencesKey("welcomeLookedAt")
 /** Poll and announcement ids whose opening has been counted, so each is counted once per install. */
 val ViewedPollIdsKey = stringSetPreferencesKey("viewedPollIds")
 
+/**
+ * The last year whose InterTune Recap opened by itself (RecapCalendar.popUpOwed), so that the
+ * pop-up comes once a year. 0 for never. Written when it opens, whatever is done with it then,
+ * and when that year's Recap is opened another way first, from its notification or a banner
+ * (RecapCalendar.popUpShownBy). Once written, the notification does not come either (RecapAlert).
+ */
+val RecapPopUpShownKey = intPreferencesKey("recapPopUpShown")
+
+/**
+ * The developer options' "today is the reveal day", read only in a build that has that row
+ * (BuildConfig.PREVIEW_FEATURES): the Recap's pop-up and its banners behave as they
+ * will from the reveal day.
+ */
+val RecapRevealedEarlyKey = booleanPreferencesKey("recapRevealedEarly")
+
+/**
+ * The last year whose InterTune Recap was watched as far as its year card (his ask of 22 Nov 2026):
+ * Home's banner is then gone for that year (rememberRecapOnHome); Settings' and the Stats page's
+ * have dates of their own. 0 for never.
+ */
+val RecapWatchedKey = intPreferencesKey("recapWatched")
+
+/**
+ * The day the story of the Recap on show was first opened, as days since 1970 (LocalDate.toEpochDay):
+ * its banner leaves Settings two days later (RecapCalendar.inSettings). Not written by the pop-up
+ * coming up, only by "Open Recap". 0 for never.
+ */
+val RecapOpenedOnKey = longPreferencesKey("recapOpenedOn")
+
+/** The last year whose Recap was told about in a notification, or opened here before it could be (RecapAlert). 0 for none. */
+val RecapToldKey = intPreferencesKey("recapTold")
+
+/** The latest year whose Recap was opened on this phone: its notes are open everywhere from then (RecapNotesOpen). 0 for none. */
+val RecapOpenedHereKey = intPreferencesKey("recapOpenedHere")
+
+/**
+ * The years whose Recap playlist has been put on YouTube Music from this phone, on the listener's
+ * second tap (RecapPlaylist), so that the year card does not offer it a second time and make a
+ * second playlist in the account. Years, written as text.
+ */
+val RecapPlaylistOnYouTubeMusicKey = stringSetPreferencesKey("recapPlaylistOnYouTubeMusic")
+
 /** Epoch millis of the last poll fetch, for the rate limit floor. */
 val LastPollFetchKey = longPreferencesKey("lastPollFetch")
 
@@ -694,6 +940,21 @@ val PollFetchVersionKey = intPreferencesKey("pollFetchVersion")
  * truth and means a restart inside the rate limit window still shows the right question.
  */
 val CachedPollsJsonKey = stringPreferencesKey("cachedPollsJson")
+
+/**
+ * The last news document believed, its signed payload only (SignedDocument): the questions, the news and the
+ * playback block as the maintainer signed them. From 0.13 it takes the place of [CachedPollsJsonKey], which
+ * kept whatever the gist said and is never read again.
+ */
+val SignedNewsKey = stringPreferencesKey("signedNews")
+
+/** The highest number of each signed document taken: a lower one is refused, so an old one is never served again. */
+val SignedNewsSeqKey = longPreferencesKey("signedNewsSeq")
+val SignedDonorsSeqKey = longPreferencesKey("signedDonorsSeq")
+val SignedUpdateSeqKey = longPreferencesKey("signedUpdateSeq")
+
+/** Signing keys a document signed with the spare key withdrew: nothing they sign is believed again. */
+val RevokedSigningKeysKey = stringSetPreferencesKey("revokedSigningKeys")
 
 /** The names last read from README > Donors (Donors.kt), one per line, shown in About > Support InterTune. */
 val DonorsCacheKey = stringPreferencesKey("donorsCache")
@@ -824,6 +1085,16 @@ val UsageCountLastDayKey = stringPreferencesKey("usageCountLastDay")
 
 /** The receivers cast to before, the latest first, as cast/RecentReceivers writes them. */
 val CastRecentKey = stringPreferencesKey("castRecent")
+
+/**
+ * The day this device's card was found under About's version line (VersionCard): its code and the
+ * date, "3F9AC21B 2026-11-07". The code is there so that a backup restored on another device does
+ * not count as found there.
+ */
+val VersionCardFoundKey = stringPreferencesKey("versionCardFound")
+
+/** A random id the card is drawn from where Android gives the app none (VersionCard). Never sent anywhere. */
+val VersionCardIdKey = stringPreferencesKey("versionCardId")
 
 val LanguageCodeToName = mapOf(
     "af" to "Afrikaans",

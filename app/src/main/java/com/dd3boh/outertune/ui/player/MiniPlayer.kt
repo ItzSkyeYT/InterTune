@@ -9,6 +9,8 @@
 
 package com.dd3boh.outertune.ui.player
 
+import androidx.compose.ui.draw.shadow
+import com.dd3boh.outertune.ui.utils.LocalPlainDock
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -27,6 +29,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -62,6 +66,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.MiniPlayerHeight
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.ui.component.button.IconButton
 import kotlin.math.roundToInt
@@ -107,6 +112,9 @@ fun MiniPlayer(
 
     val glass = rememberGlassSpec()
     val glassOn = glass != null
+    // Below Android 13 with Liquid glass on: the same floating panel, a plain pane instead of glass.
+    val plain = !glassOn && LocalPlainDock.current
+    val floats = glassOn || plain
     val glassShape = RoundedCornerShape(24.dp)
     // Slightly more opaque than the dock: this panel carries two lines of text over whatever the
     // library happens to be showing, so it is the first place a section heading bleeds through.
@@ -147,6 +155,11 @@ fun MiniPlayer(
                             }
                         ))
                         .background(glassTint, glassShape)
+                } else if (plain) {
+                    Modifier
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .shadow(4.dp, glassShape)
+                        .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), glassShape)
                 } else Modifier
             )
     ) {
@@ -156,9 +169,9 @@ fun MiniPlayer(
                 drawStopIndicator = { },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (glassOn) 20.dp else 0.dp)
+                    .padding(horizontal = if (floats) 20.dp else 0.dp)
                     .height(2.dp)
-                    .then(if (glassOn) Modifier.clip(CircleShape) else Modifier)
+                    .then(if (floats) Modifier.clip(CircleShape) else Modifier)
                     .align(Alignment.BottomCenter),
             )
         }
@@ -211,6 +224,9 @@ fun MiniPlayer(
                         )
                     }
 
+                    // A guest who listens in a room: a mute in the play button's place (RoomListen, 26 Nov 2026).
+                    val muteButton by playerConnection.roomMuteButton.collectAsState()
+                    val muted by playerConnection.roomMuted.collectAsState()
                     IconButton(
                         onClick = {
                             // Same three-tap bug as the full player. The connection loads the saved queue
@@ -219,12 +235,20 @@ fun MiniPlayer(
                         }
                     ) {
                         Icon(
-                            imageVector = if (playbackState == Player.STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = when {
+                                muteButton -> if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
+                                playbackState == Player.STATE_ENDED -> Icons.Rounded.Replay
+                                isPlaying -> Icons.Rounded.Pause
+                                else -> Icons.Rounded.PlayArrow
+                            },
                             tint = iconButtonColor,
                             // The three buttons were bare pictures: a screen reader had nothing to read out
                             // for them, and nothing that drives the app by what is on screen could find
                             // them. They are named as the widget names its own.
-                            contentDescription = stringResource(if (isPlaying) R.string.widget_pause else R.string.widget_play)
+                            contentDescription = when {
+                                muteButton -> stringResource(if (muted) R.string.together_unmute else R.string.together_mute)
+                                else -> stringResource(if (isPlaying) R.string.widget_pause else R.string.widget_play)
+                            }
                         )
                     }
 
@@ -235,7 +259,7 @@ fun MiniPlayer(
                                 playerConnection.service.queueBoard.setCurrQueue()
                                 playerConnection.player.playWhenReady = true
                             }
-                            playerConnection.player.seekToNext()
+                            playerConnection.skipToNext(playerConnection.player)
                         }
                     ) {
                         Icon(
@@ -313,6 +337,9 @@ fun MiniMediaInfo(
                     }
                 }
             }
+
+            // A room's or a cast's sign on the cover's corner, wherever the app is (CAST_AT_TOP).
+            if (Unreleased.CAST_AT_TOP) MiniPlayerBadge()
         }
 
         Column(

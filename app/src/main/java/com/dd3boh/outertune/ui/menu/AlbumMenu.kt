@@ -57,6 +57,9 @@ import com.zionhuang.innertube.YouTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.player.likeName
 
 @Composable
 fun AlbumMenu(
@@ -131,8 +134,10 @@ fun AlbumMenu(
         showLikedIcon = false,
         badges = {},
         trailingContent = {
+            val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
+                    haptic.tapTick()
                     database.query {
                         update(album.album.toggleLike())
                     }
@@ -141,7 +146,7 @@ fun AlbumMenu(
                 Icon(
                     painter = painterResource(if (album.album.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
                     tint = if (album.album.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                    contentDescription = null
+                    contentDescription = likeName(album.album.bookmarkedAt != null)
                 )
             }
         }
@@ -150,6 +155,7 @@ fun AlbumMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.ALBUM,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -215,16 +221,26 @@ fun AlbumMenu(
                 }
             )
         }
-        GridMenuItem(
-            icon = R.drawable.artist,
-            title = R.string.view_artist
-        ) {
-            if (album.artists.size == 1) {
-                navController.navigate("artist/${album.artists[0].id}")
-                onDismiss()
-            } else {
-                showSelectArtistDialog = true
+        // An album of local files with no artist tag has no artist: greyed out with its reason (#150).
+        if (album.artists.isNotEmpty()) {
+            GridMenuItem(
+                icon = R.drawable.artist,
+                title = R.string.view_artist
+            ) {
+                if (album.artists.size == 1) {
+                    navController.navigate("artist/${album.artists[0].id}")
+                    onDismiss()
+                } else {
+                    showSelectArtistDialog = true
+                }
             }
+        } else {
+            // No artist to go to: the entry stays, greyed out, and says so (#150).
+            GridMenuItem(
+                icon = R.drawable.artist,
+                title = R.string.no_artist_found,
+                enabled = false
+            ) {}
         }
         GridMenuItem(
             icon = {
@@ -263,6 +279,7 @@ fun AlbumMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { songs.map { it.toMediaMetadata() } },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, songs.map { it.toMediaMetadata() },
@@ -295,7 +312,8 @@ fun AlbumMenu(
         ArtistDialog(
             navController = navController,
             artists = album.artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
         )
     }
 

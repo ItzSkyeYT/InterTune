@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.PriorityQueue
+import java.util.concurrent.PriorityBlockingQueue
 import kotlin.math.max
 import kotlin.math.min
 
@@ -156,7 +156,8 @@ class QueueBoard(
      * if the queue already exists
      * @param origin Where the queue began, for a queue made by hand outside playQueue: a new one,
      * or one that says nothing yet, takes it, with a run of its own. A queue that already says
-     * where it began keeps that. Null for the callers that set it on the queue themselves.
+     * where it began keeps that. Null for the callers that set it on the queue themselves. With
+     * PlayOrigin.QUEUE, the menus' Add to queue, the songs are noted as the listener's ([noteAddedByHand]).
      * @param startFirst With [shuffled]: the song at [startIndex] plays first and the others are
      * shuffled after it, for a song picked out of a list while shuffle is on (QueueStart). Without
      * it a shuffled queue begins on any song, as a list's Shuffle button asks.
@@ -277,6 +278,7 @@ class QueueBoard(
                     Log.d(TAG, "Adding to queue: extension queue additive")
                 // add items to existing queue unconditionally
                 if (anyExts != null) {
+                    noteAddedByHand(anyExts, mediaList, origin)
                     addSongsToQueue(anyExts, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                     if (shuffled) {
                         shuffle(anyExts, false, true)
@@ -284,6 +286,7 @@ class QueueBoard(
                         anyExts.playlistId = continuationEndpoint
                     }
                 } else {
+                    noteAddedByHand(match, mediaList, origin)
                     addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                     if (shuffled) {
                         shuffle(match, false, true)
@@ -302,6 +305,7 @@ class QueueBoard(
                 if (QUEUE_DEBUG)
                     Log.d(TAG, "Adding to queue: extension queue rename + extension queue additive")
                 // add items to existing queue unconditionally
+                noteAddedByHand(match, mediaList, origin)
                 addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                 if (shuffled) {
                     shuffle(match, false, true)
@@ -338,6 +342,8 @@ class QueueBoard(
                 continuationEndpoint
             )
             newQueue.startedByHand(origin, System.currentTimeMillis())
+            // In the run it has just been given, which its first song makes current.
+            noteAddedByHand(newQueue, q, origin)
             masterQueues.add(newQueue)
             if (shuffled) {
                 shuffle(masterQueues.size - 1, startFirst, true)
@@ -349,6 +355,16 @@ class QueueBoard(
         }
     }
 
+
+    /**
+     * [mediaList] went into [q] with a menu's Add to queue, [origin] PlayOrigin.QUEUE: the songs are
+     * the listener's, noted so in [q]'s run before they load (MusicService.notePutInByHand). Nothing
+     * for addQueue's other callers, playQueue's starts and the car's lists, which pass no origin. A
+     * radio picked there goes through MusicService.addToQueue, which notes them itself.
+     */
+    private fun noteAddedByHand(q: MultiQueueObject, mediaList: List<MediaMetadata?>, origin: PlayOrigin?) {
+        if (origin == PlayOrigin.QUEUE) player.notePutInByHand(q, mediaList.mapNotNull { it?.id })
+    }
 
     /**
      * Add songs to end of CURRENT QUEUE & update it in the player
@@ -444,6 +460,19 @@ class QueueBoard(
     }
 
     /**
+     * [song] put back into [q] at [pos] in play order, where a removal from the queue sheet took it out
+     * and Undo brings it back (ui/player/QueueUndo). Saved. The player is the caller's to hand the copy
+     * returned here, the one the queue now holds, so that both hold the same song; nothing is loaded
+     * again, and the queue's place stays on the song it was on (insertAtPlayIndex).
+     */
+    fun putBack(q: MultiQueueObject, pos: Int, song: MediaMetadata): MediaMetadata {
+        val at = pos.coerceIn(0, q.getSize())
+        q.insertAtPlayIndex(at, listOf(song))
+        saveQueueSongs(q)
+        return q.getCurrentQueueShuffled()[at]
+    }
+
+    /**
      * The adaptive queue's edits to the current queue in one go: each replaces, takes out or puts in
      * songs at a place in play order, after checking that the board and the player both hold the
      * song the plan was made for (its uid, composeUidWorkaround). The player is edited item by item,
@@ -496,6 +525,24 @@ class QueueBoard(
         }
 
         return masterQueues.size
+    }
+
+    /**
+     * [q], a queue deleted when the last of its songs were taken out by hand (the queue sheet's dropIfEmptied), back
+     * on the board holding them again: that removal's Undo. Saved again as a queue added is, made current and loaded
+     * into the player on the song it was on, from where it was in it (setCurrQueue); the caller says whether it plays.
+     * Not when the board holds a queue of its id or title again, or has no room left for it. Main thread. Returns
+     * whether it came back.
+     */
+    fun bringBack(q: MultiQueueObject): Boolean {
+        if (q.queue.isEmpty() || masterQueues.size >= maxQueues) return false
+        if (masterQueues.any { it.id == q.id || it.title == q.title }) return false
+        masterQueues.add(q)
+        regenerateIndexes()
+        // In line with the saves, after the delete that took it (see saveDispatcher).
+        saveQueueSongs(q)
+        setCurrQueue(q)
+        return true
     }
 
 
@@ -643,48 +690,15 @@ class QueueBoard(
         fromIndex: Int,
         toIndex: Int,
     ): Int {
-        val items = queue.getCurrentQueueShuffled()
-        var newQueuePos = queue.getQueuePosShuffled()
-        val currentMediaItemIndex = player.activePlayer.currentMediaItemIndex
-
-        // update current position only if the move will affect it
-        if (currentMediaItemIndex >= min(fromIndex, toIndex) && currentMediaItemIndex <= max(fromIndex, toIndex)) {
-            if (fromIndex == currentMediaItemIndex) {
-                newQueuePos = toIndex
-            } else if (currentMediaItemIndex == toIndex) {
-                if (currentMediaItemIndex < fromIndex) {
-                    newQueuePos++
-                } else {
-                    newQueuePos--
-                }
-            } else if (toIndex > currentMediaItemIndex) {
-                newQueuePos--
-            } else {
-                newQueuePos++
-            }
-        }
-
-        // I like to move it move it
-        if (queue.shuffled) {
-            items.move(fromIndex, toIndex)
-            items.fastForEachIndexed { index, s ->
-                // items is a copy of queue.queue, assume all objects will exist *once* only
-                queue.queue.find { it == s }?.shuffleIndex = index
-            }
-        } else {
-            queue.queue.move(fromIndex, toIndex)
-        }
-        queue.getCurrentQueueShuffled().fastForEachIndexed { index, s -> s.shuffleIndex = index }
-        // setCurrentQueuePos takes a place in play order, so it runs once the play order is
-        // renumbered. A shuffled queue's stored order does not change on a move, so its current
-        // song keeps its stored place, and writing the play position there named another song as
-        // current.
-        queue.setCurrentQueuePos(newQueuePos)
+        // No index while the player holds nothing: before play after a restart, when the queue
+        // sheet moves songs in the stored queue. The player's index then reads 0.
+        val playerIndex = player.activePlayer.takeIf { it.mediaItemCount > 0 }?.currentMediaItemIndex
+        val newQueuePos = moveInPlayOrder(queue, fromIndex, toIndex, playerIndex)
 
         saveQueueSongs(queue)
 
         if (QUEUE_DEBUG)
-            Log.d(TAG, "Moved item from $currentMediaItemIndex to $newQueuePos")
+            Log.d(TAG, "Moved item from $fromIndex to $toIndex, the queue's place is now $newQueuePos")
         return newQueuePos
     }
 
@@ -754,6 +768,22 @@ class QueueBoard(
         } catch (e: IndexOutOfBoundsException) {
             null
         }
+    }
+
+    /**
+     * The current queue made to start again from its first song when it had played to its end
+     * (ResumePoint.playFrom), for Play on an empty player, before the queue is loaded into it. True when it was.
+     */
+    fun startOverIfEnded(): Boolean {
+        val q = getCurrentQueue()?.takeIf { it.queue.isNotEmpty() } ?: return false
+        val songs = q.getCurrentQueueShuffled()
+        val at = q.getQueuePosShuffled()
+        val start = ResumePoint.playFrom(at, songs.size, q.lastSongPos, songs.getOrNull(at)?.duration ?: 0)
+        if (start == at to q.lastSongPos) return false
+        Log.i(TAG, "Queue ${q.title} had played to its end: Play starts it again from its first song")
+        q.setCurrentQueuePos(start.first)
+        q.lastSongPos = start.second
+        return true
     }
 
     /**
@@ -888,8 +918,12 @@ class QueueBoard(
         override fun compareTo(other: PriorityJob): Int = this.priority - other.priority
     }
 
-    var queueEntity = PriorityQueue<PriorityJob>()
-    var queueSongMap = PriorityQueue<PriorityJob>()
+    // Filled on the player's thread and walked by databaseDispatcher on IO, so lists that take both
+    // at once: a plain PriorityQueue's last() threw ConcurrentModificationException when a save came
+    // in during the walk (a shuffle saves the songs), and the app closed with the shuffle unsaved
+    // (#236). This one's walk goes over a copy, and its adds and clears hold its own lock.
+    val queueEntity = PriorityBlockingQueue<PriorityJob>()
+    val queueSongMap = PriorityBlockingQueue<PriorityJob>()
     var jobActive = Mutex()
     // One save at a time, in the order they were asked for: see saveDispatcher.
     val coroutineScope = CoroutineScope(saveDispatcher + saveFailed)
@@ -960,7 +994,7 @@ class QueueBoard(
                     }
                 )
             )
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO + saveFailed).launch {
                 databaseDispatcher()
             }
         }
@@ -996,7 +1030,7 @@ class QueueBoard(
                     }
                 )
             )
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO + saveFailed).launch {
                 databaseDispatcher()
             }
         }
@@ -1034,7 +1068,7 @@ class QueueBoard(
                     }
                 )
             )
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO + saveFailed).launch {
                 databaseDispatcher()
             }
         }
@@ -1216,3 +1250,55 @@ internal fun queuesKept(queues: List<MultiQueueObject>, max: Int, playingId: Lon
  * the older one back, which is why saveQueueSongs copies only the songs too.
  */
 internal fun queuesToSave(queues: List<MultiQueueObject>): List<MultiQueueObject> = queues.toList()
+
+
+/**
+ * Moves the song at [fromIndex] to [toIndex] in [queue]'s play order, and keeps the queue's place on
+ * the song it was on. Returns that place, in play order.
+ *
+ * [playerIndex] is the player's index of the song playing, or null while the player holds nothing:
+ * before play after a restart, when the queue sheet shows the stored queue and its rows can be
+ * dragged. The queue's own place names the song that will play then. The player's index, which
+ * reads 0 when it is empty, counted the first song as playing, so a move across the one that was
+ * to play left the place on the song before or after it.
+ */
+internal fun moveInPlayOrder(queue: MultiQueueObject, fromIndex: Int, toIndex: Int, playerIndex: Int?): Int {
+    val items = queue.getCurrentQueueShuffled()
+    var newQueuePos = queue.getQueuePosShuffled()
+    val currentMediaItemIndex = playerIndex ?: newQueuePos
+
+    // update current position only if the move will affect it
+    if (currentMediaItemIndex >= min(fromIndex, toIndex) && currentMediaItemIndex <= max(fromIndex, toIndex)) {
+        if (fromIndex == currentMediaItemIndex) {
+            newQueuePos = toIndex
+        } else if (currentMediaItemIndex == toIndex) {
+            if (currentMediaItemIndex < fromIndex) {
+                newQueuePos++
+            } else {
+                newQueuePos--
+            }
+        } else if (toIndex > currentMediaItemIndex) {
+            newQueuePos--
+        } else {
+            newQueuePos++
+        }
+    }
+
+    // I like to move it move it
+    if (queue.shuffled) {
+        items.move(fromIndex, toIndex)
+        items.fastForEachIndexed { index, s ->
+            // items is a copy of queue.queue, assume all objects will exist *once* only
+            queue.queue.find { it == s }?.shuffleIndex = index
+        }
+    } else {
+        queue.queue.move(fromIndex, toIndex)
+    }
+    queue.getCurrentQueueShuffled().fastForEachIndexed { index, s -> s.shuffleIndex = index }
+    // setCurrentQueuePos takes a place in play order, so it runs once the play order is
+    // renumbered. A shuffled queue's stored order does not change on a move, so its current
+    // song keeps its stored place, and writing the play position there named another song as
+    // current.
+    queue.setCurrentQueuePos(newQueuePos)
+    return newQueuePos
+}

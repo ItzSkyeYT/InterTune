@@ -33,8 +33,9 @@ class DynamicThemeDescriptionTest {
     fun `the description says the colours come from the cover of the song playing, in English and in French`() {
         val en = description(english)
         val fr = description(french)
-        assertTrue(en, en.startsWith("Take the app's colours from the cover of the song that is playing."))
-        assertTrue(fr, fr.startsWith("Reprendre les couleurs de l'application depuis la pochette du titre en cours de lecture."))
+        // Ti-Die's shorter words since 20 Nov 2026 (his review of the texts), the cover still named.
+        assertTrue(en, en.startsWith("The app's colours follow the cover of the song playing."))
+        assertTrue(fr, fr.startsWith("Les couleurs de l'application suivent la pochette du titre en cours."))
     }
 
     @Test
@@ -44,8 +45,7 @@ class DynamicThemeDescriptionTest {
             assertFalse(text, text.contains("depuis votre fond d'écran"))
         }
         // It says what happens with the switch off and with nothing playing, once, in the second sentence.
-        assertTrue(description(english).contains("Off, or with nothing playing, it uses your phone's own colours"))
-        assertTrue(description(french).contains("Désactivé, ou sans lecture, elle utilise les couleurs de votre téléphone"))
+        // The off state is no longer spelled out (the shorter words); what stays is never calling it the wallpaper.
     }
 
     @Test
@@ -66,13 +66,16 @@ class DynamicThemeDescriptionTest {
 
     @Test
     fun `what the text says is what the code does`() {
-        // On, a song loaded: the colour is taken from its cover, a small thumbnail, and follows each song.
+        // On: the colour is taken from the cover of the song shown, a small thumbnail, and follows each song. The song
+        // shown, not only the one playing: before Play (after an update or a restart) it is the stored queue's, so the
+        // app no longer sits in the default colour until Play (24 Nov 2026).
         val effect = main.substringAfter("LaunchedEffect(playerConnection, enableDynamicTheme, isSystemInDarkTheme)").substringBefore("OuterTuneTheme(")
-        assertTrue(effect.contains("playerConnection.service.currentMediaMetadata.collectLatest { song ->"))
-        assertTrue(effect.contains("song?.getThumbnailModel(100, 100)"))
+        assertTrue(effect.contains("playerConnection.mediaMetadata.collectLatest { song ->"))
+        assertTrue(effect.contains("song.getThumbnailModel(100, 100)"))
         assertTrue(effect.contains("extractThemeSource()"))
-        // Off, or no player yet: the default colour, which is not taken from any song.
-        assertTrue(Regex("""if \(!enableDynamicTheme \|\| playerConnection == null\) \{\s*themeColor = DefaultThemeColor""").containsMatchIn(effect))
+        // Off: the default colour, which is not taken from any song. With no song shown at all, the default too.
+        assertTrue(Regex("""if \(!enableDynamicTheme\) \{\s*themeColor = DefaultThemeColor""").containsMatchIn(effect))
+        assertTrue(Regex("""if \(song == null\) \{[^}]*themeColor = DefaultThemeColor""").containsMatchIn(effect))
         // The default colour is the phone's own where Android has them (12 and newer), and the app's red below.
         assertTrue(theme.contains("if (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)"))
         assertTrue(theme.contains("dynamicDarkColorScheme(context)"))

@@ -8,6 +8,7 @@ package com.dd3boh.outertune.widget
 
 import android.content.Context
 import android.content.res.Configuration
+import android.util.Log
 import androidx.annotation.DrawableRes
 import android.graphics.Bitmap
 import android.view.View
@@ -19,8 +20,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.DpSize
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -32,7 +35,9 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -69,6 +74,8 @@ import com.dd3boh.outertune.widget.WidgetLayout.PANE_GAP_DP
 import com.dd3boh.outertune.widget.WidgetLayout.SIDE_GAP_DP
 import com.dd3boh.outertune.widget.WidgetLayout.SMALL_GAP_DP
 import com.dd3boh.outertune.widget.WidgetLayout.UP_NEXT_COVER_DP
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -94,8 +101,13 @@ class MusicWidget(
     override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        // provideContent never returns, so a preview stops here.
-        if (fixed != null) provideContent { GlanceTheme { Body(fixed) } }
+        // provideContent never returns, so a preview stops here. A preview, and the dry run
+        // WidgetStore.warm makes of the widget off the main thread, are not the widget on the home
+        // screen: they leave no "Composed" line for the timings in logcat.
+        if (fixed != null) provideContent { GlanceTheme { Body(fixed, quiet = true) } }
+        // When a widget on a home screen is first drawn, or drawn again after its session ended:
+        // how long a new widget waited for this is the time to its first picture.
+        Log.i(WidgetStore.DRAW_TAG, "Drawing $id")
         val initial = WidgetStore.load(context)
         provideContent {
             // Collected rather than captured: provideGlance runs once for the life of this
@@ -105,6 +117,22 @@ class MusicWidget(
             GlanceTheme {
                 Body(drawn ?: initial)
             }
+        }
+    }
+}
+
+/**
+ * The widget composed once on a worker, in memory, for [WidgetStore.warm]: no widget, no session and
+ * nothing written (a preview made through [renderWidget] saves a layout file for the widget id it
+ * makes up, which is fine for a settings screen and not for every song change). What it leaves
+ * behind is what it drew: the pictures [WidgetPictures] and [WidgetGlass] keep for these bitmaps.
+ */
+@OptIn(ExperimentalGlanceRemoteViewsApi::class)
+internal suspend fun composeAhead(context: Context, settings: WidgetSettings, widthDp: Int, heightDp: Int, drawn: WidgetStore.Drawn) {
+    val state = mutablePreferencesOf().also { WidgetKeys.write(it, settings) }
+    withContext(Dispatchers.Default) {
+        GlanceRemoteViews().compose(context, DpSize(widthDp.dp, heightDp.dp), state) {
+            GlanceTheme { Body(drawn, quiet = true) }
         }
     }
 }
@@ -229,7 +257,7 @@ private class Look(
 }
 
 @Composable
-private fun Body(drawn: WidgetStore.Drawn) {
+private fun Body(drawn: WidgetStore.Drawn, quiet: Boolean = false) {
     val context = LocalContext.current
     val settings = WidgetKeys.read(currentState<Preferences>() ?: emptyPreferences())
     val snapshot = drawn.snapshot
@@ -238,6 +266,8 @@ private fun Body(drawn: WidgetStore.Drawn) {
     val h = size.height.value.toInt()
     val list = snapshot.list(settings.list)
     val plan = WidgetLayout.plan(w, h, settings, list.size, context.resources.configuration.fontScale, snapshot.upNext.size)
+    // Each drawing at each size, so the time from a tap or a song change to the widget is in logcat.
+    if (!quiet) Log.d(WidgetStore.DRAW_TAG, "Composed ${w}x$h ${plan.shape}, ${if (snapshot.isPlaying) "playing" else "paused"} ${snapshot.nowPlaying?.id}, ${list.size} in ${settings.list}")
     val paint = paintOf(settings, snapshot)
     // The now playing song's own file, not the list entry the id-keyed art map would otherwise
     // resolve to whenever this same song sits at the head of Recently played; the big one only where
@@ -252,7 +282,9 @@ private fun Body(drawn: WidgetStore.Drawn) {
     // looks are drawn on their cover blurred, when that is the background they have.
     val onCover = settings.style == WidgetStyle.FULL_COVER && cover != null
     val blurred = if (settings.style == WidgetStyle.SHELF && settings.backgroundShown == WidgetBackground.ARTWORK) {
-        val hero = if (settings.contentShown == WidgetContent.LIST) list.firstOrNull()?.let { drawn.art[it.id] } else small
+        // A list alone is drawn on its first song's cover, and while its list is empty on the cover
+        // of what is playing, which it then draws big (WidgetLooks.playingBig).
+        val hero = if (settings.contentShown == WidgetContent.LIST && list.isNotEmpty()) drawn.art[list.first().id] else small
         hero?.let { WidgetPictures.background(it, w, h, settings.look, settings.opacity) }
     } else null
     when {
@@ -278,6 +310,12 @@ private fun Body(drawn: WidgetStore.Drawn) {
 
 @Composable
 private fun openApp(): Action = actionStartActivity(WidgetCommands.appIntent(LocalContext.current))
+
+/**
+ * A song of a list tapped: it plays where the player is, and the app stays where it was, running or not
+ * (WidgetCommands.playSong). It used to open the app on the song, every time.
+ */
+private fun playOnTap(song: WidgetSong): Action = actionRunCallback<PlaySongAction>(WidgetCommands.songParameters(song))
 
 @Composable
 private fun Heading(which: WidgetList, paint: Paint, height: Int) {
@@ -467,20 +505,27 @@ private const val PICTURE_PLACEHOLDER = 0x1FFFFFFF
 
 /**
  * [content] at [spot] of a box [w] by [h] dp, from its top start: a look puts each thing where its
- * plan says. The box is the whole of its parent, padded on all four sides down to the spot, and
- * right to left the spot is mirrored here: where a thing lands depends on no gravity and on no
- * reading of start and end, which a widget's views and Glance's padding were seen to take apart.
+ * plan says. The box is the whole of its parent, padded on all four sides down to the spot
+ * ([Spot.around]), and right to left the spot is mirrored there: where a thing lands depends on no
+ * gravity and on no reading of start and end, which a widget's views and Glance's padding were seen
+ * to take apart. Glance puts a box's child at its start and top, and right to left the start is the
+ * right: padded on the left and the top alone (9 Nov), every part went to the right edge of the
+ * widget or of its row, the words and the buttons over the cover, Big cover's mosaic over the big
+ * cover, and every song's tap in Crate and Records to the end of its row.
+ *
+ * The thing is its spot's size and no more. It used to fill what the padding left, which is the
+ * spot only while the widget is exactly the size it was planned for: while the launcher had the
+ * widget at a new size and the app had not drawn it yet (a resize on a Samsung's home screen),
+ * every picture was stretched to the new room, records into ellipses. Now it stays as it was
+ * drawn, as far from the edge the language starts at, and the new layout replaces it when it is there.
  */
 @Composable
 private fun At(w: Int, h: Int, rtl: Boolean, spot: Spot, modifier: GlanceModifier = GlanceModifier, content: @Composable () -> Unit) {
-    val x = if (rtl) w - spot.x - spot.w else spot.x
+    val pad = spot.around(w, h, rtl)
     Box(
-        modifier = GlanceModifier.fillMaxSize().absolutePadding(
-            left = x.coerceAtLeast(0).dp, top = spot.y.coerceAtLeast(0).dp,
-            right = (w - x - spot.w).coerceAtLeast(0).dp, bottom = (h - spot.y - spot.h).coerceAtLeast(0).dp,
-        ),
+        modifier = GlanceModifier.fillMaxSize().absolutePadding(left = pad.left.dp, top = pad.top.dp, right = pad.right.dp, bottom = pad.bottom.dp),
     ) {
-        Box(modifier = modifier.fillMaxSize()) { content() }
+        Box(modifier = modifier.size(spot.w.dp, spot.h.dp)) { content() }
     }
 }
 
@@ -562,7 +607,8 @@ private fun LookWords(l: Look, look: LookPlan, at: Spot, song: WidgetSong?, pain
  * Big cover: the cover of what is playing big, its words over its top on their band and the pill of
  * buttons in frosted glass over its foot, and the list's covers as a mosaic round it, a row of the
  * mosaic at a time, each cover tapped to play its song. With a list alone the big cover is the
- * list's first song, its heading and name over it, and a tap plays it.
+ * list's first song, its heading and name over it, and a tap plays it. With nothing in the list
+ * yet, any look is what is playing big (WidgetLooks.playingBig), and a tap opens the app.
  */
 @Composable
 private fun BigCoverLook(l: Look, frame: GlanceModifier, list: List<WidgetSong>, which: WidgetList) {
@@ -571,11 +617,11 @@ private fun BigCoverLook(l: Look, frame: GlanceModifier, list: List<WidgetSong>,
     val hero = look.hero ?: return
     val context = LocalContext.current
     val density = context.resources.displayMetrics.density
-    val alone = l.paint.settings.contentShown == WidgetContent.LIST
+    val alone = l.paint.settings.contentShown == WidgetContent.LIST && list.isNotEmpty()
     val first = if (alone) list.firstOrNull() else null
     val song = first ?: l.song
     val art = if (alone) first?.let { l.firsts[it.id] ?: l.art[it.id] } else l.cover
-    val tap = first?.let { actionStartActivity(WidgetCommands.playIntent(context, it)) } ?: openApp()
+    val tap = first?.let { playOnTap(it) } ?: openApp()
     val onCover = l.paint.copy(text = OnCover, muted = OnCoverMuted)
     Box(modifier = frame) {
         look.heroPicture?.let { pic ->
@@ -601,7 +647,7 @@ private fun BigCoverLook(l: Look, frame: GlanceModifier, list: List<WidgetSong>,
                 Box(modifier = GlanceModifier.fillMaxSize()) {
                     for ((index, spot) in row) {
                         val pick = list.getOrNull(index + offset) ?: continue
-                        At(box.w, box.h, l.rtl, spot.at(-box.x, -box.y)) { MosaicCover(l, pick, spot, look.pickRadius, context) }
+                        At(box.w, box.h, l.rtl, spot.at(-box.x, -box.y)) { MosaicCover(l, pick, spot, look.pickRadius) }
                     }
                 }
             }
@@ -611,9 +657,9 @@ private fun BigCoverLook(l: Look, frame: GlanceModifier, list: List<WidgetSong>,
 
 /** A cover of Big cover's mosaic, rounded as its own picture (Android 11 and under cannot round a widget's image), tapped to play its song. */
 @Composable
-private fun MosaicCover(l: Look, song: WidgetSong, spot: Spot, radius: Int, context: Context) {
+private fun MosaicCover(l: Look, song: WidgetSong, spot: Spot, radius: Int) {
     val art = l.art[song.id]?.let { WidgetPictures.rounded(it, spot.w, radius) }
-    val modifier = GlanceModifier.size(spot.w.dp, spot.h.dp).clickable(actionStartActivity(WidgetCommands.playIntent(context, song)))
+    val modifier = GlanceModifier.size(spot.w.dp, spot.h.dp).clickable(playOnTap(song))
     if (art != null) {
         Image(provider = ImageProvider(art), contentDescription = song.title, contentScale = ContentScale.FillBounds, modifier = modifier)
     } else {
@@ -673,7 +719,7 @@ private fun RowsLook(l: Look, frame: GlanceModifier, list: List<WidgetSong>, whi
                             Box(
                                 modifier = GlanceModifier
                                     .fillMaxSize()
-                                    .clickable(actionStartActivity(WidgetCommands.playIntent(context, song)))
+                                    .clickable(playOnTap(song))
                                     .semantics { contentDescription = song.title },
                             ) {}
                         }
@@ -1032,7 +1078,8 @@ private fun Artwork(art: Bitmap?, w: Int, h: Int, paint: Paint, description: Str
 @Composable
 private fun Note(size: Int, tint: ColorProvider) {
     Image(
-        provider = ImageProvider(R.drawable.music_note),
+        // The rounded note of the app's own cover for a song without one (#150), as everywhere a cover is missing.
+        provider = ImageProvider(R.drawable.note_rounded),
         contentDescription = null,
         colorFilter = ColorFilter.tint(tint),
         modifier = GlanceModifier.size(size.dp),

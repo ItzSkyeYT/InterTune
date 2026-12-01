@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -24,11 +25,17 @@ import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.models.AiFilter
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
 import com.dd3boh.outertune.utils.shareSheet
 import com.zionhuang.innertube.models.ArtistItem
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.player.likeName
 
 @Composable
 fun YouTubeArtistMenu(
@@ -39,16 +46,21 @@ fun YouTubeArtistMenu(
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val libraryArtist by remember(artist.id) { database.artist(artist.id) }.collectAsState(initial = null)
+    val aiFilter by AiFilter.changes.collectAsState()
+    val scope = rememberCoroutineScope()
 
     YouTubeListItem(
         item = artist,
         trailingContent = {
+            val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
+                    haptic.tapTick()
                     database.query {
                         val libraryArtistLocal = libraryArtist
                         if (libraryArtistLocal != null) {
-                            update(libraryArtistLocal.artist.toggleLike())
+                            // The item's picture for a row that has none, as one made from a song's credits (ArtistPicture).
+                            update(libraryArtistLocal.artist.toggleLike().withPictureIfNone(artist.thumbnail))
                         } else {
                             insert(
                                 ArtistEntity(
@@ -65,7 +77,7 @@ fun YouTubeArtistMenu(
                 Icon(
                     painter = painterResource(if (libraryArtist?.artist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
                     tint = if (libraryArtist?.artist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                    contentDescription = null
+                    contentDescription = likeName(libraryArtist?.artist?.bookmarkedAt != null)
                 )
             }
 
@@ -75,6 +87,7 @@ fun YouTubeArtistMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.ARTIST,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -110,6 +123,11 @@ fun YouTubeArtistMenu(
                 putExtra(Intent.EXTRA_TEXT, artist.shareLink)
             }
             context.startActivity(context.shareSheet(intent))
+            onDismiss()
+        }
+        aiArtistMenuItem(artist.id, aiFilter) {
+            // Not cancelled with the menu, which closes at once.
+            scope.launch(NonCancellable) { toggleAiArtist(context, artist.id) }
             onDismiss()
         }
     }

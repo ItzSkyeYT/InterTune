@@ -50,6 +50,8 @@ import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.extensions.toMediaItem
+import com.dd3boh.outertune.models.DislikePlan
+import com.dd3boh.outertune.models.DontPlay
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
@@ -66,6 +68,16 @@ import com.dd3boh.outertune.utils.syncCoroutine
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.SongItem
 import kotlinx.coroutines.launch
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.Group
+import com.dd3boh.outertune.utils.Toaster
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.component.Feel
+import com.dd3boh.outertune.ui.player.likeName
+import com.dd3boh.outertune.utils.urlEncode
+import com.dd3boh.outertune.models.viewRoute
+import com.dd3boh.outertune.models.viewable
 
 @Composable
 fun YouTubeSongMenu(
@@ -84,13 +96,9 @@ fun YouTubeSongMenu(
 
     val librarySong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
     val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectAsState(initial = null)
-    val artists = remember {
-        song.artists.mapNotNull {
-            it.id?.let { artistId ->
-                MediaMetadata.Artist(id = artistId, name = it.name)
-            }
-        }
-    }
+    // Every credited artist, one YouTube gave no page as a search for its name (ArtistLinks): So What, of
+    // "Thread The Needle", was left out, and the choice offered Hoax and Dynamite MC alone.
+    val artists = remember { song.artists.viewable() }
 
     var showChooseQueueDialog by rememberSaveable {
         mutableStateOf(false)
@@ -103,6 +111,7 @@ fun YouTubeSongMenu(
     }
     var showBlockArtist by rememberSaveable { mutableStateOf(false) }
     val blockable = remember(song.id) { blockChoices(song.artists) }
+    val dontPlay = if (Unreleased.ARTIST_BLOCK) rememberDontPlay() else DontPlay.NONE
 
 
     ListItem(
@@ -121,8 +130,11 @@ fun YouTubeSongMenu(
             )
         },
         trailingContent = {
+            val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
+                    // Under the Vibration setting's Strong a like is two clicks, taking it back the pop.
+                    haptic.tapTick(if (librarySong?.song?.liked == true) Feel.POP else Feel.DOUBLE)
                     database.transaction {
                         librarySong.let { librarySong ->
                             // One push: toggleLike sends the like to YouTube itself. This sent it
@@ -146,7 +158,7 @@ fun YouTubeSongMenu(
                 Icon(
                     painter = painterResource(if (librarySong?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border),
                     tint = if (librarySong?.song?.liked == true) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                    contentDescription = null
+                    contentDescription = likeName(librarySong?.song?.liked == true)
                 )
             }
         }
@@ -155,6 +167,7 @@ fun YouTubeSongMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.SONG,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -166,7 +179,7 @@ fun YouTubeSongMenu(
             icon = Icons.Rounded.Radio,
             title = R.string.start_radio
         ) {
-            playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true)
+            playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true, radioAsked = true)
             onDismiss()
         }
         GridMenuItem(
@@ -226,12 +239,19 @@ fun YouTubeSongMenu(
             ) {
                 if (artists.size == 1) {
                     ActivityLog.note(context, database, song.id, SignalKind.ARTIST_PAGE)
-                    navController.navigate("artist/${artists[0].id}")
+                    artists[0].viewRoute { it.urlEncode() }?.let { navController.navigate(it) }
                     onDismiss()
                 } else {
                     showSelectArtistDialog = true
                 }
             }
+        } else {
+            // No artist to go to: the entry stays, greyed out, and says so (#150).
+            GridMenuItem(
+                icon = Icons.Rounded.Person,
+                title = R.string.no_artist_found,
+                enabled = false
+            ) {}
         }
         song.album?.let { album ->
             GridMenuItem(
@@ -249,7 +269,16 @@ fun YouTubeSongMenu(
             ActivityLog.note(context, database, song.id, SignalKind.SHARE)
             shareLink(ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration ?: 0, song.album != null), onDismiss)
         }
-        // Last, so that nothing anyone knows the place of moves.
+        // Beside Block artist, before it as the song comes before its artist, and after every item
+        // anyone knows the place of (DontPlay).
+        if (Unreleased.ARTIST_BLOCK) {
+            val held = dontPlay.has(song.id)
+            dontPlayMenuItem(held, dislike = DislikePlan.shown(Unreleased.DISLIKE, local = false)) {
+                toggleDontPlay(context, database, song.toMediaMetadata(), held, downloadUtil, liked = librarySong?.song?.liked == true)
+                onDismiss()
+            }
+        }
+        // Last of the items every song has, so that nothing anyone knows the place of moves.
         if (Unreleased.ARTIST_BLOCK && blockable.isNotEmpty()) {
             GridMenuItem(icon = BlockArtistIcon, title = R.string.menu_block_artist) { showBlockArtist = true }
         }
@@ -263,6 +292,7 @@ fun YouTubeSongMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { listOf(song.toMediaMetadata()) },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, listOf(song.toMediaMetadata()),
@@ -306,7 +336,8 @@ fun YouTubeSongMenu(
         ArtistDialog(
             navController = navController,
             artists = artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
         )
     }
 

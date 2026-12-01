@@ -18,7 +18,7 @@ import com.dd3boh.outertune.R
  * straight to one each: [RecognitionTileService] around you, [PhoneSongTileService] this phone.
  * Below Android 10 the phone's own sound cannot be had, so there is nothing to ask.
  */
-class RecognitionChoiceTileService : TileService() {
+class RecognitionChoiceTileService : GuardedTileService() {
 
     override fun onStartListening() {
         super.onStartListening()
@@ -43,6 +43,7 @@ class RecognitionChoiceTileService : TileService() {
                 openCollapsing(if (which == 0) RecognitionShortcut.intent(this) else PhoneListenActivity.intent(this))
             }
             .create()
-        showDialog(dialog)
+        // The panel's window is lent for this tap only: a tap reached once the panel has closed is dropped (#257).
+        unlessPanelGone { showDialog(dialog) }
     }
 }

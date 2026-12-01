@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -49,6 +50,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +73,7 @@ import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.component.PreferenceEntry
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.button.backButtonSurface
 import com.dd3boh.outertune.ui.utils.backToMain
@@ -79,6 +82,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.ui.utils.LocalLandscape
+import com.dd3boh.outertune.ui.screens.recap.RecapBanner
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapInSettings
 
 val SETTINGS_TAG = "Settings"
 
@@ -104,10 +109,31 @@ fun SettingsScreen(
     LaunchedEffect(tourRunning) { if (tourRunning) query = "" }
     if (Unreleased.SETTINGS_SEARCH) ScreenBackHandler(enabled = query.isNotEmpty()) { query = "" }
 
+    // What the panes hold once chosen there, so that turning the phone upright opens that screen
+    // as a page of its own, as Samsung's settings do; and what a page that was open upright is to
+    // open in the panes as the phone turns (SettingsFollowTheTurn).
+    var picked by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
+    val listHandle = remember(navController) { runCatching { navController.getBackStackEntry(Tour.ROUTE_SETTINGS).savedStateHandle }.getOrNull() }
+    val pending by remember(listHandle) { listHandle?.getStateFlow<ArrayList<String>?>(SETTINGS_PANES_OPEN, null) ?: MutableStateFlow<ArrayList<String>?>(null) }.collectAsState()
+
     // A window wide enough for it has the list and the chosen screen side by side.
     if (Unreleased.SETTINGS_TWO_PANE && LocalLandscape.current.windowWidth >= SettingsTwoPaneMinWidth) {
-        SettingsTwoPane(navController, scrollBehavior, tourRunning, query, onQueryChange = { query = it })
+        SettingsTwoPane(
+            navController, scrollBehavior, tourRunning, query, onQueryChange = { query = it },
+            initialOpen = pending,
+            onOpen = {
+                picked = ArrayList(it)
+                if (pending != null) listHandle?.set(SETTINGS_PANES_OPEN, null)
+            },
+        )
         return
+    }
+    // Upright again after the panes: the screen chosen there opens as a page of its own.
+    LaunchedEffect(Unit) {
+        picked?.let { chain ->
+            picked = null
+            if (!tourRunning) chain.forEach { navController.navigate(it) }
+        }
     }
     val focus = LocalFocusManager.current
 
@@ -115,6 +141,7 @@ fun SettingsScreen(
     // once"; this says "there is one now, and here it is", which is what the row needs to show.
     val pendingUpdate by LocalUpdateChecker.current.available.collectAsState()
     val updateBadgeLabel = stringResource(R.string.update_available_title)
+    val recapYear = rememberRecapInSettings()
 
     // The four cards, each a thing of its own so that they can be stacked or set two by two.
     val you: @Composable () -> Unit = {
@@ -122,21 +149,19 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().tourTarget(Tour.SETTINGS_YOU)
         ) {
             PreferenceEntry(
+                modifier = Modifier.tourTarget(Tour.ROW_ACCOUNT),
                 title = { Text(stringResource(R.string.grp_account_sync)) },
-                description = stringResource(R.string.settings_account_sync_description),
                 icon = { Icon(Icons.Rounded.AccountCircle, null) },
                 onClick = { navController.navigate("settings/account_sync") }
             )
             PreferenceEntry(
                 modifier = Modifier.tourTarget(Tour.ROW_LIBRARY),
                 title = { Text(stringResource(R.string.grp_library_and_content)) },
-                description = stringResource(R.string.settings_library_description),
                 icon = { Icon(Icons.AutoMirrored.Rounded.LibraryBooks, null) },
                 onClick = { navController.navigate("settings/library") }
             )
             PreferenceEntry(
                 title = { Text(stringResource(R.string.local_player_settings_title)) },
-                description = stringResource(R.string.settings_local_description),
                 icon = { Icon(Icons.Rounded.SdCard, null) },
                 onClick = { navController.navigate("settings/local") }
             )
@@ -149,7 +174,6 @@ fun SettingsScreen(
             PreferenceEntry(
                 modifier = Modifier.tourTarget(Tour.ROW_LOOK_AND_FEEL),
                 title = { Text(stringResource(R.string.look_and_feel)) },
-                description = stringResource(R.string.settings_look_and_feel_description),
                 icon = { Icon(Icons.Rounded.Palette, null) },
                 onClick = { navController.navigate("settings/appearance") }
             )
@@ -157,7 +181,6 @@ fun SettingsScreen(
             if (Unreleased.WIDGETS_PAGE) {
                 PreferenceEntry(
                     title = { Text(stringResource(R.string.widgets)) },
-                    description = stringResource(R.string.settings_widgets_description),
                     icon = { Icon(Icons.Rounded.Widgets, null) },
                     onClick = { navController.navigate("settings/widgets") }
                 )
@@ -165,22 +188,27 @@ fun SettingsScreen(
             PreferenceEntry(
                 modifier = Modifier.tourTarget(Tour.ROW_PLAYER),
                 title = { Text(stringResource(R.string.player_and_audio)) },
-                description = stringResource(R.string.settings_player_description),
                 icon = { Icon(Icons.Rounded.PlayArrow, null) },
                 onClick = { navController.navigate("settings/player") }
             )
             PreferenceEntry(
                 title = { Text(stringResource(R.string.recognise_settings)) },
-                description = stringResource(R.string.recognise_settings_description),
                 icon = { Icon(Icons.Rounded.GraphicEq, null) },
                 onClick = { navController.navigate("settings/recognition") }
             )
             PreferenceEntry(
                 title = { Text(stringResource(R.string.lyrics_settings_title)) },
-                description = stringResource(R.string.settings_lyrics_description),
                 icon = { Icon(Icons.Rounded.Lyrics, null) },
                 onClick = { navController.navigate("settings/library/lyrics") }
             )
+            // Where rooms are offered at all, and last, so that nothing above it moves.
+            if (togetherAvailable) {
+                PreferenceEntry(
+                    title = { Text(stringResource(R.string.together_title)) },
+                    icon = { Icon(Icons.Rounded.Group, null) },
+                    onClick = { navController.navigate("settings/together") }
+                )
+            }
         }
     }
     val kept: @Composable () -> Unit = {
@@ -188,15 +216,14 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth().tourTarget(Tour.SETTINGS_KEPT)
         ) {
             PreferenceEntry(
+                modifier = Modifier.tourTarget(Tour.ROW_STORAGE),
                 title = { Text(stringResource(R.string.grp_storage_and_downloads)) },
-                description = stringResource(R.string.settings_storage_description),
                 icon = { Icon(Icons.Rounded.Storage, null) },
                 onClick = { navController.navigate("settings/storage") }
             )
             if (Unreleased.BATTERY_MODES) {
                 PreferenceEntry(
                     title = { Text(stringResource(R.string.battery_use)) },
-                    description = stringResource(R.string.battery_use_entry),
                     icon = { Icon(Icons.Rounded.Battery5Bar, null) },
                     onClick = { navController.navigate("settings/battery") },
                     modifier = Modifier.tourTarget(Tour.ROW_BATTERY),
@@ -205,13 +232,11 @@ fun SettingsScreen(
             PreferenceEntry(
                 modifier = Modifier.tourTarget(Tour.ROW_BACKUP),
                 title = { Text(stringResource(R.string.backup_restore)) },
-                description = stringResource(R.string.settings_backup_description),
                 icon = { Icon(Icons.Rounded.Backup, null) },
                 onClick = { navController.navigate("settings/backup") }
             )
             PreferenceEntry(
                 title = { Text(stringResource(R.string.grp_privacy_and_history)) },
-                description = stringResource(R.string.settings_privacy_description),
                 icon = { Icon(Icons.Rounded.Shield, null) },
                 onClick = { navController.navigate("settings/privacy") }
             )
@@ -239,7 +264,7 @@ fun SettingsScreen(
                 },
                 description = pendingUpdate?.let {
                     stringResource(R.string.update_available, it.versionName)
-                } ?: stringResource(R.string.settings_updates_description),
+                },
                 onClick = { navController.navigate("settings/updates") }
             )
             // Held for 0.11 along with the engine it describes: see Unreleased. The log it would
@@ -249,20 +274,17 @@ fun SettingsScreen(
                 PreferenceEntry(
                     title = { Text(stringResource(R.string.recommendations)) },
                     icon = { Icon(Icons.Rounded.AutoAwesome, null) },
-                    description = stringResource(R.string.settings_recommendations_description),
                     onClick = { navController.navigate("settings/recommendations") }
                 )
             }
             PreferenceEntry(
                 title = { Text(stringResource(R.string.advanced)) },
-                description = stringResource(R.string.settings_advanced_description),
                 icon = { Icon(Icons.Rounded.Tune, null) },
                 onClick = { navController.navigate("settings/advanced") }
             )
             PreferenceEntry(
                 modifier = Modifier.tourTarget(Tour.ROW_ABOUT),
                 title = { Text(stringResource(R.string.about)) },
-                description = stringResource(R.string.settings_about_description),
                 icon = { Icon(Icons.Rounded.Info, null) },
                 onClick = { navController.navigate("settings/about") }
             )
@@ -286,7 +308,14 @@ fun SettingsScreen(
             SettingsSearchField(query, onQueryChange = { query = it }, modifier = Modifier.tourTarget(Tour.SETTINGS_SEARCH_FIELD))
             Spacer(modifier = Modifier.height(16.dp))
         }
-        if (Unreleased.SETTINGS_SEARCH && query.isNotBlank()) {
+        val searching = Unreleased.SETTINGS_SEARCH && query.isNotBlank()
+        // The year's InterTune Recap, from its reveal day: the way back to it after its pop-up, just
+        // under the search field. While something is typed the results take its place.
+        if (Unreleased.RECAP && recapYear != null && !searching) {
+            RecapBanner(recapYear)
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        if (searching) {
             val search = rememberSettingsSearch()
             val hits = remember(search, query) { search.search(query) }
             SettingsSearchResults(hits, query, onPick = { hit ->

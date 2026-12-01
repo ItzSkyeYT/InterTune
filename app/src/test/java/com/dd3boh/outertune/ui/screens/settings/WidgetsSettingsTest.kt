@@ -59,11 +59,11 @@ class WidgetsSettingsTest {
     // ---- the flag, and where the page is listed ----
 
     @Test
-    fun `the flag is on in debug and preview builds and off in a release`() {
+    fun `the flag is on in every build, a release included`() {
         val flags = kotlin("constants/Unreleased.kt")
-        assertTrue(flags.lines().any { it.trim() == "val WIDGETS_PAGE = BuildConfig.DEBUG" })
+        assertTrue(flags.lines().any { it.trim() == "val WIDGETS_PAGE = true" })
         val released = File("src/test/java/com/dd3boh/outertune/constants/ReleasedFlagsTest.kt").readText()
-        assertFalse("WIDGETS_PAGE" in released)
+        assertTrue("WIDGETS_PAGE" in released)
     }
 
     @Test
@@ -242,7 +242,7 @@ class WidgetsSettingsTest {
     @Test
     fun `the words are the ones that were drawn, in English and in French`() {
         for ((name, en, fr) in words) {
-            assertTrue("$name in English", "<string name=\"$name\" translatable=\"false\">$en</string>" in english)
+            assertTrue("$name in English", "<string name=\"$name\">$en</string>" in english)
             assertTrue("$name in French", "<string name=\"$name\">$fr</string>" in french)
         }
         // A size in cells is figures and a sign, the same in every language.
@@ -261,7 +261,11 @@ class WidgetsSettingsTest {
     @Test
     fun `every one of the words is read by the code`() {
         val used = page + kotlin("ui/screens/settings/SettingsScreen.kt") + kotlin("ui/screens/settings/SettingsTwoPane.kt")
-        for ((name, _, _) in words) assertTrue("$name is not used", "R.string.$name" in used)
+        // The line under Widgets in Settings is gone (24 Nov 2026: it only said what the name says); its words stay in the
+        // files for translators until a cleanup.
+        val noLongerShown = setOf("settings_widgets_description")
+        for ((name, _, _) in words) if (name !in noLongerShown) assertTrue("$name is not used", "R.string.$name" in used)
+        assertFalse("R.string.settings_widgets_description" in used)
         assertTrue("R.string.widgets_cells" in page)
     }
 

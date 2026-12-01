@@ -165,6 +165,8 @@ class FailureLogTest {
             "viewmodels/BackupRestoreViewModel.kt" to 3,
             "ui/screens/settings/fragments/BackupRestoreFrag.kt" to 2,
             "ui/dialog/ImportM3uDialog.kt" to 2,
+            "playback/automix/MixStores.kt" to 1,
+            "playback/DownloadUtil.kt" to 1,
             "recognition/RecognitionEngine.kt" to 2,
         )
         val short = records.filter { (path, least) -> source(path).count { "FailureLog.record(" in it } < least }

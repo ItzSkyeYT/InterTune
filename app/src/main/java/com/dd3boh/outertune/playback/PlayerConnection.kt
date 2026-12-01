@@ -21,18 +21,27 @@ import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.STATE_ENDED
 import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Timeline
+import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.constants.PlayingQueueKey
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.currentMetadata
 import com.dd3boh.outertune.extensions.getCurrentQueueIndex
 import com.dd3boh.outertune.extensions.getQueueWindows
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.togglePlayPause
 import com.dd3boh.outertune.lyrics.LyricsLookup
+import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.queues.Queue
+import com.dd3boh.outertune.extensions.nextRepeatMode
+import com.dd3boh.outertune.together.RoomListen
+import com.dd3boh.outertune.together.RoomPlayNext
+import com.dd3boh.outertune.together.RoomTap
+import com.dd3boh.outertune.together.listensOnly
+import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.reportException
@@ -43,7 +52,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.akanework.gramophone.logic.utils.SemanticLyrics
@@ -85,8 +97,18 @@ class PlayerConnection(
     )
     val waitingForNetworkConnection: StateFlow<Boolean> = service.waitingForNetworkConnection.asStateFlow()
     val mediaMetadata = MutableStateFlow(player.currentMetadata)
+
+    /**
+     * The row of the song the saved queue came back to, read with it (init), until play loads it. The
+     * song on screen was shown from that read, and the database was asked for its row only after it:
+     * on a phone busy starting, the heart stood empty meanwhile over a liked song (his report of
+     * 27 Nov 2026). See RestoredRow.
+     */
+    private val restoredRow = RestoredRow<Song> { it.id }
+
+    /** The song on screen's row: led by the one read with the saved queue while that is the song, then the database's own. */
     val currentSong = mediaMetadata.flatMapLatest {
-        database.song(it?.id)
+        restoredRow.lead(it?.id, database.song(it?.id))
     }
     /** The playing song's lyrics, with the id of the song they are of: the last song's stay up while the next one's are looked up. */
     val currentLyrics: Flow<Pair<String, SemanticLyrics>> = LyricsLookup.bySong(mediaMetadata) { mediaMetadata ->
@@ -117,6 +139,27 @@ class PlayerConnection(
     val canSkipPrevious = MutableStateFlow(true)
     val canSkipNext = MutableStateFlow(true)
 
+    /**
+     * This phone only listens in a listening room (listensOnly, his word of 26 Nov 2026, Spotify's Jam): shuffle, previous,
+     * next, repeat and the seek bar are shown disabled where they are, and the play button is a mute ([roomMuteButton]).
+     */
+    val roomListens = MutableStateFlow(false)
+
+    /** The play button is a mute: this phone listens, and is not paused here by the phone itself (a call, headphones out). */
+    val roomMuteButton = MutableStateFlow(false)
+
+    /** This phone muted in the room: its player plays on in step, silent (MusicService.roomMuted). */
+    val roomMuted: StateFlow<Boolean> get() = service.roomMuted
+
+    /**
+     * A song or a list started on a phone that only listens in a room: asked first, "Leave the room to play this?" (the host
+     * who gave control away: take it back to play this). Null while nothing is asked. [play] leaves (or takes control) and
+     * plays it.
+     */
+    data class LeaveToPlay(val host: Boolean, val play: () -> Unit)
+
+    val leaveToPlay = MutableStateFlow<LeaveToPlay?>(null)
+
     val error = MutableStateFlow<PlaybackException?>(null)
 
     init {
@@ -131,12 +174,34 @@ class PlayerConnection(
         shuffleModeEnabled.value = player.shuffleModeEnabled
         repeatMode.value = player.repeatMode
 
+        // In a listening room the transport hangs on who controls the music (listensOnly), which no event of the player's says.
+        scope.launch {
+            service.together.flatMapLatest { room ->
+                room?.status?.map { Triple(listensOnly(it), listensOnly(it) && !it.pausedHere, it.roomShuffle) } ?: flowOf(Triple(false, false, null))
+            }
+                .distinctUntilChanged()
+                .collect { (listens, muteButton, _) ->
+                    val changed = roomListens.value != listens
+                    roomListens.value = listens
+                    roomMuteButton.value = muteButton
+                    // The room's shuffle on a guest's buttons (RoomListen.shownShuffle).
+                    shuffleModeEnabled.value = shownShuffle()
+                    // Of the room, Previous and Next only hang on [roomListens]. Its first word comes as the app opens,
+                    // while the player is empty and the saved queue isn't loaded yet: asked then, both went off until
+                    // Play was tapped, though each loads the saved queue itself (30 Nov 2026, in 0.13 only).
+                    if (changed) updateCanSkipPreviousAndNext()
+                }
+        }
+
         scope.launch {
             // Only what Play can load: with Persistent queue off the board holds no saved queue,
             // and the rows are the ones saved before the switch went off (SavedQueueShown.song).
-            val resumption = if (SavedQueueShown.song(player.currentMetadata != null, service.dataStore.get(PersistentQueueKey, true))) {
-                database.getResumptionQueue(service.dataStore[PlayingQueueKey])
+            val restored = if (SavedQueueShown.song(player.currentMetadata != null, service.dataStore.get(PersistentQueueKey, true))) {
+                database.getResumption(service.dataStore[PlayingQueueKey])
             } else null
+            val resumption = restored?.queue
+            // Before the song is shown, which asks for its row: see restoredRow.
+            if (player.currentMetadata == null) restoredRow.set(restored?.current)
             mediaMetadata.value = player.currentMetadata ?: resumption?.getCurrentSong()
             if (resumption != null && player.currentMediaItem == null) {
                 restoredPosition.value = resumption.lastSongPos.takeIf { it > 0 }
@@ -155,6 +220,15 @@ class PlayerConnection(
      * The loading is here now, for all of them. setCurrQueue never prepares; the toggle does.
      */
     fun togglePlayPause() {
+        // A guest who listens in a room: the button is a mute, its player in step with the room either way (RoomListen).
+        val room = service.together.value
+        if (room != null && roomMuteButton.value) {
+            room.toggleMute()
+            return
+        }
+        // A saved queue that had played to its end starts again from its first song, as a queue that ends while the
+        // app runs does (playSafe): loaded at its end, the first tap played its last moment and stopped.
+        if (player.currentMediaItem == null) service.queueBoard.startOverIfEnded()
         loadQueueIfEmpty().togglePlayPause()
     }
 
@@ -164,6 +238,24 @@ class PlayerConnection(
      */
     fun loadSavedQueue() {
         loadQueueIfEmpty()
+    }
+
+    /**
+     * Songs were taken out of the saved queue before play, the player holding nothing yet (the
+     * queue sheet after a restart): the song on screen and where it starts are the queue's again.
+     * The song the queue was on may be one of those taken out, and the one that followed it is what
+     * plays now, from its top (MultiQueueObject.removeAtPlayIndex); a queue with nothing left shows
+     * no song. The sheet and the artwork strip read the queue board again too
+     * (MusicService.unloadedQueueChanged). Once the player holds the queue its own events say all
+     * this, and nothing is done.
+     */
+    fun storedQueueEdited() {
+        if (player.currentMediaItem != null) return
+        val queue = service.queueBoard.getCurrentQueue()
+        val song = queue?.takeIf { it.getSize() > 0 }?.getCurrentSong()
+        mediaMetadata.value = song
+        restoredPosition.value = queue?.lastSongPos?.takeIf { song != null && it > 0 }
+        service.unloadedQueueChanged.value += 1
     }
 
     fun playQueue(
@@ -178,21 +270,71 @@ class PlayerConnection(
         originSlot: Int = -1,
         /** When a card was tapped to start this, so the listen can meet its impression. */
         tappedAt: Long? = null,
+        /**
+         * The card was in Quick picks' row built under the Discover chip: its queue holds only songs
+         * never heard, as a Discover something new card's does by its origin (NeverHeardQueue).
+         */
+        discoverRow: Boolean = false,
+        /** Start radio on a song: in a listening room a whole start, not a song tapped (RoomTap). */
+        radioAsked: Boolean = false,
     ) {
-        service.playQueue(
-            queue = queue,
-            shouldResume = shouldResume,
-            replace = replace,
-            title = title,
-            isRadio = isRadio,
-            origin = origin,
-            originSlot = originSlot,
-            tappedAt = tappedAt,
-        )
+        val start = {
+            service.playQueue(
+                queue = queue,
+                shouldResume = shouldResume,
+                replace = replace,
+                title = title,
+                isRadio = isRadio,
+                origin = origin,
+                originSlot = originSlot,
+                tappedAt = tappedAt,
+                discoverRow = discoverRow,
+                radioAsked = radioAsked,
+            )
+        }
+        // On a phone that follows a room (his word of 26 Nov 2026, Spotify's Jam): a guest the host lets control the music
+        // plays it for everyone; any other is asked whether to leave the room to play it, as in a Jam.
+        // Not while this phone casts on its own (GuestCast): its cast plays its own music, as before (review of 27 Nov 2026).
+        val room = service.together.value
+        if (room != null && room.following && !room.status.value.ownWay) {
+            if (room.controls) {
+                scope.launch {
+                    val songs = roomSongsOf(queue, radioAsked)
+                    if (songs.isEmpty()) Toaster.show(service, service.getString(R.string.together_suggested_files))
+                    else room.playForRoom(songs)
+                }
+                return
+            }
+            leaveToPlay.value = LeaveToPlay(host = room.owner) {
+                if (room.owner) room.takeBack() else room.leave()
+                start()
+            }
+            return
+        }
+        start()
     }
 
-    /** The listener is choosing the next song themselves; the next transition is not an autoplay. */
-    fun markUserChoice() { service.userChoicePending = true }
+    /** What a start plays, for the room: the song tapped, or the list from its first song, files on this phone left out. */
+    private suspend fun roomSongsOf(queue: Queue, radioAsked: Boolean): List<MediaMetadata> {
+        val songs = RoomTap.songOf(queue, radioAsked)?.let { listOf(it) } ?: runCatching { queue.getInitialStatus() }.getOrNull()
+            ?.let { status -> status.items.drop(status.mediaItemIndex.coerceAtLeast(0)) }
+            .orEmpty()
+        return RoomPlayNext.plan(songs).toRoom
+    }
+
+    /**
+     * The listener is choosing the next song themselves; the next transition is not an autoplay.
+     * [songId], the song chosen, is asked of YouTube even if it was set aside as gone (AskedFor).
+     */
+    fun markUserChoice(songId: String? = null) {
+        service.userChoicePending = true
+        songId?.let(service::askedFor)
+    }
+
+    /** Retry on the player's error: the song is asked of YouTube again, even if it was set aside as gone (AskedFor). */
+    fun askAgain() {
+        player.currentMediaItem?.mediaId?.let(service::askedFor)
+    }
 
     /**
      * Add item to queue, right after current playing item
@@ -203,6 +345,9 @@ class PlayerConnection(
      * Add items to queue, right after current playing item
      */
     fun enqueueNext(items: List<MediaItem>) {
+        // A guest following a room has one Play next: it goes to the room (the person in control puts it next),
+        // as the queue here is only a copy of theirs.
+        if (toRoom(items, atEnd = false)) return
         service.enqueueNext(items)
     }
 
@@ -215,7 +360,51 @@ class PlayerConnection(
      * Add items to end of current queue
      */
     fun enqueueEnd(items: List<MediaItem>) {
+        // The same for Add to queue: the end of the room's queue, not of this phone's copy.
+        if (toRoom(items, atEnd = true)) return
         service.enqueueEnd(items)
+    }
+
+    /**
+     * The room this phone follows as a guest, whose queue here is only a copy of the room's: its Play next and Add to
+     * queue go to the room ([toRoom]). Null for the person in control, with no room, and while this phone casts on its
+     * own (GuestCast): its Play next and Add to queue are its own then.
+     */
+    private fun followedRoom() = service.together.value?.takeIf { it.following && !it.status.value.ownWay }
+
+    /**
+     * Add to queue goes to the end of the room's queue, with no choice of this phone's queues: it follows a room as a
+     * guest ([followedRoom]). Every menu's Add to queue asks this as its choice opens (AddToQueueDialog).
+     */
+    val addsToRoom: Boolean get() = followedRoom() != null
+
+    /**
+     * For a guest following a room: sends [items] to the room (next, or at its end) and says so, with what was left
+     * out and why. True when it was done here; false for the person in control and a guest on its own way.
+     */
+    private fun toRoom(items: List<MediaItem>, atEnd: Boolean): Boolean {
+        val room = followedRoom() ?: return false
+        // Nobody plays for the room (the host away): nothing sent goes anywhere, and the phone's own queue is the room's copy.
+        if (room.status.value.nobodyPlays) {
+            Toaster.show(service, service.getString(R.string.together_nobody_plays_short))
+            return true
+        }
+        val plan = com.dd3boh.outertune.together.RoomPlayNext.plan(items.mapNotNull { it.metadata })
+        val lines = mutableListOf<String>()
+        if (plan.toRoom.isNotEmpty()) {
+            room.suggestAll(plan.toRoom, atEnd)
+            val n = plan.toRoom.size
+            lines += when {
+                plan.dropped > 0 -> service.resources.getQuantityString(R.plurals.together_suggested_cut, n, n)
+                n == 1 -> service.getString(if (atEnd) R.string.together_suggested_end else R.string.together_suggested)
+                else -> service.resources.getQuantityString(if (atEnd) R.plurals.together_suggested_many_end else R.plurals.together_suggested_many, n, n)
+            }
+        }
+        // Not added to the guest's own queue either: the room's queue would overwrite it.
+        if (plan.localSkipped > 0) lines += service.getString(R.string.together_suggested_files)
+        if (lines.isEmpty()) return false
+        com.dd3boh.outertune.utils.Toaster.show(service, lines.joinToString("\n"))
+        return true
     }
 
     /** The song on screen, which after a cold start the player does not hold yet: see MusicService.toggleLibrary. */
@@ -239,8 +428,9 @@ class PlayerConnection(
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (mediaItem != null) {
             restoredPosition.value = null
+            restoredRow.clear()
             // See onTimelineChanged.
-            shuffleModeEnabled.value = player.shuffleModeEnabled
+            shuffleModeEnabled.value = shownShuffle()
         }
         mediaMetadata.value = mediaItem?.metadata
         currentMediaItemIndex.value = player.currentMediaItemIndex
@@ -251,13 +441,14 @@ class PlayerConnection(
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
         if (!timeline.isEmpty) {
             restoredPosition.value = null
+            restoredRow.clear()
             // The restored queue's shuffle stood in for the player's while the player was empty
             // (see init), and goes with the position. Playing something else instead of the
             // restored queue leaves the player's own flag as it was, so no change event came to
             // replace the stand-in: shuffle showed on over a queue playing in order, and the
             // first tap turned it on rather than off. Resuming the restored queue does not
             // flicker, because setCurrQueue sets the flag in the same call that loads the songs.
-            shuffleModeEnabled.value = player.shuffleModeEnabled
+            shuffleModeEnabled.value = shownShuffle()
         }
         queueWindows.value = player.getQueueWindows()
         queuePlaylistId.value = service.queuePlaylistId
@@ -270,12 +461,35 @@ class PlayerConnection(
      * Shuffles the queue
      */
     fun triggerShuffle() {
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
+        // On a phone that follows a room, the room's shuffle: asked of the one in control, or who decides said (MusicService).
+        if (service.roomShuffleAsked()) return
+        // Of the service's own player, which the tap has just loaded the saved queue into, with its shuffle (see
+        // [loadQueueIfEmpty]). [player], routed with casting built in, hears of that load only on the main looper's next
+        // turn: over a queue saved with shuffle on it still said off, so after a restart the first tap turned shuffle on
+        // once more and nothing changed (the end-to-end test of 29 Nov 2026).
+        val active = service.activePlayer
+        active.shuffleModeEnabled = !active.shuffleModeEnabled
         updateCanSkipPreviousAndNext()
     }
 
+    /**
+     * The shuffle the buttons show: the room's on a phone that follows one, whose copy of the room's queue is in the room's
+     * order with its own player's shuffle off; the player's own otherwise (RoomListen.shownShuffle, review of 27 Nov 2026).
+     */
+    private fun shownShuffle(): Boolean {
+        val room = service.together.value?.takeIf { it.following && !it.status.value.ownWay }
+        return RoomListen.shownShuffle(follows = room != null, roomShuffle = room?.status?.value?.roomShuffle, playerShuffle = player.shuffleModeEnabled)
+    }
+
+    /** Repeat's next mode, off, all, one: for the room when this phone, a guest, controls the music with everyone. */
+    fun toggleRepeat() {
+        // On a phone that follows a room, the room's repeat, as shuffle (MusicService.roomRepeatAsked).
+        if (service.roomRepeatAsked()) return
+        player.repeatMode = nextRepeatMode(player.repeatMode)
+    }
+
     override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-        shuffleModeEnabled.value = enabled
+        shuffleModeEnabled.value = shownShuffle()
         updateCanSkipPreviousAndNext()
     }
 
@@ -299,10 +513,20 @@ class PlayerConnection(
                     || player.isCommandAvailable(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             canSkipNext.value = window.isLive() && window.isDynamic
                     || player.isCommandAvailable(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+            // A guest who listens in a room: shown disabled where they are (RoomListen).
+            if (roomListens.value) {
+                canSkipPrevious.value = false
+                canSkipNext.value = false
+            }
         } else {
             canSkipPrevious.value = false
             canSkipNext.value = false
         }
+    }
+
+    /** Next, as the app's Next buttons press it, on [player], the saved queue loaded first. */
+    fun skipToNext(player: Player = loadQueueIfEmpty()) {
+        player.seekToNext()
     }
 
     fun dispose() {
@@ -320,6 +544,8 @@ class PlayerConnection(
      */
     fun loadQueueIfEmpty(): Player {
         if (player.currentMediaItem == null) service.queueBoard.setCurrQueue()
+        // What the tap does next on it is the listener's, by hand, in a listening room too (MusicService.byHand).
+        service.byHand()
         return service.activePlayer
     }
 

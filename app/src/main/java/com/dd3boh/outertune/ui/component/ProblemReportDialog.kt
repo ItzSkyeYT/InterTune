@@ -101,6 +101,13 @@ private const val FORM_LOG_LIMIT = 5000
  */
 internal const val FORM_LINK_LIMIT = 4500
 
+/**
+ * The sign-in address at most, which holds the form's link escaped a second time (ProblemLog.signInLength). Signed out
+ * of GitHub, the sign-in page answers 500 from about 6,900 (measured 15 Nov 2026 with filler links: 6,805 opens, 7,061
+ * fails); a log full of spaces and colons reaches that with a link of 4,430, well under FORM_LINK_LIMIT. 6,600 keeps a margin.
+ */
+internal const val FORM_SIGN_IN_LIMIT = 6600
+
 /** What happened, as typed, in the form's link at most: the rest of the link is the log's. */
 internal const val FORM_WHAT_LIMIT = 1000
 
@@ -123,6 +130,13 @@ private class LogChoice(
     /** The settings that bear on the problem and the steps before it ([ReportExtras]): empty and null without Unreleased.REPORT_PLUS. */
     val settings: List<String> = emptyList(),
     val trail: String? = null,
+    /** The newest run in which something went wrong ([latestProblemFirst]): listed first, picked, and marked. */
+    val latestProblem: Boolean = false,
+    /**
+     * The newest run in which something went wrong, when it is from an older build than the one installed: listed
+     * after "Now", not picked, and marked as from an older version ([reportOrder]).
+     */
+    val olderProblem: Boolean = false,
 ) {
     val version: String get() = run?.versionName ?: BuildConfig.VERSION_NAME
     val build: String get() = run?.build ?: ProblemLog.build()
@@ -134,6 +148,13 @@ private class LogChoice(
 }
 
 /**
+ * The player's error, opened from its error screen: [lines] for the report's heading (the error, the
+ * client the stream came from, what each client answered), the error in [full] for its end, and the
+ * issue's [title] when it is sent.
+ */
+class PlayerErrorReport(val lines: List<String>, val full: String, val title: String)
+
+/**
  * The last thing that went wrong, as the app noted it, to copy or to take to the bug form.
  *
  * Opened from About. The log is read when this opens and shown before anything is done with it:
@@ -142,7 +163,14 @@ private class LogChoice(
  * the newest first and picked, so a fault from before an update can be sent too.
  */
 @Composable
-fun ProblemReportDialog(onDismiss: () -> Unit) {
+fun ProblemReportDialog(
+    onDismiss: () -> Unit,
+    /**
+     * Opened from the player's error screen (7 Nov 2026: whoever meets an error there can send it
+     * in a tap): this run's report carries it, and the issue is named after it.
+     */
+    playerError: PlayerErrorReport? = null,
+) {
     val context = LocalContext.current
     var choices by remember { mutableStateOf<List<LogChoice>?>(null) }
     var picked by rememberSaveable { mutableIntStateOf(0) }
@@ -175,13 +203,24 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
                     LogChoice(it, excerpt, emptyList(), installedFrom, phoneNow, settings = extras?.settings.orEmpty())
                 }
             } else emptyList()
-            listOf(now) + earlier
+            // The newest run in which something went wrong comes first and is the one picked: a
+            // report sent right after the app was opened again showed a run with nothing in it
+            // (#97, 7 Nov 2026), while the fault was in the run before. Only when it is of the build
+            // installed: a fault of an older build is not what a report from this one is about, and
+            // went out stamped with the old version (15 Nov 2026). Then "Now" stays picked, and the
+            // older fault is listed after it, marked.
+            val order = reportOrder(listOf(now) + earlier, { it.excerpt.faultAt != null }, { it.version == BuildConfig.VERSION_NAME })
+            order.items.mapIndexed { i, c -> if (i == order.marked) c.marked(order.older) else c }
         }
     }
     val all = choices
     val choice = all?.getOrNull(picked)
     val found = choice?.excerpt
-    val text = remember(choice) { choice?.report() }
+    // The player's error goes with this run's report only: an earlier run's log is not where it happened.
+    val withPlayer = playerError != null && choice != null && choice.run == null
+    val text = remember(choice, playerError) {
+        choice?.report()?.let { if (withPlayer) ProblemLog.withPlayerError(it, playerError!!.lines, playerError.full) else it }
+    }
 
     // Send to InterTune (Unreleased.REPORT_RELAY): the report goes to intertune.app, which files the issue
     // and gives back its link (ReportRelay). A fork keeps Copy only (FORKS.md).
@@ -194,6 +233,9 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<ReportRelay.Outcome?>(null) }
     val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    // A failed send says so at the top, and the page goes there: the box under which it stood was out of sight.
+    LaunchedEffect(outcome) { if (outcome is ReportRelay.Outcome.Failed) scroll.animateScrollTo(0) }
     when (val done = outcome) {
         is ReportRelay.Outcome.Sent -> return SentDialog(done, onDismiss)
         ReportRelay.Outcome.Held -> return HeldDialog(onDismiss)
@@ -211,8 +253,10 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
             .build()
         // The log as much as the link holds: see FORM_LINK_LIMIT.
         val room = FORM_LINK_LIMIT - form.toString().length - "&logs=".length
+        // The same link escaped again, as the sign-in page holds it: see FORM_SIGN_IN_LIMIT.
+        val signInRoom = FORM_SIGN_IN_LIMIT - ProblemLog.SIGN_IN_ADDRESS - ProblemLog.signInLengthOfLink("$form&logs=")
         val uri = form.buildUpon()
-            .appendQueryParameter("logs", ProblemLog.fittedForLink(text.orEmpty(), room, FORM_LOG_LIMIT))
+            .appendQueryParameter("logs", ProblemLog.fittedForLink(text.orEmpty(), room, FORM_LOG_LIMIT, signInRoom))
             .build()
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         onDismiss()
@@ -224,11 +268,16 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
         text = {
             // One scroll for the words, the list and the log together, so the buttons stay on a
             // short screen. The log's long lines scroll sideways by themselves.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(scroll)) {
+                (outcome as? ReportRelay.Outcome.Failed)?.let {
+                    SendFailedNote(it)
+                    Spacer(Modifier.height(12.dp))
+                }
                 Text(
                     stringResource(
                         when {
                             found == null -> R.string.problem_report_reading
+                            withPlayer -> R.string.problem_report_player
                             found.lines.isEmpty() -> if (choice?.run == null) R.string.problem_report_empty else R.string.problem_report_nothing_then
                             found.faultAt == null -> if (choice?.run == null) R.string.problem_report_none else R.string.problem_report_none_then
                             else -> R.string.problem_report_found
@@ -240,7 +289,8 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
                     // The steps are this run's; a run before it, or a quiet one, has its settings only.
                     Text(stringResource(if (choice.trail != null) R.string.problem_report_extras else R.string.problem_report_extras_settings))
                 }
-                if (all != null && all.size > 1) {
+                // From the player's error the report is that error's: no list of earlier runs to choose among.
+                if (all != null && all.size > 1 && playerError == null) {
                     Spacer(Modifier.height(12.dp))
                     LogList(all, picked, showAll, onPick = { picked = it }, onShowAll = { showAll = true })
                 }
@@ -259,20 +309,28 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
                     // GitHub knows who files there: the way to reach someone is for anonymous reports only.
                     if (!withGitHub) {
                         Spacer(Modifier.height(8.dp))
-                        val failed = outcome is ReportRelay.Outcome.Failed
                         OutlinedTextField(
                             value = words.contact,
                             onValueChange = words::typeContact,
                             label = { Text(stringResource(R.string.problem_report_contact)) },
                             placeholder = { Text(stringResource(R.string.problem_report_contact_hint)) },
-                            supportingText = { Text(stringResource(if (failed) R.string.problem_report_send_failed else R.string.problem_report_contact_note)) },
-                            isError = failed,
+                            supportingText = { Text(stringResource(R.string.problem_report_contact_note)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        // A send that failed says so on its own line: on the contact box it read as if
+                        // that box were wrong (7 Nov 2026), when the site had turned the build away.
+                        if (outcome is ReportRelay.Outcome.Failed) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(R.string.problem_report_send_failed),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
                 }
-                if (text != null && (found?.lines?.isNotEmpty() == true || choice?.hasExtras == true)) {
+                if (text != null && (found?.lines?.isNotEmpty() == true || choice?.hasExtras == true || withPlayer)) {
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = text,
@@ -297,7 +355,7 @@ fun ProblemReportDialog(onDismiss: () -> Unit) {
                             build = choice?.build ?: ProblemLog.build(),
                             device = ProblemLog.device(),
                             report = text.orEmpty(),
-                            title = ReportRelay.title(found) ?: words.what.lineSequence().firstOrNull()?.trim(),
+                            title = (if (withPlayer) playerError?.title else null) ?: ReportRelay.title(found) ?: words.what.lineSequence().firstOrNull()?.trim(),
                             contact = words.contact,
                             what = words.what,
                         )
@@ -366,6 +424,26 @@ internal fun ReportWayChoice(way: ReportWay, onPick: (ReportWay) -> Unit) {
     }
 }
 
+/** The words for a failed send: why it failed and what to do about it ([ReportRelay.reason]). */
+internal fun failedText(reason: ReportRelay.Reason): Int = when (reason) {
+    ReportRelay.Reason.BUILD -> R.string.problem_report_failed_build
+    ReportRelay.Reason.NETWORK -> R.string.problem_report_failed_network
+    ReportRelay.Reason.BUSY -> R.string.problem_report_failed_busy
+    ReportRelay.Reason.TOO_LONG -> R.string.problem_report_failed_long
+    ReportRelay.Reason.SITE -> R.string.problem_report_failed_site
+    ReportRelay.Reason.OTHER -> R.string.problem_report_send_failed
+}
+
+/** A send that did not go: the reason and the fix, in the error colour, at the top where it is seen. */
+@Composable
+internal fun SendFailedNote(failed: ReportRelay.Outcome.Failed) {
+    Text(
+        stringResource(failedText(ReportRelay.reason(failed.why))),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
 /** After Send to InterTune: the issue's number and its link, which anyone can follow without an account. */
 @Composable
 internal fun SentDialog(sent: ReportRelay.Outcome.Sent, onDismiss: () -> Unit) {
@@ -410,6 +488,35 @@ internal fun HeldDialog(onDismiss: () -> Unit) {
     )
 }
 
+/** [this], marked as the newest run in which something went wrong, or, [older], as one from an older version. */
+private fun LogChoice.marked(older: Boolean) =
+    LogChoice(run, excerpt, stops, installedFrom, phoneNow, playback, settings, trail, latestProblem = !older, olderProblem = older)
+
+/**
+ * [items], newest first, with the newest that [hasProblem] moved to the front, and its place there
+ * (0), or -1 when none has one and the order is left as it was.
+ */
+internal fun <T> latestProblemFirst(items: List<T>, hasProblem: (T) -> Boolean): Pair<List<T>, Int> =
+    reportOrder(items, hasProblem) { true }.let { it.items to it.marked }
+
+/** How the logs are listed: [items] in order, which is [marked], and whether it is [older] than the build installed (then not first). */
+internal class ReportOrder<T>(val items: List<T>, val marked: Int, val older: Boolean)
+
+/**
+ * [items], newest first, the first of them this run's: the newest that [hasProblem] is marked. From the build
+ * installed ([fromThisBuild]) it moves to the front, where it is picked. From an older build it is not what a report
+ * from this one is about: this run's stays first, and it goes right after it, still in sight, marked as older. Nothing
+ * with a problem leaves the order as it was, and marks nothing.
+ */
+internal fun <T> reportOrder(items: List<T>, hasProblem: (T) -> Boolean, fromThisBuild: (T) -> Boolean): ReportOrder<T> {
+    val at = items.indexOfFirst(hasProblem)
+    if (at < 0) return ReportOrder(items, -1, false)
+    val problem = items[at]
+    val rest = items.filterIndexed { i, _ -> i != at }
+    if (fromThisBuild(problem) || rest.isEmpty()) return ReportOrder(listOf(problem) + rest, 0, false)
+    return ReportOrder(listOf(rest.first(), problem) + rest.drop(1), 1, true)
+}
+
 /** The logs to choose from, this run's first; the picked one stands out, and is shown even among the older. */
 @Composable
 private fun LogList(choices: List<LogChoice>, picked: Int, showAll: Boolean, onPick: (Int) -> Unit, onShowAll: () -> Unit) {
@@ -438,6 +545,20 @@ private fun LogList(choices: List<LogChoice>, picked: Int, showAll: Boolean, onP
                         style = MaterialTheme.typography.bodySmall,
                         color = if (selected) ink else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (choice.latestProblem) {
+                        Text(
+                            stringResource(R.string.problem_report_latest_problem),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (choice.olderProblem) {
+                        Text(
+                            stringResource(R.string.problem_report_older_problem),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         }

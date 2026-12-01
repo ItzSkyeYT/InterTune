@@ -1,5 +1,15 @@
 package com.dd3boh.outertune.ui.screens.playlist
 
+import com.dd3boh.outertune.mix.edit.SongPair
+import com.dd3boh.outertune.mix.pill.PairPlanner
+import com.dd3boh.outertune.ui.screens.mix.MixPillLine
+import com.dd3boh.outertune.ui.screens.mix.MixRow
+import com.dd3boh.outertune.ui.screens.mix.pillSong
+import com.dd3boh.outertune.ui.screens.mix.rememberMixBlocker
+import com.dd3boh.outertune.ui.screens.mix.rememberMixOn
+import com.dd3boh.outertune.ui.screens.mix.rememberMixPlanner
+import com.dd3boh.outertune.ui.screens.mix.rememberSavedTransitions
+import com.dd3boh.outertune.ui.component.KeptSelection
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,11 +72,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,6 +121,8 @@ import com.dd3boh.outertune.constants.CONTENT_TYPE_HEADER
 import com.dd3boh.outertune.constants.CONTENT_TYPE_SONG
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.PlaylistEditLockKey
+import com.dd3boh.outertune.constants.PlaylistSearchSourceKey
+import com.dd3boh.outertune.constants.SearchSource
 import com.dd3boh.outertune.constants.PlaylistSongSortDescendingKey
 import com.dd3boh.outertune.constants.PlaylistSongSortType
 import com.dd3boh.outertune.constants.PlaylistSongSortTypeKey
@@ -125,6 +135,8 @@ import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
@@ -138,6 +150,8 @@ import com.dd3boh.outertune.ui.component.SortHeader
 import com.dd3boh.outertune.ui.component.TopBarActions
 import com.dd3boh.outertune.ui.component.TopBarSearchField
 import com.dd3boh.outertune.ui.component.TopBarTitle
+import com.dd3boh.outertune.ui.component.rememberHeaderGone
+import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.PlaylistThumbnail
 import com.dd3boh.outertune.ui.component.items.SongListItem
@@ -222,18 +236,21 @@ fun LocalPlaylistScreen(
     var locked by rememberPreference(PlaylistEditLockKey, defaultValue = false)
     val swipeEnabled by rememberPreference(SwipeToQueueKey, true)
     val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
+    // Mix: the playlist's switch, its saved changes and what keeps every change plain, read only
+    // with the flag, where the pills can show.
+    val mixOn = Unreleased.AUTOMIX_EDITOR && rememberMixOn(viewModel.playlistId)
+    val savedMixes = if (Unreleased.AUTOMIX_EDITOR && mixOn) rememberSavedTransitions() else emptyMap()
+    val mixBlocker = if (Unreleased.AUTOMIX_EDITOR && mixOn) rememberMixBlocker() else null
+    val mixPlanner = if (Unreleased.AUTOMIX_EDITOR && mixOn) rememberMixPlanner(mutableSongs.map { it.song.pillSong() }) else null
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
-    val selection = rememberSaveable(
-        saver = listSaver<MutableList<String>, String>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf() }
+    val selection = rememberSaveable(saver = KeptSelection.saver<String>()) { mutableStateListOf() }
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
     }
+    // A selection too large to keep (KeptSelection) comes back empty, and select mode goes with it.
+    LaunchedEffect(Unit) { if (inSelectMode && selection.isEmpty()) inSelectMode = false }
 
     // search
     var isSearching by rememberSaveable { mutableStateOf(false) }
@@ -270,6 +287,26 @@ fun LocalPlaylistScreen(
     val editable: Boolean =
         playlistWithSongs.first?.playlist?.isLocal == true || (playlistWithSongs.first?.playlist?.isEditable == true && syncMode == SyncMode.RW)
 
+    // Where the search looks (Unreleased.PLAYLIST_YT_SEARCH): the playlist, or YouTube Music, by the switch at the
+    // end of the pill, kept as the library search keeps its own. YouTube Music's songs come from the search the
+    // empty playlist has (addQuery), fed the pill's words; the add mode keeps its own field for it.
+    var searchSource by rememberEnumPreference(PlaylistSearchSourceKey, SearchSource.LOCAL)
+    val searchSwitch = PlaylistSearch.offered(Unreleased.PLAYLIST_YT_SEARCH, editable, addMode)
+    val searchOnline = isSearching && PlaylistSearch.online(searchSwitch, searchSource)
+    val addAnswered by viewModel.addAnswered.collectAsState()
+    val addFailed by viewModel.addFailed.collectAsState()
+    LaunchedEffect(searchOnline, query.text) {
+        if (searchOnline) viewModel.addQuery.value = query.text
+        else if (!addMode) viewModel.addQuery.value = ""
+    }
+    // No selection while the list shows YouTube Music's songs: the bar's Select all and Remove from playlist act on
+    // the playlist's rows, none of them on screen then (Select all, then Remove, emptied the playlist, on YouTube
+    // Music too when synced). Opening the search there ends it as the switch's tap does, and so does a screen
+    // brought back after Android closed the app; the bar is not drawn for the frame before.
+    LaunchedEffect(searchOnline, inSelectMode) {
+        if (searchOnline && inSelectMode) onExitSelectionMode()
+    }
+
     // Songs in the playlist more than once, for the button beside Play and Shuffle (issue #47).
     // Only where the playlist can be changed: a copy cannot be taken out of one that cannot.
     val savedTwice = if (Unreleased.SAVED_TWICE) {
@@ -300,7 +337,7 @@ fun LocalPlaylistScreen(
     // The choice of the cover is only for a playlist of one's own, and only with the flag on
     // (PlaylistCovers.canChoose). Where it is not, Edit playlist keeps its pencil and the cover in
     // the header is a picture and nothing more.
-    val coverChoosable = currentPlaylist != null && PlaylistCovers.canChoose(currentPlaylist.playlist.browseId)
+    val coverChoosable = currentPlaylist != null && PlaylistCovers.canChoose()
     var showCoverSheet by remember { mutableStateOf(false) }
     val onChangeCover: (() -> Unit)? = if (coverChoosable) ({ showCoverSheet = true }) else null
     // Here and not in the sheet, so that a photo picked still reaches the playlist when the sheet
@@ -341,8 +378,9 @@ fun LocalPlaylistScreen(
                 onDismiss = { showEditDialog = false },
                 initialTextFieldValue = TextFieldValue(playlistEntity.name, TextRange(playlistEntity.name.length)),
                 onDone = { name ->
+                    // The name alone, so that a cover still being written as OK is tapped stays.
                     database.query {
-                        update(playlistEntity.copy(name = name))
+                        setPlaylistName(playlistEntity.id, name)
                     }
 
                     viewModel.viewModelScope.launch(syncCoroutine) {
@@ -364,6 +402,7 @@ fun LocalPlaylistScreen(
                 onAutomatic = viewModel::coverAutomatic,
                 onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onSong = viewModel::coverSong,
+                syncedWithYouTube = editing.playlist.browseId != null,
                 onDismiss = { showCoverSheet = false },
             )
         }
@@ -466,6 +505,14 @@ fun LocalPlaylistScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    // Each search of YouTube Music starts at its best match, and its wheel can be seen. The list keeps the row it
+    // showed first in its place, by its key, so the wheel and a new best match came in above it, under the search box
+    // (found by a tester on 29 Nov 2026). By the words answered and not by the songs: a block from a song's menu
+    // changes those alone, and the list stays where it is.
+    val addWaiting = PlaylistSearch.waiting(query.text, addAnswered, addSearching)
+    LaunchedEffect(searchOnline, addWaiting, addAnswered) {
+        if (searchOnline) lazyListState.scrollToItem(0)
+    }
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
@@ -537,11 +584,8 @@ fun LocalPlaylistScreen(
         }
     }
 
-    val showTopBarTitle by remember {
-        derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0
-        }
-    }
+    // Once the header has left the screen, not as soon as it is under the bar (rememberHeaderGone).
+    val showTopBarTitle by rememberHeaderGone(lazyListState)
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -550,7 +594,7 @@ fun LocalPlaylistScreen(
         // On a phone on its side the header is not the first row of the list, where it was all
         // the window showed, but stands beside the list in a half of its own (Landscape.kt).
         val twoPanes = rememberHeaderBeside()
-        val listContent: LazyListScope.() -> Unit = {
+        val listContent: LazyListScope.() -> Unit = listContent@{
             Log.v("LocalPlaylistScreen", "P_RC-2.2")
             playlistWithSongs.first?.let { playlist ->
                 if (playlist.songCount == 0 || addMode) {
@@ -571,6 +615,7 @@ fun LocalPlaylistScreen(
                             snackbarHostState = snackbarHostState,
                             onChangeCover = onChangeCover,
                             modifier = Modifier,
+                            navController = navController,
                         )
                     }
 
@@ -656,7 +701,10 @@ fun LocalPlaylistScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (added) Icons.Rounded.Check else Icons.Rounded.Add,
-                                        contentDescription = null,
+                                        // TalkBack said only "Button" here (the walks of 19 Nov 2026).
+                                        contentDescription = stringResource(
+                                            if (added) R.string.duplicates_description_single else R.string.add_to_playlist
+                                        ),
                                     )
                                 }
                             },
@@ -701,12 +749,14 @@ fun LocalPlaylistScreen(
                                 savedTwice = savedTwice,
                                 onSavedTwice = onSavedTwice,
                                 onChangeCover = onChangeCover,
-                                modifier = Modifier // .animateItem()
+                                modifier = Modifier, // .animateItem()
+                                navController = navController,
                             )
                         }
                     }
 
-                    item(
+                    // Not over YouTube Music's songs, which the playlist's order and lock are nothing to.
+                    if (!searchOnline) item(
                         key = "action header",
                         contentType = CONTENT_TYPE_HEADER
                     ) {
@@ -732,7 +782,10 @@ fun LocalPlaylistScreen(
                                 modifier = Modifier.weight(1f)
                             )
 
-                            if (editable && !(inSelectMode || isSearching)) {
+                            // Only in the order of your own, which is what the lock is for: with another order picked the
+                            // rows are not dragged at all, and the lock could be tapped and did nothing (15 Nov 2026). The
+                            // Library's lists hide theirs the same way.
+                            if (editable && sortType == PlaylistSongSortType.CUSTOM && !(inSelectMode || isSearching)) {
                                 IconButton(
                                     onClick = { locked = !locked },
                                     modifier = Modifier.padding(horizontal = 6.dp)
@@ -749,8 +802,52 @@ fun LocalPlaylistScreen(
                 }
             }
 
+            // YouTube Music's songs in the playlist's place while the search looks there (PlaylistYouTubeSearch).
+            if (searchOnline) {
+                val playlistIds = playlistWithSongs.second.mapTo(HashSet()) { it.song.id }
+                playlistYouTubeResults(
+                    query = query.text,
+                    results = addResults,
+                    waiting = PlaylistSearch.waiting(query.text, addAnswered, addSearching),
+                    failed = addFailed,
+                    inPlaylist = { PlaylistSearch.inPlaylist(it, playlistIds, justAdded) },
+                    playingId = mediaMetadata?.id,
+                    isPlaying = isPlaying,
+                    onAdd = { song -> playlistWithSongs.first?.let { viewModel.addSong(it, song) } },
+                    onPlay = { song ->
+                        if (song.id == mediaMetadata?.id) {
+                            playerConnection.togglePlayPause()
+                        } else {
+                            // As a tap on a search result: the song's radio, not every other song the search found.
+                            playerConnection.playQueue(
+                                YouTubeQueue.radio(song.toMediaMetadata()),
+                                isRadio = true,
+                                replace = true,
+                                origin = PlayOrigin.SEARCH,
+                            )
+                        }
+                    },
+                    onMenu = { song ->
+                        menuState.show {
+                            YouTubeSongMenu(
+                                song = song,
+                                navController = navController,
+                                onDismiss = menuState::dismiss
+                            )
+                        }
+                    },
+                    onSignIn = { navController.navigate("login") },
+                    onRetry = viewModel::retryAdd,
+                )
+                return@listContent
+            }
+
             // songs
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
+            // Mix's line between two songs names a pair that really plays: only with the switch
+            // on, in the playlist's own order, and not over search results or a selection.
+            val showPills = Unreleased.AUTOMIX_EDITOR && mixOn && sortType == PlaylistSongSortType.CUSTOM &&
+                !isSearching && !inSelectMode && !addMode
             itemsIndexed(
                 items = mutableSongs,
                 key = { _, song -> song.map.id },
@@ -761,48 +858,67 @@ fun LocalPlaylistScreen(
                     key = song.map.id,
                     enabled = editable
                 ) {
-                    SongListItem(
-                        song = song.song,
-                        thumbnailSize = thumbnailSize,
-                        playlistSong = song,
-                        playlist =  playlistWithSongs.first,
-                        navController = navController,
-                        snackbarHostState = snackbarHostState,
+                    // The item lays its content over itself, so a column: Mix's line sits under
+                    // the row and moves with it.
+                    Column {
+                        SongListItem(
+                            song = song.song,
+                            thumbnailSize = thumbnailSize,
+                            playlistSong = song,
+                            playlist =  playlistWithSongs.first,
+                            navController = navController,
+                            snackbarHostState = snackbarHostState,
 
-                        isActive = song.song.id == mediaMetadata?.id,
-                        isPlaying = isPlaying,
-                        swipeEnabled = swipeEnabled,
-                        // A row is picked by its own place in the playlist, not by its song: a song
-                        // in the playlist twice is two rows, and picking one picked both, and
-                        // Remove from playlist took every copy.
-                        onSelectedChange = {
-                            inSelectMode = true
-                            if (it) {
-                                selection.add(song.map.id.toString())
-                            } else {
-                                selection.remove(song.map.id.toString())
-                            }
-                        },
-                        inSelectMode = inSelectMode,
-                        isSelected = selection.contains(song.map.id.toString()),
+                            isActive = song.song.id == mediaMetadata?.id,
+                            isPlaying = isPlaying,
+                            swipeEnabled = swipeEnabled,
+                            // A row is picked by its own place in the playlist, not by its song: a song
+                            // in the playlist twice is two rows, and picking one picked both, and
+                            // Remove from playlist took every copy.
+                            onSelectedChange = {
+                                inSelectMode = true
+                                if (it) {
+                                    selection.add(song.map.id.toString())
+                                } else {
+                                    selection.remove(song.map.id.toString())
+                                }
+                            },
+                            inSelectMode = inSelectMode,
+                            isSelected = selection.contains(song.map.id.toString()),
 
-                        onPlay = {
-                            playerConnection.playQueue(
-                                ListQueue(
-                                    title =  playlistWithSongs.first!!.playlist.name,
-                                    items = mutableSongs.map { it.song.toMediaMetadata() },
-                                    startIndex = index,
-                                    playlistId =  playlistWithSongs.first?.playlist?.browseId,
-                                    songPicked = true,
-                                ),
-                                origin = PlayOrigin.PLAYLIST,
+                            onPlay = {
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title =  playlistWithSongs.first!!.playlist.name,
+                                        items = mutableSongs.map { it.song.toMediaMetadata() },
+                                        startIndex = index,
+                                        playlistId =  playlistWithSongs.first?.playlist?.browseId,
+                                        mixPlaylistId = playlistWithSongs.first?.id?.takeIf { Unreleased.AUTOMIX_EDITOR },
+                                        songPicked = true,
+                                    ),
+                                    origin = PlayOrigin.PLAYLIST,
+                                )
+                            },
+                            dragHandleModifier = if (sortType == PlaylistSongSortType.CUSTOM && !locked && !isSearching && editable) Modifier.draggableHandle() else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.background),
+                        )
+                        val next = mutableSongs.getOrNull(index + 1)
+                        if (showPills && next != null) {
+                            MixPillLine(
+                                from = song.song.pillSong(),
+                                to = next.song.pillSong(),
+                                fromTitle = song.song.title,
+                                toTitle = next.song.title,
+                                saved = savedMixes[SongPair(song.song.id, next.song.id)],
+                                blocker = mixBlocker,
+                                planner = mixPlanner ?: PairPlanner.NOT_YET,
+                                navController = navController,
+                                modifier = Modifier.background(MaterialTheme.colorScheme.background),
                             )
-                        },
-                        dragHandleModifier = if (sortType == PlaylistSongSortType.CUSTOM && !locked && !isSearching && editable) Modifier.draggableHandle() else null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.background),
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -824,6 +940,7 @@ fun LocalPlaylistScreen(
                             onSavedTwice = onSavedTwice,
                             onChangeCover = onChangeCover,
                             modifier = Modifier,
+                            navController = navController,
                         )
                     }
                 },
@@ -855,10 +972,20 @@ fun LocalPlaylistScreen(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.focusRequester(focusRequester),
+                        // Where it looks, as the library search says it: the playlist, or YouTube Music.
+                        placeholder = stringResource(if (searchOnline) R.string.search_yt_music else R.string.search),
+                        // In brackets: after else, an annotated lambda reads as a block.
+                        trailing = if (searchSwitch) (@Composable {
+                            PlaylistSearchSwitch(online = searchSource == SearchSource.ONLINE) { online ->
+                                searchSource = if (online) SearchSource.ONLINE else SearchSource.LOCAL
+                                // YouTube Music's songs are not rows of the playlist to pick.
+                                onExitSelectionMode()
+                            }
+                        }) else null,
                     )
-                } else if (showTopBarTitle && !twoPanes) {
+                } else if (!twoPanes) {
                     // Not beside the header, which says the name already and never scrolls away.
-                    TopBarTitle(playlistWithSongs.first?.playlist?.name.orEmpty())
+                    TopBarTitleOnScroll(playlistWithSongs.first?.playlist?.name.orEmpty(), showTopBarTitle)
                 }
             },
             navController = navController,
@@ -890,10 +1017,11 @@ fun LocalPlaylistScreen(
             },
         )
 
-        FloatingFooter(inSelectMode) {
+        FloatingFooter(inSelectMode && !searchOnline) {
             // While searching, mutableSongs holds just the results, and Select all must not reach
-            // songs the search is hiding. Outside a search it is the whole playlist, as before.
-            val shownSongs = if (isSearching) mutableSongs else playlistWithSongs.second
+            // songs the search is hiding. Outside a search it is the whole playlist, as before. Over
+            // YouTube Music's songs none: the bar can still be tapped while it slides away.
+            val shownSongs = if (searchOnline) emptyList<PlaylistSong>() else if (isSearching) mutableSongs else playlistWithSongs.second
             SelectHeader(
                 navController = navController,
                 selectedItems = selection.mapNotNull { id ->
@@ -965,6 +1093,7 @@ fun LocalPlaylistHeader(
     onSavedTwice: () -> Unit = {},
     /** Opens the choice of the cover when a tap on it should (PlaylistCovers.canChoose), else null and the cover is a picture. */
     onChangeCover: (() -> Unit)? = null,
+    navController: NavController? = null,
 ) {
     Log.v("LocalPlaylistScreen", "P_H_RC-1")
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -1174,7 +1303,8 @@ fun LocalPlaylistHeader(
                     playerConnection.playQueue(
                         ListQueue(
                             title = playlist.playlist.name,
-                            items = songs.map { it.song.toMediaMetadata() }.toList()
+                            items = songs.map { it.song.toMediaMetadata() }.toList(),
+                            mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
                         ),
                         origin = PlayOrigin.PLAYLIST,
                     )
@@ -1198,6 +1328,7 @@ fun LocalPlaylistHeader(
                             title = playlist.playlist.name,
                             items = songs.map { it.song.toMediaMetadata() },
                             startShuffled = true,
+                            mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
                         ),
                         origin = PlayOrigin.PLAYLIST,
                     )
@@ -1217,6 +1348,10 @@ fun LocalPlaylistHeader(
             if (savedTwice > 0) {
                 SavedTwiceButton(savedTwice, onClick = onSavedTwice)
             }
+        }
+
+        if (Unreleased.AUTOMIX_EDITOR && navController != null) {
+            MixRow(playlistId = playlist.id, songCount = songs.size)
         }
     }
 }

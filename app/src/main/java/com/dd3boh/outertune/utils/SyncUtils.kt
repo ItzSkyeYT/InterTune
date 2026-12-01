@@ -256,7 +256,7 @@ class SyncUtils @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun likeSong(s: SongEntity) {
-        scope.launch {
+        RatingWrites.send(s.id) {
             if (!s.isLocal && context.mayPushToYouTube()) YouTube.likeVideo(s.id, s.liked)
         }
     }
@@ -683,7 +683,8 @@ class SyncUtils @Inject constructor(
                                     )
                                 )
                             } else if (localArtist.artist.bookmarkedAt == null && isLikedArtist) {
-                                update(localArtist.artist.localToggleLike())
+                                // YouTube's picture for a row that has none, as one made from a song's credits (ArtistPicture).
+                                update(localArtist.artist.localToggleLike().withPictureIfNone(remoteArtist.thumbnail))
                             }
                         }
                     }

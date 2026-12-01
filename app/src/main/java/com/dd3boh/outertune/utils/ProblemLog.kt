@@ -70,7 +70,7 @@ object ProblemLog {
      * request's every field: SABR's. Without them a song over SABR left no trace in the run's file
      * but its failures, and the phone's own log has rolled past the rest within the hour.
      */
-    val TELLING_FROM_INFO = setOf("SabrOver", "SabrDataSource")
+    val TELLING_FROM_INFO = setOf("SabrOver", "SabrDataSource", "Together")
 
     /**
      * Whose errors count as a fault: the app's own and the player's. Every phone has parts that
@@ -81,6 +81,9 @@ object ProblemLog {
         "SimpleCache", "CacheDataSink", "AndroidRuntime",
         // A failure the person was told about: see FailureLog.
         FailureLog.TAG,
+        // A listening room's own failures (TogetherSession.failed): a room never takes the app down, so a report is
+        // where they show (his word of 21 Nov 2026).
+        "Together",
     )
 
     /** Warnings every phone writes for every song, whatever happens next. */
@@ -120,9 +123,51 @@ object ProblemLog {
         val kept = raw.mapNotNull(::parse).filter(::keep)
         val at = kept.indexOfLast(::beginsFault)
         if (at < 0) return Excerpt(kept.filter { it.tag in FAULTS_OF || it.tag == "System.err" }.takeLast(TAIL), null)
-        val from = (at - BEFORE).coerceAtLeast(0)
-        return Excerpt(kept.subList(from, (at + 1 + AFTER).coerceAtMost(kept.size)), at - from)
+        // What led up to it with the frames of its traces cut short, so that they leave room for the steps.
+        val before = framesCut(kept.subList(0, at)).takeLast(BEFORE)
+        return Excerpt(before + kept.subList(at, (at + 1 + AFTER).coerceAtMost(kept.size)), before.size)
     }
+
+    /**
+     * [lines] with the frames of each trace in them cut to the first under each of its heads (the exception's
+     * line and each "Caused by", which say what failed; the first frame says where), and the rest of a run of
+     * frames counted in one line in its place: "... 37 more frames left out".
+     *
+     * Before the fault a trace is most often the player's own report of the same failure, written a frame to a
+     * line, and its frames took every one of the [BEFORE] lines kept. In #138's report (11 Nov 2026, signed in,
+     * a VPN) the 40 lines before "gave up after 3 tries" were all the player's trace, and not one line of the walk
+     * that led to it was left: which client said what, whether a new visitorData was tried. The fault's own trace,
+     * after it, is not touched.
+     */
+    internal fun framesCut(lines: List<Line>): List<Line> {
+        val out = ArrayList<Line>(lines.size)
+        val held = ArrayList<Line>()
+        // The frames held under the first one of a run, in one line; a single one is shown as it is.
+        fun flush() {
+            if (held.size == 1) out += held[0]
+            else if (held.size > 1) held.last().let { out += Line(it.time, it.level, it.tag, "      ... ${held.sumOf { f -> framesIn(f.message) }} more frames left out") }
+            held.clear()
+        }
+        for ((i, line) in lines.withIndex()) {
+            // A frame right under another one is counted, not shown. The first under a head stays.
+            if (i > 0 && framesIn(line.message) > 0 && framesIn(lines[i - 1].message) > 0) {
+                held += line
+                continue
+            }
+            flush()
+            out += line
+        }
+        flush()
+        return out
+    }
+
+    /** "at pkg.Class.method(File.kt:12)" or "... 5 more", in a message: the frames it stands for. 0 for any other line. */
+    private fun framesIn(message: String): Int {
+        val frame = FRAME_MESSAGE.find(message) ?: return 0
+        return frame.groupValues[1].toIntOrNull() ?: 1
+    }
+
+    private val FRAME_MESSAGE = Regex("""^\s*(?:at [\w$.<>/]+\(|\.\.\. (\d+) more)""")
 
     private val STREAM_HOST = Regex("""[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.googlevideo\.com""")
 
@@ -146,6 +191,25 @@ object ProblemLog {
         .replace(STREAM_HOST, "a stream host")
         .replace(FOLDERS, "…/")
         .replace(PICKED, "$1…")
+
+    /**
+     * A report opened from the player's error screen: the player's [lines] (its error, the client
+     * the song's stream came from, what each client answered) at the end of the heading block,
+     * which [fitted] always keeps, and the error in [full] as the last block. Both [scrub]bed as the
+     * log's lines are: the player's error names the stream's server when a host cannot be reached,
+     * and a file's folders when one cannot be read, and the relay files the report in public.
+     */
+    fun withPlayerError(report: String, lines: List<String>, full: String?): String {
+        val cut = report.indexOf("\n\n")
+        val head = if (cut < 0) report.trimEnd() else report.substring(0, cut)
+        val rest = if (cut < 0) "" else report.substring(cut).trimEnd()
+        return buildString {
+            append(head)
+            lines.forEach { append('\n').append(scrub(it)) }
+            append(rest)
+            full?.trim()?.takeIf { it.isNotEmpty() }?.let { append("\n\nThe player's error in full:\n").append(scrub(it)) }
+        }
+    }
 
     /**
      * What is copied: the build, the phone and where the app came from ([installedFrom]), the
@@ -275,8 +339,20 @@ object ProblemLog {
         while (hi > fault && size(lo, hi) > budget) hi--
         while (lo > 0 && size(lo - 1, hi) <= budget) lo--
         while (hi < lines.lastIndex && size(lo, hi + 1) <= budget) hi++
+        // A trace cut in its middle lost the line that says why (the exception and its message, the "Caused by"
+        // lines, #187): those come back, and the frames nearest the cut go instead, never the fault's own lines.
+        var pinned = if (lo in 1 until m && isFrame(lines[lo])) traceHeads(lines, lo) else emptyList()
+        if (pinned.isNotEmpty()) {
+            fun need() = pinned.sumOf { lines[it].length + 1 } + (if (pinned.last() == lo - 1) 0 else FRAMES_LEFT_OUT.length + 1) + size(lo, hi)
+            while (lo < m - 1 && need() > budget) lo++
+            if (need() > budget) pinned = emptyList()
+        }
         val out = StringBuilder(heading)
         if (lo > 0) out.append('\n').append(EARLIER_LEFT_OUT)
+        if (pinned.isNotEmpty()) {
+            pinned.forEach { out.append('\n').append(lines[it]) }
+            if (pinned.last() != lo - 1) out.append('\n').append(FRAMES_LEFT_OUT)
+        }
         out.append('\n').append(lines.subList(lo, hi + 1).joinToString("\n"))
         if (hi < lines.lastIndex) out.append('\n').append(LATER_LEFT_OUT)
         if (stopsRoom > 0) out.append("\n\n").append(stops)
@@ -285,6 +361,33 @@ object ProblemLog {
 
     private const val EARLIER_LEFT_OUT = "(the earlier lines are left out)"
     private const val LATER_LEFT_OUT = "(the later lines are left out)"
+    private const val FRAMES_LEFT_OUT = "(some frames are left out)"
+
+    private val FRAME = Regex(""":\s+(at [\w$.<>/]+\(|\.\.\. \d+ more)""")
+    private val CAUSED_BY = Regex(""":\s+(Caused by|Suppressed): """)
+
+    /** A line of a stack trace that only says where: "at pkg.Class.method(File.kt:12)" or "... 5 more". */
+    internal fun isFrame(line: String) = FRAME.containsMatchIn(line)
+
+    /**
+     * The lines of the trace that ends just before [from] which say what went wrong and not where: the exception's
+     * line with its message, and each "Caused by", oldest first, at most [MOST_HEADS] of them. Empty when the line
+     * before [from] is not part of a trace.
+     */
+    internal fun traceHeads(lines: List<String>, from: Int): List<Int> {
+        val heads = ArrayDeque<Int>()
+        var i = from - 1
+        while (i >= 0 && heads.size < MOST_HEADS) {
+            if (isFrame(lines[i])) { i--; continue }
+            heads.addFirst(i)
+            // The exception's own line ends the trace; a "Caused by" continues it into the one before.
+            if (!CAUSED_BY.containsMatchIn(lines[i])) break
+            i--
+        }
+        return heads.toList()
+    }
+
+    private const val MOST_HEADS = 6
 
     /**
      * The steps block in [room] characters: its header, and the lines nearest the marker, the farthest
@@ -317,19 +420,41 @@ object ProblemLog {
     }
 
     /**
+     * How long [text] is once escaped for a link and that link escaped again, as GitHub's sign-in page holds it
+     * in the address it sends a signed-out person to: a plain character stays one, every other byte is %XX in the
+     * link and %25XX in the address (five). Measured on 15 Nov 2026 against github.com/login: the address is 35
+     * characters and the link escaped as above, and from about 6,900 of them the sign-in answers 500 (Ti-Die's
+     * "Looks like something went wrong"); the link on its own was well under its 4,500.
+     */
+    fun signInLength(text: String): Int = text.toByteArray(Charsets.UTF_8).sumOf { byte ->
+        val c = byte.toInt() and 0xFF
+        val plain = c in 'a'.code..'z'.code || c in 'A'.code..'Z'.code || c in '0'.code..'9'.code ||
+            c == '-'.code || c == '_'.code || c == '.'.code || c == '~'.code
+        if (plain) 1 else 5
+    }
+
+    /** The sign-in address's share of a finished [link] (already escaped once): a plain character stays one, every other is three. */
+    fun signInLengthOfLink(link: String): Int = link.sumOf { c -> if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-_.~") 1 else 3 }
+
+    /**
      * [report] cut as [fitted] cuts it, from [most] characters down, until escaped for a link it
-     * takes [budget] characters at most. GitHub answers a link to its form that is too long with
+     * takes [budget] characters at most, and escaped twice, as the sign-in page holds it, [signInBudget]
+     * at most (see [signInLength]). GitHub answers a link to its form that is too long with
      * "Something went wrong", and a log of spaces, colons and brackets doubles once escaped.
      */
-    fun fittedForLink(report: String, budget: Int, most: Int): String {
+    fun fittedForLink(report: String, budget: Int, most: Int, signInBudget: Int = Int.MAX_VALUE): String {
+        fun fits(cut: String) = linkLength(cut) <= budget && signInLength(cut) <= signInBudget
         var limit = minOf(report.length, most)
         var cut = fitted(report, limit)
-        while (limit > 0 && linkLength(cut) > budget) {
+        while (limit > 0 && !fits(cut)) {
             limit = limit * 4 / 5
             cut = fitted(report, limit)
         }
-        return if (linkLength(cut) <= budget) cut else ""
+        return if (fits(cut)) cut else ""
     }
+
+    /** The link to a form, escaped twice for the sign-in page, as [signInLength] counts it: "github.com/login?return_to=" is 35. */
+    const val SIGN_IN_ADDRESS = 35
 
     /**
      * The start of [text] that takes [budget] characters at most once escaped for a link, cut at the
@@ -337,26 +462,31 @@ object ProblemLog {
      * that matter, where [fittedForLink] keeps the end of a log. A first line longer than the budget
      * is cut where the budget runs out.
      */
-    fun startForLink(text: String, budget: Int): String {
-        if (budget <= 0) return ""
-        if (linkLength(text) <= budget) return text
+    fun startForLink(text: String, budget: Int, signInBudget: Int = Int.MAX_VALUE): String {
+        if (budget <= 0 || signInBudget <= 0) return ""
+        if (linkLength(text) <= budget && signInLength(text) <= signInBudget) return text
         val out = StringBuilder()
         var used = 0
+        var used2 = 0
         for (line in text.lineSequence()) {
             val piece = if (out.isEmpty()) line else "\n$line"
             val cost = linkLength(piece)
-            if (used + cost > budget) break
+            val cost2 = signInLength(piece)
+            if (used + cost > budget || used2 + cost2 > signInBudget) break
             out.append(piece)
             used += cost
+            used2 += cost2
         }
         if (out.isEmpty()) {
             var i = 0
             while (i < text.length) {
                 val next = i + Character.charCount(text.codePointAt(i))
                 val cost = linkLength(text.substring(i, next))
-                if (used + cost > budget) break
+                val cost2 = signInLength(text.substring(i, next))
+                if (used + cost > budget || used2 + cost2 > signInBudget) break
                 out.append(text, i, next)
                 used += cost
+                used2 += cost2
                 i = next
             }
         }

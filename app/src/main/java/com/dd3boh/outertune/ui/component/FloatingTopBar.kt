@@ -35,6 +35,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -228,6 +236,31 @@ fun TopBarTitle(text: String, modifier: Modifier = Modifier, shrinks: Boolean = 
 }
 
 /**
+ * Whether a list page's name goes in the top bar: once its header, the first item of [state] (the cover and the name with
+ * Play and Shuffle under it), has left the screen. Not as soon as it passes under the bar: the bar floats over the list,
+ * Play and Shuffle were still there to be seen under it, and the name landed on them at once (his recording of a
+ * playlist, 24 Nov 2026). The list's padding under the bar counts as on the screen (LazyListLayoutInfo.viewportStartOffset).
+ */
+@Composable
+fun rememberHeaderGone(state: LazyListState): State<Boolean> = remember(state) {
+    derivedStateOf { (state.layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: 0) > 0 }
+}
+
+/**
+ * A list page's name in the top bar while [shown] ([rememberHeaderGone]): it fades in and out, never pops in. With
+ * animations off (Animations, or Android's own setting) it comes and goes at once, as every animation does.
+ */
+@Composable
+fun TopBarTitleOnScroll(text: String, shown: Boolean) {
+    AnimatedVisibility(visible = shown && text.isNotEmpty(), enter = fadeIn(tween(TITLE_FADE_MS)), exit = fadeOut(tween(TITLE_FADE_MS))) {
+        TopBarTitle(text)
+    }
+}
+
+/** How long the name takes to fade in or out of the bar. */
+private const val TITLE_FADE_MS = 220
+
+/**
  * A search box in the title's place: the same pill, full width, with the title's 18sp text.
  *
  * Not Material's TextField in a pill. That one is at least 56dp tall with 16dp above and below the
@@ -239,25 +272,40 @@ fun TopBarSearchField(
     onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = stringResource(R.string.search),
+    /**
+     * Inside the pill, at its end, after the words: where the search looks, as the library search has its switch
+     * (a playlist's, Unreleased.PLAYLIST_YT_SEARCH). Null: the pill is the field alone, as everywhere else.
+     */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 22.sp, color = MaterialTheme.colorScheme.onSurface)
+    @Composable
+    fun field(fieldModifier: Modifier) = BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        modifier = fieldModifier,
+        decorationBox = { field ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.text.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                field()
+            }
+        },
+    )
     // 4dp short of the slot's end, so the pill stops 12dp from the edge like the circles do.
     TopBarPill(Modifier.fillMaxWidth().padding(end = 4.dp)) {
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = style,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = modifier.fillMaxWidth().padding(horizontal = 18.dp),
-            decorationBox = { field ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (value.text.isEmpty()) Text(placeholder, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    field()
-                }
-            },
-        )
+        if (trailing == null) {
+            field(modifier.fillMaxWidth().padding(horizontal = 18.dp))
+        } else {
+            // The words give way to the switch, never the other way round; its 48dp touch reaches the pill's end.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                field(modifier.weight(1f).padding(start = 18.dp, end = 4.dp))
+                trailing()
+            }
+        }
     }
 }
 

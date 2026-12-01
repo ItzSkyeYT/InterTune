@@ -13,10 +13,13 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.dd3boh.outertune.constants.ArtistFilter
 import com.dd3boh.outertune.constants.ArtistSongSortType
 import com.dd3boh.outertune.constants.ArtistSortType
+import com.dd3boh.outertune.db.ArtistPicture
 import com.dd3boh.outertune.db.LibrarySql
+import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.StatsSql
 import com.dd3boh.outertune.db.entities.Artist
 import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.PlayedArtist
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongArtistMap
 import com.dd3boh.outertune.extensions.reversed
@@ -93,32 +96,15 @@ interface ArtistsDao {
     @Query("SELECT * FROM artist WHERE isLocal = 1")
     fun allLocalArtists(): List<ArtistEntity>
 
-    @Query("""
-        SELECT 
-            artist.*,
-            COUNT(song.id) AS songCount,
-            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
-        FROM artist
-            LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
-            LEFT JOIN song ON sam.songId = song.id
-            LEFT JOIN (
-                SELECT 
-                    song AS songId, 
-                    SUM(count) AS songTotalPlays
-                FROM playCount
-                WHERE year > :fromYear OR (year = :fromYear AND month >= :fromMonth)
-                GROUP BY song
-            ) AS pc ON sam.songId = pc.songId
-        WHERE song.inLibrary IS NOT NULL
-        GROUP BY artist.id
-        ORDER BY SUM(pc.songTotalPlays) DESC
-        LIMIT :limit
-    """)
+    @Query(RecommendationSql.MOST_PLAYED_ARTISTS)
     fun mostPlayedArtists(fromYear: Int, fromMonth: Int, limit: Int = 6): Flow<List<Artist>>
 
-    /** The Stats page's row, over exactly the period picked: see [StatsSql.MOST_PLAYED_ARTISTS]. */
+    /**
+     * The Stats page's row, over exactly the period picked, each artist with their plays and the
+     * time listened: see [StatsSql.MOST_PLAYED_ARTISTS].
+     */
     @Query(StatsSql.MOST_PLAYED_ARTISTS)
-    fun mostPlayedArtistsSince(fromTimeStamp: Long, limit: Int = 6): Flow<List<Artist>>
+    fun statsMostPlayedArtists(fromTimeStamp: Long, limit: Int = 6): Flow<List<PlayedArtist>>
 
     @RawQuery(observedEntities = [ArtistEntity::class])
     fun _getArtists(query: SupportSQLiteQuery): Flow<List<Artist>>
@@ -192,6 +178,10 @@ interface ArtistsDao {
             )
         )
     }
+
+    /** See ArtistPicture.FILL. */
+    @Query(ArtistPicture.FILL)
+    fun fillArtistPicture(id: String, picture: String)
 
     @Transaction
     @Query("UPDATE song_artist_map SET artistId = :newId WHERE artistId = :oldId")

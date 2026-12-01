@@ -41,7 +41,7 @@ class DownloadRemoveGoneWiringTest {
         // Asked of the folder only then: the file's own answer, and the folder's.
         assertTrue(deleteFile.contains("file.exists()"))
         assertTrue(deleteFile.contains("mainDir?.exists()"))
-        assertTrue("a file in an extra folder is still left alone", deleteFile.contains("if (!isInMainDir(file)) return FileRemoval.NOT_HERE"))
+        assertTrue("a file in an extra folder is still left alone, and said so", deleteFile.contains("if (!isInMainDir(file)) return FileRemoval.READ_ONLY"))
         assertTrue("no file known is nothing to delete", deleteFile.contains("?: return FileRemoval.NOT_HERE"))
     }
 
@@ -68,6 +68,24 @@ class DownloadRemoveGoneWiringTest {
         assertFalse("the delete's result is no longer a yes or a no", deleteSong.contains("val deleted ="))
     }
 
+    /**
+     * 26 Nov 2026 (the whole-app scan): after Inside the app, the old download folder is kept as an
+     * extra import folder, and Remove download on its songs did nothing, without a word. The file
+     * still stays (that folder is only read), and the person is told where to remove it, once for a
+     * whole album's removal.
+     */
+    @Test
+    fun `a file in an extra import folder stays, and the person is told where it is, once a burst`() {
+        val readOnly = deleteSong.indexOf("if (removal == FileRemoval.READ_ONLY && readOnlyNote.due(System.currentTimeMillis())) {")
+        val stop = deleteSong.indexOf("if (!removal.over) return@launch")
+        assertTrue(readOnly in 1 until stop)
+        assertTrue(deleteSong.substring(readOnly, stop).contains("withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_read_only, Toast.LENGTH_LONG) }"))
+        assertTrue(util.contains("private val readOnlyNote = OnceInAWhile(10_000)"))
+        // Why and where, in a toast's two lines (ToastLengthTest), in both languages.
+        assertTrue(english.contains("This file is in an extra import folder, only read: delete it there."))
+        assertTrue(french.contains("Dans un emplacement d’importation, en lecture seule : supprimez-le là."))
+    }
+
     @Test
     fun `a refused delete says why in a toast, on the main thread, and keeps the song`() {
         val refused = deleteSong.indexOf("if (removal == FileRemoval.REFUSED) {")
@@ -80,12 +98,12 @@ class DownloadRemoveGoneWiringTest {
     }
 
     @Test
-    fun `the words of the toast are in both languages, held from translators`() {
+    fun `the words of the toast are in both languages, open to translators`() {
         val en = Regex("""<string name="remove_download_refused"([^>]*)>([^<]*)</string>""").find(english)
         val fr = Regex("""<string name="remove_download_refused"([^>]*)>([^<]*)</string>""").find(french)
         assertTrue("English", en != null)
         assertTrue("French", fr != null)
-        assertTrue("held until the next push to translators", en!!.groupValues[1].contains("translatable=\"false\""))
+        assertFalse("open to translators", en!!.groupValues[1].contains("translatable=\"false\""))
         for (text in listOf(en.groupValues[2], fr!!.groupValues[2])) {
             assertFalse("no em dash", '—' in text)
             assertTrue("two or three short sentences at most", text.count { it == '.' } in 1..3)

@@ -9,6 +9,13 @@
 
 package com.dd3boh.outertune.ui.player
 
+import com.dd3boh.outertune.ui.component.ProblemReportDialog
+import com.dd3boh.outertune.ui.component.PlayerErrorReport
+import com.dd3boh.outertune.ui.dialog.TogetherSheet
+import com.dd3boh.outertune.together.TogetherSession
+import com.dd3boh.outertune.together.seekHeldLine
+import com.dd3boh.outertune.utils.Toaster
+import androidx.compose.material.icons.rounded.Group
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.LocalBatteryMode
@@ -19,6 +26,7 @@ import com.dd3boh.outertune.utils.ShareLinks
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
+import com.dd3boh.outertune.ui.utils.LocalPlainDock
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.ui.utils.LocalLandscape
@@ -27,8 +35,10 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.dd3boh.outertune.constants.PlayerButtonsStyle
 import com.dd3boh.outertune.constants.PlayerButtonsStyleKey
+import com.dd3boh.outertune.constants.PlayerMenuPlaceKey
 import com.dd3boh.outertune.constants.PlayerPinsKey
 import com.dd3boh.outertune.constants.QueueButtonKey
+import com.dd3boh.outertune.constants.OutputPillKey
 import com.dd3boh.outertune.constants.QueueBackClosesPlayerKey
 import com.dd3boh.outertune.constants.QueueLeftOpenKey
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -43,6 +53,15 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import com.dd3boh.outertune.ui.component.LongPressLabel
+import com.dd3boh.outertune.ui.component.SeekRumble
+import com.dd3boh.outertune.ui.component.hapticsLive
+import com.dd3boh.outertune.ui.component.segmentTick
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.component.Feel
+import com.dd3boh.outertune.ui.component.buttonFeel
+import com.dd3boh.outertune.ui.component.repeatFeel
+import com.dd3boh.outertune.ui.component.felt
 import com.dd3boh.outertune.ui.component.rememberSleepTimerState
 import com.dd3boh.outertune.ui.component.openProxySetting
 import androidx.compose.material3.Icon
@@ -58,6 +77,11 @@ import android.app.Activity
 import android.content.res.Configuration
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -192,6 +216,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
@@ -207,6 +236,7 @@ import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -238,14 +268,13 @@ import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.SwipeToSkipKey
 import com.dd3boh.outertune.constants.TabletUiKey
 import com.dd3boh.outertune.constants.SwipeToDismissPlayerKey
-import com.dd3boh.outertune.constants.GroupedPlayerControlsKey
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
-import com.dd3boh.outertune.extensions.isPowerSaver
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.tabMode
-import com.dd3boh.outertune.extensions.toggleRepeatMode
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.SavedQueueShown
 import com.dd3boh.outertune.ui.component.BottomSheet
@@ -255,6 +284,9 @@ import com.dd3boh.outertune.ui.component.button.ResizableIconButton
 import com.dd3boh.outertune.ui.component.dismissedAnchor
 import com.dd3boh.outertune.ui.component.rememberBottomSheetState
 import com.dd3boh.outertune.ui.menu.PlayerMenu
+import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.walkthrough.TourTargets
+import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.ui.theme.extractGradientColors
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
 import com.dd3boh.outertune.ui.utils.readingDirection
@@ -267,9 +299,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.max
-
-/** The repeat button off: the repeat icon at this strength, as the media notification draws it (his word, 5 Nov 2026). */
-internal const val REPEAT_OFF_ALPHA = 0.4f
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -302,6 +331,13 @@ fun BottomSheetPlayer(
             state.collapseSoft()
         }
     }
+    // Report a problem opened from the error screen, kept here, where the player held either way reads it.
+    // The error screen kept it itself, and that screen sits at another place on a phone on its side, so
+    // turning the phone while the page was open closed it. Open until it is closed, with the error it was
+    // opened for, even if the player has moved on from that error meanwhile.
+    var errorReport by remember { mutableStateOf<PlayerErrorReport?>(null) }
+    val reportError: (PlayerErrorReport) -> Unit = remember { { report: PlayerErrorReport -> errorReport = report } }
+    errorReport?.let { report -> ProblemReportDialog(onDismiss = { errorReport = null }, playerError = report) }
 
     // Focus follows the sheet for the keys: opened from the mini player, it lands on play and
     // pause; closed again, it goes back to the mini player's title. Left alone it vanished with
@@ -321,6 +357,10 @@ fun BottomSheetPlayer(
 
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
+    // A guest who listens in a room: the transport shown disabled, the play button a mute (RoomListen, 26 Nov 2026).
+    val roomListens by playerConnection.roomListens.collectAsState()
+    val roomMuteButton by playerConnection.roomMuteButton.collectAsState()
+    val roomMuted by playerConnection.roomMuted.collectAsState()
 
     val qbInit by playerConnection.service.qbInit.collectAsState()
     val swipeToSkip by rememberPreference(SwipeToSkipKey, defaultValue = false)
@@ -387,7 +427,6 @@ fun BottomSheetPlayer(
 
     val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
     val swipeToDismissPlayer by rememberPreference(SwipeToDismissPlayerKey, defaultValue = true)
-    val groupedControls by rememberPreference(GroupedPlayerControlsKey, defaultValue = true)
     val playerBackdrop = rememberLayerBackdrop()
     // Battery use on Saver: the glass keeps its shapes and places and is drawn still, so the
     // player's background is not recorded for it and nothing blurs or bends it (LocalGlassStill).
@@ -406,26 +445,25 @@ fun BottomSheetPlayer(
         BatteryUse.darkTheme(if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON, batteryMode)
     }
 
-    val onBackgroundColor = when (playerBackground) {
-        PlayerBackgroundStyle.FOLLOW_THEME -> MaterialTheme.colorScheme.secondary
-        else ->
-            if (useDarkTheme)
-                MaterialTheme.colorScheme.onSurface
-            else {
-                val c = MaterialTheme.colorScheme.secondary
-                c.copy(alpha = 1f, red = c.red - 0.2f, green = c.green - 0.2f, blue = c.blue - 0.2f)
-            }
-    }
+    val onBackgroundColor = onPlayerBackground(playerBackground, useDarkTheme)
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
     val buttonsStyle by rememberEnumPreference(PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.CLASSIC)
     // The buttons kept outside the menu, per place (PlayerPins, issue #27): today's until chosen.
     val pinsRaw by rememberPreference(PlayerPinsKey, "")
     val pins = remember(pinsRaw) { PlayerPins.read(pinsRaw) }
+    // Where the three-dots button stands, top or bottom, and always one of the two (MenuPlaces): the style's old place until chosen.
+    val menuPlaceRaw by rememberPreference(PlayerMenuPlaceKey, "")
+    val menuAtTop = MenuPlaces.read(menuPlaceRaw, buttonsStyle) == MenuPlace.TOP
+    val menuAtBottom = !menuAtTop
     val queueAsButton by rememberPreference(QueueButtonKey, defaultValue = false)
     // Back from the queue closes the whole player, and the player opens where it was left (#30).
     val queueBackClosesPlayer by rememberPreference(QueueBackClosesPlayerKey, defaultValue = false)
     var queueLeftOpen by rememberPreference(QueueLeftOpenKey, defaultValue = false)
+    // The pill under the controls naming where the music plays. With CAST_AT_TOP (his pick of 15 Nov
+    // 2026) it is a switch that is off, and the cast button stands at the top right instead.
+    val outputPillSwitch by rememberPreference(OutputPillKey, defaultValue = false)
+    val outputPill = !Unreleased.CAST_AT_TOP || outputPillSwitch
 
     // Read again on a new song as well as on a new state, since the loop below only reads while the
     // player is ready. A song changed while the one before was still loading kept that song's place
@@ -433,19 +471,25 @@ fun BottomSheetPlayer(
     // while it loads, so the song's own fills in below; a cast receiver has one all along, and two
     // quick skips while casting showed the first song's length for the second.
     val songId = mediaMetadata?.id
-    var position by rememberSaveable(playbackState, songId) {
+    // A restored song shows where it stopped until it is loaded into the player, which on a cold
+    // start is not until play or a tap on a control (see PlayerConnection.restoredPosition).
+    val restoredPosition by playerConnection.restoredPosition.collectAsState()
+    // Read anew as that goes: kept from the empty player, the 0 was shown for half a second as Shuffle loaded the
+    // saved queue (review of 29 Nov 2026).
+    var position by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.currentPosition)
     }
-    var duration by rememberSaveable(playbackState, songId) {
+    var duration by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.duration)
     }
+    // The seek bar's faint rumble while it is dragged (Unreleased.HAPTICS_MORE, #176), and below Android 14 its
+    // stand-in (segmentTick).
+    val seekRumble = remember { SeekRumble() }
+    val tickLive = remember { hapticsLive(context) }
     var sliderPosition by remember {
         mutableStateOf<Long?>(null)
     }
 
-    // A restored song shows where it stopped until it is loaded into the player, which on a cold
-    // start is not until play (see PlayerConnection.restoredPosition).
-    val restoredPosition by playerConnection.restoredPosition.collectAsState()
     // Asked for, and not read here. The position moves twice a second while a song plays, and read
     // in this body it had the whole sheet composed again each time, on every screen: the mini
     // player, the strip of covers and every control. Only the seek bar and the mini player's line
@@ -482,7 +526,10 @@ fun BottomSheetPlayer(
     val chosenPlayerBackground =
         if (playerBackground == PlayerBackgroundStyle.LIVING && !Unreleased.LIVING_BACKGROUND) DEFAULT_PLAYER_BACKGROUND
         else BatteryUse.playerBackground(playerBackground, LocalBatteryMode.current, DEFAULT_PLAYER_BACKGROUND)
-    val effectivePlayerBackground = if (chosenPlayerBackground == PlayerBackgroundStyle.BLUR && context.supportsWideScreen()) {
+    // Blur is swapped for the Gradient on a tablet only, where the blurred cover would be stretched over a big
+    // window. Not on a phone on its side: its window is then as wide as a small tablet's, and it kept its Blur
+    // upright but showed the Gradient sideways, or nothing at all (Niko, #testers, 18 Nov 2026).
+    val effectivePlayerBackground = if (chosenPlayerBackground == PlayerBackgroundStyle.BLUR && LocalConfiguration.current.smallestScreenWidthDp >= 600) {
         PlayerBackgroundStyle.GRADIENT
     } else {
         chosenPlayerBackground
@@ -492,7 +539,10 @@ fun BottomSheetPlayer(
     LaunchedEffect(mediaMetadata, effectivePlayerBackground) {
         // Keyed on the EFFECTIVE style. Keying on the raw preference would mean a tablet that has
         // BLUR selected never extracts any colours, and then renders a gradient of nothing.
-        if (effectivePlayerBackground != PlayerBackgroundStyle.GRADIENT || context.isPowerSaver()) {
+        // Not skipped under Android's battery saver either: the Gradient then had no colours and the player went
+        // black (18 Nov 2026). One palette of a 100px cover per song costs next to nothing, and Battery use's
+        // Saver already takes the costly backgrounds away.
+        if (effectivePlayerBackground != PlayerBackgroundStyle.GRADIENT) {
             return@LaunchedEffect
         }
 
@@ -505,9 +555,8 @@ fun BottomSheetPlayer(
             )
 
             val bitmap = result.image?.toBitmap()?.extractGradientColors()
-            bitmap?.let {
-                gradientColors = it
-            }
+            // A cover that cannot be read still gives a gradient: the plain grey of a cover with no colour.
+            gradientColors = bitmap ?: gradientColors.ifEmpty { NO_COVER_GRADIENT }
         }
     }
 
@@ -523,8 +572,12 @@ fun BottomSheetPlayer(
     // went on writing into the old song's state, and the time and both progress bars stood still
     // from the change of song until the next pause, seek or buffering.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(playbackState, songId, lifecycleOwner) {
-        if (playbackState != STATE_READY) return@LaunchedEffect
+    // Loaded but not prepared, as when Shuffle or a seek puts the saved queue into the player before the first play
+    // after a restart: nothing was read then, and the time stood still through a seek (the end-to-end test of
+    // 29 Nov 2026). Never with an empty player, which has nothing to read.
+    val loadedUnprepared = playbackState == STATE_IDLE && restoredPosition == null && queueWindows.isNotEmpty()
+    LaunchedEffect(playbackState, songId, lifecycleOwner, loadedUnprepared) {
+        if (playbackState != STATE_READY && !loadedUnprepared) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(500)
@@ -660,6 +713,27 @@ fun BottomSheetPlayer(
     // Focus following the sheet, see playPauseFocus. Not to play and pause when the player opens
     // on the queue, which Back from the queue closing the player leaves open in it: they are
     // closed to the keys under the queue, which asks for focus itself as the player opens.
+    // Connected's room circle by the title (connectedButtons) slides out from under the pair the first time it can be
+    // seen arrive: the player open with no sheet over it (a sheet is a window of its own, so the player's loses the
+    // focus), so a room started from a sheet or from Home is seen arriving as the sheet goes or the player opens (his
+    // word of 20 Nov 2026: "when you join the circle slides in ... so it looks smooth"). Held here, where it lives while
+    // the player is collapsed and its full view is not drawn. Once there it stays, through every opening of the room
+    // after, and through a room coming back with a new music service (MusicService.togetherComing).
+    val circleRoom by playerConnection.service.together.collectAsState()
+    val circleRoomComing by playerConnection.service.togetherComing.collectAsState()
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    var roomCircleShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(circleRoom != null, state.isExpanded, windowFocused, circleRoomComing) {
+        when {
+            circleRoom == null && (circleRoomComing || !playerConnection.isAlive) -> Unit
+            circleRoom == null -> roomCircleShown = false
+            !roomCircleShown && state.isExpanded && windowFocused -> {
+                delay(300)
+                roomCircleShown = true
+            }
+        }
+    }
+
     var sheetWasOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.isExpanded, state.isCollapsed) {
         val keys = inputModeManager.inputMode == InputMode.Keyboard
@@ -670,6 +744,14 @@ fun BottomSheetPlayer(
             sheetWasOpen = false
             if (keys) runCatching { miniPlayerFocus.requestFocus() }
         }
+    }
+
+    // A text field left with the focus under the player kept its cursor's round handle drawn over
+    // the player, the handle being a little window of its own (Ti-Die, #167). As soon as the player
+    // comes up the focus leaves it; with the keys, the effect above moves it to play and pause.
+    LaunchedEffect(state) {
+        snapshotFlow { state.progress > 0f }
+            .collect { up -> if (up && inputModeManager.inputMode != InputMode.Keyboard) focusManager.clearFocus() }
     }
 
     // Nothing may move while the queue is on screen. The service does the re-planning on a
@@ -789,6 +871,22 @@ fun BottomSheetPlayer(
             )
         }
     } else null
+
+    // The player's menu, from its three-dots button wherever that stands, over the queue's strip too (menuInCorner,
+    // after the queue's sheet). The small Classic player's one row (queue, timer, like, menu) has no cast button, pinned
+    // or not: its menu offers Cast then, or the cast sheet could not be opened from the player there (26 Nov 2026).
+    var castOffScreen by remember { mutableStateOf(false) }
+    val showPlayerMenu: () -> Unit = {
+        menuState.show {
+            PlayerMenu(
+                mediaMetadata = mediaMetadata,
+                navController = navController,
+                playerBottomSheetState = state,
+                onDismiss = menuState::dismiss,
+                castOffScreen = castOffScreen,
+            )
+        }
+    }
 
     // Chromatic shock ripple, adapted from notK50BML/OuterTune. Wraps the whole sheet so the
     // refraction crosses the background and the controls together, which is what makes the
@@ -924,7 +1022,7 @@ fun BottomSheetPlayer(
         // Only when the app backdrop exists, though, not whenever the setting is on: the rail
         // layout and anything below API 33 have none, the mini player then draws no panel of its
         // own, and a transparent sheet left its title lying over the list underneath.
-        collapsedBackgroundColor = if (liquidGlass && LocalAppBackdrop.current != null) Color.Transparent
+        collapsedBackgroundColor = if ((liquidGlass && LocalAppBackdrop.current != null) || LocalPlainDock.current) Color.Transparent
         else MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
         // performFling only dismisses when this is non-null and falls back to collapse() when it
         // is not, so withholding the callback is what actually prevents the dismiss. BottomSheet
@@ -947,6 +1045,13 @@ fun BottomSheetPlayer(
         }
     ) {
         Log.v(TAG, "PLR-3.1")
+
+        // For the tour, whose AirPlay stop points at the cast button by the title: the player says it
+        // is up as a screen does (Tour.ROUTE_NOW_PLAYING), from the moment it starts to open.
+        DisposableEffect(Unit) {
+            TourTargets.screenArrived(Tour.ROUTE_NOW_PLAYING)
+            onDispose { TourTargets.screenLeft(Tour.ROUTE_NOW_PLAYING) }
+        }
 
         val lol: @Composable BoxScope.() -> Unit = {
             /**
@@ -991,37 +1096,67 @@ fun BottomSheetPlayer(
                 SleepTimerDialog(playerConnection) { showSleepTimerDialog = false }
             }
 
-            // Glass for the connected buttons whenever the player has it, grouped controls or not:
-            // they are separate buttons either way.
+            // A listening room's button, only while one is on. It opens the room, and the menu stays
+            // last (his word of 17 Oct 2026). With ROOM_AT_FREE_END it goes at the free end of its
+            // row, where nothing is pushed, so the buttons never move when a room starts or ends (his
+            // rule of 15 Nov 2026); without it, as in a release, right before the menu in both styles.
+            val room by playerConnection.service.together.collectAsState()
+            val inRoom = room != null
+            var showRoom by rememberSaveable { mutableStateOf(false) }
+            if (showRoom) TogetherSheet(onDismiss = { showRoom = false })
+
+            // The menu's entries among this style's pins, with their dialogs over the player
+            // (PinActions). A room's own button stands apart only while the room is not pinned.
+            // In Classic the ones drawn: beside the queue's circle the one furthest out gives way, and counted here
+            // all the same, a pinned Listen together left a room with no button at all (review of 29 Nov 2026).
+            val stylePins = remember(pins, buttonsStyle, queueLayout.queueButton) {
+                if (buttonsStyle == PlayerButtonsStyle.CLASSIC)
+                    PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueLayout.queueButton)).toSet()
+                else (pins[PinPlace.CONNECTED_TITLE].orEmpty() + pins[PinPlace.CONNECTED_ROW].orEmpty()).toSet()
+            }
+            // The cast button as one of the player's buttons (PlayerPin.CAST): not on a tablet's two panes, which keep
+            // theirs at the top right, nor without casting.
+            val castLook = rememberCastLook()
+            val castShown = castLook != null && !tabletTwoPane
+            val pinActions = rememberPinActions(mediaMetadata, navController, state, stylePins, inRoom, openRoom = { showRoom = true }, cast = castLook.takeIf { castShown })
+            val roomApart = inRoom && PlayerPin.LISTEN_TOGETHER !in stylePins
+            // Where that button goes, as said above; a pinned room's button is its pin, in the pins' place.
+            val roomAtFreeEnd = roomApart && Unreleased.ROOM_AT_FREE_END
+            val roomBeforeMenu = roomApart && !Unreleased.ROOM_AT_FREE_END
+            // Connected's room button sits by the title, at the free end of the pair, in the normal player (his pick
+            // of 19 Nov 2026): the row under the controls never takes it, so nothing there moves or narrows when a
+            // room starts or ends, at any width. A full row on a 360 dp phone had no room for it even hung at 42 dp,
+            // and every button moved and narrowed from 56 to 52 dp. The pair is anchored at the end, so share and
+            // like stay where they are and the title is one segment narrower while the room lasts. A pinned room is
+            // its pin and stays in the pins' place. A small player keeps it in its row, counted in with the others.
+            val roomByTitle = roomApart && !compactPlayer
+
+            // Glass for the connected buttons whenever the player has it: they are separate buttons,
+            // apart from the transport buttons' bar.
             val buttonBackdrop = if (liquidGlass) playerBackdrop else null
 
             val shareLink = rememberShareLink()
             val shareSong: () -> Unit = {
                 mediaMetadata?.let { song ->
+                    // A file on the phone has no link to share: its Share is greyed, and says why if reached anyway.
+                    if (song.isLocal) {
+                        Toaster.show(context, R.string.pin_not_for_local)
+                        return@let
+                    }
                     ActivityLog.note(context, database, song.id, SignalKind.SHARE)
                     shareLink(ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration, song.album != null)) {}
-                }
-            }
-
-            val showPlayerMenu: () -> Unit = {
-                menuState.show {
-                    PlayerMenu(
-                        mediaMetadata = mediaMetadata,
-                        navController = navController,
-                        playerBottomSheetState = state,
-                        onDismiss = menuState::dismiss
-                    )
                 }
             }
 
             // With the queue on a button, this is the only way the queue sheet comes up.
             val openQueue: () -> Unit = {
                 queueSheetState.expandSoft()
-                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                // With more haptics the button it is on ticks, as every button of the player does.
+                if (!Unreleased.HAPTICS_MORE) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
             }
 
             // Classic: circles beside the title. Tertiary on the timer while it runs, and a
-            // tap then cancels it, as the menu's entry does. With the queue on a button it comes
+            // tap then opens its sheet, as the menu's entry does. With the queue on a button it comes
             // first, so like and the menu stay where they always were at the end of the row.
             val queueCircle: @Composable () -> Unit = {
                 PlayerCircleButton(
@@ -1038,10 +1173,7 @@ fun BottomSheetPlayer(
                     contentDescription = stringResource(R.string.sleep_timer),
                     container = if (sleepTimerOn) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                     content = if (sleepTimerOn) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
-                    onClick = {
-                        if (sleepTimerOn) playerConnection.service.sleepTimer.clear()
-                        else showSleepTimerDialog = true
-                    }
+                    onClick = { showSleepTimerDialog = true }
                 )
             }
             val likeCircle: @Composable () -> Unit = {
@@ -1050,8 +1182,32 @@ fun BottomSheetPlayer(
                     contentDescription = likeName(currentSong?.song?.liked == true),
                     container = MaterialTheme.colorScheme.primary,
                     content = MaterialTheme.colorScheme.onPrimary,
-                    onClick = playerConnection::toggleLike
+                    onClick = playerConnection::toggleLike,
+                    // Under Strong a like is two clicks, taking it back the pop.
+                    tap = if (currentSong?.song?.liked == true) Feel.POP else Feel.DOUBLE,
                 )
+            }
+            val roomCircle: @Composable () -> Unit = {
+                PlayerCircleButton(
+                    painter = rememberVectorPainter(Icons.Rounded.Group),
+                    contentDescription = stringResource(R.string.together_in_room),
+                    container = MaterialTheme.colorScheme.primary,
+                    content = MaterialTheme.colorScheme.onPrimary,
+                    onClick = { showRoom = true }
+                )
+            }
+            // The cast button as 0.13 draws it, filled in the timer's on colour while a receiver plays and saying where it plays.
+            val castCircle: @Composable () -> Unit = {
+                castLook?.let { cast ->
+                    PlayerCircleButton(
+                        painter = rememberVectorPainter(cast.icon),
+                        contentDescription = cast.description,
+                        container = if (cast.casting) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        content = if (cast.casting) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+                        onClick = cast.open,
+                        modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
+                    )
+                }
             }
             val menuCircle: @Composable () -> Unit = {
                 PlayerCircleButton(
@@ -1068,8 +1224,6 @@ fun BottomSheetPlayer(
                 if (!showLyrics) mediaMetadata?.id?.let { ActivityLog.note(context, database, it, SignalKind.LYRICS) }
                 showLyrics = !showLyrics
             }
-            // A local file has no link to share, so a pinned share stays away while one plays.
-            val canShareSong = mediaMetadata?.isLocal == false
             val shareCircle: @Composable () -> Unit = {
                 PlayerCircleButton(
                     painter = rememberVectorPainter(Icons.Rounded.Share),
@@ -1086,28 +1240,49 @@ fun BottomSheetPlayer(
                     contentDescription = stringResource(R.string.toggle_lyrics),
                     container = if (showLyrics) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                     content = if (showLyrics) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
-                    onClick = toggleLyrics
+                    onClick = toggleLyrics,
+                    on = showLyrics,
+                    // It opens and closes the lyrics, so under Strong it clicks as cast and the menu do (Ti-Die, 23 Nov 2026).
+                    tap = Feel.FIRM,
                 )
             }
-            val pinCircle: @Composable (PlayerPin) -> Unit = { pin ->
+            val pinCircle: @Composable (PlayerPin) -> Unit = { pin -> PinGreyed(pinActions.unavailable(pin)) {
                 when (pin) {
                     PlayerPin.SHARE -> shareCircle()
                     PlayerPin.LYRICS -> lyricsCircle()
                     PlayerPin.TIMER -> timerCircle()
                     PlayerPin.LIKE -> likeCircle()
+                    PlayerPin.CAST -> castCircle()
+                    else -> {
+                        val on = pinActions.on(pin)
+                        val busy = pinActions.busy(pin)
+                        PlayerCircleButton(
+                            painter = pinPainter(pin, on, busy),
+                            contentDescription = pinLabel(pin, on, busy),
+                            container = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                            content = if (on) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+                            onClick = { pinActions.run(pin) },
+                        )
+                    }
                 }
-            }
+            } }
 
             /** Classic's pins by the title, as many as fit there beside the queue's circle or without it. */
             fun classicPins(queueCircle: Boolean): List<PlayerPin> =
-                pins[PinPlace.CLASSIC].orEmpty()
-                    .takeLast(PlayerPins.classicMost(queueCircle))
-                    .filter { it != PlayerPin.SHARE || canShareSong }
+                PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueCircle))
+                    .filter(pinActions.shown)
 
             val classicButtons: @Composable RowScope.() -> Unit = {
                 Log.v(TAG, "PLR-3.xa")
                 Spacer(modifier = Modifier.width(10.dp))
 
+                // A room's circle, with ROOM_AT_FREE_END, first: the row stands at the end of its
+                // line, beside the title or at the top of the column, so its first place is the free
+                // end, and the circle there leaves the timer, the heart and the menu where they were.
+                if (roomAtFreeEnd) {
+                    roomCircle()
+                    Spacer(modifier = Modifier.width(7.dp))
+                }
                 if (queueLayout.queueButton) {
                     queueCircle()
                     Spacer(modifier = Modifier.width(7.dp))
@@ -1116,7 +1291,12 @@ fun BottomSheetPlayer(
                     pinCircle(pin)
                     Spacer(modifier = Modifier.width(7.dp))
                 }
-                menuCircle()
+                // Without it, as in a release, right before the menu.
+                if (roomBeforeMenu) {
+                    roomCircle()
+                    Spacer(modifier = Modifier.width(7.dp))
+                }
+                if (menuAtTop) menuCircle()
             }
 
             /**
@@ -1132,16 +1312,16 @@ fun BottomSheetPlayer(
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // The queue first and the menu last with the pins between, half on each side.
+                    // The queue first and the menu last with the pins between, half on each side, and a
+                    // listening room's circle while one is on: see classicSideColumns.
                     val pinned = classicPins(queueCircle = true)
-                    val count = pinned.size + 2
-                    val onLeft = (count + 1) / 2
-                    for (i in 0 until count) {
-                        if ((i < onLeft) != left) continue
-                        when (i) {
-                            0 -> queueCircle()
-                            count - 1 -> menuCircle()
-                            else -> pinCircle(pinned[i - 1])
+                    val (onLeft, onRight) = classicSideColumns(pinned, roomApart, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END, menu = menuAtTop)
+                    for (circle in if (left) onLeft else onRight) {
+                        when (circle) {
+                            SideCircle.Queue -> queueCircle()
+                            SideCircle.Room -> roomCircle()
+                            SideCircle.Menu -> menuCircle()
+                            is SideCircle.Pin -> pinCircle(circle.pin)
                         }
                     }
                 }
@@ -1151,7 +1331,7 @@ fun BottomSheetPlayer(
             // nearly square where they meet. A local file has no link to share, so it gets like alone.
             // Connected's pair by the title: share and like as they have always been, and the timer
             // and lyrics in share's colours while off, their own while on.
-            val titleSegment: @Composable (PlayerPin, Shape) -> Unit = { pin, shape ->
+            val titleSegment: @Composable (PlayerPin, Shape) -> Unit = { pin, shape -> PinGreyed(pinActions.unavailable(pin)) {
                 val liked = currentSong?.song?.liked == true
                 when (pin) {
                     PlayerPin.SHARE -> PlayerActionSegment(
@@ -1174,6 +1354,7 @@ fun BottomSheetPlayer(
                         onClick = playerConnection::toggleLike,
                         backdrop = buttonBackdrop,
                         glassIntensity = glassIntensity,
+                        tap = if (liked) Feel.POP else Feel.DOUBLE,
                     )
                     PlayerPin.TIMER -> PlayerActionSegment(
                         painter = rememberVectorPainter(Icons.Rounded.Timer),
@@ -1181,10 +1362,7 @@ fun BottomSheetPlayer(
                         shape = shape,
                         container = if (sleepTimerOn) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
                         content = if (sleepTimerOn) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = {
-                            if (sleepTimerOn) playerConnection.service.sleepTimer.clear()
-                            else showSleepTimerDialog = true
-                        },
+                        onClick = { showSleepTimerDialog = true },
                         backdrop = buttonBackdrop,
                         glassIntensity = glassIntensity,
                     )
@@ -1197,21 +1375,91 @@ fun BottomSheetPlayer(
                         onClick = toggleLyrics,
                         backdrop = buttonBackdrop,
                         glassIntensity = glassIntensity,
+                        on = showLyrics,
+                        // Opens and closes the lyrics: as cast and the menu under Strong.
+                        tap = Feel.FIRM,
                     )
+                    // In share's colours, the timer's on colour while a receiver plays.
+                    PlayerPin.CAST -> castLook?.let { cast ->
+                        PlayerActionSegment(
+                            painter = rememberVectorPainter(cast.icon),
+                            contentDescription = cast.description,
+                            shape = shape,
+                            container = if (cast.casting) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
+                            content = if (cast.casting) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = cast.open,
+                            backdrop = buttonBackdrop,
+                            glassIntensity = glassIntensity,
+                            modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
+                        )
+                    }
+                    else -> {
+                        val on = pinActions.on(pin)
+                        val busy = pinActions.busy(pin)
+                        PlayerActionSegment(
+                            painter = pinPainter(pin, on, busy),
+                            contentDescription = pinLabel(pin, on, busy),
+                            shape = shape,
+                            container = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
+                            content = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = { pinActions.run(pin) },
+                            backdrop = buttonBackdrop,
+                            glassIntensity = glassIntensity,
+                        )
+                    }
                 }
-            }
+            } }
 
             val connectedButtons: @Composable RowScope.() -> Unit = {
                 Log.v(TAG, "PLR-3.xa")
                 Spacer(modifier = Modifier.width(10.dp))
 
-                val titlePins = pins[PinPlace.CONNECTED_TITLE].orEmpty().filter { it != PlayerPin.SHARE || canShareSong }
+                val titlePins = pins[PinPlace.CONNECTED_TITLE].orEmpty().filter(pinActions.shown)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(ConnectedButtonGap),
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.offset(y = 4.dp)
                 ) {
-                    titlePins.forEachIndexed { i, pin ->
-                        titleSegment(pin, connectedShape(first = i == 0, last = i == titlePins.lastIndex))
+                    // The room's own circle (roomByTitle), out of the pair so it reads as something extra and not one
+                    // of the pinned buttons (Ti-Die, his yes of 20 Nov 2026). It slides out from under the pair as a
+                    // room starts, and back under it as it ends; the pair does not move.
+                    AnimatedVisibility(
+                        visible = roomCircleShown && roomByTitle,
+                        enter = expandHorizontally(expandFrom = Alignment.End) + slideInHorizontally { it },
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.End) + slideOutHorizontally { it },
+                    ) {
+                        Row {
+                            PlayerActionSegment(
+                                painter = rememberVectorPainter(Icons.Rounded.Group),
+                                contentDescription = stringResource(R.string.together_in_room),
+                                shape = CircleShape,
+                                circle = true,
+                                container = MaterialTheme.colorScheme.primary,
+                                content = MaterialTheme.colorScheme.onPrimary,
+                                onClick = { showRoom = true },
+                                backdrop = buttonBackdrop,
+                                glassIntensity = glassIntensity,
+                            )
+                            if (titlePins.isNotEmpty() || menuAtTop) Spacer(Modifier.width(RoomCircleGap))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(ConnectedButtonGap)) {
+                        val titleCount = titlePins.size + if (menuAtTop) 1 else 0
+                        titlePins.forEachIndexed { i, pin ->
+                            titleSegment(pin, connectedShape(first = i == 0, last = i == titleCount - 1))
+                        }
+                        // The three-dots button at the top: the pair's last segment, in share's colours.
+                        if (menuAtTop) {
+                            PlayerActionSegment(
+                                painter = rememberVectorPainter(Icons.Rounded.MoreVert),
+                                contentDescription = stringResource(R.string.options),
+                                shape = connectedShape(first = titlePins.isEmpty(), last = true),
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = showPlayerMenu,
+                                backdrop = buttonBackdrop,
+                                glassIntensity = glassIntensity,
+                            )
+                        }
                     }
                 }
             }
@@ -1252,21 +1500,36 @@ fun BottomSheetPlayer(
             // always has it, so there it is simply one of four, all centred together.
             val quickActions: @Composable () -> Unit = {
                 val inactive = onBackgroundColor.copy(alpha = 0.12f)
-                val rowPins = pins[PinPlace.CONNECTED_ROW].orEmpty().filter { it != PlayerPin.SHARE || canShareSong }
+                val rowPins = pins[PinPlace.CONNECTED_ROW].orEmpty().filter(pinActions.shown)
+                // The room's segment is in this row only in a small player (roomInRow): the normal player has it by
+                // the title (roomByTitle). Here it is counted in with the rest, first with ROOM_AT_FREE_END, else right
+                // before the menu, and the row is centred with it in.
+                val roomInRow = roomApart && !roomByTitle
+                val rowRoomFirst = roomAtFreeEnd && roomInRow
+                val rowRoomBeforeMenu = roomBeforeMenu && roomInRow
                 val actionWidth = if (compactPlayer) {
                     compactQuickActionWidth(
                         rowWidth = windowWidth() - hPadding * 2,
-                        // The queue, the pins and the menu.
-                        count = rowPins.size + 2,
+                        // The queue, the pins, the room while one is on, and the menu.
+                        count = rowPins.size + 1 + (if (menuAtBottom) 1 else 0) + (if (roomApart) 1 else 0),
                         gap = ConnectedButtonGap,
                         preferred = QuickActionWidth,
                     )
                 } else QuickActionWidth
+                // Every button of the row in the order drawn, so the first is round at its start and the last at its end
+                // whether the three-dots button is the last of them or stands at the top.
+                val rowTotal = (if (rowRoomFirst) 1 else 0) + (if (queueLayout.queueButton) 1 else 0) + rowPins.size +
+                    (if (rowRoomBeforeMenu) 1 else 0) + (if (menuAtBottom) 1 else 0)
+                fun shapeAt(index: Int): RoundedCornerShape = connectedShape(first = index == 0, last = index == rowTotal - 1)
+                val queueAt = if (rowRoomFirst) 1 else 0
+                val pinsAt = queueAt + if (queueLayout.queueButton) 1 else 0
+                val roomBeforeMenuAt = pinsAt + rowPins.size
+                val menuAt = roomBeforeMenuAt + if (rowRoomBeforeMenu) 1 else 0
                 val queueSegment: @Composable () -> Unit = {
                     PlayerActionSegment(
                         painter = rememberVectorPainter(Icons.AutoMirrored.Rounded.QueueMusic),
                         contentDescription = stringResource(R.string.queue),
-                        shape = connectedShape(first = true, last = false),
+                        shape = shapeAt(queueAt),
                         container = inactive,
                         filled = false,
                         content = onBackgroundColor,
@@ -1276,19 +1539,37 @@ fun BottomSheetPlayer(
                         onClick = openQueue,
                     )
                 }
-                CentredRow(
+                val roomSegment: @Composable (Int) -> Unit = { at ->
+                    PlayerActionSegment(
+                        painter = rememberVectorPainter(Icons.Rounded.Group),
+                        contentDescription = stringResource(R.string.together_in_room),
+                        shape = shapeAt(at),
+                        container = MaterialTheme.colorScheme.primary,
+                        filled = true,
+                        content = MaterialTheme.colorScheme.onPrimary,
+                        width = actionWidth,
+                        backdrop = buttonBackdrop,
+                        glassIntensity = glassIntensity,
+                        onClick = { showRoom = true },
+                    )
+                }
+                // No room's segment hangs off this row any more (CentredRow's hangingFirst is not asked for): in the
+                // normal player it is by the title, and a small player counts it in with the rest.
+                // Nothing in it, with the three-dots button at the top and nothing else here, is no row.
+                if (rowTotal > 0) CentredRow(
                     gap = ConnectedButtonGap,
                     gutter = hPadding,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = hPadding)
-                        .padding(top = 16.dp)
+                        .padding(top = ConnectedRowGap.above(compactPlayer))
                 ) {
+                    if (rowRoomFirst) roomSegment(0)
                     if (queueLayout.queueButton) queueSegment()
                     rowPins.forEachIndexed { i, pin ->
-                        val shape = connectedShape(first = i == 0 && !queueLayout.queueButton, last = false)
+                        val shape = shapeAt(pinsAt + i)
                         val liked = currentSong?.song?.liked == true
-                        when (pin) {
+                        PinGreyed(pinActions.unavailable(pin)) { when (pin) {
                             PlayerPin.LYRICS -> PlayerActionSegment(
                                 painter = rememberVectorPainter(Icons.Rounded.Lyrics),
                                 contentDescription = stringResource(R.string.toggle_lyrics),
@@ -1300,6 +1581,9 @@ fun BottomSheetPlayer(
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
                                 onClick = toggleLyrics,
+                                on = showLyrics,
+                                // Opens and closes the lyrics: as cast and the menu under Strong.
+                                tap = Feel.FIRM,
                             )
                             PlayerPin.TIMER -> PlayerActionSegment(
                                 painter = rememberVectorPainter(Icons.Rounded.Timer),
@@ -1312,10 +1596,7 @@ fun BottomSheetPlayer(
                                 label = if (sleepTimerOn && sleepTimerLeft > 0) makeTimeString(sleepTimerLeft) else null,
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
-                                onClick = {
-                                    if (sleepTimerOn) playerConnection.service.sleepTimer.clear()
-                                    else showSleepTimerDialog = true
-                                },
+                                onClick = { showSleepTimerDialog = true },
                             )
                             PlayerPin.SHARE -> PlayerActionSegment(
                                 painter = rememberVectorPainter(Icons.Rounded.Share),
@@ -1341,13 +1622,46 @@ fun BottomSheetPlayer(
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
                                 onClick = playerConnection::toggleLike,
+                                tap = if (liked) Feel.POP else Feel.DOUBLE,
                             )
-                        }
+                            PlayerPin.CAST -> castLook?.let { cast ->
+                                PlayerActionSegment(
+                                    painter = rememberVectorPainter(cast.icon),
+                                    contentDescription = cast.description,
+                                    shape = shape,
+                                    container = if (cast.casting) MaterialTheme.colorScheme.primary else inactive,
+                                    filled = cast.casting,
+                                    content = if (cast.casting) MaterialTheme.colorScheme.onPrimary else onBackgroundColor,
+                                    width = actionWidth,
+                                    backdrop = buttonBackdrop,
+                                    glassIntensity = glassIntensity,
+                                    onClick = cast.open,
+                                    modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
+                                )
+                            }
+                            else -> {
+                                val on = pinActions.on(pin)
+                                val busy = pinActions.busy(pin)
+                                PlayerActionSegment(
+                                    painter = pinPainter(pin, on, busy),
+                                    contentDescription = pinLabel(pin, on, busy),
+                                    shape = shape,
+                                    container = if (on) MaterialTheme.colorScheme.primary else inactive,
+                                    filled = on,
+                                    content = if (on) MaterialTheme.colorScheme.onPrimary else onBackgroundColor,
+                                    width = actionWidth,
+                                    backdrop = buttonBackdrop,
+                                    glassIntensity = glassIntensity,
+                                    onClick = { pinActions.run(pin) },
+                                )
+                            }
+                        } }
                     }
-                    PlayerActionSegment(
+                    if (rowRoomBeforeMenu) roomSegment(roomBeforeMenuAt)
+                    if (menuAtBottom) PlayerActionSegment(
                         painter = rememberVectorPainter(Icons.Rounded.MoreVert),
                         contentDescription = stringResource(R.string.options),
-                        shape = connectedShape(first = rowPins.isEmpty() && !queueLayout.queueButton, last = true),
+                        shape = shapeAt(menuAt),
                         container = inactive,
                         filled = false,
                         content = onBackgroundColor,
@@ -1414,6 +1728,7 @@ fun BottomSheetPlayer(
                                         initialDelayMillis = 3000
                                     )
                                     .clickable(enabled = mediaMetadata.album != null) {
+                                        haptic.tapTick()
                                         navController.navigate("album/${mediaMetadata.album!!.id}")
                                         state.collapseSoft()
                                     }
@@ -1434,6 +1749,7 @@ fun BottomSheetPlayer(
                                             initialDelayMillis = 5000
                                         )
                                         .clickable(enabled = artist.id != null) {
+                                            haptic.tapTick()
                                             mediaMetadata?.id?.let { ActivityLog.note(context, database, it, SignalKind.ARTIST_PAGE) }
                                             navController.navigate("artist/${artist.id}")
                                             state.collapseSoft()
@@ -1467,10 +1783,19 @@ fun BottomSheetPlayer(
                         sliderPosition = { sliderPosition },
                         onSlide = {
                             sliderPosition = it
-                            // slider too granular for this haptic to feel right
-    //                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                            // A tick for each move was too granular to feel right; one each fortieth of
+                            // the bar the finger travels is a faint rumble (#176).
+                            if (Unreleased.HAPTICS_MORE && seekRumble.tick(it, shownDuration)) {
+                                haptic.segmentTick(currentView, tickLive, frequent = true)
+                            }
+                            // A click as the bar hits its start or its end, where the click on letting go used to be,
+                            // under Strong a tad softer than the volume's (Ti-Die, 23 Nov 2026).
+                            if (Unreleased.HAPTICS_MORE && seekRumble.hitsEnd(it, shownDuration)) {
+                                haptic.segmentTick(currentView, tickLive, strong = Feel.EDGE)
+                            }
                         },
                         onSlideDone = {
+                            seekRumble.reset()
                             sliderPosition?.let {
                                 if (playerConnection.player.currentMediaItem == null) {
                                     // Nothing is loaded yet, so there is nothing to seek: move where
@@ -1485,8 +1810,8 @@ fun BottomSheetPlayer(
                                     position = it
                                 }
                             }
+                            // No haptic on letting go: after the ticks it felt odd (Ti-Die, 20 Nov 2026). The ends click instead.
                             sliderPosition = null
-                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                         },
                         // From the keys, left and right seek in steps of a few seconds, which a
                         // whole song's worth of one percent nudges was not. Up and down move on
@@ -1515,181 +1840,230 @@ fun BottomSheetPlayer(
                         gutter = hPadding,
                         color = onBackgroundColor,
                         below = controlSizes.gapAboveTransport,
+                        room = room,
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    // The bar's glass is a layer of its own behind the buttons, the row's size and in its
+                    // place, not a modifier of the row: the glass library draws its rim after whatever is
+                    // inside the glass, so the rim crossed the play button, which is as tall as the bar, at
+                    // its top and bottom edges (dvd, 13 Nov 2026). Drawn first, the rim is under the button.
+                    // There whenever Liquid glass is on: "Group the player buttons", which took the bar away,
+                    // went in 0.13 (his ask of 27 Nov 2026), and everyone has its default.
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = hPadding)
-                        .then(
-                            if (liquidGlass && groupedControls && glassStill) {
-                                // The same bar, still: its rim and shadow, and a light wash where the lens was.
-                                Modifier.stillGlass { RoundedCornerShape(32.dp) }.background(onBackgroundColor.copy(alpha = 0.10f), RoundedCornerShape(32.dp))
-                            } else if (liquidGlass && groupedControls) {
-                                Modifier.drawBackdrop(
-                                    backdrop = playerBackdrop,
-                                    shape = { RoundedCornerShape(32.dp) },
-                                    effects = {
-                                        blur(4f.dp.toPx())
-                                        lens(
-                                            refractionHeight = 24f.dp.toPx() * glassIntensity,
-                                            refractionAmount = 32f.dp.toPx() * glassIntensity,
-                                            depthEffect = true,
-                                            chromaticAberration = true
-                                        )
-                                    }
-                                )
-                            } else Modifier
-                        )
                     ) {
-                        val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            ResizableIconButton(
-                                icon = if (shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle_off,
-                                modifier = Modifier
-                                    .size(transportIconSize)
-                                    .padding(4.dp)
-                                    .align(Alignment.Center)
-                                    .named(shuffleName(shuffleModeEnabled)),
-                                color = onBackgroundColor,
-                                enabled = playerConnection.player.currentMediaItem != null,
-                                onClick = {
-                                    playerConnection.triggerShuffle()
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                                }
+                        if (liquidGlass) {
+                            Box(
+                                Modifier
+                                    .matchParentSize()
+                                    .then(
+                                        if (glassStill) {
+                                            // The same bar, still: its rim and shadow, and a light wash where the lens was.
+                                            Modifier.stillGlass { RoundedCornerShape(32.dp) }.background(onBackgroundColor.copy(alpha = 0.10f), RoundedCornerShape(32.dp))
+                                        } else {
+                                            Modifier.drawBackdrop(
+                                                backdrop = playerBackdrop,
+                                                shape = { RoundedCornerShape(32.dp) },
+                                                effects = {
+                                                    blur(4f.dp.toPx())
+                                                    lens(
+                                                        refractionHeight = 24f.dp.toPx() * glassIntensity,
+                                                        refractionAmount = 32f.dp.toPx() * glassIntensity,
+                                                        depthEffect = true,
+                                                        chromaticAberration = true
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    )
                             )
                         }
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            ResizableIconButton(
-                                icon = Icons.Rounded.SkipPrevious,
-                                enabled = canSkipPrevious,
-                                modifier = Modifier
-                                    .size(transportIconSize)
-                                    .align(Alignment.Center)
-                                    .named(stringResource(R.string.widget_previous)),
-                                color = onBackgroundColor,
-                                onClick = {
-                                    playerConnection.loadQueueIfEmpty().seekToPrevious()
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-                                }
-                            )
-                        }
-
-                        if (seekIncrement != SeekIncrement.OFF) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                ResizableIconButton(
-                                    icon = Icons.Rounded.FastRewind,
-                                    modifier = Modifier
-                                        .size(transportIconSize)
-                                        .align(Alignment.Center)
-                                        .named(seekBackName()),
-                                    color = onBackgroundColor,
-                                    enabled = playerConnection.player.currentMediaItem != null,
-                                    onClick = {
-                                        playerConnection.player.seekTo(playerConnection.player.currentPosition - seekIncrement.millisec)
-                                    }
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.width(PlayButtonGap))
-
-                        Box(
-                            modifier = Modifier
-                                .size(playButtonSize)
-                                .animateContentSize()
-                                .clip(RoundedCornerShape(playPauseRoundness))
-                                .background(MaterialTheme.colorScheme.primary)
-                                .focusRequester(playPauseFocus)
-                                .clickable {
-                                    // One call. Loading the saved queue never prepares, and the
-                                    // toggle used to flip playWhenReady instead of starting, so this
-                                    // took up to three taps to make a sound. See the connection.
-                                    playerConnection.togglePlayPause()
-                                    // play/pause is slightly harder haptic
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Image(
-                                imageVector = if (playbackState == STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = playPauseName(isPlaying && playbackState != STATE_ENDED),
-                                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(controlSizes.playIcon)
-                            )
-                        }
+                            val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+                            // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
+                            val orderHeld by rememberOrderHeld(playerConnection)
 
-                        Spacer(Modifier.width(PlayButtonGap))
-
-                        if (seekIncrement != SeekIncrement.OFF) {
                             Box(modifier = Modifier.weight(1f)) {
-                                ResizableIconButton(
-                                    icon = Icons.Rounded.FastForward,
+                                // Off is the plain shuffle icon, on stands on repeat's lit box (ShuffleLook, 19 Nov 2026).
+                                ShuffleButton(
+                                    on = shuffleModeEnabled,
                                     modifier = Modifier
                                         .size(transportIconSize)
+                                        .padding(4.dp)
                                         .align(Alignment.Center)
-                                        .named(seekForwardName()),
+                                        .named(shuffleName(shuffleModeEnabled)),
                                     color = onBackgroundColor,
-                                    enabled = playerConnection.player.currentMediaItem != null,
+                                    // Shown disabled while this phone only listens in a room (RoomListen).
+                                    enabled = !orderHeld,
+                                    // After a cold start the player holds nothing and shows the saved queue: the
+                                    // first tap loads it, as skip and play do, and as the queue's own bar does (#127).
+                                    // Read straight from the player, the button stayed greyed out until play.
                                     onClick = {
-                                        //ExoPlayer seek increment can only be set in builder
-                                        //playerConnection.player.seekForward()
-                                        playerConnection.player.seekTo(playerConnection.player.currentPosition + seekIncrement.millisec)
+                                        if (orderHeld) return@ShuffleButton sayOrderHeld(context, playerConnection)
+                                        // Under Strong as a like: read before the tap turns it.
+                                        val feel = buttonFeel(turnsOff = shuffleModeEnabled)
+                                        playerConnection.loadQueueIfEmpty()
+                                        playerConnection.triggerShuffle()
+                                        haptic.felt(feel, HapticFeedbackType.SegmentFrequentTick)
                                     }
                                 )
                             }
-                        }
 
+                            Box(modifier = Modifier.weight(1f)) {
+                                ResizableIconButton(
+                                    icon = Icons.Rounded.SkipPrevious,
+                                    enabled = canSkipPrevious,
+                                    modifier = Modifier
+                                        .size(transportIconSize)
+                                        .align(Alignment.Center)
+                                        .named(stringResource(R.string.widget_previous)),
+                                    color = onBackgroundColor,
+                                    onClick = {
+                                        playerConnection.loadQueueIfEmpty().seekToPrevious()
+                                        haptic.felt(Feel.FIRM, HapticFeedbackType.SegmentFrequentTick)
+                                    }
+                                )
+                            }
 
-
-                        Box(modifier = Modifier.weight(1f)) {
-                            ResizableIconButton(
-                                icon = Icons.Rounded.SkipNext,
-                                enabled = canSkipNext,
-                                modifier = Modifier
-                                    .size(transportIconSize)
-                                    .align(Alignment.Center)
-                                    .named(stringResource(R.string.widget_next)),
-                                color = onBackgroundColor,
-                                onClick = {
-                                    // Cold start: the restored queue is only in the queue board until
-                                    // something loads it into the player, same as Previous and Play above.
-                                    playerConnection.loadQueueIfEmpty().seekToNext()
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                            if (seekIncrement != SeekIncrement.OFF) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    ResizableIconButton(
+                                        icon = Icons.Rounded.FastRewind,
+                                        enabled = !roomListens,
+                                        modifier = Modifier
+                                            .size(transportIconSize)
+                                            .align(Alignment.Center)
+                                            .named(seekBackName()),
+                                        color = onBackgroundColor,
+                                        onClick = {
+                                            playerConnection.loadQueueIfEmpty().let { it.seekTo(it.currentPosition - seekIncrement.millisec) }
+                                        }
+                                    )
                                 }
-                            )
-                        }
+                            }
 
-                        Box(modifier = Modifier.weight(1f)) {
-                            ResizableIconButton(
-                                icon = when (repeatMode) {
-                                    // Off is the repeat icon greyed out, as the notification draws it (his word, 5 Nov 2026).
-                                    REPEAT_MODE_OFF -> R.drawable.repeat_on
-                                    REPEAT_MODE_ALL -> R.drawable.repeat_on
-                                    REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                    else -> throw IllegalStateException()
-                                },
+                            Spacer(Modifier.width(PlayButtonGap))
+
+                            Box(
                                 modifier = Modifier
-                                    .size(transportIconSize)
-                                    .padding(4.dp)
-                                    .align(Alignment.Center)
-                                    .named(repeatName(repeatMode)),
-                                color = if (repeatMode == REPEAT_MODE_OFF) onBackgroundColor.copy(alpha = REPEAT_OFF_ALPHA) else onBackgroundColor,
-                                enabled = playerConnection.player.currentMediaItem != null,
-                                onClick = {
-                                    playerConnection.player.toggleRepeatMode()
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                    .size(playButtonSize)
+                                    .animateContentSize()
+                                    .clip(RoundedCornerShape(playPauseRoundness))
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .focusRequester(playPauseFocus)
+                                    .clickable {
+                                        // One call. Loading the saved queue never prepares, and the
+                                        // toggle used to flip playWhenReady instead of starting, so this
+                                        // took up to three taps to make a sound. See the connection.
+                                        playerConnection.togglePlayPause()
+                                        // play/pause is slightly harder haptic
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    }
+                            ) {
+                                Image(
+                                    // A guest who listens in a room mutes here, in step with the room: the button's place,
+                                    // size and colour stay, only what it shows and does changes (RoomListen).
+                                    imageVector = when {
+                                        roomMuteButton -> if (roomMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
+                                        playbackState == STATE_ENDED -> Icons.Rounded.Replay
+                                        isPlaying -> Icons.Rounded.Pause
+                                        else -> Icons.Rounded.PlayArrow
+                                    },
+                                    contentDescription = if (roomMuteButton) muteName(roomMuted) else playPauseName(isPlaying && playbackState != STATE_ENDED),
+                                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(controlSizes.playIcon)
+                                )
+                            }
+
+                            Spacer(Modifier.width(PlayButtonGap))
+
+                            if (seekIncrement != SeekIncrement.OFF) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    ResizableIconButton(
+                                        icon = Icons.Rounded.FastForward,
+                                        enabled = !roomListens,
+                                        modifier = Modifier
+                                            .size(transportIconSize)
+                                            .align(Alignment.Center)
+                                            .named(seekForwardName()),
+                                        color = onBackgroundColor,
+                                        onClick = {
+                                            //ExoPlayer seek increment can only be set in builder
+                                            //playerConnection.player.seekForward()
+                                            playerConnection.loadQueueIfEmpty().let { it.seekTo(it.currentPosition + seekIncrement.millisec) }
+                                        }
+                                    )
                                 }
-                            )
+                            }
+
+
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                ResizableIconButton(
+                                    icon = Icons.Rounded.SkipNext,
+                                    enabled = canSkipNext,
+                                    modifier = Modifier
+                                        .size(transportIconSize)
+                                        .align(Alignment.Center)
+                                        .named(stringResource(R.string.widget_next)),
+                                    color = onBackgroundColor,
+                                    onClick = {
+                                        // Cold start: the restored queue is only in the queue board until
+                                        // something loads it into the player, same as Previous and Play above.
+                                        playerConnection.skipToNext()
+                                        haptic.felt(Feel.FIRM, HapticFeedbackType.SegmentFrequentTick)
+                                    }
+                                )
+                            }
+
+                            Box(modifier = Modifier.weight(1f)) {
+                                // Off is the plain repeat icon, all and one stand on a lit box (his pick 3B, 15 Nov 2026).
+                                RepeatButton(
+                                    mode = repeatMode,
+                                    modifier = Modifier
+                                        .size(transportIconSize)
+                                        .padding(4.dp)
+                                        .align(Alignment.Center)
+                                        .named(repeatName(repeatMode)),
+                                    color = onBackgroundColor,
+                                    // A setting of the player's: an empty one takes it too, and loading the saved queue
+                                    // leaves it as it is. Shown disabled while this phone only listens in a room.
+                                    enabled = !orderHeld,
+                                    onClick = {
+                                        if (orderHeld) return@RepeatButton sayOrderHeld(context, playerConnection)
+                                        // Off, all, one, off: only the tap from off turns it on. Into one and back off is the pop.
+                                        val feel = repeatFeel(repeatMode)
+                                        playerConnection.toggleRepeat()
+                                        haptic.felt(feel, HapticFeedbackType.SegmentFrequentTick)
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
                 if (buttonsStyle == PlayerButtonsStyle.CONNECTED) quickActions()
+                // Classic has no row under its controls. Put at the bottom, the three-dots button stands over the queue's
+                // strip, in its right corner, the Output button then in the left one (menuInCorner, after the queue's
+                // sheet), which moves nothing; a row of its own here lifted the controls by 60dp. Only where there is
+                // no strip under the controls (a small window, the two panes, a phone on its side) does it stand alone
+                // here, centred, where Connected's row stands.
+                else if (menuAtBottom && queueLayout.outputRoom == 0.dp) {
+                    Row(
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = hPadding)
+                            .padding(top = ConnectedRowGap.above(compactPlayer))
+                    ) { menuCircle() }
+                }
             }
 
 
@@ -1725,6 +2099,9 @@ fun BottomSheetPlayer(
                     slots = if (seekIncrement != SeekIncrement.OFF) 6 else 4,
                     gutter = hPadding,
                 )
+                // The cover is the size the phone shows it upright and no bigger, see landscapeCoverSide.
+                // The controls beside it keep their column, so nothing but the cover changes.
+                val coverSide = landscapeCoverSide(LocalConfiguration.current.smallestScreenWidthDp.dp)
                 Row(modifier = Modifier.fillMaxSize()) {
                     // The queue sheet's peek is reserved on the controls column alone, not on this
                     // Row. The arrow is horizontally centred on the window, well clear of the
@@ -1746,9 +2123,11 @@ fun BottomSheetPlayer(
                                     .animateContentSize(),
                                 showLyricsOnClick = true,
                                 customMediaMetadata = mediaMetadata,
+                                maxSide = coverSide,
                                 lyricsBottomPadding = queueClearance,
                                 onSignIn = leaveForSignIn,
                                 onProxy = leaveForProxy,
+                                onReport = reportError,
                             )
                         } else {
                             SwipeableArtwork(
@@ -1766,13 +2145,14 @@ fun BottomSheetPlayer(
                                         .animateContentSize(),
                                     showLyricsOnClick = true,
                                     customMediaMetadata = it,
+                                    maxSide = coverSide,
                                     lyricsBottomPadding = queueClearance,
                                     onSignIn = leaveForSignIn,
                                     onProxy = leaveForProxy,
+                                    onReport = reportError,
                                 )
                             }
                         }
-
                     }
 
                     Column(
@@ -1850,7 +2230,7 @@ fun BottomSheetPlayer(
                         // handle.
                         .padding(
                             bottom = if (tabletTwoPane) TabletQueueHandleReserve
-                            // Less the output button's room, which is drawn below, in the strip itself.
+                            // Less the half of the queue's strip that its arrow gave up: the controls stand in it.
                             else queueReserve - queueLayout.outputRoom
                         )
                 ) {
@@ -1873,6 +2253,7 @@ fun BottomSheetPlayer(
                                 customMediaMetadata = mediaMetadata,
                                 onSignIn = leaveForSignIn,
                                 onProxy = leaveForProxy,
+                                onReport = reportError,
                             )
                         } else {
                             SwipeableArtwork(
@@ -1893,13 +2274,15 @@ fun BottomSheetPlayer(
                                     customMediaMetadata = it,
                                     onSignIn = leaveForSignIn,
                                     onProxy = leaveForProxy,
+                                    onReport = reportError,
                                 )
                             }
                         }
 
-                        // Laid over the empty top right corner, under the status bar, so nothing
-                        // else on the player moves or changes size for it. Only on a tablet's two
-                        // panes now: everywhere else the output button says and does more.
+                        // A tablet's two panes show no buttons by the title, so the cast button stays laid
+                        // over the empty top right corner there, under the status bar, so nothing else on
+                        // the player moves or changes size for it. Everywhere else it is one of the
+                        // player's buttons since 0.13 (PlayerPin.CAST, his word of 20 Nov 2026).
                         if (tabletTwoPane) {
                             CastButton(
                                 tint = onBackgroundColor,
@@ -1907,6 +2290,7 @@ fun BottomSheetPlayer(
                                     .align(Alignment.TopEnd)
                                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
                                     .padding(end = 4.dp)
+                                    .tourTarget(Tour.PLAYER_CAST)
                             )
                         }
                     } }
@@ -1933,10 +2317,14 @@ fun BottomSheetPlayer(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                     modifier = Modifier.fillMaxSize()
                                 ) {
+                                    DisposableEffect(Unit) {
+                                        castOffScreen = true
+                                        onDispose { castOffScreen = false }
+                                    }
                                     queueCircle()
                                     timerCircle()
                                     likeCircle()
-                                    menuCircle()
+                                    if (menuAtTop) menuCircle()
                                 }
                             }
                         }
@@ -1964,25 +2352,11 @@ fun BottomSheetPlayer(
                             // when the block has to shrink.
                             if (!compactPlayer) Spacer(Modifier.height(24.dp))
                         }
-                        if (queueLayout.outputRoom > 0.dp) {
-                            // Where the music is coming out, in the half of the queue's strip its
-                            // arrow gave up, drawn a little into the gap above so that it sits in
-                            // the middle of the two. Nothing above it has moved for it.
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(queueLayout.outputRoom)
-                                    .padding(horizontal = hPadding)
-                            ) {
-                                OutputButton(
-                                    tint = onBackgroundColor,
-                                    modifier = Modifier.offset(y = (-6).dp),
-                                    backdrop = if (liquidGlass) playerBackdrop else null,
-                                    glassIntensity = glassIntensity,
-                                )
-                            }
-                        }
+                        // Nothing under them upright: the controls stand in the half of the queue's strip that its
+                        // arrow gave up, 48dp lower than 0.12 had them (his pick of 27 Nov 2026 from pictures of both,
+                        // as on the 0.13 line before 25 Nov), whether the Output button is on or off. The pill, and
+                        // Classic's three-dots button put at the bottom, are laid over the strip's corners instead
+                        // (menuInCorner, after the queue's sheet), so switching either moves nothing.
                     } else {
                         Spacer(Modifier.height(24.dp))
                     }
@@ -2057,6 +2431,51 @@ fun BottomSheetPlayer(
             backClosesPlayer = queueBack(queueBackClosesPlayer, compact = queueLayout.compactSheet, tabletPane = tabletTwoPane) == QueueBack.CLOSE_PLAYER,
         )
 
+        // Upright, the controls stand in the half of the queue's strip that its arrow gave up (his pick of 27 Nov 2026),
+        // so nothing has a row under them: where the music is coming out, with the Output button on, and Classic's
+        // three-dots button put at the bottom are laid over the strip's bottom corners instead, as the pill is on a
+        // phone on its side, and never reach the arrow in its middle: a long name is cut short. Switching either moves
+        // none of the controls, and the pill never moves the three-dots button. Drawn after the queue's sheet, whose
+        // collapsed strip would take their taps, and gone once the queue is most of the way up.
+        val menuInCorner = buttonsStyle == PlayerButtonsStyle.CLASSIC && menuAtBottom
+        if ((outputPill || menuInCorner) && queueLayout.outputRoom > 0.dp && !tabletTwoPane && mediaMetadata != null && !queueCovers) {
+            // The pill has the bottom right corner, or the bottom left one, mirrored, where Classic's three-dots button
+            // stands in the right (27 Nov 2026; Spotify keeps its device picker at the bottom left): beside the button
+            // it had too little of the half for "This phone", cut to "This p..." on a 448dp screen.
+            if (outputPill) OutputButton(
+                tint = onBackgroundColor,
+                wide = false,
+                backdrop = if (liquidGlass) playerBackdrop else null,
+                glassIntensity = glassIntensity,
+                modifier = Modifier
+                    .align(if (menuInCorner) Alignment.BottomStart else Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + if (menuInCorner) WindowInsetsSides.Start else WindowInsetsSides.End))
+                    .padding(start = if (menuInCorner) 24.dp else 0.dp, end = if (menuInCorner) 0.dp else 24.dp, bottom = 10.dp)
+                    .widthIn(max = windowWidth() / 2 - 24.dp - 32.dp)
+            )
+            // In a slot as tall as the pill, so that the two are level and the pill moves it by nothing: in one row with
+            // the pill, which centred them, it rose 4dp each time the pill came on. PlayerCircleButton sits 5dp low, for
+            // the title's row it was made for: centred in its slot here.
+            if (menuInCorner) Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.End))
+                    .padding(end = 24.dp, bottom = 10.dp)
+                    .height(OutputPillHeight)
+            ) {
+                Box(Modifier.offset(y = (-5).dp)) {
+                    PlayerCircleButton(
+                        painter = rememberVectorPainter(Icons.Rounded.MoreVert),
+                        contentDescription = stringResource(R.string.options),
+                        container = MaterialTheme.colorScheme.primary,
+                        content = MaterialTheme.colorScheme.onPrimary,
+                        onClick = showPlayerMenu,
+                    )
+                }
+            }
+        }
+
         // Where the music is coming out, on a phone on its side, where there is no row for it
         // under the controls: laid over the bottom right corner, under the play row with Classic
         // buttons and under the row of buttons with Connected ones, so that nothing moves for it
@@ -2066,8 +2485,9 @@ fun BottomSheetPlayer(
         // Drawn after the queue's sheet. Its collapsed strip lies across the bottom of the window,
         // and under it the pill was seen and could not be pressed: the tap opened the queue. Gone
         // once the queue is most of the way up. Not on a small upright window, where that corner
-        // is the play row's.
-        if (isLandscape && queueLayout.outputRoom == 0.dp && !tabletTwoPane && mediaMetadata != null && !queueCovers) {
+        // is the play row's. Only with the Output button on: the cast button is one of the player's
+        // buttons, in a narrow window on its side too (above the title there).
+        if (outputPill && isLandscape && queueLayout.outputRoom == 0.dp && !tabletTwoPane && mediaMetadata != null && !queueCovers) {
             OutputButton(
                 tint = onBackgroundColor,
                 wide = false,
@@ -2079,6 +2499,8 @@ fun BottomSheetPlayer(
                     .padding(end = 24.dp, bottom = 10.dp)
             )
         }
+        // The cast sheet, one for the whole player, whichever button opened it.
+        CastPickerHost()
     }
 }
 
@@ -2125,6 +2547,22 @@ internal fun landscapeControlsWidth(available: Dp, playButton: Dp, slots: Int, g
     val needed = LandscapeTransportSlot * slots + playButton + PlayButtonGap * 2 + gutter * 2
     return (available / 2).coerceAtLeast(needed).coerceAtMost(available * 0.62f)
 }
+
+/** The Gradient's colours for a cover that cannot be read, the same greys extractGradientColors falls back to. */
+private val NO_COVER_GRADIENT = listOf(Color(0xFF595959), Color(0xFF0D0D0D))
+
+/**
+ * The side of the cover on a phone on its side: the cover the same phone shows upright, which is
+ * the screen's short side less the player's gutter on either side.
+ *
+ * On its side the cover took all the height the window had, all but 16dp above and below, where
+ * upright it has 32dp of margin all round, and beside the controls it looked huge (15 Nov 2026).
+ * It is held to this, and to the room it is given if that is less. Where the strip of covers that
+ * swipes to skip is on, it already came out at this size, by the 16dp that strip adds above and
+ * below, and it still does.
+ */
+internal fun landscapeCoverSide(shortSide: Dp, gutter: Dp = PlayerHorizontalPadding): Dp =
+    (shortSide - gutter * 2).coerceAtLeast(0.dp)
 
 /**
  * Whether some queue list is genuinely on screen right now, i.e. whether the adaptive queue must
@@ -2190,6 +2628,9 @@ private fun Modifier.shrinkToFitHeight(keepClearAtTop: Int = 0): Modifier = layo
 
 // Wide enough apart to read as separate buttons that belong together, not one slab with a seam.
 private val ConnectedButtonGap = 6.dp
+
+/** Between the room's own circle and the buttons by the title: twice the pair's own gap, so it reads as apart. */
+private val RoomCircleGap = 12.dp
 private val QuickActionWidth = 56.dp
 
 /** Material 3 Expressive connected buttons: fully round on the group's outer ends, 8dp between. */
@@ -2220,6 +2661,14 @@ private fun CentredRow(
     gap: Dp,
     gutter: Dp,
     modifier: Modifier = Modifier,
+    /**
+     * Whether the first button hangs off the start of the others, which are centred as they are
+     * without it (quickRowPositionsHanging): a listening room's, so that the others never move as a
+     * room starts and ends. It takes no width from them, and hangs at an icon's width where its own
+     * reaches too far (quickRowWidths). In a row with no room even for that, it is centred with
+     * them after all.
+     */
+    hangingFirst: Boolean = false,
     buttons: @Composable () -> Unit,
 ) {
     Layout(content = buttons, modifier = modifier) { measurables, constraints ->
@@ -2234,12 +2683,17 @@ private fun CentredRow(
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth
         else natural.sum() + gapPx * (natural.size - 1).coerceAtLeast(0)
 
-        // Only a row too wide for its room gives other widths, and only to the buttons that give way.
-        val widths = fitQuickActionWidths(natural, gapPx, quickRowRoom(width, gutter), QuickActionIconOnlyWidth.roundToPx())
+        // Only a row too wide for its room gives other widths, and only to the buttons that give way. A
+        // hung first button takes nothing from the others, and hangs at an icon's width where its own
+        // reaches too far: see quickRowWidths.
+        val fitted = quickRowWidths(natural, gap, width, gutter, hangingFirst)
+        val widths = fitted.widths
         val placeables = measurables.mapIndexed { i, measurable ->
             measurable.measure(if (widths[i] == natural[i]) loose else loose.copy(minWidth = widths[i], maxWidth = widths[i]))
         }
-        val positions = quickRowPositions(IntArray(placeables.size) { placeables[it].width }, gap, width, layoutDirection)
+        val placed = IntArray(placeables.size) { placeables[it].width }
+        val positions = (if (fitted.hung) quickRowPositionsHanging(placed, gap, width, gutter, layoutDirection) else null)
+            ?: quickRowPositions(placed, gap, width, layoutDirection)
         val height = constraints.constrainHeight(placeables.maxOfOrNull { it.height } ?: 0)
 
         layout(width, height) {
@@ -2324,8 +2778,17 @@ private fun SeekBar(
     color: Color,
     /** The room under the times, down to the buttons: part of the strip a drag is taken on. */
     below: Dp,
+    /** The listening room this phone is in: a guest's bar may be held (RoomOnBar.kt). */
+    room: TogetherSession? = null,
 ) {
     val shown = sliderPosition() ?: position()
+    // A guest whose host lets only the person in control move in the song (RoomSettings): the bar keeps its place, size
+    // and look, moves nothing, and a touch says why once the finger lifts. Ti-Die, #testers 22 Nov 2026: "itd be cool
+    // either to have the timeline be disabled or have a playhead showing the group's time area"; his pick: locked.
+    val held by rememberSeekHeld(room)
+    val context = LocalContext.current
+    val roomNow by rememberUpdatedState(room)
+    val sayHeld = { roomNow?.let { Toaster.show(context, seekHeldLine(context, it.status.value)) } }
     val seekInteraction = remember { MutableInteractionSource() }
     // The bar's own height, under which a drag must go across to be the bar's.
     var barBottom by remember { mutableIntStateOf(0) }
@@ -2339,15 +2802,15 @@ private fun SeekBar(
                 trackInset = gutter + 2.dp,
                 rtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
                 barBottom = { barBottom.toFloat() },
-                onSlide = onSlide,
-                onSlideDone = onSlideDone,
+                onSlide = { if (!held) onSlide(it) },
+                onSlideDone = { if (held) sayHeld() else onSlideDone() },
             )
     ) {
     Slider(
         value = shown.toFloat(),
         valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
-        onValueChange = { onSlide(it.toLong()) },
-        onValueChangeFinished = onSlideDone,
+        onValueChange = { if (!held) onSlide(it.toLong()) },
+        onValueChangeFinished = { if (held) sayHeld() else onSlideDone() },
         // Material 3 Expressive: a bar thumb standing clear of a thick track, with the
         // stop dot at the end, the same slider the backup settings already use.
         interactionSource = seekInteraction,
@@ -2367,8 +2830,16 @@ private fun SeekBar(
         },
         modifier = Modifier
             .padding(horizontal = gutter)
+            // Shown disabled while this phone only listens in a room (RoomListen, 26 Nov 2026): same place and size.
+            .alpha(if (held) HELD_BAR_ALPHA else 1f)
             .onSizeChanged { barBottom = it.height }
-            .onPreviewKeyEvent(onKey)
+            .onPreviewKeyEvent { event ->
+                // Held, left and right move nothing and say why; up and down still move on.
+                if (held && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)) {
+                    if (event.type == KeyEventType.KeyDown) sayHeld()
+                    true
+                } else onKey(event)
+            }
     )
 
     Row(
@@ -2385,6 +2856,8 @@ private fun SeekBar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+
+        Spacer(Modifier.weight(1f))
 
         Text(
             text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
@@ -2419,6 +2892,17 @@ internal fun rememberTabMode(): Boolean {
  */
 private val SHARE_NUDGE = (-1).dp
 
+/**
+ * A button that turns something on and off, as lyrics: TalkBack says it as a switch, with Android's own
+ * "On" or "Off", where the picture says it only by its colour. It said "Toggle lyrics" the same either way.
+ * Nothing for [on] null, a button that only does something.
+ */
+private fun Modifier.onOffState(on: Boolean?): Modifier =
+    if (on == null) this else semantics {
+        role = Role.Switch
+        toggleableState = ToggleableState(on)
+    }
+
 @Composable
 private fun PlayerCircleButton(
     painter: Painter,
@@ -2427,22 +2911,36 @@ private fun PlayerCircleButton(
     content: Color,
     onClick: () -> Unit,
     nudge: Dp = 0.dp,
+    /** For a button that turns something on and off, whether it is on ([onOffState]); null for one that only acts. */
+    on: Boolean? = null,
+    /** What a tap feels like under the Vibration setting's Strong (Haptics): a like's own, else as [buttonFeel] says of [on]. */
+    tap: Feel = buttonFeel(turnsOff = on),
+    /** On the circle itself: the tour's mark, for the cast button (Tour.PLAYER_CAST). */
+    modifier: Modifier = Modifier,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .offset(y = 5.dp)
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(onClick = onClick)
-    ) {
-        Icon(
-            painter = painter,
-            contentDescription = contentDescription,
-            tint = content,
-            modifier = Modifier.offset(x = nudge).size(24.dp)
-        )
+    val haptic = LocalHapticFeedback.current
+    // A long press says the button's own name (LongPressLabel), nothing shown otherwise. The label's box
+    // takes the place of the circle, offset as it was.
+    OptionalLongPressLabel(contentDescription, Modifier.offset(y = 5.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(container)
+                .clickable {
+                    haptic.tapTick(tap)
+                    onClick()
+                }
+                .onOffState(on)
+        ) {
+            Icon(
+                painter = painter,
+                contentDescription = contentDescription,
+                tint = content,
+                modifier = Modifier.offset(x = nudge).size(24.dp)
+            )
+        }
     }
 }
 
@@ -2463,55 +2961,70 @@ private fun PlayerActionSegment(
     filled: Boolean = true,
     /** Moves the icon sideways, for a glyph whose weight is off its middle ([SHARE_NUDGE]). */
     nudge: Dp = 0.dp,
+    /** For a button that turns something on and off, whether it is on ([onOffState]); null for one that only acts. */
+    on: Boolean? = null,
+    /** What a tap feels like under the Vibration setting's Strong (Haptics): a like's own, else as [buttonFeel] says of [on]. */
+    tap: Feel = buttonFeel(turnsOff = on),
+    /** A round button of its own, as high as it is wide: the room's beside the buttons by the title. */
+    circle: Boolean = false,
+    /** On the segment itself: the tour's mark, for the cast button (Tour.PLAYER_CAST). */
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .height(40.dp)
-            .widthIn(min = width)
-            .clip(shape)
-            .then(
-                // Frosted, with no lens, highlight or shadow. Those draw a bright rim, and at this
-                // size the rim made the buttons read as empty outlines. So this is only the blur and
-                // vibrancy, clipped to the shape, under the button's colour: a filled button keeps
-                // most of its fill, an idle one gets a wash.
-                // Still on Saver (LocalGlassStill): the same fill and wash, nothing behind them blurred.
-                if (backdrop != null) Modifier
-                    .then(if (LocalGlassStill.current) Modifier else Modifier.drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { shape },
-                        effects = {
-                            vibrancy()
-                            blur(lerp(16f, 6f, glassIntensity.coerceIn(0f, 1f)).dp.toPx())
-                        },
-                        // The library's default highlight and shadow are the rim.
-                        highlight = { null },
-                        shadow = { null },
-                    ))
-                    .background(
-                        if (filled) container.copy(alpha = lerp(0.95f, 0.8f, glassIntensity.coerceIn(0f, 1f)))
-                        else content.copy(alpha = 0.16f)
-                    )
-                else Modifier.background(container)
+    val haptic = LocalHapticFeedback.current
+    // A long press says the button's own name (LongPressLabel), nothing shown otherwise.
+    OptionalLongPressLabel(contentDescription) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier
+                .then(if (circle) Modifier.size(40.dp) else Modifier.height(40.dp).widthIn(min = width))
+                .clip(shape)
+                .then(
+                    // Frosted, with no lens, highlight or shadow. Those draw a bright rim, and at this
+                    // size the rim made the buttons read as empty outlines. So this is only the blur and
+                    // vibrancy, clipped to the shape, under the button's colour: a filled button keeps
+                    // most of its fill, an idle one gets a wash.
+                    // Still on Saver (LocalGlassStill): the same fill and wash, nothing behind them blurred.
+                    if (backdrop != null) Modifier
+                        .then(if (LocalGlassStill.current) Modifier else Modifier.drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { shape },
+                            effects = {
+                                vibrancy()
+                                blur(lerp(16f, 6f, glassIntensity.coerceIn(0f, 1f)).dp.toPx())
+                            },
+                            // The library's default highlight and shadow are the rim.
+                            highlight = { null },
+                            shadow = { null },
+                        ))
+                        .background(
+                            if (filled) container.copy(alpha = lerp(0.95f, 0.8f, glassIntensity.coerceIn(0f, 1f)))
+                            else content.copy(alpha = 0.16f)
+                        )
+                    else Modifier.background(container)
+                )
+                .clickable {
+                    haptic.tapTick(tap)
+                    onClick()
+                }
+                .onOffState(on)
+                .padding(horizontal = if (circle) 0.dp else 10.dp)
+        ) {
+            Icon(
+                painter = painter,
+                contentDescription = contentDescription,
+                tint = content,
+                modifier = Modifier.offset(x = nudge).size(22.dp)
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp)
-    ) {
-        Icon(
-            painter = painter,
-            contentDescription = contentDescription,
-            tint = content,
-            modifier = Modifier.offset(x = nudge).size(22.dp)
-        )
-        if (label != null) {
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = content,
-                maxLines = 1
-            )
+            if (label != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = content,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
@@ -2604,3 +3117,12 @@ private fun skipFromArtwork(playerConnection: PlayerConnection, forward: Boolean
     val player = playerConnection.loadQueueIfEmpty()
     if (forward) player.seekToNext() else player.seekToPreviousMediaItem()
 }
+
+/** [LongPressLabel] when the button has a name to say, the plain button when it has none. */
+@Composable
+private fun OptionalLongPressLabel(label: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (label.isNullOrBlank()) Box(modifier) { content() } else LongPressLabel(label, modifier, content)
+}
+
+/** How a seek bar held in a room is drawn: as Material draws a disabled control's content. */
+private const val HELD_BAR_ALPHA = 0.38f

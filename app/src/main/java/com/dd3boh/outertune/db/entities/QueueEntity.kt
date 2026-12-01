@@ -4,7 +4,6 @@ import androidx.media3.common.C
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import org.apache.commons.lang3.RandomStringUtils
 
 @Entity(tableName = "queue")
 data class QueueEntity(
@@ -31,6 +30,6 @@ data class QueueEntity(
     var runId: Long = 0,
 ) {
     companion object {
-        fun generateQueueId() = RandomStringUtils.insecure().next(8, false, true).toLong()
+        fun generateQueueId() = LocalIds.queue()
     }
 }

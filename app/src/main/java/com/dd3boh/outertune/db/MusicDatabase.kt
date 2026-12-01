@@ -8,6 +8,7 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.DeleteColumn
 import androidx.room.DeleteTable
+import androidx.room.InvalidationTracker
 import androidx.room.RenameColumn
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -60,6 +61,16 @@ class MusicDatabase(
 ) : DatabaseDao by delegate.dao {
     val openHelper: SupportSQLiteOpenHelper
         get() = delegate.openHelper
+
+    /**
+     * Discover's heard set (EngineLoader.known), kept between builds until a table it is read from
+     * changes, as Room's own tracker reports it (EngineSql.KNOWN_SONGS_TABLES).
+     */
+    val heardKept = KeptUntilChanged<com.dd3boh.outertune.engine.HeardSet> { onChange ->
+        delegate.invalidationTracker.addObserver(object : InvalidationTracker.Observer(com.dd3boh.outertune.engine.EngineSql.KNOWN_SONGS_TABLES) {
+            override fun onInvalidated(tables: Set<String>) = onChange()
+        })
+    }
 
     /** Runs [block] inside one transaction on the calling thread, for a background job that must see its own writes before going on. */
     fun <T> transactionNow(block: MusicDatabase.() -> T): T = delegate.runInTransaction(java.util.concurrent.Callable { block() })
@@ -200,6 +211,32 @@ class MusicDatabase(
 @TypeConverters(Converters::class)
 abstract class InternalDatabase : RoomDatabase() {
     abstract val dao: DatabaseDao
+
+    /** Set as a close is asked for, before Room starts on it. See [inTransaction]. */
+    @Volatile
+    private var closeAsked = false
+
+    override fun close() {
+        closeAsked = true
+        super.close()
+    }
+
+    /**
+     * Whether this thread is inside one of this database's transactions. Room asks it on the
+     * thread that reads, before every Flow query and suspend read (DBUtil.performSuspending), and
+     * answers "the database is open, and it says so". A restore's close on another thread came
+     * between the two halves: the closed SQLiteDatabase then threw "attempt to re-open an
+     * already-closed object" on the thread that asked, the main thread, and the app stopped
+     * (#286). A closed database is in no transaction, the answer Room itself gives a moment later,
+     * so once a close has been asked for that is the answer here too: the read goes on to Room's
+     * scope, closed with the database, and ends there as a cancellation. Before a close was asked
+     * for, a database found closed is thrown as it was. ReadDuringCloseTest runs this on Room.
+     */
+    override fun inTransaction(): Boolean = try {
+        super.inTransaction()
+    } catch (e: IllegalStateException) {
+        if (closeAsked) false else throw e
+    }
 
     companion object {
         const val DB_NAME = "song.db"
@@ -509,13 +546,13 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
             var tempResult = ArrayList<TempQueueSong>()
             // assign indexes
             for (s in songs) {
-                val match = shuffled.find { it.song == s.song }
-
-                match.let {
-                    s.shuffleIndex = it?.index!!
-                    tempResult.add(s)
-                    shuffled.remove(match) // remove from shuffled, so duplicates are handled
-                }
+                // A song kept unshuffled with no shuffled twin is left out, as below. OuterTune 0.7.0
+                // to 0.7.4 saved one for a song removed while the queue was shuffled, and this threw:
+                // the whole backup was refused.
+                val match = shuffled.find { it.song == s.song } ?: continue
+                s.shuffleIndex = match.index
+                tempResult.add(s)
+                shuffled.remove(match) // remove from shuffled, so duplicates are handled
             }
             // queues could be malformed, so only take pairs of songs
             tempResult.removeAll { it.shuffleIndex <= -1L }
@@ -690,7 +727,9 @@ class Migration12To13 : AutoMigrationSpec {
         // move liked songs to playlist
         val playlistIdLiked = generatePlaylistId()
         var position = 0
-        db.query("SELECT * from song WHERE liked = true").use { cursor ->
+        // 1, not true: Android 7 to 10 have SQLite 3.9 to 3.22, which read true as a column's name,
+        // so the whole InnerTune backup was refused there.
+        db.query("SELECT * from song WHERE liked = 1").use { cursor ->
             db.insert(
                 table = "playlist",
                 conflictAlgorithm = SQLiteDatabase.CONFLICT_ABORT,
@@ -741,6 +780,17 @@ class Migration12To13 : AutoMigrationSpec {
             }
         }
 
+        // The new columns' words made numbers. SQLite before 3.23 (Android 7 to 10) reads DEFAULT false and
+        // DEFAULT true as the text 'false' and 'true' and gives every row there was that text, the two playlists
+        // made above included. Room reads both as 0, so every `isLocal = 0` in the app missed those songs (a
+        // download of one never showed under Downloaded) and a playlist of the phone's own could not be edited.
+        // A newer SQLite stores 0 and 1, and nothing here changes then.
+        for (table in listOf("song", "artist", "album", "playlist")) {
+            db.execSQL("UPDATE $table SET isLocal = 0 WHERE isLocal = 'false'")
+            db.execSQL("UPDATE $table SET isLocal = 1 WHERE isLocal = 'true'")
+        }
+        db.execSQL("UPDATE playlist SET isEditable = 1 WHERE isEditable = 'true'")
+        db.execSQL("UPDATE playlist SET isEditable = 0 WHERE isEditable = 'false'")
     }
 }
 

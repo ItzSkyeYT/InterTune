@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Whether Android is asked for the phone's storage by path (requestLegacyExternalStorage in the
+      manifest, which says why). On Android 10 only: from Android 11 on, an update that newly asks
+      for it loses its storage and music permissions (#298).
+    -->
+    <bool name="request_legacy_storage">false</bool>
+</resources>

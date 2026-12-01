@@ -5,6 +5,8 @@ import com.dd3boh.outertune.utils.DownloadCovers
 import com.dd3boh.outertune.ui.utils.resize
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import android.util.Log
 import android.widget.Toast
 import android.widget.Toast.LENGTH_SHORT
@@ -32,6 +34,14 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AudioQuality
 import com.dd3boh.outertune.constants.AudioQualityKey
+import com.dd3boh.outertune.constants.DownloadBitrate
+import com.dd3boh.outertune.constants.DownloadBitrateKey
+import com.dd3boh.outertune.constants.DownloadFormat
+import com.dd3boh.outertune.constants.DownloadFormatKey
+import com.dd3boh.outertune.constants.DownloadQuality
+import com.dd3boh.outertune.constants.DownloadQualityKey
+import com.dd3boh.outertune.utils.FailureLog
+import com.dd3boh.outertune.utils.NotificationAsk
 import com.dd3boh.outertune.utils.ReportTrail
 import com.dd3boh.outertune.constants.DownloadExtraPathKey
 import kotlinx.coroutines.flow.drop
@@ -52,9 +62,31 @@ import com.dd3boh.outertune.di.DownloadCache
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.DownloadUtil.Companion.STATE_DOWNLOADING
 import com.dd3boh.outertune.playback.DownloadUtil.Companion.STATE_INVALID
+import com.dd3boh.outertune.playback.downloadManager.ConvertNotice
+import com.dd3boh.outertune.playback.downloadManager.ConvertPlan
+import com.dd3boh.outertune.playback.downloadManager.DocumentCastSong
 import com.dd3boh.outertune.playback.downloadManager.DownloadDirectoryManagerOt
-import com.dd3boh.outertune.playback.downloadManager.DownloadManagerOt
+import com.dd3boh.outertune.playback.downloadManager.DownloadFolderState
+import com.dd3boh.outertune.playback.downloadManager.DownloadFormats
+import com.dd3boh.outertune.playback.downloadManager.DownloadSays
+import com.dd3boh.outertune.playback.downloadManager.ExportItem
+import com.dd3boh.outertune.playback.downloadManager.ExportResult
+import com.dd3boh.outertune.playback.downloadManager.ExportSkip
+import com.dd3boh.outertune.playback.downloadManager.ExportSources
 import com.dd3boh.outertune.playback.downloadManager.FileRemoval
+import com.dd3boh.outertune.playback.downloadManager.OnceInAWhile
+import com.dd3boh.outertune.playback.downloadManager.HeldWhilePlaying
+import com.dd3boh.outertune.playback.downloadManager.MoveNotice
+import com.dd3boh.outertune.playback.downloadManager.SkipReason
+import com.dd3boh.outertune.playback.downloadManager.SourceCodec
+import com.dd3boh.outertune.playback.downloadManager.SourceProbe
+import com.dd3boh.outertune.playback.downloadManager.SongFileNames
+import com.dd3boh.outertune.playback.downloadManager.exportLine
+import com.dd3boh.outertune.playback.downloadManager.hasFile
+import com.dd3boh.outertune.playback.downloadManager.writeInto
+import com.dd3boh.outertune.playback.downloadManager.DownloadManagerOt
+import com.dd3boh.outertune.playback.downloadManager.SongConversion
+import com.dd3boh.outertune.playback.downloadManager.SongConverter
 import com.dd3boh.outertune.playback.downloadManager.SongFileCover
 import com.dd3boh.outertune.playback.downloadManager.SongFiles
 import com.dd3boh.outertune.playback.downloadManager.SongTags
@@ -66,12 +98,13 @@ import com.dd3boh.outertune.utils.contentLengthOrZero
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.dlCoroutine
 import com.dd3boh.outertune.utils.enumPreference
+import com.dd3boh.outertune.utils.formatFileSize
 import com.dd3boh.outertune.utils.preference
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.reportException
-import com.dd3boh.outertune.utils.scanners.InvalidAudioFileException
 import com.dd3boh.outertune.utils.scanners.ScanMerge
 import com.dd3boh.outertune.utils.scanners.absoluteFilePathFromUri
+import com.dd3boh.outertune.utils.scanners.FolderNesting
 import com.dd3boh.outertune.utils.scanners.fileFromUri
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import com.dd3boh.outertune.utils.Throttle
@@ -110,7 +143,10 @@ import java.io.InputStream
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 import com.dd3boh.outertune.utils.Toaster
@@ -130,6 +166,30 @@ class DownloadUtil @Inject constructor(
     /** Whether the connection is metered now, as Auto's choice of stream reads it (AudioPick); metered when it cannot be told. */
     private fun metered(): Boolean = runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
     private val audioQuality by enumPreference(context, AudioQualityKey, AudioQuality.AUTO)
+    private val downloadQuality by enumPreference(context, DownloadQualityKey, DownloadQuality.SAME)
+
+    // The file a download in the folder is saved as and the bitrate of an MP3 or an M4A (Unreleased.DOWNLOAD_FORMATS),
+    // read for each song as it is saved, so that a change is for the next one.
+    private val downloadFormat by enumPreference(context, DownloadFormatKey, DownloadFormat.ORIGINAL)
+    private val downloadBitrate by enumPreference(context, DownloadBitrateKey, DownloadBitrate.AUTO)
+
+    /**
+     * Converts downloads to the format chosen, in the app's own files until a file is whole (SongConverter): not in the
+     * cache, which Android empties when the phone is short of space, in the middle of a conversion if it comes to that.
+     */
+    private val converter by lazy {
+        // The app stays up for as long as it converts (ConvertHold): the download service has stopped by then.
+        val hold = com.dd3boh.outertune.playback.downloadManager.ConvertHoldService.hold(context) { Log.i(TAG, it) }
+        SongConverter(File(context.filesDir, "convert"), MediaCodecPcmDecoder(), hold) { Log.i(TAG, it) }
+    }
+
+    /**
+     * What a download asks for now, the Download quality or Audio quality for Same as playback (see
+     * [qualityForDownload]), and what the player plays, the Audio quality, read in the same moment:
+     * a download of the song the player still has open past its wait asks for that (waitWhileOpen).
+     */
+    private fun qualitiesNow(): Pair<AudioQuality, AudioQuality> = audioQuality.let { played -> qualityForDownload(downloadQuality, played) to played }
+
     // Concurrent, because media3 runs each download on its own thread and this is read and written
     // from all of them. An unsynchronised HashMap can corrupt its table under concurrent put.
     private val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
@@ -139,6 +199,13 @@ class DownloadUtil @Inject constructor(
 
     /** The songs called gone in a row while downloading: see [GoneRun]. Apart from the player's. */
     private val goneRun = GoneRun()
+
+    /**
+     * The songs the player has open, whose files are not moved or replaced under it, and the moves
+     * held for them. Made before the downloads' resolver below, which media3 may call as soon as
+     * the manager is built.
+     */
+    private val inPlay = HeldWhilePlaying()
     private var lastResolveAt = 0L
     private val dataSourceFactory = ResolvingDataSource.Factory(
         // The song cache is read here, never written: a song it holds whole is copied from it (see
@@ -169,7 +236,15 @@ class DownloadUtil @Inject constructor(
     ) { dataSpec ->
         val mediaId = dataSpec.key ?: error("No media id")
         val length = if (dataSpec.length >= 0) dataSpec.length else 1
+        // What this download asks for (Unreleased.DOWNLOAD_QUALITY): the Download quality, or Audio
+        // quality for Same as playback, and what the player plays. Read once, so that the cached copy
+        // is judged by it, the stream is picked by it and the copy is recorded at it, even if a
+        // setting changes meanwhile.
+        val (asked, playing) = qualitiesNow()
         var staleCopy = false
+        // The song the player still has open past the wait (waitWhileOpen) is asked for as the player
+        // plays it, as every download was before 0.13: the stream it reads, never another.
+        var asPlayed = false
         if (dataSpec.position == 0L) {
             // From the start, the player's copy is read through only when it holds the whole
             // song. A part of one used to be read through as soon as its first byte was there,
@@ -178,19 +253,30 @@ class DownloadUtil @Inject constructor(
             // and the download takes the whole song from the new stream.
             if (playerCache.holdsWhole(mediaId)) {
                 // Checked before the shortcut takes it, or a download made after raising the
-                // audio quality would copy the old cached bytes straight in and stay at the old
-                // bitrate for good. A copy fetched at a lower setting is replaced, but only once
-                // the new stream is in hand, as MusicService does for playback: if the fetch fails
-                // or the stream is not checked, the download takes the old copy as before rather
-                // than losing the one copy that plays offline.
+                // audio quality, or asking for a higher Download quality than the copy was fetched
+                // at, would copy the old cached bytes straight in and stay at the old bitrate for
+                // good. A copy fetched at a lower setting is replaced, but only once the new stream
+                // is in hand, as MusicService does for playback: if the fetch fails or the stream is
+                // not checked, the download takes the old copy as before rather than losing the one
+                // copy that plays offline. A copy above what the download asks for is taken as it
+                // is: fetching to make it worse would spend data to lose quality.
                 //
                 // A database that does not answer is taken as a copy of unknown quality, and the
                 // download takes it as it is. Given up: the better copy for this download, where
                 // the wait used to hold one of the three download threads for good.
                 val stored = runCatching { database.readOrNull { formatRow(mediaId) } }.getOrNull()
-                if (!isStaleQualityTier(stored?.qualityTier, audioQuality, metered = metered(), storedBitrate = stored?.bitrate)) return@Factory dataSpec
+                if (!isStaleQualityTier(stored?.qualityTier, asked, metered = metered(), storedBitrate = stored?.bitrate)) return@Factory dataSpec
+                // The copy goes below, and the player may be reading it: not while it has the song
+                // open. Still open past the wait, the copy being read is taken as it is.
+                if (!waitWhileOpen(mediaId)) return@Factory dataSpec
                 staleCopy = true
             }
+            // A Download quality of its own fetches another stream than the one the player reads,
+            // which the player would read on from the download at its next seek: for the song the
+            // player has open, not until it lets it go (HeldWhilePlaying). Still open past the wait,
+            // the download asks for what the player plays. A copy taken as it is, above, is the very
+            // bytes the player reads, and waits for nothing.
+            if (asked != playing && !waitWhileOpen(mediaId)) asPlayed = true
             if (playerCache.holdsPartFromStart(mediaId)) {
                 runCatching { playerCache.removeResource(mediaId) }
                     .onFailure { Log.w(TAG, "Could not drop the partial copy of $mediaId", it) }
@@ -200,10 +286,12 @@ class DownloadUtil @Inject constructor(
             // player's may be another quality than the part already downloaded, and the file would be both.
             return@Factory dataSpec
         }
+        val quality = if (asPlayed) playing else asked
 
         // Not for a stale copy: the cache serves by the song's id whatever address comes back, so
-        // a remembered url would still read the old bytes.
-        songUrlCache[mediaId]?.takeIf { !staleCopy && stillUsable(it.first, it.second) }?.let {
+        // a remembered url would still read the old bytes. Nor for a download asked for as the
+        // player plays it: a remembered url was resolved at the Download quality.
+        songUrlCache[mediaId]?.takeIf { !staleCopy && !asPlayed && stillUsable(it.first, it.second) }?.let {
             return@Factory dataSpec.withUri(it.first.toUri())
         }
 
@@ -237,7 +325,7 @@ class DownloadUtil @Inject constructor(
             StandIns(
                 resolve = { id ->
                     paced()
-                    YTPlayerUtils.playerResponseForPlayback(id, audioQuality = audioQuality, connectivityManager = connectivityManager, forDownload = true)
+                    YTPlayerUtils.playerResponseForPlayback(id, audioQuality = quality, connectivityManager = connectivityManager, forDownload = true)
                 },
                 wanted = { id ->
                     database.readOrNull { songRow(id) }?.let { row ->
@@ -260,7 +348,7 @@ class DownloadUtil @Inject constructor(
         // finished: the file would be the start of one and the rest of the other. What is there
         // goes and this try fails, so that the next one takes the song from its start.
         // The same for a part of another quality: Auto takes one stream on Wi-Fi and another on mobile data,
-        // and Audio quality may change between a start and its resume. Judged by the length
+        // and Audio quality or Download quality may change between a start and its resume. Judged by the length
         // the download's own cache recorded as it began; the format row is the player's as much as the download's.
         if (dataSpec.position > 0L) {
             val part = runCatching { database.readOrNull { formatRow(mediaId) } }.getOrNull()
@@ -295,7 +383,7 @@ class DownloadUtil @Inject constructor(
                     sampleRate = format.audioSampleRate,
                     contentLength = format.contentLengthOrZero(),
                     loudnessDb = playbackData.audioConfig?.effectiveLoudnessDb,
-                    qualityTier = cacheTier(audioQuality, metered()),
+                    qualityTier = cacheTier(quality, metered()),
                     playbackTrackingUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl
                 )
             )
@@ -310,7 +398,7 @@ class DownloadUtil @Inject constructor(
 
         // The developer's "Stream over SABR only", as the player has it (MusicService): the same
         // answer over SABR, so that a download goes over it too.
-        val streamed = if (BuildConfig.DEBUG && Unreleased.SABR && YTPlayerUtils.sabrOnly) {
+        val streamed = if (BuildConfig.PREVIEW_FEATURES && Unreleased.SABR && YTPlayerUtils.sabrOnly) {
             SabrOver.over(played.from, playbackData, since = resolveBegan, forDownload = true) ?: playbackData
         } else {
             playbackData
@@ -350,6 +438,15 @@ class DownloadUtil @Inject constructor(
      */
     private val scanTouchedIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /**
+     * The downloads the database records, shown until the download folders have been listed since
+     * the start: [downloads] is empty until then, and every downloaded song showed the plain
+     * Download arrow, the song the player came back to after the app was closed included (his
+     * report of 27 Nov 2026). For the screens only ([getDownload]): what downloads, plays or is
+     * removed still goes by [downloads] alone.
+     */
+    private val recordedUntilListed = RecordedUntilListed()
+
     var localMgr = DownloadDirectoryManagerOt(
         context,
         context.dataStore.get(DownloadPathKey, "").toUri(),
@@ -362,16 +459,59 @@ class DownloadUtil @Inject constructor(
     private val finishedSinceMove = mutableSetOf<String>()
 
     /**
+     * Songs whose download was removed (Remove download, by hand or with the like) since it was last
+     * asked for. Their move into the folder stops, its conversion too, and leaves nothing in the
+     * folder (migrateDownloads, moveIntoFolder): a conversion to MP3 takes a minute or more, and a
+     * song unliked during it still landed in the folder and in other apps' lists, recorded as
+     * downloaded while the app said it was not (28 Nov 2026). A new request takes the song out
+     * (downloadSong). Concurrent: marked on the main thread, read on the move's.
+     */
+    private val removedSinceAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
      * Where Remove download asks whether a song's kept cover can go, one at a time: a bulk removal
      * asks once a song, each a read of the whole song table, and in parallel they took every
      * database connection the lists read through.
      */
     private val coverChecks = Dispatchers.IO.limitedParallelism(1)
 
-    fun getDownload(songId: String): Flow<LocalDateTime?> = downloads.map { it[songId] }
+    /** The download of [songId] as the screens show it: see [recordedUntilListed]. */
+    fun getDownload(songId: String): Flow<LocalDateTime?> =
+        combine(downloads, recordedUntilListed.shown) { live, recorded -> DownloadShown.of(songId, live, recorded, scanTouchedIds) }
 
     /** Whether [id] has landed, in the app or in a download folder. A song on its way is not yet. */
     fun isDownloaded(id: String): Boolean = hasLanded(downloads.value[id])
+
+    /**
+     * The player has the songs [ids] open now (MusicService, on each change of song, queue or
+     * state; none once it stops). The moves held for songs it let go of are made now, quietly, as
+     * the move after a download is.
+     */
+    fun playerHas(ids: Set<String>) {
+        val free = inPlay.playerHas(ids)
+        if (free.isEmpty()) return
+        Log.i(TAG, "${free.size} downloads held while they played go into the folder now")
+        CoroutineScope(Dispatchers.IO).launch {
+            if (context.dataStore.get(DownloadPathKey, "").isEmpty()) return@launch
+            migrateDownloads(quiet = true, only = free)
+            says.whenDone(free) { localMgr.getFilePathIfExists(it) != null }
+        }
+    }
+
+    /**
+     * Waits on the download's own thread while the player has [id] open, [OPEN_SONG_WAIT_MS] at
+     * most: what the download does next would replace the bytes it reads (HeldWhilePlaying). True
+     * once the player has let the song go; false when it still has it then (paused for long, the
+     * queue ended on it, a long song), and the download goes on without replacing the copy being
+     * read. A download stopped meanwhile ends the wait, media3 interrupts its thread.
+     */
+    private fun waitWhileOpen(id: String): Boolean {
+        if (!inPlay.isOpen(id)) return true
+        Log.i(TAG, "The download of $id waits, ${OPEN_SONG_WAIT_MS / 60_000} minutes at most, until the player lets the song go: it would replace the copy being played")
+        val letGo = inPlay.awaitLetGo(id, OPEN_SONG_WAIT_MS, OPEN_SONG_POLL_MS, now = { SystemClock.elapsedRealtime() }, sleep = { Thread.sleep(it) })
+        if (!letGo) Log.i(TAG, "The player still has $id open: its download takes what the player plays and replaces nothing")
+        return letGo
+    }
 
     /**
      * Opens once the download folders have been listed since the start (the rescan in init): until
@@ -393,10 +533,15 @@ class DownloadUtil @Inject constructor(
      * Drops the song cache's copy of [id] once its download holds the song whole: a song played
      * before it was downloaded was kept in both, and the download was copied from the song cache.
      * The player reads a download first, from the download cache or the folder, so the copy only
-     * took space. A copy the player is reading carries on from its open file; its next read comes
-     * from the download.
+     * took space. Not while the player has the song open: its next read would come from the
+     * download, which in a folder is another file than the one it is reading (HeldWhilePlaying).
+     * The sweep at the next start drops it then (dropSongCacheCopiesOfDownloads).
      */
     private fun dropSongCacheCopy(id: String, reason: String) {
+        if (inPlay.isOpen(id)) {
+            Log.d(TAG, "The song cache's copy of $id stays while the player has the song open")
+            return
+        }
         runCatching { playerCache.removeResource(id) }
             .onSuccess { Log.d(TAG, "The song cache's copy of $id goes, $reason") }
             .onFailure { Log.w(TAG, "Could not drop the song cache's copy of $id", it) }
@@ -427,25 +572,41 @@ class DownloadUtil @Inject constructor(
     }
 
     // Downloads asked for by hand: the liked catch up no longer leaves these songs out
-    // (LikedCatchUpMemory), whatever the person removed or what failed before.
+    // (LikedCatchUpMemory), whatever the person removed or what failed before. Their progress is a
+    // notification, so the first asks Android for them, once (NotificationAsk).
 
     fun download(songs: List<MediaMetadata>) {
         wantedAgain(songs.map { it.id })
         if (songs.any { downloads.value[it.id] == null }) notifyIfWaitingForWifi()
+        rememberAskedByHand(songs.map { it.id })
         songs.forEach { song -> downloadSong(song.id, song.title) }
+        NotificationAsk.atUse()
     }
 
     fun download(song: MediaMetadata) {
         wantedAgain(listOf(song.id))
         if (downloads.value[song.id] == null) notifyIfWaitingForWifi()
+        rememberAskedByHand(listOf(song.id))
         downloadSong(song.id, song.title)
+        NotificationAsk.atUse()
     }
 
     fun download(song: SongEntity) {
         wantedAgain(listOf(song.id))
         if (downloads.value[song.id] == null) notifyIfWaitingForWifi()
+        rememberAskedByHand(listOf(song.id))
         downloadSong(song.id, song.title)
+        NotificationAsk.atUse()
     }
+
+    /**
+     * The simpler page (DownloadsSimpleLook.C): where the songs asked for by hand went, said once
+     * they are there. Nothing where the page is today's.
+     */
+    private val says = DownloadSays(context) { localMgr.folderState.value == DownloadFolderState.CANNOT_OPEN }
+
+    /** Not a song already downloaded: no download lands for it, and its id waited for good. */
+    private fun rememberAskedByHand(ids: List<String>) = says.asked(ids.filterNot { isDownloaded(it) })
 
     /**
      * Where what the liked catch up remembers is read and changed: one thing at a time, in the
@@ -676,6 +837,7 @@ class DownloadUtil @Inject constructor(
      */
     fun startLikedDownloads(mode: LikedAutodownloadMode = likedAutodownload) {
         if (isDownloadingLiked) return
+        if (mode != LikedAutodownloadMode.OFF) NotificationAsk.atUse()
         likedJob = CoroutineScope(dlCoroutine).launch {
             if (mode == LikedAutodownloadMode.OFF) {
                 _likedDownloadState.value = LikedDownloadState.NothingToDo
@@ -685,8 +847,8 @@ class DownloadUtil @Inject constructor(
                 _likedDownloadState.value = LikedDownloadState.NeedsWifi
                 return@launch
             }
-            // Never race a scan: it clears every dateDownload first, so until it has finished
-            // re-registering them, every song reads as not downloaded.
+            // Never race a scan: until it has written what it found, a song it is about to record
+            // still reads as not downloaded.
             if (isProcessingDownloads.value) {
                 _likedDownloadState.value = LikedDownloadState.NothingToDo
                 return@launch
@@ -700,6 +862,9 @@ class DownloadUtil @Inject constructor(
 
             val pending = database.likedSongsNotDownloaded().first()
                 .filter { isNotDownloaded(it.id) }
+                // A song whose file is in the download folder already is recorded, not fetched
+                // again: a scan that lost track of them all queued every one (keepFolderFile).
+                .filterNot { keepFolderFile(it.id, it.title, look = true) }
             if (pending.isEmpty()) {
                 _likedDownloadState.value = LikedDownloadState.NothingToDo
                 return@launch
@@ -843,10 +1008,13 @@ class DownloadUtil @Inject constructor(
         if (mode == LikedAutodownloadMode.OFF) return 0
         if (!autodownloadAllowedNow(mode)) return -1
         if (Throttle.isBlocked) return 0
-        // Never race a scan: it clears every dateDownload first, so until it has finished
-        // re-registering them, every song reads as not downloaded.
+        // Never race a scan: until it has written what it found, a song it is about to record
+        // still reads as not downloaded.
         if (isProcessingDownloads.value) return 0
-        val missing = database.likedSongsNotDownloaded().first().filter { isNotDownloaded(it.id) }
+        val missing = database.likedSongsNotDownloaded().first().filter { isNotDownloaded(it.id) }.let { notDownloaded ->
+            // Recorded, not fetched again, when its file is in the download folder already (keepFolderFile).
+            withContext(Dispatchers.IO) { notDownloaded.filterNot { keepFolderFile(it.id, it.title, look = true) } }
+        }
         val now = System.currentTimeMillis()
         val pending = withContext(catchUpWork) {
             forgetSongsNoLongerLiked(missing.mapTo(HashSet()) { it.id })
@@ -882,13 +1050,52 @@ class DownloadUtil @Inject constructor(
         downloads.value[id].let { it == null || it == STATE_INVALID }
 
     /**
+     * Whether [id] has a file of its own in a download folder already, which is then recorded as its
+     * download instead of being fetched again: in the folder's list, or, with [look], looked at in
+     * the main folder under the name a download of it has always had ("<title> [<id>].mka"), which
+     * asks the folder and so is for a background thread only.
+     *
+     * A song the app had forgotten while its file stayed in the folder was fetched again by the next
+     * liked catch up, and the move after it wrote a second copy beside the first: every one of dvd's
+     * 397 liked songs got a "(1)" (20 Nov 2026). Recorded here as the scan records a listed file.
+     */
+    private fun keepFolderFile(id: String, title: String?, look: Boolean): Boolean {
+        val uri = runCatching {
+            localMgr.getFilePathIfExists(id) ?: if (look) localMgr.fileAlreadyThere(id, title, null) else null
+        }.getOrNull() ?: return false
+        val path = runCatching { fileFromUri(context, uri)?.absolutePath }.getOrNull()
+        val now = LocalDateTime.now()
+        // Before the map changes, so a rescan merging at the same moment keeps this value. See scanTouchedIds.
+        scanTouchedIds.add(id)
+        downloads.update { it + (id to now) }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { if (path != null) database.registerDownloadSong(id, now, path) else database.updateDownloadStatus(id, now) }
+                .onFailure { Log.w(TAG, "Could not record the file of $id in the download folder", it) }
+        }
+        Log.i(TAG, "$id has its own file in a download folder already: recorded, not fetched again")
+        return true
+    }
+
+    /**
      * @return false only when the request never reached media3, so no update will ever come back
      *   for it. The liked-songs catch up needs to know, or it would wait for that song for good.
      */
     private fun downloadSong(id: String, title: String, byLikes: Boolean = false): Boolean {
         // Already landed or in flight, which the map shows without any help from here. Not the
-        // liked-songs setting's then, even when it asks: it was there before it.
-        if (!isNotDownloaded(id)) return true
+        // liked-songs setting's then, even when it asks: it was there before it. Asked for by hand
+        // (a playlist's or an album's Download), it is the person's from now on, even one the
+        // setting fetched: taking back its like keeps it, as the switch's line says (26 Nov 2026).
+        if (!isNotDownloaded(id)) {
+            if (!byLikes) forgetLikedDownload(id)
+            return true
+        }
+        // A file of the song in a download folder already: recorded, not fetched again and written
+        // a second time beside itself. The folder's list only, read from memory: this runs on the
+        // main thread for a button (keepFolderFile).
+        if (keepFolderFile(id, title, look = false)) {
+            if (!byLikes) forgetLikedDownload(id)
+            return true
+        }
         val downloadRequest = DownloadRequest.Builder(id, id.toUri())
             .setCustomCacheKey(id)
             .setData(title.toByteArray())
@@ -906,6 +1113,8 @@ class DownloadUtil @Inject constructor(
                 false
             )
         }
+        // Asked for again: a removal before this one no longer stops its move (removedSinceAsked).
+        if (sent) removedSinceAsked.remove(id)
         // The setting's own, or the person's: a song the setting downloaded once, whose download
         // then failed or was cancelled, is downloaded again by hand, and taking back its like
         // must not take that download (LikedDownloads, issue #64).
@@ -951,6 +1160,9 @@ class DownloadUtil @Inject constructor(
      */
     fun removeDownload(id: String) {
         forgetLikedDownload(id)
+        // Before the folder or media3 hear of it: a move of the song under way, its conversion included,
+        // stops and leaves no file (removedSinceAsked).
+        removedSinceAsked.add(id)
         // The liked catch up leaves it removed (LikedCatchUpMemory). Here as well as at the
         // download's removal in the listener: a song in a download folder has no download in
         // media3 to remove.
@@ -988,6 +1200,8 @@ class DownloadUtil @Inject constructor(
     // download menu is a Compose onClick handler: a few hundred songs kept in a download folder
     // froze the UI for the whole loop and could show an ANR. Fired on dlCoroutine instead, so the
     // caller returns at once.
+    private val readOnlyNote = OnceInAWhile(10_000)
+
     private fun deleteSong(id: String) {
         CoroutineScope(dlCoroutine).launch {
             val removal = localMgr.deleteFile(id)
@@ -996,6 +1210,11 @@ class DownloadUtil @Inject constructor(
             // dlCoroutine is not (ToastOnMainThreadTest).
             if (removal == FileRemoval.REFUSED) {
                 withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_refused, Toast.LENGTH_LONG) }
+            }
+            // A file in an extra import folder stays, as that folder is only read: said once for a
+            // whole album's removal, with where to remove it instead.
+            if (removal == FileRemoval.READ_ONLY && readOnlyNote.due(System.currentTimeMillis())) {
+                withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_read_only, Toast.LENGTH_LONG) }
             }
             // A file gone already (deleted in a file manager) ends the song's download as a deleted
             // one does. It used to give up here and leave the song listed with its download state
@@ -1065,17 +1284,38 @@ class DownloadUtil @Inject constructor(
      * moved so far.
      */
     fun startMigrate() {
+        NotificationAsk.atUse()
         CoroutineScope(dlCoroutine).launch { migrateDownloads() }
     }
 
     /**
      * Moves the downloads kept inside the app into the download folder: all of them when asked
-     * from Settings (Migrate), or [only] these songs, just downloaded, without a word ([quiet]).
+     * from Settings (Migrate, or the move offered once a folder is chosen), with a notification
+     * that says how far it is and how it ended (MoveNotice), or [only] these songs, just
+     * downloaded, without a word ([quiet]).
      */
     suspend fun migrateDownloads(quiet: Boolean = false, only: Set<String>? = null) = scanLock.withLock {
+        // Nothing is converted, copied or dropped for a folder that does not open: the downloads stay
+        // inside the app, which is where the folder's refusal of each file left them, after minutes
+        // of conversion thrown away and a notice that said they were saved as they came. Said: once
+        // a start after a download (notifyIfFolderCannotOpen), and at once to a move asked for.
+        if (localMgr.folderState.value != DownloadFolderState.OPEN) {
+            Log.w(TAG, "The download folder does not open (${localMgr.folderState.value}): nothing moves, the downloads stay inside the app")
+            if (!quiet) withContext(Dispatchers.Main) { Toaster.show(context, R.string.dl_folder_cannot_open_notice, Toast.LENGTH_LONG) }
+            return@withLock
+        }
         isProcessingDownloads.value = true
 
         var runs = 0
+        var notice: ConvertNotice? = null
+        var moveNotice: MoveNotice? = null
+        var movedCount = 0
+        // The songs whose download was removed before or while they moved (removedSinceAsked): they
+        // are not downloads any more, so not ones that "stay inside the app" either.
+        var removedCount = 0
+        // The songs left for later because the player has them open (HeldWhilePlaying): a move asked
+        // for says they come after, rather than that it is done.
+        var held = 0
         try {
             // What media3 holds, read from its index. A second DownloadManager over it, as this
             // used to make for the same list, started a thread of its own that was never let go.
@@ -1086,54 +1326,112 @@ class DownloadUtil @Inject constructor(
             }
 
             // copy all completed downloads
-            val toMigrate = downloadedSongs.filter { it.value.state == Download.STATE_COMPLETED && (only == null || it.key in only) }
+            val completed = downloadedSongs.filter { it.value.state == Download.STATE_COMPLETED && (only == null || it.key in only) }
+            // Not a song the player has open: its file would change under it. It goes once it is let go (playerHas).
+            val movable = inPlay.movableNow(completed.keys)
+            held = completed.size - movable.size
+            if (held > 0) Log.i(TAG, "$held downloads wait until they no longer play to move")
+            val toMigrate = completed.filterKeys { it in movable }
+            // Songs made another format (Unreleased.DOWNLOAD_FORMATS) take a while each: the phone says so.
+            val format = DownloadFormats.effective(downloadFormat, Unreleased.DOWNLOAD_FORMATS)
+            if (Unreleased.DOWNLOAD_FILES && format != DownloadFormat.ORIGINAL && toMigrate.isNotEmpty()) {
+                notice = ConvertNotice(context, format, toMigrate.size)
+                converter.sweep()
+            }
+            // The move asked for in Settings (Migrate, or the move offered once a folder is
+            // chosen) shows how far it is in a notification, and how it ended; the quiet move
+            // after a download does not. Where no notification can be seen, the toast below stays.
+            if (!quiet && toMigrate.isNotEmpty() && MoveNotice.canShow(context)) {
+                moveNotice = MoveNotice(context, toMigrate.size)
+            }
+            var position = 0
             toMigrate.forEach { s ->
+                moveNotice?.starting(runs)
                 if (runs++ % 10 == 0) {
                     Log.d(TAG, "Migrating download: $runs/${toMigrate.size}")
-                    if (runs % 20 == 0 && !quiet) {
-                        withContext(Dispatchers.Main) {
-                            Toaster.show(context, "$runs/${toMigrate.size}", LENGTH_SHORT)
-                        }
+                }
+                // One way of telling: the toast only where the notification cannot show. It sat
+                // inside the block above, where the count is 1, 11, 21..., and so never came.
+                if (MoveNotice.toastDue(runs, quiet, noticeShown = moveNotice != null)) {
+                    withContext(Dispatchers.Main) {
+                        Toaster.show(context, "$runs/${toMigrate.size}", LENGTH_SHORT)
                     }
+                }
+                // Removed since it was asked for, by hand or with the like: not moved, and media3's
+                // removal drops its copy (removedSinceAsked).
+                if (s.key in removedSinceAsked) {
+                    removedCount++
+                    Log.i(TAG, "The download of ${s.key} was removed: it does not go into the folder")
+                    return@forEach
                 }
                 // Copied from the cache's files as the new file is written: read whole into memory
                 // first, a long mix ran the app out of memory (#67).
                 val fromCache = openFromCache(downloadCache, s.key) ?: return@forEach
+                // The notice says Converting only for a song that is encoded, not for one saved as it came.
+                val index = position++
+                val title = if (notice != null) runCatching { database.song(s.key).first()?.title }.getOrNull() else null
                 // The file written and checked, the song's row pointing to it, and only then the
                 // copy in the app gone, one song at a time (moveIntoFolder). The cache used to be
                 // emptied first and a failed write swallowed, so a folder that refused the file cost
                 // the song outright; then the copy went before the row knew the file, and the song
                 // played from the network until the scan after the whole batch.
-                val moved = moveIntoFolder(
-                    save = {
-                        fromCache.use { stream ->
-                            val displayName = database.song(s.key).first()?.title ?: ""
-                            localMgr.getFilePathIfExists(s.key)
-                                // A file other players open, with the song's tags and cover inside; the
-                                // stream as it is when the song cannot be one (saveSongFile).
-                                ?: (if (Unreleased.DOWNLOAD_FILES) saveSongFile(s.key) else null)
-                                ?: runCatching {
-                                    localMgr.saveFile(s.key, stream, displayName)
-                                }.onFailure { reportException(it) }.getOrNull()
-                        }
-                    },
-                    pathOf = { uri -> runCatching { fileFromUri(context, uri)?.absolutePath }.getOrNull() },
-                    // The date the download landed, as the download listener wrote it.
-                    record = { path -> database.registerDownloadSong(s.key, stateToLocalDateTime(s.value), path) },
-                    dropCopy = {
-                        // The index entry goes as well. Left behind it still said completed, and each
-                        // later scan registered the song as downloaded again, even once its file in the
-                        // folder had been deleted.
-                        runCatching { migratedIndex.removeDownload(s.key) }
-                            .onFailure { Log.w(TAG, "Could not drop the index entry of ${s.key}", it) }
-                        downloadCache.removeResource(s.key)
-                    },
-                )
+                val moved = try {
+                    moveIntoFolder(
+                        save = {
+                            fromCache.use { stream ->
+                                val song = database.song(s.key).first()
+                                val displayName = song?.title ?: ""
+                                localMgr.getFilePathIfExists(s.key)
+                                    // The song's own file in the folder already, from an earlier download, at
+                                    // its recorded path or under its download name: kept, never doubled. Each
+                                    // "Title [id].mka (1)" in dvd's folder was written beside its own first file.
+                                    ?: localMgr.fileAlreadyThere(s.key, displayName, song?.song?.localPath)
+                                    // A file other players open, with the song's tags and cover inside; the
+                                    // stream as it is when the song cannot be one (saveSongFile).
+                                    ?: (if (Unreleased.DOWNLOAD_FILES) saveSongFile(s.key, notice) { notice?.starting(index, title) } else null)
+                                    ?: runCatching {
+                                        localMgr.saveFile(s.key, stream, displayName)
+                                    }.onFailure { reportException(it) }.getOrNull()
+                            }
+                        },
+                        pathOf = { uri -> runCatching { fileFromUri(context, uri)?.absolutePath }.getOrNull() },
+                        // The date the download landed, as the download listener wrote it.
+                        record = { path -> database.registerDownloadSong(s.key, stateToLocalDateTime(s.value), path) },
+                        dropCopy = {
+                            // The index entry goes as well. Left behind it still said completed, and each
+                            // later scan registered the song as downloaded again, even once its file in the
+                            // folder had been deleted.
+                            runCatching { migratedIndex.removeDownload(s.key) }
+                                .onFailure { Log.w(TAG, "Could not drop the index entry of ${s.key}", it) }
+                            downloadCache.removeResource(s.key)
+                        },
+                        // Removed while its file was made: the file goes as a removed download's does, through
+                        // the folder's list, and the row it got is taken back. The copy is media3's to drop.
+                        removed = { s.key in removedSinceAsked },
+                        unsave = {
+                            val removal = runCatching { localMgr.deleteFile(s.key) }.getOrNull()
+                            Log.i(TAG, "The download of ${s.key} was removed while it moved: its file in the folder, $removal")
+                        },
+                        unrecord = {
+                            runCatching { database.removeDownloadSong(s.key) }
+                                .onFailure { Log.w(TAG, "Could not take back the row of ${s.key}, removed while it moved", it) }
+                        },
+                    )
+                } catch (e: CancellationException) {
+                    // Its conversion stopped for the removal (saveSongFile): this song only, nothing of it was
+                    // written, and the move goes on with the next. A stop of the move itself still ends it.
+                    if (s.key !in removedSinceAsked || !currentCoroutineContext().isActive) throw e
+                    FolderMove.REMOVED
+                }
                 when (moved) {
-                    FolderMove.MOVED -> Unit
+                    FolderMove.MOVED -> movedCount++
                     FolderMove.NOT_WRITTEN -> Log.w(TAG, "Could not migrate ${s.key}, its download stays in the app")
                     FolderMove.NO_PATH -> Log.w(TAG, "The folder's file of ${s.key} has no path on the phone, its download stays in the app as well")
                     FolderMove.NOT_RECORDED -> Log.w(TAG, "Could not record the folder's file of ${s.key}, its download stays in the app as well")
+                    FolderMove.REMOVED -> {
+                        removedCount++
+                        Log.i(TAG, "The download of ${s.key} was removed while it moved: nothing of it stays in the folder")
+                    }
                 }
             }
             // Each song's row was written as it moved; the scan still walks the folder once and
@@ -1143,6 +1441,17 @@ class DownloadUtil @Inject constructor(
         } catch (e: Exception) {
             reportException(e)
         } finally {
+            notice?.finish()
+            // Done, or how many stay inside the app: a song with nothing in the cache to copy, one
+            // the folder refused, or the rest of a move that failed halfway; and the songs that
+            // move once they stop playing. A song removed meanwhile stays nowhere: counted as done.
+            moveNotice?.finish(movedCount + removedCount, held)
+            // A move asked for with no notification to say it in (none can show, or every song it
+            // found plays): the songs that come after are said in a toast.
+            if (!quiet && held > 0 && moveNotice == null) {
+                val later = context.resources.getQuantityString(R.plurals.dl_move_notice_held, held, held)
+                CoroutineScope(Dispatchers.Main.immediate).launch { Toaster.show(context, later, Toast.LENGTH_LONG) }
+            }
             isProcessingDownloads.value = false
         }
     }
@@ -1153,14 +1462,211 @@ class DownloadUtil @Inject constructor(
      * open (Unreleased.DOWNLOAD_FILES, SongFiles): Opus as .opus, AAC as .m4a, the same packets, its
      * title, artists, album, year, track and cover inside, named "Artist - Title". Null when it
      * cannot be one, and then nothing was written.
+     *
+     * With a File format other than Original (Unreleased.DOWNLOAD_FORMATS) the song is converted
+     * first, off the main thread and below the music's priority, into a temporary file, and put in
+     * the folder only when whole; a conversion that fails is saved as Original, and [notice] counts
+     * it. A conversion that is stopped (the coroutine is cancelled, or the song's download removed
+     * meanwhile: removedSinceAsked) stops the move.
      */
-    private suspend fun saveSongFile(id: String): android.net.Uri? = withContext(Dispatchers.IO) {
+    private suspend fun saveSongFile(id: String, notice: ConvertNotice? = null, onEncode: () -> Unit = {}): android.net.Uri? = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()[Job]
+        val format = DownloadFormats.effective(downloadFormat, Unreleased.DOWNLOAD_FORMATS)
+        // Below the music's priority while it encodes: SongConverter lowers its own thread.
+        val conversion = if (format == DownloadFormat.ORIGINAL) null else SongConversion(format, downloadBitrate, converter, { job?.isActive == false || id in removedSinceAsked }, onEncode)
         runCatching {
             val files = downloadCache.getCachedSpans(id).mapNotNull { span: CacheSpan -> span.file }
             val song = database.song(id).first()
             if (files.isEmpty() || song == null) return@runCatching null
-            SongFiles.save(files, songTags(song)) { name, write -> localMgr.saveSongFile(id, name, write) }
-        }.onFailure { Log.w(TAG, "Could not save $id as a song file, it is saved as the stream", it) }.getOrNull()
+            SongFiles.save(files, songTags(song), conversion) { name, write -> localMgr.saveSongFile(id, name, write) }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            Log.w(TAG, "Could not save $id as a song file, it is saved as the stream", it)
+        }.getOrNull().also { saved ->
+            // Said as saved as it came only when it was: a folder that refused the converted file
+            // refuses the song as it came too, and then nothing was saved at all (the song stays
+            // inside the app, which the move's own notice counts).
+            if (conversion?.failure != null && saved != null) notice?.fellBack()
+        }
+    }
+
+
+    // ---- Export to folder (Unreleased.DOWNLOAD_FORMATS)
+
+    /** How an export stands, for the sheet that started it. */
+    sealed interface ExportState {
+        data object Idle : ExportState
+        data class Running(val done: Int, val total: Int, val title: String?) : ExportState
+        data class Finished(val result: ExportResult) : ExportState
+    }
+
+    val exportState = MutableStateFlow<ExportState>(ExportState.Idle)
+
+    /** Stops the export between two songs, or two pieces of one: what it has done is kept, nothing half-written is. */
+    private val exportStop = AtomicBoolean(false)
+
+    /** How many sheets show the export now: a result nobody is looking at is told in a toast instead. */
+    val exportWatchers = AtomicInteger(0)
+
+    /**
+     * Exports [items] to the folder [target] (a tree the person picked, or the download folder) as
+     * [format], at [bitrate] for an MP3 or an M4A. Songs not on the phone are skipped and named,
+     * never fetched. Runs on its own thread whatever screen is up; the state tells how far it is.
+     */
+    fun startExport(items: List<ExportItem>, format: DownloadFormat, bitrate: DownloadBitrate, target: Uri) {
+        if (exportState.value is ExportState.Running || items.isEmpty()) return
+        exportStop.set(false)
+        exportState.value = ExportState.Running(0, items.size, null)
+        CoroutineScope(dlCoroutine).launch {
+            val result = runCatching { exportSongs(items, format, bitrate, target) }
+                .onFailure {
+                    Log.w(TAG, "The export failed", it)
+                    FailureLog.record("Exporting the songs to a folder", it)
+                }
+                .getOrElse { ExportResult(0, items.map { ExportSkip(it, SkipReason.FAILED) }) }
+            exportState.value = ExportState.Finished(result)
+            if (exportWatchers.get() == 0) {
+                withContext(Dispatchers.Main) { Toaster.show(context, exportLine(context, result), Toast.LENGTH_LONG) }
+            }
+        }
+    }
+
+    fun cancelExport() = exportStop.set(true)
+
+    /** The result has been read: the sheet goes back to the choices for the next export. */
+    fun acknowledgeExport() {
+        if (exportState.value is ExportState.Finished) exportState.value = ExportState.Idle
+    }
+
+    /**
+     * Whether an export can write into [target]: a folder that opens and takes files, by the rule the
+     * export itself applies. A download folder deleted, or one whose permission is gone, cannot, and
+     * the sheet does not offer it (ExportSheet). Asks the folder: off the main thread.
+     */
+    fun canExportInto(target: Uri): Boolean = runCatching {
+        DocumentFile.fromTreeUri(context, target)?.let { it.isDirectory && it.canWrite() } ?: false
+    }.getOrDefault(false)
+
+    private suspend fun exportSongs(items: List<ExportItem>, format: DownloadFormat, bitrate: DownloadBitrate, target: Uri): ExportResult =
+        withContext(Dispatchers.IO) {
+            val dir = runCatching { DocumentFile.fromTreeUri(context, target) }.getOrNull()
+            if (dir == null || !dir.isDirectory || !dir.canWrite()) {
+                // Said as the folder's refusal, with the way to choose another: nothing was converted, and every
+                // song used to be counted as one that "could not be converted" (28 Nov 2026).
+                Log.w(TAG, "Export: nothing can be written to $target")
+                return@withContext ExportResult(0, emptyList(), folderRefused = true)
+            }
+            // Original into a download folder: the song's file is there already, and a copy would be a second one.
+            val inDownloads = localMgr.allDirs.any { FolderNesting.isSameOrInside(target.toString(), it.uri.toString()) }
+            val notice = if (format != DownloadFormat.ORIGINAL) ConvertNotice(context, format, items.size) else null
+            converter.sweep()
+            var exported = 0
+            val skipped = mutableListOf<ExportSkip>()
+            var stopped = false
+            try {
+                for ((index, item) in items.withIndex()) {
+                    if (exportStop.get()) { stopped = true; break }
+                    exportState.value = ExportState.Running(index, items.size, item.title)
+                    notice?.starting(index, item.title)
+                    val left = try {
+                        exportOne(item, format, bitrate, dir, inDownloads) { exportStop.get() }
+                    } catch (e: CancellationException) {
+                        stopped = true
+                        break
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not export ${item.id}", e)
+                        SkipReason.FAILED
+                    }
+                    if (left == null) exported++ else skipped += ExportSkip(item, left)
+                }
+            } finally {
+                notice?.finish()
+            }
+            ExportResult(exported, skipped, stopped)
+        }
+
+    /** One song exported: null when it was, or why it was left out. */
+    private suspend fun exportOne(
+        item: ExportItem,
+        format: DownloadFormat,
+        bitrate: DownloadBitrate,
+        dir: DocumentFile,
+        inDownloads: Boolean,
+        cancelled: () -> Boolean,
+    ): SkipReason? {
+        if (item.isLocal) return SkipReason.LOCAL
+        val folderFile = localMgr.isExists(item.id)?.takeIf { it.exists() }
+        val source = ExportSources.pick(
+            isLocal = false,
+            inFolder = folderFile != null,
+            inDownloadCache = runCatching { downloadCache.holdsWhole(item.id) }.getOrDefault(false),
+            inSongCache = runCatching { playerCache.holdsWhole(item.id) }.getOrDefault(false),
+        )
+        if (source == ExportSources.Source.NOWHERE) return SkipReason.NOT_ON_PHONE
+        // Original into a download folder for a song still inside the app: a copy would be a second, unlinked one (INSIDE_APP).
+        if (format == DownloadFormat.ORIGINAL && inDownloads && source != ExportSources.Source.FOLDER_FILE) return SkipReason.INSIDE_APP
+        val song = database.song(item.id).first() ?: return SkipReason.NOT_ON_PHONE
+        // An exported copy carries no link: if it is exported into a download folder, the app must not take it for the song's download.
+        val tags = songTags(song).copy(keepLink = false)
+        // A file of that name in the folder is this song from an export before, or a song named the same: it stays as it is,
+        // and nothing is converted for it (see hasFile).
+        if (format != DownloadFormat.ORIGINAL && hasFile(dir, SongFileNames.of(tags, format.extension ?: return SkipReason.FAILED))) return SkipReason.ALREADY_THERE
+        return when (source) {
+            ExportSources.Source.FOLDER_FILE -> exportFolderFile(item, folderFile!!, tags, format, bitrate, dir, inDownloads, cancelled)
+            ExportSources.Source.DOWNLOAD_CACHE, ExportSources.Source.SONG_CACHE -> {
+                val cache = if (source == ExportSources.Source.DOWNLOAD_CACHE) downloadCache else playerCache
+                val files = cache.getCachedSpans(item.id).mapNotNull { span: CacheSpan -> span.file }
+                if (files.isEmpty()) return SkipReason.NOT_ON_PHONE
+                val conversion = if (format == DownloadFormat.ORIGINAL) null else SongConversion(format, bitrate, converter, cancelled)
+                var there = false
+                val saved = SongFiles.save(files, tags, conversion, fallBack = false) { name, write ->
+                    if (hasFile(dir, name)) { there = true; null } else writeInto(context, dir, name, write)
+                }
+                if (saved != null) null else if (there) SkipReason.ALREADY_THERE else SkipReason.FAILED
+            }
+            else -> SkipReason.NOT_ON_PHONE
+        }
+    }
+
+    /** A song whose file is in a download folder: copied as it is when it is in the format asked for, else decoded and encoded. */
+    private suspend fun exportFolderFile(
+        item: ExportItem,
+        file: DocumentFile,
+        tags: SongTags,
+        format: DownloadFormat,
+        bitrate: DownloadBitrate,
+        dir: DocumentFile,
+        inDownloads: Boolean,
+        cancelled: () -> Boolean,
+    ): SkipReason? {
+        val name = file.name ?: return SkipReason.FAILED
+        val extension = name.substringAfterLast('.', "").lowercase()
+        val song = DocumentCastSong(context, file.uri, file.length(), file.type ?: "application/octet-stream")
+        val probe = runCatching { SourceProbe.of(song) }.getOrNull()
+        val codec = DownloadFormats.sourceOfExtension(extension) ?: probe?.codec ?: return SkipReason.FAILED
+        // Auto follows what YouTube sent: the file's own rate when the file is that stream, else the rate its format row recorded.
+        val measured = probe?.durationUs?.takeIf { it > 0 && (codec == SourceCodec.OPUS || codec == SourceCodec.AAC) }?.let { file.length() * 8_000_000L / it }
+        val bps = measured ?: runCatching { database.format(item.id).first()?.bitrate?.toLong() }.getOrNull()
+        return when (val plan = DownloadFormats.plan(format, bitrate, codec, bps)) {
+            ConvertPlan.AsIs -> {
+                if (inDownloads) return SkipReason.ALREADY_THERE
+                val target = SongFileNames.of(tags, extension.ifEmpty { "bin" })
+                if (hasFile(dir, target)) return SkipReason.ALREADY_THERE
+                val copy = writeInto(context, dir, target) { out ->
+                    (context.contentResolver.openInputStream(file.uri) ?: throw IOException("Could not read ${file.uri}")).use { it.copyTo(out, 64 * 1024) }
+                }
+                if (copy != null) null else SkipReason.FAILED
+            }
+            is ConvertPlan.Encode -> {
+                val converted = converter.convert(song, tags, plan, probe?.durationUs ?: 0L, cancelled)
+                try {
+                    val made = writeInto(context, dir, SongFileNames.of(tags, converted.extension)) { out -> converted.copyTo(out) }
+                    if (made != null) null else SkipReason.FAILED
+                } finally {
+                    converted.close()
+                }
+            }
+        }
     }
 
     /** What a song file says of [song]: see SongTags. The track number only from an album page seen. */
@@ -1190,6 +1696,42 @@ class DownloadUtil @Inject constructor(
     }
 
     /**
+     * How many downloads are still inside the app, counted as the scan counts them: the finished
+     * entries of media3's index (a move into the folder takes a song's entry out). Reads the
+     * index's database: off the main thread.
+     */
+    fun downloadsInsideApp(): Int {
+        var count = 0
+        runCatching {
+            downloadManager.downloadIndex.getDownloads().use { cursor ->
+                while (cursor.moveToNext()) {
+                    val download = cursor.download
+                    if (completedDownloadTime(download.state, download.updateTimeMs) != null) count++
+                }
+            }
+        }.onFailure { Log.w(TAG, "Could not count the downloads inside the app", it) }
+        return count
+    }
+
+    /** Whether this start of the app has said already that the download folder does not open. */
+    private val folderNoticeGiven = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * A download finished while the folder saved in Settings does not open (DownloadFolderState):
+     * it stays inside the app, and the move after it would fail without a word, as it did on his
+     * phone for days (11 Nov 2026). Said once a start, the way the wait for Wi-Fi is said; the
+     * Storage page has the way to choose the folder again.
+     */
+    private fun notifyIfFolderCannotOpen() {
+        if (localMgr.folderState.value != DownloadFolderState.CANNOT_OPEN) return
+        if (!folderNoticeGiven.compareAndSet(false, true)) return
+        Log.i(TAG, "The download folder does not open, the download stays inside the app: said once")
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            Toaster.show(context, R.string.dl_folder_cannot_open_notice, Toast.LENGTH_LONG)
+        }
+    }
+
+    /**
      * One pass over the downloads at a time, and a second waits for the first to finish rather
      * than being dropped. The startup scan used to be skipped whenever it landed while init's
      * rescan was still walking the download folders, and a scan after changing the folders the
@@ -1198,19 +1740,65 @@ class DownloadUtil @Inject constructor(
     private val scanLock = Mutex()
 
     /**
+     * The extra copies of downloads a name clash left in the download folder, looked for once a start
+     * and removed on the person's tap (DownloadCopiesCleanup, Unreleased.DOWNLOAD_COPIES_CLEANUP).
+     * Before init: its first look is made from there, on another thread.
+     */
+    val copies by lazy {
+        DownloadCopiesCleanup(context, database, { localMgr }, scanLock, inPlay::isOpen) { id, path -> recordKeptCopy(id, path) }
+    }
+
+    /** The card's Remove: the copies go in the background, whatever screen comes next, and a toast says how it ended. */
+    fun removeCopies() {
+        CoroutineScope(Dispatchers.IO).launch {
+            val removed = runCatching { copies.remove() }.onFailure { reportException(it) }.getOrNull() ?: return@launch
+            val said = context.resources.getQuantityString(R.plurals.dl_copies_removed, removed.files, removed.files, formatFileSize(context, removed.bytes))
+            withContext(Dispatchers.Main) { Toaster.show(context, said, Toast.LENGTH_LONG) }
+        }
+    }
+
+    /**
+     * The one file a song kept of its extra copies, at [path], recorded as its download, as a scan
+     * records a listed file (keepFolderFile): the map first, after scanTouchedIds, the date it had
+     * kept. On the cleanup's thread.
+     */
+    private fun recordKeptCopy(id: String, path: String) {
+        val date = downloads.value[id]?.takeIf { hasLanded(it) } ?: LocalDateTime.now()
+        scanTouchedIds.add(id)
+        downloads.update { it + (id to date) }
+        runCatching { database.registerDownloadSong(id, date, path) }
+            .onFailure { Log.w(TAG, "Could not record $path as the file of $id", it) }
+    }
+
+    /**
      * Rescan download directory and updates songs
      */
     suspend fun rescanDownloads() = scanLock.withLock { rescanDownloadsLocked() }
 
     /**
-     * The paths of the download folders the last full listing could not read, for
-     * idsCoveredByUnlistedRoot. absoluteFilePathFromUri, not fileFromUri: these are tree addresses
-     * with no document part, which fileFromUri throws on from API 30. A saved address that is not
-     * a tree makes even this throw; such a root reads as unknown (null), which spares every song:
-     * the safe side.
+     * The songs, out of [idToLocalPath], under a download folder the last full listing could not
+     * read and whose permission this install holds: left alone by a scan (idsSparedByUnlistedFolders,
+     * #278). Each folder's path comes from absoluteFilePathFromUri, not fileFromUri: these are tree
+     * addresses with no document part, which fileFromUri throws on from API 30. A saved address that
+     * is not a tree makes even this throw; such a root reads as unknown (null), which spares every
+     * song: the safe side, while its permission is held. Permissions that cannot be read spare
+     * under every folder, as before.
      */
-    private fun unlistedDownloadRoots(): List<String?> =
-        localMgr.unlistedDirs.map { runCatching { absoluteFilePathFromUri(context, it) }.getOrNull() }
+    private fun sparedUnderUnlistedFolders(idToLocalPath: Map<String, String?>): Set<String> {
+        val unlisted = localMgr.unlistedDirs
+        if (unlisted.isEmpty()) return emptySet()
+        val held = runCatching { context.contentResolver.persistedUriPermissions.map { it.uri.toString() } }
+            .onFailure { Log.w(TAG, "Could not read the folder permissions: every folder not listed spares its songs", it) }
+            .getOrNull()
+        val folders = unlisted.associate { it.toString() to runCatching { absoluteFilePathFromUri(context, it) }.getOrNull() }
+        val notHeld = held?.let { h -> folders.keys.count { address -> h.none { sameFolder(it, address) } } } ?: 0
+        if (notHeld > 0) Log.i(
+            TAG,
+            "$notHeld of ${folders.size} folders not listed have no permission here, as one from another phone: " +
+                "their songs are looked at as any other's"
+        )
+        return idsSparedByUnlistedFolders(idToLocalPath, folders, held)
+    }
 
     private suspend fun rescanDownloadsLocked() {
         Log.i(TAG, "+rescanDownloads()")
@@ -1223,13 +1811,11 @@ class DownloadUtil @Inject constructor(
         // get missing files not in custom downloads or in internal downloads, remove them
         val missingFiles =
             localMgr.getMissingFiles(dbDownloads.filterNot { it.song.dateDownload == null }).toMutableList()
-        // A folder that could not be listed at all (an SD card not mounted, a grant that is gone)
-        // reads as empty, and every song under it would otherwise look deleted here. Left alone
-        // instead, by the rule the library scanner applies to its own folders.
-        val spared = idsCoveredByUnlistedRoot(
-            dbDownloads.associate { it.song.id to it.song.localPath },
-            unlistedDownloadRoots()
-        )
+        // A folder that could not be listed at all (an SD card not mounted) reads as empty, and
+        // every song under it would otherwise look deleted here. Left alone instead, by the rule the
+        // library scanner applies to its own folders, while this install holds its permission: a
+        // folder from another phone, come with a backup, has none and is never listed (#278).
+        val spared = sparedUnderUnlistedFolders(dbDownloads.associate { it.song.id to it.song.localPath })
         missingFiles.removeIf { it.song.id in spared }
         Log.d(TAG, "Found ${missingFiles.size}/${dbDownloads.size} songs not in custom download directories")
         // Downloads media3 still has queued or running show as downloading. The database records
@@ -1245,6 +1831,10 @@ class DownloadUtil @Inject constructor(
                 }
             }
         }
+        // A song the listing did not bring is looked at by its own file before it goes: a listing can
+        // come back short, and this runs at every start (DownloadScanPlan, dvd 20 Nov 2026).
+        val checked = localMgr.lookAgain(missingFiles.mapNotNull { s -> s.song.localPath?.let { s.song.id to it } }.toMap())
+        missingFiles.removeIf { !DownloadScanPlan.goes(checked[it.song.id]) }
         Log.d(
             TAG,
             "Found ${missingFiles.size}/${dbDownloads.size} song not in custom download directories + internal cache. Removing these files now"
@@ -1271,6 +1861,10 @@ class DownloadUtil @Inject constructor(
         // removed mid-walk (Clear all downloads included) came back with its old date. Every id
         // the listener or deleteSong touched keeps its live value instead of the snapshot's.
         applyRescanResult(downloads, result, scanTouchedIds)
+        // The map says it all now: the database's record is no longer shown (recordedUntilListed).
+        // Here and not only after the first rescan in init: a scan asked for at the start
+        // (scanDownloads) can take the lock first, and its own rescan is the first listing then.
+        recordedUntilListed.listed()
         isProcessingDownloads.value = false
         Log.i(TAG, "-rescanDownloads()")
     }
@@ -1287,74 +1881,57 @@ class DownloadUtil @Inject constructor(
     private suspend fun scanDownloadsLocked() {
         Log.i(TAG, "+scanDownloads()")
         isProcessingDownloads.value = true
-
-//            val scanner = LocalMediaScanner.getScanner(context, ScannerImpl.TAGLIB, SCANNER_OWNER_DL)
-        // Read before clearing anything, so a folder that could not be listed is known before the
-        // decision below is made, instead of after.
-        // Song files are known by the file the database has for each song (knownPaths), their
-        // names holding no id; read before anything is cleared below.
-        val availableFiles = localMgr.getAvailableFiles(false, knownPaths(database.downloadedOrQueuedSongs().first()))
-        val unlistedRoots = unlistedDownloadRoots()
-        if (unlistedRoots.isEmpty()) {
-            database.removeAllDownloadedSongs()
-        } else {
-            // A folder that could not be listed reads as empty, and clearing every downloaded song
-            // first would forget every one of its songs (and, for a liked one, queue it for
-            // internal re-download) until a scan can read the folder again. Left alone instead.
+        try {
+            // Everything read first and the decision made from it, then written in one go
+            // (DownloadScanPlan). It used to clear every song's download and record again only the
+            // files it could list and give a path: a listing that came back short, or a file with no
+            // path, cost every one of those songs its download, and the liked catch up fetched them
+            // all again with a second copy of each in the folder (dvd, 20 Nov 2026: 397 songs).
+            // Song files are known by the file the database has for each song (knownPaths), their
+            // names holding no id.
             val dbDownloads = database.downloadedOrQueuedSongs().first()
-            val spared = idsCoveredByUnlistedRoot(
-                dbDownloads.associate { it.song.id to it.song.localPath },
-                unlistedRoots
-            )
-            // transactionNow, not transaction: it runs synchronously, so the re-registration right
-            // below is guaranteed to see these gone first. transaction queues on its own executor
-            // and could still be pending when that reads the table. Batched in one transaction
-            // rather than one write per song, same as the re-registration below.
-            database.transactionNow {
-                dbDownloads.filterNot { it.song.id in spared }.forEach { removeDownloadSong(it.song.id) }
-            }
-        }
-        val timeNow = LocalDateTime.now()
-
-        // add custom downloads. Written before going on, here and below: queued on the database's
-        // executor, the writes could still be pending when the map is rebuilt from the database at
-        // the end, and the songs then read as not downloaded until the next rebuild.
-        database.transactionNow {
-            availableFiles.forEach { f ->
-                try {
-                    val file = fileFromUri(context, f.value)
-                    if (file == null) throw (InvalidAudioFileException("Hello darkness my old friend"))
-                    // TODO: validate files in download folder
-//                        val format: FormatEntity? = scanner.advancedScan(f.value).format
-//                        if (format != null) {
-//                            database.upsert(format)
-//                        }
-                    registerDownloadSong(f.key, timeNow, file.absolutePath)
-
-                } catch (e: InvalidAudioFileException) {
-                    reportException(e)
-                }
-            }
-        }
-//            LocalMediaScanner.destroyScanner(SCANNER_OWNER_DL)
-        Log.d(TAG, "Registered ${availableFiles.size} files from custom downloads")
-
-        // add internal downloads. Finished ones only, as the listener writes them: failed, stopped
-        // and queued ones used to be stored as the sentinels 0 and 1, which every downloaded list
-        // and count took for downloads. See DownloadSql.
-        var count = 0
-        database.transactionNow {
+            val availableFiles = localMgr.getAvailableFiles(false, knownPaths(dbDownloads))
+            val recorded = dbDownloads.associate { it.song.id to it.song.localPath }
+            // Each file's path on the phone; null for one on another app's storage, whose song is
+            // recorded all the same, without one (it threw "Hello darkness my old friend" and lost
+            // its download).
+            val listed = availableFiles.mapValues { (_, uri) -> runCatching { fileFromUri(context, uri)?.absolutePath }.getOrNull() }
+            // A folder that could not be listed at all reads as empty: its songs are left alone, while
+            // this install holds its permission (#278).
+            val spared = sparedUnderUnlistedFolders(recorded)
+            // The finished downloads inside the app, as the listener writes them: failed, stopped
+            // and queued ones used to be stored as the sentinels 0 and 1, which every downloaded
+            // list and count took for downloads. See DownloadSql.
+            val inside = mutableMapOf<String, LocalDateTime>()
             downloadManager.downloadIndex.getDownloads().use { cursor ->
                 while (cursor.moveToNext()) {
                     val download = cursor.download
-                    val completedAt = completedDownloadTime(download.state, download.updateTimeMs) ?: continue
-                    updateDownloadStatus(download.request.id, completedAt)
-                    count++
+                    completedDownloadTime(download.state, download.updateTimeMs)?.let { inside[download.request.id] = it }
                 }
             }
+            // A song the listing did not bring is looked at by its own file before it goes.
+            val checked = localMgr.lookAgain(DownloadScanPlan.toLookAt(recorded, listed.keys, inside.keys, spared))
+            val plan = DownloadScanPlan.of(recorded, listed, inside.keys, spared, checked)
+            val timeNow = LocalDateTime.now()
+            // transactionNow, not transaction: written before going on, or the map rebuilt from the
+            // database at the end could read the songs before their writes. One transaction: a
+            // write that fails leaves every song as it was, rather than half of them forgotten.
+            database.transactionNow {
+                plan.remove.forEach { removeDownloadSong(it) }
+                plan.register.forEach { (id, path) ->
+                    if (path != null) registerDownloadSong(id, timeNow, path) else updateDownloadStatus(id, timeNow)
+                }
+                inside.forEach { (id, completedAt) -> updateDownloadStatus(id, completedAt) }
+            }
+            Log.i(
+                TAG,
+                "Scan: ${availableFiles.size} files listed, ${plan.register.size} songs recorded anew, ${plan.remove.size} gone, " +
+                    "${inside.size} inside the app, ${spared.size} under a folder not listed, " +
+                    "${checked.count { it.value != FolderFileCheck.GONE }} kept by a look at their own file"
+            )
+        } finally {
+            isProcessingDownloads.value = false
         }
-        Log.d(TAG, "Registered $count files from internal downloads")
-        isProcessingDownloads.value = false
         Log.d(TAG, "Database registration complete, triggering map registry rebuild")
         rescanDownloadsLocked()
         Log.i(TAG, "-scanDownloads()")
@@ -1369,6 +1946,16 @@ class DownloadUtil @Inject constructor(
 
         /** Minimum gap between the player requests downloads make. See the gate in the resolver. */
         private const val RESOLVE_GAP_MS = 700L
+
+        /** How often a download held for the song the player has open asks whether it is let go (waitWhileOpen). */
+        private const val OPEN_SONG_POLL_MS = 1_000L
+
+        /**
+         * How long a download waits for the player to let go of the song it has open (waitWhileOpen):
+         * about what is left of a song heard to its end. Past it the download takes what the player
+         * plays, so a song paused or ended holds no download thread, no move and no foreground time.
+         */
+        private const val OPEN_SONG_WAIT_MS = 3 * 60_000L
 
         /**
          * How long Remove download waits for the song's removal to reach the map before it asks
@@ -1398,13 +1985,29 @@ class DownloadUtil @Inject constructor(
 
     init {
         Log.i(TAG, "DownloadUtil init")
+        // A "Converting" notice an earlier run left up when Android ended the app: nothing converts at the start.
+        ConvertNotice.clearStale(context)
+        // ... and nor does a conversion's temporary file belong to anything: one left by an app that was ended mid-song goes.
+        CoroutineScope(Dispatchers.IO).launch { runCatching { converter.sweep(olderThanMs = 0) } }
         // TODO: make sure db is update when download is queued
         CoroutineScope(dlCoroutine).launch {
             try {
+                // What the database records, shown until the listing below has landed: before, the
+                // screens showed every download as not downloaded for as long (recordedUntilListed).
+                runCatching { recordedUntilListed.offer(DownloadShown.recorded(database.recordedDownloads().map { it.id to it.dateDownload })) }
+                    .onFailure { Log.w(TAG, "Could not read the downloads the database records", it) }
                 rescanDownloads()
             } finally {
+                // Shown from the map alone from now on, whatever happened to the listing.
+                recordedUntilListed.listed()
                 // Open whatever happened: a player waiting on it gives up at once from now on.
                 firstListing.countDown()
+            }
+            // The extra copies a name clash left in the folder: the card on Downloaded songs says so (DownloadCopiesCleanup).
+            if (Unreleased.DOWNLOAD_COPIES_CLEANUP) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching { copies.find() }.onFailure { Log.w(TAG, "Could not look for extra copies of downloads", it) }
+                }
             }
             dropSongCacheCopiesOfDownloads()
             // Downloads made before their covers were kept as files get theirs now, one at a time;
@@ -1435,8 +2038,17 @@ class DownloadUtil @Inject constructor(
                     if (finishedSinceMove.isEmpty()) return
                     val just = finishedSinceMove.toSet()
                     finishedSinceMove.clear()
-                    if (context.dataStore.get(DownloadPathKey, "").isEmpty()) return
-                    CoroutineScope(Dispatchers.IO).launch { migrateDownloads(quiet = true, only = just) }
+                    if (context.dataStore.get(DownloadPathKey, "").isEmpty()) {
+                        says.whenDone(just) { false }
+                        return
+                    }
+                    notifyIfFolderCannotOpen()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        migrateDownloads(quiet = true, only = just)
+                        // Once the songs are where they stay (DownloadsSimpleLook): how many are in the folder.
+                        // A song held while it plays is said once it has moved (playerHas).
+                        says.whenDone(just.filterTo(mutableSetOf()) { !inPlay.isHeld(it) }) { localMgr.getFilePathIfExists(it) != null }
+                    }
                 }
 
                 override fun onDownloadChanged(
@@ -1450,6 +2062,8 @@ class DownloadUtil @Inject constructor(
                         // The song is kept once: a copy in the song cache, from playing it before,
                         // goes once the download cache holds the song whole (KeptOnce).
                         dropSongCacheCopyOnceDownloaded(download.request.id)
+                        // Said in the log: a download that landed left no line at all (landedLine).
+                        Log.i(TAG, landedLine(download.request.id, download.contentLength, download.startTimeMs, download.updateTimeMs))
                     }
                     // For Report a problem's trail: that one failed, never which.
                     if (download.state == Download.STATE_FAILED) ReportTrail.thisRun.downloadFailed()
@@ -1478,6 +2092,8 @@ class DownloadUtil @Inject constructor(
                     // like (LikedDownloads, issue #64).
                     if (download.state == Download.STATE_FAILED || download.state == Download.STATE_REMOVING) {
                         forgetLikedDownload(download.request.id)
+                        // Nor is it waited for to be said where it went (DownloadSays).
+                        says.forget(download.request.id)
                     }
 
                     // Before the map changes, so a rescan merging at the same moment keeps this
@@ -1609,6 +2225,21 @@ fun isStaleQualityTier(storedTier: String?, current: AudioQuality, metered: Bool
 }
 
 /**
+ * The quality a download asks for (Unreleased.DOWNLOAD_QUALITY): the one the Download quality
+ * [setting] names, or [playback], the Audio quality setting, for Same as playback, which is what
+ * every download asked for before the setting. Without the flag ([offered]) always [playback],
+ * whatever a restored backup has stored. A plain function of values, so it is tested without a
+ * download.
+ *
+ * The resolver reads it once for each song and judges the song cache's copy by it
+ * ([isStaleQualityTier]), picks the stream by it and records the copy at it ([cacheTier]). So a
+ * download at Highest does not take a copy cached at Low, and one at Low takes a better copy that
+ * is cached rather than fetch a worse one. Never Auto unless Same as playback is on Auto.
+ */
+fun qualityForDownload(setting: DownloadQuality, playback: AudioQuality, offered: Boolean = Unreleased.DOWNLOAD_QUALITY): AudioQuality =
+    if (offered) setting.tier ?: playback else playback
+
+/**
  * The ids, out of [idToLocalPath], whose recorded folder was not among the ones the last scan
  * could list: not missing, just not looked at, so a rescan or a full scan must leave them alone
  * rather than clearing their download registration. A plain function of two maps/lists, so it is
@@ -1620,6 +2251,41 @@ fun isStaleQualityTier(storedTier: String?, current: AudioQuality, metered: Bool
 fun idsCoveredByUnlistedRoot(idToLocalPath: Map<String, String?>, unlistedRoots: List<String?>): Set<String> {
     if (unlistedRoots.isEmpty()) return emptySet()
     return idToLocalPath.filterValues { it != null && ScanMerge.coveredByUnlistedRoot(it, unlistedRoots) }.keys
+}
+
+/**
+ * The ids, out of [idToLocalPath], a scan leaves alone because their folder could not be listed
+ * (idsCoveredByUnlistedRoot), counting only the folders this install holds a permission for.
+ * [unlisted]: each folder the last full listing could not read, its address to its path on the
+ * phone (null when not known, which covers every song); [held]: the addresses of this install's
+ * persisted permissions (contentResolver.persistedUriPermissions), or null when they could not be
+ * read, which counts every folder, as before. A plain function of maps and lists, so it is tested
+ * without a phone.
+ *
+ * A folder picked on this phone keeps its permission while its SD card is out, and its songs wait
+ * for it. One picked on another phone and come with a backup has none here and can never be
+ * listed: spared, its songs stayed downloaded for ever, their files on the old phone's card, and
+ * failed to play offline (#278). They are looked at as any other's now, and read as not
+ * downloaded; no file is touched. A song kept inside the app has no path and is never spared here:
+ * media3's index keeps it, as before.
+ */
+fun idsSparedByUnlistedFolders(idToLocalPath: Map<String, String?>, unlisted: Map<String, String?>, held: List<String>?): Set<String> {
+    val sparing = unlisted.filterKeys { address -> held == null || held.any { sameFolder(it, address) } }
+    return idsCoveredByUnlistedRoot(idToLocalPath, sparing.values.toList())
+}
+
+/**
+ * Whether the addresses [a] and [b] are the same folder: the same text, or the same tree of the
+ * same provider. A permission is held on a tree's address, "content://<provider>/tree/<id>"; a
+ * folder that opened and could not be listed is known by its top document's,
+ * ".../tree/<id>/document/<id>"; and an id can be written "%3A" or ":".
+ */
+fun sameFolder(a: String, b: String): Boolean {
+    if (a == b) return true
+    val treeA = runCatching { FolderNesting.treeDocumentId(a) }.getOrNull() ?: return false
+    val treeB = runCatching { FolderNesting.treeDocumentId(b) }.getOrNull() ?: return false
+    fun provider(address: String) = address.substringAfter("://").substringBefore('/')
+    return treeA == treeB && provider(a) == provider(b)
 }
 
 /**
@@ -1736,3 +2402,15 @@ internal fun downloadAddress(streamUrl: String, contentLength: Long?): String =
 internal fun recordedLength(cache: androidx.media3.datasource.cache.Cache, mediaId: String): Long =
     runCatching { androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(mediaId)) }
         .getOrDefault(androidx.media3.common.C.LENGTH_UNSET.toLong())
+
+/**
+ * The log's line for a download whose bytes have all landed: how much, and how long after it was asked
+ * for, by media3's own times. A download that landed left no line at all, and a report of slow downloads
+ * (a tester, 12 Nov 2026) could not say whether the bytes were slow or the conversion that follows them
+ * (SongConverter says its own time). Plain values in, so it is tested without a download.
+ */
+internal fun landedLine(id: String, bytes: Long, askedAtMs: Long, landedAtMs: Long): String {
+    val size = if (bytes > 0) String.format(java.util.Locale.ROOT, "%.2f MB", bytes / 1e6) else "its size not known"
+    val seconds = String.format(java.util.Locale.ROOT, "%.1f", (landedAtMs - askedAtMs).coerceAtLeast(0L) / 1000.0)
+    return "Download of $id landed: $size, $seconds s after it was asked for"
+}

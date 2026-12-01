@@ -1,5 +1,9 @@
 package com.dd3boh.outertune.viewmodels
 
+import com.dd3boh.outertune.utils.AppLanguage
+import com.dd3boh.outertune.constants.ContentLanguageKey
+import com.dd3boh.outertune.constants.ContentCountryKey
+import com.dd3boh.outertune.models.AiFilter
 import com.dd3boh.outertune.models.ContentFilter
 import com.dd3boh.outertune.engine.PastSeeds
 import com.dd3boh.outertune.constants.EngineOverridesKey
@@ -29,7 +33,6 @@ import com.dd3boh.outertune.constants.DiscoverRowKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.LearnFromListeningKey
 import com.dd3boh.outertune.engine.EngineLearning
-import com.dd3boh.outertune.constants.NewSongsOnlyKey
 import com.dd3boh.outertune.db.entities.RecommendationExclusion
 import com.dd3boh.outertune.engine.PlayedSong
 import com.dd3boh.outertune.engine.Lane
@@ -41,6 +44,7 @@ import com.dd3boh.outertune.engine.EngineRow
 import com.dd3boh.outertune.engine.EngineParams
 import com.dd3boh.outertune.engine.EngineLoader
 import com.dd3boh.outertune.engine.EngineInput
+import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.Card
 import com.dd3boh.outertune.engine.BuiltRow
 import kotlinx.coroutines.withContext
@@ -247,7 +251,7 @@ class HomeViewModel @Inject constructor(
      * so both are on screen under the same conditions and the ledger can say which get played.
      */
     private suspend fun draftCompareRow() {
-        val other: List<Song>
+        var other: List<Song>
         val otherTeam: Int
         val shelf = ytQuickPicksPool?.take(40)
         if (!shelf.isNullOrEmpty()) {
@@ -257,6 +261,12 @@ class HomeViewModel @Inject constructor(
             other = metas.mapNotNull { byId[it.id] }; otherTeam = 3
         } else {
             other = database.quickPicks().first().take(40).shuffled(); otherTeam = 2
+        }
+        // Under Discover every card is a song never heard, the other source's half as well, by the
+        // rule and the set the engine's half was built with.
+        if (lastEngineRow != null && lastEngineChip == ContextChip.DISCOVER) {
+            val heard = lastEngineHeard ?: knownNow().also { lastEngineHeard = it }
+            other = other.filter { !heard.knows(it.id, it.song.title, it.artists.firstOrNull()?.name) }
         }
         val engine = enginePoolForCompare
         compareTeams.clear()
@@ -282,6 +292,14 @@ class HomeViewModel @Inject constructor(
         ytQuickPicksPool = null
         ytQuickPicks.value = null
     }
+    /**
+     * Whether a Quick picks card tapped now starts a queue of songs never heard: the row on screen
+     * ([shownSource], HomeScreen's) is the engine's own or Try both's, built under the Discover chip.
+     * Told by the row the card is in, never by the chip as it stands (NeverHeardQueue).
+     */
+    fun quickPickKeepsToNeverHeard(shownSource: Int): Boolean =
+        (shownSource == 2 || shownSource == 3) && lastEngineRow != null && lastEngineChip == ContextChip.DISCOVER
+
     /** Why each card of the current engine row (and its pool) is there, for the captions. */
     val engineReasons = MutableStateFlow<Map<String, List<CardReason>>>(emptyMap())
     /** With the engine chosen: 0 its row is showing, 1 the library's row stands in, 2 YouTube's. */
@@ -291,7 +309,11 @@ class HomeViewModel @Inject constructor(
     val engineQuotas = MutableStateFlow<Map<Lane, Int>>(emptyMap())
     val activeExclusions = database.activeExclusionCount(System.currentTimeMillis())
     private val rejectedSeeds = HashSet<String>()
-    private var lastEngineNewOnly = false
+    /**
+     * What the listener knew when the standing engine row was built, read once for it from the
+     * database: Try both keeps the other source's songs to the same rule under Discover.
+     */
+    private var lastEngineHeard: HeardSet? = null
     private var lastEngineFamiliarity = -1
     private var lastEngineChip = -1
     /** The lean chosen when the standing engine row was built, so a change of choice builds it again. */
@@ -361,6 +383,10 @@ class HomeViewModel @Inject constructor(
         if (!rowIsFresh(last.builtAt, last.sessionId, last.bucket, now)) return@withContext null
         val cards = RowBuildCodec.decode(last.cards)
         if (cards.size < EngineParams.DEFAULT.minCards) return@withContext null
+        // Built again rather than shown with a song the listener knows now: liked, saved or played
+        // since, or let in before Discover's rule was made strict (21 Nov 2026).
+        val heard = knownNow()
+        if (cards.any { heard.knows(it.songId, null, null) }) return@withContext null
         BuiltRow(cards, EngineLoader.parseSeeds(last.seeds), RowBuildCodec.decode(last.pool), emptyMap(), last.lastFmShare).also {
             lastDiscoverRow = it; lastDiscoverBuildAt = last.builtAt; lastDiscoverSession = last.sessionId
         }
@@ -390,7 +416,7 @@ class HomeViewModel @Inject constructor(
             if (variety) { standing!!.cards.forEach { taken += it.songId }; taken += discoverShownIds }
             val familiarity = context.dataStore.get(FamiliarityKey, 25)
             EngineRow.build(
-                input.copy(banned = input.banned + taken, notSeeds = rejectedSeeds.toSet(), chip = ContextChip.AUTO),
+                input.copy(banned = input.banned + taken, notSeeds = rejectedSeeds.toSet(), chip = ContextChip.AUTO, known = knownNow()),
                 weights = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS),
                 p = EngineTuning.params(EngineTuning.parse(context.dataStore.get(EngineOverridesKey, ""))).withFamiliarity(familiarity / 100.0),
                 dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0,
@@ -523,7 +549,12 @@ class HomeViewModel @Inject constructor(
             expiresAt = if (reason == ExclusionsViewModel.REASON_SNOOZE) now + ExclusionsViewModel.SNOOZE_MS else null,
         )
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { database.transactionNow { insertExclusion(exclusion) } }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
+            // Never in place of Don't play this song, which also keeps the song out of radios.
+            runCatching {
+                database.transactionNow {
+                    if (ExclusionsViewModel.mayReplace(this.exclusion(kind, targetId)?.reason, reason)) insertExclusion(exclusion)
+                }
+            }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
             lastEngineBuildAt = 0L
             tidyRows()
             refresh()
@@ -624,19 +655,22 @@ class HomeViewModel @Inject constructor(
         val stored = storedLean()
         if (last.lean != stored.code) return@withContext null
         val cards = RowBuildCodec.decode(last.cards)
-        if (cards.size < EngineParams.DEFAULT.minCards) return@withContext null
-        val newOnly = context.dataStore.get(NewSongsOnlyKey, false)
+        if (cards.size < EngineRow.fewestShown(last.contextChip)) return@withContext null
+        // Under Discover, built again rather than shown with a song the listener knows now: liked,
+        // saved or played since, or let in before the rule was made strict (21 Nov 2026), when the
+        // chip's row was half familiar songs.
+        val discoverHeard = if (last.contextChip == ContextChip.DISCOVER) knownNow() else null
+        if (discoverHeard != null && cards.any { it.lane !in setOf(Lane.EXPLORE, Lane.RELATED) || discoverHeard.knows(it.songId, null, null) }) return@withContext null
         val familiarity = context.dataStore.get(FamiliarityKey, 25)
         val p = engineParams(familiarity)
         // The quotas the build had, from the settings it was built under, Familiarity included:
         // they were taken at the dial alone, so Why these? gave the wrong Again count after a cold start.
-        val shape = EngineRow.shape(p, last.dial / 100.0, newOnly, false, last.contextChip, stored)
+        val shape = EngineRow.shape(p, last.dial / 100.0, false, last.contextChip, stored)
         val applied = Lean.ofCode(last.leanApplied)
         val lead = applied.lane
         // A lane was to lead and the build followed no lean: the lean had too little and the row
         // is Auto's, with Auto's quotas. Which of the two reasons is not kept, so the heading
-        // takes the usual one, a lane with nothing. Never heard with New songs only has no lead
-        // lane, so there the build cannot be told from one that kept its rule, and says nothing.
+        // takes the usual one, a lane with nothing.
         val gaveWay = if (shape.lead != null && lead == null) LeanGaveWay(shape.lean, nothing = true) else null
         // The most lead cards one artist holds, which is at least what the build allowed; the
         // build's own figure is not kept, and the tidy pass only needs one that lets them all stay.
@@ -652,7 +686,8 @@ class HomeViewModel @Inject constructor(
             gaveWay = gaveWay,
         ).also {
             lastEngineRow = it; lastEngineBuildAt = last.builtAt; lastEngineSession = last.sessionId; lastEngineBucket = last.bucket
-            lastEngineNewOnly = newOnly; lastEngineFamiliarity = familiarity; lastEngineChip = last.contextChip
+            lastEngineFamiliarity = familiarity; lastEngineChip = last.contextChip
+            lastEngineHeard = discoverHeard
             lastEngineLean = stored
             lastEngineSimilarLastAt = if (it.asked == Lean.SIMILAR && last.sessionId == -1L) runCatching { database.lastListen()?.endedAt }.getOrNull() else null
         }
@@ -724,13 +759,12 @@ class HomeViewModel @Inject constructor(
         if (lastEngineRow == null && !force) restoreEngineRow(now)
         val restored = lastEngineRow
         val session = currentSessionOf(now)
-        val newOnlyNow = context.dataStore.get(NewSongsOnlyKey, false)
         val familiarityNow = context.dataStore.get(FamiliarityKey, 25)
         val leanNow = storedLean()
         // A row that stands, restored from the database or kept from the last build, is shown as it
         // was without reading the library first, whenever that read would be needed: on Balanced
         // and Saver a row stands for hours, and the read kept in memory only for five minutes.
-        if (restored != null && !force && newOnlyNow == lastEngineNewOnly && familiarityNow == lastEngineFamiliarity && context.dataStore.get(ContextChipKey, 0) == lastEngineChip &&
+        if (restored != null && !force && familiarityNow == lastEngineFamiliarity && context.dataStore.get(ContextChipKey, 0) == lastEngineChip &&
             leanNow == lastEngineLean && engineInputWouldRead(now) &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, lastEngineBucket == dayPartBucket(now, java.util.TimeZone.getDefault().getOffset(now) / 60_000), now)) {
             engineReasons.value = (restored.cards + restored.pool).associate { c -> c.songId to c.reasons.map { CardReason(it, null) } }
@@ -750,7 +784,7 @@ class HomeViewModel @Inject constructor(
         // Playing now follows the session, so it never builds from an input older than the last
         // listen: the five-minute cache would otherwise miss the songs just played and the related
         // lists fetched for the one playing. Every other row keeps the cache as it was.
-        if (Lean.applied(leanNow, context.dataStore.get(ContextChipKey, ContextChip.AUTO), newOnlyNow, false) == Lean.SIMILAR) {
+        if (Lean.applied(leanNow, context.dataStore.get(ContextChipKey, ContextChip.AUTO), false) == Lean.SIMILAR) {
             val cached = engineInputCache
             if (cached != null && LeanRow.inputBehind(runCatching { database.latestListenStart() }.getOrNull(), cached.second.listens.maxOfOrNull { it.startedAt })) engineInputCache = null
         }
@@ -765,14 +799,13 @@ class HomeViewModel @Inject constructor(
             pastSeeds = input.pastSeeds + PastSeeds(now, standing!!.seeds),
             banned = LeanRow.pullBanned(standing.cards, standing.lean, EngineParams.DEFAULT.columns),
         ) else input
-        val newOnly = context.dataStore.get(NewSongsOnlyKey, false)
         val familiarity = context.dataStore.get(FamiliarityKey, 25)
         val chip = context.dataStore.get(ContextChipKey, ContextChip.AUTO)
         engineChipTagged.value = if (chip in ContextChip.MOODS) input.listens.count { it.contextChip == chip } else -1
-        val row = if (standing != null && !force && newOnly == lastEngineNewOnly && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
+        val row = if (standing != null && !force && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
-        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, newOnly = newOnly, lastFmShare = lastFmShare(mode, now), stored = leanNow).also {
-            lastEngineRow = it; lastEngineBuildAt = now; lastEngineSession = session; lastEngineBucket = input.bucket; lastEngineNewOnly = newOnly; lastEngineFamiliarity = familiarity; lastEngineChip = chip
+        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow).also {
+            lastEngineRow = it; lastEngineBuildAt = now; lastEngineSession = session; lastEngineBucket = input.bucket; lastEngineFamiliarity = familiarity; lastEngineChip = chip
             lastEngineLean = leanNow
             lastEngineSimilarLastAt = if (it.asked == Lean.SIMILAR && session == -1L) runCatching { database.lastListen()?.endedAt }.getOrNull() else null
             Log.d("HomeViewModel", "engine row: ${it.cards.size} cards, ${it.pool.size} in the pool, ${it.seeds.size} seeds, lean ${it.lean} (${it.leanPlaced} of ${it.lean.lane?.let { l -> it.quotas[l] } ?: 0})${it.gaveWay?.let { g -> ", ${g.lean} gave way" }.orEmpty()}, from ${input.songs.size} songs, ${input.listens.size} listens, ${input.edges.size} edges in ${System.currentTimeMillis() - now} ms")
@@ -780,10 +813,20 @@ class HomeViewModel @Inject constructor(
         engineReasons.value = (row.cards + row.pool).associate { c -> c.songId to c.reasons.map { reasonOf(it, c, input) } }
         engineSeeds.value = row.seeds.map { it to (input.songs[it]?.title ?: it) }
         engineQuotas.value = row.quotas
-        if (row.cards.size < EngineParams.DEFAULT.minCards) return@withContext emptyList()
+        if (row.cards.size < EngineRow.fewestShown(chip)) return@withContext emptyList()
         val wanted = (row.cards + row.pool).map { it.songId }
         val byId = database.songsByIds(wanted).first().associateBy { it.id }
         wanted.mapNotNull { byId[it] }
+    }
+
+    /**
+     * Every song the listener knows, read from the database once for the row being built
+     * (EngineLoader.known): what Discover keeps out, and what may never be called "New to you".
+     * Nothing, rather than no row, if the read fails; the engine still keeps to the rule from its
+     * own input then, playlists aside.
+     */
+    private suspend fun knownNow(): HeardSet = withContext(Dispatchers.IO) {
+        runCatching { EngineLoader.known(database) }.onFailure { reportException(it) }.getOrDefault(HeardSet.EMPTY)
     }
 
     /**
@@ -842,9 +885,7 @@ class HomeViewModel @Inject constructor(
      */
     private fun leanOnScreenOf(row: BuiltRow?, shown: List<Song>, laneOf: Map<String, Lane>, source: QuickPicksSource): LeanOnScreen? {
         // The lean had too little to give and the row is Auto's: none of its cards are the lean's.
-        // Never heard with New songs only says nothing then, as it says nothing when its strict
-        // row stands: it usually had a few songs, only not enough for a row.
-        row?.gaveWay?.takeIf { !(it.lean == Lean.NEW && lastEngineNewOnly) }
+        row?.gaveWay
             ?.let { return LeanOnScreen(lastEngineLean, it.lean, 0, 0, 0, shown.size, lastEngineSimilarLastAt, it) }
         val lead = row?.lean?.lane ?: return null
         val onScreen = shown.count { laneOf[it.id] == lead && (source != QuickPicksSource.COMPARE || compareTeams[it.id] == 1) }
@@ -886,20 +927,23 @@ class HomeViewModel @Inject constructor(
         val discoverPool = block.library(discoverPool)
         val forgottenPool = block.library(forgottenPool)
         val keepListeningPool = block.library(keepListeningPool)
+        // And AI songs, out of every row, the library's too, but never a song of the library itself
+        // or of a playlist the listener made (AiFilter). Off unless its setting is on.
+        val ai = AiFilter.current
         // The engine's row behind Quick picks, when it is the one showing (on its own or in Try
         // both), and its cards' lanes, for the lean's heading and what the pass keeps in place.
         val source = quickPicksSource()
         val engineRow = lastEngineRow?.takeIf { (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) && engineFallback.value == 0 }
         val laneOf = engineRow?.let { r -> (r.cards + r.pool).associate { it.songId to it.lane } }.orEmpty()
         if (!tidy) {
-            quickPicks.value = quickPicksPool.take(20)
-            ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.take(20)
+            quickPicks.value = ai.recommendedSongs(quickPicksPool).take(20)
+            ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.let(ai::recommendations)?.take(20)
             leanOnScreen.value = leanOnScreenOf(engineRow, quickPicks.value.orEmpty(), laneOf, source)
-            if (discoverBuilding.get() == 0) discover.value = discoverPool.take(20).takeIf { discoverWanted() }
-            forgottenFavorites.value = forgottenPool.take(20)
-            keepListening.value = keepListeningPool
-            similarRecommendations.value = similarPool?.filterNot { block.hides(it.title) }?.map { it.copy(items = hidden.apply(it.items)) }?.filter { it.items.isNotEmpty() }
-            homePage.value = homePagePool?.let(hidden::home)
+            if (discoverBuilding.get() == 0) discover.value = ai.recommendedSongs(discoverPool).take(20).takeIf { discoverWanted() }
+            forgottenFavorites.value = ai.recommendedSongs(forgottenPool).take(20)
+            keepListening.value = keepListeningPool.filterNot { it is Song && ai.hidesInRecommendations(it) }
+            similarRecommendations.value = similarPool?.filterNot { block.hides(it.title) }?.map { it.copy(items = ai.recommendations(hidden.apply(it.items))) }?.filter { it.items.isNotEmpty() }
+            homePage.value = homePagePool?.let(hidden::home)?.let(ai::home)
             // The widget's lists come from here whichever way the rows were settled; with the
             // tidy pass off they used to stay empty or frozen.
             fillWidget(WidgetList.FORGOTTEN_FAVOURITES, forgottenFavorites.value.orEmpty().map { it.toMediaMetadata() })
@@ -928,7 +972,7 @@ class HomeViewModel @Inject constructor(
         // Quick picks is the row that is supposed to be varied, and the one that goes lopsided:
         // a run of the same sort of music arrives together because it comes from the same few
         // artists. Two apiece breaks that up without thinning a row that was fine already.
-        fun songs(items: List<Song>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE, capOf: ((Song) -> Int)? = null) = pass.row(items.filter { it.song.id !in goneIds }, fresh, { it.song.id }, { it.song.title }, { it.artists.firstOrNull()?.name }, { it.artists.firstOrNull()?.id }, { it.song.id in againIds }, maxPerArtist, capOf)
+        fun songs(items: List<Song>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE, capOf: ((Song) -> Int)? = null) = pass.row(items.filter { it.song.id !in goneIds && !ai.hidesInRecommendations(it) }, fresh, { it.song.id }, { it.song.title }, { it.artists.firstOrNull()?.name }, { it.artists.firstOrNull()?.id }, { it.song.id in againIds }, maxPerArtist, capOf)
         // The engine's own row under a lean: its lead cards keep their places and the first
         // column through the pass (LeanRow.compose). Never Try both, whose row is a drafted mix.
         val leanRow = engineRow?.takeIf { source == QuickPicksSource.ENGINE && it.lean.lane != null }
@@ -936,20 +980,21 @@ class HomeViewModel @Inject constructor(
             val lead = leanRow?.lean?.lane ?: return songs(quickPicksPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).take(20)
             val tidied = songs(quickPicksPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST, capOf = { s -> if (laneOf[s.id] == lead) maxOf(QUICK_PICKS_PER_ARTIST, leanRow.leadArtistCap) else QUICK_PICKS_PER_ARTIST })
             val cardIds = leanRow.cards.mapTo(HashSet()) { it.songId }
-            return LeanRow.compose(quickPicksPool.filter { it.id in cardIds }, tidied, lead, 20, EngineParams.DEFAULT.columns, { it.id }, { laneOf[it.id] }, { it.artists.firstOrNull()?.name })
+            return LeanRow.compose(quickPicksPool.filter { it.id in cardIds && !ai.hidesInRecommendations(it) }, tidied, lead, 20, EngineParams.DEFAULT.columns, { it.id }, { laneOf[it.id] }, { it.artists.firstOrNull()?.name })
         }
-        fun local(items: List<LocalItem>) = pass.row(items.filter { (it as? Song)?.song?.id !in goneIds }, false, { (it as? Song)?.song?.id }, { (it as? Song)?.song?.title }, { (it as? Song)?.artists?.firstOrNull()?.name }, { (it as? Song)?.artists?.firstOrNull()?.id })
-        fun yt(items: List<YTItem>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE) = pass.row(items.filter { (it as? SongItem)?.id !in goneIds && !hidden.hides(it) }, fresh, { (it as? SongItem)?.id }, { (it as? SongItem)?.title }, { (it as? SongItem)?.artists?.firstOrNull()?.name }, { (it as? SongItem)?.artists?.firstOrNull()?.id }, { false }, maxPerArtist)
+        fun local(items: List<LocalItem>) = pass.row(items.filter { (it as? Song)?.song?.id !in goneIds && (it as? Song)?.let(ai::hidesInRecommendations) != true }, false, { (it as? Song)?.song?.id }, { (it as? Song)?.song?.title }, { (it as? Song)?.artists?.firstOrNull()?.name }, { (it as? Song)?.artists?.firstOrNull()?.id })
+        fun yt(items: List<YTItem>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE) = pass.row(items.filter { (it as? SongItem)?.id !in goneIds && !hidden.hides(it) && !ai.hidesInRecommendations(it) }, fresh, { (it as? SongItem)?.id }, { (it as? SongItem)?.title }, { (it as? SongItem)?.artists?.firstOrNull()?.name }, { (it as? SongItem)?.artists?.firstOrNull()?.id }, { false }, maxPerArtist)
         // Whichever Quick picks row is on screen goes first; the other is not shown and must not
         // claim songs from the rows below it.
         val ytShown = ytRowOnScreen(ytQuickPicksPool)
         if (ytShown) {
             ytQuickPicks.value = ytQuickPicksPool?.let { yt(it, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).filterIsInstance<SongItem>().take(20) }
             Log.d("HomeViewModel", "showing the YouTube row: ${ytQuickPicks.value?.size} of a pool of ${ytQuickPicksPool?.size} after tidy, first ${ytQuickPicks.value?.firstOrNull()?.title}")
-            quickPicks.value = quickPicksPool.take(20)
+            // Drawn in its place when the AI filter has left YouTube's row empty, so filtered too.
+            quickPicks.value = ai.recommendedSongs(quickPicksPool).take(20)
         } else {
             quickPicks.value = quickPicksRow()
-            ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.take(20)
+            ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.let(ai::recommendations)?.take(20)
         }
         leanOnScreen.value = leanOnScreenOf(engineRow, if (ytShown) emptyList() else quickPicks.value.orEmpty(), laneOf, source)
         // Under Quick picks, so it gives way to it; nothing just played, like Quick picks.
@@ -1199,9 +1244,12 @@ class HomeViewModel @Inject constructor(
         if (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) {
             val engine = runCatching { buildEngineRow(force) }.onFailure { reportException(it) }.getOrDefault(emptyList())
             enginePoolForCompare = engine
-            quickPicksPool = engine.ifEmpty { libraryPicks }
+            // Under Discover nothing stands in: the library's row and YouTube's shelf are songs
+            // heard, so a Discover row with nothing yet stays empty, the chips above it to leave by.
+            val discover = context.dataStore.get(ContextChipKey, ContextChip.AUTO) == ContextChip.DISCOVER
+            quickPicksPool = engine.ifEmpty { if (discover) emptyList() else libraryPicks }
             engineFallback.value = when {
-                engine.isNotEmpty() -> 0
+                engine.isNotEmpty() || discover -> 0
                 libraryPicks.size >= EngineParams.DEFAULT.minCards -> 1
                 else -> 2
             }
@@ -1376,7 +1424,7 @@ class HomeViewModel @Inject constructor(
         tidyRows()
 
         YouTube.explore().onSuccess { page ->
-            explorePage.value = page.copy(newReleaseAlbums = ContentFilter.current.apply(page.newReleaseAlbums))
+            explorePage.value = page.copy(newReleaseAlbums = AiFilter.current.recommendations(ContentFilter.current.apply(page.newReleaseAlbums)))
         }.onFailure {
             reportException(it)
         }
@@ -1384,9 +1432,9 @@ class HomeViewModel @Inject constructor(
         // No syncUtils.syncRecentActivity() here: nothing shows recent activity any more, so the
         // browse it made every half hour with auto sync on fetched the account's history for no one.
 
-        allYtItems.value = ContentFilter.current.apply(
+        allYtItems.value = AiFilter.current.recommendations(ContentFilter.current.apply(
             similarPool?.flatMap { it.items }.orEmpty() + homePagePool?.sections?.flatMap { it.items }.orEmpty()
-        )
+        ))
 
         isLoading.value = false
     }
@@ -1693,10 +1741,23 @@ class HomeViewModel @Inject constructor(
         // flow replays its current value the moment it is collected.
         viewModelScope.launch {
             context.dataStore.data
-                .map { it[InnerTubeCookieKey].orEmpty() to it[QuickPicksSourceKey].orEmpty() }
+                .map {
+                    // The language and the country YouTube answers in too: the feed and Explore on
+                    // screen are in the old one until they are asked for again.
+                    listOf(
+                        it[InnerTubeCookieKey].orEmpty(), it[QuickPicksSourceKey].orEmpty(),
+                        it[ContentLanguageKey].orEmpty(), it[ContentCountryKey].orEmpty(),
+                    )
+                }
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { refresh(force = true) }
+        }
+        // The app's own language changing, which no setting stored here tells of: the titles of
+        // the rows are made from its words (Quick picks) and YouTube's from the language it was
+        // just set to answer in (AppLanguage.follow), so both are asked for again.
+        viewModelScope.launch {
+            AppLanguage.changes.collect { refresh(force = true) }
         }
         // Where similar songs come from changes the engine's whole graph; the input cache notices
         // the mode by itself, and these are the rebuilds, at once for any change, so the row on
@@ -1735,6 +1796,11 @@ class HomeViewModel @Inject constructor(
         // A switch under Library and content changes the rows at once, both ways.
         viewModelScope.launch {
             ContentFilter.changes.drop(1).collect { tidyRows() }
+        }
+        // So does the AI filter's setting, or an artist marked from its menu; not every change
+        // to the library, which only ever brings songs back that the rows could not have held.
+        viewModelScope.launch {
+            AiFilter.changes.map { Triple(it.mode, it.markedAi, it.notAi) }.distinctUntilChanged().drop(1).collect { tidyRows() }
         }
         viewModelScope.launch {
             lastFmSimilar.caughtUpAt.drop(1).collect {

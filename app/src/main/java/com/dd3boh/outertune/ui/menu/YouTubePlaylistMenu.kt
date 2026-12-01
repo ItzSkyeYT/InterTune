@@ -65,6 +65,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.player.likeName
 
 @Composable
 fun YouTubePlaylistMenu(
@@ -109,8 +112,10 @@ fun YouTubePlaylistMenu(
         item = playlist,
         trailingContent = {
             if (playlist.id != "LM" && !playlist.isEditable) {
+                val haptic = LocalHapticFeedback.current
                 IconButton(
                     onClick = {
+                        haptic.tapTick()
                         if (dbPlaylist?.playlist == null) {
                             database.transaction {
                                 val playlistEntity = PlaylistEntity(
@@ -151,7 +156,7 @@ fun YouTubePlaylistMenu(
                     Icon(
                         painter = painterResource(if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
                         tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                        contentDescription = null
+                        contentDescription = likeName(dbPlaylist?.playlist?.bookmarkedAt != null)
                     )
                 }
             }
@@ -161,6 +166,7 @@ fun YouTubePlaylistMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.PLAYLIST,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -300,6 +306,13 @@ fun YouTubePlaylistMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = {
+                songs.ifEmpty {
+                    withContext(Dispatchers.IO) {
+                        YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                    }
+                }.map { it.toMediaMetadata() }
+            },
             onAdd = { queueName ->
                 coroutineScope.launch {
                     songs.ifEmpty {
@@ -319,6 +332,9 @@ fun YouTubePlaylistMenu(
             },
             onDismiss = {
                 showChooseQueueDialog = false
+                // A guest's songs go to the room while YouTube gives the playlist, which takes seconds: the menu goes at
+                // once, as Play next's does, so that a second tap does not send them twice.
+                if (playerConnection.addsToRoom) onDismiss()
             }
         )
     }

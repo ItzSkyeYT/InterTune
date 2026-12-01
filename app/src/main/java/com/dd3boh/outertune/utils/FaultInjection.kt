@@ -40,6 +40,7 @@ object FaultInjection {
         STREAM_STOPS("The stream stops after 1 MB, once"),
         STREAM_403("The stream gets 403 after 1 MB"),
         SONG_GONE("The next song fetched is gone from YouTube"),
+        NOT_AUDIO("The stream answers with a page, not audio"),
     }
 
     /** Where an interceptor sits. */
@@ -97,21 +98,61 @@ object FaultInjection {
      * the process, so this one is a file in the app's own files, written from the shell while the
      * app is closed: `adb shell run-as <debug package> sh -c 'echo "slow 12000" > files/fault-resume'`.
      * "slow <ms>" holds the resumption that long, "empty" finds no saved queue, and "nohold" with
-     * either leaves out the placeholder notification of MediaButtonStart, as before it. Removed
-     * with `rm files/fault-resume`. Read only by a debug build.
+     * either leaves out the placeholder notification of MediaButtonStart, as before it.
+     * "slowcreate <ms>" holds MusicService.onCreate that long before anything else, a service that
+     * starts slowly (issue #229's first road: the guard's look must still come before Android's
+     * time is up). Removed with `rm files/fault-resume`. Read only by a debug build.
      */
-    class ResumeFault(val delayMs: Long, val empty: Boolean, val noHold: Boolean)
+    class ResumeFault(val delayMs: Long, val empty: Boolean, val noHold: Boolean, val createDelayMs: Long = 0L)
 
     fun resumeFault(context: Context): ResumeFault? {
         if (!enabled) return null
-        val words = runCatching { File(context.filesDir, "fault-resume").takeIf { it.isFile }?.readText() }
-            .getOrNull()?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() } ?: return null
-        if (words.isEmpty()) return null
-        val slow = words.indexOf("slow").takeIf { it >= 0 }?.let { words.getOrNull(it + 1)?.toLongOrNull() } ?: 0L
-        return ResumeFault(delayMs = slow, empty = "empty" in words, noHold = "nohold" in words).also {
-            Log.w(TAG, "fault injection: resumption ${words.joinToString(" ")}")
-        }
+        val text = runCatching { File(context.filesDir, "fault-resume").takeIf { it.isFile }?.readText() }.getOrNull() ?: return null
+        return resumeFaultOf(text)?.also { Log.w(TAG, "fault injection: resumption ${text.trim()}") }
     }
+
+    /** The words of files/fault-resume, read; null when there are none. */
+    internal fun resumeFaultOf(text: String): ResumeFault? {
+        val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return null
+        fun msAfter(word: String) = words.indexOf(word).takeIf { it >= 0 }?.let { words.getOrNull(it + 1)?.toLongOrNull() } ?: 0L
+        return ResumeFault(delayMs = msAfter("slow"), empty = "empty" in words, noHold = "nohold" in words, createDelayMs = msAfter("slowcreate"))
+    }
+
+    /** The songs [setAside] named "gone": see [goneAgain]. */
+    private val stillGone: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /**
+     * Songs to set aside as gone when the player's service starts, so that a phone can show what a
+     * play somebody starts does with one (AskedFor): it asks YouTube once more. One song id a line,
+     * written from the shell while the app is closed, the song played once before so the library
+     * has its row: `adb shell run-as <debug package> sh -c 'echo <song id> > files/fault-set-aside'`.
+     * Each is noted as YouTube calling it gone on the account's word with no copy found would note
+     * it. An id followed by "gone" is also called gone again whenever it is asked for, until the app
+     * is closed ([goneAgain]): a song that really is gone. The file is read once and removed. Read
+     * only by a debug build.
+     */
+    fun setAside(context: Context): List<String> {
+        if (!enabled) return emptyList()
+        val file = File(context.filesDir, "fault-set-aside")
+        val text = runCatching { file.takeIf { it.isFile }?.readText() }.getOrNull() ?: return emptyList()
+        file.delete()
+        val lines = setAsideOf(text)
+        lines.filter { it.second }.forEach { stillGone += it.first }
+        Log.w(TAG, "fault injection: set aside as gone: ${lines.joinToString { (id, gone) -> if (gone) "$id (called gone again)" else id }}")
+        return lines.map { it.first }
+    }
+
+    /** The lines of files/fault-set-aside, read: each song id, and whether "gone" follows it. */
+    internal fun setAsideOf(text: String): List<Pair<String, Boolean>> = text.lines().mapNotNull { line ->
+        val words = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        words.firstOrNull()?.takeIf { it.matches(SONG_ID) }?.let { it to (words.getOrNull(1) == "gone") }
+    }
+
+    /** Whether [videoId] is a song [setAside] named "gone", which every walk of it is to call gone again. */
+    fun goneAgain(videoId: String): Boolean = enabled && videoId in stillGone
+
+    private val SONG_ID = Regex("[A-Za-z0-9_-]{6,32}")
 
     /** Whether a /player request of [client] is to hang. */
     fun hangsPlayer(clientName: String, isVisionosItself: Boolean): Boolean =
@@ -136,6 +177,17 @@ object FaultInjection {
                     .code(403)
                     .message("Forbidden (fault injection)")
                     .body("".toResponseBody(null))
+                    .build()
+            // What a network, a VPN or an ad blocker answering in YouTube's place sends: a page with a
+            // 200, which no extractor reads (a Discord report of 7 Nov 2026, "Source error (3003)").
+            target == Target.STREAM && now == Mode.NOT_AUDIO ->
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Content-Type", "text/html")
+                    .body("<!doctype html><html><body><h1>This site is blocked</h1><p>fault injection</p></body></html>".toResponseBody(null))
                     .build()
             target == Target.STREAM && (now == Mode.STREAM_STOPS || now == Mode.STREAM_403) -> {
                 val response = chain.proceed(request)

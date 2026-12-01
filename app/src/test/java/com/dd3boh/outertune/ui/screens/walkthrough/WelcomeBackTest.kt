@@ -34,6 +34,10 @@ class WelcomeBackTest {
     private val v012 = 95           // the first build 0.12 can be
     private val v0121 = 96          // 0.12.1, fixes only: it took the number after 0.12's
     private val v0125 = 97          // the first build 0.12.5 can be
+    private val v0129 = 101         // 0.12.9, fixes only
+    private val v01210 = 102        // 0.12.10, fixes only: it took the number 0.13 was to have
+    private val v01211 = 103        // 0.12.11, fixes only: it took the next one
+    private val v013 = 104          // the build 0.13 ships as (its version commit, 27 Nov 2026)
 
     private fun ids(things: List<NewThing>) = things.map { it.id }
 
@@ -90,7 +94,8 @@ class WelcomeBackTest {
     fun `song recognition wears the same sound bars wherever it is listed, and nothing else does`() {
         assertEquals(RECOGNITION_ICON, NEW_THINGS.single { it.id == "recognise" }.icon)
         assertEquals(RECOGNITION_ICON, NEW_THINGS.single { it.id == "recognition_tile" }.icon)
-        assertEquals(setOf("recognise", "recognition_tile"), NEW_THINGS.filter { it.icon == RECOGNITION_ICON }.map { it.id }.toSet())
+        assertEquals(RECOGNITION_ICON, NEW_THINGS.single { it.id == "recognise_offline" }.icon)
+        assertEquals(setOf("recognise", "recognition_tile", "recognise_offline"), NEW_THINGS.filter { it.icon == RECOGNITION_ICON }.map { it.id }.toSet())
         // The tile and the home screen button draw the same bars (Material's graphic_eq).
         val bars = "M7,18h2V6H7v12zM11,22h2V2h-2v20zM3,14h2v-4H3v4zM15,18h2V6h-2v12zM19,10v4h2v-4h-2z"
         for (drawable in listOf("ic_recognise", "ic_recognise_widget")) {
@@ -183,8 +188,10 @@ class WelcomeBackTest {
 
     @Test
     fun `asked for from Settings, it lists everything whoever asks`() {
-        assertEquals(ids(NEW_THINGS), ids(newThingsFor(0, buildVersionCode = v011, everything = true)))
-        assertEquals(ids(NEW_THINGS), ids(newThingsFor(v0115, buildVersionCode = v0115, everything = true)))
+        // Everything listed: a release's smaller things kept off its page (listed = false) are off this one too.
+        val listed = NEW_THINGS.filter { it.listed }
+        assertEquals(ids(listed), ids(newThingsFor(0, buildVersionCode = v011, everything = true)))
+        assertEquals(ids(listed), ids(newThingsFor(v0115, buildVersionCode = v0115, everything = true)))
     }
 
     // What is not there on this install
@@ -199,7 +206,7 @@ class WelcomeBackTest {
         // Nor in the list asked for from Settings, where "Show me" would lead nowhere just the
         // same, and it is the only thing that goes.
         val everything = newThingsFor(0, buildVersionCode = v0115, everything = true, install = noChips)
-        assertEquals(ids(NEW_THINGS) - "quick_picks", ids(everything))
+        assertEquals(ids(NEW_THINGS.filter { it.listed }) - "quick_picks", ids(everything))
     }
 
     @Test
@@ -246,8 +253,8 @@ class WelcomeBackTest {
 
     @Test
     fun `a setting is reached the way somebody would go there, through the row it is under`() {
-        val insideSettings = NEW_THINGS.filter { thing -> thing.stops.any { it.route != null } }
-        assertEquals(listOf("report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
+        val insideSettings = NEW_THINGS.filter { thing -> thing.stops.isNotEmpty() && thing.stops.all { it.route?.startsWith(Tour.ROUTE_SETTINGS) == true } }
+        assertEquals(listOf("listenbrainz", "file_format", "block_artist", "varispeed", "vibration", "metrolist_import", "liked_sync", "album_goes_on", "animations", "downloads_move", "report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
         // What is on the list of settings itself is pointed at there, and there is nothing to go
         // into: the search over the list, and Battery use, a row of its own on it.
         val onTheList = listOf("settings_search", "battery_use")
@@ -431,6 +438,33 @@ class WelcomeBackTest {
         // Somebody who skips 0.12 is shown both, the newest first.
         assertEquals(listOf("0.12.5", "0.12"), newThingsFor(v0116, buildVersionCode = v0125).map { it.release }.distinct())
         assertEquals("0.12.5", releaseAt(v0125))
+    }
+
+    @Test
+    fun `0_13's things wait for 0_13, and somebody on 0_12_9, 0_12_10 or 0_12_11 is shown them all`() {
+        // The fix releases built before 0.13's version commit must not claim them.
+        assertTrue(newThingsFor(v0125, buildVersionCode = v0129).none { it.release == "0.13" })
+        assertTrue(newThingsFor(v0125, buildVersionCode = v01210).none { it.release == "0.13" })
+        assertTrue(newThingsFor(v0125, buildVersionCode = v01211).none { it.release == "0.13" })
+        val things = newThingsFor(v0129, buildVersionCode = v013)
+        // The headline features alone, in his order of 26 Nov 2026, each with a Show me (WhatsNew013Test holds the rest).
+        assertEquals(
+            listOf("together", "airplay", "listenbrainz", "file_format", "block_artist", "custom_order", "varispeed",
+                "vibration", "metrolist_import"),
+            ids(things),
+        )
+        // A phone without rooms (before Android 8) is not told about them.
+        assertTrue(newThingsFor(v0129, buildVersionCode = v013, install = Install(rooms = false)).none { it.id == "together" })
+        // 0.12.10 and 0.12.11, fixes only, took 102 and 103: whoever had a tour on either is owed the same nine.
+        assertEquals(ids(things), ids(newThingsFor(v01210, buildVersionCode = v013)))
+        assertEquals(ids(things), ids(newThingsFor(v01211, buildVersionCode = v013)))
+        assertEquals("0.13", releaseAt(v013))
+        assertEquals("0.12.8", releaseAt(v01210))
+        assertEquals("0.12.8", releaseAt(v01211))
+        // The card on Home counts all nine: each has somewhere to show, in Settings or out of it.
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v0129, buildVersionCode = v013, enabled = true))
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v01210, buildVersionCode = v013, enabled = true))
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v01211, buildVersionCode = v013, enabled = true))
     }
 
     @Test

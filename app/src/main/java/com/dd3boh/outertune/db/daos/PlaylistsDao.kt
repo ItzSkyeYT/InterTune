@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.db.daos
 
+import com.dd3boh.outertune.utils.PlaylistCovers
 import android.util.Log
 import androidx.room.Dao
 import androidx.room.Delete
@@ -130,6 +131,8 @@ interface PlaylistsDao {
             PlaylistSortType.CREATE_DATE -> "p.rowId ASC"
             PlaylistSortType.NAME -> "p.name COLLATE NOCASE ASC"
             PlaylistSortType.SONG_COUNT -> "songCount ASC"
+            // The order of your own is put on the list afterwards (PlaylistOrder), from this one.
+            PlaylistSortType.CUSTOM -> "p.rowId ASC"
         }
 
         val having = when (filter) {
@@ -184,7 +187,8 @@ interface PlaylistsDao {
             name = playlistItem.title,
             browseId = playlistItem.id,
             isEditable = playlistItem.isEditable,
-            thumbnailUrl = playlistItem.thumbnail,
+            // A cover chosen in the app stays; Automatic (nothing) takes YouTube's.
+            thumbnailUrl = PlaylistCovers.keepOrRemote(playlistEntity.thumbnailUrl, playlistItem.thumbnail),
             remoteSongCount = playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
             playEndpointParams = playlistItem.playEndpoint?.params,
             shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
@@ -253,11 +257,23 @@ interface PlaylistsDao {
     fun playlistDesync(playlistId: String)
 
     /**
+     * Gives a playlist the picture at [cover] as its own, if it has none: one it has, a followed
+     * playlist's from YouTube or a cover somebody gave it, is never replaced. The column was always
+     * there (a local playlist's is empty, and the app shows its first song's).
+     */
+    @Query("UPDATE playlist SET thumbnailUrl = :cover WHERE id = :playlistId AND thumbnailUrl IS NULL")
+    fun setCoverIfNone(playlistId: String, cover: String)
+
+    /**
      * Sets the cover of a playlist of one's own, or clears it with null (see [PlaylistSql.SET_COVER]).
      * Returns how many rows it wrote: 0 when the playlist is gone or has a YouTube playlist behind it.
      */
     @Query(PlaylistSql.SET_COVER)
     fun setPlaylistCover(playlistId: String, thumbnailUrl: String?): Int
+
+    /** Renames a playlist and writes nothing else, the cover above all (see [PlaylistSql.SET_NAME]). */
+    @Query(PlaylistSql.SET_NAME)
+    fun setPlaylistName(playlistId: String, name: String): Int
 
     @Transaction
     @Query(PlaylistSql.MOVE)

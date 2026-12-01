@@ -55,7 +55,7 @@ object LocalSql {
     /**
      * Every folder under :filter that holds local songs of the library, with the newest date
      * added, file date, release date and release year among its songs, for the Folders tab's date
-     * sorts (FolderOrder.newestDates). rtrim takes the file's name off its path, as the folder
+     * orders (FolderOrder.newestDates). rtrim takes the file's name off its path, as the folder
      * list's own query does, and leaves the folder with its last slash.
      */
     const val LOCAL_FOLDER_DATES = """

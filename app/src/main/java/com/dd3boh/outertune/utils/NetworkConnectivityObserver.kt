@@ -14,6 +14,8 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
+import com.zionhuang.innertube.NetworkPatience
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
@@ -40,6 +42,8 @@ class NetworkConnectivityObserver(
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             synchronized(availableNetworks) { availableNetworks.add(network) }
+            // Requests to YouTube are asked again only while there is a network (NetworkPatience).
+            NetworkPatience.online = true
             if (toldOffline) {
                 toldOffline = false
                 ReportTrail.thisRun.network(ReportTrail.Network.BACK)
@@ -57,6 +61,7 @@ class NetworkConnectivityObserver(
                 availableNetworks.remove(network)
                 availableNetworks.size
             }
+            NetworkPatience.online = remaining > 0
             if (remaining == 0 && !toldOffline) {
                 toldOffline = true
                 ReportTrail.thisRun.network(ReportTrail.Network.LOST)
@@ -74,6 +79,12 @@ class NetworkConnectivityObserver(
     private var inUse: Network? = null
 
     private val defaultCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+            // A Wi-Fi signal near the edge shows as a slow link or a weak level here, and requests
+            // to YouTube are then given more time and asked again (NetworkPatience).
+            NetworkPatience.weak = weakOf(caps)
+        }
+
         override fun onAvailable(network: Network) {
             val before = synchronized(this) { inUse.also { inUse = network } }
             // The first is the network already in use when this was registered: nothing changed.
@@ -84,6 +95,8 @@ class NetworkConnectivityObserver(
             Throttle.onNetworkChanged()
             NetworkPace.forget()
             YouTubeTrouble.networkChanged()
+            // What YouTube refused a radio on this network it may well answer on that one.
+            com.dd3boh.outertune.playback.RadioAnswers.forget()
             runCatching { onNetworkChanged() }
             runCatching { ReportTrail.thisRun.networkChangedTo(PhoneState.networkKind(connectivityManager.getNetworkCapabilities(network))) }
         }
@@ -93,7 +106,9 @@ class NetworkConnectivityObserver(
         // Said at once: the callbacks say nothing at all while there is no network, so a start
         // with none was taken for online, and the wait for the network gave up and never came
         // back when it arrived.
-        _networkStatus.trySend(onlineNow())
+        val onlineAtStart = onlineNow()
+        NetworkPatience.online = onlineAtStart
+        _networkStatus.trySend(onlineAtStart)
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
@@ -102,6 +117,15 @@ class NetworkConnectivityObserver(
         runCatching { connectivityManager.registerNetworkCallback(request, networkCallback) }
             .onFailure { Log.w("NetworkObserver", "This phone refused the network callback; the network is taken as it is now", it) }
         runCatching { connectivityManager.registerDefaultNetworkCallback(defaultCallback) }
+    }
+
+    private fun weakOf(caps: NetworkCapabilities): Boolean {
+        val signal = if (Build.VERSION.SDK_INT >= 29) caps.signalStrength.takeIf { it != NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED } else null
+        // Mobile data as such is not weak (NetworkPatience.isWeak): only a slow link or a Wi-Fi signal at the edge.
+        return NetworkPatience.isWeak(
+            downstreamKbps = caps.linkDownstreamBandwidthKbps.takeIf { it > 0 },
+            signalDbm = signal,
+        )
     }
 
     private fun onlineNow(): Boolean = runCatching {

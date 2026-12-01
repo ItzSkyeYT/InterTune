@@ -99,9 +99,23 @@ class EndlessQueueWiringTest {
         assertTrue(remembered > 0 && remembered < launched)
     }
 
+    /**
+     * 26 Nov 2026 (the whole-app scan): the ask was remembered before it was made, so one that timed
+     * out, was refused, or whose answer was dropped (the player stopped on an error) was never made
+     * again, and the album played out and the music stopped. Such an ask now spent nothing.
+     */
+    @Test
+    fun `an ask that brought nothing, or whose answer was dropped, is made again at the next song change`() {
+        assertTrue(topUp, "val asked = endRadioAsked.takeIf { endRun != null && endSeed != null }" in topUp)
+        assertTrue(topUp, "fun spentNothing() { if (asked != null && endRadioAsked == asked) endRadioAsked = null }" in topUp)
+        assertTrue(topUp, "if (endRadio && fromYouTube.drop(1).isEmpty()) spentNothing()" in topUp)
+        assertEquals("both drops of the answer", 2, Regex("""if \(!wanted\(\)\) return@launch spentNothing\(\)""").findAll(topUp).count())
+        assertFalse("no drop forgets to", Regex("""if \(!wanted\(\)\) return@launch\n""").containsMatchIn(topUp))
+    }
+
     @Test
     fun `the page goes only into the album it was asked for, as it was asked`() {
-        val wanted = topUp.substringAfter("val wanted = ").substringBefore("if (!wanted)")
+        val wanted = topUp.substringAfter("fun wanted() = ").substringBefore("if (!wanted())")
         assertTrue("(!endRadio || (q.playlistId == null && q.getSize() == songCount && AdaptiveQueue.runKey(q.id, q.runId) == endRun))" in wanted)
         assertTrue("(songCount > 1 || endRadio)" in wanted)
     }
@@ -140,9 +154,10 @@ class EndlessQueueWiringTest {
     }
 
     @Test
-    fun `the flag is held back, on in debug and preview builds only`() {
+    fun `the flag is on for everyone from 0_13`() {
+        // His pick of 8 Nov 2026: albums go on as a radio in 0.13 (ReleasedFlagsTest lists it).
         val flag = File(sources, "constants/Unreleased.kt").readText()
-        assertEquals(1, Regex("""val ENDLESS_QUEUE = BuildConfig\.DEBUG""").findAll(flag).count())
+        assertEquals(1, Regex("""val ENDLESS_QUEUE = true""").findAll(flag).count())
     }
 
     @Test

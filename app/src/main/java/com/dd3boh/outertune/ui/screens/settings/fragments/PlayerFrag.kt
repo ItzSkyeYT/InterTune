@@ -38,10 +38,13 @@ import android.os.Build
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Gradient
+import androidx.compose.material.icons.rounded.JoinInner
+import androidx.compose.material.icons.rounded.Merge
 import androidx.compose.material.icons.rounded.Timer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,6 +58,7 @@ import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.LocalLoudnessRepair
 import com.dd3boh.outertune.utils.LoudnessRepair
+import com.dd3boh.outertune.utils.NotificationAsk
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -92,14 +96,19 @@ import com.dd3boh.outertune.constants.SeekIncrement
 import com.dd3boh.outertune.constants.SeekIncrementKey
 import com.dd3boh.outertune.constants.SkipOnErrorKey
 import com.dd3boh.outertune.constants.SkipSilenceKey
+import com.dd3boh.outertune.constants.VarispeedKey
 import com.dd3boh.outertune.constants.ResumeOnBluetoothKey
 import com.dd3boh.outertune.constants.StopMusicOnTaskClearKey
 import com.dd3boh.outertune.constants.SleepTimerDefaults
 import com.dd3boh.outertune.constants.SleepTimerFadeDurationKey
 import com.dd3boh.outertune.constants.ShareAudioFocusKey
 import com.dd3boh.outertune.constants.SleepTimerFadeKey
+import com.dd3boh.outertune.constants.AutomixKey
+import com.dd3boh.outertune.constants.CrossfadeKey
+import com.dd3boh.outertune.constants.CrossfadeSecondsKey
 import com.dd3boh.outertune.constants.TransitionFadeKey
 import com.dd3boh.outertune.constants.TransitionFadeSecondsKey
+import com.dd3boh.outertune.playback.automix.Crossfade
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import com.dd3boh.outertune.ui.component.ExplainLink
@@ -158,7 +167,6 @@ fun ColumnScope.PlayerGeneralFrag() {
     SwitchPreference(
         modifier = Modifier.tourTarget(Tour.SETTING_AUTO_LOAD_MORE).settingRow(R.string.auto_load_more),
         title = { Text(stringResource(R.string.auto_load_more)) },
-        description = stringResource(R.string.auto_load_more_desc),
         icon = { Icon(Icons.Rounded.Autorenew, null) },
         checked = autoLoadMore,
         onCheckedChange = onAutoLoadMoreChange
@@ -205,7 +213,6 @@ fun ColumnScope.ProximityVolumeFrag() {
     ExplainedSwitchPreference(
         modifier = Modifier.settingRow(R.string.proximity_volume),
         title = stringResource(R.string.proximity_volume),
-        description = stringResource(R.string.proximity_volume_description),
         explanation = stringResource(R.string.proximity_volume_explain),
         picture = ExplainPicture.PROXIMITY,
         checked = enabled && !held,
@@ -358,7 +365,6 @@ fun ColumnScope.StageWidthFrag() {
         SwitchPreference(
             modifier = Modifier.settingRow(R.string.spatial_bass),
             title = { Text(stringResource(R.string.spatial_bass)) },
-            description = stringResource(R.string.spatial_bass_description),
             checked = bassDirect,
             onCheckedChange = onBassDirectChange,
         )
@@ -582,7 +588,6 @@ fun ColumnScope.HeadTrackingFrag() {
     ExplainedSwitchPreference(
         modifier = tourMark.settingRow(R.string.head_tracking),
         title = stringResource(R.string.head_tracking),
-        description = stringResource(R.string.head_tracking_description),
         explanation = stringResource(R.string.head_tracking_explain),
         picture = ExplainPicture.HEAD_TRACKING,
         footer = stringResource(R.string.head_tracking_report_prompt),
@@ -723,7 +728,6 @@ fun ColumnScope.AdaptiveQueueFrag() {
 
     ExplainedSwitchPreference(
         title = stringResource(R.string.adaptive_queue),
-        description = stringResource(R.string.adaptive_radio_description),
         modifier = Modifier.tourTarget(Tour.SETTING_ADAPTIVE_QUEUE).settingRow(R.string.adaptive_queue),
         explanation = stringResource(R.string.adaptive_queue_explain),
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
@@ -742,23 +746,35 @@ fun ColumnScope.AdaptiveQueueFrag() {
 @Composable
 fun ColumnScope.TransitionFadeFrag() {
     val (enabled, onEnabledChange) = rememberPreference(TransitionFadeKey, defaultValue = false)
+    // AutoMix carries each song into the next by itself, so while it is on the fade has nothing
+    // to do, and the row says so rather than offering a switch that changes nothing. With Mix it
+    // is on only in the playlists whose switch is on, and the fade stays for everything else.
+    val automixOn = if (Unreleased.AUTOMIX && !Unreleased.AUTOMIX_EDITOR) rememberPreference(AutomixKey, defaultValue = false).value else false
+    // Crossfade carries each song into the next as well, wherever it is on, so the same holds.
+    val crossfadeOn = if (Unreleased.CROSSFADE) rememberPreference(CrossfadeKey, defaultValue = false).value else false
     // Off while Battery use is on Saver, which keeps the switch's setting for when the mode changes.
     val held = saverHolds()
 
     ExplainedSwitchPreference(
         modifier = Modifier.tourTarget(Tour.SETTING_TRANSITION_FADE).settingRow(R.string.transition_fade),
         title = stringResource(R.string.transition_fade),
-        description = stringResource(R.string.transition_fade_description),
+        description = stringResource(
+            when {
+                automixOn -> R.string.transition_fade_automix_on
+                crossfadeOn -> R.string.transition_fade_crossfade_on
+                else -> R.string.transition_fade_description
+            },
+        ),
         explanation = stringResource(R.string.transition_fade_explain),
         picture = ExplainPicture.FADE,
         icon = { Icon(Icons.Rounded.Gradient, null) },
         checked = enabled && !held,
-        isEnabled = !held,
+        isEnabled = !held && !automixOn && !crossfadeOn,
         onCheckedChange = onEnabledChange,
     )
     if (held) SaverHoldsLabel()
 
-    if (!enabled || held) return
+    if (!enabled || held || automixOn || crossfadeOn) return
 
     val (seconds, onSecondsChange) = rememberPreference(
         TransitionFadeSecondsKey,
@@ -772,6 +788,55 @@ fun ColumnScope.TransitionFadeFrag() {
         values = TransitionFadeEnvelope.SECONDS_CHOICES,
         valueText = { pluralStringResource(R.plurals.transition_fade_length_value, it, it) },
         onValueSelected = onSecondsChange,
+    )
+}
+
+/**
+ * Crossfade: a song that ends by itself fades out while the next one fades in, on AutoMix's stage.
+ * Composed only while Unreleased.CROSSFADE is on, under the fade it stands in for, and off until it
+ * is switched on. Its length only matters once it is on, so it only appears then, as the fade's does.
+ */
+@Composable
+fun ColumnScope.CrossfadeFrag() {
+    val (enabled, onEnabledChange) = rememberPreference(CrossfadeKey, defaultValue = false)
+
+    ExplainedSwitchPreference(
+        modifier = Modifier.settingRow(R.string.crossfade),
+        title = stringResource(R.string.crossfade),
+        explanation = stringResource(R.string.crossfade_note),
+        icon = { Icon(Icons.Rounded.Merge, null) },
+        checked = enabled,
+        onCheckedChange = onEnabledChange,
+    )
+
+    if (!enabled) return
+
+    val (seconds, onSecondsChange) = rememberPreference(CrossfadeSecondsKey, defaultValue = Crossfade.DEFAULT_SECONDS)
+    ListPreference(
+        modifier = Modifier.settingRow(R.string.crossfade_length),
+        title = { Text(stringResource(R.string.crossfade_length)) },
+        icon = { Icon(Icons.Rounded.Timer, null) },
+        selectedValue = seconds,
+        values = Crossfade.SECONDS_CHOICES,
+        valueText = { pluralStringResource(R.plurals.transition_fade_length_value, it, it) },
+        onValueSelected = onSecondsChange,
+    )
+}
+
+/**
+ * AutoMix: a song that ends by itself blends into the next one. Composed only while
+ * Unreleased.AUTOMIX is on, under the fade it stands in for, and off until it is switched on.
+ */
+@Composable
+fun ColumnScope.AutomixFrag() {
+    val (enabled, onEnabledChange) = rememberPreference(AutomixKey, defaultValue = false)
+
+    ExplainedSwitchPreference(
+        title = stringResource(R.string.automix),
+        explanation = stringResource(R.string.automix_explain),
+        icon = { Icon(Icons.Rounded.JoinInner, null) },
+        checked = enabled,
+        onCheckedChange = onEnabledChange,
     )
 }
 
@@ -982,7 +1047,6 @@ fun ColumnScope.AudioEffectsFrag() {
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.audio_normalization),
         title = { Text(stringResource(R.string.audio_normalization)) },
-        description = stringResource(R.string.audio_normalization_description),
         icon = { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null) },
         checked = audioNormalization,
         onCheckedChange = onAudioNormalizationChange
@@ -990,11 +1054,22 @@ fun ColumnScope.AudioEffectsFrag() {
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.skip_silence),
         title = { Text(stringResource(R.string.skip_silence)) },
-        description = stringResource(R.string.skip_silence_description),
         icon = { Icon(painterResource(R.drawable.skip_next), null) },
         checked = skipSilence,
         onCheckedChange = onSkipSilenceChange
     )
+    // Varispeed (#225), where Metrolist keeps it, among the player's own settings: Tempo and Pitch then moves the
+    // pitch with the speed. The icon is the one of the speed row it changes.
+    if (Unreleased.VARISPEED) {
+        val (varispeed, onVarispeedChange) = rememberPreference(key = VarispeedKey, defaultValue = false)
+        SwitchPreference(
+            modifier = Modifier.tourTarget(Tour.SETTING_VARISPEED).settingRow(R.string.varispeed),
+            title = { Text(stringResource(R.string.varispeed)) },
+            icon = { Icon(Icons.Rounded.SlowMotionVideo, null) },
+            checked = varispeed,
+            onCheckedChange = onVarispeedChange
+        )
+    }
 
     LoudnessRepairEntry()
 }
@@ -1085,7 +1160,6 @@ fun ColumnScope.PlaybackBehaviourFrag() {
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.auto_skip_next_on_error),
         title = { Text(stringResource(R.string.auto_skip_next_on_error)) },
-        description = stringResource(R.string.auto_skip_next_on_error_desc),
         icon = { Icon(Icons.Rounded.SkipNext, null) },
         checked = skipOnErrorKey,
         onCheckedChange = onSkipOnErrorChange
@@ -1093,7 +1167,6 @@ fun ColumnScope.PlaybackBehaviourFrag() {
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.stop_music_on_task_clear),
         title = { Text(stringResource(R.string.stop_music_on_task_clear)) },
-        description = stringResource(R.string.stop_music_on_task_clear_description),
         icon = { Icon(Icons.Rounded.ClearAll, null) },
         isEnabled = !keepAlive,
         checked = stopMusicOnTaskClear,
@@ -1103,7 +1176,6 @@ fun ColumnScope.PlaybackBehaviourFrag() {
     ExplainedSwitchPreference(
         modifier = Modifier.settingRow(R.string.share_audio_focus),
         title = stringResource(R.string.share_audio_focus),
-        description = stringResource(R.string.share_audio_focus_description),
         explanation = stringResource(R.string.share_audio_focus_explain),
         icon = { Icon(Icons.Rounded.Hearing, null) },
         checked = shareAudioFocus,
@@ -1114,25 +1186,18 @@ fun ColumnScope.PlaybackBehaviourFrag() {
     SwitchPreference(
         modifier = Modifier.tourTarget(Tour.SETTING_RESUME_BLUETOOTH).settingRow(R.string.resume_on_bluetooth),
         title = { Text(stringResource(R.string.resume_on_bluetooth)) },
-        description = stringResource(R.string.resume_on_bluetooth_description),
         icon = { Icon(Icons.Rounded.BluetoothAudio, null) },
         checked = resumeOnBluetooth,
         onCheckedChange = onResumeOnBluetoothChange,
     )
-    SwitchPreference(
+    // One row for the fade, its length or Off (Ti-Die's review, his answer of 19 Nov 2026): a length of 0
+    // is no fade. The switch in the sleep timer's sheet still turns it on and off, with the length kept.
+    PreferenceEntry(
         modifier = Modifier.settingRow(R.string.sleep_timer_fade),
         title = { Text(stringResource(R.string.sleep_timer_fade)) },
-        description = stringResource(R.string.sleep_timer_fade_description),
+        description = if (sleepTimerFade) stringResource(R.string.sleep_timer_fade_duration_value, sleepTimerFadeDuration)
+        else stringResource(R.string.sleep_timer_fade_off),
         icon = { Icon(Icons.Rounded.Bedtime, null) },
-        checked = sleepTimerFade,
-        onCheckedChange = onSleepTimerFadeChange,
-    )
-    PreferenceEntry(
-        modifier = Modifier.settingRow(R.string.sleep_timer_fade_duration),
-        title = { Text(stringResource(R.string.sleep_timer_fade_duration)) },
-        description = stringResource(R.string.sleep_timer_fade_duration_value, sleepTimerFadeDuration),
-        icon = { Icon(Icons.Rounded.Timer, null) },
-        isEnabled = sleepTimerFade,
         onClick = { showSleepTimerFadeDur = true }
     )
     SleepScheduleFrag()
@@ -1147,15 +1212,15 @@ fun ColumnScope.PlaybackBehaviourFrag() {
     if (showSleepTimerFadeDur) {
         CounterDialog(
             title = stringResource(R.string.sleep_timer_fade_duration),
-            description = stringResource(R.string.sleep_timer_fade_duration_description),
-            initialValue = sleepTimerFadeDuration,
+            initialValue = if (sleepTimerFade) sleepTimerFadeDuration else 0,
             upperBound = SleepTimerDefaults.FADE_DURATION_RANGE.last,
-            lowerBound = SleepTimerDefaults.FADE_DURATION_RANGE.first,
+            lowerBound = 0,
             unitDisplay = " s",
             onDismiss = { showSleepTimerFadeDur = false },
             onConfirm = {
                 showSleepTimerFadeDur = false
-                onSleepTimerFadeDurationChange(it)
+                SleepFadeChoice.of(it)?.let(onSleepTimerFadeDurationChange)
+                onSleepTimerFadeChange(it > 0)
             },
             onCancel = {
                 showSleepTimerFadeDur = false
@@ -1186,7 +1251,8 @@ fun ColumnScope.SleepScheduleFrag() {
         explanation = stringResource(R.string.sleep_schedule_explain),
         icon = { Icon(Icons.Rounded.EventRepeat, null) },
         checked = on,
-        onCheckedChange = onOnChange,
+        // Its timer starts by itself at night, with no screen to ask on: turning it on is the use that asks (NotificationAsk).
+        onCheckedChange = { onOnChange(it); if (it) NotificationAsk.atUse() },
         modifier = Modifier.tourTarget(Tour.SETTING_SLEEP_SCHEDULE).settingRow(R.string.sleep_schedule),
     )
 

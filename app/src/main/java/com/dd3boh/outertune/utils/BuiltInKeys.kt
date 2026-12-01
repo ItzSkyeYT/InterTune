@@ -16,7 +16,7 @@ import java.security.MessageDigest
 
 /**
  * The credentials this app carries for the maintainer's own services: the Last.fm API account, and
- * the gist and Umami site the polls use. Everything that reads one goes through here.
+ * the gist the polls use and the counter they report to. Everything that reads one goes through here.
  *
  * They are in the public source (services.properties), because a reproducible F-Droid build has to
  * be able to produce the APK that was published, and they were only ever lightly hidden in that APK
@@ -50,11 +50,13 @@ object BuiltInKeys {
      */
     fun verify(context: Context) {
         // InterTune's own debug and preview builds, not a fork's: theirs carry their own app id.
-        genuine = (BuildConfig.DEBUG && context.packageName.startsWith(OWN_PACKAGE)) || runCatching { signingCerts(context) }
+        genuine = (BuildConfig.PREVIEW_FEATURES && context.packageName.startsWith(OWN_PACKAGE)) || runCatching { signingCerts(context) }
             .onFailure { Log.w(TAG, "Could not read the app's signature", it) }
             .getOrDefault(emptySet())
             .any { it in RELEASE_CERTS }
         if (!genuine) Log.w(TAG, "Not signed with the InterTune release key, so the built-in keys are off")
+        // Here, so that the Last.fm key is never read before LastFmEnd can see the settings.
+        LastFmEnd.attach(context)
     }
 
     /**
@@ -67,10 +69,16 @@ object BuiltInKeys {
 
     private const val OWN_PACKAGE = "dev.skye.intertune"
 
-    val lastFmApiKey: String get() = revealIfGenuine(BuildConfig.LASTFM_API_KEY)
-    val lastFmApiSecret: String get() = revealIfGenuine(BuildConfig.LASTFM_API_SECRET)
+    /**
+     * Empty once Last.fm has closed (LastFmEnd): every Last.fm feature then takes the way a build
+     * without a key takes, and nothing more goes to Last.fm. Read at each use, as the rest.
+     */
+    val lastFmApiKey: String get() = if (LastFmEnd.closed()) "" else revealIfGenuine(BuildConfig.LASTFM_API_KEY)
+    val lastFmApiSecret: String get() = if (LastFmEnd.closed()) "" else revealIfGenuine(BuildConfig.LASTFM_API_SECRET)
     val pollsUrl: String get() = revealIfGenuine(BuildConfig.POLLS_URL)
-    val umamiUrl: String get() = revealIfGenuine(BuildConfig.POLLS_UMAMI_URL)
+    val pollsMirrors: String get() = revealIfGenuine(BuildConfig.POLLS_MIRRORS)
+    val pollsLastResort: String get() = revealIfGenuine(BuildConfig.POLLS_LAST_RESORT)
+    val countUrl: String get() = revealIfGenuine(BuildConfig.POLLS_COUNT_URL)
     val umamiWebsiteId: String get() = revealIfGenuine(BuildConfig.POLLS_UMAMI_WEBSITE_ID)
 
     private fun revealIfGenuine(masked: IntArray): String = if (genuine) reveal(masked) else ""

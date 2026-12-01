@@ -616,11 +616,12 @@
     <string name="grp_usage_count">Comptage anonyme</string>
     <string name="usage_count_enabled">Compter cette installation</string>
     <string name="usage_count_enabled_description">Un message anonyme par jour, pour savoir combien de personnes utilisent InterTune.</string>
-    <string name="usage_count_enabled_info">Envoyé une fois par jour :\n• un nom aléatoire, nouveau chaque mois\n• si l\'application vient de F-Droid\n• les versions de l\'application et d\'Android\nJamais ce que vous écoutez, votre compte ni rien de lié à votre téléphone.</string>
+    <string name="usage_count_enabled_info">Envoyé une fois par jour :\n• un nom aléatoire, nouveau chaque mois\n• si l\'application vient de F-Droid\n• les versions de l\'application et d\'Android\nEnvoyé à la première ouverture du Recap de chaque année :\n• son année et la version de l\'application\nJamais ce que vous écoutez, votre compte ni rien de lié à votre téléphone.</string>
     <string name="usage_count_forget">Prendre un nouveau nom</string>
     <string name="usage_count_forget_description">Abandonne le nom aléatoire sous lequel cette installation est comptée. Le prochain comptage en utilise un nouveau.</string>
     <string name="usage_count_opt_in_title">Compter cette installation ?</string>
     <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
+    <string name="usage_count_recap">La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l\'application.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
@@ -707,6 +708,7 @@
     <string name="recognition_phone_continue">Continuer</string>
     <string name="recognition_phone_needs_notifications">InterTune a besoin des notifications pour vous donner le titre.</string>
     <string name="recognise_tap_to_listen">Appuyez pour écouter</string>
+    <string name="recognition_needs_microphone">InterTune a besoin du micro pour écouter. Touchez pour l\'autoriser dans les réglages d\'Android.</string>
     <string name="recognise_screen_off_hint">Vous pouvez éteindre l\'écran pendant l\'identification.</string>
     <string name="recognise_history_title">Reconnus pendant cette session</string>
     <string name="recognise_clear_history">Effacer</string>
@@ -1543,6 +1545,7 @@
     <string name="import_library_error_no_title">Ce fichier n\'a pas de colonne avec le nom des titres. Sa première ligne est : %1$s</string>
     <string name="import_library_error_no_tracks">Ce fichier a des noms de colonnes, mais aucun titre en dessous.</string>
     <string name="import_library_error_not_songs">C\'est une liste d\'albums ou d\'artistes. Seuls les titres peuvent être importés pour l\'instant : exportez plutôt la playlist ou vos titres aimés.</string>
+    <string name="import_library_error_backup">Ce fichier est une sauvegarde, pas une liste de titres. Utilisez Restaurer, ou Importer depuis Metrolist pour une sauvegarde Metrolist.</string>
     <string name="import_library_contents">%1$s dans %2$s</string>
     <string name="import_library_checked">%1$d sur %2$d recherchés</string>
     <string name="import_library_matched">Trouvés</string>
@@ -2225,6 +2228,12 @@
     <string name="player_pins_remove">Retirer</string>
     <string name="player_pins_menu_only">Menu seulement</string>
     <string name="player_pins_menu_stays">Toujours affiché</string>
+    <string name="player_pins_classic_menu_only">Avec les boutons Classiques, seul le menu va ici. Connectés permet d\'épingler des boutons sous les commandes.</string>
+    <string name="pin_not_for_local">Pas pour un fichier local</string>
+    <string name="pin_no_album">Pas d\'album pour ce titre</string>
+    <string name="pin_only_local">Seulement pour un fichier du téléphone</string>
+    <string name="pin_not_in_playlist">Dans aucune de vos playlists</string>
+    <string name="pin_head_tracking_off">Le suivi de la tête est désactivé</string>
     <string name="player_menu_place">Bouton à trois points</string>
     <string name="player_menu_top">Haut</string>
     <string name="player_menu_bottom">Bas</string>
@@ -2399,6 +2408,8 @@
     <string name="export_done_title">Export terminé</string>
     <string name="export_stopped_title">Export arrêté</string>
     <string name="export_names_more">%1$s et %2$d autres</string>
+    <string name="export_folder_refused">InterTune ne peut pas écrire dans ce dossier. Rien n\'a été exporté.</string>
+    <string name="export_choose_folder">Choisir un autre dossier</string>
     <plurals name="export_exported">
         <item quantity="one">%1$d titre exporté</item>
         <item quantity="many">%1$d titres exportés</item>
@@ -2444,7 +2455,7 @@
     <string name="backup_part_photos">Photos des playlists</string>
     <string name="backup_part_photos_note">Les couvertures choisies sur votre téléphone</string>
     <string name="backup_part_signins">Vos connexions</string>
-    <string name="backup_part_signins_note">YouTube Music et Last.fm</string>
+    <string name="backup_part_signins_note">YouTube Music, Last.fm et ListenBrainz</string>
     <string name="backup_part_signins_warning">Toute personne qui a ce fichier pourrait utiliser ces comptes.</string>
     <string name="backup_parts_confirm">Sauvegarder</string>
     <string name="animations_title">Animations</string>
@@ -2570,7 +2581,7 @@
     <string name="together_walk_proposal">Quand quelqu\'un propose un titre, il s\'affiche ici, appuyez sur Le lancer ou Pas maintenant.</string>
     <string name="together_walk_people">Tout le monde dans le salon. L\'étoile, c\'est l\'hôte, et l\'anneau, c\'est la personne qui choisit la musique.</string>
     <string name="together_walk_people_host">Tout le monde dans le salon. Touchez quelqu\'un pour lui donner la main ou le retirer du salon.</string>
-    <string name="together_walk_settings">Les réglages de votre salon, pour choisir si tout le monde peut se déplacer dans le titre ou modifier la file d\'attente.</string>
+    <string name="together_walk_settings">Les réglages de votre salon : choisissez si tout le monde peut contrôler la musique.</string>
     <string name="together_walk_leave">Partez quand vous voulez, les autres continuent d\'écouter.</string>
     <string name="together_walk_close">Ça ferme le salon pour tout le monde.</string>
     <string name="together_walk_leave_host">Partez quand vous voulez. Vous pouvez confier le salon à quelqu\'un pour que tout le monde continue d\'écouter, ou le fermer.</string>
@@ -2610,6 +2621,7 @@
         <item quantity="other">%1$d titres ajoutés au salon ; les autres sont restés dehors</item>
     </plurals>
     <string name="together_suggested_files">Les titres de vos fichiers ne peuvent pas être lus par les autres</string>
+    <string name="together_suggested_none">Rien n\'a été ajouté au salon : la liste est revenue vide. Réessayez.</string>
     <string name="together_from_guest">%1$s propose %2$s : il passe ensuite</string>
     <string name="together_from_guest_end">%1$s a ajouté %2$s à la fin de la file</string>
     <plurals name="together_from_guest_many">
@@ -2638,7 +2650,7 @@
     <string name="together_behind">En retard</string>
     <string name="together_ahead">En avance</string>
     <string name="together_nothing_playing">Rien en lecture pour l\'instant</string>
-    <string name="together_suggest_hint">Pour ajouter un titre au salon, appuyez longuement dessus et choisissez Suivant.</string>
+    <string name="together_suggest_hint">Pour ajouter un titre au salon, appuyez longuement dessus et choisissez Suivant ou Ajouter à la file d\'attente.</string>
     <string name="together_you_control">Vous avez la main</string>
     <string name="together_has_control">%1$s choisit la musique pour l\'instant.</string>
     <string name="together_role_in_control">Vous choisissez la musique. Tout le monde dans le salon peut ajouter des titres.</string>
@@ -2803,7 +2815,7 @@
     <string name="recap_open">Ouvrir le Recap</string>
     <string name="recap_start_first">Le premier, depuis vos débuts le %1$s.</string>
     <string name="recap_start_year">Tout ce que vous avez écouté en %1$s.</string>
-    <string name="recap_start_foot">Calculé sur ce téléphone. Rien n\'a été envoyé.</string>
+    <string name="recap_start_foot">Calculé sur ce téléphone, sans envoyer vos écoutes.</string>
     <string name="recap_working">Calcul de votre année</string>
     <string name="recap_too_little">Pas encore assez de musique en %1$s pour un Recap.</string>
     <string name="recap_close">Fermer</string>
@@ -2812,7 +2824,7 @@
     <string name="recap_sound_on">Son activé</string>
     <string name="recap_sound_off">Son coupé</string>
     <string name="recap_banner_title">Votre InterTune Recap</string>
-    <string name="recap_banner_line">Votre année en musique. Rouvrez-le quand vous voulez.</string>
+    <string name="recap_banner_line">Votre année en musique.</string>
     <string name="recap_hours_minutes">%1$s h %2$s min</string>
     <string name="recap_minutes_only">%1$s min</string>
     <plurals name="recap_plays">
@@ -3254,6 +3266,7 @@
     <string name="metrolist_import_too_old">Cette sauvegarde vient d\'InnerTune ou d\'un ancien Metrolist. Pour celle d\'InnerTune, utilisez Restaurer. Pour Metrolist, mettez-le à jour et faites une nouvelle sauvegarde.</string>
     <string name="metrolist_import_other_file">Choisir un autre fichier</string>
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>
+    <string name="restore_is_metrolist">C\'est une sauvegarde de Metrolist. Importez-la pour récupérer vos j\'aime, vos playlists et vos écoutes.</string>
     <string name="err_download_not_on_phone">Ce titre est marqué comme téléchargé, mais son fichier manque ou est incomplet sur ce téléphone. Téléchargez-le à nouveau une fois en ligne.</string>
     <!-- The library search when it finds nothing (#200), under "No results found", held from translators. -->
     <string name="library_search_none">Pas dans votre bibliothèque</string>
@@ -3307,41 +3320,4 @@
     <string name="vibration_step">%1$d sur 5</string>
     <string name="vibration_strong">Forte</string>
     <string name="search_words_vibration">haptique, retour haptique, vibrer, vibreur, retour tactile</string>
-    <!-- Still read by the released app; the next version no longer uses them. -->
-    <string name="vibration_light">Légère</string>
-    <!-- Still read by the released app; the next version no longer uses them. -->
-    <string name="together_own_way">Vous écoutez de votre côté</string>
-    <string name="together_on_your_own">De votre côté</string>
-    <string name="together_catch_up">Rattraper</string>
-    <string name="together_everyone_seeks">Laisser chacun se déplacer dans le titre</string>
-    <string name="together_everyone_seeks_explain">Juste pour lui, jusqu\'à ce qu\'il rattrape le salon.</string>
-    <string name="together_everyone_arranges">Laisser chacun modifier la file d\'attente</string>
-    <string name="together_propose">Proposer ce titre</string>
-    <string name="together_proposed">Titre proposé</string>
-    <string name="together_propose_to">Proposer à %1$s</string>
-    <string name="together_proposed_to">Proposé à %1$s</string>
-    <!-- Still read by the released app; the next version no longer uses them. -->
-    <string name="together_suggest">Jouer ensuite dans le salon</string>
-    <!-- Still read by the released app; the next version no longer uses them. -->
-    <string name="new_songs_only">Nouveaux titres uniquement</string>
-    <string name="new_songs_only_description">Chaque carte de la rangée Meilleures recommandations est un titre nouveau pour vous.</string>
-    <string name="new_songs_only_info">Remplit toute la rangée de titres que vous n\'avez pas encore vraiment écoutés. La rangée peut être courte, et la « Sélection Rapide » prend alors une autre source.</string>
-    <string name="quick_picks_lean_new">Des titres que je n\'ai jamais écoutés</string>
-    <string name="quick_picks_lean_set_aside_new_only">Nouveaux titres uniquement prend le dessus tant que ce réglage est activé.</string>
-    <string name="quick_picks_lean_new_only_strict">Quand Nouveaux titres uniquement est activé, Meilleures recommandations ne choisit que des titres que vous n\'avez jamais lancés, tant qu\'il y en a assez.</string>
-    <string name="quick_picks_leaning_new">Privilégie les titres que vous n\'avez jamais écoutés</string>
-    <string name="chip_lean_new">Jamais écoutés</string>
-    <string name="adventurousness_description_lean_new">Fixé par la Sélection Rapide, qui privilégie les titres que vous n\'avez jamais écoutés : %1$d cartes sur 20.</string>
-    <string name="together_invite_text">Rejoins mon salon sur InterTune. Touche le lien, ou tape le code %1$s dans Écouter ensemble.\n%2$s</string>
-    <!-- Still read by the released app; the next version no longer uses them. -->
-    <!-- Still read by the released app; the next version no longer uses them. -->
-    <string name="player_living_strength_description">À quel point le fond et le halo bougent avec la musique.</string>
-    <string name="player_living_smoothing_description">La douceur avec laquelle il suit la musique. Bas, il saute à chaque coup. Haut, il enfle et s\'attarde.</string>
-    <string name="lyrics_trim_title">Supprimer les espaces autour des paroles</string>
-    <string name="player_glass_intensity_description">Plus haut est plus transparent, plus bas plus opaque.</string>
-    <string name="poll_banner_hint">Touchez pour répondre, ou fermez avec la croix</string>
-    <string name="show_liked_and_downloaded_playlist_description">Afficher Titres aimés et Titres téléchargés comme des playlists dans votre bibliothèque.</string>
-    <string name="lyrics_source_youtube_captions_line">Les sous-titres synchronisés de la vidéo.</string>
-    <string name="proximity_volume_description">Traite votre téléphone comme la source de la musique.</string>
-    <string name="tour_closer_ytm_sync">Garde la bibliothèque d\'ici et celle de votre compte YouTube Music identiques sans qu\'on le demande. Déconnecté, il n\'y a rien avec quoi synchroniser.</string>
 </resources>

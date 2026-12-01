@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens.settings
 
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Battery5Bar
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
@@ -98,6 +100,8 @@ import com.dd3boh.outertune.ui.utils.AskForMusicOnOpening
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.headerPaneInsets
 import com.dd3boh.outertune.ui.utils.paneInsets
+import com.dd3boh.outertune.ui.screens.recap.RecapBanner
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapInSettings
 
 /** One screen of settings as the list names it: where it is, what it is called, its picture. */
 internal data class SettingsCategory(val route: String, @StringRes val title: Int, val icon: ImageVector)
@@ -108,6 +112,7 @@ internal data class SettingsCategory(val route: String, @StringRes val title: In
  */
 internal fun settingsGroups(
     engine: Boolean = Unreleased.ENGINE,
+    together: Boolean = togetherAvailable,
     battery: Boolean = Unreleased.BATTERY_MODES,
     widgets: Boolean = Unreleased.WIDGETS_PAGE,
 ): List<List<SettingsCategory>> = listOf(
@@ -122,6 +127,8 @@ internal fun settingsGroups(
         SettingsCategory("settings/player", R.string.player_and_audio, Icons.Rounded.PlayArrow),
         SettingsCategory("settings/recognition", R.string.recognise_settings, Icons.Rounded.GraphicEq),
         SettingsCategory("settings/library/lyrics", R.string.lyrics_settings_title, Icons.Rounded.Lyrics),
+        // Last of the group, so that no entry above it moves where rooms are offered.
+        SettingsCategory("settings/together", R.string.together_title, Icons.Rounded.Group).takeIf { together },
     ),
     listOfNotNull(
         SettingsCategory("settings/storage", R.string.grp_storage_and_downloads, Icons.Rounded.Storage),
@@ -231,6 +238,10 @@ fun SettingsTwoPane(
     tourRunning: Boolean = false,
     query: String = "",
     onQueryChange: (String) -> Unit = {},
+    /** What to open on the right as the panes come on screen: the screen a page upright showed (SettingsFollowTheTurn). */
+    initialOpen: List<String>? = null,
+    /** What the panes hold each time it changes, for the list to open on its own once the window is upright again. */
+    onOpen: (List<String>) -> Unit = {},
 ) {
     val groups = settingsGroups()
     val listed = remember(groups) { groups.flatten().map { it.route } }
@@ -244,7 +255,10 @@ fun SettingsTwoPane(
     fun show(next: List<String>) {
         for (route in open) if (route !in next) kept.removeState(route)
         open = next
+        onOpen(next)
     }
+    // A screen that was a page of its own upright opens here as the window turns wide.
+    LaunchedEffect(initialOpen) { initialOpen?.takeIf { it.isNotEmpty() }?.let { show(it) } }
     val ask = remember {
         { route: String, over: Boolean -> settingsOpened(open, route, listed, further, over)?.also { show(it) } != null }
     }
@@ -259,6 +273,7 @@ fun SettingsTwoPane(
     ScreenBackHandler(enabled = open.size > 1, onBack = up)
     val pendingUpdate by LocalUpdateChecker.current.available.collectAsState()
     val updateBadgeLabel = stringResource(R.string.update_available_title)
+    val recapYear = rememberRecapInSettings()
     val groupTargets = listOf(Tour.SETTINGS_YOU, Tour.SETTINGS_LOOK_AND_SOUND, Tour.SETTINGS_KEPT, Tour.SETTINGS_REST)
     // While something is typed in the search, its results are the list, and the one opened on the
     // right is filled as the entry of the list it stands for would be.
@@ -292,6 +307,12 @@ fun SettingsTwoPane(
             if (Unreleased.SETTINGS_SEARCH) {
                 SettingsSearchField(query, onQueryChange, Modifier.padding(bottom = 12.dp).tourTarget(Tour.SETTINGS_SEARCH_FIELD))
             }
+            // The year's InterTune Recap, from its reveal day, just under the search field: it opens
+            // full screen, over both panes. While something is typed the results take its place.
+            if (Unreleased.RECAP && recapYear != null && !searching) {
+                RecapBanner(recapYear)
+                Spacer(Modifier.height(10.dp))
+            }
             if (searching) {
                 val search = rememberSettingsSearch()
                 val hits = remember(search, query) { search.search(query) }
@@ -313,10 +334,12 @@ fun SettingsTwoPane(
                             badge = updateBadgeLabel.takeIf { category.route == "settings/updates" && pendingUpdate != null },
                             modifier = when (category.route) {
                                 Tour.ROUTE_LOOK_AND_FEEL -> Modifier.tourTarget(Tour.ROW_LOOK_AND_FEEL)
+                                Tour.ROUTE_ACCOUNT -> Modifier.tourTarget(Tour.ROW_ACCOUNT)
                                 "settings/player" -> Modifier.tourTarget(Tour.ROW_PLAYER)
                                 Tour.ROUTE_LIBRARY -> Modifier.tourTarget(Tour.ROW_LIBRARY)
                                 Tour.ROUTE_BATTERY -> Modifier.tourTarget(Tour.ROW_BATTERY)
                                 Tour.ROUTE_BACKUP -> Modifier.tourTarget(Tour.ROW_BACKUP)
+                                Tour.ROUTE_STORAGE -> Modifier.tourTarget(Tour.ROW_STORAGE)
                                 Tour.ROUTE_ABOUT -> Modifier.tourTarget(Tour.ROW_ABOUT)
                                 else -> Modifier
                             },
@@ -422,6 +445,7 @@ private fun SettingsPane(route: String, navController: NavController, scrollBeha
         "settings/player" -> PlayerSettings(navController, scrollBehavior)
         "settings/recognition" -> RecognitionSettings(navController, scrollBehavior)
         "settings/library/lyrics" -> LyricsSettings(navController, scrollBehavior)
+        "settings/together" -> ListenTogetherSettings(navController, scrollBehavior)
         "settings/storage" -> StorageSettings(navController, scrollBehavior)
         Tour.ROUTE_BATTERY -> BatterySettings(navController, scrollBehavior)
         "settings/backup" -> BackupSettings(navController, scrollBehavior)

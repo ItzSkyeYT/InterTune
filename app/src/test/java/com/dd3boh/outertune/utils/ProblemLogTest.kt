@@ -279,7 +279,7 @@ class ProblemLogTest {
     @Test
     fun `the form's link is built with the log fitted to what is left of it`() {
         val dialog = java.io.File("src/main/java/com/dd3boh/outertune/ui/component/ProblemReportDialog.kt").readText()
-        assertTrue("ProblemLog.fittedForLink(text.orEmpty(), room, FORM_LOG_LIMIT)" in dialog)
+        assertTrue("ProblemLog.fittedForLink(text.orEmpty(), room, FORM_LOG_LIMIT, signInRoom)" in dialog)
     }
 
     @Test
@@ -310,7 +310,7 @@ class ProblemLogTest {
     fun `the crash page's link is cut for someone signed out too`() {
         val crash = java.io.File("src/main/java/com/dd3boh/outertune/ui/component/CrashReportDialog.kt").readText()
         assertTrue("FORM_LINK_LIMIT - base.toString().length" in crash)
-        assertTrue("ProblemLog.startForLink(text.take(ISSUE_BODY_LIMIT), room)" in crash)
+        assertTrue("ProblemLog.startForLink(text.take(ISSUE_BODY_LIMIT), room, signInRoom)" in crash)
     }
 
     @Test
@@ -330,5 +330,139 @@ class ProblemLogTest {
         )
         // What is not a file on the phone is left alone.
         assertEquals("W/LocalMediaScanner: 3/4 read", ProblemLog.scrub("W/LocalMediaScanner: 3/4 read"))
+    }
+    /**
+     * 7 Nov 2026: Report a problem opened from the player's error screen carries the player's error, the
+     * client the song came from and what each client answered, in the heading every cut keeps, and the
+     * error in full at the end.
+     */
+    @Test
+    fun `the player's error sits in the heading a cut keeps, and in full at the end`() {
+        val log = (1..400).joinToString("\n") { "11-07 17:${(it / 60).toString().padStart(2, '0')}:${(it % 60).toString().padStart(2, '0')}.000 I/MusicService: line $it of what led up to it" }
+        val report = "InterTune 0.12.9 (101, core release)\nsamsung SM-S938B, Android 17 (API 37)\nInstalled from: Google Play\n\n$log"
+        val lines = listOf("Player error: Source error (3003): None of the available extractors could read the stream.", "stream client: VISIONOS", "stream chain: VISIONOS OK, HEAD 200")
+        val with = ProblemLog.withPlayerError(report, lines, "K2.p: Source error\n  at K2.U.t(SourceFile:17)")
+        val head = with.substringBefore("\n\n")
+        for (line in lines) assertTrue(line, line in head)
+        assertTrue(head.startsWith("InterTune 0.12.9 (101, core release)"))
+        assertTrue(with.endsWith("The player's error in full:\nK2.p: Source error\n  at K2.U.t(SourceFile:17)"))
+        val cut = ProblemLog.fitted(with, 1500)
+        for (line in lines) assertTrue("kept by a cut: $line", line in cut)
+        // Without the error in full, nothing is added at the end.
+        assertTrue(ProblemLog.withPlayerError(report, lines, null).endsWith("line 400 of what led up to it"))
+    }
+
+    /**
+     * 26 Nov 2026 (the whole-app scan): the player's error went into the report as it was, so a host
+     * that could not be reached named the stream's server, and a file that could not be read its
+     * folders, in an issue the relay files in public. Now it says no more than the log's lines do.
+     */
+    @Test
+    fun `the player's error says no more about where the phone is than the log does`() {
+        val report = "InterTune 0.13 (104, core release)\nsamsung SM-S938B, Android 16 (API 36)\nInstalled from: F-Droid\n\n11-26 12:00:00.000 I/MusicService: a line of what led up to it"
+        val lines = listOf(
+            "Player error: Source error (2001): Unable to resolve host \"rr4---sn-2oaig5-5n.googlevideo.com\": No address associated with hostname",
+            "stream client: VISIONOS",
+        )
+        val full = "java.net.UnknownHostException: Unable to resolve host \"rr4---sn-2oaig5-5n.googlevideo.com\"\n" +
+            "  at K2.U.t(SourceFile:17)\n" +
+            "Caused by: java.io.FileNotFoundException: /storage/emulated/0/Music/Jane Doe/song.mp3: open failed: ENOENT\n" +
+            "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FJane"
+        val with = ProblemLog.withPlayerError(report, lines, full)
+        assertFalse(with, "googlevideo.com" in with)
+        assertFalse(with, "sn-2oaig5" in with)
+        assertFalse(with, "Jane" in with)
+        assertTrue(with, "Unable to resolve host \"a stream host\"" in with.substringBefore("\n\n"))
+        assertTrue(with, "…/song.mp3: open failed: ENOENT" in with)
+        assertTrue(with, "content://com.android.externalstorage.documents/tree/…" in with)
+        // What helps find the fault stays.
+        assertTrue(with, "stream client: VISIONOS" in with && "at K2.U.t(SourceFile:17)" in with)
+    }
+
+    @Test
+    fun `the player's error screen opens Report a problem with the error`() {
+        val screen = java.io.File("src/main/java/com/dd3boh/outertune/ui/player/ThumbnailPlaybackError.kt").readText()
+        assertTrue("ProblemReportDialog(onDismiss = { reporting = false }, playerError = playerErrorReport(error, song))" in screen)
+        assertTrue("R.string.player_error_report" in screen)
+        val dialog = java.io.File("src/main/java/com/dd3boh/outertune/ui/component/ProblemReportDialog.kt").readText()
+        assertTrue("ProblemLog.withPlayerError(it, playerError!!.lines, playerError.full)" in dialog)
+        assertTrue("(if (withPlayer) playerError?.title else null) ?: ReportRelay.title(found)" in dialog)
+        // That error's report only: no earlier runs to pick from.
+        assertTrue("if (all != null && all.size > 1 && playerError == null) {" in dialog)
+    }
+    /**
+     * #97 (7 Nov 2026) was sent right after the app was opened again: the run picked, this one, had
+     * nothing in it, and the fault was in the run before. The newest run in which something went
+     * wrong now comes first, is picked, and is marked.
+     */
+    @Test
+    fun `the newest run with a problem comes first and is marked`() {
+        val runs = listOf("now" to false, "18:30" to false, "16:19" to true, "16:02" to true)
+        val (ordered, marked) = com.dd3boh.outertune.ui.component.latestProblemFirst(runs) { it.second }
+        assertEquals(listOf("16:19", "now", "18:30", "16:02"), ordered.map { it.first })
+        assertEquals(0, marked)
+        // This run with the problem stays where it is, first.
+        val (same, markedNow) = com.dd3boh.outertune.ui.component.latestProblemFirst(listOf("now" to true, "18:30" to true)) { it.second }
+        assertEquals(listOf("now", "18:30"), same.map { it.first })
+        assertEquals(0, markedNow)
+        // None with a problem: the order as it was, nothing marked.
+        val (asWas, none) = com.dd3boh.outertune.ui.component.latestProblemFirst(listOf("now" to false, "18:30" to false)) { it.second }
+        assertEquals(listOf("now", "18:30"), asWas.map { it.first })
+        assertEquals(-1, none)
+        val dialog = java.io.File("src/main/java/com/dd3boh/outertune/ui/component/ProblemReportDialog.kt").readText()
+        assertTrue("color = MaterialTheme.colorScheme.error" in dialog.substringAfter("if (choice.latestProblem) {"))
+    }
+
+    @Test
+    fun `a trace cut in its middle keeps the exception line and its causes, and gives up frames instead (#187)`() {
+        // Ti-Die, 15 Nov 2026: the log was cut to fit the form's link and only the coroutines' last frames were left
+        // above the fault, so the line that said why (a response code) was gone.
+        val tag = "18:05:14.713 E/LoadTask: "
+        val trace = listOf(
+            tag + "  androidx.media3.exoplayer.upstream.Loader\$UnexpectedLoaderException: Unexpected IOException: Response code: 403",
+            tag + "      at androidx.media3.exoplayer.upstream.Loader\$LoadTask.run(Loader.java:445)",
+            tag + "  Caused by: androidx.media3.datasource.HttpDataSource\$InvalidResponseCodeException: Response code: 403",
+        ) + List(30) { tag + "      at kotlinx.coroutines.scheduling.CoroutineScheduler\$Worker.step$it(CoroutineScheduler.kt:$it)" }
+        val after = listOf("18:05:14.721 E/ExoPlayerImplInternal: Playback error") +
+            List(8) { "18:05:14.721 E/ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.step$it(ExoPlayerImplInternal.java:$it)" }
+        val report = "InterTune 0.12.9 (101, core beta)\nGoogle Pixel 11, Android 17 (API 37)\n\n" +
+            (listOf("18:05:00.000 I/MusicService: PLAYING: a song") + trace + listOf(">>> here") + after).joinToString("\n")
+        val cut = ProblemLog.fittedForLink(report, 2200, 5000)
+        assertTrue(ProblemLog.linkLength(cut) <= 2200)
+        assertTrue(">>> here" in cut)
+        assertTrue("the exception and its message", "UnexpectedLoaderException: Unexpected IOException: Response code: 403" in cut)
+        assertTrue("its cause", "Caused by: androidx.media3.datasource.HttpDataSource\$InvalidResponseCodeException: Response code: 403" in cut)
+        assertTrue("frames went instead", "(some frames are left out)" in cut)
+        // The trace's frames come back in order, the head before the window.
+        assertTrue(cut.indexOf("UnexpectedLoaderException") < cut.indexOf(">>> here"))
+        // With room enough nothing is changed.
+        assertEquals(report, ProblemLog.fitted(report, report.length))
+    }
+
+    @Test
+    fun `a line of a trace is a frame when it only says where`() {
+        assertTrue(ProblemLog.isFrame("18:05:14.713 E/LoadTask:       at kotlinx.coroutines.scheduling.CoroutineScheduler\$Worker.run(CoroutineScheduler.kt:704)"))
+        assertTrue(ProblemLog.isFrame("18:05:14.713 E/LoadTask:       ... 5 more"))
+        assertFalse(ProblemLog.isFrame("18:05:14.713 E/LoadTask:   java.io.IOException: Response code: 403"))
+        assertFalse(ProblemLog.isFrame("18:05:14.713 E/LoadTask:   Caused by: java.net.SocketTimeoutException: timeout"))
+    }
+
+    @Test
+    fun `a link that is short enough alone is cut again when the sign-in page would hold it too long (Ti-Die, 15 Nov 2026)`() {
+        // Measured against github.com/login with filler links: the address (35 characters and the link escaped
+        // again) opens at 6,805 and answers 500 at 7,061. A log of spaces and colons has a link of 4,430 there.
+        val heading = "InterTune 0.12.9 (101, core beta)\nGoogle Pixel 11, Android 17 (API 37)\n\n"
+        val lines = (1..300).joinToString("\n") { "18:05:%02d.713 I/T: [a] (b) {c} : : : : = = $it".format(it % 60) }
+        val report = heading + lines
+        val base = 250
+        val cut = ProblemLog.fittedForLink(report, 4500 - base, 1900, 6600 - ProblemLog.SIGN_IN_ADDRESS - base)
+        assertTrue(ProblemLog.linkLength(cut) <= 4500 - base)
+        assertTrue(ProblemLog.signInLength(cut) <= 6600 - ProblemLog.SIGN_IN_ADDRESS - base)
+        // Without the second limit the same log was let through at a length the sign-in page turns away.
+        val alone = ProblemLog.fittedForLink(report, 4500 - base, 1900)
+        assertTrue("alone ${alone.length} chars, link ${ProblemLog.linkLength(alone)}, sign-in ${ProblemLog.signInLength(alone)}", ProblemLog.signInLength(alone) > 6600 - ProblemLog.SIGN_IN_ADDRESS - base)
+        assertEquals(5, ProblemLog.signInLength(":"))
+        assertEquals(1, ProblemLog.signInLength("a"))
+        assertEquals(6, ProblemLog.signInLengthOfLink("a%3A"))
     }
 }

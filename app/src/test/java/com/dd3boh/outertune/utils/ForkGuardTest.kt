@@ -22,7 +22,7 @@ class ForkGuardTest {
     @Test
     fun `only InterTune itself counts as InterTune, its own debug builds by their app id`() {
         val keys = read("utils/BuiltInKeys.kt")
-        assertTrue(keys.contains("genuine = (BuildConfig.DEBUG && context.packageName.startsWith(OWN_PACKAGE)) ||"))
+        assertTrue(keys.contains("genuine = (BuildConfig.PREVIEW_FEATURES && context.packageName.startsWith(OWN_PACKAGE)) ||"))
         assertTrue(keys.contains("private const val OWN_PACKAGE = \"dev.skye.intertune\""))
         assertTrue(keys.contains("val official: Boolean get() = genuine"))
     }
@@ -41,7 +41,7 @@ class ForkGuardTest {
         for ((path, line) in guarded) assertTrue("$path is not guarded", read(path).contains(line))
         // About > Support InterTune: InterTune's Ko-fi and server (8 Nov 2026), both inside one guard.
         val support = read("ui/dialog/SupportDialog.kt").substringAfter("if (BuiltInKeys.official) {").substringBefore("if (donors.isNotEmpty())")
-        for (link in listOf("Links.KOFI", "Links.DISCORD")) assertTrue("$link is not inside the Support note's guard", link in support)
+        for (link in listOf("Links.KOFI", "Links.GITHUB_SPONSORS", "Links.DISCORD")) assertTrue("$link is not inside the Support note's guard", link in support)
         val about = read("ui/screens/settings/AboutScreen.kt")
         val community = about.substringAfter("if (BuiltInKeys.official) {").substringBefore("help_contact_email_inquiries")
         for (link in listOf("Links.DISCUSSIONS", "Links.DISCORD", "Links.TRANSLATE")) {
