@@ -64,7 +64,7 @@ class AlbumPageFallbackTest {
         assertEquals("MPREb_dDFLAnEcWVu", song.album?.id)
         assertEquals("Five More Hours", song.album?.name)
 
-        assertEquals(1, page.otherVersions.size)
+        assertEquals(1, page.shelf?.albums?.size)
     }
 
     @Test
