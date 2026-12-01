@@ -121,6 +121,7 @@ InterTune 0.13 is the biggest update yet. It brings your InterTune Recap, Listen
 - A radio YouTube Music refuses still plays: InterTune asks for it other ways, then picks songs from your own listening, marked Picked by InterTune in the queue.
 - On a weak connection the app waits and tries again before saying YouTube can't be reached. The note is a small line on Home that your own songs never see, and a VPN is only mentioned when one is on.
 - A song YouTube no longer has says so, with Retry and Report. One the app set aside as gone is asked for again when you play it.
+- Some songs that InterTune skipped as unavailable play again.
 - "Discover" shows only songs you have never heard, and so does a queue a Discover song starts. "New to you" is only said of those. "New songs only" and "Never heard" are gone: whoever had either is on "Discover".
 - Home's Discover row comes up faster on a big library.
 - "Advanced", in the player's menu, is now called "Tempo and Pitch".
