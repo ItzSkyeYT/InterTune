@@ -2824,7 +2824,7 @@
     <string name="recap_sound_on">Son activé</string>
     <string name="recap_sound_off">Son coupé</string>
     <string name="recap_banner_title">Votre InterTune Recap</string>
-    <string name="recap_banner_line">Votre année en musique. Rouvrez-le quand vous voulez.</string>
+    <string name="recap_banner_line">Votre année en musique.</string>
     <string name="recap_hours_minutes">%1$s h %2$s min</string>
     <string name="recap_minutes_only">%1$s min</string>
     <plurals name="recap_plays">

@@ -8,13 +8,15 @@ package com.dd3boh.outertune.recap
 
 import java.time.LocalDate
 import java.time.MonthDay
+import java.time.YearMonth
 
 /**
  * When the Recap shows. Once a year, from one reveal day, it opens by itself over the app, as a
- * full-screen pop-up that can be closed, and only once. From then on a banner at the top of
- * Settings (and of the Stats page) opens it whenever wanted, until the next year's comes, and the
- * same banner stands at the top of Home for the pop-up's weeks, until it was watched as far as its
- * year card (rememberRecapOnHome). Plain dates, no clock: the caller says what today is.
+ * full-screen pop-up that can be closed, and only once. From then on a banner opens it again: at
+ * the top of the Stats page until the end of February, at the top of Settings until then too, or
+ * until two days after its story was opened, and at the top of Home for the pop-up's weeks, until
+ * it was watched as far as its year card (rememberRecapOnHome). Plain dates, no clock: the caller
+ * says what today is.
  */
 object RecapCalendar {
     /** The first year there is a Recap of. */
@@ -29,7 +31,7 @@ object RecapCalendar {
 
     /**
      * The pop-up is not owed after this day of the next year: a Recap that springs up in March
-     * is a stale one. The banner in Settings stays.
+     * is a stale one. The banners on the Stats page and in Settings stay a month longer.
      */
     val POP_UP_UNTIL: MonthDay = MonthDay.of(1, 31)
 
@@ -70,11 +72,41 @@ object RecapCalendar {
 
     /**
      * Whether the banner also stands at the top of Home on [today]: from the reveal day until
-     * [POP_UP_UNTIL] of the next year, opened or not. A year-long banner on Home would go stale;
-     * the one in Settings stays the whole year.
+     * [POP_UP_UNTIL] of the next year, opened or not. A longer one on Home would go stale.
      */
     fun onHome(today: LocalDate, revealedEarly: Boolean = false): Boolean {
         val year = yearOnShow(today, revealedEarly) ?: return false
         return revealedEarly || !today.isAfter(POP_UP_UNTIL.atYear(year + 1))
     }
+
+    /** How many days Settings' banner stands once the Recap's story was opened, that day included. */
+    const val DAYS_IN_SETTINGS = 2L
+
+    /** The last day of the Stats page's banner, and of Settings' for a Recap never opened: the end of the next year's February. */
+    fun bannerUntil(year: Int): LocalDate = YearMonth.of(year + 1, 2).atEndOfMonth()
+
+    /** Whether the banner stands on the Stats page on [today]: from the reveal day until [bannerUntil], opened or not. */
+    fun inStats(today: LocalDate, revealedEarly: Boolean = false): Boolean {
+        val year = yearOnShow(today, revealedEarly) ?: return false
+        return revealedEarly || !today.isAfter(bannerUntil(year))
+    }
+
+    /**
+     * Whether Settings' banner, which is only ever there while the Stats page's is ([inStats]),
+     * still stands on [today] for [year]'s Recap: until its story is opened, and the day it's
+     * opened and the one after ([DAYS_IN_SETTINGS]). [openedOn] is the day it was first opened
+     * ([openedOn]), null for never; one from before that year's reveal day is an earlier Recap's.
+     */
+    fun inSettings(today: LocalDate, year: Int, openedOn: LocalDate?): Boolean {
+        val first = openedOn?.takeUnless { it.isBefore(revealDay(year)) } ?: return true
+        return today.isBefore(first.plusDays(DAYS_IN_SETTINGS))
+    }
+
+    /**
+     * The day to write down when the story of [opened]'s Recap is opened on [today], or null to
+     * leave [known], the day written down before: only the first time counts, so that looking at
+     * it again doesn't bring the banner back, and only for the Recap on show.
+     */
+    fun openedOn(today: LocalDate, opened: Int, known: LocalDate?): LocalDate? =
+        today.takeIf { yearOnShow(today) == opened && (known == null || known.isBefore(revealDay(opened))) }
 }
