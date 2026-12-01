@@ -45,7 +45,7 @@ class RecapCalendarTest {
         assertTrue(RecapCalendar.popUpOwed(d(2027, 1, 31), shownYear = 0))
         // Shown once: not again, on any day.
         assertFalse(RecapCalendar.popUpOwed(d(2026, 12, 3), shownYear = 2026))
-        // Too late to spring up; the banner is still there.
+        // Too late to spring up; the banners on the Stats page and in Settings are still there.
         assertFalse(RecapCalendar.popUpOwed(d(2027, 2, 1), shownYear = 0))
         // The next year's comes on its own day, after last year's was shown.
         assertTrue(RecapCalendar.popUpOwed(d(2027, 12, 2), shownYear = 2026))
@@ -56,12 +56,56 @@ class RecapCalendarTest {
         assertFalse(RecapCalendar.onHome(d(2026, 12, 1)))
         assertTrue(RecapCalendar.onHome(d(2026, 12, 2)))
         assertTrue(RecapCalendar.onHome(d(2027, 1, 31)))
-        // Then only Settings has it, until the next year's day.
+        // Then not again until the next year's day.
         assertFalse(RecapCalendar.onHome(d(2027, 2, 1)))
         assertFalse(RecapCalendar.onHome(d(2027, 12, 1)))
         assertTrue(RecapCalendar.onHome(d(2027, 12, 2)))
         // The developer's early reveal puts it there at once.
         assertTrue(RecapCalendar.onHome(d(2026, 10, 23), revealedEarly = true))
+    }
+
+    @Test
+    fun `the banner stands on the Stats page from the reveal day to the end of February, opened or not`() {
+        assertFalse(RecapCalendar.inStats(d(2026, 12, 1)))
+        assertTrue(RecapCalendar.inStats(d(2026, 12, 2)))
+        assertTrue(RecapCalendar.inStats(d(2027, 2, 28)))
+        assertFalse(RecapCalendar.inStats(d(2027, 3, 1)))
+        assertFalse(RecapCalendar.inStats(d(2027, 12, 1)))
+        assertTrue(RecapCalendar.inStats(d(2027, 12, 2)))
+        // A leap year's February has a day more.
+        assertEquals(d(2028, 2, 29), RecapCalendar.bannerUntil(2027))
+        assertTrue(RecapCalendar.inStats(d(2028, 2, 29)))
+        assertFalse(RecapCalendar.inStats(d(2028, 3, 1)))
+        // The developer's early reveal puts it there at once.
+        assertTrue(RecapCalendar.inStats(d(2026, 10, 23), revealedEarly = true))
+    }
+
+    @Test
+    fun `Settings' banner stands until two days after the story is opened, and until the Stats page's goes when it never is`() {
+        // Never opened: Settings goes by the Stats page's season alone (rememberRecapInSettings asks both).
+        assertTrue(RecapCalendar.inSettings(d(2027, 2, 28), 2026, openedOn = null))
+        // Opened on the reveal day: that day and the next, then no more.
+        assertTrue(RecapCalendar.inSettings(d(2026, 12, 2), 2026, openedOn = d(2026, 12, 2)))
+        assertTrue(RecapCalendar.inSettings(d(2026, 12, 3), 2026, openedOn = d(2026, 12, 2)))
+        assertFalse(RecapCalendar.inSettings(d(2026, 12, 4), 2026, openedOn = d(2026, 12, 2)))
+        assertFalse(RecapCalendar.inSettings(d(2027, 2, 1), 2026, openedOn = d(2026, 12, 2)))
+        // Opened late: two days from then.
+        assertTrue(RecapCalendar.inSettings(d(2027, 1, 21), 2026, openedOn = d(2027, 1, 20)))
+        assertFalse(RecapCalendar.inSettings(d(2027, 1, 22), 2026, openedOn = d(2027, 1, 20)))
+        // Last year's opening says nothing about this year's Recap.
+        assertTrue(RecapCalendar.inSettings(d(2027, 12, 20), 2027, openedOn = d(2026, 12, 2)))
+    }
+
+    @Test
+    fun `the day the story was opened is written down the first time only, and only for the Recap on show`() {
+        assertEquals(d(2026, 12, 5), RecapCalendar.openedOn(d(2026, 12, 5), opened = 2026, known = null))
+        // Opened again: the first day stays, so the banner doesn't come back.
+        assertNull(RecapCalendar.openedOn(d(2026, 12, 20), opened = 2026, known = d(2026, 12, 5)))
+        // The next year's, after last year's was opened.
+        assertEquals(d(2027, 12, 2), RecapCalendar.openedOn(d(2027, 12, 2), opened = 2027, known = d(2026, 12, 5)))
+        // Last year's, from a notification left in the shade, and a look before the first reveal day.
+        assertNull(RecapCalendar.openedOn(d(2027, 12, 3), opened = 2026, known = null))
+        assertNull(RecapCalendar.openedOn(d(2026, 11, 26), opened = 2026, known = null))
     }
 
     @Test
