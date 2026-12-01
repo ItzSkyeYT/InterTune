@@ -83,7 +83,13 @@ fun HapticFeedback.segmentTick(view: View, live: Boolean, frequent: Boolean = fa
  * Vibration setting's steps, Light's own frequent tick under Light, nothing under Off.
  */
 fun HapticFeedback.wheelTick(view: View, live: Boolean) {
-    if (Unreleased.HAPTICS_MORE) segmentTick(view, live, frequent = true)
+    Haptics.play(Feel.MED_TICK) {
+        when (tickWay(Build.VERSION.SDK_INT, live)) {
+            TickWay.COMPOSE -> performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+            TickWay.CLOCK -> view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            TickWay.NONE -> Unit
+        }
+    }
 }
 
 /**

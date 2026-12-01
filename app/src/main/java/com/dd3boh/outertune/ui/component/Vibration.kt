@@ -70,6 +70,9 @@ enum class Feel {
     /** The seek bar's ticks while it is dragged: low and soft. */
     LOW_TICK,
 
+    /** The queue's ticks while scrolling: a little stronger than [LOW_TICK]. */
+    MED_TICK,
+
     /** The seek bar reaching its start or its end: the volume's click, a tad softer (Ti-Die, #testers 23 Nov 2026). */
     EDGE,
 
@@ -130,7 +133,7 @@ data class VibratorCaps(
 /** The predefined effects a feel can be played with, the best first. */
 fun predefinedFor(feel: Feel): List<Int> = when (feel) {
     // An effect has no strength to turn: the pop keeps the tick, the phone's click being the volume's whole one.
-    Feel.TICK, Feel.LOW_TICK, Feel.POP -> listOf(VibrationEffect.EFFECT_TICK)
+    Feel.TICK, Feel.LOW_TICK, Feel.MED_TICK, Feel.POP -> listOf(VibrationEffect.EFFECT_TICK)
     Feel.CLICK, Feel.EDGE -> listOf(VibrationEffect.EFFECT_CLICK)
     Feel.FIRM -> listOf(VibrationEffect.EFFECT_HEAVY_CLICK, VibrationEffect.EFFECT_CLICK)
     Feel.DOUBLE -> listOf(VibrationEffect.EFFECT_DOUBLE_CLICK)
@@ -166,6 +169,7 @@ private fun strongBuzz(feel: Feel, caps: VibratorCaps): Buzz {
         Feel.DOUBLE -> Buzz.Pulses(count = 2, length = 20, gap = 60)
         // Essentials' subtle stand-in, where the vibrator can play softly; only shorter where it cannot.
         Feel.LOW_TICK -> if (caps.amplitudeControl) Buzz.Pulses(count = 1, length = 10, amplitude = 50) else Buzz.Pulses(count = 1, length = 10)
+        Feel.MED_TICK -> if (caps.amplitudeControl) Buzz.Pulses(count = 1, length = 10, amplitude = 60) else Buzz.Pulses(count = 1, length = 10)
         else -> Buzz.Pulses(count = 1, length = 20)
     }
 }
@@ -194,6 +198,7 @@ private fun amplitudeOf(strength: Float): Int = (strength * 255).toInt().coerceI
 private fun pulseLength(feel: Feel): Long = when (feel) {
     Feel.TICK, Feel.POP -> 12
     Feel.LOW_TICK -> 10
+    Feel.MED_TICK -> 10
     Feel.CLICK, Feel.EDGE -> 18
     else -> 22
 }
@@ -211,6 +216,7 @@ private fun gentler(feel: Feel, vibration: Vibration, caps: VibratorCaps): Buzz 
     }
     val base = when (feel) {
         Feel.LOW_TICK -> 2
+        Feel.MED_TICK -> 2
         Feel.TICK, Feel.POP -> 3
         Feel.CLICK, Feel.EDGE -> 4
         else -> 5
@@ -241,6 +247,8 @@ private fun composition(feel: Feel, caps: VibratorCaps): Buzz.Primitives? {
         // The low tick is Android 12's; before it, or on a phone without it, a softer tick.
         // Softer than at first, with twice the ticks (Ti-Die, 20 Nov 2026: "increase the frequency of dots but make them less intense").
         Feel.LOW_TICK -> if (caps.sdk >= 31 && lowTick in caps.primitives) listOf(Buzz.Step(lowTick, 0.35f)) else listOf(Buzz.Step(tick, 0.3f))
+        // Queue scrolling ticks, slightly stronger than LOW_TICK
+        Feel.MED_TICK -> if (caps.sdk >= 31 && lowTick in caps.primitives) listOf(Buzz.Step(lowTick, 0.42f)) else listOf(Buzz.Step(tick, 0.35f))
         // The seek bar's ends at three quarters of the volume's click (Ti-Die, 23 Nov 2026: "a tad" lower).
         Feel.EDGE -> listOf(Buzz.Step(click, 0.75f))
         // A tick plays no stronger than at 1, so a pop a little firmer is the next primitive up, a click, at half: under
