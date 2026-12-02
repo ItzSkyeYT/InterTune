@@ -55,7 +55,7 @@ class RoomCode private constructor(val raw: String) {
         String(cipher.doFinal(data, 12, data.size - 12))
     }.getOrNull()
 
-    /** The app's own link, the one the room's QR holds. */
+    /** The app's own link. The room's QR held it up to 0.13.1 (now [webLink]); it still opens the room. */
     val appLink: String get() = "$APP_LINK$raw"
 
     /**

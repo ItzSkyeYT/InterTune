@@ -876,7 +876,7 @@ private fun LiveDot(connected: Boolean) {
  */
 @Composable
 private fun RoomQrDialog(code: RoomCode, onDismiss: () -> Unit) {
-    val modules = remember(code) { RoomQr.modules(code.appLink) }
+    val modules = remember(code) { RoomQr.modules(code.webLink) }
     val screen = LocalConfiguration.current
     // As large as fits: most of the width upright, about half the height on its side.
     val side = minOf(300, (screen.screenWidthDp * 0.62f).toInt(), (screen.screenHeightDp * 0.5f).toInt()).dp

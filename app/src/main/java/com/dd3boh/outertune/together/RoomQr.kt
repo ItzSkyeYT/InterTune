@@ -15,8 +15,10 @@ import kotlin.math.floor
 
 /**
  * A room's invite as a QR code, for a phone beside this one to read with its camera (his yes of
- * 17 Oct 2026). It holds [RoomCode.appLink], the link Share sends, so the camera opens the same
- * "join this room?" question a shared link does.
+ * 17 Oct 2026). It holds [RoomCode.webLink], the link Share sends, so the camera opens what a
+ * shared link does: InterTune's "join this room?" question where its links are on, intertune.app's
+ * join page on a phone without InterTune, whose camera cannot open an intertune:// link at all.
+ * Up to 0.13.1 it held [RoomCode.appLink], which RoomScan still reads (2 Dec 2026).
  */
 object RoomQr {
     /**
@@ -27,7 +29,7 @@ object RoomQr {
      * The mask is ZXing's own choice, unless that leaves a spot [hasLookAlike] finds (about one
      * room in ten): then it is the first of the eight masks that leaves none. Drawn exactly,
      * about one room in a hundred could not be read by ZXing's reader, the one RoomScan uses
-     * (19 Oct 2026).
+     * (19 Oct 2026); with the web link one in two hundred, most only on its side (2 Dec 2026).
      */
     fun modules(text: String): Array<BooleanArray> {
         val chosen = encode(text, mask = null)
