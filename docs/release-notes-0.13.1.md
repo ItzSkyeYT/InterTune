@@ -1,6 +1,6 @@
 # InterTune 0.13.1
 
-This update fixes a freeze in the InterTune Recap and a security problem in Listen together. Please update before you open your Recap.
+This update fixes a freeze in the InterTune Recap and a security problem in Listen together. If you haven't opened your Recap yet, please update first.
 
 ## Fixed
 
