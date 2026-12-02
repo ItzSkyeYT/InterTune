@@ -3539,12 +3539,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Pinned buttons on the player (0.13, issue #27): held from translators until he says yes to the words. -->
     <string name="player_pins_add" translatable="false">Add</string>
     <string name="player_pins_take_off" translatable="false">Take off %1$s</string>
-    <!-- A pinned player button that cannot act for the song playing, greyed: what a tap on it says (PinGreyed). -->
-    <string name="pin_not_for_local" translatable="false">Not for a local file</string>
-    <string name="pin_no_album" translatable="false">No album for this song</string>
-    <string name="pin_only_local" translatable="false">Only for a file on this phone</string>
-    <string name="pin_not_in_playlist" translatable="false">Not in one of your playlists</string>
-    <string name="pin_head_tracking_off" translatable="false">Head tracking is off</string>
     <!-- Vibration under Look and feel: how strong the app's taps and ticks feel. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Off</string>

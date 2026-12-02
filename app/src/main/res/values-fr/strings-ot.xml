@@ -3331,12 +3331,6 @@
     <string name="together_show_timing_description">Une jauge sous le titre du salon indique de combien ce téléphone joue en retard ou en avance.</string>
     <string name="together_tv_room">Salon de %1$s</string>
     <string name="together_tv_room_plain">Salon d\'écoute</string>
-    <!-- A pinned player button that cannot act for the song playing, greyed: what a tap on it says (PinGreyed). -->
-    <string name="pin_not_for_local" translatable="false">Pas pour un fichier local</string>
-    <string name="pin_no_album" translatable="false">Pas d\'album pour ce titre</string>
-    <string name="pin_only_local" translatable="false">Seulement pour un fichier du téléphone</string>
-    <string name="pin_not_in_playlist" translatable="false">Dans aucune de vos playlists</string>
-    <string name="pin_head_tracking_off" translatable="false">Le suivi de la tête est désactivé</string>
     <!-- Vibration under Look and feel (Unreleased.HAPTICS_FEEL): held from translators until his pick. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Désactivée</string>
