@@ -363,8 +363,15 @@ object Recaps {
      * Every credited artist, a play each and the time heard each, the most played first: YouTube artists,
      * and the artists of the phone's own files (his "it should also work well with local songs", 22 Nov
      * 2026). A files' artist with the name of a YouTube artist heard in the year counts as that artist, so
-     * that the same singer heard from files and from YouTube adds up; one with no name is left out.
+     * that the same singer heard from files and from YouTube adds up; one with no name is left out, and so is
+     * Android's "<unknown>" ([isPhoneUnknown]).
      */
+    /**
+     * What Android calls the artist of a file whose tags name none (MediaStore.UNKNOWN_STRING): no artist
+     * either. It stood second among a listener's artists in a Recap shared on 2 Dec 2026.
+     */
+    private fun isPhoneUnknown(name: String) = name.trim().equals("<unknown>", ignoreCase = true)
+
     private fun topArtists(rows: List<Row>, plays: List<Row>, credits: List<RecapCredit>): List<TopArtist> {
         // The YouTube artist each name stands for: the most credited one, where two share a name.
         val byName = credits.filter { isYouTubeArtist(it.artistId) && it.name.isNotBlank() }
@@ -375,7 +382,7 @@ object Recaps {
             }
         fun counted(c: RecapCredit): String? = when {
             isYouTubeArtist(c.artistId) -> c.artistId
-            c.local && c.name.isNotBlank() -> byName[nameKey(c.name)] ?: c.artistId
+            c.local && c.name.isNotBlank() && !isPhoneUnknown(c.name) -> byName[nameKey(c.name)] ?: c.artistId
             else -> null
         }
         val artistsOf = credits.groupBy { it.songId }

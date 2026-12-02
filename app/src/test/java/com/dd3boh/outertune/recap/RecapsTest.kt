@@ -382,6 +382,19 @@ class RecapsTest {
     }
 
     @Test
+    fun `a file whose tags name no artist, which Android calls unknown, is no artist`() {
+        // A listener's Recap shared in #recaps on 2 Dec 2026 had "<unknown>" second among their artists.
+        credits += RecapCredit("tagged", "LA_tagged", 0, name = "Ruoska", local = true)
+        credits += RecapCredit("untagged", "LA_unknown", 0, name = "<unknown>", local = true)
+        credits += RecapCredit("odd", "LA_odd", 0, name = " <UNKNOWN> ", local = true)
+        val from = at(day(9, 1), 8)
+        val log = run("tagged", from, 3) + run("untagged", from + 60 * minute, 6) + run("odd", from + 120 * minute, 5) +
+            variety(5, at(day(9, 2), 8))
+        val r = recap(log)
+        assertEquals(listOf("LA_tagged"), r.topArtists.map { it.artistId }.filter { it.startsWith("LA_") })
+    }
+
+    @Test
     fun `the number one's own story, found, best day, in a row and by month`() {
         val hit = listOf(
             listen("hit", at(day(7, 1), 23, 54)),
