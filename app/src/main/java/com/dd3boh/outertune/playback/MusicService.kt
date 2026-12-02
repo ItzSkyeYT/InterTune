@@ -250,6 +250,7 @@ import com.dd3boh.outertune.playback.ListenReporting.AddressFrom
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.together.AfterRoom
 import com.dd3boh.outertune.together.listensOnly
 import com.dd3boh.outertune.together.RoomListen
 import com.dd3boh.outertune.extensions.nextRepeatMode
@@ -573,6 +574,52 @@ class MusicService : MediaLibraryService(),
 
     /** The room this phone is in, kept so that it comes back: see [RoomMemory]. */
     private val roomMemory by lazy { RoomMemory(File(noBackupFilesDir, RoomMemory.FILE)) }
+
+    /** Whose the songs are in the queues that rooms left behind (AfterRoom). */
+    private val afterRoom by lazy { AfterRoom(File(noBackupFilesDir, AfterRoom.FILE)) }
+
+    /**
+     * Whether [songId] in the queue playing teaches this phone's recommendations: not one someone else put in, in a
+     * listening room (WhoAdded) and in the queue it left once it is over (AfterRoom). Null when no room has a word on it.
+     */
+    private fun roomTeaches(songId: String): Boolean? =
+        if (afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)) false else together.value?.learnsFrom(songId)
+
+    /** [room] is over, or stops here with the service, and its queue plays on: whose its songs are is kept for it. */
+    private fun keepWhose(room: TogetherSession?) {
+        val songs = room?.carriedSongs() ?: return
+        afterRoom.over(queueBoard.getCurrentQueue()?.id ?: return, songs.theirs, songs.mine)
+    }
+
+    /**
+     * Whether someone else put [songId] in the queue playing before the room that is on knew of it: in an earlier room with
+     * that queue, or in this one before the app was ended in the middle of it (WhoAdded).
+     */
+    fun leftByRoom(songId: String): Boolean = afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)
+
+    /** The queue and the room's count of changes ([TogetherSession.songsChanged]) last kept, and last seen. */
+    private var whoseKept: Pair<Long, Int>? = null
+    private var whoseSeen: Pair<Long, Int>? = null
+
+    /**
+     * Whose [room]'s songs are, kept while it is on and not only as it ends. A process that ended in the middle of a room,
+     * by a force-stop or an update, forgot it: the room came back, the host sent its whole queue as its own, and a guest's
+     * songs in it taught the host's recommendations (found by a tester, 30 Nov 2026). Looked at every two seconds, and
+     * written only when it changed and is the same twice in a row: never under the queue that was playing before while a
+     * guest's phone loads the room's. Main thread, written off it.
+     */
+    fun keepRoomSongs(room: TogetherSession) {
+        if (together.value !== room) return
+        val now = (queueBoard.getCurrentQueue()?.id ?: return) to room.songsChanged
+        if (now == whoseKept) return
+        if (now != whoseSeen) {
+            whoseSeen = now
+            return
+        }
+        whoseKept = now
+        val songs = room.carriedSongs()
+        scope.launch(Dispatchers.IO) { afterRoom.over(now.first, songs.theirs, songs.mine) }
+    }
     private var roomTouchedAt = 0L
 
     /**
@@ -647,10 +694,14 @@ class MusicService : MediaLibraryService(),
         together.value?.takeIf { it.code == code }?.let { return it }
         // Another room in its place: the one it replaces ends, and an owner's says so. Not when the room carries on under
         // a new code (moveTogether): its people have moved with it.
+        if (!moving) keepWhose(together.value)
         together.value?.let { if (moving) it.stop() else it.closeNow() }
         val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, way = way)
         else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way)
         together.value = session
+        // Another room counts its changes from the start again.
+        whoseKept = null
+        whoseSeen = null
         session.start()
         // Not now for a guest's room that comes back: saved as now, a room its host had closed was kept six more hours
         // by every start.
@@ -672,6 +723,7 @@ class MusicService : MediaLibraryService(),
         // A room that ends while this phone is muted pauses it, rather than playing the room's song aloud by itself (the
         // host closed the room, this phone was sent out, the host is gone, the room failed: review of 27 Nov 2026).
         val wasMuted = roomMuted.value
+        keepWhose(together.value)
         together.value?.stop()
         together.value = null
         if (wasMuted) player.pause()
@@ -684,6 +736,8 @@ class MusicService : MediaLibraryService(),
         // How this phone listened, kept on the spot, so that the room comes back so (RoomWay): the room's own next look,
         // which keeps it as it changes, never comes for a service that ends. A pause just made (a swipe away) is in it.
         together.value?.let { roomMemory.way(it.code, it.way()) }
+        // The room that comes back knows none of its songs at first, and the host's own never again.
+        keepWhose(together.value)
         together.value?.stop()
         together.value = null
     }
@@ -1696,6 +1750,7 @@ class MusicService : MediaLibraryService(),
         // pauses never go through it (TogetherSession.askedPause, review of 27 Nov 2026).
         sessionPlayer.onAskedPause = { together.value?.askedPause() == true }
         sessionPlayer.onAskedPlay = { byHand() }
+        sessionPlayer.startsOverWhenEnded = { together.value?.listens != true }
         // A guest who only listens in a room: the notification and the lock screen offer no skip or seek (RoomSessionCommands).
         scope.launch {
             together.flatMapLatest { room -> room?.status?.map(::listensOnly) ?: flowOf(false) }
@@ -2523,6 +2578,8 @@ class MusicService : MediaLibraryService(),
         val autoplayDepth: Int,
         val runId: Long,
         val tappedAt: Long?,
+        /** Someone else's song in a listening room or in the queue it left ([roomTeaches]): not for YouTube's history either. */
+        val someoneElses: Boolean,
     ) : PlayEnd() {
         /** When and where sound first came out, set when the row is opened, not when the item was loaded. */
         @Volatile var startedAt: Long = 0L
@@ -2779,7 +2836,7 @@ class MusicService : MediaLibraryService(),
                     scope.launch {
                         // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
                         // queue takes nothing from it (WhoAdded).
-                        if (together.value?.learnsFrom(song.id) == false) return@launch
+                        if (roomTeaches(song.id) == false) return@launch
                         if (liked) heard.liked(song.id) else heard.unliked(song.id)
                         adaptiveChanged()
                         if (liked) replanQueueTail(strong = true, like = true)
@@ -3509,7 +3566,7 @@ class MusicService : MediaLibraryService(),
      */
     fun noteRemovedByHand(song: MediaMetadata): AdaptiveQueue.Heard.Removal {
         // Someone else's song in a listening room goes, and says nothing against its artists (WhoAdded).
-        val learns = together.value?.learnsFrom(song.id) != false
+        val learns = roomTeaches(song.id) != false
         val removal = heard.removedByHand(song.id, song.title, song.artists.map { it.name }, learns)
         adaptiveChanged()
         return removal
@@ -3545,7 +3602,7 @@ class MusicService : MediaLibraryService(),
             item.metadata?.artists?.map { it.name }.orEmpty(), item.metadata?.duration ?: -1,
             runId = q.runId, radio = q.playlistId != null,
             // Someone else's song in a listening room, carried into the queue loaded under it (WhoAdded).
-            learns = together.value?.learnsFrom(item.mediaId) != false,
+            learns = roomTeaches(item.mediaId) != false,
         )
         if (heard.runKey == before) return
         heard.takeRestored()?.let { Log.d(TAG, AdaptivePass.restoredLine(it)) }
@@ -6519,7 +6576,7 @@ class MusicService : MediaLibraryService(),
                 it.metadata?.artists?.map { a -> a.name }.orEmpty(), it.metadata?.duration ?: -1,
                 runId = q?.runId ?: 0L, radio = q?.playlistId != null,
                 // Someone else's song in a listening room: the run hears it and learns nothing from it (WhoAdded).
-                learns = together.value?.learnsFrom(it.mediaId) != false,
+                learns = roomTeaches(it.mediaId) != false,
             )
             heard.takeRestored()?.let { Log.d(TAG, AdaptivePass.restoredLine(it)) }
             // A pass asked in the run before has nothing to plan here: none of this one is heard yet.
@@ -6949,7 +7006,7 @@ class MusicService : MediaLibraryService(),
         val id = mediaItem?.mediaId ?: run { plays.transition(reason, null, null); return }
         // In a listening room, a song someone else put in the queue is heard, and written to the history, Stats and the
         // Recap as ever, but it teaches nothing (WhoAdded): his word of 23 Nov 2026.
-        val roomLearns = together.value?.learnsFrom(id)
+        val roomLearns = roomTeaches(id)
         if (roomLearns != null) {
             Log.i(TAG, if (roomLearns) "Room: $id was put in by this phone, learned from as ever" else "Room: $id was put in by someone else, heard but not learned from")
         }
@@ -6961,6 +7018,7 @@ class MusicService : MediaLibraryService(),
             autoplayDepth = autoplayRun,
             runId = q?.runId ?: 0L,
             tappedAt = tap,
+            someoneElses = roomLearns == false,
         )
         // The play in progress was left for this reason, and this one begins.
         plays.transition(reason, id, info)
@@ -7285,6 +7343,8 @@ class MusicService : MediaLibraryService(),
             var endReason: Int? = null
             // Whether it teaches: not a play of a queue told not to, nor of someone else's song in a listening room.
             var learned = true
+            // Someone else's song in a listening room: not for YouTube's history (ListenReporting.pingsYouTubeHistory).
+            var someoneElses = false
             // The complete record, under the same privacy switch as the counted play. Every song
             // that actually sounded goes in, however briefly: a second of something before
             // skipping it is still a fact about what was played, and the row carries `counted` so
@@ -7303,6 +7363,7 @@ class MusicService : MediaLibraryService(),
                     val closed = plays.close(mediaItem.mediaId, endedByPlayer = playbackStats.endedCount > 0) { delay(300) }
                     endReason = closed.endReason
                     learned = closed.play?.learn ?: true
+                    someoneElses = closed.play?.someoneElses ?: false
                     logListen(mediaItem.mediaId, closed, playbackStats, durationSec, playRatio, counted)
                 }.onFailure { Log.w(TAG, "Could not log listen", it) }.getOrDefault(0L)
             }
@@ -7375,6 +7436,7 @@ class MusicService : MediaLibraryService(),
                     loggedIn = loggedIn,
                     remoteHistoryPaused = dataStore.get(PauseRemoteListenHistoryKey, false),
                     throttled = Throttle.isBlocked,
+                    someoneElses = someoneElses,
                 )
                 Log.d(TAG, "Trying to register remote history: $ytHist")
                 if (ytHist) {

@@ -505,6 +505,14 @@ fun LocalPlaylistScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    // Each search of YouTube Music starts at its best match, and its wheel can be seen. The list keeps the row it
+    // showed first in its place, by its key, so the wheel and a new best match came in above it, under the search box
+    // (found by a tester on 29 Nov 2026). By the words answered and not by the songs: a block from a song's menu
+    // changes those alone, and the list stays where it is.
+    val addWaiting = PlaylistSearch.waiting(query.text, addAnswered, addSearching)
+    LaunchedEffect(searchOnline, addWaiting, addAnswered) {
+        if (searchOnline) lazyListState.scrollToItem(0)
+    }
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
     }

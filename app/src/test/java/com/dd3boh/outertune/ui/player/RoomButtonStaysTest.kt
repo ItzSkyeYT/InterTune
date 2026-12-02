@@ -30,8 +30,8 @@ import kotlin.math.abs
  * a room (the look he turned down for the queue button on 11 Nov 2026); without it, as in a release, the
  * room's button is where next-013 has it. In Connected's normal player it sits by the title instead, at the
  * free end of the pair, in every build (his pick of 19 Nov 2026): a full row on a 360 dp phone had no room for
- * it. Partly read from the source: what Compose draws where cannot be looked at on the JVM. On the preview
- * line a pinned Listen together is the room's button, in the pins' place (PlayerPinsTest), so the button
+ * it. Partly read from the source: what Compose draws where cannot be looked at on the JVM. A pinned
+ * Listen together is the room's button, in the pins' place (PlayerPinsTest), so the button
  * placed here is the room's own one, roomApart: in a room and not pinned.
  */
 class RoomButtonStaysTest {

@@ -7,8 +7,14 @@
 package com.dd3boh.outertune.ui.screens.recap
 
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.dd3boh.outertune.recap.Recaps
 import com.dd3boh.outertune.recap.WhereFrom
 import android.graphics.Bitmap
+import android.graphics.Paint
+import android.graphics.PathMeasure
+import android.graphics.Typeface
 import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -47,6 +53,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,6 +85,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -86,14 +94,17 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -104,11 +115,13 @@ import com.dd3boh.outertune.recap.CountdownLine
 import com.dd3boh.outertune.recap.RecapSongShown
 import com.dd3boh.outertune.recap.RecapShown
 import com.dd3boh.outertune.recap.RecapStory
+import com.dd3boh.outertune.ui.utils.readingDirection
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -198,9 +211,26 @@ internal object RecapFit {
     fun belowCard(copy: Boolean): Dp =
         CARD_TOP + SHARE_GAP + PILL + SAVE_GAP + PILL + CARD_AIR + if (copy) COPY_GAP + COPY else 0.dp
 
+    /** The year's card is never smaller than this: on a phone on its side its buttons left it a thumbnail. There the slide scrolls. */
+    val CARD_LEAST = 200.dp
+
     /** The year's card: 300 dp across at most, in the 9 to 16 of the picture shared, with its buttons beneath it in what room there is. */
     fun cardWidth(roomWidth: Dp, roomHeight: Dp, copy: Boolean): Dp =
-        minOf(300.dp, roomWidth, (roomHeight - belowCard(copy)) * (9f / 16f))
+        minOf(300.dp, roomWidth, maxOf(CARD_LEAST, (roomHeight - belowCard(copy)) * (9f / 16f)))
+
+    /** The song's bar: its height, the line each of its two texts has, and how many times larger than usual they can be in it. */
+    val BAR = 52.dp
+    val BAR_LINE = 24.dp
+    const val BAR_MOST = 1.5f
+
+    /**
+     * How large, in dp, text of [size] is drawn in a place that can't grow with it: as large as the
+     * phone's text size makes it ([asked], in dp), up to [most] times its usual size.
+     */
+    fun textSize(size: Float, asked: Float, most: Float): Float = min(asked, size * most)
+
+    /** The height of a line in em, for a line [line] dp high under text drawn at [size] dp. */
+    fun lineEm(line: Float, size: Float): Float = line / size
 
     /** How much smaller to draw what needs [need] of height in a space of [width] by [height]: 1 where it fits. */
     fun zoom(width: Dp, height: Dp, need: Dp, fontScale: Float): Float {
@@ -236,6 +266,23 @@ internal object RecapType {
     val tag = TextStyle(fontFamily = display, fontWeight = FontWeight.Black, fontSize = 17.sp, lineHeight = 1.em)
     val button = TextStyle(fontFamily = display, fontWeight = FontWeight.Black, fontSize = 19.sp, lineHeight = 1.em)
 }
+
+/** The size of a text in a place that can't grow with the phone's text size (RecapFit.textSize): never more than [most] times [size]. */
+@Composable
+internal fun fitted(size: Float, most: Float = 1f): TextUnit =
+    with(LocalDensity.current) { fittedDp(size, most).dp.toSp() }
+
+/**
+ * A line [height] high for a text of fitted([size], [most]), whatever the phone's text size. In em:
+ * since Android 14 larger text doesn't grow in a straight line, and there Compose makes a line height
+ * in sp so many times the text's size. 24 dp written in sp was 28 dp at a text size of 1.5.
+ */
+@Composable
+internal fun fittedLine(height: Dp, size: Float, most: Float = 1f): TextUnit = RecapFit.lineEm(height.value, fittedDp(size, most)).em
+
+@Composable
+private fun fittedDp(size: Float, most: Float): Float =
+    with(LocalDensity.current) { RecapFit.textSize(size, size.sp.toDp().value, most) }
 
 /** A tap on a button of a slide: its own, never also a tap on the story behind it. */
 internal fun Modifier.recapClick(onClick: () -> Unit): Modifier = clickable(onClick = onClick)
@@ -298,6 +345,15 @@ internal fun around(template: String): Pair<String, String> {
 internal const val MARK = "⁣"
 
 /**
+ * The way [Words] puts its words one after another: the way the sentence reads, whatever the app's own direction is.
+ * The sentence's own words say it, and what is on its strip only when they have no letter (a song's title is in its own
+ * language). In the English app the words of an Arabic or a Hebrew title came out in the opposite order, and in an Arabic
+ * app so did the words of every English heading ("on started you Since", 1 Dec 2026).
+ */
+internal fun wordsDirection(text: String, strip: String?, after: String, app: LayoutDirection): LayoutDirection =
+    readingDirection("$text $after", readingDirection(strip.orEmpty(), app))
+
+/**
  * Words that rise out of their own line one after another, from step [at], [step] steps apart;
  * [strip], when given, sits among them on a strip of the slide's accent, slapped on at [stripAt].
  * Very long words wrap within their own line. Given a name, [behind], confetti passes behind
@@ -323,16 +379,23 @@ internal fun Words(
     val later = after.split(' ').filter { it.isNotEmpty() }
     val gap = with(LocalDensity.current) { (style.fontSize * 0.24f).toDp() }
     fun clear(i: Int, from: Float) = if (behind == null) Modifier else Modifier.overConfetti(s, "$behind/$i", from)
-    FlowRow(
-        modifier.clearAndSetSemantics { contentDescription = listOfNotNull(text, strip, after).joinToString(" ") },
-        horizontalArrangement = Arrangement.spacedBy(gap),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        before.forEachIndexed { i, word -> RisingWord(word, s, at + i * step, style, colour, clear(i, at + i * step)) }
-        if (strip != null) Strip(strip, s, stripAt, stripTurn, style)
-        later.forEachIndexed { i, word ->
-            val from = stripAt + 0.3f + i * step
-            RisingWord(word, s, from, style, colour, clear(before.size + i, from))
+    // It only puts the words in order. The lines stay on the app's side of the page, over the lines under them, and what
+    // is on the strip (a date, a song's title) is written as it is anywhere else in the app: with this direction on it too,
+    // an Arabic date under an English heading came out the other way round, on the other side (RC2, 1 Dec 2026).
+    val app = LocalLayoutDirection.current
+    val reads = wordsDirection(text, strip, after, app)
+    CompositionLocalProvider(LocalLayoutDirection provides reads) {
+        FlowRow(
+            modifier.clearAndSetSemantics { contentDescription = listOfNotNull(text, strip, after).joinToString(" ") },
+            horizontalArrangement = Arrangement.spacedBy(gap, if (reads == app) Alignment.Start else Alignment.End),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            before.forEachIndexed { i, word -> RisingWord(word, s, at + i * step, style, colour, clear(i, at + i * step)) }
+            if (strip != null) CompositionLocalProvider(LocalLayoutDirection provides app) { Strip(strip, s, stripAt, stripTurn, style) }
+            later.forEachIndexed { i, word ->
+                val from = stripAt + 0.3f + i * step
+                RisingWord(word, s, from, style, colour, clear(before.size + i, from))
+            }
         }
     }
 }
@@ -413,9 +476,125 @@ internal fun Sticker(
     }
 }
 
-/** A round lemon badge with a paper edge. */
+/**
+ * Keeps a round badge's words inside its ring. They are any time or date, in any language and in the
+ * phone's own condensed face, and the circle is narrow where the first line stands: "6:01 PM" fits,
+ * "10:45 PM" and "28 janv." are wider.
+ */
+internal object BadgeFit {
+    /** The badge's white edge, which no letter reaches: its soft inner side leaves about a dp between them. */
+    val RING = 4.dp
+
+    /** How wide the small words may be, as a part of the badge: wider than that they take two lines. */
+    const val SMALL = 0.72f
+    const val STEP = 0.03f
+    const val LEAST = 0.55f
+
+    /** How far apart, in px, the points are that stand for a letter's outline. */
+    private const val APART = 1.5f
+
+    /**
+     * A line of words: points along its letters' outlines, x from its middle and then y from its baseline, and how far
+     * its baseline is below the top of all the words it belongs to.
+     */
+    class Line(val outline: FloatArray, val baseline: Float)
+
+    /**
+     * How large to draw the [main] words, as a part of their usual size: the largest at which every letter is within
+     * [radius] of the middle, theirs and the [small] words' under them. Both stand in the middle together, [mainHeight]
+     * high at the usual size and [smallHeight], which stays. Small words that fit at no size have no say.
+     */
+    fun size(radius: Float, main: List<Line>, mainHeight: Float, small: List<Line>, smallHeight: Float): Float {
+        fun inside(lines: List<Line>, top: Float, k: Float) = lines.all { line ->
+            (line.outline.indices step 2).all { hypot(line.outline[it] * k, top + (line.baseline + line.outline[it + 1]) * k) <= radius }
+        }
+        fun top(k: Float) = -(mainHeight * k + smallHeight) / 2f
+        fun mainFits(k: Float) = inside(main, top(k), k)
+        fun smallFits(k: Float) = inside(small, top(k) + mainHeight * k, 1f)
+        val sizes = generateSequence(1f) { it - STEP }.takeWhile { it > LEAST - STEP / 2f }.toList()
+        return sizes.firstOrNull { mainFits(it) && smallFits(it) } ?: sizes.firstOrNull(::mainFits) ?: LEAST
+    }
+
+    /** Whether every line of [layout] but the first begins after a space: in Japanese, "1月28日" broke before its last letter. */
+    fun breaksAtSpaces(layout: TextLayoutResult, text: String): Boolean =
+        betweenWords((1 until layout.lineCount).map { layout.getLineStart(it) }, text)
+
+    /** Whether there is a space right before each of [starts] in [text]. */
+    fun betweenWords(starts: List<Int>, text: String): Boolean = starts.all { it in 1..text.length && text[it - 1].isWhitespace() }
+
+    /** The lines [layout] puts [text] on: the words themselves. */
+    fun broken(layout: TextLayoutResult, text: String): List<String> =
+        (0 until layout.lineCount).map { text.substring(layout.getLineStart(it), layout.getLineEnd(it, visibleEnd = true)).trim() }
+
+    /** Those lines as [face] draws them at [px], each where [layout] has it, [down] px further. */
+    fun lines(layout: TextLayoutResult, text: String, face: Typeface, px: Float, spacing: Float = 0f, down: Float = 0f): List<Line> {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; textSize = px; letterSpacing = spacing }
+        return broken(layout, text).mapIndexed { i, words ->
+            val path = android.graphics.Path()
+            paint.getTextPath(words, 0, words.length, -paint.measureText(words) / 2f, 0f, path)
+            Line(points(path), down + layout.getLineBaseline(i))
+        }
+    }
+
+    /** Points all along [path], x and then y. */
+    private fun points(path: android.graphics.Path): FloatArray {
+        val found = ArrayList<Float>()
+        val measure = PathMeasure(path, false)
+        val at = FloatArray(2)
+        do {
+            var along = 0f
+            while (along <= measure.length) {
+                if (measure.getPosTan(along, at, null)) {
+                    found += at[0]
+                    found += at[1]
+                }
+                along += APART
+            }
+        } while (measure.nextContour())
+        return found.toFloatArray()
+    }
+}
+
+/**
+ * A round lemon badge with a paper edge. It is a picture, so its words don't grow with the phone's text
+ * size. [small] takes two lines where one would be wider than the circle ("première écoute"), and
+ * [main] is drawn smaller where a letter would touch the ring (BadgeFit), on the lines it has at its
+ * usual size.
+ */
 @Composable
 internal fun Badge(main: String, s: SlideScope, at: Float, turn: Float, side: Dp, modifier: Modifier = Modifier, small: String? = null, size: Float = 26f) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val centre = androidx.compose.ui.text.style.TextAlign.Center
+    val usual = fittedDp(size, 1f)
+    val smallSize = fittedDp(11f, 1f)
+    // The half dp between its letters that the app's text has, in em: in sp it would grow.
+    val spacing = 0.5f / 11f
+    val smallStyle = LocalTextStyle.current.merge(
+        TextStyle(fontSize = fitted(11f), lineHeight = fittedLine(13.dp, 11f), fontWeight = FontWeight.Bold, letterSpacing = spacing.em, textAlign = centre)
+    )
+    val smallLayout = remember(small, smallStyle, side, density) {
+        small?.let { measurer.measure(it, smallStyle, maxLines = 2, constraints = Constraints(maxWidth = with(density) { (side * BadgeFit.SMALL).roundToPx() })) }
+    }
+    // One line stands where it always did, in the middle of 24 dp. Two are set closer, which leaves the words above them more of the circle.
+    val (above, under) = if ((smallLayout?.lineCount ?: 0) > 1) 5.dp to 2.dp else 8.5.dp to 5.5.dp
+    fun mainStyle(k: Float) = with(density) { RecapType.tag.copy(fontSize = (usual * k).dp.toSp(), lineHeight = 0.95.em, textAlign = centre) }
+    val (words, fit) = remember(main, smallLayout, side, usual, density) {
+        with(density) {
+            val wrapped = measurer.measure(main, mainStyle(1f), maxLines = 2, constraints = Constraints(maxWidth = side.roundToPx()))
+            // On two lines only where a space is between them, and otherwise on one, however wide.
+            val layout = if (BadgeFit.breaksAtSpaces(wrapped, main)) wrapped else measurer.measure(main, mainStyle(1f), softWrap = false, maxLines = 1)
+            val fit = BadgeFit.size(
+                radius = (side / 2 - BadgeFit.RING).toPx(),
+                main = BadgeFit.lines(layout, main, RecapFaces.typeface(900), usual.dp.toPx()),
+                mainHeight = layout.size.height.toFloat(),
+                small = smallLayout?.let { BadgeFit.lines(it, small.orEmpty(), Typeface.DEFAULT_BOLD, smallSize.dp.toPx(), spacing, above.toPx()) }.orEmpty(),
+                smallHeight = smallLayout?.let { above.toPx() + it.size.height + under.toPx() } ?: 0f,
+            )
+            // Smaller words would fit on fewer lines, where they would have to be smaller still.
+            BadgeFit.broken(layout, main).joinToString("\n") to fit
+        }
+    }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -424,10 +603,13 @@ internal fun Badge(main: String, s: SlideScope, at: Float, turn: Float, side: Dp
             .size(side)
             .shadow(9.dp, CircleShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
             .background(RecapInk.Lemon, CircleShape)
-            .border(4.dp, RecapInk.White, CircleShape),
+            .border(BadgeFit.RING, RecapInk.White, CircleShape),
     ) {
-        Text(main, style = RecapType.tag.copy(fontSize = size.sp, lineHeight = 0.95.em), color = RecapInk.Ink, maxLines = 2, softWrap = true, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (small != null) Text(small, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink, modifier = Modifier.padding(top = 3.dp))
+        Text(words, style = mainStyle(fit), color = RecapInk.Ink, maxLines = 2, softWrap = false)
+        if (small != null) Text(
+            small, style = smallStyle, color = RecapInk.Ink, maxLines = 2,
+            modifier = Modifier.widthIn(max = side * BadgeFit.SMALL).padding(top = above, bottom = under),
+        )
     }
 }
 
@@ -622,11 +804,9 @@ internal fun MinutesSlide(s: SlideScope) {
         Grow(room)
         val days = minutes / 1440.0
         val half = Math.round(days * 2) / 2.0
+        val hours = Recaps.wholeHours(minutes)
         val time = when {
-            days < 1 -> {
-                val hours = max(1L, Math.round(minutes / 60.0)).toInt()
-                pluralStringResource(R.plurals.recap_minutes_hours, hours, w.number(hours))
-            }
+            days < 1 -> hours?.let { pluralStringResource(R.plurals.recap_minutes_hours, it, w.number(it)) }
             half % 1.0 == 0.0 -> pluralStringResource(R.plurals.recap_minutes_days, half.toInt(), w.number(half.toInt()))
             else -> {
                 val whole = floor(half).toInt()
@@ -637,10 +817,12 @@ internal fun MinutesSlide(s: SlideScope) {
             val songMinutes = w.minutes(m.ms)
             w.boldPlural(R.plurals.recap_minutes_top, w.quantity(songMinutes), w.number(songMinutes) to true, s.shown.song(m.songId)?.title.orEmpty() to true)
         }
-        Text(
-            if (most != null) AnnotatedString("$time ") + most else AnnotatedString(time),
-            style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 4.6f),
-        )
+        val line = when {
+            time == null -> most
+            most == null -> AnnotatedString(time)
+            else -> AnnotatedString("$time ") + most
+        }
+        if (line != null) Text(line, style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 4.6f))
     }
 }
 
@@ -842,6 +1024,27 @@ internal fun StreakSlide(s: SlideScope) {
     }
 }
 
+/** Where the streak's two labels go under the calendar, in pixels: near their weeks, never over each other, never past its sides. */
+internal object StreakTags {
+    /** Kept between them: they are turned a little, so their corners stick out by about 2 dp. */
+    val GAP = 10.dp
+
+    /**
+     * The left edges of "Day 1" and of "Day N", [first] and [last] wide, which would like to be at [firstAt] and [lastAt].
+     * Too close, they go side by side, "Day 1" on the left; where [width] has no room for both, only "Day N" is shown.
+     */
+    fun places(firstAt: Int, lastAt: Int, first: Int, last: Int, width: Int, gap: Int): Pair<Int?, Int> {
+        val a = firstAt.coerceIn(0, max(0, width - first))
+        val b = lastAt.coerceIn(0, max(0, width - last))
+        val missing = a + first + gap - b
+        if (missing <= 0) return a to b
+        val both = first + gap + last
+        if (both > width) return null to b
+        val left = (a - missing / 2).coerceIn(0, width - both)
+        return left to left + first + gap
+    }
+}
+
 /** Every day of the Recap as a square, a column a week from Monday: the streak in violet, laid in one after another, other days with music in faint ink. */
 @Composable
 private fun Calendar(s: SlideScope, room: SlideRoom) {
@@ -911,15 +1114,22 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
         }
         // "Day 1" under the streak's first week, "Day 64" under its last.
         val pinTop = 16.dp + gridHeight + 8.dp
-        Tag(stringResource(R.string.recap_streak_day_first), s, at = 3.2f, turn = -6f, modifier = Modifier.offset(x = ((cell + gap) * firstCol - 20.dp).coerceAtLeast(0.dp), y = pinTop))
-        Tag(
-            stringResource(R.string.recap_streak_day_n, w.number(streak.days)), s, at = 4.2f, turn = 5f,
-            modifier = Modifier.layout { m, cs ->
-                val p = m.measure(cs.copy(minWidth = 0, minHeight = 0))
-                val x = ((cell + gap) * lastCol - 20.dp).roundToPx().coerceIn(0, max(0, cs.maxWidth - p.width))
-                layout(p.width, p.height) { p.place(x, pinTop.roundToPx()) }
+        Layout(
+            content = {
+                Tag(stringResource(R.string.recap_streak_day_first), s, at = 3.2f, turn = -6f)
+                Tag(stringResource(R.string.recap_streak_day_n, w.number(streak.days)), s, at = 4.2f, turn = 5f)
             },
-        )
+            modifier = Modifier.fillMaxSize(),
+        ) { tags, cs ->
+            val (first, last) = tags.map { it.measure(cs.copy(minWidth = 0, minHeight = 0)) }
+            fun under(col: Int) = ((cell + gap) * col - 20.dp).roundToPx()
+            val (firstX, lastX) = StreakTags.places(under(firstCol), under(lastCol), first.width, last.width, cs.maxWidth, StreakTags.GAP.roundToPx())
+            // place, not placeRelative: the squares are drawn from the left in every language.
+            layout(cs.maxWidth, cs.maxHeight) {
+                firstX?.let { first.place(it, pinTop.roundToPx()) }
+                last.place(lastX, pinTop.roundToPx())
+            }
+        }
     }
 }
 
@@ -936,6 +1146,9 @@ internal val FlowerShape = GenericShape { size, _ ->
     close()
 }
 
+/** How far inside the flower its round shadow is, as a part of the face: the circle is where the petals are on average, and the flower hides it. */
+internal const val FLOWER_SHADOW_IN = 0.04f
+
 @Composable
 internal fun ArtistsSlide(s: SlideScope) {
     val r = s.shown.recap
@@ -948,15 +1161,19 @@ internal fun ArtistsSlide(s: SlideScope) {
         val face = minOf(150.dp, room.width * 0.4f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)) {
             Box(Modifier.size(face).anchor(s, Spot.FACE)) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .enter(s, Entrance.POP, 1.2f, -4f)
-                        .shadow(10.dp, FlowerShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade)
-                        .background(RecapInk.White, FlowerShape)
-                        .padding(7.dp)
-                ) {
-                    AsyncImage(picture(first.artistId, first.topSongId), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(FlowerShape).background(Color(0xFFDDDAD3)))
+                Box(Modifier.fillMaxSize().enter(s, Entrance.POP, 1.2f, -4f)) {
+                    // Its shadow is a circle's, just inside the flower. Android works out a flower's point by point, and at some
+                    // of the sizes this one grows through it looked for the same point in two outlines that had none in common,
+                    // for twenty seconds and more: the page froze, and the app was closed (#319). A circle's is drawn another way.
+                    Box(Modifier.matchParentSize().padding(face * FLOWER_SHADOW_IN).shadow(10.dp, CircleShape, ambientColor = RecapInk.Shade, spotColor = RecapInk.Shade))
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(RecapInk.White, FlowerShape)
+                            .padding(7.dp)
+                    ) {
+                        AsyncImage(picture(first.artistId, first.topSongId), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(FlowerShape).background(Color(0xFFDDDAD3)))
+                    }
                 }
                 Badge(
                     stringResource(R.string.recap_badge_number_one), s, at = 2.2f, turn = 12f, side = face * 0.41f, size = 19f,

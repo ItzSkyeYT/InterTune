@@ -1,0 +1,7 @@
+Version 0.13.1
+
+- InterTune Recap pouvait se bloquer à la page de vos artistes sur certains téléphones. Si c'est arrivé, rouvrez-le depuis Statistiques.
+- Sécurité d'Écouter ensemble : avec une appli modifiée, quelqu'un dans votre salon pouvait fermer InterTune sur votre téléphone. Mettez à jour si vous utilisez les salons.
+- InterTune Recap : les mots des titres arabes, hébreux et persans sont dans le bon ordre.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.1

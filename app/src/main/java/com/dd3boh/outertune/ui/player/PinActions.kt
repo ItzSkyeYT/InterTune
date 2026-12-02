@@ -16,13 +16,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.FilterCenterFocus
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -47,9 +47,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalClipboard
@@ -108,12 +109,17 @@ internal class PinActions(
     val unavailable: (PlayerPin) -> Int?,
     /** Whether what it stands for is on, for the buttons that are a state: downloaded, in the library, in a room. */
     val on: (PlayerPin) -> Boolean,
+    /**
+     * Whether it is at work on the song playing, as Download is while the song downloads or waits to: a tap cancels
+     * that then, as the menu's entry does, and the button says so. It said "Download" (review of 29 Nov 2026).
+     */
+    val busy: (PlayerPin) -> Boolean,
     val run: (PlayerPin) -> Unit,
 )
 
-/** A pin's icon, the one its entry wears in the menu, [on] for the buttons that are a state. */
+/** A pin's icon, the one its entry wears in the menu, [on] for the buttons that are a state, [busy] while Download works. */
 @Composable
-internal fun pinPainter(pin: PlayerPin, on: Boolean = false): Painter = when (pin) {
+internal fun pinPainter(pin: PlayerPin, on: Boolean = false, busy: Boolean = false): Painter = when (pin) {
     PlayerPin.SHARE -> rememberVectorPainter(Icons.Rounded.Share)
     PlayerPin.LYRICS -> rememberVectorPainter(Icons.Rounded.Lyrics)
     PlayerPin.TIMER -> rememberVectorPainter(Icons.Rounded.Timer)
@@ -122,7 +128,13 @@ internal fun pinPainter(pin: PlayerPin, on: Boolean = false): Painter = when (pi
     PlayerPin.ADD_TO_QUEUE -> rememberVectorPainter(Icons.AutoMirrored.Rounded.QueueMusic)
     PlayerPin.ADD_TO_PLAYLIST -> rememberVectorPainter(Icons.AutoMirrored.Rounded.PlaylistAdd)
     PlayerPin.REMOVE_FROM_PLAYLIST -> rememberVectorPainter(Icons.Rounded.PlaylistRemove)
-    PlayerPin.DOWNLOAD -> rememberVectorPainter(if (on) Icons.Rounded.OfflinePin else Icons.Rounded.Download)
+    PlayerPin.DOWNLOAD -> rememberVectorPainter(
+        when {
+            busy -> Icons.Rounded.Downloading
+            on -> Icons.Rounded.OfflinePin
+            else -> Icons.Rounded.Download
+        }
+    )
     PlayerPin.LIBRARY -> rememberVectorPainter(if (on) Icons.Rounded.LibraryAddCheck else Icons.Rounded.LibraryAdd)
     PlayerPin.ARTIST -> painterResource(R.drawable.artist)
     PlayerPin.ALBUM -> painterResource(R.drawable.album)
@@ -136,9 +148,9 @@ internal fun pinPainter(pin: PlayerPin, on: Boolean = false): Painter = when (pi
     PlayerPin.CAST -> rememberVectorPainter(if (on) Icons.Rounded.CastConnected else Icons.Rounded.Cast)
 }
 
-/** A pin's name, its entry's in the menu, [on] for the buttons that are a state. */
+/** A pin's name, its entry's in the menu, [on] for the buttons that are a state, [busy] while Download works: what a tap does then. */
 @Composable
-internal fun pinLabel(pin: PlayerPin, on: Boolean = false): String = stringResource(
+internal fun pinLabel(pin: PlayerPin, on: Boolean = false, busy: Boolean = false): String = stringResource(
     when (pin) {
         PlayerPin.SHARE -> R.string.share
         PlayerPin.LYRICS -> R.string.player_pin_lyrics
@@ -148,7 +160,11 @@ internal fun pinLabel(pin: PlayerPin, on: Boolean = false): String = stringResou
         PlayerPin.ADD_TO_QUEUE -> R.string.add_to_queue
         PlayerPin.ADD_TO_PLAYLIST -> R.string.add_to_playlist
         PlayerPin.REMOVE_FROM_PLAYLIST -> R.string.remove_from_playlist
-        PlayerPin.DOWNLOAD -> if (on) R.string.remove_download else R.string.action_download
+        PlayerPin.DOWNLOAD -> when {
+            busy -> R.string.cancel_download
+            on -> R.string.remove_download
+            else -> R.string.action_download
+        }
         PlayerPin.LIBRARY -> if (on) R.string.remove_from_library else R.string.add_to_library
         PlayerPin.ARTIST -> R.string.view_artist
         PlayerPin.ALBUM -> R.string.view_album
@@ -217,6 +233,8 @@ internal fun rememberPinActions(
     var showSignalPath by rememberSaveable { mutableStateOf(false) }
 
     val downloaded = getDownloadState(download) == Download.STATE_COMPLETED
+    // Waiting to download counts (DownloadUtil): a tap cancels both.
+    val downloading = getDownloadState(download) == Download.STATE_DOWNLOADING
     val inLibrary = librarySong?.song?.inLibrary != null
 
     if (mediaMetadata != null && playerConnection != null) {
@@ -296,19 +314,20 @@ internal fun rememberPinActions(
         }
     }
 
-    val local = mediaMetadata?.isLocal != false
+    val local = mediaMetadata?.isLocal == true
     // A button that cannot act for this song keeps its place, greyed: hidden, it left a gap that moved the row from
     // song to song, and Niko took six pins for broken on a local song (#testers, 18 Nov 2026).
     val why: (PlayerPin) -> Int? = { pin ->
-        when (pin) {
+        // With no song there is none to say anything of: "Not for a local file" was said then (review of 29 Nov 2026).
+        if (mediaMetadata == null) null else when (pin) {
             PlayerPin.SHARE, PlayerPin.RADIO, PlayerPin.DOWNLOAD, PlayerPin.LIBRARY -> R.string.pin_not_for_local.takeIf { local }
             PlayerPin.ALBUM -> when {
                 local -> R.string.pin_not_for_local
-                mediaMetadata?.album == null -> R.string.pin_no_album
+                mediaMetadata.album == null -> R.string.pin_no_album
                 else -> null
             }
             PlayerPin.OPEN_FILE_LOCATION ->
-                R.string.pin_only_local.takeIf { mediaMetadata?.isLocal != true || mediaMetadata?.localPath.isNullOrBlank() }
+                R.string.pin_only_local.takeIf { !local || mediaMetadata.localPath.isNullOrBlank() }
             PlayerPin.ARTIST -> R.string.no_artist_found.takeIf { artists.isEmpty() }
             PlayerPin.REMOVE_FROM_PLAYLIST -> R.string.pin_not_in_playlist.takeIf { inPlaylists.isEmpty() }
             PlayerPin.RECENTRE -> R.string.pin_head_tracking_off.takeIf { playerConnection?.service?.headTracking?.isRunning != true }
@@ -327,14 +346,17 @@ internal fun rememberPinActions(
                 else -> false
             }
         },
+        busy = { pin -> pin == PlayerPin.DOWNLOAD && downloading },
         run = run@{ pin ->
+            // Needs no song, as the room's own button: in a room with nothing playing it is the way to it.
+            if (pin == PlayerPin.LISTEN_TOGETHER) return@run openRoom()
             val song = mediaMetadata ?: return@run
             val connection = playerConnection ?: return@run
-            // The greyed button's own action never runs: a tap the grey's overlay misses (the Classic circle sits
-            // 5 dp below its box), TalkBack or a keyboard would start a radio on a local file and lose the queue.
+            // The greyed button's own action never runs, however it is reached (a tap, TalkBack, a key): it would start
+            // a radio on a local file and lose the queue. What it says instead is the greyed button's whole answer.
             why(pin)?.let { Toaster.show(context, it); return@run }
             when (pin) {
-                PlayerPin.RADIO -> connection.playQueue(YouTubeQueue.radio(song), isRadio = true)
+                PlayerPin.RADIO -> connection.playQueue(YouTubeQueue.radio(song), isRadio = true, radioAsked = true)
                 PlayerPin.ADD_TO_QUEUE -> showQueues = true
                 PlayerPin.ADD_TO_PLAYLIST -> showPlaylists = true
                 // With one playlist it acts at once; with several it asks, as the menu does.
@@ -369,7 +391,12 @@ internal fun rememberPinActions(
                 }
                 PlayerPin.OPEN_FILE_LOCATION -> OpenFileLocation.open(context, song.localPath)
                 PlayerPin.DETAILS -> showDetails = true
-                PlayerPin.EQUALIZER -> {
+                // The app's own equalizer, as the menu's entry opens it: most phones have no panel of their own, and the
+                // pin then did nothing at all (29 Nov 2026).
+                PlayerPin.EQUALIZER -> if (Unreleased.EQUALIZER) {
+                    navController.navigate("settings/player/equalizer")
+                    playerBottomSheetState.collapseSoft()
+                } else {
                     val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
                         putExtra(AudioEffect.EXTRA_AUDIO_SESSION, connection.service.exoPlayer.audioSessionId)
                         putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
@@ -380,10 +407,9 @@ internal fun rememberPinActions(
                 PlayerPin.ADVANCED -> showAdvanced = true
                 PlayerPin.SIGNAL_PATH -> showSignalPath = true
                 PlayerPin.RECENTRE -> connection.service.headTracking.recentre()
-                PlayerPin.LISTEN_TOGETHER -> openRoom()
                 PlayerPin.CAST -> cast?.open?.invoke()
-                // The player's own, drawn and handled by it.
-                PlayerPin.SHARE, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.LIKE -> Unit
+                // Listen together is done above, before the song; the others are the player's own, drawn and handled by it.
+                PlayerPin.LISTEN_TOGETHER, PlayerPin.SHARE, PlayerPin.LYRICS, PlayerPin.TIMER, PlayerPin.LIKE -> Unit
             }
         },
     )
@@ -391,7 +417,12 @@ internal fun rememberPinActions(
 
 /**
  * A pinned button that can do nothing for the song playing ([PinActions.unavailable]): it keeps its place and size,
- * greyed, and a tap says why instead of doing nothing (his pick of 18 Nov 2026).
+ * greyed, and its own tap says why instead of doing nothing (his pick of 18 Nov 2026; [PinActions.run], and Share's own).
+ *
+ * Nothing lies over the button: the cover that said why took the button from TalkBack with its name, and its long press
+ * too, and it was a stop of its own for a keypad, with nothing to show for it. The fade has no layer of its own
+ * (ModulateAlpha): a layer, as Modifier.alpha makes, cuts off the Classic circle, drawn 5 dp below its box (review of
+ * 29 Nov 2026).
  */
 @Composable
 internal fun PinGreyed(why: Int?, content: @Composable () -> Unit) {
@@ -399,18 +430,11 @@ internal fun PinGreyed(why: Int?, content: @Composable () -> Unit) {
         content()
         return
     }
-    val context = LocalContext.current
-    val reason = stringResource(why)
-    Box(contentAlignment = Alignment.Center) {
-        Box(modifier = Modifier.alpha(0.38f)) { content() }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClickLabel = reason,
-                ) { Toaster.show(context, reason) }
-        )
-    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.graphicsLayer {
+            alpha = 0.38f
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
+    ) { content() }
 }

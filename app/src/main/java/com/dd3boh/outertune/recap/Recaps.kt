@@ -31,6 +31,12 @@ import java.util.Locale
 object Recaps {
     const val MINUTE_MS = 60_000L
     const val HOUR_MS = 3_600_000L
+
+    /**
+     * [minutes] in hours, to the nearest, for the line under the minutes. None under an hour, where the minutes say it
+     * all: rounded up to one, 31 minutes were "1 hour of music" (found by a tester on 29 Nov 2026).
+     */
+    fun wholeHours(minutes: Long): Int? = if (minutes < 60) null else Math.round(minutes / 60.0).toInt()
     const val DAY_MS = 86_400_000L
 
     /** Below these a year has no Recap: three songs and ten minutes are not a year to tell. */

@@ -60,9 +60,9 @@ class RoomLocalFilesTest {
 
     @Test
     fun `a path that comes from a room is not taken as a picture on this phone`() {
-        val raw = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"x","title":"t","artist":"a","thumb":"/sdcard/Pictures/me.jpg"}]}"""
+        val raw = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"/sdcard/Pictures/me.jpg"}]}"""
         assertEquals("", (TogetherMessage.decode(raw) as TogetherMessage.Queue).songs.single().thumbnail)
-        val suggest = """{"t":"suggest","song":"x","title":"t","artist":"a","thumb":"file:///sdcard/a.jpg","by":"b"}"""
+        val suggest = """{"t":"suggest","song":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"file:///sdcard/a.jpg","by":"b"}"""
         assertEquals("", (TogetherMessage.decode(suggest) as TogetherMessage.Suggest).thumbnail)
     }
 
@@ -94,7 +94,7 @@ class RoomLocalFilesTest {
             assertEquals(refused, "", TogetherMessage.thumbnailFor(refused))
         }
         // and as it is read from a room
-        val raw = """{"t":"suggest","song":"x","title":"t","artist":"a","thumb":"https://their.server.example/a.jpg","by":"b"}"""
+        val raw = """{"t":"suggest","song":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"https://their.server.example/a.jpg","by":"b"}"""
         assertEquals("", (TogetherMessage.decode(raw) as TogetherMessage.Suggest).thumbnail)
     }
 

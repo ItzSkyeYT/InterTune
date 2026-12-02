@@ -91,7 +91,7 @@ class PlayerPinsTest {
     }
 
     @Test
-    fun `every entry of the menu and Listen together can be pinned, further out than the four`() {
+    fun `almost every entry of the menu and Listen together can be pinned, further out than the four`() {
         val classic = PlayerPins.toggle(PlayerPins.read(""), PinPlace.CLASSIC, PlayerPin.RADIO)
         // Classic's default is the cast button and the heart since 20 Nov 2026: the radio goes further out than both.
         assertEquals(listOf(PlayerPin.RADIO, CAST, LIKE), classic[PinPlace.CLASSIC])
@@ -103,7 +103,7 @@ class PlayerPinsTest {
     }
 
     @Test
-    fun `the pins cover every entry of the player's menu`() {
+    fun `the pins cover every titled entry of the player's menu, all but Don't play this song`() {
         // His word of 18 Oct 2026: "plus add the listen together button, and all the other buttons in the three dot menu".
         val menu = File("src/main/java/com/dd3boh/outertune/ui/menu/PlayerMenu.kt").readText()
         val actions = File("src/main/java/com/dd3boh/outertune/ui/player/PinActions.kt").readText()
@@ -117,11 +117,32 @@ class PlayerPinsTest {
         assertTrue("the sleep timer", actions.contains("R.string.sleep_timer"))
     }
 
+    /**
+     * Two pins did not do what their entries in the menu do (29 Nov 2026): Start radio was not asked as a radio, so in a
+     * room it was taken for a tap on the song alone, and Equalizer opened the phone's panel, which most phones lack.
+     */
+    @Test
+    fun `a pinned Start radio and a pinned Equalizer do what the menu's entries do`() {
+        val menu = File("src/main/java/com/dd3boh/outertune/ui/menu/PlayerMenu.kt").readText()
+        val actions = File("src/main/java/com/dd3boh/outertune/ui/player/PinActions.kt").readText()
+        assertTrue(menu.contains("playQueue(YouTubeQueue.radio(mediaMetadata), isRadio = true, radioAsked = true)"))
+        assertTrue(actions.contains("playQueue(YouTubeQueue.radio(song), isRadio = true, radioAsked = true)"))
+        val own = Regex("""if \(Unreleased\.EQUALIZER\) \{\s*navController\.navigate\("settings/player/equalizer"\)\s*playerBottomSheetState\.collapseSoft\(\)""")
+        assertTrue("the menu's", own.containsMatchIn(menu))
+        assertTrue("the pin's", own.containsMatchIn(actions))
+    }
+
     @Test
     fun `a pinned Listen together is the room's button, never a second one beside it`() {
         val player = File("src/main/java/com/dd3boh/outertune/ui/player/Player.kt").readText()
         assertTrue(player.contains("val roomApart = inRoom && PlayerPin.LISTEN_TOGETHER !in stylePins"))
         assertFalse("the room's own button follows roomApart everywhere", Regex("""if \(inRoom\)""").containsMatchIn(player))
+        // Pinned and drawn, that is: Classic beside the queue's circle has one place fewer, and the pin furthest out,
+        // Listen together, gives way. Counted as pinned all the same, it left a room with no button (29 Nov 2026).
+        assertTrue(player.contains("PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueLayout.queueButton)).toSet()"))
+        val three = listOf(PlayerPin.LISTEN_TOGETHER, TIMER, LIKE)
+        assertTrue(PlayerPin.LISTEN_TOGETHER in PlayerPins.fit(PinPlace.CLASSIC, three, PlayerPins.classicMost(queueCircle = false)))
+        assertFalse(PlayerPin.LISTEN_TOGETHER in PlayerPins.fit(PinPlace.CLASSIC, three, PlayerPins.classicMost(queueCircle = true)))
     }
 
     @Test

@@ -84,7 +84,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.screens.recap.RecapBanner
-import com.dd3boh.outertune.ui.screens.recap.rememberRecapOnShow
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapInSettings
 
 val SETTINGS_TAG = "Settings"
 
@@ -142,7 +142,7 @@ fun SettingsScreen(
     // once"; this says "there is one now, and here it is", which is what the row needs to show.
     val pendingUpdate by LocalUpdateChecker.current.available.collectAsState()
     val updateBadgeLabel = stringResource(R.string.update_available_title)
-    val recapYear = rememberRecapOnShow()
+    val recapYear = rememberRecapInSettings()
 
     // The Testers page of a build for testers has its card above the four, and no other build has one (TesterLock.testers).
     val testers: @Composable () -> Unit = {

@@ -181,11 +181,15 @@ class PlayerConnection(
             }
                 .distinctUntilChanged()
                 .collect { (listens, muteButton, _) ->
+                    val changed = roomListens.value != listens
                     roomListens.value = listens
                     roomMuteButton.value = muteButton
                     // The room's shuffle on a guest's buttons (RoomListen.shownShuffle).
                     shuffleModeEnabled.value = shownShuffle()
-                    updateCanSkipPreviousAndNext()
+                    // Of the room, Previous and Next only hang on [roomListens]. Its first word comes as the app opens,
+                    // while the player is empty and the saved queue isn't loaded yet: asked then, both went off until
+                    // Play was tapped, though each loads the saved queue itself (30 Nov 2026, in 0.13 only).
+                    if (changed) updateCanSkipPreviousAndNext()
                 }
         }
 
@@ -459,7 +463,12 @@ class PlayerConnection(
     fun triggerShuffle() {
         // On a phone that follows a room, the room's shuffle: asked of the one in control, or who decides said (MusicService).
         if (service.roomShuffleAsked()) return
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
+        // Of the service's own player, which the tap has just loaded the saved queue into, with its shuffle (see
+        // [loadQueueIfEmpty]). [player], routed with casting built in, hears of that load only on the main looper's next
+        // turn: over a queue saved with shuffle on it still said off, so after a restart the first tap turned shuffle on
+        // once more and nothing changed (the end-to-end test of 29 Nov 2026).
+        val active = service.activePlayer
+        active.shuffleModeEnabled = !active.shuffleModeEnabled
         updateCanSkipPreviousAndNext()
     }
 

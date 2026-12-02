@@ -115,6 +115,18 @@ class RoomListenTest {
     }
 
     @Test
+    fun `the room's first word, as the app opens, leaves previous and next on for the saved queue`() {
+        assertTrue("val canSkipPrevious = MutableStateFlow(true)\n    val canSkipNext = MutableStateFlow(true)" in connection)
+        // The player is empty then: asked whether there is a next song, it says no, and the buttons that load the saved
+        // queue were off until Play was tapped (30 Nov 2026).
+        val word = connection.substringAfter("service.together.flatMapLatest { room ->").substringBefore("scope.launch {")
+        val changed = word.indexOf("val changed = roomListens.value != listens")
+        assertTrue(word, changed >= 0 && changed < word.indexOf("roomListens.value = listens\n"))
+        assertTrue(word, "if (changed) updateCanSkipPreviousAndNext()" in word)
+        assertTrue(word, word.split("updateCanSkipPreviousAndNext()").size == 2)
+    }
+
+    @Test
     fun `with control for everyone a guest's moves go to the one in control`() {
         val chose = body(session, "private fun listenerChose(")
         assertTrue(chose, chose.indexOf("askRoom(TogetherMessage.Control(to, songId = song") in 0 until chose.indexOf("sayHeld()"))
@@ -127,8 +139,8 @@ class RoomListenTest {
     @Test
     fun `a guest's move goes in its word and comes out the same`() {
         val move = TogetherMessage.Control(
-            "ab12", playing = false, songId = "s1", positionMs = 61_000L, shuffle = true, repeat = 2,
-            songs = listOf(TogetherMessage.Song("s2", "Song", "Artist", "")),
+            "ab12", playing = false, songId = "s1-aaaaaaaa", positionMs = 61_000L, shuffle = true, repeat = 2,
+            songs = listOf(TogetherMessage.Song("s2-bbbbbbbb", "Song", "Artist", "")),
         )
         assertEquals(move, TogetherMessage.decodeFrom(TogetherMessage.encode(move, sender = "cd34"), "cd34"))
         val play = TogetherMessage.Control("ab12", playing = true, at = 1_764_200_000_000L)

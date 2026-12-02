@@ -1066,10 +1066,10 @@ internal fun SetupQuestionsBody(
 }
 
 /**
- * What a question shows: its icon, its words in the card with the sentence under them, and the
- * few words it goes by once it is a row.
+ * What a question shows: its icon, its words in the card with the sentence under them, the few
+ * words it goes by once it is a row, and for the count what else a yes is for.
  */
-private data class QuestionTexts(val icon: ImageVector, val question: Int, val line: Int, val short: Int)
+private data class QuestionTexts(val icon: ImageVector, val question: Int, val line: Int, val short: Int, val more: Int? = null)
 
 /**
  * The icons are the ones the same questions have on their cards and in Settings. A word from
@@ -1094,6 +1094,8 @@ private fun SetupQuestion.texts(fromFdroid: Boolean) = when (this) {
         question = R.string.setup_count_question,
         line = R.string.setup_count_line,
         short = R.string.setup_count_short,
+        // A text of its own, so that a language whose translation is older still has it, in English.
+        more = R.string.usage_count_recap,
     )
     // ListenBrainz's words with it in Last.fm's place (Unreleased.LB_SIMILAR): the same question, the same answer.
     SetupQuestion.LASTFM -> if (Unreleased.LB_SIMILAR) QuestionTexts(
@@ -1207,6 +1209,14 @@ private fun SetupQuestionCard(texts: QuestionTexts, onAnswer: (Boolean) -> Unit)
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            texts.more?.let { more ->
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(more),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val no = stringResource(R.string.setup_no_thanks)

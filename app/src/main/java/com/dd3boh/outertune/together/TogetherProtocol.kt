@@ -182,6 +182,24 @@ sealed interface TogetherMessage {
         private const val DEV_PROOF_MAX = 160
 
         /**
+         * The ids a room's songs have: a YouTube video's, or the kind the phone's own songs have, which a room only gets
+         * made up (PhoneSongs). Like everything else a word carries it is checked as the word is read, since everyone with
+         * the room's code can write in it: ids, numbers and texts end up in the player, the queue and on the screen.
+         */
+        private val SONG_ID = Regex("[A-Za-z0-9_-]{11}|LS[A-Za-z0-9]{8}")
+
+        /** The longest title, artist and name a word is read with; a name typed in the app has at most 40 letters too. */
+        private const val TEXT_MAX = 300
+        private const val NAME_MAX = 40
+
+        /** Past the end of any song, and a little before its start, where a leader on Bluetooth can say it is. */
+        const val PAST_ANY_SONG_MS = 48 * 3_600_000L
+        private const val BEFORE_START_MS = 60_000L
+
+        /** The speeds the player's sound can have (media3's DefaultAudioSink). */
+        private val SPEEDS = 0.1..8.0
+
+        /**
          * What a room carries of a song's picture: an address on YouTube's own picture servers, and nothing else. A song
          * from a file on the phone has the file's full path there (/storage/emulated/0/Music/<folders>/<file>, the
          * folders often named after people), and it went to everyone with the room's code (review of 0.13, 18 Nov 2026);
@@ -269,10 +287,15 @@ sealed interface TogetherMessage {
             }
         }
 
-        private fun songsOf(o: JsonObject) = o["songs"]!!.jsonArray.map { item ->
+        /** A word's songs, as many as a room's word has at most: one whose id is none is left out, the others are kept. */
+        private fun songsOf(o: JsonObject) = o["songs"]!!.jsonArray.take(QUEUE_SONGS).mapNotNull { item ->
             val song = item.jsonObject
             fun f(key: String) = song[key]!!.jsonPrimitive.content
-            Song(f("id"), f("title"), f("artist"), thumbnailFor(f("thumb")), by = WhoAdded.named((song["by"] as? JsonPrimitive)?.contentOrNull))
+            if (!SONG_ID.matches(f("id"))) return@mapNotNull null
+            Song(
+                f("id"), f("title").take(TEXT_MAX), f("artist").take(TEXT_MAX), thumbnailFor(f("thumb")),
+                by = WhoAdded.named((song["by"] as? JsonPrimitive)?.contentOrNull),
+            )
         }
 
         fun decode(text: String): TogetherMessage? = runCatching { decodeObject(Json.parseToJsonElement(text) as JsonObject) }.getOrNull()
@@ -293,22 +316,28 @@ sealed interface TogetherMessage {
         private fun decodeObject(o: JsonObject): TogetherMessage? {
             fun s(key: String) = o[key]!!.jsonPrimitive.content
             fun l(key: String) = o[key]!!.jsonPrimitive.long
+            fun text(key: String) = s(key).take(TEXT_MAX)
+            fun name(key: String) = s(key).take(NAME_MAX)
+            // A word about a song whose id is none is left out whole: what is thrown here makes it null (decode).
+            fun known(id: String) = id.also { require(SONG_ID.matches(it)) { "not a song's id" } }
+            fun spot(key: String) = l(key).coerceIn(-BEFORE_START_MS, PAST_ANY_SONG_MS)
             val message = when (s("t")) {
                 "state" -> State(
-                    s("song"), s("title"), s("artist"), l("pos"), o["playing"]!!.jsonPrimitive.boolean, o["speed"]!!.jsonPrimitive.double, l("at"),
+                    known(s("song")), text("title"), text("artist"), spot("pos"), o["playing"]!!.jsonPrimitive.boolean,
+                    speed = o["speed"]!!.jsonPrimitive.double.let { if (it.isNaN()) 1.0 else it.coerceIn(SPEEDS) }, atMs = l("at"),
                     fromFile = o["file"]?.jsonPrimitive?.boolean == true,
                 )
                 "ping" -> Ping(l("c"), s("to"))
                 "pong" -> Pong(l("c"), l("h"), s("to"))
                 "here" -> Here(
-                    s("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content, o["since"]?.jsonPrimitive?.longOrNull,
+                    name("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content, o["since"]?.jsonPrimitive?.longOrNull,
                     dev = (o["dev"] as? JsonPrimitive)?.contentOrNull?.take(DEV_PROOF_MAX),
                     // Whether it takes a room handed to it, and in a host's last word whose the room is now (RoomHandOn).
                     takesRoom = (o["takes"] as? JsonPrimitive)?.booleanOrNull == true,
                     host = RoomHandOn.keyOf((o["host"] as? JsonPrimitive)?.contentOrNull),
                 )
                 "suggest" -> Suggest(
-                    s("song"), s("title"), s("artist"), thumbnailFor(s("thumb")), s("by"),
+                    known(s("song")), text("title"), text("artist"), thumbnailFor(s("thumb")), name("by"),
                     atEnd = o["end"]?.jsonPrimitive?.booleanOrNull == true,
                     batch = o["batch"]?.jsonPrimitive?.content.orEmpty().take(16),
                     index = o["i"]?.jsonPrimitive?.intOrNull ?: 0,
@@ -316,20 +345,23 @@ sealed interface TogetherMessage {
                 )
                 "queue" -> Queue(
                     songs = songsOf(o),
-                    repeat = o["repeat"]!!.jsonPrimitive.int,
+                    repeat = o["repeat"]!!.jsonPrimitive.int.coerceIn(0, 2),
                     shuffle = o["shuffle"]!!.jsonPrimitive.boolean,
                 )
-                "arrange" -> Arrange(s("song"), after = o["after"]?.jsonPrimitive?.content, remove = o["remove"]?.jsonPrimitive?.content == "true")
-                "propose" -> Propose(songsOf(o), l("pos"), s("by"))
-                "notnow" -> NotNow(s("to"), s("song"))
+                "arrange" -> Arrange(
+                    known(s("song")), after = o["after"]?.jsonPrimitive?.content?.let(::known),
+                    remove = o["remove"]?.jsonPrimitive?.content == "true",
+                )
+                "propose" -> Propose(songsOf(o), spot("pos"), name("by"))
+                "notnow" -> NotNow(s("to"), known(s("song")))
                 "control" -> Control(
                     s("to"),
                     playing = (o["playing"] as? JsonPrimitive)?.booleanOrNull,
-                    songId = (o["song"] as? JsonPrimitive)?.contentOrNull,
-                    positionMs = (o["pos"] as? JsonPrimitive)?.longOrNull?.coerceAtLeast(0),
+                    songId = (o["song"] as? JsonPrimitive)?.contentOrNull?.let(::known),
+                    positionMs = (o["pos"] as? JsonPrimitive)?.longOrNull?.coerceIn(0, PAST_ANY_SONG_MS),
                     shuffle = (o["shuffle"] as? JsonPrimitive)?.booleanOrNull,
                     repeat = (o["repeat"] as? JsonPrimitive)?.intOrNull?.coerceIn(0, 2),
-                    songs = if (o["songs"] != null) songsOf(o).take(QUEUE_SONGS) else emptyList(),
+                    songs = if (o["songs"] != null) songsOf(o) else emptyList(),
                     at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
                 )
                 "kick" -> Kick(s("to"))

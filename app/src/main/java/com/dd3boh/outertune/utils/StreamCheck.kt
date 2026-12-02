@@ -231,11 +231,16 @@ object StreamCheck {
      * song is gone" from "this client is no longer welcome": YouTube answers a client it has
      * retired with UNPLAYABLE as well, for every song at once, and reading that as the song being
      * gone would have the app looking for another copy of everything it is asked to play.
+     *
+     * A song taken down on a copyright claim reads "It was removed following a copyright removal
+     * request by ..." (30 Nov 2026: the answer of five of the six clients asked, while YouTube Music's
+     * web client says "Video unavailable"). No other word here is in that sentence: it showed as a
+     * raw error, and no other copy of the song was looked for.
      */
     private val GONE = listOf(
         "video is not available", "video unavailable", "video is unavailable",
         "video is private", "private video",
-        "has been removed", "no longer available", "terminated",
+        "has been removed", "copyright removal request", "no longer available", "terminated",
         "available in your country", "blocked it in your country",
         "requires payment", "only available to",
     )

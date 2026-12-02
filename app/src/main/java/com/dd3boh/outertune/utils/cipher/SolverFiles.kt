@@ -42,7 +42,7 @@ class SolverFiles(private val folder: File) {
         if (!ID.matches(id)) return
         attempt {
             folder.mkdirs()
-            folder.listFiles()?.filterNot { it.name.startsWith("$id.") }?.forEach { it.delete() }
+            folder.listFiles()?.filterNot { it.name.startsWith("$id$TV.") }?.forEach { it.delete() }
             write(File(folder, id + SCRIPT), text)
             write(File(folder, CURRENT), "$id $seenAt")
         }
@@ -87,8 +87,16 @@ class SolverFiles(private val folder: File) {
 
     companion object {
         private const val CURRENT = "current"
-        private const val SCRIPT = ".player.js"
-        private const val PREPARED = ".prepared.js"
+
+        /**
+         * What is kept is the TV's script of a player ([PlayerScripts.address]) and what the solver made
+         * of it. Up to 0.12.11 the web page's was kept, as "<id>.player.js" and "<id>.prepared.js", and
+         * the same player can still be the current one after the update: under a name of its own,
+         * neither of those is read again, and they go when the TV's is kept.
+         */
+        private const val TV = ".tv"
+        private const val SCRIPT = "$TV.player.js"
+        private const val PREPARED = "$TV.prepared.js"
 
         /** As PlayerScripts reads a player's name out of the page. */
         private val ID = Regex("""[A-Za-z0-9_-]{8,16}""")

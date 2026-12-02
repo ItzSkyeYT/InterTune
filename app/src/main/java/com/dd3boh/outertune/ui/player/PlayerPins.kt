@@ -18,7 +18,7 @@ import com.dd3boh.outertune.constants.PlayerPinsKey
 /**
  * A button the player can keep outside its menu (issue #27, for 0.13: "I would like the pinned
  * buttons to be configurable, so you could have other ones or even none pinned"): the four it has
- * always had, every entry of its menu, and Listen together (his word of 18 Oct 2026).
+ * always had, almost every entry of its menu (not Don't play this song), and Listen together (his word of 18 Oct 2026).
  *
  * CAST is the cast button, one of them since 0.13 (his word of 20 Nov 2026: "fix the cast button layout or like put
  * it somewhere as right now it looks bad on both portrait and landscape"): by the title until someone moves it,

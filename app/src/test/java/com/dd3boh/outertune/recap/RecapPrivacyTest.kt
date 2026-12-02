@@ -13,11 +13,12 @@ import org.junit.Test
 import java.io.File
 
 /**
- * "Worked out on this phone. Nothing was uploaded." The start screen says so, and these hold it
- * to that, read from the source as ReleasedFlagsTest reads the flags: the Recap's code talks to
- * nothing on the network but its sound, which asks YouTube for each song as playing it would and
- * for its heat map as a visitor, its one count goes through PollChecker as a banner's does
- * (RecapCountTest), the year card's second button, which on the listener's own ask puts the
+ * "Worked out on this phone, without uploading your listening." The start screen says so, and these
+ * hold it to that, read from the source as ReleasedFlagsTest reads the flags: the Recap's code talks
+ * to nothing on the network but its sound, which asks YouTube for each song as playing it would and
+ * for its heat map as a visitor, its one count goes through PollChecker as a banner's does, for
+ * someone who turned on Count this install (RecapCountTest), and wherever that yes is asked for the
+ * count is named, the year card's second button, which on the listener's own ask puts the
  * playlist on their YouTube Music account (RecapPlaylistTest), and its tools for testing stay in
  * debug builds.
  */
@@ -75,6 +76,26 @@ class RecapPrivacyTest {
     }
 
     @Test
+    fun `the start screen promises only what is kept, and every ask for the count names the Recap's`() {
+        fun text(folder: String, name: String) =
+            File("src/main/res/$folder/strings-ot.xml").readText().substringAfter("<string name=\"$name\">", "").substringBefore("</string>")
+        for ((folder, never) in mapOf("values" to "Nothing was uploaded", "values-fr" to "Rien n")) {
+            val foot = text(folder, "recap_start_foot")
+            assertTrue("$folder: no line", foot.isNotEmpty())
+            assertFalse("$folder: $foot", never in foot)
+            // The (i) beside the switch, and the sentence the two questions share.
+            assertTrue("$folder: the (i)", "Recap" in text(folder, "usage_count_enabled_info"))
+            assertTrue("$folder: the questions", "Recap" in text(folder, "usage_count_recap"))
+        }
+        // Home's card and setup's question (Welcome back's too) ask for the same yes, so both say it.
+        assertTrue("stringResource(R.string.usage_count_recap)" in code(File(sources, "ui/screens/OptInCards.kt")))
+        val setup = code(File(sources, "ui/screens/ShortSetup.kt"))
+        val question = setup.substringAfter("SetupQuestion.COUNT -> QuestionTexts(").substringBefore("SetupQuestion.LASTFM")
+        assertTrue(question, "more = R.string.usage_count_recap," in question)
+        assertTrue("the card leaves it out", "texts.more?.let" in setup)
+    }
+
+    @Test
     fun `the made-up year is written in a debug build only, and never over a phone's own listening`() {
         val sample = code(File(sources, "recap/RecapSample.kt"))
         assertTrue("fun offered() = BuildConfig.BUILD_TYPE == \"debug\" && Unreleased.RECAP" in sample)
@@ -109,9 +130,9 @@ class RecapPrivacyTest {
         assertTrue("if (BuildConfig.PREVIEW_FEATURES && Unreleased.RECAP) {" in developer.lines().map { it.trim() })
         val entry = code(File(sources, "ui/screens/recap/RecapEntry.kt"))
         // "Today is the reveal day" counts where its row is and nowhere else, for the pop-up, for the
-        // banner in Settings, for its season on Home and for a Recap opened another way, which counts
-        // as the pop-up.
-        assertEquals(4, Regex("""revealedEarly && BuildConfig\.PREVIEW_FEATURES""").findAll(entry).count())
+        // year on show, for its seasons on Home and on the Stats page (Settings' goes by that one) and
+        // for a Recap opened another way, which counts as the pop-up.
+        assertEquals(5, Regex("""revealedEarly && BuildConfig\.PREVIEW_FEATURES""").findAll(entry).count())
         assertFalse("BuildConfig.DEBUG" in entry)
     }
 }

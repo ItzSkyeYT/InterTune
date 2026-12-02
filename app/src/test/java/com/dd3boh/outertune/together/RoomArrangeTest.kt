@@ -39,17 +39,17 @@ class RoomArrangeTest {
 
     @Test
     fun `a guest's move and removal travel as they were made`() {
-        val moved = TogetherMessage.Arrange("song-b", after = "song-a")
+        val moved = TogetherMessage.Arrange("song-bbbbbb", after = "song-aaaaaa")
         assertEquals(moved, roundTrip(moved))
-        val next = TogetherMessage.Arrange("song-b")
+        val next = TogetherMessage.Arrange("song-bbbbbb")
         assertEquals(next, roundTrip(next))
         assertNull((roundTrip(next) as TogetherMessage.Arrange).after)
-        val removed = TogetherMessage.Arrange("song-b", remove = true)
+        val removed = TogetherMessage.Arrange("song-bbbbbb", remove = true)
         assertEquals(removed, roundTrip(removed))
         val o = Json.parseToJsonElement(TogetherMessage.encode(moved, sender = "ab12")).jsonObject
         assertEquals("arrange", o["t"]!!.jsonPrimitive.content)
-        assertEquals("song-b", o["song"]!!.jsonPrimitive.content)
-        assertEquals("song-a", o["after"]!!.jsonPrimitive.content)
+        assertEquals("song-bbbbbb", o["song"]!!.jsonPrimitive.content)
+        assertEquals("song-aaaaaa", o["after"]!!.jsonPrimitive.content)
         assertNull(o["remove"])
     }
 

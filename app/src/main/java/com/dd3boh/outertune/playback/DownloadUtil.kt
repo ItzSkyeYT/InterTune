@@ -603,7 +603,7 @@ class DownloadUtil @Inject constructor(
      * The simpler page (DownloadsSimpleLook.C): where the songs asked for by hand went, said once
      * they are there. Nothing where the page is today's.
      */
-    private val says = DownloadSays(context)
+    private val says = DownloadSays(context) { localMgr.folderState.value == DownloadFolderState.CANNOT_OPEN }
 
     /** Not a song already downloaded: no download lands for it, and its id waited for good. */
     private fun rememberAskedByHand(ids: List<String>) = says.asked(ids.filterNot { isDownloaded(it) })

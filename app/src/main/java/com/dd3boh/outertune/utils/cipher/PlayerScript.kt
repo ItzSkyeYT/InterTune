@@ -35,11 +35,11 @@ class PlayerScript(
  * NewPipeExtractor (YoutubeJavaScriptPlayerManager.getSignatureTimestamp). NewPipeExtractor
  * fetches the script for that and keeps the text to itself: the field is private and the class
  * that does the fetching (YoutubeJavaScriptExtractor) is not public, in v0.26.3 as in v0.26.5. So
- * the text cannot be had from it, and a solver needs the text. This fetches it the way
- * NewPipeExtractor does, from the same two addresses, and reads the timestamp with the same
- * pattern, so the app asks YouTube nothing it was not asking already:
+ * the text cannot be had from it, and a solver needs the text. This finds it the way
+ * NewPipeExtractor does, and reads the timestamp with the same pattern:
  * - [IFRAME_API], a few hundred bytes of script that name the current player;
- * - the player itself, [address], about two and a half megabytes.
+ * - the player itself, [address], about two and a half megabytes: its TV variant, where
+ *   NewPipeExtractor takes the web page's.
  *
  * The page is asked again every [REFRESH_MS], and the script only when the page names another
  * player. A script that cannot be had, or has no timestamp in it, leaves the one before in place
@@ -126,8 +126,16 @@ class PlayerScripts(
         /** The player [page] names, or null. Only ever a short name: an address is built from it. */
         fun idIn(page: String): String? = PLAYER_ID.find(page)?.groupValues?.get(1)
 
-        /** Where the script of player [id] is, as NewPipeExtractor asks for it. */
-        fun address(id: String): String = "https://www.youtube.com/s/player/$id/player_ias.vflset/en_GB/base.js"
+        /**
+         * Where the script of player [id] is: the TV's. YouTube writes one player as several scripts,
+         * one for the web page, one for TVs and so on, with one signature timestamp, and an address
+         * ciphered for the player is solved by any of them. It was the web page's
+         * (player_ias.vflset/en_GB/base.js) until 1 Dec 2026. yt-dlp's solver fails on that one in the
+         * players since 23 Nov 2026 ("a.addOnDisposeCallback is not a function", yt-dlp/yt-dlp#18123),
+         * and yt-dlp has asked for the TV's since that day. Until this did too, a song that only the
+         * web client has was called gone.
+         */
+        fun address(id: String): String = "https://www.youtube.com/s/player/$id/tv-player-ias.vflset/tv-player-ias.js"
 
         fun signatureTimestampIn(script: String): Int? =
             SIGNATURE_TIMESTAMP.find(script)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }

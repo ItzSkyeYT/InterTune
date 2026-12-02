@@ -36,7 +36,8 @@ class WelcomeBackTest {
     private val v0125 = 97          // the first build 0.12.5 can be
     private val v0129 = 101         // 0.12.9, fixes only
     private val v01210 = 102        // 0.12.10, fixes only: it took the number 0.13 was to have
-    private val v013 = 103          // the first build 0.13 can be
+    private val v01211 = 103        // 0.12.11, fixes only: it took the next one
+    private val v013 = 104          // the build 0.13 ships as (its version commit, 27 Nov 2026)
 
     private fun ids(things: List<NewThing>) = things.map { it.id }
 
@@ -440,10 +441,11 @@ class WelcomeBackTest {
     }
 
     @Test
-    fun `0_13's things wait for 0_13, and somebody on 0_12_9 or 0_12_10 is shown them all`() {
-        // The 0.13 line is still built as 0.12.10: it must not claim them before its version commit.
+    fun `0_13's things wait for 0_13, and somebody on 0_12_9, 0_12_10 or 0_12_11 is shown them all`() {
+        // The fix releases built before 0.13's version commit must not claim them.
         assertTrue(newThingsFor(v0125, buildVersionCode = v0129).none { it.release == "0.13" })
         assertTrue(newThingsFor(v0125, buildVersionCode = v01210).none { it.release == "0.13" })
+        assertTrue(newThingsFor(v0125, buildVersionCode = v01211).none { it.release == "0.13" })
         val things = newThingsFor(v0129, buildVersionCode = v013)
         // The headline features alone, in his order of 26 Nov 2026, each with a Show me (WhatsNew013Test holds the rest).
         assertEquals(
@@ -453,13 +455,16 @@ class WelcomeBackTest {
         )
         // A phone without rooms (before Android 8) is not told about them.
         assertTrue(newThingsFor(v0129, buildVersionCode = v013, install = Install(rooms = false)).none { it.id == "together" })
-        // 0.12.10, fixes only, took 102: whoever had a tour on it is owed the same nine.
+        // 0.12.10 and 0.12.11, fixes only, took 102 and 103: whoever had a tour on either is owed the same nine.
         assertEquals(ids(things), ids(newThingsFor(v01210, buildVersionCode = v013)))
+        assertEquals(ids(things), ids(newThingsFor(v01211, buildVersionCode = v013)))
         assertEquals("0.13", releaseAt(v013))
         assertEquals("0.12.8", releaseAt(v01210))
+        assertEquals("0.12.8", releaseAt(v01211))
         // The card on Home counts all nine: each has somewhere to show, in Settings or out of it.
         assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v0129, buildVersionCode = v013, enabled = true))
         assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v01210, buildVersionCode = v013, enabled = true))
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v01211, buildVersionCode = v013, enabled = true))
     }
 
     @Test

@@ -912,17 +912,24 @@ val RecapPopUpShownKey = intPreferencesKey("recapPopUpShown")
 
 /**
  * The developer options' "today is the reveal day", read only in a build that has that row
- * (BuildConfig.PREVIEW_FEATURES): the Recap's pop-up and its banner in Settings behave as they
+ * (BuildConfig.PREVIEW_FEATURES): the Recap's pop-up and its banners behave as they
  * will from the reveal day.
  */
 val RecapRevealedEarlyKey = booleanPreferencesKey("recapRevealedEarly")
 
 /**
  * The last year whose InterTune Recap was watched as far as its year card (his ask of 22 Nov 2026):
- * Home's banner is then gone for that year (rememberRecapOnHome), and Settings' and the Stats page's
- * stay. 0 for never.
+ * Home's banner is then gone for that year (rememberRecapOnHome); Settings' and the Stats page's
+ * have dates of their own. 0 for never.
  */
 val RecapWatchedKey = intPreferencesKey("recapWatched")
+
+/**
+ * The day the story of the Recap on show was first opened, as days since 1970 (LocalDate.toEpochDay):
+ * its banner leaves Settings two days later (RecapCalendar.inSettings). Not written by the pop-up
+ * coming up, only by "Open Recap". 0 for never.
+ */
+val RecapOpenedOnKey = longPreferencesKey("recapOpenedOn")
 
 /** The last year whose Recap was told about in a notification, or opened here before it could be (RecapAlert). 0 for none. */
 val RecapToldKey = intPreferencesKey("recapTold")

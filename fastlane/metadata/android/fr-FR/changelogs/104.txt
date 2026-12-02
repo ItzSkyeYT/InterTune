@@ -1,0 +1,13 @@
+Version 0.13, la plus grosse mise à jour
+
+- Votre InterTune Recap, dès le 2 décembre.
+- Écouter ensemble : vos amis entendent ce que vous jouez.
+- Cast vers les enceintes AirPlay.
+- Téléchargements en MP3, M4A, FLAC ou WAV.
+- Bloquer un artiste, ne plus jouer un titre.
+- Minuterie de sommeil enrichie.
+- Playlists dans votre ordre, avec votre pochette.
+- Scrobbling ListenBrainz, à côté de Last.fm.
+- Des centaines de bugs corrigés.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13

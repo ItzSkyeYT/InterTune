@@ -236,6 +236,7 @@ import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -444,16 +445,7 @@ fun BottomSheetPlayer(
         BatteryUse.darkTheme(if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON, batteryMode)
     }
 
-    val onBackgroundColor = when (playerBackground) {
-        PlayerBackgroundStyle.FOLLOW_THEME -> MaterialTheme.colorScheme.secondary
-        else ->
-            if (useDarkTheme)
-                MaterialTheme.colorScheme.onSurface
-            else {
-                val c = MaterialTheme.colorScheme.secondary
-                c.copy(alpha = 1f, red = c.red - 0.2f, green = c.green - 0.2f, blue = c.blue - 0.2f)
-            }
-    }
+    val onBackgroundColor = onPlayerBackground(playerBackground, useDarkTheme)
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
     val buttonsStyle by rememberEnumPreference(PlayerButtonsStyleKey, defaultValue = PlayerButtonsStyle.CLASSIC)
@@ -479,10 +471,15 @@ fun BottomSheetPlayer(
     // while it loads, so the song's own fills in below; a cast receiver has one all along, and two
     // quick skips while casting showed the first song's length for the second.
     val songId = mediaMetadata?.id
-    var position by rememberSaveable(playbackState, songId) {
+    // A restored song shows where it stopped until it is loaded into the player, which on a cold
+    // start is not until play or a tap on a control (see PlayerConnection.restoredPosition).
+    val restoredPosition by playerConnection.restoredPosition.collectAsState()
+    // Read anew as that goes: kept from the empty player, the 0 was shown for half a second as Shuffle loaded the
+    // saved queue (review of 29 Nov 2026).
+    var position by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.currentPosition)
     }
-    var duration by rememberSaveable(playbackState, songId) {
+    var duration by rememberSaveable(playbackState, songId, restoredPosition == null) {
         mutableLongStateOf(playerConnection.player.duration)
     }
     // The seek bar's faint rumble while it is dragged (Unreleased.HAPTICS_MORE, #176), and below Android 14 its
@@ -493,9 +490,6 @@ fun BottomSheetPlayer(
         mutableStateOf<Long?>(null)
     }
 
-    // A restored song shows where it stopped until it is loaded into the player, which on a cold
-    // start is not until play (see PlayerConnection.restoredPosition).
-    val restoredPosition by playerConnection.restoredPosition.collectAsState()
     // Asked for, and not read here. The position moves twice a second while a song plays, and read
     // in this body it had the whole sheet composed again each time, on every screen: the mini
     // player, the strip of covers and every control. Only the seek bar and the mini player's line
@@ -578,8 +572,12 @@ fun BottomSheetPlayer(
     // went on writing into the old song's state, and the time and both progress bars stood still
     // from the change of song until the next pause, seek or buffering.
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(playbackState, songId, lifecycleOwner) {
-        if (playbackState != STATE_READY) return@LaunchedEffect
+    // Loaded but not prepared, as when Shuffle or a seek puts the saved queue into the player before the first play
+    // after a restart: nothing was read then, and the time stood still through a seek (the end-to-end test of
+    // 29 Nov 2026). Never with an empty player, which has nothing to read.
+    val loadedUnprepared = playbackState == STATE_IDLE && restoredPosition == null && queueWindows.isNotEmpty()
+    LaunchedEffect(playbackState, songId, lifecycleOwner, loadedUnprepared) {
+        if (playbackState != STATE_READY && !loadedUnprepared) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(500)
@@ -1109,12 +1107,15 @@ fun BottomSheetPlayer(
 
             // The menu's entries among this style's pins, with their dialogs over the player
             // (PinActions). A room's own button stands apart only while the room is not pinned.
-            val stylePins = remember(pins, buttonsStyle) {
-                if (buttonsStyle == PlayerButtonsStyle.CLASSIC) pins[PinPlace.CLASSIC].orEmpty().toSet()
+            // In Classic the ones drawn: beside the queue's circle the one furthest out gives way, and counted here
+            // all the same, a pinned Listen together left a room with no button at all (review of 29 Nov 2026).
+            val stylePins = remember(pins, buttonsStyle, queueLayout.queueButton) {
+                if (buttonsStyle == PlayerButtonsStyle.CLASSIC)
+                    PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueLayout.queueButton)).toSet()
                 else (pins[PinPlace.CONNECTED_TITLE].orEmpty() + pins[PinPlace.CONNECTED_ROW].orEmpty()).toSet()
             }
-            // The cast button as one of the player's buttons (PlayerPin.CAST), lit while a receiver plays (pinActions). Not
-            // on a tablet's two panes, which keep theirs at the top right, nor without casting.
+            // The cast button as one of the player's buttons (PlayerPin.CAST): not on a tablet's two panes, which keep
+            // theirs at the top right, nor without casting.
             val castLook = rememberCastLook()
             val castShown = castLook != null && !tabletTwoPane
             val pinActions = rememberPinActions(mediaMetadata, navController, state, stylePins, inRoom, openRoom = { showRoom = true }, cast = castLook.takeIf { castShown })
@@ -1195,6 +1196,19 @@ fun BottomSheetPlayer(
                     onClick = { showRoom = true }
                 )
             }
+            // The cast button as 0.13 draws it, filled in the timer's on colour while a receiver plays and saying where it plays.
+            val castCircle: @Composable () -> Unit = {
+                castLook?.let { cast ->
+                    PlayerCircleButton(
+                        painter = rememberVectorPainter(cast.icon),
+                        contentDescription = cast.description,
+                        container = if (cast.casting) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        content = if (cast.casting) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
+                        onClick = cast.open,
+                        modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
+                    )
+                }
+            }
             val menuCircle: @Composable () -> Unit = {
                 PlayerCircleButton(
                     painter = rememberVectorPainter(Icons.Rounded.MoreVert),
@@ -1238,15 +1252,16 @@ fun BottomSheetPlayer(
                     PlayerPin.LYRICS -> lyricsCircle()
                     PlayerPin.TIMER -> timerCircle()
                     PlayerPin.LIKE -> likeCircle()
+                    PlayerPin.CAST -> castCircle()
                     else -> {
                         val on = pinActions.on(pin)
+                        val busy = pinActions.busy(pin)
                         PlayerCircleButton(
-                            painter = pinPainter(pin, on),
-                            contentDescription = pinLabel(pin, on),
+                            painter = pinPainter(pin, on, busy),
+                            contentDescription = pinLabel(pin, on, busy),
                             container = if (on) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
                             content = if (on) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onPrimary,
                             onClick = { pinActions.run(pin) },
-                            modifier = if (pin == PlayerPin.CAST) Modifier.tourTarget(Tour.PLAYER_CAST) else Modifier,
                         )
                     }
                 }
@@ -1364,18 +1379,32 @@ fun BottomSheetPlayer(
                         // Opens and closes the lyrics: as cast and the menu under Strong.
                         tap = Feel.FIRM,
                     )
+                    // In share's colours, the timer's on colour while a receiver plays.
+                    PlayerPin.CAST -> castLook?.let { cast ->
+                        PlayerActionSegment(
+                            painter = rememberVectorPainter(cast.icon),
+                            contentDescription = cast.description,
+                            shape = shape,
+                            container = if (cast.casting) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
+                            content = if (cast.casting) MaterialTheme.colorScheme.onTertiary else MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = cast.open,
+                            backdrop = buttonBackdrop,
+                            glassIntensity = glassIntensity,
+                            modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
+                        )
+                    }
                     else -> {
                         val on = pinActions.on(pin)
+                        val busy = pinActions.busy(pin)
                         PlayerActionSegment(
-                            painter = pinPainter(pin, on),
-                            contentDescription = pinLabel(pin, on),
+                            painter = pinPainter(pin, on, busy),
+                            contentDescription = pinLabel(pin, on, busy),
                             shape = shape,
                             container = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
                             content = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
                             onClick = { pinActions.run(pin) },
                             backdrop = buttonBackdrop,
                             glassIntensity = glassIntensity,
-                            modifier = if (pin == PlayerPin.CAST) Modifier.tourTarget(Tour.PLAYER_CAST) else Modifier,
                         )
                     }
                 }
@@ -1595,11 +1624,27 @@ fun BottomSheetPlayer(
                                 onClick = playerConnection::toggleLike,
                                 tap = if (liked) Feel.POP else Feel.DOUBLE,
                             )
+                            PlayerPin.CAST -> castLook?.let { cast ->
+                                PlayerActionSegment(
+                                    painter = rememberVectorPainter(cast.icon),
+                                    contentDescription = cast.description,
+                                    shape = shape,
+                                    container = if (cast.casting) MaterialTheme.colorScheme.primary else inactive,
+                                    filled = cast.casting,
+                                    content = if (cast.casting) MaterialTheme.colorScheme.onPrimary else onBackgroundColor,
+                                    width = actionWidth,
+                                    backdrop = buttonBackdrop,
+                                    glassIntensity = glassIntensity,
+                                    onClick = cast.open,
+                                    modifier = Modifier.tourTarget(Tour.PLAYER_CAST),
+                                )
+                            }
                             else -> {
                                 val on = pinActions.on(pin)
+                                val busy = pinActions.busy(pin)
                                 PlayerActionSegment(
-                                    painter = pinPainter(pin, on),
-                                    contentDescription = pinLabel(pin, on),
+                                    painter = pinPainter(pin, on, busy),
+                                    contentDescription = pinLabel(pin, on, busy),
                                     shape = shape,
                                     container = if (on) MaterialTheme.colorScheme.primary else inactive,
                                     filled = on,
@@ -1608,7 +1653,6 @@ fun BottomSheetPlayer(
                                     backdrop = buttonBackdrop,
                                     glassIntensity = glassIntensity,
                                     onClick = { pinActions.run(pin) },
-                                    modifier = if (pin == PlayerPin.CAST) Modifier.tourTarget(Tour.PLAYER_CAST) else Modifier,
                                 )
                             }
                         } }

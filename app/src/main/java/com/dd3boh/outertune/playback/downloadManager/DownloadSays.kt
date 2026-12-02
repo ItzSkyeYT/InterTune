@@ -27,7 +27,11 @@ import java.util.concurrent.ConcurrentHashMap
  * app. Only for downloads asked for by hand, never for the ones a like or a sync starts. Says
  * nothing where the page is today's.
  */
-class DownloadSays(private val context: Context) {
+class DownloadSays(
+    private val context: Context,
+    /** Whether the folder saved in Settings does not open now, so that everything stays inside the app. */
+    private val folderCannotOpen: () -> Boolean = { false },
+) {
     /** The songs asked for by hand whose end has not been said yet. */
     private val asked = ConcurrentHashMap.newKeySet<String>()
 
@@ -52,7 +56,9 @@ class DownloadSays(private val context: Context) {
     /**
      * The downloads [just] are finished, and moved into the folder where there is one: said for
      * the ones asked for by hand, with how many are files in the folder now ([inFolder]) or, when
-     * none is, that they are kept inside the app.
+     * none is, that they are kept inside the app. With a folder that does not open, it says that instead, in the
+     * words the first one after a start has too (DownloadUtil.notifyIfFolderCannotOpen). A message takes the place
+     * of the one before, so "kept inside the app" put that one away before it could be read (a tester, 29 Nov 2026).
      */
     fun whenDone(just: Set<String>, inFolder: (String) -> Boolean) {
         val mine = just.filter { asked.remove(it) }
@@ -61,8 +67,11 @@ class DownloadSays(private val context: Context) {
         val name = if (there > 0) folder() else null
         Log.i(TAG, "Said where ${mine.size} downloads went, $there of them in the folder")
         say(
-            if (name != null) context.resources.getQuantityString(R.plurals.dl_simple_saved_to, there, there, name)
-            else context.resources.getQuantityString(R.plurals.dl_simple_saved_inside, mine.size, mine.size)
+            when {
+                name != null -> context.resources.getQuantityString(R.plurals.dl_simple_saved_to, there, there, name)
+                there == 0 && folderCannotOpen() -> context.getString(R.string.dl_folder_cannot_open_notice)
+                else -> context.resources.getQuantityString(R.plurals.dl_simple_saved_inside, mine.size, mine.size)
+            }
         )
     }
 

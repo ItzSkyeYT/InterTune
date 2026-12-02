@@ -193,4 +193,18 @@ class PlaylistYouTubeSearchTest {
         val screen = code("ui/screens/playlist/LocalPlaylistScreen.kt").lines().joinToString("\n") { it.substringBefore("//") }
         assertEquals(1, Regex("""Unreleased\.PLAYLIST_YT_SEARCH\b""").findAll(screen).count())
     }
+
+    /** The best match came in above the row the list kept in place, under the search box (a tester, 29 Nov 2026). */
+    @Test
+    fun `each search starts at its best match, and a block from a song's menu leaves the list where it is`() {
+        val screen = code("ui/screens/playlist/LocalPlaylistScreen.kt")
+        val state = screen.substringAfter("val lazyListState = rememberLazyListState()").substringBefore("var dragInfo by remember")
+        assertTrue(state, "val addWaiting = PlaylistSearch.waiting(query.text, addAnswered, addSearching)" in state)
+        assertTrue(state, "LaunchedEffect(searchOnline, addWaiting, addAnswered) {\n        if (searchOnline) lazyListState.scrollToItem(0)\n    }" in state)
+        // The songs of an answer are there before the answer is said, so the list goes to the top of the new ones.
+        val model = code("viewmodels/LocalPlaylistViewModel.kt")
+        assertTrue("_addResults.value = ContentFilter.current.apply(addSent)\n                _addAnswered.value = query" in model)
+        // A block changes the songs alone.
+        assertTrue("ContentFilter.changes.drop(1).collect { filter -> _addResults.value = filter.apply(addSent) }" in model)
+    }
 }

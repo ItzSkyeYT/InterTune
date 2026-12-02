@@ -144,6 +144,39 @@ class WhoAddedTest {
     }
 
     @Test
+    fun `what someone put in the queue before this room knew of it stays theirs when this phone sends it`() {
+        // The app was ended in the middle of a room, or a second room has the first one's queue: the host sent the guest's
+        // song with the rest of its queue, and it was the host's from then on (a tester, 30 Nov 2026).
+        val added = WhoAdded(host, before = { it == "guest1" })
+        assertEquals(WhoAdded.SOMEONE, added.sent("guest1"))
+        assertFalse(added.learns("guest1"))
+        assertNull("this phone's own", added.sent("radio1"))
+        assertTrue(added.learns("radio1"))
+        assertEquals(WhoAdded.Carried(mine = listOf("radio1"), theirs = listOf("guest1")), added.carried())
+        assertEquals("and the same the next time it is sent", WhoAdded.SOMEONE, added.sent("guest1"))
+        // Its own once this phone puts it in itself, as ever.
+        added.mine(listOf("guest1"))
+        assertNull(added.sent("guest1"))
+        assertTrue(added.learns("guest1"))
+    }
+
+    @Test
+    fun `each change of whose a song is counts, and a word said again doesn't`() {
+        val added = WhoAdded(host)
+        assertEquals(0, added.changes)
+        added.put("a", guest)
+        added.put("a", guest)
+        assertEquals(1, added.changes)
+        added.sent("b")
+        added.sent("b")
+        assertEquals(2, added.changes)
+        added.mine(listOf("a"))
+        assertEquals(3, added.changes)
+        added.put("a", guest)
+        assertEquals("it stays this phone's", 3, added.changes)
+    }
+
+    @Test
     fun `only so many songs are remembered, the oldest word first`() {
         val added = WhoAdded(host, kept = 3)
         listOf("1", "2", "3", "4").forEach { added.put(it, guest) }
@@ -155,25 +188,25 @@ class WhoAddedTest {
 
     @Test
     fun `the room's queue names whoever added a song only when it is not the sender's own`() {
-        val queue = TogetherMessage.Queue(listOf(song("x"), song("y", by = guest)), repeat = 0, shuffle = false)
+        val queue = TogetherMessage.Queue(listOf(song("xxxxxxxxxxx"), song("yyyyyyyyyyy", by = guest)), repeat = 0, shuffle = false)
         val text = TogetherMessage.encode(queue)
         val songs = Json.parseToJsonElement(text).jsonObject["songs"]!!.jsonArray.map { it.jsonObject }
         assertFalse("the sender's own song names nobody", "by" in songs[0])
         assertTrue("by" in songs[1])
         assertEquals(queue, TogetherMessage.decode(text))
         // and a proposal, as the queue of the guest that proposes
-        val propose = TogetherMessage.Propose(listOf(song("p", by = host)), positionMs = 1_000, by = "Skye")
+        val propose = TogetherMessage.Propose(listOf(song("ppppppppppp", by = host)), positionMs = 1_000, by = "Skye")
         assertEquals(propose, TogetherMessage.decode(TogetherMessage.encode(propose)))
     }
 
     @Test
     fun `a word from an older build names nobody, and a name that is no key is read as nobody`() {
-        val old = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"x","title":"t","artist":"a","thumb":""}]}"""
+        val old = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":""}]}"""
         assertNull((TogetherMessage.decode(old) as TogetherMessage.Queue).songs.single().by)
         for (bad in listOf("\"Skye\"", "\"${"A".repeat(64)}\"", "123", "{}", "null")) {
-            val text = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"x","title":"t","artist":"a","thumb":"","by":$bad}]}"""
+            val text = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"","by":$bad}]}"""
             val queue = TogetherMessage.decode(text) as? TogetherMessage.Queue
-            assertEquals("the queue itself is still taken: $bad", "x", queue?.songs?.single()?.id)
+            assertEquals("the queue itself is still taken: $bad", "dQw4w9WgXcQ", queue?.songs?.single()?.id)
             assertNull(bad, queue?.songs?.single()?.by)
         }
         assertEquals(WhoAdded.SOMEONE, WhoAdded.named(WhoAdded.SOMEONE))
@@ -193,6 +226,8 @@ class WhoAddedTest {
         val theirs = heard.copy(learn = false)
         assertEquals(0.0, Signals.value(theirs, null), 0.0)
         assertTrue(EngineListens.picks(listOf(theirs)).isEmpty())
+        // What the engine adds up from its listens is held by NotLearnedFromTest, the rows made in the database by
+        // RecommendationSqlTest, and the queue a room leaves by AfterRoomTest: on 29 Nov 2026 only these two were.
     }
 
     // The wiring: where the room puts songs in, it says whose; the listen and the queue's run ask.
@@ -229,15 +264,15 @@ class WhoAddedTest {
     @Test
     fun `the listen of someone else's song is written not to learn from, and this phone's own as ever`() {
         val note = body(service, "private fun noteTransition(")
-        assertTrue(note.indexOf("val roomLearns = together.value?.learnsFrom(id)") in 0 until note.indexOf("val info = StartInfo("))
+        assertTrue(note.indexOf("val roomLearns = roomTeaches(id)") in 0 until note.indexOf("val info = StartInfo("))
         assertTrue("learn = (q?.learn ?: true) && roomLearns != false," in note)
         // the listen row takes it from the play's start, as it takes the queue's own switch
         assertTrue("learn = info.learn, runId = info.runId" in body(service, "private fun openListen("))
         // the queue's run hears it and takes nothing from it
-        assertTrue("learns = together.value?.learnsFrom(it.mediaId) != false," in service)
+        assertTrue("learns = roomTeaches(it.mediaId) != false," in service)
         // a like is kept, and answered by nothing
         val like = body(service, "fun toggleLike(")
-        assertTrue(like.indexOf("if (together.value?.learnsFrom(song.id) == false) return@launch") in 0 until like.indexOf("heard.liked(song.id)"))
+        assertTrue(like.indexOf("if (roomTeaches(song.id) == false) return@launch") in 0 until like.indexOf("heard.liked(song.id)"))
         // a swipe out says nothing against its artists
         assertTrue("heard.removedByHand(song.id, song.title, song.artists.map { it.name }, learns)" in body(service, "fun noteRemovedByHand("))
         // a skip of it rests nothing, as it teaches nothing

@@ -1,0 +1,13 @@
+Version 0.13, the biggest update yet
+
+- Your InterTune Recap, from 2 December.
+- Listen together: friends hear what you play on their phones.
+- AirPlay speakers in the cast list.
+- Downloads as MP3, M4A, FLAC or WAV.
+- Block an artist, or keep a song from playing.
+- A sleep timer with more ways to stop.
+- Your playlists in your own order, with your own cover.
+- Scrobble to ListenBrainz, beside Last.fm.
+- Hundreds of bug and crash fixes.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13
