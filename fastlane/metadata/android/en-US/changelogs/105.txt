@@ -1,6 +1,7 @@
 Version 0.13.1
 
-- Security fix for Listen together: someone in your room could use a modified app to make InterTune close on your phone. InterTune now checks everything it gets from a room. If you use rooms, please update.
-- InterTune Recap: words are in the right order in Arabic, Hebrew and Persian titles, and in English headings when the app is in one of those languages.
+- InterTune Recap could freeze on the page with your artists on some phones. If it did, open your Recap again from Stats.
+- Security fix for Listen together: someone in your room could use a modified app to make InterTune crash on your phone. If you use rooms, please update.
+- InterTune Recap: words are in the right order in Arabic, Hebrew and Persian titles.
 
 https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.1
