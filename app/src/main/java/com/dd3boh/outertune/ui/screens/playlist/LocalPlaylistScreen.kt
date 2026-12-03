@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -90,6 +91,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -181,6 +183,9 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.HeaderButtonsBelow
+import com.dd3boh.outertune.ui.utils.HeaderTop
+import com.dd3boh.outertune.ui.utils.LocalHeaderRoom
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
@@ -944,6 +949,7 @@ fun LocalPlaylistScreen(
                         )
                     }
                 },
+                stacked = true,
             ) { half ->
                 LazyColumn(
                     state = lazyListState,
@@ -1143,18 +1149,15 @@ fun LocalPlaylistHeader(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.padding(12.dp)
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            itemVerticalAlignment = Alignment.CenterVertically
-        ) {
+        // The cover, at [side]: a tap on it chooses another where one can be chosen.
+        val coverAt: @Composable (Dp) -> Unit = { side ->
             val cover: @Composable () -> Unit = {
                 PlaylistThumbnail(
                     playlist = playlist.playlist,
                     thumbnails = playlist.thumbnails,
-                    size = coverSize,
+                    size = side,
                     shape = RoundedCornerShape(AlbumCornerRadius),
-                    iconPadding = coverSize / 16,
+                    iconPadding = side / 16,
                     iconTint = LocalContentColor.current.copy(alpha = 0.8f),
                 )
             }
@@ -1168,11 +1171,9 @@ fun LocalPlaylistHeader(
             } else {
                 cover()
             }
-
-            Column(
-                verticalArrangement = Arrangement.Center,
-                modifier = if (onOneLine) Modifier.widthIn(max = paneWidth - 36.dp - coverSize) else Modifier,
-            ) {
+        }
+        // The name, the counts and the buttons beside the cover, or under it on a tablet.
+        val info: @Composable ColumnScope.() -> Unit = {
                 AutoResizeText(
                     text = playlist.playlist.name,
                     fontWeight = FontWeight.Bold,
@@ -1291,6 +1292,22 @@ fun LocalPlaylistHeader(
                         }
                     }
                 }
+        }
+
+        if (LocalHeaderRoom.current != null) {
+            // On a tablet beside the list (HeaderBesideList): the cover large above the rest, as the music apps do.
+            HeaderTop(upright = coverSize, gap = 12.dp, below = HeaderButtonsBelow, cover = coverAt, info = info)
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                coverAt(coverSize)
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    modifier = if (onOneLine) Modifier.widthIn(max = paneWidth - 36.dp - coverSize) else Modifier,
+                ) { info() }
             }
         }
 

@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -91,5 +92,31 @@ class LandscapeSourceTest {
             assertTrue(name, Regex("""if \(localLibEnable && showStoragePerm && LocalBannerInPlace\.current""").containsMatchIn(screen))
             assertEquals(name, 2, Regex("""SideBySide\(.*banner = \{ LibraryStorageBanner\(\) \}\)""").findAll(screen).count())
         }
+    }
+
+    /**
+     * On a tablet an album's and a playlist's header fill their half as the music apps do (3 Dec 2026): the cover large
+     * above the title and the buttons (HeaderTop), in a column in the middle of the half (HeaderBesideList's stacked). An
+     * artist's picture fills its half already and is not stacked. Upright and on a phone on its side HeaderTop is the row
+     * it always was.
+     */
+    @Test
+    fun `an album's and a playlist's header stack on a tablet, local ones too, and an artist's does not`() {
+        val screens = File(sources, "com/dd3boh/outertune/ui/screens")
+        for (path in listOf("AlbumScreen.kt", "playlist/OnlinePlaylistScreen.kt", "playlist/AutoPlaylistScreen.kt", "playlist/LocalPlaylistScreen.kt")) {
+            val text = File(screens, path).readText()
+            assertTrue(path, "stacked = true" in text)
+            assertTrue(path, "HeaderTop(" in text)
+            assertTrue(path, "below = HeaderButtonsBelow" in text || "below = if (strictShown) HeaderButtonsBelow + 12.dp + strictHeight else HeaderButtonsBelow" in text)
+        }
+        // The favourites' switch between the name and Play is left room as well, as tall as it is laid out.
+        val auto = File(screens, "playlist/AutoPlaylistScreen.kt").readText()
+        assertTrue(".onSizeChanged { strictHeight = with(density) { it.height.toDp() } }" in auto)
+        assertFalse("stacked = true" in File(screens, "artist/ArtistScreen.kt").readText())
+        val landscape = File(sources, "com/dd3boh/outertune/ui/utils/Landscape.kt").readText()
+        assertTrue(landscape, "if (stacked && LocalLandscape.current.tablet) {" in landscape)
+        assertTrue(landscape, "val HeaderMaxWidth = 400.dp" in landscape)
+        // Its upright row: the cover, then the rest beside it, a gap apart, in the middle of the row's height.
+        assertTrue(landscape, "horizontalArrangement = Arrangement.spacedBy(gap),\n            verticalAlignment = Alignment.CenterVertically," in landscape)
     }
 }

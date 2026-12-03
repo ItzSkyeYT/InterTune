@@ -7,9 +7,13 @@
 package com.dd3boh.outertune.ui.utils
 
 import android.view.WindowManager
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -18,8 +22,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -33,9 +39,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -325,6 +333,12 @@ val LocalBannerInPlace = staticCompositionLocalOf { true }
 fun HeaderBesideList(
     header: (@Composable () -> Unit)?,
     headerInsets: WindowInsets = headerPaneInsets(),
+    /**
+     * A header that stacks on a tablet (HeaderTop: an album's, a playlist's): there its half has a column of its own, no
+     * wider than [HeaderMaxWidth] and its padding, in the middle of the half both ways, with the height it may fill
+     * ([LocalHeaderRoom]). An artist's picture, which fills its half, does not ask for it.
+     */
+    stacked: Boolean = false,
     list: @Composable (Modifier) -> Unit,
 ) {
     Row(
@@ -333,17 +347,121 @@ fun HeaderBesideList(
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
     ) {
         if (header != null) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(headerInsets)
-            ) { header() }
+            if (stacked && LocalLandscape.current.tablet) {
+                StackedHeaderPane(headerInsets, header)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .windowInsetsPadding(headerInsets)
+                ) { header() }
+            }
         }
         list(Modifier.weight(1f))
     }
 }
+
+/**
+ * A tablet's half for a stacked header ([HeaderBesideList]): the header in a column at most [HeaderMaxWidth] wide, less
+ * its 12dp padding either side, in the middle of the half both ways once it fits, scrolling where it does not. The half
+ * held a phone's header in its top corner, a 144dp cover with the title beside it, and then nothing down to the foot
+ * of the screen (3 Dec 2026).
+ */
+@Composable
+private fun RowScope.StackedHeaderPane(headerInsets: WindowInsets, header: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+        val density = LocalDensity.current
+        val room = with(density) { maxHeight - headerInsets.getTop(this).toDp() - headerInsets.getBottom(this).toDp() }
+        val column = min(maxWidth, HeaderMaxWidth + HeaderPadding * 2)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(headerInsets)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = room)
+            ) {
+                Box(Modifier.width(column)) {
+                    CompositionLocalProvider(LocalHeaderRoom provides HeaderRoom(height = room - HeaderPadding * 2)) { header() }
+                }
+            }
+        }
+    }
+}
+
+/** The widest a stacked header's column is on a tablet ([HeaderTop]): its cover's side at the most. */
+val HeaderMaxWidth = 400.dp
+
+/** The padding round a page's header, the 12dp every header here has. */
+private val HeaderPadding = 12.dp
+
+/** What a header stacked on a tablet ([StackedHeaderPane]) may fill: the height its half has inside its padding. */
+@Immutable
+data class HeaderRoom(val height: Dp)
+
+/** Given to a header in a tablet's half (HeaderBesideList with stacked); null upright and on a phone on its side. */
+val LocalHeaderRoom = staticCompositionLocalOf<HeaderRoom?> { null }
+
+/**
+ * A page's cover with its title and its buttons ([info]). Upright and on a phone on its side it is the row it always was:
+ * the cover at [upright], [info] beside it [gap] away. In a tablet's half beside the list ([LocalHeaderRoom]) the cover
+ * is large and above them, as the music apps lay out a tablet: as wide as the header's column ([HeaderMaxWidth] at the
+ * most), and smaller where the height would leave the buttons the header puts under it ([below], its padding included)
+ * out of sight, in the middle of the column then. [cover] is handed its side.
+ */
+@Composable
+fun HeaderTop(
+    upright: Dp,
+    gap: Dp,
+    below: Dp,
+    cover: @Composable (side: Dp) -> Unit,
+    info: @Composable ColumnScope.() -> Unit,
+) {
+    val room = LocalHeaderRoom.current
+    if (room == null) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            cover(upright)
+            Column(verticalArrangement = Arrangement.Center) { info() }
+        }
+        return
+    }
+    SubcomposeLayout { constraints ->
+        val width = constraints.maxWidth
+        val loose = Constraints(maxWidth = width)
+        val infoPlaced = subcompose("info") { Column(verticalArrangement = Arrangement.Center) { info() } }.map { it.measure(loose) }
+        val infoHeight = infoPlaced.maxOfOrNull { it.height } ?: 0
+        val gapPx = StackedGap.roundToPx()
+        val side = stackedCoverSide(width, room.height.roundToPx() - below.roundToPx(), infoHeight, gapPx, upright.roundToPx())
+        val coverPlaced = subcompose("cover") { cover(side.toDp()) }.map { it.measure(loose) }
+        val coverHeight = coverPlaced.maxOfOrNull { it.height } ?: 0
+        layout(width, coverHeight + gapPx + infoHeight) {
+            coverPlaced.forEach { it.place((width - it.width) / 2, 0) }
+            infoPlaced.forEach { it.place(0, coverHeight + gapPx) }
+        }
+    }
+}
+
+/** Between a stacked header's cover and its title. */
+private val StackedGap = 16.dp
+
+/** What a page's header puts under its title and buttons: the 12dp gap and the 48dp row of Play and Shuffle. */
+val HeaderButtonsBelow = 60.dp
+
+/**
+ * A stacked header's cover side in px: the column's [width], or what the [room] leaves once the title and the rest
+ * ([infoHeight]) and the [gap] have theirs, the smaller; never under the size it has upright ([upright]), which scrolls.
+ */
+internal fun stackedCoverSide(width: Int, room: Int, infoHeight: Int, gap: Int, upright: Int): Int =
+    minOf(width, room - infoHeight - gap).coerceAtLeast(minOf(upright, width))
 
 /**
  * What the list's half of [HeaderBesideList] keeps clear of above and below: the mini player,

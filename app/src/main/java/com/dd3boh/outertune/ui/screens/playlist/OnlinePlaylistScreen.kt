@@ -109,6 +109,8 @@ import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.HeaderButtonsBelow
+import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.utils.linkStylesWithFocus
 import com.dd3boh.outertune.ui.utils.paneInsets
@@ -322,22 +324,21 @@ fun OnlinePlaylistScreen(
             Column(
                 modifier = Modifier.padding(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AsyncImage(
-                        model = playlist.thumbnail,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(AlbumThumbnailSize)
-                            .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                    )
-
-                    Spacer(Modifier.width(16.dp))
-
-                    Column(
-                        verticalArrangement = Arrangement.Center,
-                    ) {
+                // The cover and, beside it, the title and its buttons: on a tablet the cover large above them (HeaderTop).
+                HeaderTop(
+                    upright = AlbumThumbnailSize,
+                    gap = 16.dp,
+                    below = HeaderButtonsBelow,
+                    cover = { side ->
+                        AsyncImage(
+                            model = playlist.thumbnail,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(side)
+                                .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                        )
+                    },
+                    info = {
                         AutoResizeText(
                             text = playlist.title,
                             fontWeight = FontWeight.Bold,
@@ -530,8 +531,8 @@ fun OnlinePlaylistScreen(
                                 )
                             }
                         }
-                    }
-                }
+                    },
+                )
 
                 Spacer(Modifier.height(12.dp))
 
@@ -753,6 +754,7 @@ fun OnlinePlaylistScreen(
             val shown = playlist?.takeIf { !isSearching }
             HeaderBesideList(
                 header = shown?.let { { header(it) } },
+                stacked = true,
             ) { half ->
                 LazyColumn(
                     state = lazyListState,

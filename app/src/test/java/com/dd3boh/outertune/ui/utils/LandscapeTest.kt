@@ -111,6 +111,17 @@ class LandscapeTest {
     }
 
     @Test
+    fun `a stacked header's cover is its column's width, smaller where Play would go out of sight, never under its upright size`() {
+        // 1536x960: the column is 400 wide and the room 820 under Play's 60: the cover is the whole column.
+        assertEquals(400, stackedCoverSide(width = 400, room = 820, infoHeight = 156, gap = 16, upright = 144))
+        // 960x600: 396 of room under Play: the cover gives way so Play stays in sight.
+        assertEquals(224, stackedCoverSide(width = 400, room = 396, infoHeight = 156, gap = 16, upright = 144))
+        // Shorter still it keeps its upright size, and the half scrolls.
+        assertEquals(144, stackedCoverSide(width = 400, room = 300, infoHeight = 156, gap = 16, upright = 144))
+        assertEquals(120, stackedCoverSide(width = 120, room = 100, infoHeight = 156, gap = 16, upright = 144))
+    }
+
+    @Test
     fun `a small window is short without being wide`() {
         assertFalse(window(300, 250).active)
         assertFalse(window(448, 300).active)

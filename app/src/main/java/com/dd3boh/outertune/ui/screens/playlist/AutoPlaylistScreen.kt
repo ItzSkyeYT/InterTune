@@ -68,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -112,6 +113,8 @@ import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.HeaderButtonsBelow
+import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.component.FontSizeRange
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
@@ -380,35 +383,39 @@ fun AutoPlaylistScreen(
         // the window showed, but stands beside the list in a half of its own (Landscape.kt).
         val twoPanes = rememberHeaderBeside()
         val header = @Composable {
+                // The favourites' switch stands between the name and Play: on a tablet the picture leaves it room as well,
+                // as tall as it was last laid out (its words take one line or two).
+                val strictShown = playlistType == PlaylistType.FAVOURITES && Unreleased.FAVOURITES_GUESTS && songs.isNotEmpty()
+                var strictHeight by remember { mutableStateOf(48.dp) }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(12.dp)
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(AlbumThumbnailSize)
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-                                    shape = RoundedCornerShape(ThumbnailCornerRadius)
-                                )
-                        ) {
-                            Icon(
-                                imageVector = thumbnail,
-                                contentDescription = null,
-                                tint = LocalContentColor.current.copy(alpha = 0.8f),
+                    // The picture and, beside it, the name and its buttons: on a tablet the picture large above them (HeaderTop).
+                    HeaderTop(
+                        upright = AlbumThumbnailSize,
+                        gap = 12.dp,
+                        below = if (strictShown) HeaderButtonsBelow + 12.dp + strictHeight else HeaderButtonsBelow,
+                        cover = { side ->
+                            Box(
                                 modifier = Modifier
-                                    .size(AlbumThumbnailSize / 2 + 16.dp)
-                                    .align(Alignment.Center)
-                            )
-                        }
-
-                        Column(
-                            verticalArrangement = Arrangement.Center,
-                        ) {
+                                    .size(side)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
+                                        shape = RoundedCornerShape(ThumbnailCornerRadius)
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = thumbnail,
+                                    contentDescription = null,
+                                    tint = LocalContentColor.current.copy(alpha = 0.8f),
+                                    modifier = Modifier
+                                        .size(side / 2 + 16.dp * (side / AlbumThumbnailSize))
+                                        .align(Alignment.Center)
+                                )
+                            }
+                        },
+                        info = {
                             AutoResizeText(
                                 text = playlist.name,
                                 fontWeight = FontWeight.Bold,
@@ -507,14 +514,14 @@ fun AutoPlaylistScreen(
                                     }
                                 }
                             }
-                        }
-                    }
+                        },
+                    )
 
                     // Whether similar artists join the favourites. Here, above the buttons that
                     // play the list, and not in Settings: it is about this one list, and the list
                     // underneath shows at once what it did. The whole row is the switch, so a
                     // screen reader says its name with its state.
-                    if (playlistType == PlaylistType.FAVOURITES && Unreleased.FAVOURITES_GUESTS && songs.isNotEmpty()) {
+                    if (strictShown) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -525,6 +532,7 @@ fun AutoPlaylistScreen(
                                     role = Role.Switch,
                                     onValueChange = onFavouritesStrictChange,
                                 )
+                                .onSizeChanged { strictHeight = with(density) { it.height.toDp() } }
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -694,7 +702,7 @@ fun AutoPlaylistScreen(
             }
         }
         if (twoPanes) {
-            HeaderBesideList(header = header) { half ->
+            HeaderBesideList(header = header, stacked = true) { half ->
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = paneInsets().asPaddingValues(),
