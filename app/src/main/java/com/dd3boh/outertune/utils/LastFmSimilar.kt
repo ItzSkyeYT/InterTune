@@ -41,15 +41,22 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Whether the first-run questions still owe the Last.fm one: only where Last.fm can still be
  * asked for similar songs and the engine shows, since anywhere else there is nothing to ask for.
+ * With [listenBrainz] (Unreleased.LB_SIMILAR) the question is ListenBrainz's, which needs no key,
+ * so it is owed wherever the engine is shown, after 1 December too.
  */
-fun lastFmQuestionAskable(): Boolean = lastFmSimilarReachable() && Unreleased.ENGINE
+fun lastFmQuestionAskable(listenBrainz: Boolean = Unreleased.LB_SIMILAR): Boolean =
+    (listenBrainz || lastFmSimilarReachable()) && Unreleased.ENGINE
 
 /** Whether Last.fm can be asked for similar songs: a key built in, and before 1 December 2026 (LastFmEnd). */
 fun lastFmSimilarReachable(): Boolean = BuiltInKeys.lastFmApiKey.isNotEmpty() && !LastFmEnd.similarGone()
 
-fun similarSourceOf(prefs: Preferences): SimilarSource = SimilarSources.effective(
+/**
+ * With [listenBrainz] (Unreleased.LB_SIMILAR) the second source is ListenBrainz (ListenBrainzSimilar),
+ * which needs no key and does not close with Last.fm: the stored choice holds whatever the date.
+ */
+fun similarSourceOf(prefs: Preferences, listenBrainz: Boolean = Unreleased.LB_SIMILAR): SimilarSource = SimilarSources.effective(
     SimilarSources.stored(prefs[SimilarSourceKey], prefs[SimilarFromLastFmKey]),
-    hasKey = lastFmSimilarReachable(),
+    hasKey = listenBrainz || lastFmSimilarReachable(),
     engineOn = Unreleased.ENGINE,
 )
 

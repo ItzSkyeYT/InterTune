@@ -1097,7 +1097,13 @@ private fun SetupQuestion.texts(fromFdroid: Boolean) = when (this) {
         // A text of its own, so that a language whose translation is older still has it, in English.
         more = R.string.usage_count_recap,
     )
-    SetupQuestion.LASTFM -> QuestionTexts(
+    // ListenBrainz's words with it in Last.fm's place (Unreleased.LB_SIMILAR): the same question, the same answer.
+    SetupQuestion.LASTFM -> if (Unreleased.LB_SIMILAR) QuestionTexts(
+        icon = Icons.Rounded.Hub,
+        question = R.string.listenbrainz_similar_question,
+        line = R.string.listenbrainz_similar_line,
+        short = R.string.listenbrainz_similar_short,
+    ) else QuestionTexts(
         icon = Icons.Rounded.Hub,
         question = R.string.setup_lastfm_question,
         line = R.string.setup_lastfm_line,
