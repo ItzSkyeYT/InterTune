@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Report a problem's Send to InterTune: the report goes to intertune.app, which files it as an issue on
+ * Report a problem's Send to InterTune: the report goes to intertune.app (where the address book says, AddressBook), which files it as an issue on
  * InterTune's GitHub with the InterTune bot as its author, and answers with the issue's number and link.
  * Issues are public, so the sender can follow theirs without an account (his idea and decisions of
  * 27 Oct 2026, after a report that could go neither to Discord, too long without Nitro, nor to GitHub's
@@ -43,7 +43,6 @@ import kotlin.coroutines.cancellation.CancellationException
 enum class ReportWay { ANONYMOUS, GITHUB }
 
 object ReportRelay {
-    const val URL = "https://intertune.app/api/report"
     private const val MOST_TITLE = 120
     private const val MOST_CONTACT = 200
     private const val MOST_WHAT = 2000
@@ -115,19 +114,49 @@ object ReportRelay {
     fun title(excerpt: ProblemLog.Excerpt?): String? =
         excerpt?.faultAt?.let { excerpt.lines.getOrNull(it) }?.let { "${it.tag.trim()}: ${it.message.trim()}" }?.take(MOST_TITLE)
 
+    /**
+     * Sends the report to the relays the address book names (AddressBook's report), in order: the next is tried only
+     * when one is not there ([tryNext]), never after one has answered, so a report is filed once.
+     */
     suspend fun send(build: String, device: String, report: String, title: String?, contact: String?, what: String? = null): Outcome =
         withContext(Dispatchers.IO) {
             if (!BuiltInKeys.official) return@withContext Outcome.Failed("not InterTune's own build")
-            try {
-                val request = Request.Builder()
-                    .url(URL)
-                    .post(body(build, device, report, title, contact, what).toRequestBody("application/json".toMediaType()))
-                    .build()
-                client.newCall(request).execute().use { outcome(it.code, it.body?.string()) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Outcome.Failed(e.javaClass.simpleName)
+            val json = body(build, device, report, title, contact, what)
+            inTurn(AddressBook.current.report) { url ->
+                try {
+                    val request = Request.Builder()
+                        .url(url)
+                        .post(json.toRequestBody("application/json".toMediaType()))
+                        .build()
+                    client.newCall(request).execute().use { outcome(it.code, it.body?.string()) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Outcome.Failed(e.javaClass.simpleName)
+                }
             }
         }
+
+    /** Each of [relays] in turn through [send], until one is there; the last one's outcome when none is. */
+    internal inline fun inTurn(relays: List<String>, send: (String) -> Outcome): Outcome {
+        var last: Outcome = Outcome.Failed("no relay")
+        for (url in relays) {
+            last = send(url)
+            if (!tryNext(last)) return last
+        }
+        return last
+    }
+
+    /**
+     * Whether a relay was not there, so the next one is asked: no connection to it at all (no such name, refused, a
+     * certificate not its own), or an answer that is not the relay's (no such page, a server's error without the
+     * relay's words). Never after an answer of its own (sent, held, too long, too many, a build turned away, even one
+     * unreadable), nor after a wait cut short (a timeout): the report may be filed already, and filed twice is worse
+     * than a send to try again.
+     */
+    internal fun tryNext(outcome: Outcome): Boolean {
+        val why = (outcome as? Outcome.Failed)?.why ?: return false
+        return (why.endsWith("Exception") && why != "SocketTimeoutException" && why != "InterruptedIOException") ||
+            why == "HTTP 404" || why == "HTTP 405" || why == "HTTP 410" || Regex("HTTP 5\\d\\d").matches(why)
+    }
 }

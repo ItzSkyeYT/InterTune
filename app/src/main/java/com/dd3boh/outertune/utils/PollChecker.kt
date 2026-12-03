@@ -28,10 +28,13 @@ import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.extensions.isInternetConnected
 import com.dd3boh.outertune.recap.RecapCount
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -55,7 +58,9 @@ import javax.inject.Singleton
  * says the answer is anonymous:
  *  - a GET for the poll list, which reveals only that some InterTune install looked: to the gist,
  *    intertune.app and the counter worker at once, and to GitLab only when those three give
- *    nothing to believe (Polls.SOURCES, Polls.LAST_RESORT, SignedDocument)
+ *    nothing to believe (Polls.SOURCES, Polls.LAST_RESORT, SignedDocument); and at the same time
+ *    the same for the address book (addresses.json beside it on each, AddressBook), which says
+ *    where those hosts and every other address of the app are now
  *  - on answering, one POST carrying the poll id and its question, the chosen options' ids and
  *    labels, the words typed into an "Other" box when there are some, and the app version;
  *    a follow-up question's picks go in that same event, as "<optionId>/<followUpOptionId>"
@@ -157,6 +162,7 @@ class PollChecker @Inject constructor(
      *
      * [force] skips the rate limit, for the check button on the settings screen.
      */
+    @OptIn(DelicateCoroutinesApi::class)
     suspend fun check(force: Boolean = false): Poll? = withContext(Dispatchers.IO) {
         if (!Polls.isConfigured) return@withContext null
 
@@ -193,6 +199,9 @@ class PollChecker @Inject constructor(
         val highest = store.get(SignedNewsSeqKey, 0L)
         val revoked = store.get(RevokedSigningKeysKey, emptySet())
         val (hosts, lastResort) = sources()
+        // The address book at the same time and as often (AddressBook): where everything is now, the news's hosts
+        // included, from the next check. On its own, so a slow host of it never holds the news back.
+        GlobalScope.launch(Dispatchers.IO) { AddressBook.refresh(context, now) }
         val walk = SignedSources.best(hosts, { SignedSources.fetch(it) }, lastResort) {
             SignedDocument.open(it, SignedDocument.NEWS, SigningKeys.BUILT_IN, highest, revoked, now)
         }

@@ -31,8 +31,8 @@ import java.security.spec.X509EncodedKeySpec
  *   "signed": { "key": "<id of the key>", "payload": "<the document, base64>", "sig": "<signature, base64>" } }
  * ```
  *
- * The payload is the document itself, its exact bytes, with three fields of its own: "kind" (news, donors or
- * update, so one cannot pass for another), "seq" (when it was signed, in seconds: a phone keeps the highest it
+ * The payload is the document itself, its exact bytes, with three fields of its own: "kind" (news, donors,
+ * update or addresses, so one cannot pass for another), "seq" (when it was signed, in seconds: a phone keeps the highest it
  * has taken and refuses a lower one, so an old document cannot be served again) and "expires". Only the payload
  * is believed; the old fields beside it are never read from here.
  *
@@ -46,6 +46,9 @@ object SignedDocument {
     const val NEWS = "news"
     const val DONORS = "donors"
     const val UPDATE = "update"
+
+    /** Where every outside address the app uses is now: see AddressBook. */
+    const val ADDRESSES = "addresses"
 
     /** The longest payload read, in bytes. The whole file is about twice that at most, with the old fields. */
     const val MOST_BYTES = 512 * 1024

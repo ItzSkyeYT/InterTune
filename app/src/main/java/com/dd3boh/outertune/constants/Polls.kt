@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.constants
 
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.BuiltInKeys
 
 /**
@@ -37,26 +38,39 @@ object Polls {
      * services.properties (intertune.app, the counter worker), each another company, so one account
      * closed or one host down does not silence the app. All are asked at once and the newest document
      * signed by the maintainer wins; this order only decides between copies with the same number.
-     * Versions before 0.13 read the gist alone.
+     * Versions before 0.13 read the gist alone. The ones built in: a signed address book can move them
+     * ([SOURCES]).
      */
-    val SOURCES: List<String>
+    val BUILT_IN_SOURCES: List<String>
         get() = words(POLLS_URL + " " + BuiltInKeys.pollsMirrors)
 
     /**
-     * Asked only when [SOURCES] give nothing to believe: GitLab (polls.lastResort), which hosts code,
-     * not a CDN for every phone's every check.
+     * Asked only when [BUILT_IN_SOURCES] give nothing to believe: GitLab (polls.lastResort), which hosts
+     * code, not a CDN for every phone's every check.
      */
-    val LAST_RESORT: List<String>
+    val BUILT_IN_LAST_RESORT: List<String>
         get() = words(BuiltInKeys.pollsLastResort)
+
+    /** The hosts asked: the address book's (AddressBook), the built-in ones until a signed book moves them. */
+    val SOURCES: List<String>
+        get() = AddressBook.current.news
+
+    /** The last resort the same way. */
+    val LAST_RESORT: List<String>
+        get() = AddressBook.current.newsLastResort
 
     private fun words(list: String): List<String> = list.split(' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }
 
     /**
      * InterTune's own counter, no trailing slash: a Cloudflare worker (intertune-count) that takes
      * Umami's message shape at /api/send. The count moved there on 14 Nov 2026, when Umami Cloud's
-     * free plan ran out. Nothing here resolves to the maintainer's own machine.
+     * free plan ran out. Nothing here resolves to the maintainer's own machine. The one built in: a
+     * signed address book can move it ([COUNT_URL]).
      */
-    val COUNT_URL: String get() = BuiltInKeys.countUrl
+    val BUILT_IN_COUNT_URL: String get() = BuiltInKeys.countUrl
+
+    /** The counter used: the address book's (AddressBook), the built-in one until a signed book moves it. */
+    val COUNT_URL: String get() = AddressBook.current.count
 
     /** Umami website id that poll answers are recorded against. */
     val UMAMI_WEBSITE_ID: String get() = BuiltInKeys.umamiWebsiteId

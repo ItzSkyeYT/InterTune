@@ -25,6 +25,7 @@ import com.dd3boh.outertune.extensions.isInternetConnected
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +53,8 @@ import javax.inject.Singleton
  *
  * Opt in. Nothing is fetched until the user turns it on, because a version check is a network
  * request to a third party that reveals roughly when the app is used. It asks GitHub and the signed
- * latest.json on intertune.app together ([LATEST_URL], SignedDocument), and the newer version wins.
+ * latest.json on intertune.app together (SignedDocument), and the newer version wins: every place the
+ * address book names for them (AddressBook's releasesApi and update), all at once.
  */
 @Singleton
 class UpdateChecker @Inject constructor(
@@ -142,26 +144,12 @@ class UpdateChecker @Inject constructor(
         // GitHub and the signed copy on intertune.app (SignedDocument), asked together every time, and the
         // newer version wins: a GitHub that still answers with an old release (an account locked, not
         // closed) cannot hide a newer one, and GitHub not answering (its rate limit, a block, the account
-        // gone) is not the end of it. Android installs an update only when it is signed like the app
-        // already there, wherever the apk comes from.
-        val (body, fromSite) = coroutineScope {
-            val github = async {
-                runCatching {
-                    client.newCall(
-                        Request.Builder()
-                            .url(RELEASES_URL)
-                            .header("Accept", "application/vnd.github+json")
-                            .build()
-                    ).execute().use { response ->
-                        if (!response.isSuccessful) return@runCatching null
-                        response.body?.string()
-                    }
-                }.getOrNull()
-            }
-            val site = async { signedLatest() }
-            github.await() to site.await()
-        }
-        if (body == null && fromSite == null) {
+        // gone) is not the end of it. Every place the address book names for each, all at once (AddressBook).
+        // Android installs an update only when it is signed like the app already there, wherever the apk
+        // comes from.
+        val book = AddressBook.current
+        val (bodies, fromSite) = askEveryHost(book.releasesApi, ::releaseFrom) { signedLatest(book.update) }
+        if (bodies.all { it == null } && fromSite == null) {
             // A network that claims internet access can still fail here: a captive portal, a bad
             // DNS answer, a timeout, GitHub's rate limit. Treated like offline.
             Log.i(TAG, "Update check failed, leaving the last check time alone so it retries")
@@ -176,7 +164,7 @@ class UpdateChecker @Inject constructor(
         // a single flaky moment suppress checks for the whole interval.
         context.dataStore.edit { it[LastUpdateCheckKey] = now }
 
-        val fromGitHub = body?.let { runCatching { parse(it) }.getOrNull() }
+        val fromGitHub = newestRelease(bodies.map { body -> body?.let { runCatching { parse(it) }.getOrNull() } })
         val update = newerUpdate(fromGitHub, fromSite) ?: return@withContext null
 
         // Skipping is per version, so a newer one still gets through. And it holds back only the
@@ -248,16 +236,27 @@ class UpdateChecker @Inject constructor(
         return Update(
             versionCode = BuildConfig.VERSION_CODE + 1,
             versionName = "${BuildConfig.VERSION_NAME}-test",
-            releaseUrl = "https://github.com/ItzSkyeYT/InterTune/releases",
+            releaseUrl = AddressBook.current.releases,
             downloadUrl = "",
             sizeBytes = bytes,
             changelog = "A test update from the fake-update file. Installing it puts the apk in the cache back over this build.",
         )
     }
 
-    /** The newest version as the signed latest.json on intertune.app gives it, or null. */
-    private suspend fun signedLatest(): Update? =
-        SignedSources.one(context, LATEST_URL, SignedDocument.UPDATE, SignedUpdateSeqKey)?.let(::latestUpdate)
+    /** The newest version as the newest signed latest.json on [hosts] gives it, every one asked at once, or null. */
+    private suspend fun signedLatest(hosts: List<String>): Update? =
+        SignedSources.newest(context, hosts, SignedDocument.UPDATE, SignedUpdateSeqKey)?.let(::latestUpdate)
+
+    /** What GitHub's API (or one shaped like it) at [url] says of the latest release, or null for no answer. */
+    private fun releaseFrom(url: String): String? =
+        client.newCall(
+            Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json")
+                .build()
+        ).execute().use { response ->
+            if (!response.isSuccessful) null else response.body?.string()
+        }
 
     /** Forgets the pending update entirely, for when it has been installed. */
     suspend fun clearFound() = clearAvailable()
@@ -323,12 +322,6 @@ class UpdateChecker @Inject constructor(
     private companion object {
         private const val TAG = "UpdateChecker"
 
-        private const val RELEASES_URL =
-            "https://api.github.com/repos/ItzSkyeYT/InterTune/releases/latest"
-
-        /** The same, signed (tools/announce/announce.py update), asked together with GitHub. */
-        const val LATEST_URL = "https://intertune.app/news/latest.json"
-
         /** `InterTune-0.10.2-core-release-79.apk` -> 79 */
         private val ASSET_VERSION_CODE = Regex("""-release-(\d+)\.apk$""")
 
@@ -356,6 +349,26 @@ class UpdateChecker @Inject constructor(
  */
 internal fun shouldOffer(latestCode: Int, installedCode: Int, skippedCode: Int, manual: Boolean): Boolean =
     latestCode > installedCode && (manual || latestCode != skippedCode)
+
+/**
+ * Every place that tells the newest version, asked at once: each of [apis] (GitHub's API for the latest release, or
+ * one shaped like it) through [fetchApi], and the signed copies through [signed]. What each API gave, in the order of
+ * [apis] (null where it gave nothing), and what the signed copies gave. One host that hangs never makes the others
+ * wait in line.
+ */
+internal suspend fun askEveryHost(
+    apis: List<String>,
+    fetchApi: (String) -> String?,
+    signed: suspend () -> UpdateChecker.Update?,
+): Pair<List<String?>, UpdateChecker.Update?> = coroutineScope {
+    val asked = apis.map { url -> async(Dispatchers.IO) { runCatching { fetchApi(url) }.getOrNull() } }
+    val site = async { signed() }
+    asked.awaitAll() to site.await()
+}
+
+/** Of the releases the APIs gave, the highest version; the first API's on a tie. */
+internal fun newestRelease(releases: List<UpdateChecker.Update?>): UpdateChecker.Update? =
+    releases.filterNotNull().fold(null as UpdateChecker.Update?) { best, next -> if (best == null || next.versionCode > best.versionCode) next else best }
 
 /**
  * Of the release GitHub gives and the one the signed latest.json gives, the newer by version code: GitHub's
