@@ -1222,6 +1222,9 @@ class TogetherSession(
                 closed(R.string.together_closed)
                 return
             }
+            // Someone's reaction, shown for a moment with their name (RoomReactions). Without the flag it is dropped, as a
+            // build before reactions drops a word it does not know.
+            is TogetherMessage.React -> if (Unreleased.ROOM_REACTIONS) reacted(message.reaction, from, now)
             is TogetherMessage.Here, TogetherMessage.Bye -> Unit
         }
         // The room answered: a live word from whoever made it or whoever leads it. Only then is a guest that joined now
@@ -1858,6 +1861,41 @@ class TogetherSession(
             else -> service.getString(R.string.together_from_guest, by, songs.first().title)
         }
         Toaster.show(service, text, Toast.LENGTH_LONG)
+    }
+
+    /**
+     * The room's reactions (Unreleased.ROOM_REACTIONS): what shows now, the oldest first, and whether this phone has sent
+     * its most for now, for the room's sheet and the player's cover (RoomReactions).
+     */
+    private val reactions = RoomReactions()
+    val shownReactions: StateFlow<List<RoomReactions.Shown>> get() = reactions.shown
+    val reactionsResting: StateFlow<Boolean> get() = reactions.resting
+    private var reactionTicks: Job? = null
+
+    /** This phone's [reaction]: to everyone in the room, and shown here at once, unless it has sent its most for now. */
+    fun react(reaction: Reaction) {
+        if (!Unreleased.ROOM_REACTIONS) return
+        if (reactions.send(reaction, System.currentTimeMillis())) send(TogetherMessage.React(reaction))
+        tickReactions()
+    }
+
+    /** [reaction] from the phone with key [from]: shown with the name it said, unless it has sent its most for now. */
+    private fun reacted(reaction: Reaction, from: String, now: Long) {
+        reactions.keepOnly(heard.keys)
+        if (reactions.heard(reaction, from, nameOf(from), now)) tickReactions()
+    }
+
+    /** Each reaction goes once it has shown its time, and this phone's buttons come back once it may send again. */
+    private fun tickReactions() {
+        reactionTicks?.cancel()
+        reactionTicks = scope.launch {
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                reactions.tick(now)
+                val next = reactions.nextTickAt(now) ?: break
+                delay((next - now).coerceAtLeast(1L))
+            }
+        }
     }
 
     /**

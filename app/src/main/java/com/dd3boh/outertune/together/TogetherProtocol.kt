@@ -158,6 +158,13 @@ sealed interface TogetherMessage {
         val at: Long = 0L,
     ) : TogetherMessage
 
+    /**
+     * Someone's [reaction] (Unreleased.ROOM_REACTIONS), shown for a moment on every phone in the room with who sent it
+     * (RoomReactions). It goes by the reaction's name: a build that knows fewer reads one it does not know as nothing, and a
+     * build before reactions drops the word unread, as any word it does not know, so it stays as it was.
+     */
+    data class React(val reaction: Reaction) : TogetherMessage
+
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
@@ -286,6 +293,7 @@ sealed interface TogetherMessage {
                 if (message.songs.isNotEmpty()) put("songs", songsJson(message.songs.take(QUEUE_SONGS)))
                 if (message.at > 0) put("at", message.at)
             }
+            is React -> buildJsonObject { put("t", "react"); put("r", message.reaction.wire) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
             is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
             is Move -> buildJsonObject {
@@ -382,6 +390,7 @@ sealed interface TogetherMessage {
                     songs = if (o["songs"] != null) songsOf(o) else emptyList(),
                     at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
                 )
+                "react" -> Reaction.ofWire(o["r"]?.jsonPrimitive?.content)?.let(::React)
                 "kick" -> Kick(s("to"))
                 "lockedout" -> LockedOut(s("to"))
                 "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.content == "true")
