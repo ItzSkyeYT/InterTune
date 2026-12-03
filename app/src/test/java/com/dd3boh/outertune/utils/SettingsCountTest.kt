@@ -48,7 +48,7 @@ class SettingsCountTest {
         for (setting in counted) {
             val kind = kinds[setting.key] ?: error("${setting.key} is not a key of PreferenceKeys.kt")
             when (setting) {
-                is SettingsCount.Switch -> assertEquals(setting.key, "boolean", kind)
+                is SettingsCount.OnOff -> assertEquals(setting.key, "boolean", kind)
                 is SettingsCount.Choice -> assertEquals(setting.key, "string", kind)
             }
         }
@@ -72,7 +72,7 @@ class SettingsCountTest {
         assertTrue(own.size >= 8)
         assertTrue(own.none { it in keys })
         // No numbers, no text: switches and named choices only.
-        assertTrue(counted.all { it is SettingsCount.Switch || it is SettingsCount.Choice })
+        assertTrue(counted.all { it is SettingsCount.OnOff || it is SettingsCount.Choice })
     }
 
     @Test
@@ -89,7 +89,7 @@ class SettingsCountTest {
         // The longest report there can be, every setting changed, is far under its 8 KB.
         val all = counted.associate { setting ->
             setting.key to when (setting) {
-                is SettingsCount.Switch -> !setting.default
+                is SettingsCount.OnOff -> !setting.default
                 is SettingsCount.Choice -> setting.choices.filter { it != setting.default }.maxBy { it.length }
             }
         }
@@ -149,15 +149,16 @@ class SettingsCountTest {
             }
             // Quick picks' source: what setup stores for every new install, not what is read with nothing stored.
             if (setting.key == "quickPicksSource") {
-                assertEquals(listOf("YOUTUBE"), defaultsInCode(name).map(::valueOf).filter { it in (setting as SettingsCount.Choice).choices }.distinct())
+                val choice = setting as SettingsCount.Choice
+                assertEquals(listOf("YOUTUBE"), defaultsInCode(name).map(::valueOf).filter { it in choice.choices }.distinct())
                 val newInstall = File(sources, "constants/Settings.kt").readText()
                     .substringAfter("fun applyNewInstallDefaults(").substringBefore("\n}\n")
-                assertTrue(newInstall, "prefs[QuickPicksSourceKey] = QuickPicksSource.${setting.default}.name" in newInstall)
+                assertTrue(newInstall, "prefs[QuickPicksSourceKey] = QuickPicksSource.${choice.default}.name" in newInstall)
                 continue
             }
             val found = defaultsInCode(name).filter { it != "defaultValue" && it != "key" }.map(::valueOf)
             when (setting) {
-                is SettingsCount.Switch -> {
+                is SettingsCount.OnOff -> {
                     val literals = found.filter { it == "true" || it == "false" }
                     assertTrue("$name is read with no default anywhere", literals.isNotEmpty())
                     assertEquals("$name: ${setting.default} here, $literals in the code", emptyList<String>(), literals.filter { it != setting.default.toString() })
@@ -194,7 +195,7 @@ class SettingsCountTest {
         assertTrue(SettingsCount.report(emptyMap(), "0.14").settings.isEmpty())
         val atDefaults = counted.associate { setting ->
             setting.key to when (setting) {
-                is SettingsCount.Switch -> setting.default
+                is SettingsCount.OnOff -> setting.default
                 is SettingsCount.Choice -> setting.default
             }
         }
@@ -265,7 +266,7 @@ class SettingsCountTest {
         allKeys.forEach { stored[it.first] = planted[0] }
         for (setting in counted) {
             stored[setting.key] = when (setting) {
-                is SettingsCount.Switch -> !setting.default
+                is SettingsCount.OnOff -> !setting.default
                 is SettingsCount.Choice -> setting.choices.first { it != setting.default }
             }
         }
@@ -273,7 +274,7 @@ class SettingsCountTest {
         assertEquals(keys, report.settings.map { it.first })
         for ((key, value) in report.settings) {
             when (val setting = counted.first { it.key == key }) {
-                is SettingsCount.Switch -> assertTrue(key, value is Boolean)
+                is SettingsCount.OnOff -> assertTrue(key, value is Boolean)
                 is SettingsCount.Choice -> assertTrue(key, value in setting.choices)
             }
         }
@@ -297,7 +298,7 @@ class SettingsCountTest {
     fun `the text is JSON, a setting a line, and its version is quoted safely`() {
         val stored = counted.associate { setting ->
             setting.key to when (setting) {
-                is SettingsCount.Switch -> !setting.default
+                is SettingsCount.OnOff -> !setting.default
                 is SettingsCount.Choice -> setting.choices.first { it != setting.default }
             }
         }
@@ -308,7 +309,7 @@ class SettingsCountTest {
         for (setting in counted) {
             val sent = settings.getValue(setting.key) as JsonPrimitive
             when (setting) {
-                is SettingsCount.Switch -> assertEquals(!setting.default, sent.booleanOrNull)
+                is SettingsCount.OnOff -> assertEquals(!setting.default, sent.booleanOrNull)
                 is SettingsCount.Choice -> assertTrue(sent.isString)
             }
         }
