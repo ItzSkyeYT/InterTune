@@ -250,7 +250,7 @@ class ProblemLogTest {
             "11-06 12:59:12.408 W/ExoPlayerImplInternal( 6711): Recoverable renderer error",
             "11-06 12:59:12.408 W/ExoPlayerImplInternal( 6711):   K2.p: MediaCodecAudioRenderer error, index=1, format_supported=YES",
         ) + List(12) { "11-06 12:59:12.408 W/ExoPlayerImplInternal( 6711):       at K2.U.j$it(SourceFile:1570)" }
-        val stops = List(8) { "11-06 13:0$it:47 STOPPED: paused by the headphones or the speaker went away (screen on, in the foreground)" }
+        val stops = List(8) { "11-06 13:0$it:47 STOPPED: paused because the headphones or speaker disconnected (screen on, in the foreground)" }
         val report = ProblemLog.report(
             ProblemLog.excerpt(song + trace + repeated), build = "0.12.9 (101, core release)", device = "Google Pixel 11, Android 17 (API 37)",
             installedFrom = "Obtainium", stops = stops,

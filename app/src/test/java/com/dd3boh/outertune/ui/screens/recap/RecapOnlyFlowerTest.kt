@@ -32,6 +32,18 @@ class RecapOnlyFlowerTest {
     }
 
     @Test
+    fun withoutAnAutoFindTheHeroAndItsLinesAreOneGroupInTheMiddle() {
+        // Tester Ti-Die, #testers 2 Dec 2026 ("this menu is still kinda fucked"): two songs named by ear and no Auto
+        // find put the flower at the top and its one line at the foot, half the slide empty between them. The spare
+        // room goes above the hero and below the last line instead, so they stand together in the middle.
+        val hero = slides.substringAfter("fun ColumnScope.OnlyHero(").substringBefore("/** One more thing only InterTune does")
+        assertTrue(hero.indexOf("Grow(room)") in 0 until hero.indexOf("Box(Modifier.fillMaxWidth()"))
+        assertTrue(hero.indexOf("Grow(room)", hero.indexOf("Box(Modifier.fillMaxWidth()")) == -1)
+        val tail = slide.substringAfter("r.rooms?.let { rooms ->")
+        assertTrue(tail.contains("if (r.auto == null) Grow(room)"))
+    }
+
+    @Test
     fun heroHasSomethingForEveryYear() {
         val hero = slides.substringAfter("fun ColumnScope.OnlyHero(").substringBefore("/** One more thing only InterTune does")
         // A song's cover (a song with no picture has the made one), the sound bars, the rooms' huddle.
