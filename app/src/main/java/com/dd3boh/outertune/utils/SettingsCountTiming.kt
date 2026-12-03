@@ -1,0 +1,232 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ */
+
+package com.dd3boh.outertune.utils
+
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.temporal.IsoFields
+import java.time.temporal.TemporalAdjusters
+import kotlin.random.Random
+
+/**
+ * When the weekly settings count goes (SettingsCount says what it is).
+ *
+ * Once a week at most: one report in each week, the week as the counter files it (UTC, Monday to
+ * Sunday), never two closer than [APART]. At a random moment of the week, picked on the phone, so
+ * that it goes on its own and not when the app is opened.
+ *
+ * And never near the daily count, which carries the install's name of the month: the two are kept
+ * apart so that nothing can join them, the time they arrive included. The daily count goes once a
+ * local day, at the first opening of the app (ActiveCount), so a report goes only on a day whose
+ * count has gone, [GAP] after it at least and [GAP] before the local midnight after which the next
+ * one may go. With the daily count off there is nothing to keep away from. ActiveCount keeps the
+ * same distance the other way ([nearReport]), for the day somebody turns the daily count on just
+ * after a report went.
+ *
+ * No Android in here, so it is tested (SettingsCountTimingTest).
+ */
+object SettingsCountTiming {
+    const val HOUR = 3_600_000L
+    const val DAY = 24 * HOUR
+    const val WEEK = 7 * DAY
+
+    /** How far a report keeps from the daily count, before it and after it. */
+    const val GAP = 2 * HOUR
+
+    /** The least time between two reports, a week's turn included. */
+    const val APART = 3 * DAY
+
+    /** The week [millis] is in, as the counter files reports: "2026-W49", UTC. */
+    fun week(millis: Long): String {
+        val date = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+        return "%d-W%02d".format(date.get(IsoFields.WEEK_BASED_YEAR), date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
+    }
+
+    /** When the week of [millis] began: Monday 00:00 UTC. */
+    fun weekStart(millis: Long): Long =
+        Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    /** The next local midnight after [millis]: from it, the daily count may go again. */
+    fun nextMidnight(millis: Long, zone: ZoneId): Long =
+        Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    /**
+     * The daily count as this phone last sent it: whether it is on, the local day it last went
+     * (ActivePeriod.day) and when. [lastAt] is unknown for a count sent by a build before this one.
+     */
+    data class Daily(val on: Boolean, val lastDay: String?, val lastAt: Long?)
+
+    /**
+     * What a look finds: whether a report goes now, the moment this week's (or next week's) report
+     * is planned for, [due], kept between looks, and when to look again, [next].
+     */
+    data class Plan(val send: Boolean, val due: Long, val next: Long)
+
+    /**
+     * What to do at [now], given the week the last report went in ([sentWeek], [sentAt]), the moment
+     * planned for the next one ([due], kept from the last look) and the [daily] count.
+     */
+    fun plan(
+        now: Long,
+        zone: ZoneId,
+        sentWeek: String?,
+        sentAt: Long?,
+        due: Long?,
+        daily: Daily,
+        random: Random,
+    ): Plan {
+        val start = weekStart(now)
+        val end = start + WEEK
+        // Not before this week's start, nor sooner than APART after the last report.
+        val earliest = maxOf(start, (sentAt ?: Long.MIN_VALUE / 2) + APART)
+        if (sentWeek == week(now) || maxOf(now, earliest) >= end) {
+            // This week's has gone, or there is no time left in it: a moment of the next week.
+            val until = end + WEEK
+            // A report dated after the next week's end is a clock that went back: the week's last moment.
+            val from = maxOf(end, (sentAt ?: Long.MIN_VALUE / 2) + APART).coerceAtMost(until - 1)
+            val next = if (due != null && due >= from && due < until) due else random.nextLong(from, until)
+            return Plan(send = false, due = next, next = next)
+        }
+        // A moment of this week: the one planned at the last look, or a new one from now on.
+        val planned = if (due != null && due >= earliest && due < end) due else random.nextLong(maxOf(now, earliest), end)
+        if (now < planned) return Plan(send = false, due = planned, next = planned)
+        val wait = dailyWait(now, zone, daily, random)
+        return if (wait == null) Plan(send = true, due = planned, next = now)
+        else Plan(send = false, due = planned, next = wait)
+    }
+
+    /**
+     * Null when a report may go now as far as the daily count goes, or when to look again: a
+     * report goes on a day whose count has gone, [GAP] after it and [GAP] before the next midnight.
+     */
+    fun dailyWait(now: Long, zone: ZoneId, daily: Daily, random: Random): Long? {
+        if (!daily.on) return null
+        val midnight = nextMidnight(now, zone)
+        val countedToday = daily.lastDay == ActivePeriod.day(now, zone)
+        val at = daily.lastAt
+        if (!countedToday) {
+            // Today's count goes when the app is next opened, which nobody knows: look again later.
+            return now + random.nextLong(HOUR, 4 * HOUR)
+        }
+        if (at == null || at > now) {
+            // Counted today by a build that kept no time, or a clock that went back: after midnight.
+            return midnight + random.nextLong(GAP, 8 * HOUR)
+        }
+        val since = now - at
+        val left = midnight - now
+        if (since >= GAP && left >= GAP) return null
+        if (since < GAP) {
+            val later = at + GAP + random.nextLong(0, HOUR)
+            if (later <= midnight - GAP) return later
+        }
+        return midnight + random.nextLong(GAP, 8 * HOUR)
+    }
+
+    /**
+     * Whether the daily count should wait at [now] because a report went at [reportAt]: the other
+     * side of [GAP], for the day the daily count is turned on just after a report. Its next look,
+     * at the next opening of the app, sends it.
+     */
+    fun nearReport(now: Long, reportAt: Long?): Boolean = reportAt != null && now in reportAt until reportAt + GAP
+}
+
+/**
+ * What the phone holds of the settings count between looks.
+ *
+ * @param enabled the switch: null where it was never answered, which is off
+ */
+data class SettingsCountState(
+    val enabled: Boolean?,
+    val sentWeek: String?,
+    val sentAt: Long?,
+    val due: Long?,
+    val daily: SettingsCountTiming.Daily,
+)
+
+/**
+ * What one look leaves: the text that went ([sent], word for word, for the page that shows it) with
+ * its moment and week, the moment planned for the next report, and when to look again. A [next] of
+ * null is never: the switch is off, and nothing is planned.
+ */
+data class SettingsCountOutcome(
+    val sent: String? = null,
+    val sentAt: Long? = null,
+    val sentWeek: String? = null,
+    val due: Long? = null,
+    val next: Long? = null,
+)
+
+/** What the counter did with a report's text. */
+enum class SettingsCountPosted {
+    /** Taken: the week's report has gone. */
+    TAKEN,
+
+    /**
+     * Turned away for good, an answer of 4xx (a counter not yet ready for it answers 404): the same
+     * text would be turned away again, so nothing more this week. Nothing went, so nothing is kept.
+     */
+    REFUSED,
+
+    /** Not reached, or not taken for now (no signal, 5xx, 408, 429, the switch gone off): a little later. */
+    FAILED,
+    ;
+
+    companion object {
+        /** What the counter's answer [code] says. */
+        fun of(code: Int): SettingsCountPosted = when {
+            code in 200..299 -> TAKEN
+            code == 408 || code == 429 || code !in 400..499 -> FAILED
+            else -> REFUSED
+        }
+    }
+}
+
+/** One look at the settings count: whether a report goes, and what to keep. No Android here. */
+object SettingsCountRun {
+    /**
+     * @param on whether this build counts settings at all: Unreleased.SETTINGS_COUNT, and a counter
+     *   to send to (Polls.isConfigured)
+     * @param report the report as it would go now; made only when it goes
+     * @param post sends a report's text, and says what the counter did with it
+     */
+    suspend fun look(
+        on: Boolean,
+        state: SettingsCountState,
+        now: Long,
+        zone: ZoneId,
+        random: Random,
+        report: () -> SettingsCount.Report,
+        post: suspend (String) -> SettingsCountPosted,
+    ): SettingsCountOutcome {
+        // Off is nothing at all: no report made, nothing sent, nothing planned.
+        if (!on || state.enabled != true) return SettingsCountOutcome()
+        val plan = SettingsCountTiming.plan(now, zone, state.sentWeek, state.sentAt, state.due, state.daily, random)
+        if (!plan.send) return SettingsCountOutcome(due = plan.due, next = plan.next)
+        val text = report().text
+        val week = SettingsCountTiming.week(now)
+        return when (post(text)) {
+            SettingsCountPosted.TAKEN -> {
+                val after = SettingsCountTiming.plan(now, zone, week, now, null, state.daily, random)
+                SettingsCountOutcome(sent = text, sentAt = now, sentWeek = week, due = after.due, next = after.next)
+            }
+            SettingsCountPosted.REFUSED -> {
+                // A moment of next week, as after a report, but nothing went: no text, no week, no time kept.
+                val after = SettingsCountTiming.plan(now, zone, week, state.sentAt, null, state.daily, random)
+                SettingsCountOutcome(due = after.due, next = after.next)
+            }
+            // The same week, a little later.
+            SettingsCountPosted.FAILED -> SettingsCountOutcome(
+                due = plan.due,
+                next = now + random.nextLong(SettingsCountTiming.HOUR, 4 * SettingsCountTiming.HOUR),
+            )
+        }
+    }
+}

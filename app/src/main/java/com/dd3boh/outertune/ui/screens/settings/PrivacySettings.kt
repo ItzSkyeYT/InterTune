@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ProxyEnabledKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.ProxyTypeKey
 import com.dd3boh.outertune.constants.ProxyUrlKey
 import com.dd3boh.outertune.ui.component.ColumnWithContentPadding
@@ -50,6 +51,7 @@ import com.dd3boh.outertune.ui.component.SettingsClickToReveal
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.screens.settings.fragments.ListenHistoryFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.PollsFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.SettingsCountFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.UsageCountFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.SearchHistoryFrag
 import com.dd3boh.outertune.utils.rememberEnumPreference
@@ -123,6 +125,8 @@ fun PrivacySettings(
             modifier = Modifier.fillMaxWidth()
         ) {
             UsageCountFrag()
+            // The weekly settings count, under the daily one: two anonymous counts, never joined.
+            if (Unreleased.SETTINGS_COUNT) SettingsCountFrag(navController)
         }
 
         SettingsClickToReveal(stringResource(R.string.advanced)) {

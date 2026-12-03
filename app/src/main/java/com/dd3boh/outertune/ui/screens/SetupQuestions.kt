@@ -9,6 +9,7 @@ package com.dd3boh.outertune.ui.screens
 import androidx.datastore.preferences.core.Preferences
 import com.dd3boh.outertune.constants.AnnouncementsEnabledKey
 import com.dd3boh.outertune.constants.PollsEnabledKey
+import com.dd3boh.outertune.constants.SettingsCountEnabledKey
 import com.dd3boh.outertune.constants.SimilarFromLastFmKey
 import com.dd3boh.outertune.constants.SimilarSourceKey
 import com.dd3boh.outertune.constants.UpdateCheckEnabledKey
@@ -29,6 +30,13 @@ enum class SetupQuestion {
 
     /** Whether this install counts itself once a day. */
     COUNT,
+
+    /**
+     * Whether it sends the weekly settings count (SettingsCount), right after the daily count's question.
+     * Only put by setup, in a build with Unreleased.SETTINGS_COUNT (settingsCountAskable); the catch-up
+     * screen never puts it, and somebody who updates finds it in Settings.
+     */
+    SETTINGS,
 
     /** Similar songs from Last.fm too. Not put where it cannot be asked (lastFmQuestionAskable). */
     LASTFM,
@@ -102,6 +110,8 @@ data class SetupQuestions(
             news = word,
             count = answers[SetupQuestion.COUNT] ?: false,
             lastFm = if (SetupQuestion.LASTFM in asked) answers[SetupQuestion.LASTFM] ?: false else null,
+            // Off for a question passed over, as the daily count's; nothing at all where it is not put.
+            settingsCount = if (SetupQuestion.SETTINGS in asked) answers[SetupQuestion.SETTINGS] ?: false else null,
         )
     }
 
@@ -118,9 +128,14 @@ data class SetupQuestions(
     } + (open?.let { asked.indexOf(it).toString() } ?: "-")
 
     companion object {
-        /** The questions a build puts: Last.fm's only where it can be asked. */
-        private fun asked(lastFmAskable: Boolean) =
-            SetupQuestion.entries.filter { it != SetupQuestion.LASTFM || lastFmAskable }
+        /**
+         * The questions a build puts: Last.fm's only where it can be asked, the settings count's only
+         * where [settingsAskable] (setup in a build that has it, never the catch-up screen).
+         */
+        private fun asked(lastFmAskable: Boolean, settingsAskable: Boolean) =
+            SetupQuestion.entries.filter {
+                (it != SetupQuestion.LASTFM || lastFmAskable) && (it != SetupQuestion.SETTINGS || settingsAskable)
+            }
 
         /**
          * The page as it opens. On a new install nothing is answered, and the first question is
@@ -132,7 +147,7 @@ data class SetupQuestions(
          * one. Set apart in Settings, or with one of the two never asked, they are a question
          * without an answer: it is put again, and left alone it is a no to both, like any other.
          */
-        fun from(prefs: Preferences, lastFmAskable: Boolean): SetupQuestions {
+        fun from(prefs: Preferences, lastFmAskable: Boolean, settingsAskable: Boolean = false): SetupQuestions {
             val stored = SetupChoices.from(prefs, lastFmAskable)
             val answers = buildMap {
                 if (prefs[UpdateCheckEnabledKey] != null) put(SetupQuestion.UPDATES, stored.updates)
@@ -140,20 +155,22 @@ data class SetupQuestions(
                     put(SetupQuestion.WORD, stored.questions)
                 }
                 if (prefs[UsageCountEnabledKey] != null) put(SetupQuestion.COUNT, stored.count)
+                prefs[SettingsCountEnabledKey]?.let { put(SetupQuestion.SETTINGS, it) }
                 // A choice made through the setting or the old switch is an answer too.
                 if (stored.lastFm != null && SimilarSources.asked(prefs[SimilarSourceKey], prefs[SimilarFromLastFmKey])) {
                     put(SetupQuestion.LASTFM, stored.lastFm)
                 }
             }
-            val asked = asked(lastFmAskable)
-            return SetupQuestions(asked, answers, open = asked.firstOrNull { it !in answers })
+            val asked = asked(lastFmAskable, settingsAskable)
+            return SetupQuestions(asked, answers.filterKeys { it in asked }, open = asked.firstOrNull { it !in answers })
         }
 
         /**
          * The reverse of [saved], or null for anything that is not a page of this build's
          * questions: the page then starts from what is stored.
          */
-        fun ofSaved(saved: String, lastFmAskable: Boolean): SetupQuestions? = ofSaved(saved, asked(lastFmAskable))
+        fun ofSaved(saved: String, lastFmAskable: Boolean, settingsAskable: Boolean = false): SetupQuestions? =
+            ofSaved(saved, asked(lastFmAskable, settingsAskable))
 
         /**
          * The same for a page of [asked], which the catch-up screen works out from what is

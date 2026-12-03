@@ -624,6 +624,18 @@
     <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
     <string name="usage_count_recap">La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l\'application.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
+    <string name="settings_count_question" translatable="false">Envoyer un comptage des réglages chaque semaine ?</string>
+    <string name="settings_count_line" translatable="false">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_short" translatable="false">Comptage des réglages</string>
+    <string name="settings_count_see" translatable="false">Voir ce qui est envoyé</string>
+    <string name="settings_count_see_description" translatable="false">Exactement ce qui part, mot pour mot.</string>
+    <string name="settings_count_enabled" translatable="false">Comptage hebdomadaire des réglages</string>
+    <string name="settings_count_enabled_description" translatable="false">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_enabled_info" translatable="false">Envoyé une fois par semaine :\n• les réglages que vous avez changés et leur valeur, comme le thème ou la qualité audio\n• la version de l\'application\nPas de nom, pas d\'identifiant, et jamais votre compte, vos fichiers ni ce que vous écoutez.</string>
+    <string name="settings_count_page_title" translatable="false">Ce qui est envoyé</string>
+    <string name="settings_count_sent_on" translatable="false">Envoyé le %1$s, mot pour mot :</string>
+    <string name="settings_count_not_sent" translatable="false">Rien n\'a encore été envoyé. Pour l\'instant, ce serait ceci, mot pour mot :</string>
+    <string name="settings_count_page_note" translatable="false">Le compteur n\'y ajoute que la semaine de son arrivée et votre pays. Jamais votre adresse, ni rien qui le relie à « Compter cette installation ».</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
     <string name="update_fdroid_source">Les mises à jour viennent de F-Droid</string>
@@ -2150,6 +2162,7 @@
     <string name="search_words_privacy">vie privée, incognito</string>
     <string name="search_words_polls">sondage, questions</string>
     <string name="search_words_usage_count">statistiques, télémétrie</string>
+    <string name="search_words_settings_count" translatable="false">statistiques, télémétrie, anonyme, hebdomadaire, rapport</string>
     <string name="search_words_proxy">VPN, réseau, serveur</string>
     <string name="search_words_updates">nouvelle version, mise à niveau</string>
     <string name="search_words_version">version, numéro de build, à propos</string>

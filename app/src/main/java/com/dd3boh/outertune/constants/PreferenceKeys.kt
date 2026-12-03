@@ -1092,6 +1092,29 @@ val UsageCountPeriodKey = stringPreferencesKey("usageCountPeriod")
 /** The last local day counted, which is what keeps this to once a day however often the app opens. */
 val UsageCountLastDayKey = stringPreferencesKey("usageCountLastDay")
 
+/**
+ * When the daily count last went, as this phone's clock had it. Never sent: the weekly settings
+ * count reads it to keep its distance (SettingsCountTiming), so that the two cannot be joined by
+ * the time they arrive.
+ */
+val UsageCountLastAtKey = longPreferencesKey("usageCountLastAt")
+
+/**
+ * The weekly settings count (SettingsCount, Unreleased.SETTINGS_COUNT): whether it is on. Unset is
+ * never asked, which is off, as for the daily count.
+ */
+val SettingsCountEnabledKey = booleanPreferencesKey("settingsCountEnabled")
+
+/** The last report as it went, word for word, for See what's sent; never anything but what was sent. */
+val SettingsCountSentTextKey = stringPreferencesKey("settingsCountSentText")
+
+/** When that report went, and the week it was filed under ("2026-W49", SettingsCountTiming.week). */
+val SettingsCountSentAtKey = longPreferencesKey("settingsCountSentAt")
+val SettingsCountSentWeekKey = stringPreferencesKey("settingsCountSentWeek")
+
+/** The moment planned for the next report: a random one of its week (SettingsCountTiming.plan). */
+val SettingsCountDueKey = longPreferencesKey("settingsCountDue")
+
 /** The receivers cast to before, the latest first, as cast/RecentReceivers writes them. */
 val CastRecentKey = stringPreferencesKey("castRecent")
 
