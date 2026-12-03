@@ -54,10 +54,15 @@ import com.dd3boh.outertune.constants.Unreleased
  * album, a playlist) puts the header in one half and the songs in the other.
  *
  * A window is on its side when it is short, under 480dp, which is the compact height class the
- * slim navigation bar already goes by, and at least 600dp wide. A tablet is taller than that
- * whichever way it is held and keeps the layout it has. A phone held upright is never that wide.
- * A pop up window is short without being wide. None of them sees any of this, and neither does
- * anyone while [Unreleased.LANDSCAPE] is off.
+ * slim navigation bar already goes by, and at least 600dp wide. A phone held upright is never
+ * that wide. A pop up window is short without being wide. None of them sees any of this, and
+ * neither does anyone while [Unreleased.LANDSCAPE] is off.
+ *
+ * A tablet on its side ([tablet]) is taller than that, and was the upright layout pulled to
+ * three times its width: Play and Shuffle 700dp wide, the Home tiles 290dp apart, an artist's
+ * picture the whole first screen (3 Dec 2026, a Galaxy Tab S9 FE). It is laid out as a phone on
+ * its side is ([wide]), and keeps what only a short window needs (a slim handle, a dialog that
+ * shrinks for the keyboard) as it was. A phone is never a tablet: its short side is under 600dp.
  *
  * MainActivity measures the window once and hands this down as [LocalLandscape]. Everything a
  * screen asks of it is arithmetic on the numbers below, so LandscapeTest can check it without a
@@ -72,13 +77,19 @@ data class Landscape(
     /** Whether the window is on its side, and so whether anything below differs from upright. */
     val active: Boolean = enabled && windowHeight < ShortHeight && windowWidth >= MinWidth
 
+    /** A tablet on its side: [TabletMinSide] tall at the least, and wider than tall. Upright it keeps its layout. */
+    val tablet: Boolean = enabled && windowHeight >= TabletMinSide && windowWidth > windowHeight
+
+    /** Laid out as two upright widths side by side: a phone on its side ([active]) or a tablet on its side ([tablet]). */
+    val wide: Boolean = active || tablet
+
     /**
      * How many rows of a list go side by side in [width]: two once each has [ListColumnMinWidth],
      * which is a narrow phone held upright, and never more, because a third column on the widest
      * phones would be the only place the app has three of anything.
      */
     fun listColumns(width: Dp): Int =
-        if (active && width >= ListColumnMinWidth * 2) 2 else 1
+        if (wide && width >= ListColumnMinWidth * 2) 2 else 1
 
     /** The width a floating panel (the search pill, the mini player) takes of the [available] width. */
     fun panelWidth(available: Dp): Dp =
@@ -133,7 +144,7 @@ data class Landscape(
      * Upright, and with no [room] named, it is [upright].
      */
     fun headerCover(upright: Dp, room: Dp): Dp =
-        if (active && room.isSpecified && room >= min(HeaderCoverMin, upright)) min(room, upright) else upright
+        if (wide && room.isSpecified && room >= min(HeaderCoverMin, upright)) min(room, upright) else upright
 
     companion object {
         /** Under this the window is short: Material's compact height class. */
@@ -141,6 +152,9 @@ data class Landscape(
 
         /** At least this wide, or it is a small window and not a phone on its side. */
         val MinWidth = 600.dp
+
+        /** A tablet's short side at the least, Android's own line for one (sw600dp), and more than any phone's. */
+        val TabletMinSide = 600.dp
 
         /** A floating panel upright on a large phone, less its gutters. */
         val PanelMaxWidth = 440.dp
@@ -188,7 +202,7 @@ val LocalLandscape = staticCompositionLocalOf { Landscape.Upright }
 @Composable
 fun rememberListColumns(): Int {
     val landscape = LocalLandscape.current
-    if (!landscape.active) return 1
+    if (!landscape.wide) return 1
     val insets = LocalPlayerAwareWindowInsets.current
     val direction = LocalLayoutDirection.current
     return with(LocalDensity.current) {

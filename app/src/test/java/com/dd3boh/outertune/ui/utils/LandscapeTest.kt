@@ -50,6 +50,55 @@ class LandscapeTest {
         assertFalse(window(1024, 600).active)
     }
 
+    /** The two tablets the tablet pass was drawn on, on their side, 1536 x 960dp and 960 x 600dp, and a 10-inch one. */
+    private val tablets = listOf(window(1536, 960), window(960, 600), window(1280, 800))
+
+    @Test
+    fun `a tablet on its side is laid out wide, and keeps what only a short window needs as it was`() {
+        for (tablet in tablets) {
+            assertTrue("${tablet.windowWidth}", tablet.tablet)
+            assertTrue("${tablet.windowWidth}", tablet.wide)
+            // A slim handle, a dialog shrunk for the keyboard: only for a short window.
+            assertFalse("${tablet.windowWidth}", tablet.active)
+        }
+        // Unfolded on its side, at the smallest width that is called a tablet.
+        assertTrue(window(841, 701).tablet)
+        // Upright, a tablet keeps the layout it has.
+        assertFalse(window(960, 1536).wide)
+        assertFalse(window(600, 960).wide)
+        assertFalse(window(800, 1280).wide)
+        assertFalse(window(1536, 960, enabled = false).wide)
+    }
+
+    @Test
+    fun `no phone is a tablet, whichever way it is held, so on a phone wide is on its side and nothing more`() {
+        for (width in 240..1100 step 7) {
+            for (height in 240..1100 step 7) {
+                val phone = window(width, height)
+                // A phone's short side is under 600dp.
+                if (minOf(width, height) >= 600) continue
+                assertFalse("$width x $height", phone.tablet)
+                assertEquals("$width x $height", phone.active, phone.wide)
+            }
+        }
+        assertFalse(large.tablet)
+        assertFalse(upright.tablet)
+        assertTrue(large.wide)
+        assertFalse(upright.wide)
+    }
+
+    @Test
+    fun `on a tablet a list is two rows abreast, and a header stands beside its list`() {
+        // 1536dp less the rail's 80, and 960dp less the rail: halves of 728 and of 440.
+        assertEquals(2, window(1536, 960).listColumns(1456.dp))
+        assertEquals(2, window(960, 600).listColumns(880.dp))
+        // The cover in a header beside its list keeps its upright size where there is room for it.
+        assertEquals(144.dp, window(1536, 960).headerCover(upright = 144.dp, room = 404.dp))
+        // A settings page and a card keep the caps a tablet had.
+        assertEquals(720.dp, window(1536, 960).readingWidth(720.dp))
+        assertEquals(Dp.Infinity, window(1536, 960).cardWidth())
+    }
+
     @Test
     fun `a small window is short without being wide`() {
         assertFalse(window(300, 250).active)

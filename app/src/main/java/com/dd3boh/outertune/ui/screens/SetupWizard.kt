@@ -165,6 +165,7 @@ import com.dd3boh.outertune.ui.screens.settings.fragments.ThemeAppFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.ThemePlayerFrag
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
+import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.rememberGlassSpec
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
@@ -1157,7 +1158,7 @@ private fun OobeStep(
     // the buttons, and the first card started under the edge. There the hero stands in the left
     // half and the cards have the right one (Landscape.kt). The page scrolls as one piece, so
     // the hero is moved down by as much as the page has moved up, and stays where it is.
-    if (rememberHeaderBeside()) {
+    if (rememberHeaderBeside() && LocalLandscape.current.active) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxWidth(),
