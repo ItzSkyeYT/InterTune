@@ -553,7 +553,45 @@ class RecapsTest {
             RecapHeard(at(day(12, 24, 2025), 10), "old", "Old", "Someone"),
         )
         val r = Recaps.compute(input(variety(10, at(day(9, 1), 9)), heard = heard))!!
-        assertEquals(Recognitions(3, day(9, 24).toEpochDay(), day(9, 24).toEpochDay(), listOf("rec2", "rec1")), r.recognition)
+        val d = day(9, 24).toEpochDay()
+        // Each latest one as its ticket shows it, the one no YouTube song was matched to too, with its place in the year.
+        val latest = listOf(HeardSong("Unplaced", "Nobody", d, null, 3), HeardSong("Two", "Someone", d, "rec2", 2), HeardSong("One", "Someone", d, "rec1", 1))
+        assertEquals(Recognitions(3, d, d, listOf("rec2", "rec1"), latest), r.recognition)
+    }
+
+    @Test
+    fun `the tickets are the latest three named, each numbered by its place in the year`() {
+        // Fourteen songs from 3 May to 28 November, every other one matched to a YouTube song: the full year of the mock.
+        val first = day(5, 3)
+        val heard = (1..14).map { n ->
+            val on = if (n == 14) day(11, 28) else first.plusDays((n - 1) * 15L)
+            RecapHeard(at(on, 18), if (n % 2 == 0) "v$n" else null, "Song $n", "Artist $n")
+        }.shuffled(java.util.Random(3))
+        val rec = Recaps.compute(input(variety(10, at(day(9, 1), 9)), heard = heard))!!.recognition!!
+        assertEquals(14, rec.count)
+        assertEquals(first.toEpochDay(), rec.firstDay)
+        assertEquals(day(11, 28).toEpochDay(), rec.lastDay)
+        assertEquals(listOf(14, 13, 12), rec.latest.map { it.number })
+        assertEquals(listOf("Song 14", "Song 13", "Song 12"), rec.latest.map { it.title })
+        assertEquals(listOf("Artist 14", "Artist 13", "Artist 12"), rec.latest.map { it.artist })
+        assertEquals(listOf("v14", null, "v12"), rec.latest.map { it.songId })
+        assertEquals(listOf(day(11, 28), first.plusDays(180), first.plusDays(165)).map { it.toEpochDay() }, rec.latest.map { it.day })
+    }
+
+    @Test
+    fun `Ti-Die's two songs named on one day, neither matched to a YouTube song, are two tickets with their names`() {
+        // His year of 2 Dec 2026: the slide showed a flower and one line. Nothing matched, so no song ids, but both titles are kept.
+        val heard = listOf(
+            RecapHeard(at(day(11, 12), 21, 40), null, "Nothing’s Gonna Hurt You Baby", "Cigarettes After Sex"),
+            RecapHeard(at(day(11, 12), 22, 5), null, "Big Apple", "drug bug"),
+        )
+        val rec = Recaps.compute(input(variety(10, at(day(9, 1), 9)), heard = heard))!!.recognition!!
+        val d = day(11, 12).toEpochDay()
+        assertEquals(emptyList<String>(), rec.songIds)
+        assertEquals(
+            listOf(HeardSong("Big Apple", "drug bug", d, null, 2), HeardSong("Nothing’s Gonna Hurt You Baby", "Cigarettes After Sex", d, null, 1)),
+            rec.latest,
+        )
     }
 
     @Test
@@ -564,8 +602,49 @@ class RecapsTest {
             listen("r2", at(day(10, 5), 9), origin = rec),
             listen("r1", at(day(10, 6), 9), origin = rec),
         ) + variety(10, at(day(9, 1), 9))
-        assertEquals(Recognitions(2, day(10, 2).toEpochDay(), day(10, 5).toEpochDay(), listOf("r2", "r1")), recap(listens).recognition)
+        // No names are kept: the tickets take each song's own, by its id. A song named twice is one, at its first play.
+        val latest = listOf(HeardSong("", "", day(10, 5).toEpochDay(), "r2", 2), HeardSong("", "", day(10, 2).toEpochDay(), "r1", 1))
+        assertEquals(Recognitions(2, day(10, 2).toEpochDay(), day(10, 5).toEpochDay(), listOf("r2", "r1"), latest), recap(listens).recognition)
         assertNull(recap(variety(10, at(day(9, 1), 9))).recognition)
+    }
+
+    // ---- the phone's own files and the widget (3 Dec 2026)
+
+    @Test
+    fun `plays of the phone's own files are those of a files' artist, of a file's own id, or from the files' screen`() {
+        credits += RecapCredit("tagged", "LAmira0001", 0, name = "Mira Tolland", local = true)
+        credits += RecapCredit("yt", "UCband", 0, name = "The Band")
+        val t = at(day(9, 1), 8)
+        val log = run("tagged", t, 3) +
+            // A file whose tags name no artist has no credit: its id says it is a file.
+            run("LSnoArtist", t + 60 * minute, 2) +
+            run("fromFolders", t + 120 * minute, 1, origin = PlayOrigin.LOCAL_FILES.code) +
+            run("yt", t + 180 * minute, 4) +
+            // Real plays only: a skip, or a listen short of the threshold, is not one.
+            listOf(skip("tagged", t + 240 * minute), listen("LSnoArtist", t + 250 * minute, counted = false)) +
+            variety(10, at(day(9, 2), 8))
+        assertEquals(6, recap(log).localPlays)
+        assertNull("none: no line", recap(run("yt", t, 4) + variety(10, at(day(9, 2), 8))).localPlays)
+    }
+
+    @Test
+    fun `a file's id is never a YouTube one`() {
+        assertTrue(Recaps.isLocalSongId("LSabcdEFGH"))
+        assertTrue("before April 2025", Recaps.isLocalSongId("LAabcdEFGH"))
+        assertFalse("a YouTube video has eleven characters", Recaps.isLocalSongId("LSabcdEFGHi"))
+        assertFalse(Recaps.isLocalSongId("dQw4w9WgXcQ"))
+        assertFalse("an album's", Recaps.isLocalSongId("LBabcdEFGH"))
+    }
+
+    @Test
+    fun `plays started from the widget, real plays only`() {
+        val widget = PlayOrigin.WIDGET.code
+        val t = at(day(9, 1), 8)
+        val log = run("w1", t, 2, origin = widget) + run("w2", t + 60 * minute, 1, origin = widget) +
+            listOf(listen("w3", t + 120 * minute, 20_000, endReason = EndReason.SKIPPED, origin = widget, counted = false)) +
+            run("w1", t + 180 * minute, 3) + variety(10, at(day(9, 2), 8))
+        assertEquals(3, recap(log).widgetPlays)
+        assertNull(recap(variety(10, at(day(9, 2), 8))).widgetPlays)
     }
 
     @Test

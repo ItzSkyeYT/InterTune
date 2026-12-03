@@ -102,6 +102,10 @@ data class Recap(
     val nightAndMorning: NightAndMorning? = null,
     /** The song loved, dropped for months and found again. */
     val cameBack: CameBack? = null,
+    /** The year's plays of the phone's own files, when there were any: a line on Only on InterTune (3 Dec 2026). */
+    val localPlays: Int? = null,
+    /** The year's plays started from the home screen's widget, when there were any: a line on Only on InterTune. */
+    val widgetPlays: Int? = null,
 ) {
     /** How many days the Recap covers. */
     val days: Int get() = (lastDay - sinceDay + 1).toInt()
@@ -199,7 +203,17 @@ data class Recognitions(
     val lastDay: Long,
     /** The YouTube songs they were matched to, the latest first, at most three. */
     val songIds: List<String>,
+    /** The latest songs named, at most [Recaps.RECOGNISED_SHOWN], the latest first: Only on InterTune's tickets (3 Dec 2026). */
+    val latest: List<HeardSong> = emptyList(),
 )
+
+/**
+ * A song named by ear, as its ticket shows it: the title and artist recognition named, also where no YouTube song was
+ * matched ([songId] null), its local day, and its place among the year's namings, 1 for the first. Where the history was
+ * cleared and only the plays started from a recognition are left, the title and artist are empty and the screen takes the
+ * song's own, from [songId].
+ */
+data class HeardSong(val title: String, val artist: String, val day: Long, val songId: String?, val number: Int)
 
 data class Rooms(val rooms: Int, val people: Int)
 

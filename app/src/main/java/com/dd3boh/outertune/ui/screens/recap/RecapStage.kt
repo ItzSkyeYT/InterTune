@@ -359,7 +359,7 @@ internal class RecapStage(
     }
 
     private fun posesOf(page: PageState): List<Poses> {
-        val sets = page.kind?.let { Choreography.of(it, page.step) } ?: Choreography.start
+        val sets = page.kind?.let { Choreography.of(it, page.step, slides.getOrNull(page.at - 1)?.only) } ?: Choreography.start
         return page.shapes?.let { CoverLook.recolour(sets, it) } ?: sets
     }
 

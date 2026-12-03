@@ -116,8 +116,37 @@ internal object Choreography {
         SlideKind.THANKS -> Sheet.Grow(Paper.BLOB2, at = 207f to 780f)
     }
 
-    /** The pieces' places on a slide: the first set at once, any others later. */
-    fun of(kind: SlideKind, step: Int): List<Poses> = when (kind) {
+    /**
+     * Only on InterTune with its tickets (3 Dec 2026, the mock's A): the flower leaves the middle to them. With one line or
+     * none under the tickets it sits low on the right, beside that line, and the pill by the tickets; with more lines, which
+     * fill the foot, it goes up by the first ticket's end and the pill is put away.
+     */
+    private fun onlyTickets(fewLines: Boolean) = listOf(
+        Poses(
+            0f, if (fewLines) mapOf(
+                A to pose(Paper.FLOWER, 410f, 618f, 120f, 8f, listOf(Blue, Sky), listOf(1f, 0f)),
+                B to pose(Paper.BURST, 372f, 148f, 56f, c = listOf(Lemon), spin = 60f),
+                C to pose(Paper.TRI, 24f, 196f, 50f, 12f, listOf(Ink, Cream), listOf(1f, 0.42f)),
+                D to hide,
+                F to pose(Paper.PILL, 416f, 350f, 92f, 28f, listOf(Blue)),
+                R to hide,
+                Q to hide,
+                H to hide,
+            ) else mapOf(
+                A to pose(Paper.FLOWER, 414f, 214f, 116f, 8f, listOf(Blue, Sky), listOf(1f, 0f)),
+                B to pose(Paper.BURST, 380f, 158f, 40f, c = listOf(Lemon), spin = 60f),
+                C to pose(Paper.TRI, 14f, 186f, 44f, 12f, listOf(Ink, Cream), listOf(1f, 0.42f)),
+                D to hide,
+                F to hide,
+                R to hide,
+                Q to hide,
+                H to hide,
+            )
+        )
+    )
+
+    /** The pieces' places on a slide: the first set at once, any others later. [only]: Only on InterTune's parts, on its slide. */
+    fun of(kind: SlideKind, step: Int, only: OnlyPlan? = null): List<Poses> = when (kind) {
         SlideKind.SINCE -> listOf(
             Poses(
                 0f, mapOf(
@@ -250,7 +279,7 @@ internal object Choreography {
                 )
             )
         )
-        SlideKind.ONLY_HERE -> listOf(
+        SlideKind.ONLY_HERE -> if (only?.top == OnlyTop.TICKETS) onlyTickets(fewLines = only.lines.size <= 1) else listOf(
             Poses(
                 0f, mapOf(
                     A to pose(Paper.FLOWER, at = Spot.FOUND, dx = -4f, dy = -10f, s = 206f, r = 8f, c = listOf(Cream, Lemon), k = listOf(1f, 0f)),

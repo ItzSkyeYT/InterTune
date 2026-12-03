@@ -23,12 +23,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -51,7 +53,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -65,17 +69,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -84,7 +95,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -112,9 +125,9 @@ import coil3.compose.AsyncImage
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.recap.AutoFinds
 import com.dd3boh.outertune.recap.CountdownLine
-import com.dd3boh.outertune.recap.RecapSongShown
 import com.dd3boh.outertune.recap.RecapShown
 import com.dd3boh.outertune.recap.RecapStory
+import com.dd3boh.outertune.recap.Recognitions
 import com.dd3boh.outertune.ui.utils.readingDirection
 import java.time.LocalDate
 import kotlin.math.PI
@@ -324,11 +337,14 @@ internal fun SlideColumn(content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     }
 }
 
-/** The design's flexible gap: whatever room is spare, and never less than a small fixed one (larger where the slide is short). */
+/**
+ * The design's flexible gap: whatever room is spare, and never less than a small fixed one (larger where the slide is short).
+ * Gaps of other [weight]s share the spare room in those parts.
+ */
 @Composable
-internal fun ColumnScope.Grow(room: SlideRoom) {
+internal fun ColumnScope.Grow(room: SlideRoom, weight: Float = 1f) {
     Spacer(Modifier.height(if (room.tall) 8.dp else 18.dp))
-    Spacer(Modifier.weight(1f))
+    Spacer(Modifier.weight(weight))
 }
 
 @Composable
@@ -386,7 +402,7 @@ internal fun Words(
     val reads = wordsDirection(text, strip, after, app)
     CompositionLocalProvider(LocalLayoutDirection provides reads) {
         FlowRow(
-            modifier.clearAndSetSemantics { contentDescription = listOfNotNull(text, strip, after).joinToString(" ") },
+            modifier.clearAndSetSemantics { contentDescription = listOfNotNull(text, strip, after).filter { it.isNotBlank() }.joinToString(" ") },
             horizontalArrangement = Arrangement.spacedBy(gap, if (reads == app) Alignment.Start else Alignment.End),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1234,105 +1250,318 @@ internal fun ArtistsSlide(s: SlideScope) {
 
 // ---- 6: only on InterTune
 
+/**
+ * What only InterTune did in the year, as its plan has it (OnlyPlan): the songs named by ear as ticket stubs under a heading
+ * that counts them (his pick of 3 Dec 2026, after tester Ti-Die's year showed a paper flower and one line for 12 s: "that's
+ * all on that screen?? it feels useless"), or else Auto's find on its flower, or else the rooms' huddle; then a line for
+ * each other thing, under hairlines.
+ */
 @Composable
-internal fun OnlySlide(s: SlideScope) {
+internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
     val r = s.shown.recap
-    val c = s.paper
-    val w = s.words
     SlideColumn { room ->
         Kick(stringResource(R.string.recap_only_kick), s)
-        r.auto?.let { auto ->
-            val song = s.shown.song(auto.stuck.songId)
-            val side = minOf(132.dp, room.width * 0.36f)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
-                Box(Modifier.size(side + 10.dp)) {
-                    Sticker(song?.cover, side, s, at = 1.2f, turn = -6f, fx = -260f, fy = 120f, fr = -30f)
-                    Tag(stringResource(R.string.recap_auto_chip), s, at = 2.2f, turn = -9f, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 2.dp))
-                }
-                Column(Modifier.anchor(s, Spot.FOUND)) {
-                    Counted(auto.stuck.plays.toLong(), s, at = 1.6f, land = 4f, style = RecapType.giant.copy(fontSize = 118.sp), colour = c.ink, format = { w.number(it) }, fit = true)
-                    Text(pluralStringResource(R.plurals.recap_auto_plays_since, auto.stuck.plays, w.day(auto.stuckFirstDay)), style = RecapType.tag.copy(fontSize = 19.sp, lineHeight = 1.05.em), color = c.ink, modifier = Modifier.padding(top = 2.dp).enter(s, Entrance.UP, 2.4f))
-                }
+        val heard = r.recognition
+        val auto = r.auto
+        when {
+            plan.top == OnlyTop.TICKETS && heard != null -> {
+                // The spare room shared out as the mock has it: a little more above the tickets than under them, less at the foot.
+                TicketsHeading(heard, plan.big, s)
+                Grow(room, if (plan.big) 1f else 1.05f)
+                Tickets(plan.tickets, plan.big, s)
+                Grow(room, if (plan.big) 0.93f else 1f)
+                OnlyLines(plan.lines, s, from = if (plan.big) 4.2f else 4f)
+                if (plan.lines.isNotEmpty()) Grow(room, if (plan.big) 0.78f else 0.66f)
             }
-            val (before, after) = around(stringResource(R.string.recap_auto_title, MARK))
-            Words(before, s, at = 2.6f, style = RecapType.h2, colour = c.ink, strip = song?.title.orEmpty(), after = after, stripAt = 3.4f, stripTurn = -3f, modifier = Modifier.padding(bottom = 6.dp))
-            Text(stringResource(R.string.recap_auto_line, w.day(auto.stuckFirstDay)), style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 3.8f))
-            Grow(room)
-            val brought = auto.sinceDay?.let { pluralStringResource(R.plurals.recap_auto_brought_since, auto.songs, w.number(auto.songs), w.day(it)) }
-                ?: pluralStringResource(R.plurals.recap_auto_brought, auto.songs, w.number(auto.songs))
-            Text(brought + " " + stringResource(R.string.recap_auto_kept, w.number(auto.kept), w.number(auto.liked)), style = RecapType.quiet, color = c.ink2, modifier = Modifier.enter(s, Entrance.UP, 4.4f))
-            Dots(auto, s, Modifier.fillMaxWidth().padding(top = 8.dp), maxHeight = minOf(150.dp, room.height * 0.18f))
-            Grow(room)
-        } ?: OnlyHero(r.recognition?.songIds?.firstOrNull()?.let { s.shown.song(it) }, r.recognition != null, s, room)
-        r.recognition?.let { heard ->
-            Extra(s, at = 6.2f, first = true) {
-                Box(Modifier.size(38.dp).background(RecapInk.Ink, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.GraphicEq, null, tint = RecapInk.Lemon, modifier = Modifier.size(20.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(pluralStringResource(R.plurals.recap_by_ear, heard.count, w.number(heard.count)), fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val whenText = when {
-                        heard.firstDay != heard.lastDay -> stringResource(R.string.recap_by_ear_from_to, w.day(heard.firstDay), w.day(heard.lastDay))
-                        heard.count == 1 -> stringResource(R.string.recap_by_ear_on, w.day(heard.firstDay))
-                        heard.count == 2 -> stringResource(R.string.recap_by_ear_both_on, w.day(heard.firstDay))
-                        else -> stringResource(R.string.recap_by_ear_all_on, w.day(heard.firstDay))
-                    }
-                    Text(whenText, fontSize = 13.sp, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Row {
-                    heard.songIds.mapNotNull { s.shown.song(it)?.cover }.forEachIndexed { i, cover ->
-                        Sticker(cover, 38.dp, s, Modifier.offset(x = (-10 * i).dp), how = null)
-                    }
-                }
+            plan.top == OnlyTop.AUTO && auto != null -> {
+                AutoFind(auto, s, room, lines = plan.lines.size)
+                OnlyLines(plan.lines, s, from = 6.2f, step = 0.4f)
+            }
+            else -> {
+                OnlyHero(s, room)
+                OnlyLines(plan.lines, s, from = 2.2f, step = 0.4f)
+                // The huddle and its lines are one group in the middle (OnlyHero takes the room above it).
+                Grow(room)
             }
         }
-        r.rooms?.let { rooms ->
-            Extra(s, at = 6.6f, first = r.recognition == null) {
-                People(Modifier.size(44.dp, 38.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        pluralStringResource(R.plurals.recap_rooms, rooms.rooms, w.number(rooms.rooms), pluralStringResource(R.plurals.recap_people, rooms.people, w.number(rooms.people))),
-                        fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = c.ink,
-                    )
-                    Text(stringResource(R.string.recap_listen_together), fontSize = 13.sp, color = c.ink2)
-                }
-            }
+    }
+}
+
+/** Auto's find on its sticker with its plays counted up, what Auto found you, and a dot for every song it brought. */
+@Composable
+private fun ColumnScope.AutoFind(auto: AutoFinds, s: SlideScope, room: SlideRoom, lines: Int) {
+    val c = s.paper
+    val w = s.words
+    val song = s.shown.song(auto.stuck.songId)
+    val side = minOf(132.dp, room.width * 0.36f)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)) {
+        Box(Modifier.size(side + 10.dp)) {
+            Sticker(song?.cover, side, s, at = 1.2f, turn = -6f, fx = -260f, fy = 120f, fr = -30f)
+            Tag(stringResource(R.string.recap_auto_chip), s, at = 2.2f, turn = -9f, modifier = Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 2.dp))
         }
-        // With no Auto find the hero and its lines are one group in the middle (OnlyHero takes the room above it).
-        if (r.auto == null) Grow(room)
+        Column(Modifier.anchor(s, Spot.FOUND)) {
+            Counted(auto.stuck.plays.toLong(), s, at = 1.6f, land = 4f, style = RecapType.giant.copy(fontSize = 118.sp), colour = c.ink, format = { w.number(it) }, fit = true)
+            Text(pluralStringResource(R.plurals.recap_auto_plays_since, auto.stuck.plays, w.day(auto.stuckFirstDay)), style = RecapType.tag.copy(fontSize = 19.sp, lineHeight = 1.05.em), color = c.ink, modifier = Modifier.padding(top = 2.dp).enter(s, Entrance.UP, 2.4f))
+        }
+    }
+    val (before, after) = around(stringResource(R.string.recap_auto_title, MARK))
+    Words(before, s, at = 2.6f, style = RecapType.h2, colour = c.ink, strip = song?.title.orEmpty(), after = after, stripAt = 3.4f, stripTurn = -3f, modifier = Modifier.padding(bottom = 6.dp))
+    Text(stringResource(R.string.recap_auto_line, w.day(auto.stuckFirstDay)), style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 3.8f))
+    Grow(room)
+    val brought = auto.sinceDay?.let { pluralStringResource(R.plurals.recap_auto_brought_since, auto.songs, w.number(auto.songs), w.day(it)) }
+        ?: pluralStringResource(R.plurals.recap_auto_brought, auto.songs, w.number(auto.songs))
+    Text(brought + " " + stringResource(R.string.recap_auto_kept, w.number(auto.kept), w.number(auto.liked)), style = RecapType.quiet, color = c.ink2, modifier = Modifier.enter(s, Entrance.UP, 4.4f))
+    // Each line under the dots takes a little of their room, so that the slide still fits.
+    Dots(auto, s, Modifier.fillMaxWidth().padding(top = 8.dp), maxHeight = minOf(150.dp, room.height * (0.18f - 0.025f * lines)))
+    Grow(room)
+}
+
+/**
+ * How many songs were named by ear, on a strip, the rest of the heading rising after it; under it, from when to when, where
+ * the days differ. Big, the strip stands alone and the words go on the line under it, as the mock has them: in one row they
+ * broke after "named by" and left "ear" alone on the second line.
+ */
+@Composable
+private fun TicketsHeading(heard: Recognitions, big: Boolean, s: SlideScope) {
+    val w = s.words
+    val strip = pluralStringResource(R.plurals.recap_by_ear_strip, heard.count, w.number(heard.count))
+    val after = pluralStringResource(R.plurals.recap_by_ear_after, heard.count)
+    if (big) {
+        Words("", s, at = 1.2f, style = RecapType.h1, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 6.dp))
+        Words(after, s, at = 1.5f, style = RecapType.h1, colour = s.paper.ink)
+    } else {
+        Words("", s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink, strip = strip, after = after, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
+    }
+    if (heard.firstDay != heard.lastDay) Text(
+        stringResource(R.string.recap_by_ear_from_to, w.day(heard.firstDay), w.day(heard.lastDay)),
+        fontSize = 15.sp, lineHeight = 1.35.em, color = s.paper.ink2,
+        modifier = Modifier.padding(top = 8.dp).enter(s, Entrance.UP, 1.9f),
+    )
+}
+
+/** The tickets' papers, the latest first. */
+private val TICKET_PAPERS = listOf(RecapInk.Lemon, RecapInk.Cream, RecapInk.Sky)
+
+/** How far every other ticket sits to the right of the one above: the tickets are this much narrower than the slide. */
+private val TICKET_STEP = 22.dp
+
+/**
+ * The latest songs named by ear as a loose pile of ticket stubs, the latest on top of the pile's paper: each turned a little
+ * less than the one above and every other one [TICKET_STEP] to the right, so that they overlap at their stubs, and each
+ * notch shows the ticket under it. They fly in one after another, from alternate sides, and are thrown off with the slide.
+ */
+@Composable
+private fun Tickets(tickets: List<Ticket>, big: Boolean, s: SlideScope) {
+    val turns = if (big) listOf(2f, -1.2f) else listOf(1.5f, 0f, -1.5f)
+    val lap = if (big) 12.dp else 6.dp
+    Column(Modifier.fillMaxWidth()) {
+        tickets.forEachIndexed { i, t ->
+            val right = i % 2 == 1
+            TicketStub(
+                t, big, TICKET_PAPERS[i % TICKET_PAPERS.size], s, at = 2.2f + i * (if (big) 0.6f else 0.4f), turn = turns.getOrElse(i) { 0f }, fromRight = right,
+                covered = if (i < tickets.lastIndex) lap else 0.dp,
+                modifier = Modifier
+                    .padding(start = if (right) TICKET_STEP else 0.dp, end = if (right) 0.dp else TICKET_STEP)
+                    .then(if (i > 0) Modifier.overlapAbove(lap) else Modifier),
+            )
+        }
     }
 }
 
 /**
- * What sits on the paper flower when Auto found nothing (no count to anchor it to, 22 Nov 2026: the
- * flower showed empty): the first song named by ear on its cover (a song with no picture has the one
- * the Recap makes), the sound bars where that song is not known, or the huddle of the rooms.
+ * A line of a ticket's stub with its baseline [baseline] below its top, in a box [height] tall, whatever the face's own line
+ * spacing. The phone's condensed face set the day and the month so far apart that on the first ticket the month ran under
+ * the ticket laid over it (3 Dec 2026, on the emulator).
+ */
+private fun Modifier.baselineAt(baseline: Dp, height: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val first = placeable[FirstBaseline]
+    val y = if (first == AlignmentLine.Unspecified) 0 else baseline.roundToPx() - first
+    layout(placeable.width, height.roundToPx()) { placeable.place(0, y) }
+}
+
+/** Drawn [by] higher than its place, over what is above it, and taking that much less room: a ticket on the pile. */
+private fun Modifier.overlapAbove(by: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val up = by.roundToPx()
+    layout(placeable.width, (placeable.height - up).coerceAtLeast(0)) { placeable.place(0, -up) }
+}
+
+/**
+ * A ticket's outline: a card with round corners and a round bite out of its top and bottom edges at [stubX], where its
+ * stub is torn off.
+ */
+internal fun ticketOutline(size: Size, stubX: Float, corner: Float, bite: Float): Path {
+    val card = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
+    val bites = Path().apply {
+        addOval(Rect(Offset(stubX, 0f), bite))
+        addOval(Rect(Offset(stubX, size.height), bite))
+    }
+    return Path().apply { op(card, bites, PathOperation.Difference) }
+}
+
+/**
+ * A ticket's soft plum shadow: its own outline lower, in rings a little wider and fainter each, which is what a blur looks
+ * like, and once just under its edge. Never Android's: the outline is concave, and a concave shadow froze the Recap (#319).
+ */
+private fun DrawScope.ticketShadow(outline: Path) {
+    translate(0f, 1.dp.toPx()) { drawPath(outline, RecapInk.Shade.copy(alpha = 0.16f)) }
+    translate(0f, 8.dp.toPx()) {
+        val step = 2.4.dp.toPx()
+        for (i in 1..5) drawPath(outline, RecapInk.Shade.copy(alpha = 0.035f), style = Stroke(width = i * step, join = StrokeJoin.Round))
+        drawPath(outline, RecapInk.Shade.copy(alpha = 0.1f))
+    }
+}
+
+/**
+ * A song named by ear as a paper ticket stub on [paper]: its place in the year, its title and its artist, and on the stub,
+ * past a dashed perforation, the sound bars over the day it was named. Its words are a picture's, as the badge's are, but
+ * with large text the ticket grows with them. They stand in the middle of what the ticket laid over it leaves to be seen,
+ * [covered] at its foot.
  */
 @Composable
-private fun ColumnScope.OnlyHero(song: RecapSongShown?, byEar: Boolean, s: SlideScope, room: SlideRoom) {
-    val side = minOf(168.dp, room.width * 0.46f)
-    // The spare room above the hero, and the rest under the slide's last line (OnlySlide): the hero and its lines stand
-    // together in the middle. With the room under the hero, a year of one line had it at the foot, half the slide empty.
-    Grow(room)
-    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp).height(side + 20.dp), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(side).anchor(s, Spot.FOUND), contentAlignment = Alignment.Center) {
-            when {
-                song != null -> Sticker(song.cover, side * 0.8f, s, at = 1.2f, turn = -6f, fx = -260f, fy = 120f, fr = -30f)
-                byEar -> Box(Modifier.size(side * 0.5f).enter(s, Entrance.UP, 1.2f).background(RecapInk.Ink, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.GraphicEq, null, tint = RecapInk.Lemon, modifier = Modifier.size(side * 0.3f))
+private fun TicketStub(t: Ticket, big: Boolean, paper: Color, s: SlideScope, at: Float, turn: Float, fromRight: Boolean, covered: Dp, modifier: Modifier = Modifier) {
+    val w = s.words
+    val density = LocalDensity.current.density
+    val grain = remember(density) { PaperGrain.brush(density) }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val stub = if (big) 82.dp else 80.dp
+    val daySize = fittedDp(if (big) 54f else 40f, 1f)
+    val monthSize = fittedDp(18f, 1f)
+    val number = stringResource(R.string.recap_ticket_number, w.number(t.number))
+    val said = listOf(number, t.title, t.artist, w.day(t.day)).filter { it.isNotBlank() }.joinToString(", ")
+    Row(
+        modifier
+            .enter(s, Entrance.FLY, at, turn, fx = if (fromRight) 320f else -320f, fy = 40f, fr = if (fromRight) 16f else -16f, toss = Toss(if (fromRight) 60f else -60f))
+            .fillMaxWidth()
+            .heightIn(min = if (big) 146.dp else 104.dp)
+            .drawWithCache {
+                val stubX = if (rtl) stub.toPx() else size.width - stub.toPx()
+                val outline = ticketOutline(size, stubX, 12.dp.toPx(), 8.dp.toPx())
+                val dashes = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                onDrawBehind {
+                    ticketShadow(outline)
+                    drawPath(outline, paper)
+                    drawPath(outline, grain)
+                    drawLine(RecapInk.Ink.copy(alpha = 0.3f), Offset(stubX, 16.dp.toPx()), Offset(stubX, size.height - 16.dp.toPx()), 2.dp.toPx(), pathEffect = dashes)
                 }
-                else -> Box(Modifier.enter(s, Entrance.UP, 1.2f).graphicsLayer { scaleX = 2.4f; scaleY = 2.4f }) { People(Modifier.size(44.dp, 38.dp)) }
+            }
+            .clearAndSetSemantics { contentDescription = said }
+            .padding(bottom = covered),
+    ) {
+        Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)) {
+            Text(number, fontSize = 12.sp, lineHeight = 1.em, fontWeight = FontWeight.Bold, letterSpacing = 0.01.em, color = RecapInk.Ink.copy(alpha = 0.62f), maxLines = 1)
+            Text(
+                t.title, style = RecapType.h2.copy(fontSize = fitted(if (big) 34f else 27f, 1.2f), lineHeight = 0.98.em), color = RecapInk.Ink,
+                maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (big) 5.dp else 4.dp),
+            )
+            if (t.artist.isNotBlank()) Text(
+                t.artist, fontSize = if (big) 16.sp else 15.sp, lineHeight = 1.25.em, color = RecapInk.Ink.copy(alpha = 0.74f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (big) 4.dp else 3.dp),
+            )
+        }
+        // The day and its month on baselines of their own, as close as the mock sets them: 97 dp in all on a big ticket.
+        Column(Modifier.width(stub).align(Alignment.CenterVertically).padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Rounded.GraphicEq, null, tint = RecapInk.Ink.copy(alpha = 0.78f), modifier = Modifier.size(if (big) 20.dp else 17.dp))
+            Text(
+                w.number(LocalDate.ofEpochDay(t.day).dayOfMonth), style = RecapType.giant.copy(fontSize = fitted(if (big) 54f else 40f)),
+                color = RecapInk.Ink, maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(top = if (big) 5.dp else 4.dp).baselineAt((daySize * 0.8f).dp, (daySize * 0.89f).dp),
+            )
+            Text(
+                w.monthShort(t.day), style = RecapType.tag.copy(fontSize = fitted(18f)), color = RecapInk.Ink, maxLines = 1, softWrap = false,
+                modifier = Modifier.padding(top = 3.dp).baselineAt((monthSize * 0.94f).dp, (monthSize * 1.17f).dp),
+            )
+        }
+    }
+}
+
+/** The year's other things only InterTune does, a line each under hairlines, from step [from], [step] apart. */
+@Composable
+private fun OnlyLines(lines: List<OnlyLine>, s: SlideScope, from: Float, step: Float = 0.3f) {
+    val r = s.shown.recap
+    val w = s.words
+    lines.forEachIndexed { i, line ->
+        Extra(s, at = from + i * step, first = i == 0) {
+            when (line) {
+                OnlyLine.AUTO -> r.auto?.let { auto ->
+                    val song = s.shown.song(auto.stuck.songId)
+                    Lead { Sticker(song?.cover, 42.dp, s, how = null, turn = -5f) }
+                    LineWords(
+                        stringResource(R.string.recap_auto_title, song?.title.orEmpty()),
+                        pluralStringResource(R.plurals.recap_auto_plays_since_line, auto.stuck.plays, w.number(auto.stuck.plays), w.day(auto.stuckFirstDay)), s,
+                    )
+                }
+                OnlyLine.ROOMS -> r.rooms?.let { rooms ->
+                    Lead { People(Modifier.size(44.dp, 38.dp)) }
+                    LineWords(
+                        pluralStringResource(R.plurals.recap_rooms, rooms.rooms, w.number(rooms.rooms), pluralStringResource(R.plurals.recap_people, rooms.people, w.number(rooms.people))),
+                        stringResource(R.string.recap_listen_together), s,
+                    )
+                }
+                OnlyLine.OWN_FILES -> r.localPlays?.let { plays ->
+                    Lead { InkDisc(Icons.Rounded.SdCard) }
+                    LineWords(pluralStringResource(R.plurals.recap_own_files, plays, w.number(plays)), stringResource(R.string.recap_own_files_line), s)
+                }
+                OnlyLine.WIDGET -> r.widgetPlays?.let { plays ->
+                    Lead { InkDisc(Icons.Rounded.Widgets) }
+                    LineWords(pluralStringResource(R.plurals.recap_widget_plays, plays, w.number(plays)), stringResource(R.string.recap_widget_line), s)
+                }
             }
         }
     }
 }
 
-/** One more thing only InterTune does, on a line of its own under a hairline of ink. */
+/**
+ * The rooms' huddle on the paper flower, for a year with rooms and neither a song named by ear nor an Auto find. The spare
+ * room goes above it and under the slide's last line (OnlySlide): the huddle and its lines stand together in the middle.
+ */
 @Composable
-private fun Extra(s: SlideScope, at: Float, first: Boolean, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+private fun ColumnScope.OnlyHero(s: SlideScope, room: SlideRoom) {
+    val side = minOf(168.dp, room.width * 0.46f)
+    Grow(room)
+    Box(Modifier.fillMaxWidth().padding(vertical = 20.dp).height(side + 20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(side).anchor(s, Spot.FOUND), contentAlignment = Alignment.Center) {
+            Box(Modifier.enter(s, Entrance.UP, 1.2f).graphicsLayer { scaleX = 2.4f; scaleY = 2.4f }) { People(Modifier.size(44.dp, 38.dp)) }
+        }
+    }
+}
+
+/**
+ * One more thing only InterTune does, on a line of its own under a hairline of ink: its picture in a slot of the same width
+ * on every line ([Lead]), so that their words start in one place, and its words ([LineWords]).
+ */
+@Composable
+private fun Extra(s: SlideScope, at: Float, first: Boolean, content: @Composable RowScope.() -> Unit) {
     Column(Modifier.enter(s, Entrance.UP, at)) {
         if (!first) Box(Modifier.fillMaxWidth().height(2.dp).background(RecapInk.Ink.copy(alpha = 0.18f)))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(46.dp), content = content)
+        Row(
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), content = content,
+        )
+    }
+}
+
+/** A line's picture, in its 44 dp slot. */
+@Composable
+private fun Lead(content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center, content = content)
+}
+
+/** An icon in lemon on a disc of ink, as the sound bars were. */
+@Composable
+private fun InkDisc(icon: ImageVector) {
+    Box(Modifier.size(40.dp).background(RecapInk.Ink, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = RecapInk.Lemon, modifier = Modifier.size(21.dp))
+    }
+}
+
+/** A line's words: what it counts, in bold, and a quieter line under it. */
+@Composable
+private fun RowScope.LineWords(main: String, quiet: String, s: SlideScope) {
+    Column(Modifier.weight(1f)) {
+        Text(main, fontSize = 16.sp, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, color = s.paper.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(quiet, fontSize = 13.5.sp, lineHeight = 1.25.em, color = s.paper.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

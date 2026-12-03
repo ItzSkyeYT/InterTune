@@ -2988,15 +2988,7 @@
         <item quantity="other">Auto vous a apporté %1$s nouveaux titres, un point chacun.</item>
     </plurals>
     <string name="recap_auto_kept">Vous en avez écouté %1$s trois fois ou plus (allumés) et aimé %2$s (cerclés).</string>
-    <plurals name="recap_by_ear">
-        <item quantity="one">%1$s titre reconnu à l\'oreille</item>
-        <item quantity="many">%1$s titres reconnus à l\'oreille</item>
-        <item quantity="other">%1$s titres reconnus à l\'oreille</item>
-    </plurals>
     <string name="recap_by_ear_from_to">Du %1$s au %2$s</string>
-    <string name="recap_by_ear_on">Le %1$s</string>
-    <string name="recap_by_ear_both_on">Tous les deux le %1$s</string>
-    <string name="recap_by_ear_all_on">Tous, le %1$s</string>
     <plurals name="recap_rooms">
         <item quantity="one">%1$s salon avec %2$s</item>
         <item quantity="many">%1$s salons avec %2$s</item>
@@ -3008,6 +3000,34 @@
         <item quantity="other">%1$s amis</item>
     </plurals>
     <string name="recap_listen_together">Écouter ensemble</string>
+    <plurals name="recap_by_ear_strip">
+        <item quantity="one">%1$s titre</item>
+        <item quantity="many">%1$s titres</item>
+        <item quantity="other">%1$s titres</item>
+    </plurals>
+    <plurals name="recap_by_ear_after">
+        <item quantity="one">reconnu à l\'oreille</item>
+        <item quantity="many">reconnus à l\'oreille</item>
+        <item quantity="other">reconnus à l\'oreille</item>
+    </plurals>
+    <string name="recap_ticket_number">N° %1$s</string>
+    <plurals name="recap_auto_plays_since_line">
+        <item quantity="one">%1$s lecture depuis le %2$s</item>
+        <item quantity="many">%1$s lectures depuis le %2$s</item>
+        <item quantity="other">%1$s lectures depuis le %2$s</item>
+    </plurals>
+    <plurals name="recap_own_files">
+        <item quantity="one">%1$s lecture de vos propres fichiers</item>
+        <item quantity="many">%1$s lectures de vos propres fichiers</item>
+        <item quantity="other">%1$s lectures de vos propres fichiers</item>
+    </plurals>
+    <string name="recap_own_files_line">Les titres de ce téléphone</string>
+    <plurals name="recap_widget_plays">
+        <item quantity="one">%1$s lecture depuis le widget</item>
+        <item quantity="many">%1$s lectures depuis le widget</item>
+        <item quantity="other">%1$s lectures depuis le widget</item>
+    </plurals>
+    <string name="recap_widget_line">Sur votre écran d\'accueil</string>
     <string name="recap_top_songs_kick">Vos titres préférés</string>
     <string name="recap_tap_for_number">Touchez pour le numéro %1$s</string>
     <string name="recap_tap_for_one">Touchez pour votre numéro un</string>
