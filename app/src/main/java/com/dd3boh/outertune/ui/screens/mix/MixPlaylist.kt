@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.LineBreak
 import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
@@ -245,7 +246,9 @@ fun MixRow(
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = stringResource(MixWords.rowLine(line)),
-                    style = MaterialTheme.typography.bodyMedium,
+                    // Even lines where it takes two: in a tablet's header column (HeaderTop) its last word stood alone,
+                    // "set." (3 Dec 2026).
+                    style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
