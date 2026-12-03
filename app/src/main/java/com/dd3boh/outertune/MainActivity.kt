@@ -1381,7 +1381,7 @@ class MainActivity : ComponentActivity() {
                 // the rail too, and still has the page scrolling behind its search pill and its
                 // mini player, so those two keep their glass there; the rail itself stays solid.
                 val backdropAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        (!useNavRail || landscape.active)
+                        (!useNavRail || landscape.wide)
                 val navGlass = liquidGlass && backdropAvailable
                 // Below Android 13 there is no glass to draw, but the floating dock is only a shape:
                 // with Liquid glass on there, the bar keeps the dock's shape and margins with a plain
@@ -1439,8 +1439,9 @@ class MainActivity : ComponentActivity() {
                     fun getNavPadding(): Dp {
                         return if (!useNavRail) (if (slimNav) 52.dp else 68.dp)
                         // On its side the mini player is a panel floating over the page, and the
-                        // gap under it is the gesture bar's, or a small one where there is none.
-                        else if (landscape.active) (if (bottomInset >= 16.dp) 0.dp else 8.dp)
+                        // gap under it is the gesture bar's, or a small one where there is none. A
+                        // tablet's too: lifted 16dp, the page ran on under it, in the gap.
+                        else if (landscape.wide) (if (bottomInset >= 16.dp) 0.dp else 8.dp)
                         else MinMiniPlayerHeight
                     }
 

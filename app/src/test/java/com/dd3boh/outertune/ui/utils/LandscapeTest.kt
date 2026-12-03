@@ -100,6 +100,17 @@ class LandscapeTest {
     }
 
     @Test
+    fun `on a tablet the mini player and a menu keep their upright width, under the list's half`() {
+        val big = window(1536, 960)
+        assertEquals(440.dp, big.panelWidth(1456.dp))
+        val (left, width) = big.panelSpan(left = 80.dp, right = 0.dp)
+        assertEquals(440.dp, width)
+        // Up against the far edge, as on a phone on its side.
+        assertEquals(1536.dp, left + width)
+        assertEquals(Pair(520.dp, 440.dp), window(960, 600).panelSpan(left = 80.dp, right = 0.dp))
+    }
+
+    @Test
     fun `a small window is short without being wide`() {
         assertFalse(window(300, 250).active)
         assertFalse(window(448, 300).active)

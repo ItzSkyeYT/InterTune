@@ -122,7 +122,7 @@ fun MiniPlayer(
 
     // On its side the sheet has already put this panel clear of the rail and the cutout, at its
     // upright width (Landscape.panelSpan), and the insets again would squeeze it.
-    val placedBySheet = LocalLandscape.current.active
+    val placedBySheet = LocalLandscape.current.wide
     Box(
         modifier = modifier
             .fillMaxWidth()

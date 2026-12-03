@@ -865,7 +865,7 @@ fun BottomSheetPlayer(
     // page, not a bar the width of the screen. Null upright, where the sheet is the whole width
     // as before.
     val landscapeWindow = LocalLandscape.current
-    val miniPlayerSpan = if (landscapeWindow.active) {
+    val miniPlayerSpan = if (landscapeWindow.wide) {
         val insets = LocalPlayerAwareWindowInsets.current
         with(LocalDensity.current) {
             landscapeWindow.panelSpan(

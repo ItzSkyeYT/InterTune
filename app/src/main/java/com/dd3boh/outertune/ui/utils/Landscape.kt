@@ -93,7 +93,7 @@ data class Landscape(
 
     /** The width a floating panel (the search pill, the mini player) takes of the [available] width. */
     fun panelWidth(available: Dp): Dp =
-        if (active) min(available, PanelMaxWidth) else available
+        if (wide) min(available, PanelMaxWidth) else available
 
     /**
      * Where the mini player sits in a window with the navigation rail and the cutout taking
