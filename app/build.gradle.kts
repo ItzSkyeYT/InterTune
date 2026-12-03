@@ -13,6 +13,8 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.aboutlibraries)
+    // The app's baseline profile: what Android compiles ahead of time. See the baselineProfile block below.
+    id("androidx.baselineprofile")
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -345,6 +347,30 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+/**
+ * The app's own baseline profile: the classes and methods its start, its tabs, search, the player, the queue and a long
+ * playlist run, which Android then compiles ahead of time instead of interpreting them. The rules are written by the
+ * generator in :baselineprofile, walked on a device (`./gradlew :app:generateBaselineProfile`, see its build file), kept in
+ * src/main/generated/baselineProfiles: committed, so a build (F-Droid's too) reads them and needs no device.
+ * The APK carries them compiled in assets/dexopt (BaselineProfileTest guards both).
+ */
+baselineProfile {
+    // One profile for every variant: core and full run the same screens.
+    mergeIntoMain = true
+    // Never during a build: a release must build where there is no device.
+    automaticGenerationDuringBuild = false
+    // R8 puts the classes the start needs first in the first dex file (src/main/generated/baselineProfiles/startup-prof.txt):
+    // a start reads fewer pages of it, compiled or not.
+    dexLayoutOptimization = true
+}
+
+androidComponents {
+    // The plugin's own build types, which the generator installs (nonMinifiedRelease) or which time the app
+    // (benchmarkRelease): signed with the machine's debug key, never the release key, whatever a release is signed with.
+    onVariants(selector().withBuildType("nonMinifiedRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+    onVariants(selector().withBuildType("benchmarkRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+}
+
 dependencies {
     implementation(libs.kyant.backdrop)
     implementation(libs.guava)
@@ -450,6 +476,11 @@ dependencies {
 
     // misc
     implementation(libs.aboutlibraries.compose.m3)
+
+    // The baseline profile (baselineProfile block above): installed on the first start by profileinstaller, written by
+    // :baselineprofile. That module is only where the rules come from: nothing of it goes into the app.
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     // sdk24 support
     // Support for N is officially unsupported even it the app should still work. Leave this outside of the version catalog.

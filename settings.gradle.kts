@@ -22,6 +22,9 @@ include(":mix")
 include(":material-color-utilities")
 include(":ffMetadataEx")
 include(":taglib")
+// The baseline profile's generator: a test that walks the app on a device and writes
+// app/src/main/generated/baselineProfiles. A normal build only reads that file and never builds this.
+include(":baselineprofile")
 
 // Use a local copy of NewPipe Extractor by uncommenting the lines below.
 // We assume, that OuterTune and NewPipe Extractor have the same parent directory.
