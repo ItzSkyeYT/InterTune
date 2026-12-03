@@ -2370,7 +2370,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="search_words_privacy">privacy, incognito</string>
     <string name="search_words_polls">survey, questions</string>
     <string name="search_words_usage_count">analytics, statistics, telemetry</string>
-    <string name="search_words_settings_count" translatable="false">analytics, statistics, telemetry, anonymous, weekly, report</string>
     <string name="search_words_proxy">VPN, network, server</string>
     <string name="search_words_updates">new version, upgrade</string>
     <string name="search_words_version">version, build number, about</string>

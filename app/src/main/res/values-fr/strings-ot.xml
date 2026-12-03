@@ -2161,7 +2161,6 @@
     <string name="search_words_privacy">vie privée, incognito</string>
     <string name="search_words_polls">sondage, questions</string>
     <string name="search_words_usage_count">statistiques, télémétrie</string>
-    <string name="search_words_settings_count" translatable="false">statistiques, télémétrie, anonyme, hebdomadaire, rapport</string>
     <string name="search_words_proxy">VPN, réseau, serveur</string>
     <string name="search_words_updates">nouvelle version, mise à niveau</string>
     <string name="search_words_version">version, numéro de build, à propos</string>

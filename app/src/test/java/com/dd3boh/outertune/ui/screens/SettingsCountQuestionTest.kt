@@ -180,12 +180,14 @@ class SettingsCountQuestionTest {
         val french = File("src/main/res/values-fr/strings-ot.xml").readText()
         val names = Regex("""<string name="(settings_count_[a-z_]+)"""").findAll(english).map { it.groupValues[1] }.toSet()
         assertTrue(names.toString(), names.size >= 12)
-        for (name in names + "search_words_settings_count") {
+        // Found in Settings' search by the daily count's own words, which translators have: no held words of its own.
+        assertFalse("search_words_settings_count" in english)
+        for (name in names) {
             assertTrue("$name is open to translators", "<string name=\"$name\" translatable=\"false\">" in english)
             assertTrue("$name has no French", "<string name=\"$name\" translatable=\"false\">" in french)
         }
         for (text in listOf(english, french)) {
-            val ours = Regex("""<string name="(?:settings_count_[a-z_]+|search_words_settings_count)"[^>]*>(.*?)</string>""").findAll(text).map { it.groupValues[1] }
+            val ours = Regex("""<string name="settings_count_[a-z_]+"[^>]*>(.*?)</string>""").findAll(text).map { it.groupValues[1] }
             for (line in ours) assertFalse(line, '—' in line || '–' in line)
         }
     }
