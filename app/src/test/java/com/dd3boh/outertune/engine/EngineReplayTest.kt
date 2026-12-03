@@ -295,6 +295,10 @@ class EngineReplayTest {
                 // all, and from which sources? Another version of the song counts as the song, as for the hits.
                 val recall = PoolRecall()
                 var poolNanos = 0L
+                // Step 3: every card's origins, which the build works out for its cards alone, against the pool's for its song,
+                // and what working them out costs a build on this library, beside the build itself.
+                var originCards = 0L; var originsDiffer = 0L
+                var builds = 0L; var buildNanos = 0L; var originNanos = 0L; var originsSeen = 0
                 for ((i, session) in sessions.withIndex()) {
                     if (i < 5) continue
                     val t = session.first().startedAt
@@ -310,6 +314,7 @@ class EngineReplayTest {
                     val p0 = System.nanoTime()
                     val pool = PoolSources.pool(input)
                     poolNanos += System.nanoTime() - p0
+                    val songOrigins = PoolSources.songOrigins(input)
                     val poolGroups = HashMap<String, Int>()
                     for (e in pool.all) poolGroups.merge(groups.groupOf(e.songId), e.origins, Int::or)
                     for (pk in sessionPicks) recall.add(pool.size, poolGroups[groups.groupOf(pk.songId)], pk.songId !in heard)
@@ -339,7 +344,13 @@ class EngineReplayTest {
                         val arm = System.getenv("ENGINE_REPLAY_ARM")?.takeIf { it.isNotBlank() }
                         val rp = arm?.let(TrialArm::params) ?: if (System.getenv("ENGINE_REPLAY_MIXLEARNED") == "1") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT
                         val lean = arm?.let(TrialArm::lean) ?: Lean.ofName(System.getenv("ENGINE_REPLAY_LEAN"))
+                        val b0 = System.nanoTime()
                         val row = EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
+                        buildNanos += System.nanoTime() - b0; builds++
+                        val o0 = System.nanoTime()
+                        for (c in row.cards + row.pool) originsSeen = originsSeen or songOrigins.of(c.songId)
+                        originNanos += System.nanoTime() - o0
+                        for (c in row.cards + row.pool) { originCards++; if (c.origins != (pool[c.songId]?.origins ?: 0)) originsDiffer++ }
                         score(seeded, row.cards.map { it.songId })
                         for (c in row.cards) {
                             val tally = byLane.getOrPut(c.lane) { IntArray(3) }
@@ -359,11 +370,15 @@ class EngineReplayTest {
                 println("quick replay [$label]: ${sessions.size} sessions, $scored scored, ${all.size} listens, $edgeCount edges known at the last session, every row cut at its session's start")
                 line("engine", seeded); line("classic", qClassic); line("recent", qRecent); line("frequent", qFrequent)
                 print(recall.report("  pool, every list the phone held, built in %.1f ms a session".format(poolNanos / 1e6 / maxOf(1, scored))))
+                println("  cards and pool cards: $originCards, of them $originsDiffer with origins other than the pool's for their song")
+                println("  a build %.1f ms; its cards' origins, worked out as it does, %.1f µs of it; origins on the cards: %s".format(
+                    buildNanos / 1e6 / maxOf(1L, builds), originNanos / 1e3 / maxOf(1L, builds), com.dd3boh.outertune.recs.Origin.of(originsSeen)))
                 for (lane in Lane.values()) byLane[lane]?.let { (cards, hits, fresh) ->
                     println("  lane %-10s %5d cards, %3d hits (%d new), %.2f%% of its cards hit".format(lane.name.lowercase(), cards, hits, fresh, 100.0 * hits / maxOf(1, cards)))
                 }
                 perSession?.close()
                 assertEquals(0, seeded.collisions)
+                assertEquals("cards whose origins are not the pool's", 0L, originsDiffer)
                 return@use
             }
 

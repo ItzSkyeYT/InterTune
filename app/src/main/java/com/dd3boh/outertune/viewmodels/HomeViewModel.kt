@@ -49,6 +49,7 @@ import com.dd3boh.outertune.engine.EngineLoader
 import com.dd3boh.outertune.engine.EngineInput
 import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.Card
+import com.dd3boh.outertune.engine.CardImpressions
 import com.dd3boh.outertune.engine.BuiltRow
 import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.constants.TidyHomeRowsKey
@@ -1137,13 +1138,9 @@ class HomeViewModel @Inject constructor(
         return impressionOf(currentBuildId, songId, slot, team, at, card)
     }
 
-    private fun impressionOf(buildId: Long, songId: String, slot: Int, team: Int, at: Long, card: Card?): Impression = Impression(
-        buildId = buildId, songId = songId, slot = slot, team = team, visibleAt = at,
-        lane = card?.lane?.ordinal?.plus(1) ?: 0, sampled = card?.sampled ?: false, p = card?.p?.toFloat(),
-        features = card?.features?.joinToString(",") { String.format(java.util.Locale.ROOT, "%.4f", it) },
-        reasons = card?.reasons?.joinToString(","),
-        sources = card?.sources ?: 0,
-    )
+    /** The card's Provenance bits and, since the 0.14 engine's step 3, its origins from 16 up: one writer, CardImpressions. */
+    private fun impressionOf(buildId: Long, songId: String, slot: Int, team: Int, at: Long, card: Card?): Impression =
+        CardImpressions.shown(buildId, songId, slot, team, at, card)
 
     /** A card has been at least half visible for long enough to count as seen. */
     fun quickPickSeen(slot: Int) {

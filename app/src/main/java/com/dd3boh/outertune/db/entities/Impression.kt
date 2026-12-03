@@ -62,7 +62,10 @@ data class Impression(
      * [com.dd3boh.outertune.engine.Provenance] bits of the card: 1 YouTube's list proposed it, 2
      * Last.fm's, 8 ListenBrainz's in Last.fm's place (since 3 Dec 2026; Last.fm's 2 on the tester line
      * before), 4 a song that proposed it had both. 0 for other cards and for rows written before
-     * version 24.
+     * version 24. From 16 up, since the 0.14 engine's step 3, the card's origins: 16 a YouTube radio
+     * page, 32 the library, 64 the listen log, 128 a played artist's songs, 256 a new release
+     * (com.dd3boh.outertune.recs.Origin), none on a row written before. Written only through
+     * [com.dd3boh.outertune.engine.CardImpressions]; every reader masks the bits it means.
      */
     @ColumnInfo(defaultValue = "0") val sources: Int = 0,
 )

@@ -13,9 +13,10 @@ package com.dd3boh.outertune.recs
  *
  * The first two bits are the impression log's own (Provenance in the app: 1 for YouTube's related list, 2 for Last.fm's
  * similar songs, and since 3 Dec 2026 8 for ListenBrainz's in Last.fm's place), and 4 is that log's CONTESTED flag,
- * which is not a source and is never given to one. So a card's origins could go into the impression table's `sources`
- * column as they are, with its format and the meaning of the bits already in it unchanged. Nothing writes the other
- * origins there yet: that waits for his word.
+ * which is not a source and is never given to one. So a card's origins go into the impression table's `sources` column
+ * as they are, with its format and the meaning of the bits already in it unchanged: since the 0.14 engine's step 3 (his
+ * yes of 3 Dec 2026) every card carries its origins, and its impression keeps them from 16 up (CardImpressions in the
+ * app), beside the related lists' bits its build gave it.
  *
  * Bits are only ever added, never moved or given to another source, as with the lane and lean codes.
  */

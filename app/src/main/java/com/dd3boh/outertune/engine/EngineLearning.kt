@@ -97,10 +97,13 @@ class EngineLearning(private val context: Context, private val database: MusicDa
                 poolPicks.forEach { c ->
                     val g = picks[groups.groupOf(c.songId)]!!.maxOf { Signals.engagement(it, songs[it.songId]?.likedAt) }
                     val diff = DoubleArray(Features.COUNT) { i -> c.features[i] - mean[i] }
+                    // Its sources as a card on screen would have them (CardImpressions): its Provenance bits and its
+                    // origins. A pool pick is never in a slot, and the share under Both reads only cards in a slot.
                     insertImpressions(listOf(Impression(
                         buildId = b.id, songId = c.songId, slot = -1, lane = c.lane.ordinal + 1, team = 1, sampled = false, p = null,
                         features = diff.joinToString(",") { String.format(java.util.Locale.ROOT, "%.4f", it) }, reasons = c.reasons.joinToString(","),
                         visibleAt = b.builtAt, outcome = Outcome.PLAYED, y = g.toFloat(), u = 0.5f, gradedAt = now,
+                        sources = CardImpressions.sources(c),
                     )))
                 }
             }

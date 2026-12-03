@@ -468,8 +468,11 @@ object EngineRow {
                 else -> Scorer.reasons(c.x, weights)
             }
         }
+        // Every card says where its song came from, by the candidate pool's rules and behind its door: worked out for
+        // these cards alone from what this build already holds, so the pool itself is never gathered for a row.
+        val origins = SongOrigins(input, stats, door, referrersAll, edgesBySeed)
         val cards = placed.mapIndexed { slot, (c, sampled) ->
-            Card(c.songId, c.lane, c.z, Scorer.p(c.x, weights, c.lane, slot, p.columns), c.x, reasonsOf(c, sampled), c.seedId, sampled, c.sources)
+            Card(c.songId, c.lane, c.z, Scorer.p(c.x, weights, c.lane, slot, p.columns), c.x, reasonsOf(c, sampled), c.seedId, sampled, c.sources, origins.of(c.songId))
         }
         // Survivors, best first, one per version group, for replacements between builds.
         val poolGroups = HashSet<String>(placed.map { it.first.group })
@@ -483,7 +486,7 @@ object EngineRow {
             lanes[lead].orEmpty().filter { it.songId !in inRow && taken.add(it.group) }.take(p.leanSpares)
         }
         fun poolCard(c: Candidate) = Card(c.songId, c.lane, c.z, Scorer.p(c.x, weights, c.lane, p.rowSize, p.columns), c.x,
-            if (lead != null && c.lane == lead) reasonsOf(c, false) else Scorer.reasons(c.x, weights), c.seedId, false, c.sources)
+            if (lead != null && c.lane == lead) reasonsOf(c, false) else Scorer.reasons(c.x, weights), c.seedId, false, c.sources, origins.of(c.songId))
         val pool = (pool40 + spares).map(::poolCard)
         return BuiltRow(
             cards, seeds, pool, quotasNow, split,

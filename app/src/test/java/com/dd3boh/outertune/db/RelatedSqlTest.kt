@@ -122,8 +122,8 @@ class RelatedSqlTest {
         assertEquals(4, rows)
     }
 
-    @Test
-    fun `the share's evidence query returns exactly the qualifying impressions`() {
+    /** Impressions that each meet or miss the share's evidence query by one condition; the ids of those that meet it. */
+    private fun evidenceRows(): List<Int> {
         exec("""INSERT INTO row_build(id, builtAt, rowKey, sessionId, bucket, contextChip, dial, engineVersion, seeds, weights, shownIds)
             VALUES (1, 1000, 1, 1, 0, 0, 15, 0, '[]', '{}', '')""")
         var id = 0
@@ -151,14 +151,38 @@ class RelatedSqlTest {
         impression(sources = 8); impression(sources = 13); impression(sources = 14)
         impression(outcome = 4); impression(outcome = 6); impression(outcome = 7); impression(outcome = 8)
         impression(visibleAt = 3_999)
+        return wanted
+    }
+
+    private val evidence = com.dd3boh.outertune.engine.EngineSql.SOURCE_EVIDENCE.replace(":since", "4000")
+
+    /** The ids the share's evidence query returns: the app's text, with the id selected so the rows can be named. */
+    private fun evidenceIds(): Set<Int> = db.createStatement().use { st ->
+        st.executeQuery(evidence.replace("SELECT songId,", "SELECT id, songId,")).use { rs -> buildSet { while (rs.next()) add(rs.getInt("id")) } }
+    }
+
+    @Test
+    fun `the share's evidence query returns exactly the qualifying impressions`() {
+        val wanted = evidenceRows()
         // The app's text as it is, and again with the id selected so the rows can be named.
-        val sql = com.dd3boh.outertune.engine.EngineSql.SOURCE_EVIDENCE.replace(":since", "4000")
-        val count = db.createStatement().use { st -> st.executeQuery(sql).use { rs -> var n = 0; while (rs.next()) n++; n } }
+        val count = db.createStatement().use { st -> st.executeQuery(evidence).use { rs -> var n = 0; while (rs.next()) n++; n } }
         assertEquals(wanted.size, count)
-        val ids = db.createStatement().use { st ->
-            st.executeQuery(sql.replace("SELECT songId,", "SELECT id, songId,")).use { rs -> buildSet { while (rs.next()) add(rs.getInt("id")) } }
+        assertEquals(wanted.toSet(), evidenceIds())
+    }
+
+    @Test
+    fun `a card's origins from 16 up leave the share's evidence as it was`() {
+        // Since the 0.14 engine's step 3 an impression keeps its card's origins from 16 up beside Provenance's bits
+        // (CardImpressions): the library 32, the listen log 64, a played artist's songs 128, and the two to come.
+        val wanted = evidenceRows().toSet()
+        assertEquals(wanted, evidenceIds())
+        for (origins in listOf(16, 32, 64, 128, 256, 32 or 64 or 128, 496)) {
+            exec("UPDATE impression SET sources = (sources & 15) | $origins")
+            assertEquals("origins $origins", wanted, evidenceIds())
         }
-        assertEquals(wanted.toSet(), ids)
+        // Rows from before, with none, read as they always did.
+        exec("UPDATE impression SET sources = sources & 15")
+        assertEquals(wanted, evidenceIds())
     }
 
     @Test

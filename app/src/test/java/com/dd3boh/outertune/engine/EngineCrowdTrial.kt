@@ -8,6 +8,7 @@ package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
 import com.dd3boh.outertune.recs.PoolRecall
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -49,7 +50,8 @@ import kotlin.random.Random
  *
  * Every start also builds the 0.14 engine's candidate pool from the same input (PoolSources, 3 Dec 2026), whatever the
  * arms, and counts whether the session's first song was in it at all and which sources had offered it (PoolRecall): the
- * ceiling no ranker can pass, printed after the arms.
+ * ceiling no ranker can pass, printed after the arms. Since step 3 it also holds every card of every arm, and every card
+ * of its pool, to that pool: a card's origins, which the build works out for its cards alone, are its song's there.
  */
 class EngineCrowdTrial {
     private class Event(val user: Int, val t: Long, val target: Int, val new: Boolean)
@@ -104,6 +106,7 @@ class EngineCrowdTrial {
         val tallies = arms.associateWith { Tally() }
         val recall = PoolRecall()
         var poolNanos = 0L
+        var originCards = 0L; var originsDiffer = 0L
 
         for ((user, first, count) in listeners) {
             val ts = LongArray(count); val song = IntArray(count)
@@ -153,13 +156,16 @@ class EngineCrowdTrial {
                 val input = EngineInput(ev.t, songs, listens.subList(0, k), edges, bucket = dayPartBucket(ev.t, 0), tzOffsetMin = 0)
                 val target = "s${ev.target}"
                 val p0 = System.nanoTime()
-                recall.add(PoolSources.pool(input), target, ev.new)
+                val pool = PoolSources.pool(input)
+                recall.add(pool, target, ev.new)
                 poolNanos += System.nanoTime() - p0
                 for (arm in arms) {
                     val tally = tallies.getValue(arm)
                     val t0 = System.nanoTime()
                     val row = EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean)
                     tally.nanos += System.nanoTime() - t0
+                    // Step 3: every card's origins, worked out by the build for its cards alone, are the pool's for its song.
+                    for (c in row.cards + row.pool) { originCards++; if (c.origins != (pool[c.songId]?.origins ?: 0)) originsDiffer++ }
                     val ids = row.cards.map { it.songId }
                     val rank = ids.indexOf(target)
                     val cardSongs = row.cards.map { it.songId.substring(1).toInt() }
@@ -193,6 +199,8 @@ class EngineCrowdTrial {
             println("    by lane: " + Lane.entries.joinToString(", ") { "${it.name.lowercase()} ${t.laneHits[it.ordinal]} hits of ${t.laneCards[it.ordinal]} cards" })
         }
         print(recall.report("  pool, every list the phone would hold, built in %.1f ms a start".format(poolNanos / 1e6 / maxOf(1, recall.starts))))
+        println("  cards and pool cards of every arm: $originCards, of them $originsDiffer with origins other than the pool's for their song")
+        assertEquals("cards whose origins are not the pool's", 0L, originsDiffer)
     }
 
     private fun map(f: File) = RandomAccessFile(f, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()).order(ByteOrder.LITTLE_ENDIAN) }

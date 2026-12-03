@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.engine
 
+import com.dd3boh.outertune.recs.Origin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +39,29 @@ class RowBuildCodecTest {
         val back = RowBuildCodec.decode(old)
         assertEquals(listOf("abc", "def", "ghi"), back.map { it.songId })
         assertEquals(listOf(0, 0, 0), back.map { it.sources })
+    }
+
+    @Test
+    fun `origins survive the round trip, and lines from before them read as none`() {
+        val cards = listOf(
+            Card("abc", Lane.RELATED, 1.5, 0.1234, DoubleArray(Features.COUNT), listOf("x_seed"), "seed1", false, Provenance.LASTFM or Provenance.CONTESTED,
+                Origin.LASTFM_SIMILAR.bit or Origin.ARTIST_SONGS.bit),
+            Card("def", Lane.AGAIN, 0.2, 0.05, DoubleArray(Features.COUNT), listOf("x_act"), null, false, 0, Origin.HEARD.bit or Origin.LIBRARY.bit),
+            Card("ghi", Lane.EXPLORE, 0.5, 0.05, DoubleArray(Features.COUNT), listOf("new_to_you"), null, true, Provenance.YOUTUBE),
+        )
+        val text = RowBuildCodec.encode(cards)
+        val back = RowBuildCodec.decode(text)
+        assertEquals(listOf(Origin.LASTFM_SIMILAR.bit or Origin.ARTIST_SONGS.bit, Origin.HEARD.bit or Origin.LIBRARY.bit, 0), back.map { it.origins })
+        assertEquals(listOf(6, 0, 1), back.map { it.sources })
+        // The origins come last, so a version that knows eight fields reads a line of nine as it always did.
+        assertEquals(listOf(9, 9, 9), text.lines().map { it.split("\t").size })
+        // Eight fields, as every build from version 24 to step 3 wrote them, and seven, as before that.
+        for (fields in listOf(8, 7)) {
+            val old = RowBuildCodec.decode(text.lines().joinToString("\n") { it.split("\t").take(fields).joinToString("\t") })
+            assertEquals(listOf("abc", "def", "ghi"), old.map { it.songId })
+            assertEquals(listOf(0, 0, 0), old.map { it.origins })
+            assertEquals(if (fields == 8) listOf(6, 0, 1) else listOf(0, 0, 0), old.map { it.sources })
+        }
     }
 
     @Test

@@ -196,6 +196,13 @@ data class Card(
     val sampled: Boolean = false,
     /** [Provenance] bits of a related or explore card; 0 for every other card. */
     val sources: Int = 0,
+    /**
+     * Where its song came from, whatever its lane: the bits of every [com.dd3boh.outertune.recs.Origin] that offers it,
+     * by the candidate pool's rules ([SongOrigins]), so it says what the pool would of the same song. Its impression
+     * keeps them from 16 up beside [sources] ([CardImpressions]). 0 on a card read back from a build stored before
+     * the 0.14 engine's step 3 (3 Dec 2026).
+     */
+    val origins: Int = 0,
 )
 
 data class BuiltRow(
