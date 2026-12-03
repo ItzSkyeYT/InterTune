@@ -161,6 +161,9 @@ android {
             // What is held back in Unreleased.kt is off. BuildConfig.PREVIEW_FEATURES, and not BuildConfig.DEBUG, is
             // what a held-back flag reads: DEBUG says the build is debuggable, which the Tester app no longer is.
             buildConfigField("boolean", "PREVIEW_FEATURES", "false")
+            // A release build under another name, to time on a test phone beside the apps already there:
+            // -PreleaseAppSuffix=.speed installs as dev.skye.intertune.speed. Without the property nothing changes.
+            providers.gradleProperty("releaseAppSuffix").orNull?.let { applicationIdSuffix = it }
         }
         debug {
             // A debug build under another name for test runs on a phone whose debug app holds another line (the
