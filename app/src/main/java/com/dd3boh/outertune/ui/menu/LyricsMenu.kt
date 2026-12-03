@@ -66,7 +66,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.MultilineLrcKey
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.extensions.isInternetConnected
-import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.isNoLyrics
 import com.dd3boh.outertune.lyrics.LyricsHelper
 import com.dd3boh.outertune.lyrics.LyricsShare
 import com.dd3boh.outertune.lyrics.lyricsPreview
@@ -501,7 +501,7 @@ fun LyricsMenu(
                     // and that stayed until the song changed.
                     LyricsHelper.Refetched.NoneFound -> Toaster.show(
                         context,
-                        if (before != null && before != uninitializedLyric) R.string.lyrics_refetch_none else R.string.lyrics_not_found,
+                        if (before != null && !isNoLyrics(before)) R.string.lyrics_refetch_none else R.string.lyrics_not_found,
                         Toast.LENGTH_SHORT,
                     )
                     LyricsHelper.Refetched.Failed -> {

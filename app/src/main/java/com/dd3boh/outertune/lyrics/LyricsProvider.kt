@@ -43,10 +43,11 @@ data class LyricsQuery(
     val artist: String get() = artists.joinToString()
 
     /**
-     * The title to search with: version tags such as "(Video Edit)" taken off, and a leading
-     * "Artist - " dropped when it names one of the artists, as video titles often have.
+     * The title to search with: the song out of a music video's title (VideoTitle), version tags
+     * such as "(Video Edit)" taken off, and a leading "Artist - " dropped when it names one of the
+     * artists, as video titles often have.
      */
-    val searchTitle: String by lazy { LyricsMatch.cleanTitle(LyricsMatch.dropArtistPrefix(title, artists)) }
+    val searchTitle: String by lazy { LyricsMatch.cleanTitle(LyricsMatch.dropArtistPrefix(VideoTitle.song(title, artists), artists)) }
 
     /**
      * The artist strings to try, in order: the whole list, then the first artist alone. LRCLIB's

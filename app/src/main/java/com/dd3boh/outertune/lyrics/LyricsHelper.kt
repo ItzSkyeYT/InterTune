@@ -7,9 +7,12 @@ import android.util.LruCache
 import com.dd3boh.outertune.constants.LyricSourcePrefKey
 import com.dd3boh.outertune.constants.LyricsSourceOrderKey
 import com.dd3boh.outertune.constants.MultilineLrcKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.LyricsEntity
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.LYRICS_INSTRUMENTAL
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.instrumentalLyric
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
@@ -112,6 +115,17 @@ class LyricsHelper @Inject constructor(
             return Refetched.Found(found)
         }
         if (localLyrics != null) return Refetched.Found(localLyrics)
+        // A source says the song has no words: kept and shown, but only in place of nothing or of
+        // "not found", never over lyrics kept for it, those picked in Search included.
+        if (remote.instrumental && Unreleased.INSTRUMENTAL_LINE &&
+            LyricsEntity.holdsNoLyrics(database.lyrics(mediaMetadata.id).first()?.lyrics)
+        ) {
+            currentCoroutineContext().ensureActive()
+            database.query {
+                upsert(LyricsEntity(id = mediaMetadata.id, lyrics = LYRICS_INSTRUMENTAL))
+            }
+            return Refetched.Found(instrumentalLyric)
+        }
         return if (remote.answered) Refetched.NoneFound else Refetched.Failed
     }
 
@@ -182,14 +196,17 @@ class LyricsHelper @Inject constructor(
         // connection, no DNS, a timeout) must not be remembered as this song having none: that
         // stuck for good, since nothing but the manual Refetch action ever asks again.
         if (remote.answered) {
+            // A source said the song has no words: kept and shown as such (Unreleased.INSTRUMENTAL_LINE).
+            val instrumental = remote.instrumental && Unreleased.INSTRUMENTAL_LINE
             database.query {
                 upsert(
                     LyricsEntity(
                         id = mediaMetadata.id,
-                        lyrics = LYRICS_NOT_FOUND
+                        lyrics = if (instrumental) LYRICS_INSTRUMENTAL else LYRICS_NOT_FOUND
                     )
                 )
             }
+            if (instrumental) return instrumentalLyric
         }
         return null
     }
@@ -202,6 +219,7 @@ class LyricsHelper @Inject constructor(
             // Which kind came back: only Better Lyrics gives words timed one by one (TTML).
             val text = found.lyrics
             val kind = when {
+                text == null && found.instrumental -> "none, a source says it is instrumental"
                 text == null -> "none"
                 LyricsMatch.isTtml(text) -> "timed word by word"
                 LyricsMatch.isSynced(text) -> "timed by line"
@@ -218,7 +236,10 @@ class LyricsHelper @Inject constructor(
             album = mediaMetadata.album?.title,
             duration = knownDuration(mediaMetadata),
         )
-        return LyricsLookup.firstFound(lyricsProviders(), query, readable = { !LyricsMatch.isTtml(it) || readTtml(it) != null }) { _, e ->
+        return LyricsLookup.firstFound(lyricsProviders(), query,
+            readable = { !LyricsMatch.isTtml(it) || readTtml(it) != null },
+            doubled = { LyricsMatch.isTtml(it) && readTtml(it)?.let(LineCopies::doubled) == true },
+        ) { _, e ->
             reportException(e)
         }
     }
