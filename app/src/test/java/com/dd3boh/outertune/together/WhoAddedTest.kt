@@ -278,8 +278,11 @@ class WhoAddedTest {
         // a skip of it rests nothing, as it teaches nothing
         assertTrue("learned = closed.play?.learn ?: true" in service)
         assertTrue("endReason == EndReason.SKIPPED && learned &&" in service)
-        // a room moved to a new code keeps whose each song was: a move makes a new key, never one from RoomMemory
+        // a room moved to a new code keeps whose each song was, whichever key the move gives this phone: a new one, or with
+        // locks (RoomLock) the one it had in the room, never one from RoomMemory
         assertTrue("carried = room.carriedSongs()" in body(service, "fun moveTogether("))
-        assertTrue("hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way)" in body(service, "fun startTogether("))
+        val start = body(service, "fun startTogether(")
+        assertTrue(start, "identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, carried = carried, way = way," in start)
+        assertTrue(start, "name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way, roomLock = lock)" in start)
     }
 }

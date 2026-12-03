@@ -101,9 +101,11 @@ class RoomLockTest {
         assertEquals("move", move["t"]!!.jsonPrimitive.content)
         assertEquals(dvd, move["to"]!!.jsonPrimitive.content)
         assertEquals("c2VhbGVk", move["code"]!!.jsonPrimitive.content)
-        // The words a build before locks knows: LockedOut is none of them, so its decoder passes it over ("else -> null"),
-        // the newcomer hears no answer and leaves when nobody answers (JoinCheck).
-        val known = setOf("state", "ping", "pong", "here", "suggest", "queue", "arrange", "propose", "notnow", "kick", "move", "end")
+        // The words a build before locks knows, 0.13.1's (v0.13.1): LockedOut is none of them, so its decoder passes it
+        // over ("else -> null"), the newcomer hears no answer and leaves when nobody answers (JoinCheck).
+        val known = setOf(
+            "state", "ping", "pong", "here", "suggest", "queue", "arrange", "propose", "notnow", "control", "kick", "move", "end", "bye",
+        )
         val out = Json.parseToJsonElement(TogetherMessage.encode(TogetherMessage.LockedOut(newcomer), sender = host)).jsonObject
         assertFalse(out["t"]!!.jsonPrimitive.content in known)
     }
@@ -241,8 +243,15 @@ class RoomLockTest {
         assertTrue(move, "identity = room.identityHex.hexToBytes()," in move)
         assertTrue(move, "roomLock = room.roomLock," in move)
         assertTrue(move, "hostHeardAt = if (!room.owner && room.inRoom) System.currentTimeMillis() else null," in move)
-        // Without the flag a move is as it was.
-        assertTrue(move, "if (!Unreleased.ROOM_LOCK) {\n            startTogether(code, room.owner, room.relays, room.name, moving = true)\n            return" in move)
+        // And what any move carries: whose the room's songs were and how this phone listened (WhoAdded, RoomWay).
+        assertTrue(move, "carried = room.carriedSongs(), way = room.way(),\n            roomLock = room.roomLock," in move)
+        // Without the flag a move is as it was, new keys for everyone.
+        assertTrue(
+            move,
+            "if (!Unreleased.ROOM_LOCK) {\n            // Everyone has a new key there.\n" +
+                "            startTogether(code, room.owner, room.relays, room.name, moving = true, carried = room.carriedSongs(), way = room.way())\n" +
+                "            return" in move,
+        )
         // A guest moved by a lock starts locked; one let in by an old invite is not told who has control, it was not in.
         val event = body(session, "private fun onEvent(event: NostrEvent)")
         val moved = event.substringAfter("is TogetherMessage.Move ->").substringBefore("TogetherMessage.End ->")
@@ -250,7 +259,9 @@ class RoomLockTest {
         assertTrue(moved, "if (inRoom) inControl(from)" in moved)
         assertTrue(moved, "if (Unreleased.ROOM_LOCK && message.locked) heardLock(true, now)" in moved)
         // Coming back under the new code, they are not announced to the host as newcomers: nobody new gets in while locked.
-        assertTrue(event, "if (!roomLock.locked) Toaster.show(service, service.getString(R.string.together_someone_joined," in event)
+        // The host's line for a newcomer, the developer's included, waits on the badge's check (joinedLine).
+        assertTrue(event, "val joined = owner && newcomer && !message.owner && !roomLock.locked" in event)
+        assertFalse(event, "R.string.together_someone_joined" in event)
         assertTrue("private fun ledIn(): Boolean = Unreleased.ROOM_LOCK && ownerKey == null && joiningNow && answeredAt == 0L" in session)
     }
 
@@ -283,6 +294,25 @@ class RoomLockTest {
         assertTrue("scope.launch(Dispatchers.IO) { roomMemory.lock(code, lock) }" in body(service, "fun roomLock("))
         val source = File(src, "together/RoomMemory.kt").readText()
         assertTrue(source.substringBefore("fun lock(").trimEnd().endsWith("@Synchronized"))
+    }
+
+    @Test
+    fun `a locked room handed on stays locked, with everyone already in it let in`() {
+        // The host's last word, handing the room on (RoomHandOn), is its Here too: every guest reads the lock from it.
+        val word = session.substringAfter("private fun handOnWord(").substringBefore("\n    )\n")
+        assertTrue(word, "locked = roomLock.locked" in word)
+        // The phone that takes the room knew only that it was locked, with nobody let in (RoomLock.heard): as host it lets
+        // in the phones in it now, itself with them, before it first speaks as host, and keeps that for a restart.
+        val become = body(session, "private fun becomeHost()")
+        assertTrue(become, "if (roomLock.locked) {" in become)
+        assertTrue(become, "roomLock = RoomLock(lockedAt = roomLock.lockedAt, members = heard.keys.filterTo(HashSet()) { it !in sentOut } + me)" in become)
+        assertTrue(become, become.indexOf("roomLock = RoomLock(") in 0 until become.indexOf("sayHere()"))
+        assertTrue(become, "service.roomLock(code, roomLock)" in become)
+        // What that lock decides: the room's own are in, a newcomer is not. A guest's own view of it let no one in.
+        val handed = RoomLock(lockedAt = 5L, members = setOf(dvd, host))
+        assertEquals(RoomLock.AtCode.IN, handed.atCode(dvd, now = 10L, settleUntil = 0L))
+        assertEquals(RoomLock.AtCode.OUT, handed.atCode(newcomer, now = 10L, settleUntil = 0L))
+        assertEquals(RoomLock.AtCode.OUT, RoomLock().heard(locked = true, now = 5L).atCode(dvd, now = 10L, settleUntil = 0L))
     }
 
     // ---- the sheet ----
