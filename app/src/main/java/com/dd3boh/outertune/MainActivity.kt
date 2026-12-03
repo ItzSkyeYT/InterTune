@@ -187,6 +187,7 @@ import com.dd3boh.outertune.constants.HighContrastKey
 import com.dd3boh.outertune.constants.LibraryFilterKey
 import com.dd3boh.outertune.constants.LyricKaraokeEnable
 import com.dd3boh.outertune.constants.LyricsBlurKey
+import com.dd3boh.outertune.constants.TabletMiniTrialKey
 import com.dd3boh.outertune.constants.LyricsWordsLookKey
 import com.dd3boh.outertune.constants.MinMiniPlayerHeight
 import com.dd3boh.outertune.constants.MiniPlayerHeight
@@ -505,6 +506,10 @@ private fun playFromWidget(
 /** How long the theme keeps its colour while the song shown is awaited, before it is called empty (ThemeSeed). */
 private const val NO_SONG_GRACE_MS = 2500L
 
+/** The debug app's start extra that sets the tablet's mini player for pictures (setTabletMiniTrial), and its docked word. */
+private const val TABLET_MINI_TRIAL = "tabletmini"
+private const val TABLET_MINI_DOCKED = "docked"
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
@@ -621,6 +626,7 @@ class MainActivity : ComponentActivity() {
         if (intent.action == DownloadsShortcut.ACTION) pendingDownloads.asked = true
         handlePlayFromSearch(intent)
         if (Unreleased.LYRICS_BLUR) setLyricsBlurTrial(intent)
+        if (BuildConfig.DEBUG) setTabletMiniTrial(intent)
         if (Unreleased.LYRICS_WORDS_LOOKS) setLyricsWordsTrial(intent)
     }
 
@@ -651,6 +657,21 @@ class MainActivity : ComponentActivity() {
             dataStore.edit { settings ->
                 trial.strength?.let { settings[LyricsBlurKey] = it }
                 trial.wordByWord?.let { settings[LyricKaraokeEnable] = it }
+            }
+        }
+    }
+
+    /**
+     * The debug app's mini player on a tablet on its side set from a command line, for the pictures of the two his pick
+     * is between (Landscape.DOCKED_MINI_ON_TABLET): `am start -n <app>/.MainActivity --es tabletmini docked`, or panel,
+     * or none to go back to the switch.
+     */
+    private fun setTabletMiniTrial(intent: Intent) {
+        val trial = intent.getStringExtra(TABLET_MINI_TRIAL)?.trim()?.lowercase() ?: return
+        Log.i(MAIN_TAG, "Tablet mini player trial: $trial")
+        lifecycleScope.launch {
+            dataStore.edit { settings ->
+                settings[TabletMiniTrialKey] = if (trial == TABLET_MINI_DOCKED || trial == "panel") trial else ""
             }
         }
     }
@@ -928,9 +949,14 @@ class MainActivity : ComponentActivity() {
             // size can be the wider of the two (Landscape.laidOutWidth). Forgotten when the
             // system's size changes, so a width from before a turn is never the one used.
             var laidOutWidth by remember(windowPx) { mutableIntStateOf(0) }
-            val landscape = remember(windowPx, laidOutWidth, windowDensity) {
+            // The mini player a tablet on its side has (Landscape.DOCKED_MINI_ON_TABLET), tried in a debug build from a
+            // command line (setTabletMiniTrial).
+            val (tabletMiniTrial) = rememberPreference(TabletMiniTrialKey, defaultValue = "")
+            val dockedMini = if (BuildConfig.DEBUG && tabletMiniTrial.isNotEmpty()) tabletMiniTrial == TABLET_MINI_DOCKED
+            else Landscape.DOCKED_MINI_ON_TABLET
+            val landscape = remember(windowPx, laidOutWidth, windowDensity, dockedMini) {
                 with(windowDensity) {
-                    Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp())
+                    Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp(), dockedMiniOnTablet = dockedMini)
                 }
             }
 //            val tabMode = this@MainActivity.tabMode()
@@ -1441,6 +1467,9 @@ class MainActivity : ComponentActivity() {
                         // On its side the mini player is a panel floating over the page, and the
                         // gap under it is the gesture bar's, or a small one where there is none. A
                         // tablet's too: lifted 16dp, the page ran on under it, in the gap.
+                        // Docked on a tablet (Landscape.dockedMini) it is a bar down to the foot of the window with
+                        // nothing under it, and the page ends exactly where it starts.
+                        else if (landscape.dockedMini) 0.dp
                         else if (landscape.wide) (if (bottomInset >= 16.dp) 0.dp else 8.dp)
                         else MinMiniPlayerHeight
                     }

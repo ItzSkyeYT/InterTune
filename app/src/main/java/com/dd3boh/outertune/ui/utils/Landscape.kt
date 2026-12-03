@@ -83,6 +83,8 @@ data class Landscape(
     val windowWidth: Dp,
     val windowHeight: Dp,
     val enabled: Boolean = Unreleased.LANDSCAPE,
+    /** A tablet's mini player docked as a bar along the foot of the page ([DOCKED_MINI_ON_TABLET]). */
+    val dockedMiniOnTablet: Boolean = DOCKED_MINI_ON_TABLET,
 ) {
     /** Whether the window is on its side, and so whether anything below differs from upright. */
     val active: Boolean = enabled && windowHeight < ShortHeight && windowWidth >= MinWidth
@@ -92,6 +94,16 @@ data class Landscape(
 
     /** Laid out as two upright widths side by side: a phone on its side ([active]) or a tablet on its side ([tablet]). */
     val wide: Boolean = active || tablet
+
+    /**
+     * A tablet's mini player docked: a bar along the foot of the page, as wide as the page, the page ending above it, its
+     * song and buttons at [PanelMaxWidth] in its middle. Otherwise, where the window is [wide], it is a panel of that width
+     * under the second half of the page ([panelSpan]), the page going on around it.
+     */
+    val dockedMini: Boolean = tablet && dockedMiniOnTablet
+
+    /** The mini player is a floating panel of its upright width ([panelSpan]): on a phone's side, and a tablet's unless [dockedMini]. */
+    val panelMini: Boolean = wide && !dockedMini
 
     /**
      * How many rows of a list go side by side in [width]: two once each has [ListColumnMinWidth],
@@ -157,6 +169,15 @@ data class Landscape(
         if (wide && room.isSpecified && room >= min(HeaderCoverMin, upright)) min(room, upright) else upright
 
     companion object {
+        /**
+         * The mini player on a tablet on its side, his pick between the two on a sheet (3 Dec 2026): false keeps the panel
+         * a phone on its side has, of a phone's width under the second half of the page, the page going on around it (A);
+         * true docks it as a bar along the foot of the page, the page ending above it, its song and buttons at a phone's
+         * width in its middle (B). Debug builds try either without a build: `am start -n <app>/.MainActivity --es
+         * tabletmini docked` (or panel; none to come back to this).
+         */
+        const val DOCKED_MINI_ON_TABLET = false
+
         /** Under this the window is short: Material's compact height class. */
         val ShortHeight = 480.dp
 
@@ -489,7 +510,9 @@ fun paneInsets(underTopBar: Boolean = true): WindowInsets {
  */
 @Composable
 fun headerPaneInsets(underTopBar: Boolean = true): WindowInsets {
-    val bottom = WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
+    // Docked on a tablet (Landscape.dockedMini) the mini player is a bar under both halves, and this one ends above it too.
+    val bottom = if (LocalLandscape.current.dockedMini) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)
+    else WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
     return if (underTopBar) {
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top).add(bottom)
     } else {

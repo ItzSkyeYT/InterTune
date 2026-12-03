@@ -118,6 +118,12 @@ fun BottomSheet(
      */
     collapsedSpan: Pair<Dp, Dp>? = null,
     /**
+     * The collapsed sheet solid down to the foot of the window, the strip under its content as well: a tablet's docked
+     * mini player (Landscape.dockedMini), which the page ends above. Elsewhere that strip fades out, the page showing
+     * through it.
+     */
+    collapsedSolid: Boolean = false,
+    /**
      * The sheet a Back moves: this one, unless it is told otherwise. The queue's sheet is given the
      * player's when Back from the queue closes the player (issue #30), and then a Back closes the
      * whole player in one step and leaves the queue open in it.
@@ -240,10 +246,19 @@ fun BottomSheet(
                     }
                 )
             }
-            .clip(
-                RoundedCornerShape(
-                    topStart = if (!state.isExpanded) 16.dp else 0.dp,
-                    topEnd = if (!state.isExpanded) 16.dp else 0.dp
+            .then(
+                if (collapsedSolid) Modifier.graphicsLayer {
+                    // Docked, the bar meets the edges of the window square, as a bar does, and rounds its top corners
+                    // only as it is drawn up into the player, over the first eighth of the way. Read here, while the
+                    // layer is drawn, the drag moves no composition.
+                    val radius = if (state.isExpanded) 0.dp else 16.dp * (state.progress * 8f).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(topStart = radius, topEnd = radius)
+                    clip = true
+                } else Modifier.clip(
+                    RoundedCornerShape(
+                        topStart = if (!state.isExpanded) 16.dp else 0.dp,
+                        topEnd = if (!state.isExpanded) 16.dp else 0.dp
+                    )
                 )
             )
     ) {
@@ -303,7 +318,7 @@ fun BottomSheet(
             val startY = with(density) { (MiniPlayerHeight + MinMiniPlayerHeight - 1.dp).toPx() }
             val colors = mutableListOf(collapsedBackgroundColor, Color.Transparent)
             // no visible gradient if no bottom content to hide it
-            if (MiniPlayerHeight + MinMiniPlayerHeight >= state.collapsedBound) {
+            if (MiniPlayerHeight + MinMiniPlayerHeight >= state.collapsedBound || collapsedSolid) {
                 colors[1] = collapsedBackgroundColor
             }
             Box(

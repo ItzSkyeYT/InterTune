@@ -872,7 +872,7 @@ fun BottomSheetPlayer(
     // page, not a bar the width of the screen. Null upright, where the sheet is the whole width
     // as before.
     val landscapeWindow = LocalLandscape.current
-    val miniPlayerSpan = if (landscapeWindow.wide) {
+    val miniPlayerSpan = if (landscapeWindow.panelMini) {
         val insets = LocalPlayerAwareWindowInsets.current
         with(LocalDensity.current) {
             landscapeWindow.panelSpan(
@@ -1046,6 +1046,8 @@ fun BottomSheetPlayer(
         // downwards either, rather than sliding away and springing back as if it were about to go.
         pinAtCollapsed = !swipeToDismissPlayer,
         collapsedSpan = miniPlayerSpan,
+        // Docked on a tablet, the bar is solid down to the foot of the screen: nothing of the page shows under it.
+        collapsedSolid = landscapeWindow.dockedMini,
         collapsedContent = {
             MiniPlayer(
                 position = shownPosition,

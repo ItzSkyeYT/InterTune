@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
@@ -84,6 +86,7 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.dd3boh.outertune.ui.utils.LocalLandscape
+import com.dd3boh.outertune.ui.utils.Landscape
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
@@ -122,7 +125,10 @@ fun MiniPlayer(
 
     // On its side the sheet has already put this panel clear of the rail and the cutout, at its
     // upright width (Landscape.panelSpan), and the insets again would squeeze it.
-    val placedBySheet = LocalLandscape.current.wide
+    val placedBySheet = LocalLandscape.current.panelMini
+    // Docked on a tablet (Landscape.dockedMini): the bar is the width of the page, and the song and its buttons keep a
+    // phone's width in its middle.
+    val docked = LocalLandscape.current.dockedMini
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -132,6 +138,7 @@ fun MiniPlayer(
                 if (placedBySheet) Modifier
                 else Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
             )
+            .then(if (docked) Modifier.wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Landscape.PanelMaxWidth) else Modifier)
 //            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
             .then(
                 if (glassOn) {

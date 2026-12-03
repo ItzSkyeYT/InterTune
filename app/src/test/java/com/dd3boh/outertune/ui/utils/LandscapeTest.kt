@@ -111,6 +111,23 @@ class LandscapeTest {
     }
 
     @Test
+    fun `a tablet's mini player is the panel unless it is docked, and a phone's on its side always the panel`() {
+        // In the branch: the panel (A), his pick between the two pending.
+        assertFalse(Landscape.DOCKED_MINI_ON_TABLET)
+        val panel = window(1536, 960)
+        assertTrue(panel.panelMini)
+        assertFalse(panel.dockedMini)
+        val docked = Landscape(1536.dp, 960.dp, dockedMiniOnTablet = true)
+        assertTrue(docked.dockedMini)
+        assertFalse(docked.panelMini)
+        // The switch is a tablet's alone: a phone on its side keeps its panel, upright nothing floats.
+        assertTrue(Landscape(997.dp, 448.dp, dockedMiniOnTablet = true).panelMini)
+        assertFalse(Landscape(997.dp, 448.dp, dockedMiniOnTablet = true).dockedMini)
+        assertFalse(Landscape(448.dp, 997.dp, dockedMiniOnTablet = true).panelMini)
+        assertFalse(Landscape(448.dp, 997.dp, dockedMiniOnTablet = true).dockedMini)
+    }
+
+    @Test
     fun `a stacked header's cover is its column's width, smaller where Play would go out of sight, never under its upright size`() {
         // 1536x960: the column is 400 wide and the room 820 under Play's 60: the cover is the whole column.
         assertEquals(400, stackedCoverSide(width = 400, room = 820, infoHeight = 156, gap = 16, upright = 144))

@@ -306,6 +306,9 @@ val LyricUpdateSpeed = stringPreferencesKey("lyricUpdateSpeed")
  */
 val LyricsBlurKey = stringPreferencesKey("lyricsBlur")
 
+/** Debug builds only: the mini player a tablet on its side tries, "docked" or "panel" (Landscape.DOCKED_MINI_ON_TABLET). */
+val TabletMiniTrialKey = stringPreferencesKey("tabletMiniTrial")
+
 /**
  * The debug app's looks of the line sung word by word (Unreleased.LYRICS_WORDS_LOOKS): one by its
  * name in LyricsWordsLook, or absent for the app's own way. Read only with the flag on, so a backup

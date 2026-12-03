@@ -139,6 +139,26 @@ class TabletPlayerSpacingTest {
     }
 
     @Test
+    fun `a tablet's mini player is the panel in the branch, and a switch docks it`() {
+        assertTrue("val miniPlayerSpan = if (landscapeWindow.panelMini) {" in player)
+        assertTrue("collapsedSolid = landscapeWindow.dockedMini," in player)
+        val mini = File(folder, "ui/player/MiniPlayer.kt").readText()
+        assertTrue("val placedBySheet = LocalLandscape.current.panelMini" in mini)
+        assertTrue(".then(if (docked) Modifier.wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Landscape.PanelMaxWidth) else Modifier)" in mini)
+        val main = File(folder, "MainActivity.kt").readText()
+        assertTrue("val dockedMini = if (BuildConfig.DEBUG && tabletMiniTrial.isNotEmpty()) tabletMiniTrial == TABLET_MINI_DOCKED" in main)
+        assertTrue("if (BuildConfig.DEBUG) setTabletMiniTrial(intent)" in main)
+        // Docked, the bar's corners are square where it meets the window's edges, rounding only as it is drawn up.
+        val sheet = File(folder, "ui/component/BottomSheet.kt").readText()
+        assertTrue("if (collapsedSolid) Modifier.graphicsLayer {" in sheet)
+        assertTrue("val radius = if (state.isExpanded) 0.dp else 16.dp * (state.progress * 8f).coerceIn(0f, 1f)" in sheet)
+        // Docked, the page ends where the bar starts: no gap under it to run on into, and a header's half ends above it too.
+        assertTrue("else if (landscape.dockedMini) 0.dp" in main)
+        val landscape = File(folder, "ui/utils/Landscape.kt").readText()
+        assertTrue("val bottom = if (LocalLandscape.current.dockedMini) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)" in landscape)
+    }
+
+    @Test
     fun `upright nothing moved`() {
         val phone = player.substringAfter("} else Column(").substringBefore("// The right pane.")
         assertTrue(phone, ".padding(bottom = queueReserve - queueLayout.outputRoom)" in phone)
