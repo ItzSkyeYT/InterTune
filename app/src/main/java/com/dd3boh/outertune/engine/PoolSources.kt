@@ -22,11 +22,15 @@ import com.dd3boh.outertune.recs.SourceList
  * its door; what one build sets aside (its seeds, the session under way, what was just heard well) is that build's.
  */
 object PoolSources {
-    /** Provenance's bits on an edge, and the origin each one is. */
-    private val RELATED = listOf(Provenance.YOUTUBE to Origin.YOUTUBE_RELATED, Provenance.LASTFM to Origin.LASTFM_SIMILAR)
+    /** Provenance's bits on an edge, and the origin each one is: ListenBrainz's lists carry their own (8) since 3 Dec 2026. */
+    private val RELATED = listOf(
+        Provenance.YOUTUBE to Origin.YOUTUBE_RELATED,
+        Provenance.LASTFM to Origin.LASTFM_SIMILAR,
+        Provenance.LISTENBRAINZ to Origin.LISTENBRAINZ_SIMILAR,
+    )
 
     /**
-     * Every list [input] holds, in a fixed order: each seed's related lists (YouTube's, then Last.fm's), the library,
+     * Every list [input] holds, in a fixed order: each seed's related lists (YouTube's, Last.fm's, ListenBrainz's), the library,
      * the listen log (newest first), then the songs of each artist the listener plays (strongest first).
      */
     fun lists(input: EngineInput, stats: LibraryStats): List<SourceList> {
@@ -36,7 +40,7 @@ object PoolSources {
         for ((seed, edges) in bySeed) {
             for ((bit, origin) in RELATED) {
                 // An edge with no source's bit is a candidate in today's lanes all the same: YouTube's, the first source.
-                val ids = edges.filter { e -> e.sources and bit != 0 || (bit == Provenance.YOUTUBE && e.sources and Provenance.SOURCES == 0) }.map { it.songId }
+                val ids = edges.filter { e -> e.sources and bit != 0 || (bit == Provenance.YOUTUBE && e.sources and Provenance.LISTS == 0) }.map { it.songId }
                 if (ids.isNotEmpty()) out += SourceList(origin, seed, ids)
             }
         }

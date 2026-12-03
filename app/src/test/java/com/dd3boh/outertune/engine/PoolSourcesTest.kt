@@ -37,12 +37,12 @@ class PoolSourcesTest {
         val songs = linkedMapOf(
             song("seed"), song("yt", "art_b"), song("lfm", "art_c"), song("both", "art_d"), song("nobit", "art_e"),
             song("lib", "art_f", inLibrary = true), song("liked", "art_g", liked = true), song("dl", "art_h", downloaded = true),
-            song("file", "art_i", isLocal = true), song("sameArtist"), song("nothing", "art_z"),
+            song("file", "art_i", isLocal = true), song("sameArtist"), song("nothing", "art_z"), song("lb", "art_j"),
         )
         val input = EngineInput(
             now, songs, listOf(listen("seed", 2, 1)),
             listOf(Edge("seed", "yt", Provenance.YOUTUBE), Edge("seed", "lfm", Provenance.LASTFM), Edge("seed", "both", Provenance.SOURCES),
-                Edge("seed", "nobit", 0)),
+                Edge("seed", "nobit", 0), Edge("seed", "lb", Provenance.LISTENBRAINZ)),
         )
         val pool = PoolSources.pool(input)
         fun origins(id: String) = Origin.of(checkNotNull(pool[id]) { "$id is not in the pool" }.origins)
@@ -51,6 +51,8 @@ class PoolSourcesTest {
         assertEquals(listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR), origins("both"))
         // An edge without a source's bit is still a candidate, as in today's lanes: YouTube's, the app's first source.
         assertEquals(listOf(Origin.YOUTUBE_RELATED), origins("nobit"))
+        // ListenBrainz's lists carry their own bit since 3 Dec 2026, and are never taken for YouTube's or Last.fm's.
+        assertEquals(listOf(Origin.LISTENBRAINZ_SIMILAR), origins("lb"))
         for (id in listOf("lib", "dl", "file")) assertEquals(id, listOf(Origin.LIBRARY), origins(id))
         // A like makes its artist one the listener plays, as it does for today's artist lane (LibraryStats' strength).
         assertEquals(listOf(Origin.LIBRARY, Origin.ARTIST_SONGS), origins("liked"))
@@ -108,8 +110,8 @@ class PoolSourcesTest {
     @Test
     fun `every card today's rows place is in the pool, from a source its lane draws on`() {
         val laneSources = mapOf(
-            Lane.RELATED to setOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR),
-            Lane.EXPLORE to setOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LIBRARY),
+            Lane.RELATED to setOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR),
+            Lane.EXPLORE to setOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR, Origin.LIBRARY),
             Lane.ARTIST to setOf(Origin.ARTIST_SONGS),
             Lane.AGAIN to setOf(Origin.HEARD),
             // A song liked long ago and never played has old activation from its like alone: the library's.
@@ -133,7 +135,7 @@ class PoolSourcesTest {
                     assertNotNull("$lean: ${c.lane} card ${c.songId} is not in the pool", entry)
                     val origins = Origin.of(entry!!.origins).toSet()
                     assertTrue("$lean: ${c.lane} card ${c.songId} came from $origins", origins.any { it in laneSources.getValue(c.lane) })
-                    val bits = c.sources and Provenance.SOURCES
+                    val bits = c.sources and Provenance.LISTS
                     assertEquals("$lean: ${c.songId}'s Provenance bits $bits against origins $origins", bits, bits and entry.origins)
                 }
                 row
