@@ -145,4 +145,22 @@ class CandidatePoolTest {
         assertFalse("an origin that offered nothing is left out", "LASTFM_SIMILAR" in report)
         assertTrue(PoolRecall().report("none").startsWith("none: 0 starts (0 new), mean pool 0 songs\n"))
     }
+
+    @Test
+    fun `a judge that finds the song itself, by any of its versions, counts the same way`() {
+        val byPool = PoolRecall()
+        val byOrigins = PoolRecall()
+        val pool = CandidatePool.gather(listOf(list(Origin.HEARD, null, "a"), list(Origin.YOUTUBE_RELATED, "a", "b")))
+        for ((target, isNew) in listOf("a" to false, "b" to true, "c" to true)) {
+            byPool.add(pool, target, isNew)
+            byOrigins.add(pool.size, pool[target]?.origins, isNew)
+        }
+        assertEquals(byPool.report("x"), byOrigins.report("x"))
+        // Two versions of one song in the pool, from two sources: the song is in it, from both.
+        val folded = PoolRecall()
+        folded.add(7, Origin.LIBRARY.bit or Origin.LASTFM_SIMILAR.bit, isNew = true)
+        folded.add(7, null, isNew = true)
+        assertEquals(1, folded.new.inPool); assertEquals(1, folded.new.by(Origin.LIBRARY)); assertEquals(0, folded.new.only(Origin.LIBRARY))
+        assertEquals(14L, folded.poolSongs)
+    }
 }

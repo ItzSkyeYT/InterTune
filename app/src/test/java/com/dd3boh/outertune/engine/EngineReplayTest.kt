@@ -8,6 +8,7 @@ package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.RelatedSql
+import com.dd3boh.outertune.recs.PoolRecall
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -290,6 +291,10 @@ class EngineReplayTest {
                 // one line a session, so two runs over the same history can be compared session by
                 // session (index, start, picks, engine hits, its related lane's hits, classic hits).
                 val perSession = System.getenv("ENGINE_REPLAY_PER_SESSION")?.takeIf { it.isNotBlank() }?.let { File(it).printWriter() }
+                // The 0.14 engine's candidate pool of each session's input (PoolSources): was each pick in it at
+                // all, and from which sources? Another version of the song counts as the song, as for the hits.
+                val recall = PoolRecall()
+                var poolNanos = 0L
                 for ((i, session) in sessions.withIndex()) {
                     if (i < 5) continue
                     val t = session.first().startedAt
@@ -302,6 +307,12 @@ class EngineReplayTest {
                     val edges = asOf.edges(kind, t); edgeCount = edges.size
                     val input = EngineInput(t, asOf.songs(t), before.map(::toListen), edges, asOf.links(t), bucket = dayPartBucket(t, session.first().tz), tzOffsetMin = session.first().tz)
                     val knownGroups = VersionGroups(input.songs.values, input.versionLinks)
+                    val p0 = System.nanoTime()
+                    val pool = PoolSources.pool(input)
+                    poolNanos += System.nanoTime() - p0
+                    val poolGroups = HashMap<String, Int>()
+                    for (e in pool.all) poolGroups.merge(groups.groupOf(e.songId), e.origins, Int::or)
+                    for (pk in sessionPicks) recall.add(pool.size, poolGroups[groups.groupOf(pk.songId)], pk.songId !in heard)
                     fun score(sc: Score, ids: List<String>) {
                         val g = ids.map { groups.groupOf(it) }
                         val k = ids.map { knownGroups.groupOf(it) }
@@ -347,6 +358,7 @@ class EngineReplayTest {
                     name, s.hits.toDouble() / maxOf(1, s.picks), s.repeatHits, s.newHits, s.picks, s.engaged, s.artists.toDouble() / maxOf(1, s.sessions), s.collisions))
                 println("quick replay [$label]: ${sessions.size} sessions, $scored scored, ${all.size} listens, $edgeCount edges known at the last session, every row cut at its session's start")
                 line("engine", seeded); line("classic", qClassic); line("recent", qRecent); line("frequent", qFrequent)
+                print(recall.report("  pool, every list the phone held, built in %.1f ms a session".format(poolNanos / 1e6 / maxOf(1, scored))))
                 for (lane in Lane.values()) byLane[lane]?.let { (cards, hits, fresh) ->
                     println("  lane %-10s %5d cards, %3d hits (%d new), %.2f%% of its cards hit".format(lane.name.lowercase(), cards, hits, fresh, 100.0 * hits / maxOf(1, cards)))
                 }

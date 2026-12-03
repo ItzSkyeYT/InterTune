@@ -138,15 +138,22 @@ class PoolRecall {
     val starts: Int get() = new.starts + heard.starts
 
     /** One start: the pool built for it, and [target], the song then played, [isNew] when the listener had never heard it. */
-    fun add(pool: CandidatePool, target: String, isNew: Boolean) {
+    fun add(pool: CandidatePool, target: String, isNew: Boolean) = add(pool.size, pool[target]?.origins, isNew)
+
+    /**
+     * One start where the judge finds the song in the pool itself: [origins], the bits of the sources that offered it,
+     * null when the pool did not hold it, and [poolSize]. The fair replay counts another version of the song as the song,
+     * as its hits do, so it passes the origins of every version in the pool together.
+     */
+    fun add(poolSize: Int, origins: Int?, isNew: Boolean) {
         val t = if (isNew) new else heard
         t.starts++
-        poolSongs += pool.size
-        val entry = pool[target] ?: return
+        poolSongs += poolSize
+        if (origins == null) return
         t.inPool++
         for (o in Origin.entries) {
-            if (entry.from(o)) t.byCounts[o.ordinal]++
-            if (entry.origins == o.bit) t.onlyCounts[o.ordinal]++
+            if (origins and o.bit != 0) t.byCounts[o.ordinal]++
+            if (origins == o.bit) t.onlyCounts[o.ordinal]++
         }
     }
 
