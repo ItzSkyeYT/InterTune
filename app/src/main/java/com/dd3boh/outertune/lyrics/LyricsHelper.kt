@@ -38,6 +38,7 @@ class LyricsHelper @Inject constructor(
 ) {
     private val providersById = mapOf(
         LyricsSources.BETTER_LYRICS to BetterLyricsProvider,
+        LyricsSources.NETEASE to NetEaseLyricsProvider,
         LyricsSources.YOUTUBE_CAPTIONS to YouTubeSubtitleLyricsProvider,
         LyricsSources.LRCLIB to LrcLibLyricsProvider,
         LyricsSources.KUGOU to KuGouLyricsProvider,
@@ -216,7 +217,7 @@ class LyricsHelper @Inject constructor(
      */
     private suspend fun getRemoteLyrics(mediaMetadata: MediaMetadata): LyricsLookup.Outcome =
         findRemoteLyrics(mediaMetadata).also { found ->
-            // Which kind came back: only Better Lyrics gives words timed one by one (TTML).
+            // Which kind came back: Better Lyrics, and NetEase where it is on, give words timed one by one (TTML).
             val text = found.lyrics
             val kind = when {
                 text == null && found.instrumental -> "none, a source says it is instrumental"

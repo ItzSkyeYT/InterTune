@@ -463,6 +463,9 @@
     <string name="lyrics_source_lrclib">LRCLIB</string>
     <string name="lyrics_source_better_lyrics">Better Lyrics</string>
     <string name="lyrics_source_better_lyrics_line">Paroles mot à mot, mais leur catalogue est plus petit.</string>
+    <!-- NetEase Cloud Music (Unreleased.LYRICS_NETEASE): held from translators until his go. -->
+    <string name="lyrics_source_netease" translatable="false">NetEase Cloud Music</string>
+    <string name="lyrics_source_netease_line" translatable="false">Utilisé seulement quand il a les paroles mot à mot.</string>
     <string name="lyrics_source_kugou">KuGou</string>
     <string name="lyrics_source_move">Déplacer %1$s</string>
     <string name="audio_normalization_description">Égalise le volume pour qu\'aucun titre ne soit soudain beaucoup plus fort.</string>

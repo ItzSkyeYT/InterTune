@@ -123,6 +123,18 @@ object Unreleased {
     val LYRICS_SOURCES = true
 
     /**
+     * NetEase Cloud Music among the lyrics sources (NetEaseLyricsProvider), for its words timed one by one: of 81
+     * songs that had only line timing in the measurement of 23 Nov 2026 (experiments/features/lyrics-sources/
+     * measure-1123), NetEase timed 19 word by word. Asked right after Better Lyrics (LyricsSources.DEFAULT), and taken
+     * by the automatic lookup only when it has the words timed one by one; Search lyrics gets whatever it has. Its
+     * row in Lyrics sources has a tick and two texts held from translators, French beside them, and Report a problem
+     * says whether it is on. Without the flag it is in no order and never asked, and a saved order naming it drops it.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_NETEASE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * The equalizer in the app (EqualizerAudioProcessor): ten bands from 31 Hz to 16 kHz, presets,
      * under Player and audio. The processor is in every build's chain and passes everything through
      * untouched unless this is on and the curve is not flat. Measured band by band in
