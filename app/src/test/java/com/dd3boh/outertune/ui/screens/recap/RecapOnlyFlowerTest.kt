@@ -29,12 +29,13 @@ class RecapOnlyFlowerTest {
         assertEquals(Spot.FOUND, usual.at)
         assertTrue(body("fun ColumnScope.AutoFind(").contains("anchor(s, Spot.FOUND)"))
         assertTrue(body("fun ColumnScope.OnlyHero(").contains("anchor(s, Spot.FOUND)"))
-        // The tickets' shapes sit where the design has them, but the burst, under the heading on the spot the slide marks.
-        for (lines in listOf(listOf(OnlyLine.OWN_FILES), listOf(OnlyLine.AUTO, OnlyLine.OWN_FILES, OnlyLine.WIDGET))) {
-            val set = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), lines)).single().set
-            assertEquals(mapOf(ActorId.B to Spot.BURST), set.filterValues { it.at != null }.mapValues { it.value.at })
-        }
-        assertTrue(body("private fun TicketsHeading(").contains("s.stage.anchors.put(s.visit, Spot.BURST,"))
+        // The tickets' shapes that could meet words sit on spots the slide measures and marks: under the heading, and beside the line.
+        val few = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), listOf(OnlyLine.OWN_FILES))).single().set
+        assertEquals(mapOf(ActorId.A to Spot.TICKETS_FLOWER, ActorId.B to Spot.UNDER_HEADING, ActorId.C to Spot.UNDER_HEADING), few.filterValues { it.at != null }.mapValues { it.value.at })
+        val many = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), listOf(OnlyLine.AUTO, OnlyLine.OWN_FILES, OnlyLine.WIDGET))).single().set
+        assertEquals(mapOf(ActorId.A to Spot.UNDER_HEADING, ActorId.B to Spot.UNDER_HEADING, ActorId.C to Spot.UNDER_HEADING), many.filterValues { it.at != null }.mapValues { it.value.at })
+        assertTrue(body("private fun TicketsHeading(").contains("s.stage.anchors.put(s.visit, Spot.UNDER_HEADING,"))
+        assertTrue(slides.contains("stage.anchors.put(s.visit, Spot.TICKETS_FLOWER,"))
         // Each lead is drawn: the tickets, Auto's find, the rooms' huddle.
         assertTrue(slide.contains("Tickets(plan.tickets"))
         assertTrue(slide.contains("AutoFind(auto"))

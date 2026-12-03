@@ -46,8 +46,18 @@ internal object Spot {
     const val NIGHT = "night"
     const val BACK = "back"
 
-    /** Under the tickets' heading: where their burst goes (Choreography.burstBelow). */
-    const val BURST = "burst"
+    /** 12 dp under the foot of the tickets' heading: what hangs under it does from there (Choreography.under). */
+    const val UNDER_HEADING = "underHeading"
+
+    /** Where the tickets' flower goes beside their lines, as measured (Choreography.clearOf). */
+    const val TICKETS_FLOWER = "ticketsFlower"
+}
+
+/** The tickets' flower beside their one line, where the mock has it: its place and size, the design's pixels. */
+internal object TicketsFlower {
+    const val X = 410f
+    const val Y = 618f
+    const val SIZE = 120f
 }
 
 /** How a slide's sheet comes in over the last one. */
@@ -123,34 +133,48 @@ internal object Choreography {
     fun ticketBurst(fewLines: Boolean): Float = if (fewLines) 56f else 40f
 
     /**
-     * How far below the tickets' heading their burst has its middle, in px: its outer points (half its [size], whatever its
-     * turn), as far again as it drifts at rest, and [air] beyond. So no letter of the heading comes nearer to it than [air],
-     * in any language and at any text size. Beside the heading's last line, as the mock has it, "reconnus à l'oreille" ran
-     * into it in French (3 Dec 2026).
+     * How far under a spot the shape of [paper] at [size], the piece [id], has its middle, in the design's pixels: its reach,
+     * whatever its turn, and as far again as it drifts down at rest. Hung so from a spot 12 dp under the tickets' heading
+     * (Spot.UNDER_HEADING), no letter of the heading comes nearer to it than that, in any language and at any text size.
+     * Beside the heading's last line, as the mock had the burst, "reconnus à l'oreille" ran into it in French (3 Dec 2026).
      */
-    fun burstBelow(size: Float, unit: Float, air: Float): Float = (size / 2f + RecapMotion.Rest.drift.getValue(B).ay) * unit + air
+    fun under(paper: Paper, size: Float, id: ActorId): Float = PaperShapes.reach(paper) * size + RecapMotion.Rest.drift.getValue(id).ay
+
+    /**
+     * Where a shape of [reach] stands down the page, all in px: at [y], its place, unless the words of what stands beside it
+     * ([top] to [bottom], its words ending at [wordsRight]) would come within [air] of it, its drift ([driftX], [driftY])
+     * counted; then under those, as far as its reach, its drift and [air] need. The tickets' flower beside their one line:
+     * at text size 2.0 the line's words ran under it.
+     */
+    fun clearOf(x: Float, y: Float, reach: Float, driftX: Float, driftY: Float, air: Float, top: Float, bottom: Float, wordsRight: Float): Float {
+        val across = x - reach - driftX < wordsRight + air
+        val down = y - reach - driftY < bottom + air && y + reach + driftY > top - air
+        return if (across && down) bottom + air + reach + driftY else y
+    }
 
     /**
      * Only on InterTune with its tickets (3 Dec 2026, the mock's A): the flower leaves the middle to them. With one line or
      * none under the tickets it sits low on the right, beside that line, and the pill by the tickets; with more lines, which
-     * fill the foot, it goes up by the first ticket's end and the pill is put away. The burst stands where the mock has it
-     * across, and as far down as the slide measures its heading to end (Spot.BURST).
+     * fill the foot, it goes up by the first ticket's end and the pill is put away. Across, each stands where the mock has it;
+     * down, what could meet words is measured: the burst, the triangle and the upper flower hang 12 dp and their own reach
+     * under the heading's foot (Spot.UNDER_HEADING, [under]), and the flower beside the one line keeps clear of its words
+     * ([clearOf]), at any text size and in any language.
      */
     private fun onlyTickets(fewLines: Boolean) = listOf(
         Poses(
             0f, if (fewLines) mapOf(
-                A to pose(Paper.FLOWER, 410f, 618f, 120f, 8f, listOf(Blue, Sky), listOf(1f, 0f)),
-                B to pose(Paper.BURST, x = 372f, s = ticketBurst(true), c = listOf(Lemon), spin = 60f, at = Spot.BURST),
-                C to pose(Paper.TRI, 24f, 196f, 50f, 12f, listOf(Ink, Cream), listOf(1f, 0.42f)),
+                A to pose(Paper.FLOWER, x = TicketsFlower.X, s = TicketsFlower.SIZE, r = 8f, c = listOf(Blue, Sky), k = listOf(1f, 0f), at = Spot.TICKETS_FLOWER),
+                B to pose(Paper.BURST, x = 372f, s = ticketBurst(true), c = listOf(Lemon), spin = 60f, at = Spot.UNDER_HEADING, dy = under(Paper.BURST, ticketBurst(true), B)),
+                C to pose(Paper.TRI, x = 24f, s = 50f, r = 12f, c = listOf(Ink, Cream), k = listOf(1f, 0.42f), at = Spot.UNDER_HEADING, dy = under(Paper.TRI, 50f, C)),
                 D to hide,
                 F to pose(Paper.PILL, 416f, 350f, 92f, 28f, listOf(Blue)),
                 R to hide,
                 Q to hide,
                 H to hide,
             ) else mapOf(
-                A to pose(Paper.FLOWER, 414f, 214f, 116f, 8f, listOf(Blue, Sky), listOf(1f, 0f)),
-                B to pose(Paper.BURST, x = 380f, s = ticketBurst(false), c = listOf(Lemon), spin = 60f, at = Spot.BURST),
-                C to pose(Paper.TRI, 14f, 186f, 44f, 12f, listOf(Ink, Cream), listOf(1f, 0.42f)),
+                A to pose(Paper.FLOWER, x = 414f, s = 116f, r = 8f, c = listOf(Blue, Sky), k = listOf(1f, 0f), at = Spot.UNDER_HEADING, dy = under(Paper.FLOWER, 116f, A)),
+                B to pose(Paper.BURST, x = 380f, s = ticketBurst(false), c = listOf(Lemon), spin = 60f, at = Spot.UNDER_HEADING, dy = under(Paper.BURST, ticketBurst(false), B)),
+                C to pose(Paper.TRI, x = 14f, s = 44f, r = 12f, c = listOf(Ink, Cream), k = listOf(1f, 0.42f), at = Spot.UNDER_HEADING, dy = under(Paper.TRI, 44f, C)),
                 D to hide,
                 F to hide,
                 R to hide,

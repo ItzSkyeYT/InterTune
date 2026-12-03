@@ -51,6 +51,14 @@ internal object PaperShapes {
         return least / 50f
     }
 
+    /** How far from its middle the outline reaches, as a share of the box: whatever its turn, nothing of it is farther. */
+    fun reach(paper: Paper): Float {
+        val p = of(paper)
+        var most = 0f
+        for (k in 0 until N) most = maxOf(most, hypot(p[2 * k] - 50f, p[2 * k + 1] - 50f))
+        return most / 100f
+    }
+
     /** [from] turning into [to], [t] of the way (beyond 0 and 1 on a curve that overshoots), into [out]. */
     fun mix(from: FloatArray, to: FloatArray, t: Float, out: FloatArray) {
         for (i in out.indices) out[i] = from[i] + (to[i] - from[i]) * t

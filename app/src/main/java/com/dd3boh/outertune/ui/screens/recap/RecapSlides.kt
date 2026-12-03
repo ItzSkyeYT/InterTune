@@ -99,6 +99,7 @@ import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -255,6 +256,18 @@ internal object RecapFit {
         val least = if (fontScale > 1f) maxOf(LEAST, 1f / fontScale) else LEAST
         return (height / need).coerceIn(least, 1f)
     }
+
+    /**
+     * How much smaller still to draw a slide that, drawn at [zoom], needs [need] px of height where [room] px are there:
+     * just enough for all of it to fit, and no smaller than [zoom] allows (held upright only, never below the floor, large
+     * text never below its usual size); what still does not fit scrolls. For a slide that measures itself (SlideColumn's
+     * fitContent): on a phone 360 dp wide a full year's Only on InterTune had its last line cut by the screen's edge.
+     */
+    fun fit(zoom: Float, upright: Boolean, room: Float, need: Float, fontScale: Float): Float {
+        if (!upright || need <= room || need <= 0f) return zoom
+        val least = if (fontScale > 1f) maxOf(LEAST, 1f / fontScale) else LEAST
+        return maxOf(minOf(least, zoom), zoom * room / need)
+    }
 }
 
 /**
@@ -312,7 +325,7 @@ internal fun Modifier.wrapCentre(): Modifier = wrapContentHeight(Alignment.Cente
  * when it fits, its gaps ([Grow]) sharing out what is spare, and scrolls where it does not.
  */
 @Composable
-internal fun SlideColumn(content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+internal fun SlideColumn(fitContent: Boolean = false, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -322,6 +335,10 @@ internal fun SlideColumn(content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     ) {
         val fontScale = LocalDensity.current.fontScale
         val zoom = RecapFit.zoom(maxWidth, maxHeight, RecapFit.ROOM, fontScale)
+        if (fitContent) {
+            FittedSlide(zoom, maxWidth, maxHeight, fontScale, content)
+            return@BoxWithConstraints
+        }
         val width = maxWidth / zoom
         val height = maxHeight / zoom
         Zoomed(zoom) {
@@ -334,6 +351,54 @@ internal fun SlideColumn(content: @Composable ColumnScope.(SlideRoom) -> Unit) {
                     // Only a slide taller than its room answers a drag: one that fits never stretches.
                     .verticalScroll(scroll, enabled = scroll.maxValue > 0)
                     .heightIn(min = height)
+                    .padding(horizontal = 24.dp)
+            ) { content(room) }
+        }
+    }
+}
+
+/** What a slide measured itself to need, for the room it was measured in. */
+private class Measured {
+    var room: Pair<Int, Int>? = null
+    var zoom = 1f
+}
+
+/**
+ * A slide that measures itself (SlideColumn's fitContent): laid out once with nothing spread out, to find how tall it is,
+ * then drawn as much smaller as that needs to fit its room (RecapFit.fit), once for each size of room. Where even that is
+ * not enough it scrolls, as every slide does.
+ */
+@Composable
+private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+    val measured = remember { Measured() }
+    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+        val room = constraints.maxWidth to constraints.maxHeight
+        if (measured.room != room) {
+            val need = subcompose("need") { SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, content) }
+                .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height } ?: 0
+            measured.zoom = RecapFit.fit(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), need.toFloat(), fontScale)
+            measured.room = room
+        }
+        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, content) }
+            .map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) { body.forEach { it.place(0, 0) } }
+    }
+}
+
+/** A slide's column drawn [zoom] times its size in a room of [maxWidth] by [maxHeight]; [measuring], only to find its height: nothing spread out, nothing scrolls. */
+@Composable
+private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+    val width = maxWidth / zoom
+    val height = maxHeight / zoom
+    Zoomed(zoom) {
+        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale))
+        val scroll = rememberScrollState()
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .then(if (measuring) Modifier else Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).heightIn(min = height))
                     .padding(horizontal = 24.dp)
             ) { content(room) }
         }
@@ -1262,18 +1327,24 @@ internal fun ArtistsSlide(s: SlideScope) {
 @Composable
 internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
     val r = s.shown.recap
-    SlideColumn { room ->
+    // Measured to fit: a full year on a small phone has more to show than its room (RecapFit.fit).
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_only_kick), s)
         val heard = r.recognition
         val auto = r.auto
         when {
             plan.top == OnlyTop.TICKETS && heard != null -> {
                 // The spare room shared out as the mock has it: a little more above the tickets than under them, less at the foot.
-                TicketsHeading(heard, plan.big, Choreography.ticketBurst(plan.lines.size <= 1), s)
+                TicketsHeading(heard, plan.big, s)
                 Grow(room, if (plan.big) 1f else 1.05f)
                 Tickets(plan.tickets, plan.big, s)
                 Grow(room, if (plan.big) 0.93f else 1f)
-                OnlyLines(plan.lines, s, from = if (plan.big) 4.2f else 4f)
+                val words = remember(s.visit) { LineWordsReach() }
+                val laid = LocalDensity.current.density
+                val real = LocalContext.current.resources.displayMetrics.density
+                Column(Modifier.fillMaxWidth().onGloballyPositioned { c -> markTicketsFlower(c.boundsInRoot(), words.widest, s, laid, real) }) {
+                    OnlyLines(plan.lines, s, from = if (plan.big) 4.2f else 4f, words = words)
+                }
                 if (plan.lines.isNotEmpty()) Grow(room, if (plan.big) 0.78f else 0.66f)
             }
             plan.top == OnlyTop.AUTO && auto != null -> {
@@ -1322,32 +1393,50 @@ private fun ColumnScope.AutoFind(auto: AutoFinds, s: SlideScope, room: SlideRoom
 /**
  * How many songs were named by ear, on a strip, the rest of the heading rising after it; under it, from when to when, where
  * the days differ. Big, the strip stands alone and the words go on the line under it, as the mock has them: in one row they
- * broke after "named by" and left "ear" alone on the second line. The heading's measured foot says where the burst of
- * [burst] design pixels goes (Choreography.burstBelow): 12 dp of air under its last letters, on any phone, in any language,
- * at any text size.
+ * broke after "named by" and left "ear" alone on the second line. The heading's measured foot marks the spot 12 dp under it
+ * that the burst, the triangle and the upper flower hang from (Spot.UNDER_HEADING, Choreography.under): no letter of it
+ * comes nearer to them, on any phone, in any language, at any text size.
  */
 @Composable
-private fun TicketsHeading(heard: Recognitions, big: Boolean, burst: Float, s: SlideScope) {
+private fun TicketsHeading(heard: Recognitions, big: Boolean, s: SlideScope) {
     val w = s.words
     val strip = pluralStringResource(R.plurals.recap_by_ear_strip, heard.count, w.number(heard.count))
     val after = pluralStringResource(R.plurals.recap_by_ear_after, heard.count)
     // Real px: 12 dp also on a slide drawn smaller to fit a small phone (RecapFit.zoom).
-    val air = BURST_AIR.value * LocalContext.current.resources.displayMetrics.density
-    val belowPx = Choreography.burstBelow(burst, s.unit, air)
+    val air = SHAPE_AIR.value * LocalContext.current.resources.displayMetrics.density
     Column(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { c ->
-                // The burst's spot, under the heading's foot: its last line's box, which holds every letter, descenders included.
+                // Its foot is its last line's box, which holds every letter, descenders included.
                 val b = c.boundsInRoot()
-                s.stage.anchors.put(s.visit, Spot.BURST, Rect(b.right - 1f, b.bottom + belowPx - 0.5f, b.right, b.bottom + belowPx + 0.5f))
+                s.stage.anchors.put(s.visit, Spot.UNDER_HEADING, Rect(b.right - 1f, b.bottom + air - 0.5f, b.right, b.bottom + air + 0.5f))
             },
     ) {
         if (big) {
             Words("", s, at = 1.2f, style = RecapType.h1, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 6.dp))
             Words(after, s, at = 1.5f, style = RecapType.h1, colour = s.paper.ink)
         } else {
-            Words("", s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink, strip = strip, after = after, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
+            // One line where the strip and the words fit across, as measured; else the strip alone and the words under it, so
+            // that no word is left alone on a line of its own (at text size 2.0, "[14 songs] named by / ear").
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val measurer = rememberTextMeasurer()
+                val density = LocalDensity.current
+                val room = constraints.maxWidth
+                val across = remember(strip, after, room, density) {
+                    with(density) {
+                        // The strip's own padding, 6 dp a side, and the gap Words leaves between words.
+                        measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 12.dp.toPx() +
+                            (RecapType.h2.fontSize * 0.24f).toPx() + measurer.measure(after, RecapType.h2, softWrap = false).size.width
+                    }
+                }
+                if (across <= room) {
+                    Words("", s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink, strip = strip, after = after, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
+                } else Column {
+                    Words("", s, at = 1.2f, style = RecapType.h2, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
+                    Words(after, s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink)
+                }
+            }
         }
         if (heard.firstDay != heard.lastDay) Text(
             stringResource(R.string.recap_by_ear_from_to, w.day(heard.firstDay), w.day(heard.lastDay)),
@@ -1357,8 +1446,36 @@ private fun TicketsHeading(heard: Recognitions, big: Boolean, burst: Float, s: S
     }
 }
 
-/** The least air between the tickets' heading and their burst. */
-internal val BURST_AIR = 12.dp
+/** The least air between the words of the tickets' slide and its shapes. */
+internal val SHAPE_AIR = 12.dp
+
+/** How far the words of the slide's lines reach across, in px, the widest of them (Text's onTextLayout). */
+internal class LineWordsReach {
+    var widest = 0
+}
+
+/**
+ * Marks where the tickets' flower goes (Spot.TICKETS_FLOWER), given the lines' box in the root, [lines], and how far their
+ * words reach, [widest] px: where the mock has it, beside the one line, unless the words would come within 12 dp of it, its
+ * drift at rest counted; then under the lines (Choreography.clearOf). At text size 2.0, and in French at 1.3, "of your own
+ * files" ran under it. [laid]: the px of a dp the slide is laid out in (smaller on a small phone, RecapFit.zoom); [real]:
+ * the screen's own, for the air.
+ */
+private fun markTicketsFlower(lines: Rect, widest: Int, s: SlideScope, laid: Float, real: Float) {
+    val stage = s.stage
+    if (stage.size.width <= 0f) return
+    val origin = stage.anchors.origin
+    val box = lines.translate(-origin)
+    val unit = stage.unit
+    val reach = PaperShapes.reach(Paper.FLOWER) * TicketsFlower.SIZE * unit
+    val drift = RecapMotion.Rest.drift.getValue(ActorId.A)
+    val x = TicketsFlower.X / 414f * stage.size.width
+    val y = Choreography.clearOf(
+        x, stage.pieceY(TicketsFlower.Y), reach, drift.ax * unit, drift.ay * unit, SHAPE_AIR.value * real,
+        box.top, box.bottom, box.left + (LEAD + LEAD_GAP).value * laid + widest,
+    )
+    stage.anchors.put(s.visit, Spot.TICKETS_FLOWER, Rect(x - 0.5f, y - 0.5f, x + 0.5f, y + 0.5f).translate(origin))
+}
 
 /** The tickets' papers, the latest first. */
 private val TICKET_PAPERS = listOf(RecapInk.Lemon, RecapInk.Cream, RecapInk.Sky)
@@ -1472,13 +1589,13 @@ private fun TicketStub(t: Ticket, big: Boolean, paper: Color, s: SlideScope, at:
     ) {
         Column(Modifier.weight(1f).align(Alignment.CenterVertically).padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)) {
             Text(number, fontSize = 12.sp, lineHeight = 1.em, fontWeight = FontWeight.Bold, letterSpacing = 0.01.em, color = RecapInk.Ink.copy(alpha = 0.62f), maxLines = 1)
-            Text(
-                t.title, style = RecapType.h2.copy(fontSize = fitted(if (big) 34f else 27f, 1.2f), lineHeight = 0.98.em), color = RecapInk.Ink,
-                maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (big) 5.dp else 4.dp),
+            FitText(
+                t.title, RecapType.h2.copy(lineHeight = 0.98.em), RecapInk.Ink, size = if (big) 34f else 27f, most = 1.2f,
+                least = if (big) 24f / 34f else 20f / 27f, lines = if (big) 2 else 1, modifier = Modifier.padding(top = if (big) 5.dp else 4.dp),
             )
-            if (t.artist.isNotBlank()) Text(
-                t.artist, fontSize = if (big) 16.sp else 15.sp, lineHeight = 1.25.em, color = RecapInk.Ink.copy(alpha = 0.74f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = if (big) 4.dp else 3.dp),
+            if (t.artist.isNotBlank()) FitText(
+                t.artist, TextStyle(lineHeight = 1.25.em), RecapInk.Ink.copy(alpha = 0.74f), size = if (big) 16f else 15f, most = 2f,
+                least = 0.75f, lines = 1, modifier = Modifier.padding(top = if (big) 4.dp else 3.dp),
             )
         }
         // The day and its month on baselines of their own, as close as the mock sets them: 97 dp in all on a big ticket.
@@ -1497,9 +1614,31 @@ private fun TicketStub(t: Ticket, big: Boolean, paper: Color, s: SlideScope, at:
     }
 }
 
-/** The year's other things only InterTune does, a line each under hairlines, from step [from], [step] apart. */
+/**
+ * A ticket's words on at most [lines] lines: as large as [size] grows with the phone's text size, up to [most] times it, and
+ * set smaller, down to [least] of that, where they would not fit, then only cut. On a phone 360 dp wide "Nothing's Gonna
+ * Hurt You Baby" was cut to "Nothing's / Gonna Hurt …", and at text size 2.0 "Cigarettes After Sex" to "Cigarettes A…"
+ * (3 Dec 2026). Lines break at spaces, as the text's own do.
+ */
 @Composable
-private fun OnlyLines(lines: List<OnlyLine>, s: SlideScope, from: Float, step: Float = 0.3f) {
+private fun FitText(text: String, style: TextStyle, colour: Color, size: Float, most: Float, least: Float, lines: Int, modifier: Modifier = Modifier) {
+    val largest = fittedDp(size, most)
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier) {
+        val measurer = rememberTextMeasurer()
+        val room = constraints.maxWidth
+        val fits = remember(text, style, room, largest, density) {
+            var dp = largest
+            while (dp > largest * least && measurer.measure(text, style.copy(fontSize = with(density) { dp.dp.toSp() }), constraints = Constraints(maxWidth = room)).lineCount > lines) dp -= 0.5f
+            dp
+        }
+        Text(text, style = style.copy(fontSize = with(density) { fits.dp.toSp() }), color = colour, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The year's other things only InterTune does, a line each under hairlines, from step [from], [step] apart. [words] hears how far their words reach. */
+@Composable
+private fun OnlyLines(lines: List<OnlyLine>, s: SlideScope, from: Float, step: Float = 0.3f, words: LineWordsReach? = null) {
     val r = s.shown.recap
     val w = s.words
     lines.forEachIndexed { i, line ->
@@ -1510,23 +1649,23 @@ private fun OnlyLines(lines: List<OnlyLine>, s: SlideScope, from: Float, step: F
                     Lead { Sticker(song?.cover, 42.dp, s, how = null, turn = -5f) }
                     LineWords(
                         stringResource(R.string.recap_auto_title, song?.title.orEmpty()),
-                        pluralStringResource(R.plurals.recap_auto_plays_since_line, auto.stuck.plays, w.number(auto.stuck.plays), w.day(auto.stuckFirstDay)), s,
+                        pluralStringResource(R.plurals.recap_auto_plays_since_line, auto.stuck.plays, w.number(auto.stuck.plays), w.day(auto.stuckFirstDay)), s, words,
                     )
                 }
                 OnlyLine.ROOMS -> r.rooms?.let { rooms ->
                     Lead { People(Modifier.size(44.dp, 38.dp)) }
                     LineWords(
                         pluralStringResource(R.plurals.recap_rooms, rooms.rooms, w.number(rooms.rooms), pluralStringResource(R.plurals.recap_people, rooms.people, w.number(rooms.people))),
-                        stringResource(R.string.recap_listen_together), s,
+                        stringResource(R.string.recap_listen_together), s, words,
                     )
                 }
                 OnlyLine.OWN_FILES -> r.localPlays?.let { plays ->
                     Lead { InkDisc(Icons.Rounded.SdCard) }
-                    LineWords(pluralStringResource(R.plurals.recap_own_files, plays, w.number(plays)), stringResource(R.string.recap_own_files_line), s)
+                    LineWords(pluralStringResource(R.plurals.recap_own_files, plays, w.number(plays)), stringResource(R.string.recap_own_files_line), s, words)
                 }
                 OnlyLine.WIDGET -> r.widgetPlays?.let { plays ->
                     Lead { InkDisc(Icons.Rounded.Widgets) }
-                    LineWords(pluralStringResource(R.plurals.recap_widget_plays, plays, w.number(plays)), stringResource(R.string.recap_widget_line), s)
+                    LineWords(pluralStringResource(R.plurals.recap_widget_plays, plays, w.number(plays)), stringResource(R.string.recap_widget_line), s, words)
                 }
             }
         }
@@ -1556,17 +1695,23 @@ private fun ColumnScope.OnlyHero(s: SlideScope, room: SlideRoom) {
 private fun Extra(s: SlideScope, at: Float, first: Boolean, content: @Composable RowScope.() -> Unit) {
     Column(Modifier.enter(s, Entrance.UP, at)) {
         if (!first) Box(Modifier.fillMaxWidth().height(2.dp).background(RecapInk.Ink.copy(alpha = 0.18f)))
+        // At least 6 dp over and under its words, which can take three lines with large text: at 1.3 in French two-line
+        // words stood 5 dp from the hairline under them.
         Row(
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp), content = content,
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LEAD_GAP),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 6.dp), content = content,
         )
     }
 }
 
+/** A line's picture's slot, and the gap after it: where every line's words start. */
+private val LEAD = 44.dp
+private val LEAD_GAP = 14.dp
+
 /** A line's picture, in its 44 dp slot. */
 @Composable
 private fun Lead(content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center, content = content)
+    Box(Modifier.size(LEAD), contentAlignment = Alignment.Center, content = content)
 }
 
 /** An icon in lemon on a disc of ink, as the sound bars were. */
@@ -1577,12 +1722,16 @@ private fun InkDisc(icon: ImageVector) {
     }
 }
 
-/** A line's words: what it counts, in bold, and a quieter line under it. */
+/**
+ * A line's words: what it counts, in bold, and a quieter line under it, each on two lines where one is too short (at text
+ * size 2.0 "of your own files" and "depuis le 15 octobre" were cut). [words] hears how far they reach across.
+ */
 @Composable
-private fun RowScope.LineWords(main: String, quiet: String, s: SlideScope) {
+private fun RowScope.LineWords(main: String, quiet: String, s: SlideScope, words: LineWordsReach? = null) {
+    val heard: (TextLayoutResult) -> Unit = { words?.let { w -> w.widest = maxOf(w.widest, it.size.width) } }
     Column(Modifier.weight(1f)) {
-        Text(main, fontSize = 16.sp, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, color = s.paper.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(quiet, fontSize = 13.5.sp, lineHeight = 1.25.em, color = s.paper.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        Text(main, fontSize = 16.sp, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, color = s.paper.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = heard)
+        Text(quiet, fontSize = 13.5.sp, lineHeight = 1.25.em, color = s.paper.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp), onTextLayout = heard)
     }
 }
 

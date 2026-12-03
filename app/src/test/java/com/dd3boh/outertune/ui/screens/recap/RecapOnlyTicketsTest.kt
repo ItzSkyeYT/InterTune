@@ -168,16 +168,22 @@ class RecapOnlyTicketsTest {
             }
         }
         val flower = { lines: List<OnlyLine> -> Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), lines)).single().set.getValue(ActorId.A) }
-        // One line: low on the right beside it, as the mock's thin year. More: up by the first ticket's end, clear of the lines.
-        assertTrue(flower(listOf(OnlyLine.OWN_FILES)).y > 500f)
-        assertTrue(flower(listOf(OnlyLine.AUTO, OnlyLine.OWN_FILES)).y < 300f)
-        // The burst on the spot the slide measures under its heading, across where the mock has it.
+        // One line: on the right beside it, as the mock's thin year, where the slide measures it clear of the line's words.
+        // More: up by the first ticket's end, hung under the heading, clear of its words.
+        assertEquals(Spot.TICKETS_FLOWER, flower(listOf(OnlyLine.OWN_FILES)).at)
+        assertEquals(TicketsFlower.X, flower(listOf(OnlyLine.OWN_FILES)).x)
+        assertEquals(Spot.UNDER_HEADING, flower(listOf(OnlyLine.AUTO, OnlyLine.OWN_FILES)).at)
+        // The burst and the triangle hang under the heading, across where the mock has them, each by its own reach and drift.
         for (few in listOf(true, false)) {
-            val burst = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), if (few) emptyList() else OnlyLine.entries.toList()))
-                .single().set.getValue(ActorId.B)
-            assertEquals(Spot.BURST, burst.at)
+            val set = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), if (few) emptyList() else OnlyLine.entries.toList())).single().set
+            val burst = set.getValue(ActorId.B)
+            assertEquals(Spot.UNDER_HEADING, burst.at)
             assertEquals(if (few) 372f else 380f, burst.x)
             assertEquals(Choreography.ticketBurst(few), burst.s)
+            assertEquals(Choreography.under(Paper.BURST, burst.s, ActorId.B), burst.dy)
+            val tri = set.getValue(ActorId.C)
+            assertEquals(Spot.UNDER_HEADING, tri.at)
+            assertEquals(Choreography.under(Paper.TRI, tri.s, ActorId.C), tri.dy)
         }
         // Auto's and the rooms' years keep the flower on what leads them.
         assertEquals(Spot.FOUND, Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.AUTO, emptyList(), OnlyLine.entries.toList())).single().set.getValue(ActorId.A).at)
@@ -216,44 +222,112 @@ class RecapOnlyTicketsTest {
     }
 
     @Test
-    fun `the burst stands below the heading's measured foot, 12 dp clear of its letters with its points and drift`() {
-        // Beside the heading's last line, as the mock has it, "reconnus à l'oreille" ran into it in French (3 Dec 2026).
+    fun `the burst and the triangle hang under the heading's measured foot, their highest points 12 dp clear of its letters`() {
+        // Beside the heading's last line, as the mock had it, "reconnus à l'oreille" ran into the burst in French, and at text
+        // size 2.0 the triangle stood 4 dp under "named" (3 Dec 2026).
         val s = shown(recap(recognition = tiDie, localPlays = 40))
         val slides = planSlides(s)
         val stage = RecapStage(slides, false, 0, 0).apply { resize(1080f, 2340f) }
         stage.go(slides.indexOfFirst { it.kind == SlideKind.ONLY_HERE } + 1, 0, How.INSTANT)
         val foot = 600f
         val air = 36f
-        val below = Choreography.burstBelow(Choreography.ticketBurst(true), stage.unit, air)
-        // The slide's mark: a box of a pixel at the spot, as TicketsHeading puts one under its last line.
-        stage.anchors.put(stage.current.visit, Spot.BURST, Rect(0f, foot + below - 0.5f, 1f, foot + below + 0.5f))
+        // The slide's marks: a box of a pixel 12 dp under the heading's foot, as TicketsHeading puts it, and the flower's.
+        stage.anchors.put(stage.current.visit, Spot.UNDER_HEADING, Rect(1079f, foot + air - 0.5f, 1080f, foot + air + 0.5f))
+        stage.anchors.put(stage.current.visit, Spot.TICKETS_FLOWER, Rect(1068f, 1900f, 1069f, 1901f))
         repeat(8) { stage.frame(16.0, false) }
-        val b = stage.actors[ActorId.B.ordinal].last!!
-        assertEquals("across, where the mock has it", 372f / 414f * 1080f, b.x, 0.5f)
-        assertEquals(foot + below, b.y, 0.5f)
-        // Its highest point at the top of its drift at rest, whatever its turn: the air from there to the heading's foot.
-        val highest = b.y - b.s / 2f - RecapMotion.Rest.drift.getValue(ActorId.B).ay * stage.unit
-        assertEquals(foot + air, highest, 0.5f)
-        // The slide marks the spot by the same rule, under the foot of the whole heading, from day to day included, as laid out.
+        for ((id, x) in listOf(ActorId.B to 372f, ActorId.C to 24f)) {
+            val p = stage.actors[id.ordinal].last!!
+            assertEquals("$id across, where the mock has it", x / 414f * 1080f, p.x, 0.5f)
+            // Its highest point at the top of its drift at rest, whatever its turn: the air from there to the heading's foot.
+            val paper = if (id == ActorId.B) Paper.BURST else Paper.TRI
+            val highest = p.y - PaperShapes.reach(paper) * p.s - RecapMotion.Rest.drift.getValue(id).ay * stage.unit
+            assertEquals("$id", foot + air, highest, 0.5f)
+        }
+        // The slide marks the spot under the foot of the whole heading, from day to day included, as laid out.
         val heading = body("private fun TicketsHeading(")
-        assertTrue(heading.contains("val belowPx = Choreography.burstBelow(burst, s.unit, air)"))
-        assertTrue(heading.contains("s.stage.anchors.put(s.visit, Spot.BURST, Rect(b.right - 1f, b.bottom + belowPx - 0.5f, b.right, b.bottom + belowPx + 0.5f))"))
-        val measured = heading.substringAfter("Spot.BURST")
+        assertTrue(heading.contains("s.stage.anchors.put(s.visit, Spot.UNDER_HEADING, Rect(b.right - 1f, b.bottom + air - 0.5f, b.right, b.bottom + air + 0.5f))"))
+        assertTrue(heading.contains("val air = SHAPE_AIR.value * LocalContext.current.resources.displayMetrics.density"))
+        val measured = heading.substringAfter("Spot.UNDER_HEADING")
         assertTrue(measured.contains("Words(after") && measured.contains("recap_by_ear_from_to"))
-        assertEquals(12.dp, BURST_AIR)
+        assertEquals(12.dp, SHAPE_AIR)
     }
 
     @Test
-    fun `the burst's points reach half its size from its middle, whatever its turn`() {
-        val p = PaperShapes.of(Paper.BURST)
-        val reach = (0 until PaperShapes.N).maxOf { kotlin.math.hypot(p[2 * it] - 50f, p[2 * it + 1] - 50f) }
-        assertEquals(50f, reach, 0.01f)
+    fun `the flower beside the one line stays where the mock has it, and goes under the line where its words would reach it`() {
+        // In px: the flower at x 1000, y 1800, reaching 150, drifting 20 across and 15 down; 36 of air; the line from 1700 to 1780.
+        fun y(wordsRight: Float, top: Float = 1700f, bottom: Float = 1780f) = Choreography.clearOf(1000f, 1800f, 150f, 20f, 15f, 36f, top, bottom, wordsRight)
+        assertEquals("the words end well before it", 1800f, y(700f), 0f)
+        assertEquals("they end just clear of it", 1800f, y(793f), 0f)
+        assertEquals("they reach within 36 of its drift", 1780f + 36f + 150f + 15f, y(800f), 0f)
+        assertEquals("long words, but far above it", 1800f, y(1300f, top = 1300f, bottom = 1500f), 0f)
+        // The slide measures the lines' words and marks the spot with it; the bold words take two lines rather than be cut.
+        val slide = body("internal fun OnlySlide(")
+        assertTrue(slide.contains("markTicketsFlower(c.boundsInRoot(), words.widest, s, laid, real)"))
+        val words = body("private fun RowScope.LineWords(")
+        assertTrue(words.contains("maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = heard"))
+        assertEquals("both its texts take two lines rather than be cut", 2, Regex("maxLines = 2").findAll(words).count())
+        assertEquals(2, Regex("onTextLayout = heard").findAll(words).count())
+    }
+
+    @Test
+    fun `a ticket's title and artist are set smaller to fit their lines before they are ever cut`() {
+        // On a phone 360 dp wide "Nothing's Gonna Hurt You Baby" was cut to "Nothing's / Gonna Hurt …" (3 Dec 2026).
+        // And at text size 2.0, "Cigarettes After Sex" to "Cigarettes A…".
+        val stub = body("private fun TicketStub(")
+        assertTrue(stub.contains("t.title, RecapType.h2.copy(lineHeight = 0.98.em), RecapInk.Ink, size = if (big) 34f else 27f, most = 1.2f,"))
+        assertTrue(stub.contains("least = if (big) 24f / 34f else 20f / 27f, lines = if (big) 2 else 1,"))
+        assertTrue(stub.contains("t.artist, TextStyle(lineHeight = 1.25.em), RecapInk.Ink.copy(alpha = 0.74f), size = if (big) 16f else 15f, most = 2f,"))
+        val fit = body("private fun FitText(")
+        assertTrue(fit.contains(".lineCount > lines) dp -= 0.5f"))
+        assertTrue(fit.contains("maxLines = lines, overflow = TextOverflow.Ellipsis"))
+    }
+
+    @Test
+    fun `the heading never leaves a word alone on a line, whatever the text size`() {
+        // At text size 2.0 the full year's heading broke as "[14 songs] named by / ear" (3 Dec 2026). Big, the strip stands
+        // alone; smaller, it shares its line only where the strip and the words are measured to fit across.
+        val heading = body("private fun TicketsHeading(")
+        assertTrue(heading.contains("if (across <= room) {"))
+        assertTrue(heading.contains("measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 12.dp.toPx() +"))
+        assertTrue(heading.contains("(RecapType.h2.fontSize * 0.24f).toPx() + measurer.measure(after, RecapType.h2, softWrap = false).size.width"))
+        // The gap is the one Words leaves between its words.
+        assertTrue(code.contains("val gap = with(LocalDensity.current) { (style.fontSize * 0.24f).toDp() }"))
+        assertEquals(2, Regex("Words\\(after, s, at = 1.5f").findAll(heading).count())
+    }
+
+    @Test
+    fun `the slide measures itself and is drawn just small enough to fit, never below the floor, never on its side`() {
+        // On a phone 360 dp wide a full year's last line was cut by the screen's edge (3 Dec 2026).
+        assertEquals("it fits: as it was", 0.98f, RecapFit.fit(0.98f, true, 1770f, 1700f, 1f), 0f)
+        assertEquals("30 dp too tall: that much smaller", 0.98f * 1770f / 1860f, RecapFit.fit(0.98f, true, 1770f, 1860f, 1f), 0.0001f)
+        assertEquals("never below the floor", RecapFit.LEAST, RecapFit.fit(1f, true, 1000f, 5000f, 1f), 0f)
+        assertEquals("large text never below its usual size", 1f / 1.3f, RecapFit.fit(1f, true, 1000f, 5000f, 1.3f), 0.0001f)
+        assertEquals("on its side it scrolls", 1f, RecapFit.fit(1f, false, 1000f, 5000f, 1f), 0f)
+        assertTrue(body("internal fun OnlySlide(").contains("SlideColumn(fitContent = true) { room ->"))
+        // Measured once for each size of room, with nothing spread out and nothing scrolling.
+        val fitted = body("private fun FittedSlide(")
+        assertTrue(fitted.contains("if (measured.room != room) {"))
+        assertTrue(fitted.contains("SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, content)"))
+        assertTrue(body("private fun SlideBody(").contains("if (measuring) Modifier else Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).heightIn(min = height)"))
+    }
+
+    @Test
+    fun `each shape's reach is its outline's farthest point, whatever its turn`() {
+        assertEquals(0.5f, PaperShapes.reach(Paper.BURST), 0.0001f)
+        assertEquals(0.5f, PaperShapes.reach(Paper.FLOWER), 0.0001f)
+        // The rounded triangle is drawn round a middle that is not its own, and reaches 0.44 of its box from it.
+        assertEquals(0.442f, PaperShapes.reach(Paper.TRI), 0.001f)
+        assertEquals(PaperShapes.reach(Paper.TRI) * 50f + RecapMotion.Rest.drift.getValue(ActorId.C).ay, Choreography.under(Paper.TRI, 50f, ActorId.C), 0.0001f)
     }
 
     @Test
     fun `every line's words start in one place, after a slot of 44 dp, on a line at least 54 dp tall`() {
-        assertTrue(body("private fun Lead(").contains("Box(Modifier.size(44.dp)"))
-        assertTrue(body("private fun Extra(").contains("heightIn(min = 54.dp)"))
+        assertTrue(code.contains("private val LEAD = 44.dp\nprivate val LEAD_GAP = 14.dp"))
+        assertTrue(body("private fun Lead(").contains("Box(Modifier.size(LEAD)"))
+        val extra = body("private fun Extra(")
+        assertTrue(extra.contains("heightIn(min = 54.dp).padding(vertical = 6.dp)") && extra.contains("Arrangement.spacedBy(LEAD_GAP)"))
+        // Where the words start is what the flower's measure counts from.
+        assertTrue(code.contains("box.left + (LEAD + LEAD_GAP).value * laid + widest"))
         val lines = body("private fun OnlyLines(")
         for (line in OnlyLine.entries) assertTrue("$line", lines.contains("OnlyLine.$line -> "))
         assertEquals("each line's picture is in a slot", OnlyLine.entries.size, Regex("""\bLead \{""").findAll(lines).count())
