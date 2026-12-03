@@ -132,7 +132,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
 import com.dd3boh.outertune.db.entities.AlbumWithSongs
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
-import com.dd3boh.outertune.ui.utils.HeaderButtonsBelow
 import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.paneTop
@@ -242,7 +241,6 @@ fun AlbumScreen(
             HeaderTop(
                 upright = AlbumThumbnailSize,
                 gap = 16.dp,
-                below = HeaderButtonsBelow,
                 cover = { side ->
                     val thumbnailUrl = albumWithSongsLocal.album.thumbnailUrl
                     if (thumbnailUrl != null) {
@@ -408,62 +406,62 @@ fun AlbumScreen(
                         }
                     }
                 },
+                // Play and Shuffle across the column, under the title.
+                below = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(
+                            onClick = {
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = albumWithSongsLocal.album.title,
+                                        items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
+                                            ?: emptyList(),
+                                        playlistId = albumWithSongsLocal.album.playlistId
+                                    ),
+                                    origin = PlayOrigin.ALBUM,
+                                )
+                            },
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.play),
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize)
+                            )
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text(
+                                text = stringResource(R.string.play)
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = albumWithSongsLocal.album.title,
+                                        items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
+                                            ?: emptyList(),
+                                        playlistId = albumWithSongsLocal.album.playlistId,
+                                        startShuffled = true,
+                                    ),
+                                    origin = PlayOrigin.ALBUM,
+                                )
+                            },
+                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.shuffle_on),
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize)
+                            )
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text(stringResource(R.string.shuffle))
+                        }
+                    }
+                },
             )
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = albumWithSongsLocal.album.title,
-                                items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
-                                    ?: emptyList(),
-                                playlistId = albumWithSongsLocal.album.playlistId
-                            ),
-                            origin = PlayOrigin.ALBUM,
-                        )
-                    },
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.play),
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(
-                        text = stringResource(R.string.play)
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = albumWithSongsLocal.album.title,
-                                items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
-                                    ?: emptyList(),
-                                playlistId = albumWithSongsLocal.album.playlistId,
-                                startShuffled = true,
-                            ),
-                            origin = PlayOrigin.ALBUM,
-                        )
-                    },
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.shuffle_on),
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.shuffle))
-                }
-            }
         }
     }
     val twoPanes = rememberHeaderBeside()

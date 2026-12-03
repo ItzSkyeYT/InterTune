@@ -183,7 +183,6 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
-import com.dd3boh.outertune.ui.utils.HeaderButtonsBelow
 import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.LocalHeaderRoom
 import com.dd3boh.outertune.ui.utils.LocalLandscape
@@ -1294,9 +1293,73 @@ fun LocalPlaylistHeader(
                 }
         }
 
+        // Play and Shuffle (Saved twice beside them), then Mix's row: under the title upright, and on a tablet under it
+        // too, where the cover leaves them the room they take as laid out (HeaderTop).
+        val below: @Composable ColumnScope.() -> Unit = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = {
+                        playerConnection.playQueue(
+                            ListQueue(
+                                title = playlist.playlist.name,
+                                items = songs.map { it.song.toMediaMetadata() }.toList(),
+                                mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                            ),
+                            origin = PlayOrigin.PLAYLIST,
+                        )
+                    },
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.play))
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        playerConnection.playQueue(
+                            ListQueue(
+                                title = playlist.playlist.name,
+                                items = songs.map { it.song.toMediaMetadata() },
+                                startShuffled = true,
+                                mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                            ),
+                            origin = PlayOrigin.PLAYLIST,
+                        )
+                    },
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.shuffle))
+                }
+
+                if (savedTwice > 0) {
+                    SavedTwiceButton(savedTwice, onClick = onSavedTwice)
+                }
+            }
+
+            if (Unreleased.AUTOMIX_EDITOR && navController != null) {
+                MixRow(playlistId = playlist.id, songCount = songs.size)
+            }
+        }
+
         if (LocalHeaderRoom.current != null) {
             // On a tablet beside the list (HeaderBesideList): the cover large above the rest, as the music apps do.
-            HeaderTop(upright = coverSize, gap = 12.dp, below = HeaderButtonsBelow, cover = coverAt, info = info)
+            HeaderTop(upright = coverSize, gap = 12.dp, cover = coverAt, info = info, below = below)
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
@@ -1309,66 +1372,7 @@ fun LocalPlaylistHeader(
                     modifier = if (onOneLine) Modifier.widthIn(max = paneWidth - 36.dp - coverSize) else Modifier,
                 ) { info() }
             }
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                onClick = {
-                    playerConnection.playQueue(
-                        ListQueue(
-                            title = playlist.playlist.name,
-                            items = songs.map { it.song.toMediaMetadata() }.toList(),
-                            mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
-                        ),
-                        origin = PlayOrigin.PLAYLIST,
-                    )
-                },
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.play))
-            }
-
-            OutlinedButton(
-                onClick = {
-                    playerConnection.playQueue(
-                        ListQueue(
-                            title = playlist.playlist.name,
-                            items = songs.map { it.song.toMediaMetadata() },
-                            startShuffled = true,
-                            mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
-                        ),
-                        origin = PlayOrigin.PLAYLIST,
-                    )
-                },
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.shuffle))
-            }
-
-            if (savedTwice > 0) {
-                SavedTwiceButton(savedTwice, onClick = onSavedTwice)
-            }
-        }
-
-        if (Unreleased.AUTOMIX_EDITOR && navController != null) {
-            MixRow(playlistId = playlist.id, songCount = songs.size)
+            below()
         }
     }
 }

@@ -109,7 +109,6 @@ import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
-import com.dd3boh.outertune.ui.utils.HeaderButtonsBelow
 import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.utils.linkStylesWithFocus
@@ -328,7 +327,6 @@ fun OnlinePlaylistScreen(
                 HeaderTop(
                     upright = AlbumThumbnailSize,
                     gap = 16.dp,
-                    below = HeaderButtonsBelow,
                     cover = { side ->
                         AsyncImage(
                             model = playlist.thumbnail,
@@ -532,64 +530,64 @@ fun OnlinePlaylistScreen(
                             }
                         }
                     },
+                    // Play and Shuffle across the column, under the title.
+                    below = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            playlist.playEndpoint?.let { playEndpoint ->
+                                Button(
+                                    onClick = {
+                                        playerConnection.playQueue(
+                                            ListQueue(
+                                                playlistId = playEndpoint.playlistId,
+                                                title = playlist.title,
+                                                items = songs.map { it.toMediaMetadata() },
+                                            ),
+                                            origin = PlayOrigin.PLAYLIST,
+                                        )
+                                    },
+                                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                                    )
+                                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                                    Text(stringResource(R.string.play))
+                                }
+                            }
+
+                            playlist.shuffleEndpoint?.let { shuffleEndpoint ->
+                                OutlinedButton(
+                                    onClick = {
+                                        playerConnection.playQueue(
+                                            ListQueue(
+                                                // A page can give Shuffle without Play (each is read from its
+                                                // own button), and `!!` here closed the app; as the menu does.
+                                                playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
+                                                title = playlist.title,
+                                                items = songs.map { it.toMediaMetadata() },
+                                                startShuffled = true,
+                                            ),
+                                            origin = PlayOrigin.PLAYLIST,
+                                        )
+                                    },
+                                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Shuffle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                                    )
+                                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                                    Text(stringResource(R.string.shuffle))
+                                }
+                            }
+                        }
+                    },
                 )
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    playlist.playEndpoint?.let { playEndpoint ->
-                        Button(
-                            onClick = {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        playlistId = playEndpoint.playlistId,
-                                        title = playlist.title,
-                                        items = songs.map { it.toMediaMetadata() },
-                                    ),
-                                    origin = PlayOrigin.PLAYLIST,
-                                )
-                            },
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(stringResource(R.string.play))
-                        }
-                    }
-
-                    playlist.shuffleEndpoint?.let { shuffleEndpoint ->
-                        OutlinedButton(
-                            onClick = {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        // A page can give Shuffle without Play (each is read from its
-                                        // own button), and `!!` here closed the app; as the menu does.
-                                        playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
-                                        title = playlist.title,
-                                        items = songs.map { it.toMediaMetadata() },
-                                        startShuffled = true,
-                                    ),
-                                    origin = PlayOrigin.PLAYLIST,
-                                )
-                            },
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Shuffle,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(stringResource(R.string.shuffle))
-                        }
-                    }
-                }
             }
         }
         val listContent: LazyListScope.() -> Unit = {

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -386,9 +387,10 @@ fun HeaderBesideList(
 
 /**
  * A tablet's half for a stacked header ([HeaderBesideList]): the header in a column at most [HeaderMaxWidth] wide, less
- * its 12dp padding either side, in the middle of the half both ways once it fits, scrolling where it does not. The half
- * held a phone's header in its top corner, a 144dp cover with the title beside it, and then nothing down to the foot
- * of the screen (3 Dec 2026).
+ * its 12dp padding either side, in the middle of the half both ways once it fits, scrolling where it does not; where the
+ * half is barely wider than the column, it starts where the back button does ([stackedColumnStart]). The half held a
+ * phone's header in its top corner, a 144dp cover with the title beside it, and then nothing down to the foot of the
+ * screen (3 Dec 2026).
  */
 @Composable
 private fun RowScope.StackedHeaderPane(headerInsets: WindowInsets, header: @Composable () -> Unit) {
@@ -396,6 +398,7 @@ private fun RowScope.StackedHeaderPane(headerInsets: WindowInsets, header: @Comp
         val density = LocalDensity.current
         val room = with(density) { maxHeight - headerInsets.getTop(this).toDp() - headerInsets.getBottom(this).toDp() }
         val column = min(maxWidth, HeaderMaxWidth + HeaderPadding * 2)
+        val start = stackedColumnStart(half = maxWidth, column = column)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -403,18 +406,33 @@ private fun RowScope.StackedHeaderPane(headerInsets: WindowInsets, header: @Comp
                 .windowInsetsPadding(headerInsets)
         ) {
             Box(
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.CenterStart,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = room)
             ) {
-                Box(Modifier.width(column)) {
+                Box(Modifier.padding(start = start).width(column)) {
                     CompositionLocalProvider(LocalHeaderRoom provides HeaderRoom(height = room - HeaderPadding * 2)) { header() }
                 }
             }
         }
     }
 }
+
+/**
+ * How far into its [half] a stacked header's [column] starts: in the middle, or at the half's edge where the middle would
+ * leave its edge less than [BackButtonSnap] from the back button's. The button's circle stands 12dp in from the page's
+ * edge (BackButtonSurface), as the column's content does from the column's ([HeaderPadding]), so at the half's edge the
+ * two line up. At 960x600 the middle missed the button by 8dp, which reads as a slip (3 Dec 2026); at 1536x960 the
+ * column is 152dp in, plainly the middle.
+ */
+internal fun stackedColumnStart(half: Dp, column: Dp): Dp {
+    val middle = (half - column) / 2
+    return if (middle < BackButtonSnap) 0.dp else middle
+}
+
+/** Under this a stacked header's column, centred, would just miss the back button's edge: it lines up with it instead. */
+private val BackButtonSnap = 24.dp
 
 /** The widest a stacked header's column is on a tablet ([HeaderTop]): its cover's side at the most. */
 val HeaderMaxWidth = 400.dp
@@ -430,43 +448,78 @@ data class HeaderRoom(val height: Dp)
 val LocalHeaderRoom = staticCompositionLocalOf<HeaderRoom?> { null }
 
 /**
- * A page's cover with its title and its buttons ([info]). Upright and on a phone on its side it is the row it always was:
- * the cover at [upright], [info] beside it [gap] away. In a tablet's half beside the list ([LocalHeaderRoom]) the cover
- * is large and above them, as the music apps lay out a tablet: as wide as the header's column ([HeaderMaxWidth] at the
- * most), and smaller where the height would leave the buttons the header puts under it ([below], its padding included)
- * out of sight, in the middle of the column then. [cover] is handed its side.
+ * A page's cover with its title and its buttons ([info]), and what the page puts under them ([below]: Play and Shuffle,
+ * a switch, Mix), 12dp apart. Upright and on a phone on its side it is what it always was: the cover at [upright], [info]
+ * beside it [gap] away, [below] under the two. In a tablet's half beside the list ([LocalHeaderRoom]) the cover is large
+ * and above them, as the music apps lay out a tablet: as wide as the header's column ([HeaderMaxWidth] at the most), and
+ * smaller where the height would leave anything under it out of sight. [below] counts as it is laid out, whatever it
+ * holds: a guess of Play's row alone left a local playlist's Mix row under the gesture bar at 960x600 (3 Dec 2026).
+ * Smaller, the cover keeps to the column's edge, where the title starts. Where that would make it smaller than beside the
+ * title, it stands beside the title again, at [upright]. [cover] is handed its side.
  */
 @Composable
 fun HeaderTop(
     upright: Dp,
     gap: Dp,
-    below: Dp,
     cover: @Composable (side: Dp) -> Unit,
     info: @Composable ColumnScope.() -> Unit,
+    below: @Composable ColumnScope.() -> Unit = {},
 ) {
     val room = LocalHeaderRoom.current
     if (room == null) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            cover(upright)
-            Column(verticalArrangement = Arrangement.Center) { info() }
+        Column(verticalArrangement = Arrangement.spacedBy(BelowGap)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                cover(upright)
+                Column(verticalArrangement = Arrangement.Center) { info() }
+            }
+            below()
         }
         return
     }
     SubcomposeLayout { constraints ->
         val width = constraints.maxWidth
         val loose = Constraints(maxWidth = width)
+        val belowPlaced = subcompose("below") { Column(verticalArrangement = Arrangement.spacedBy(BelowGap)) { below() } }
+            .map { it.measure(loose) }
+        val belowHeight = belowPlaced.maxOfOrNull { it.height } ?: 0
+        // Its gap only where it holds something: a playlist with no songs has no Play.
+        val belowGap = if (belowHeight > 0) BelowGap.roundToPx() else 0
         val infoPlaced = subcompose("info") { Column(verticalArrangement = Arrangement.Center) { info() } }.map { it.measure(loose) }
         val infoHeight = infoPlaced.maxOfOrNull { it.height } ?: 0
         val gapPx = StackedGap.roundToPx()
-        val side = stackedCoverSide(width, room.height.roundToPx() - below.roundToPx(), infoHeight, gapPx, upright.roundToPx())
-        val coverPlaced = subcompose("cover") { cover(side.toDp()) }.map { it.measure(loose) }
-        val coverHeight = coverPlaced.maxOfOrNull { it.height } ?: 0
-        layout(width, coverHeight + gapPx + infoHeight) {
-            coverPlaced.forEach { it.place((width - it.width) / 2, 0) }
-            infoPlaced.forEach { it.place(0, coverHeight + gapPx) }
+        val side = stackedCoverSide(width, room.height.roundToPx() - belowGap - belowHeight, infoHeight, gapPx, upright.roundToPx())
+        if (side != null) {
+            val coverPlaced = subcompose("cover") { cover(side.toDp()) }.map { it.measure(loose) }
+            val coverHeight = coverPlaced.maxOfOrNull { it.height } ?: 0
+            val infoTop = coverHeight + gapPx
+            val belowTop = infoTop + infoHeight + belowGap
+            layout(width, belowTop + belowHeight) {
+                coverPlaced.forEach { it.placeRelative(0, 0) }
+                infoPlaced.forEach { it.placeRelative(0, infoTop) }
+                belowPlaced.forEach { it.placeRelative(0, belowTop) }
+            }
+        } else {
+            // Beside the title, as upright: the title measured again at the width the cover leaves it. The one measured
+            // across the column above is not placed.
+            val besideSide = minOf(upright.roundToPx(), width)
+            val coverPlaced = subcompose("cover") { cover(besideSide.toDp()) }.map { it.measure(loose) }
+            val coverWidth = coverPlaced.maxOfOrNull { it.width } ?: 0
+            val coverHeight = coverPlaced.maxOfOrNull { it.height } ?: 0
+            val gapBeside = gap.roundToPx()
+            val besideConstraints = Constraints(maxWidth = (width - coverWidth - gapBeside).coerceAtLeast(0))
+            val besidePlaced = subcompose("info beside") { Column(verticalArrangement = Arrangement.Center) { info() } }
+                .map { it.measure(besideConstraints) }
+            val besideHeight = besidePlaced.maxOfOrNull { it.height } ?: 0
+            val rowHeight = maxOf(coverHeight, besideHeight)
+            val belowTop = rowHeight + belowGap
+            layout(width, belowTop + belowHeight) {
+                coverPlaced.forEach { it.placeRelative(0, (rowHeight - it.height) / 2) }
+                besidePlaced.forEach { it.placeRelative(coverWidth + gapBeside, (rowHeight - it.height) / 2) }
+                belowPlaced.forEach { it.placeRelative(0, belowTop) }
+            }
         }
     }
 }
@@ -474,15 +527,19 @@ fun HeaderTop(
 /** Between a stacked header's cover and its title. */
 private val StackedGap = 16.dp
 
-/** What a page's header puts under its title and buttons: the 12dp gap and the 48dp row of Play and Shuffle. */
-val HeaderButtonsBelow = 60.dp
+/** Between a header's title and what it puts under it ([HeaderTop]'s below), and between those: the pages' own 12dp. */
+private val BelowGap = 12.dp
 
 /**
  * A stacked header's cover side in px: the column's [width], or what the [room] leaves once the title and the rest
- * ([infoHeight]) and the [gap] have theirs, the smaller; never under the size it has upright ([upright]), which scrolls.
+ * ([infoHeight]) and the [gap] have theirs, the smaller. Null where that is less than the cover has beside the title
+ * ([upright], or the column's width if narrower): it stands beside the title then, at that size, and the half scrolls
+ * where even that is too tall.
  */
-internal fun stackedCoverSide(width: Int, room: Int, infoHeight: Int, gap: Int, upright: Int): Int =
-    minOf(width, room - infoHeight - gap).coerceAtLeast(minOf(upright, width))
+internal fun stackedCoverSide(width: Int, room: Int, infoHeight: Int, gap: Int, upright: Int): Int? {
+    val side = minOf(width, room - infoHeight - gap)
+    return if (side >= minOf(upright, width)) side else null
+}
 
 /**
  * What the list's half of [HeaderBesideList] keeps clear of above and below: the mini player,

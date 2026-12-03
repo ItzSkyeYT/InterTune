@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,14 +129,42 @@ class LandscapeTest {
     }
 
     @Test
-    fun `a stacked header's cover is its column's width, smaller where Play would go out of sight, never under its upright size`() {
+    fun `a stacked header's cover is its column's width, smaller where what is under it would go out of sight`() {
         // 1536x960: the column is 400 wide and the room 820 under Play's 60: the cover is the whole column.
         assertEquals(400, stackedCoverSide(width = 400, room = 820, infoHeight = 156, gap = 16, upright = 144))
         // 960x600: 396 of room under Play: the cover gives way so Play stays in sight.
         assertEquals(224, stackedCoverSide(width = 400, room = 396, infoHeight = 156, gap = 16, upright = 144))
-        // Shorter still it keeps its upright size, and the half scrolls.
-        assertEquals(144, stackedCoverSide(width = 400, room = 300, infoHeight = 156, gap = 16, upright = 144))
-        assertEquals(120, stackedCoverSide(width = 120, room = 100, infoHeight = 156, gap = 16, upright = 144))
+        // An album at 960x600, the mini player a panel (A): 428 of room, 60 of it under the title (Play), 122 the title's.
+        assertEquals(230, stackedCoverSide(width = 400, room = 428 - 60, infoHeight = 122, gap = 16, upright = 144))
+        // The same, the mini player docked (B): the page ends above the bar, 364 of room.
+        assertEquals(166, stackedCoverSide(width = 400, room = 364 - 60, infoHeight = 122, gap = 16, upright = 144))
+    }
+
+    @Test
+    fun `a stacked header's cover goes back beside the title where above it would be smaller than there`() {
+        // A local playlist at 960x600: Play and Mix's two-line row take 154 under the title (12 + 48 + 12 + 82). Above the
+        // title the cover would have 136 (A) or 72 (B), less than its 144 beside it: beside it, then, and all in sight.
+        assertNull(stackedCoverSide(width = 400, room = 428 - 154, infoHeight = 122, gap = 16, upright = 144))
+        assertNull(stackedCoverSide(width = 400, room = 364 - 154, infoHeight = 122, gap = 16, upright = 144))
+        // Its size beside the title is never more than the column's width.
+        assertEquals(120, stackedCoverSide(width = 120, room = 400, infoHeight = 156, gap = 16, upright = 144))
+        assertNull(stackedCoverSide(width = 120, room = 100, infoHeight = 156, gap = 16, upright = 144))
+        // At 1536x960 the same playlist keeps the whole column's cover.
+        assertEquals(400, stackedCoverSide(width = 400, room = 788 - 154, infoHeight = 122, gap = 16, upright = 144))
+    }
+
+    @Test
+    fun `a stacked header's column is in the middle of its half, or lines up with the back button where it nearly would`() {
+        // 1536x960: the half is 728 and the column 424 with its padding: 152 in, plainly the middle.
+        assertEquals(152.dp, stackedColumnStart(half = 728.dp, column = 424.dp))
+        // 960x600: the half is 440: in the middle the column would be 8 in, missing the back button's edge by 8. It
+        // starts at the half's edge, its content 12 in, as the button's circle is.
+        assertEquals(0.dp, stackedColumnStart(half = 440.dp, column = 424.dp))
+        // A half barely wider still lines up; one plainly wider is the middle again.
+        assertEquals(0.dp, stackedColumnStart(half = 470.dp, column = 424.dp))
+        assertEquals(28.dp, stackedColumnStart(half = 480.dp, column = 424.dp))
+        // A half narrower than the column's cap: the column is the half.
+        assertEquals(0.dp, stackedColumnStart(half = 400.dp, column = 400.dp))
     }
 
     @Test
