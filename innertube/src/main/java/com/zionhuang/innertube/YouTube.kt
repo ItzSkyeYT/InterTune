@@ -330,6 +330,8 @@ object YouTube {
             },
             shelf = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)
                 ?.musicCarouselShelfRenderer?.let(AlbumPage::getShelf),
+            // Read from the answer already here, with no request of its own.
+            plays = AlbumPage.trackPlays(response),
         )
     }
 

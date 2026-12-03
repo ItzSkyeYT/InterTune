@@ -68,6 +68,8 @@ fun SwipeToQueueBox(
     item: MediaItem,
     swipeEnabled: Boolean,
     snackbarHostState: SnackbarHostState? = null,
+    /** What the row is drawn on: the page's colour, or nothing over a page with a picture behind it (CoverPage). */
+    fill: Color = MaterialTheme.colorScheme.surface,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -107,6 +109,7 @@ fun SwipeToQueueBox(
         }),
         enabled = swipeEnabled,
         modifier = modifier,
+        fill = fill,
         content = content
     )
 }
@@ -118,6 +121,11 @@ fun SwipeActionBox(
     modifier: Modifier = Modifier,
     secondAction: Pair<ImageVector, () -> Unit>? = null,
     enabled: Boolean = true,
+    /**
+     * Under the row as it slides. Nothing can show through it: the actions are drawn left of where the row has slid to,
+     * never under it, so a page with a picture behind its rows (CoverPage) gives none.
+     */
+    fill: Color = MaterialTheme.colorScheme.surface,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -232,7 +240,7 @@ fun SwipeActionBox(
                 modifier = Modifier
                     .offset { IntOffset(swipeOffset.floatValue.roundToInt(), 0) }
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surface),
+                    .background(fill),
                 content = content
             )
         }

@@ -109,6 +109,15 @@ fun SongListItem(
     onExclude: ((kind: Int, reason: Int) -> Unit)? = null,
     /** A short note at the end of the row, before the menu: the time a History row was played. */
     trailingText: String? = null,
+    /**
+     * In the cover's place: a song's number and its mark on an album's page under its big cover (CoverPage). Null keeps
+     * the cover.
+     */
+    leading: (@Composable () -> Unit)? = null,
+    /** The song's artists in the line under its title. Off for a song by its album's own artists on that page. */
+    showArtists: Boolean = true,
+    /** What the row is drawn on as it swipes (SwipeToQueueBox): nothing over a page with a picture behind it. */
+    swipeFill: Color = MaterialTheme.colorScheme.surface,
 ) {
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -119,7 +128,7 @@ fun SongListItem(
         ListItem(
             title = song.song.title,
             subtitle = joinByBullet(
-                song.artists.joinToString { it.name },
+                song.artists.joinToString { it.name }.takeIf { showArtists },
                 caption ?: makeTimeString(song.song.duration * 1000L)
             ),
             badges = {
@@ -140,7 +149,7 @@ fun SongListItem(
                 }
             },
             thumbnailContent = {
-                ItemThumbnail(
+                if (leading != null) leading() else ItemThumbnail(
                     thumbnailUrl = song.song.thumbnailUrl,
                     preferredSize = thumbnailSize,
                     albumIndex = albumIndex,
@@ -239,7 +248,8 @@ fun SongListItem(
         item = song.toMediaItem(),
         content = { listItem() },
         snackbarHostState = snackbarHostState,
-        swipeEnabled = swipeEnabled
+        swipeEnabled = swipeEnabled,
+        fill = swipeFill,
     )
 }
 

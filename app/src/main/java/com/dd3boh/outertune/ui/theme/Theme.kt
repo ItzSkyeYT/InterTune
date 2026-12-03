@@ -48,31 +48,7 @@ fun OuterTuneTheme(
     content: @Composable () -> Unit,
 ) {
     val colorScheme = remember(darkTheme, pureBlack, themeColor) {
-       if (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val systemTheme = if (darkTheme) {
-                dynamicDarkColorScheme(context).pureBlack(pureBlack)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-
-
-            // when high contrast mode Android collapses all accent colours into (more or less) one shade. We use
-            // secondaryContainer and onSecondaryContainer weirdly in several places in terms of theming so just replace
-            // those with shades that make sense
-            if (highContrastCompat) {
-                systemTheme.copy(
-                    secondaryContainer = systemTheme.surfaceContainerHigh,
-                    onSecondaryContainer = systemTheme.secondary,
-                )
-            } else {
-                systemTheme
-            }
-        } else {
-            val source = Hct.fromInt(themeColor.toArgb())
-            (if (Unreleased.COVER_ACCENT) CoverAccent.scheme(source, darkTheme) else SchemeTonalSpot(source, darkTheme, 0.0))
-                .toColorScheme()
-                .pureBlack(darkTheme && pureBlack)
-        }
+        themeColorScheme(context, darkTheme, pureBlack, highContrastCompat, themeColor)
     }
 
     MaterialTheme(
@@ -88,6 +64,37 @@ fun OuterTuneTheme(
         )
     }
 }
+
+/**
+ * The colours of the app's theme made from [themeColor]: the phone's own from Android 12 for [DefaultThemeColor], else
+ * the scheme the cover's colour gives (CoverAccent). OuterTuneTheme's, and a page's in its cover's colours (CoverPage).
+ */
+fun themeColorScheme(context: Context, darkTheme: Boolean, pureBlack: Boolean, highContrastCompat: Boolean, themeColor: Color): ColorScheme =
+    if (themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val systemTheme = if (darkTheme) {
+            dynamicDarkColorScheme(context).pureBlack(pureBlack)
+        } else {
+            dynamicLightColorScheme(context)
+        }
+
+
+        // when high contrast mode Android collapses all accent colours into (more or less) one shade. We use
+        // secondaryContainer and onSecondaryContainer weirdly in several places in terms of theming so just replace
+        // those with shades that make sense
+        if (highContrastCompat) {
+            systemTheme.copy(
+                secondaryContainer = systemTheme.surfaceContainerHigh,
+                onSecondaryContainer = systemTheme.secondary,
+            )
+        } else {
+            systemTheme
+        }
+    } else {
+        val source = Hct.fromInt(themeColor.toArgb())
+        (if (Unreleased.COVER_ACCENT) CoverAccent.scheme(source, darkTheme) else SchemeTonalSpot(source, darkTheme, 0.0))
+            .toColorScheme()
+            .pureBlack(darkTheme && pureBlack)
+    }
 
 /**
  * The player's own theme, for [themeColor] read here: when the song changes with the player open, only
