@@ -46,6 +46,8 @@ import com.dd3boh.outertune.constants.LyricsSourceOrderKey
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.lyrics.LyricsSources
+import com.dd3boh.outertune.lyrics.UnisonLyricsProvider
+import com.dd3boh.outertune.constants.EnableUnisonKey
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.dialog.ActionPromptDialog
 import com.dd3boh.outertune.ui.dialog.InfoLabel
@@ -62,6 +64,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 @Composable
 fun LyricsSourcesEntry(modifier: Modifier = Modifier) {
     val (savedOrder, onSavedOrder) = rememberPreference(LyricsSourceOrderKey, defaultValue = "")
+    // In the list only where Unreleased.LYRICS_UNISON puts it in LyricsSources.DEFAULT.
+    val (unison, onUnison) = rememberPreference(EnableUnisonKey, defaultValue = true)
     val (betterLyrics, onBetterLyrics) = rememberPreference(EnableBetterLyricsKey, defaultValue = true)
     val (lrcLib, onLrcLib) = rememberPreference(EnableLrcLibKey, defaultValue = true)
     val (kugou, onKugou) = rememberPreference(EnableKugouKey, defaultValue = true)
@@ -70,14 +74,17 @@ fun LyricsSourcesEntry(modifier: Modifier = Modifier) {
     // In the list only where Unreleased.LYRICS_NETEASE puts it in LyricsSources.DEFAULT.
     val (netEase, onNetEase) = rememberPreference(EnableNetEaseKey, defaultValue = true)
     val on = mapOf(
+        UnisonLyricsProvider.ID to unison,
         LyricsSources.BETTER_LYRICS to betterLyrics, LyricsSources.YOUTUBE_CAPTIONS to captions, LyricsSources.LRCLIB to lrcLib,
         LyricsSources.KUGOU to kugou, LyricsSources.YOUTUBE_MUSIC to youTubeMusic, LyricsSources.NETEASE to netEase,
     )
     val switch = mapOf(
+        UnisonLyricsProvider.ID to onUnison,
         LyricsSources.BETTER_LYRICS to onBetterLyrics, LyricsSources.YOUTUBE_CAPTIONS to onCaptions, LyricsSources.LRCLIB to onLrcLib,
         LyricsSources.KUGOU to onKugou, LyricsSources.YOUTUBE_MUSIC to onYouTubeMusic, LyricsSources.NETEASE to onNetEase,
     )
     val names = mapOf(
+        UnisonLyricsProvider.ID to stringResource(R.string.lyrics_source_unison),
         LyricsSources.BETTER_LYRICS to stringResource(R.string.lyrics_source_better_lyrics),
         LyricsSources.YOUTUBE_CAPTIONS to stringResource(R.string.lyrics_source_youtube_captions),
         LyricsSources.LRCLIB to stringResource(R.string.lyrics_source_lrclib),
@@ -86,6 +93,7 @@ fun LyricsSourcesEntry(modifier: Modifier = Modifier) {
         LyricsSources.NETEASE to stringResource(R.string.lyrics_source_netease),
     )
     val lines = mapOf(
+        UnisonLyricsProvider.ID to stringResource(R.string.lyrics_source_unison_line),
         LyricsSources.BETTER_LYRICS to stringResource(R.string.lyrics_source_better_lyrics_line),
         LyricsSources.NETEASE to stringResource(R.string.lyrics_source_netease_line),
         LyricsSources.LRCLIB to stringResource(R.string.enable_lrclib_description),

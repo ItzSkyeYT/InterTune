@@ -842,6 +842,11 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_source_netease" translatable="false">NetEase Cloud Music</string>
     <string name="lyrics_source_netease_line" translatable="false">Only used when it has word-by-word lyrics.</string>
     <string name="lyrics_source_kugou">KuGou</string>
+    <!-- Unison among the lyrics sources, and the credit its licence asks for under its lyrics (Unreleased.LYRICS_UNISON): held from translators until his go, French beside them in values-fr. "Lyrics from Unison" is the licence's own words. -->
+    <string name="lyrics_source_unison" translatable="false">Unison</string>
+    <string name="lyrics_source_unison_line" translatable="false">Community lyrics, often word by word.</string>
+    <string name="lyrics_unison_credit" translatable="false">Lyrics from Unison</string>
+    <string name="lyrics_unison_submitted_by" translatable="false">submitted by %1$s</string>
     <string name="lyrics_source_move">Move %1$s</string>
     <string name="audio_normalization_description">Evens out the volume so no song is suddenly much louder.</string>
     <string name="skip_silence_description">Skip silent gaps at the start and end of a track.</string>

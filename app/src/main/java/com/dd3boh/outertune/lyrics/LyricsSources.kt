@@ -27,10 +27,10 @@ object LyricsSources {
 
     /**
      * The order before anyone changes it: Better Lyrics first, since what it has is timed word by
-     * word, then NetEase where it is on, which is only taken for that, then the order the others
-     * were always asked in.
+     * word, then NetEase where it is on, which is only taken for that, then Unison where it is on,
+     * then the order the others were always asked in.
      */
-    val DEFAULT = listOfNotNull(BETTER_LYRICS, NETEASE.takeIf { Unreleased.LYRICS_NETEASE }, YOUTUBE_CAPTIONS, LRCLIB, KUGOU, YOUTUBE_MUSIC)
+    val DEFAULT = listOfNotNull(BETTER_LYRICS, NETEASE.takeIf { Unreleased.LYRICS_NETEASE }, UnisonLyricsProvider.sourceId, YOUTUBE_CAPTIONS, LRCLIB, KUGOU, YOUTUBE_MUSIC)
 
     /** Every source, in the order [saved] gives and then the default one for the rest. */
     fun order(saved: String?): List<String> {

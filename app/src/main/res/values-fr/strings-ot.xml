@@ -467,6 +467,11 @@
     <string name="lyrics_source_netease" translatable="false">NetEase Cloud Music</string>
     <string name="lyrics_source_netease_line" translatable="false">Utilisé seulement quand il a les paroles mot à mot.</string>
     <string name="lyrics_source_kugou">KuGou</string>
+    <!-- Unison (Unreleased.LYRICS_UNISON): held from translators until his go. -->
+    <string name="lyrics_source_unison" translatable="false">Unison</string>
+    <string name="lyrics_source_unison_line" translatable="false">Paroles de la communauté, souvent mot à mot.</string>
+    <string name="lyrics_unison_credit" translatable="false">Paroles d\'Unison</string>
+    <string name="lyrics_unison_submitted_by" translatable="false">ajoutées par %1$s</string>
     <string name="lyrics_source_move">Déplacer %1$s</string>
     <string name="audio_normalization_description">Égalise le volume pour qu\'aucun titre ne soit soudain beaucoup plus fort.</string>
     <string name="skip_silence_description">Passer les blancs au début et à la fin d\'un morceau.</string>

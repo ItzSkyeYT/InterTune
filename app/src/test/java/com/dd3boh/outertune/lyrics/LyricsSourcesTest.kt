@@ -19,28 +19,31 @@ class LyricsSourcesTest {
     /** NetEase Cloud Music, where its flag has it: the debug build these tests run in (Unreleased.LYRICS_NETEASE). */
     private val netEase = listOfNotNull("netease".takeIf { Unreleased.LYRICS_NETEASE })
 
+    /** Unison, where its flag has it: the debug build these tests run in (Unreleased.LYRICS_UNISON). */
+    private val unison = listOfNotNull("unison".takeIf { Unreleased.LYRICS_UNISON })
+
     @Test
     fun `nothing set is Better Lyrics first, then the order they were always asked in`() {
-        val always = listOf("better_lyrics") + netEase + listOf("youtube_captions", "lrclib", "kugou", "youtube_music")
+        val always = listOf("better_lyrics") + netEase + unison + listOf("youtube_captions", "lrclib", "kugou", "youtube_music")
         assertEquals(always, LyricsSources.order(null))
         assertEquals(always, LyricsSources.order(""))
     }
 
     @Test
     fun `a set order is kept`() {
-        val mine = listOf("lrclib", "kugou", "youtube_music", "better_lyrics", "youtube_captions") + netEase
+        val mine = listOf("lrclib", "kugou", "youtube_music", "better_lyrics", "youtube_captions") + netEase + unison
         assertEquals(mine, LyricsSources.order(LyricsSources.encode(mine)))
     }
 
     @Test
     fun `a source the setting does not name takes its default place at the end`() {
         // A store from a version with fewer sources, or one written by hand.
-        assertEquals(listOf("kugou", "lrclib", "better_lyrics") + netEase + listOf("youtube_captions", "youtube_music"), LyricsSources.order("kugou,lrclib"))
+        assertEquals(listOf("kugou", "lrclib", "better_lyrics") + netEase + unison + listOf("youtube_captions", "youtube_music"), LyricsSources.order("kugou,lrclib"))
     }
 
     @Test
     fun `unknown and repeated ids are left out`() {
-        assertEquals(listOf("lrclib", "better_lyrics") + netEase + listOf("youtube_captions", "kugou", "youtube_music"), LyricsSources.order("musixmatch, lrclib,lrclib ,"))
+        assertEquals(listOf("lrclib", "better_lyrics") + netEase + unison + listOf("youtube_captions", "kugou", "youtube_music"), LyricsSources.order("musixmatch, lrclib,lrclib ,"))
     }
 
     @Test
@@ -50,6 +53,17 @@ class LyricsSourcesTest {
         if (Unreleased.LYRICS_NETEASE) assertEquals(1, LyricsSources.DEFAULT.indexOf(LyricsSources.NETEASE))
         // A saved order naming it, from a debug build, drops it in a build without it.
         assertEquals(Unreleased.LYRICS_NETEASE, LyricsSources.NETEASE in LyricsSources.order("netease,lrclib"))
+    }
+
+    @Test
+    fun `Unison is asked right after Better Lyrics and NetEase where its flag is on, and is in no order where it is off`() {
+        assertEquals(Unreleased.LYRICS_UNISON, UnisonLyricsProvider.ID in LyricsSources.DEFAULT)
+        // Right after Better Lyrics, or after NetEase where its flag has it there too: NetEase is only taken for words
+        // timed one by one, so before Unison it never keeps Unison's lines from a song, and Unison's never keep
+        // NetEase's word timing from one.
+        if (Unreleased.LYRICS_UNISON) assertEquals(LyricsSources.DEFAULT.indexOf(LyricsSources.BETTER_LYRICS) + 1 + netEase.size, LyricsSources.DEFAULT.indexOf(UnisonLyricsProvider.ID))
+        // A saved order naming it, from a debug build, drops it in a build without it.
+        assertEquals(Unreleased.LYRICS_UNISON, UnisonLyricsProvider.ID in LyricsSources.order("unison,lrclib"))
     }
 
     @Test
