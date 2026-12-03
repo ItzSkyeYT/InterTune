@@ -1316,6 +1316,20 @@ object Unreleased {
     val ROOM_HAND_ON = true
 
     /**
+     * Locked rooms (his ask of 22 Nov 2026, after the tester build's rooms: "locked down too so no one can join even if
+     * they have the code"). The host locks the room under way from its Room settings, the last switch there, and unlocks
+     * it there or from the row that takes the code's place. The people in it stay, moved to a new code that each is told
+     * alone, and nobody's sheet shows a code. Someone new, with an invite from before or the code from someone in the room,
+     * is told plainly that the room is locked, and the host is told who tried. Unlocked, the code is shown again and the
+     * old invites lead in. How it holds, and what it cannot stop: together/RoomLock.kt.
+     *
+     * For 0.14. Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French
+     * beside them. Without the flag there is no switch and no row, the room's words and moves are as they were, and a word
+     * of the lock from another phone changes nothing.
+     */
+    val ROOM_LOCK = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
      * 2026 (his decision of 18 Nov 2026: no Pro, ListenBrainz). A card under Last.fm's in Account
      * and sync takes the user token pasted from listenbrainz.org/settings (ListenBrainzFrag); the

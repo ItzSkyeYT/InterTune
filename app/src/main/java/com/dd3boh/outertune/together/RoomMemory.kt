@@ -29,7 +29,8 @@ class RoomMemory(private val file: File) {
      * who was in control as this phone last knew it ([lead], a phone's key in the room), so that the room comes back with
      * control where it was (TogetherSession's lead). Null in a file from before 22 Nov 2026. And how this phone listened in
      * it ([way]: paused here, on its own way, with the room and playing or not), so that the room comes back as it was
-     * (RoomWay.afterRestart). Null in a file from before 26 Nov 2026.
+     * (RoomWay.afterRestart). Null in a file from before 26 Nov 2026. And for a room locked, or whose owner still answers
+     * at old codes, its [lock] (RoomLock): the owner's, or as a guest last heard it; null for any other room.
      */
     data class Saved(
         val code: String,
@@ -38,6 +39,7 @@ class RoomMemory(private val file: File) {
         val aliveAt: Long,
         val lead: String? = null,
         val way: RoomWay? = null,
+        val lock: RoomLock? = null,
     )
 
     @Synchronized
@@ -87,6 +89,12 @@ class RoomMemory(private val file: File) {
         read()?.takeIf { it.code == code.raw }?.let { write(it.copy(owner = true)) }
     }
 
+    /** The lock of the room [code] is [lock] now (RoomLock). Only if it is still the room kept, as for [touch]. */
+    @Synchronized
+    fun lock(code: RoomCode, lock: RoomLock) {
+        read()?.takeIf { it.code == code.raw }?.let { write(it.copy(lock = lock)) }
+    }
+
     @Synchronized
     fun forget() {
         runCatching { file.delete() }
@@ -102,6 +110,7 @@ class RoomMemory(private val file: File) {
             lead = words["lead"]?.takeIf(::isKey),
             // One this build does not know reads as none, as a file from before.
             way = words["way"]?.let { w -> RoomWay.entries.firstOrNull { it.name == w } },
+            lock = words["lock"]?.let(RoomLock::of),
         )
     }.getOrNull()
 
@@ -112,7 +121,8 @@ class RoomMemory(private val file: File) {
             val temp = File(file.absoluteFile.parentFile, file.name + ".tmp")
             temp.writeText(
                 "code=${saved.code}\nowner=${saved.owner}\nidentity=${saved.identity}\naliveAt=${saved.aliveAt}\n" +
-                    saved.lead?.let { "lead=$it\n" }.orEmpty() + saved.way?.let { "way=${it.name}\n" }.orEmpty()
+                    saved.lead?.let { "lead=$it\n" }.orEmpty() + saved.way?.let { "way=${it.name}\n" }.orEmpty() +
+                    saved.lock?.line()?.let { "lock=$it\n" }.orEmpty()
             )
             if (!temp.renameTo(file)) {
                 file.delete()

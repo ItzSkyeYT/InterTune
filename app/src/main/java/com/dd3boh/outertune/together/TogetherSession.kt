@@ -118,6 +118,11 @@ class TogetherSession(
      * joined now, which a guest follows and plays with.
      */
     way: RoomWay? = null,
+    /**
+     * The room's lock (RoomLock), as a room that moves to a new code or comes back had it: the owner's, with the room's
+     * own and its doors, and a guest's as it last heard the owner. Open for a room made or joined now.
+     */
+    roomLock: RoomLock = RoomLock(),
 ) {
     data class Status(
         val relaysConnected: Int = 0,
@@ -136,6 +141,8 @@ class TogetherSession(
         val nobodyPlays: Boolean = false,
         /** The owner's room settings, who may do what: its own on the owner, else as last heard; null before, or from an older build. */
         val settings: RoomSettings? = null,
+        /** The room is locked (RoomLock): no code is shown or shared, on this phone or anyone's. */
+        val roomLocked: Boolean = false,
         /** The person in control takes a guest's change to the queue (Arrange): its Here says so, a build before this one's does not. */
         val leaderArranges: Boolean = false,
         /** The person in control takes a guest's moves (Control): its Here says so since 27 Nov 2026, an older build's does not. */
@@ -259,11 +266,25 @@ class TogetherSession(
 
     /** When the owner was last heard, 0 before it is. */
     private var ownerHeardAt = 0L
+
+    /** The room's lock: the owner's own, or as a guest last heard it (RoomLock). Always open without Unreleased.ROOM_LOCK. */
+    internal var roomLock: RoomLock = if (Unreleased.ROOM_LOCK) roomLock else RoomLock()
+        private set
+
+    /** The owner listens at the room's old codes too, to answer whoever comes by one (atDoor). */
+    private val doors = if (owner) this.roomLock.doors.filter { it != code } else emptyList()
+
+    /** Until when, after a locked room moved or came back, a key not seen before is one of the room's own (RoomLock.atCode). */
+    private val lockSettlesAt = if (owner && this.roomLock.locked) startedAt + RoomLock.SETTLE_MS else 0L
+
+    /** The owner's answers to the phones it does not let in, and those it told its person about (refuse). */
+    private val lockAnswers = DoorAnswers()
+    private val knocked = mutableSetOf<String>()
     private val pool = RelayPool(
         urls = relays,
         filter = buildJsonObject {
             put("kinds", JsonArray(listOf(JsonPrimitive(TogetherMessage.KIND))))
-            put("#t", JsonArray(listOf(JsonPrimitive(code.tag))))
+            put("#t", JsonArray((listOf(code) + doors).map { JsonPrimitive(it.tag) }))
             put("since", System.currentTimeMillis() / 1000 - 30)
         },
         client = OkHttpClient(),
@@ -405,11 +426,11 @@ class TogetherSession(
     }
 
     // A host's room that comes back with control elsewhere (lead) waits for that phone, as any follower does: paused here or
-    // on its own way as it came back (cameBackAs).
+    // on its own way as it came back (cameBackAs). A locked room shows no code from its start (RoomLock).
     private val _status = MutableStateFlow(
         Status(
             waitingForHost = !leading, leading = leading, settings = if (owner) RoomSettings() else null,
-            pausedHere = pausedHere,
+            pausedHere = pausedHere, roomLocked = this.roomLock.locked,
         )
     )
     val status: StateFlow<Status> = _status
@@ -501,6 +522,9 @@ class TogetherSession(
         // closed and nothing said what was going on (his word of 21 Nov 2026).
         if (joiningNow) Toaster.show(service, R.string.together_joining)
         pool.start()
+        // The keys of the room's old codes (RoomLock), slow to make on purpose: made now, off the main thread, rather than
+        // as the first word comes by one of them.
+        if (doors.isNotEmpty()) scope.launch(Dispatchers.Default) { doors.forEach { it.seal("") } }
         service.exoPlayer.addListener(listener)
         // The proposal notification's buttons, for as long as the room lasts. One left from before a restart answers nothing.
         noticeRegistered = runCatching {
@@ -728,6 +752,7 @@ class TogetherSession(
             name, owner, lead = if (owner) leaderKey else null, leadSince = if (owner) leadGivenAt else null,
             settings = if (owner) _status.value.settings else null, arranges = true, dev = devProof, takesRoom = true,
             controls = true,
+            locked = owner && roomLock.locked,
         )
     )
 
@@ -924,7 +949,10 @@ class TogetherSession(
      */
     private fun onIncoming(incoming: Incoming) {
         try {
-            if (incoming.live) onEvent(incoming.event) else fromBefore(incoming.event)
+            // A word at one of the room's old codes, where its owner answers (RoomLock); else the room's own.
+            val door = doorOf(incoming.event)
+            if (door != null) atDoor(door, incoming)
+            else if (incoming.live) onEvent(incoming.event) else fromBefore(incoming.event)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -970,6 +998,8 @@ class TogetherSession(
         // And each sealed word once, whatever event carries it again.
         if (!seals.take(event.content)) return
         val now = System.currentTimeMillis()
+        // A locked room's owner says who is in (RoomLock): anyone else is told the room is locked, and not heard.
+        if (owner && !letIn(from, message, now)) return
         // Someone who left for good said so: off the list at once, and nothing more of theirs is read.
         if (message == TogetherMessage.Bye) {
             left(from)
@@ -993,8 +1023,9 @@ class TogetherSession(
             // The host sees each newcomer come in, by the name they chose (his word of 21 Nov 2026: no sign on the S25U
             // that the Pixel was joining). Once: a guest heard again after a while away comes in again.
             // InterTune's developer's phone, by the proof in its Here (DevBadge): checked off the main thread, once a proof;
-            // the host's line for a newcomer waits for the check to name him so.
-            val joined = owner && newcomer && !message.owner
+            // the host's line for a newcomer waits for the check to name him so. No line while the room is locked: the only
+            // ones let in then are its own, back after the move (RoomLock).
+            val joined = owner && newcomer && !message.owner && !roomLock.locked
             val proof = message.dev
             if (devs.due(from, proof) && proof != null) {
                 scope.launch {
@@ -1040,6 +1071,8 @@ class TogetherSession(
                 _status.value = _status.value.copy(settings = message.settings)
                 Log.i(TAG, "The owner's room settings: ${message.settings ?: "none said"}")
             }
+            // Whether the room is locked (RoomLock), from the owner's own word alone: an owner on an older build, open.
+            if (!owner && from == ownerKey) heardLock(message.locked, now)
             // Whether this phone, given control, takes a guest's change to the queue (Arrange): an older build drops it.
             if (message.arranges) arrangers += from else arrangers -= from
             // And a guest's moves while the host lets everyone control the music (Control): a build before 27 Nov drops them.
@@ -1157,13 +1190,28 @@ class TogetherSession(
                 closed(R.string.together_kicked)
                 return
             }
-            is TogetherMessage.Move -> if (from == ownerKey && message.to == me) {
+            // The room is locked (RoomLock): this phone, come by an invite from before the lock or with the code from someone
+            // in it, is told so plainly; the others pass that phone over from now on. Only the owner's word, or for a phone
+            // that has not heard the owner yet, the word of the one who answers at the code it came by.
+            is TogetherMessage.LockedOut -> if (Unreleased.ROOM_LOCK && !owner) {
+                if (message.to == me && (from == ownerKey || ownerKey == null)) {
+                    Log.i(TAG, "The room is locked: not let in")
+                    ReportTrail.thisRun.room(ReportTrail.Room.LOCKED_OUT)
+                    closed(R.string.together_locked_out)
+                    return
+                }
+                if (from == ownerKey && message.to != me) passOver(message.to)
+            }
+            is TogetherMessage.Move -> if (message.to == me && (from == ownerKey || ledIn())) {
                 val next = PairSeal.open(secret, from, message.sealedCode)?.let(RoomCode::parse)
                 if (next != null && next != code) {
                     Log.i(TAG, "The owner moved the room to a new code")
                     ReportTrail.thisRun.room(ReportTrail.Room.MOVED)
-                    // The owner is in control in the new room: said here, where the names are known (kick).
-                    inControl(from)
+                    // The owner is in control in the new room: said here, where the names are known (kick). Not to a phone
+                    // that comes by an old invite (ledIn): it was not in the room.
+                    if (inRoom) inControl(from)
+                    // Moved because the room is locked: the new room is locked here too from its start (RoomLock).
+                    if (Unreleased.ROOM_LOCK && message.locked) heardLock(true, now)
                     service.moveTogether(next)
                     return
                 }
@@ -1360,8 +1408,10 @@ class TogetherSession(
         sentOut += member.key
         send(TogetherMessage.Kick(member.key))
         val next = RoomCode.generate()
+        // A locked room stays locked, without them, and its doors shut: they knew the codes behind them (RoomLock).
+        roomLock = roomLock.sendingOut(member.key)
         heard.keys.filter { it != member.key && it !in sentOut }.forEach { key ->
-            PairSeal.seal(secret, key, next.raw)?.let { send(TogetherMessage.Move(key, it)) }
+            PairSeal.seal(secret, key, next.raw)?.let { send(TogetherMessage.Move(key, it, locked = roomLock.locked)) }
         }
         Log.i(TAG, "Sent ${member.id} out; the room moves to a new code")
         // The new room starts with the owner in control (new keys for everyone): said with the rest when someone else had it.
@@ -1372,6 +1422,162 @@ class TogetherSession(
             delay(MOVE_AFTER_MS)
             service.moveTogether(next)
         }
+    }
+
+    /**
+     * The owner locks the room (RoomLock): everyone in it moves to a new code, each told it alone as when someone is sent
+     * out, and the code shared until now becomes a door, where a newcomer is told the room is locked. As with sending
+     * someone out, the new room starts with the owner in control.
+     */
+    fun lock() {
+        if (!Unreleased.ROOM_LOCK || !owner || roomLock.locked || locking) return
+        locking = true
+        val next = RoomCode.generate()
+        val staying = heard.keys.filter { it !in sentOut }
+        staying.forEach { key ->
+            PairSeal.seal(secret, key, next.raw)?.let { send(TogetherMessage.Move(key, it, locked = true)) }
+        }
+        roomLock = roomLock.locking(code, staying + me, System.currentTimeMillis())
+        showRoomLock()
+        Log.i(TAG, "The room is locked: the ${staying.size} in it move to a new code")
+        ReportTrail.thisRun.room(ReportTrail.Room.LOCKED)
+        if (!leading) inControl(me)
+        // As kick: long enough for the messages to leave before this session closes with the old code.
+        scope.launch {
+            delay(MOVE_AFTER_MS)
+            service.moveTogether(next)
+        }
+    }
+
+    /** A lock under way: the room moves to its new code in a moment. */
+    private var locking = false
+
+    /** The owner unlocks the room: its code is shown again, newcomers are let in, and the invites from before lead in. */
+    fun unlock() {
+        if (!owner || !roomLock.locked || locking) return
+        roomLock = roomLock.unlocked()
+        showRoomLock()
+        sayHere()
+        service.roomLock(code, roomLock)
+        Log.i(TAG, "The room is unlocked")
+        ReportTrail.thisRun.room(ReportTrail.Room.UNLOCKED)
+    }
+
+    /** In the room: its owner, a room that comes back or moved here, or a guest the room has answered; not one still joining. */
+    val inRoom: Boolean get() = !joiningNow || answeredAt > 0L
+
+    /**
+     * Whether the owner lets in the phone with [from], whose word [message] came at the room's code at [now] (RoomLock):
+     * the room is open, it is one of the room's own, or one of them back with a new key just after a move. Anyone else
+     * is refused.
+     */
+    private fun letIn(from: String, message: TogetherMessage, now: Long): Boolean {
+        if (!Unreleased.ROOM_LOCK) return true
+        return when (roomLock.atCode(from, now, lockSettlesAt)) {
+            RoomLock.AtCode.IN -> true
+            RoomLock.AtCode.NEW -> {
+                roomLock = roomLock.letIn(from)
+                service.roomLock(code, roomLock)
+                Log.i(TAG, "${from.take(8)} is back in the locked room with a new key")
+                true
+            }
+            RoomLock.AtCode.OUT -> {
+                refuse(from, message, now) { send(it) }
+                false
+            }
+        }
+    }
+
+    /**
+     * The owner does not let the phone with [from] in: its Here, said as it comes and every ten seconds, is answered with
+     * [TogetherMessage.LockedOut] now and then ([lockAnswers]), sent with [say], and this phone's person is told once who
+     * tried to join. Its other words are passed over.
+     */
+    private fun refuse(from: String, message: TogetherMessage, now: Long, say: (TogetherMessage) -> Unit) {
+        if (message !is TogetherMessage.Here || message.owner || !lockAnswers.answer(from, now)) return
+        say(TogetherMessage.LockedOut(from))
+        // By key, never by the name they chose: see RoomHealth.
+        Log.i(TAG, "${from.take(8)} tried to join the locked room: told it is locked")
+        if (knocked.add(from)) {
+            val name = message.name.ifBlank { service.getString(R.string.together_someone) }
+            Toaster.show(service, service.getString(R.string.together_knocked, name), Toast.LENGTH_LONG)
+        }
+    }
+
+    /** The old code of this room that [event] came by, when this phone owns the room and listens there ([doors]). */
+    private fun doorOf(event: NostrEvent): RoomCode? {
+        if (doors.isEmpty()) return null
+        val tag = event.roomTag() ?: return null
+        return doors.firstOrNull { it.tag == tag }
+    }
+
+    /**
+     * A word at [door], one of the room's old codes (RoomLock). Whoever says they are there is answered at that code: the
+     * room's code, sealed for them alone, when the room is open or they are one of its own that missed the move; else
+     * that it is locked. Only a live word: what a relay kept from before is the room as it was, its own people included.
+     */
+    private fun atDoor(door: RoomCode, incoming: Incoming) {
+        val event = incoming.event
+        val from = event.pubkey
+        if (!incoming.live || from == me || event.kind != TogetherMessage.KIND || from in sentOut) return
+        val message = door.open(event.content)?.let { TogetherMessage.decodeFrom(it, from) } ?: return
+        if (message !is TogetherMessage.Here || message.owner) return
+        val now = System.currentTimeMillis()
+        when (roomLock.atDoor(from)) {
+            RoomLock.AtDoor.MOVE_IN -> if (lockAnswers.answer(from, now)) {
+                PairSeal.seal(secret, from, code.raw)?.let { sendAt(door, TogetherMessage.Move(from, it, locked = roomLock.locked)) }
+                Log.i(TAG, "${from.take(8)} came by an old code of the room: told the new one")
+            }
+            RoomLock.AtDoor.LOCKED_OUT -> refuse(from, message, now) { sendAt(door, it) }
+        }
+    }
+
+    /** [message] at [door], one of the room's old codes: sealed with its key and filed under its tag, as [send] does for the room's. */
+    private fun sendAt(door: RoomCode, message: TogetherMessage) {
+        scope.launch {
+            val event = withContext(Dispatchers.Default) {
+                NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", door.tag)), door.seal(TogetherMessage.encode(message, sender = me)))
+            }
+            pool.publish(event)
+        }
+    }
+
+    /**
+     * A phone come by an invite from before a lock, the room open again (RoomLock): it has not heard the owner, whose
+     * answer at that old code is the room's code. Taken from whoever answers before the owner is known, as the first word
+     * that says it made the room is (ownerKey).
+     */
+    private fun ledIn(): Boolean = Unreleased.ROOM_LOCK && ownerKey == null && joiningNow && answeredAt == 0L
+
+    /** The owner told the phone with [key] that the room is locked: it is not heard here, until the room is unlocked. */
+    private fun passOver(key: String) {
+        lockedOut += key
+        sentOut += key
+        heard.remove(key)
+        said.remove(key)
+        publish()
+    }
+
+    /** The phones the owner told the room is locked: see [passOver]. */
+    private val lockedOut = mutableSetOf<String>()
+
+    /** A guest hears from the owner that the room is [locked], or not, at [now]: taken and shown when it changed. */
+    private fun heardLock(locked: Boolean, now: Long) {
+        if (!Unreleased.ROOM_LOCK || owner || locked == roomLock.locked) return
+        roomLock = roomLock.heard(locked, now)
+        showRoomLock()
+        // Kept with the room, so that it comes back after a restart showing no code while it is locked.
+        service.roomLock(code, roomLock)
+        // Unlocked, whoever was not let in may come in now.
+        if (!locked) {
+            sentOut -= lockedOut
+            lockedOut.clear()
+        }
+        Log.i(TAG, if (locked) "The owner locked the room" else "The owner unlocked the room")
+    }
+
+    private fun showRoomLock() {
+        _status.value = _status.value.copy(roomLocked = roomLock.locked)
     }
 
     /**
@@ -1434,7 +1640,7 @@ class TogetherSession(
     private fun handOnWord(handing: RoomHandOn.Handing) = TogetherMessage.Here(
         name, owner = true, lead = handing.to, leadSince = handing.since,
         settings = _status.value.settings, arranges = true, dev = devProof, takesRoom = true, host = handing.to,
-        controls = true,
+        controls = true, locked = roomLock.locked,
     )
 
     /** Says the word again while this phone hands the room on, and passes over a phone that does not take it: see [handTo]. */
@@ -1565,6 +1771,13 @@ class TogetherSession(
         owner = true
         handOn.handedHere = true
         ownerKey = me
+        // A locked room stays locked in this phone's hands (RoomLock): its own are the phones in it now, this one with
+        // them. A guest knew only that it was locked, with no one's key, and as host it would have kept everyone out. Its
+        // old codes stay the last host's, which listened there.
+        if (roomLock.locked) {
+            roomLock = RoomLock(lockedAt = roomLock.lockedAt, members = heard.keys.filterTo(HashSet()) { it !in sentOut } + me)
+            service.roomLock(code, roomLock)
+        }
         _status.value = _status.value.copy(hostAway = false)
         backWithRoom()
         if (!leading) lead(me)

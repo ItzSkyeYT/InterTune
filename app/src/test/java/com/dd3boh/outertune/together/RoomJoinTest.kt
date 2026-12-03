@@ -99,8 +99,9 @@ class RoomJoinTest {
     @Test
     fun `a room's moments go into a report, and never its code or anyone's name`() {
         val trail = main("utils/ReportTrail.kt")
+        val room = trail.substringAfter("enum class Room(val words: String) {").substringBefore("\n    }\n")
         val words = Regex("""^\s+[A-Z_]+\("([^"]*)"\),?$""", RegexOption.MULTILINE)
-            .findAll(trail.substringAfter("enum class Room(val words: String) {").substringBefore("\n    }\n"))
+            .findAll(room)
             .map { it.groupValues[1] }.toList()
         // Every step's words read, however many steps there are.
         assertEquals(ReportTrail.Room.entries.size, words.size)
