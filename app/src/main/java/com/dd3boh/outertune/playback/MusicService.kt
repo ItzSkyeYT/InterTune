@@ -30,6 +30,7 @@ import android.media.audiofx.AudioEffect
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -286,7 +287,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -301,6 +301,11 @@ import kotlin.math.min
 import kotlin.math.pow
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.session.CommandButton.SLOT_OVERFLOW
+import androidx.media3.session.SessionCommand
+import com.dd3boh.outertune.constants.CustomButtomLayout
+import com.dd3boh.outertune.constants.MediaSessionConstants.ACTION_NEXT
+import com.dd3boh.outertune.constants.MediaSessionConstants.ACTION_PREVIOUS
 import com.dd3boh.outertune.utils.Toaster
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -784,6 +789,7 @@ class MusicService : MediaLibraryService(),
         private set
     /** The two buttons picked for the phone's media controls. Read and written on the main thread. */
     private var mediaControlButtons = MediaControlButtons.DEFAULT
+    private var customMediaControlButtons : CustomMediaControlButtons? = null
     private val isNetworkConnected = MutableStateFlow(true)
 
     lateinit var sleepTimer: SleepTimer
@@ -1328,7 +1334,12 @@ class MusicService : MediaLibraryService(),
                 mediaControlButtons = buttons
                 updateNotification()
             }
-
+        dataStore.data.map { it[CustomButtomLayout]?.let { str ->
+            CustomMediaControlButtons.fromJsonStringOrNull(str)
+            }
+        }.distinctUntilChanged().collect(scope) { layout ->
+            customMediaControlButtons = layout;  updateNotification()
+        }
         currentSong.collect(scope) {
             updateNotification()
         }
@@ -4207,11 +4218,104 @@ class MusicService : MediaLibraryService(),
      */
     fun updateNotification() {
         val buttons = if (inCar) MediaControlButtons.CAR else MediaControlButtons.layout(mediaControlButtons)
-        mediaSession.setCustomLayout(buttons.map(::mediaControlButton))
+        val customButtons = if(inCar) null else customMediaControlButtons?.toButtons()
+        val default = buttons.map(::mediaControlButton) +
+                listOf(
+                    CommandButton.Builder(CommandButton.ICON_NEXT)
+                        .setDisplayName("Next")
+                        .setSlots(CommandButton.SLOT_FORWARD)
+                        .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                        .build(),
+                    CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                        .setDisplayName("Previous")
+                        .setSlots(CommandButton.SLOT_BACK)
+                        .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+                        .build()
+                )
+        mediaSession.setMediaButtonPreferences(customButtons ?: default)
+    }
+    private fun commandBuilder(icon: Int, name: String, action: String, slot: Int): CommandButton =
+        CommandButton.Builder(icon)
+            .setDisplayName(name)
+            .setSessionCommand(SessionCommand(action, Bundle.EMPTY))
+            .setSlots(slot)
+            .build()
+    private fun CustomMediaControlButtons.toButtons() = this.toListOfNotNull().map {
+        it.first.toButton(it.second)
+    }
+    private fun CustomCB.toButton(slot: Int) = when (this) {
+        CustomCB.Repeat -> repeatButton(slot)
+        CustomCB.Shuffle -> shuffleButton(slot)
+        CustomCB.Favorite -> likeButton(slot)
+        CustomCB.Next -> commandBuilder(CommandButton.ICON_NEXT , "Next", ACTION_NEXT, slot)
+
+        CustomCB.Previous -> commandBuilder(
+            CommandButton.ICON_PREVIOUS,"Previous", ACTION_PREVIOUS, slot
+        )
+        CustomCB.Radio -> radioButton(slot)
+        CustomCB.Library -> libraryButton(slot)
+
+
+
+    }
+    private fun shuffleButton(slot: Int = SLOT_OVERFLOW) =  CommandButton.Builder(if (activePlayer.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
+        .setDisplayName(getString(if (activePlayer.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
+        .setSessionCommand(CommandToggleShuffle)
+        .setSlots(slot)
+        .build()
+
+    private fun repeatButton(slot : Int = SLOT_OVERFLOW) =  CommandButton.Builder(
+        when (activePlayer.repeatMode) {
+            REPEAT_MODE_OFF -> CommandButton.ICON_REPEAT_OFF
+            REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
+            REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
+            else -> throw IllegalStateException()
+        }
+    )
+        .setDisplayName(
+            getString(
+                when (activePlayer.repeatMode) {
+                    REPEAT_MODE_OFF -> R.string.repeat_mode_off
+                    REPEAT_MODE_ONE -> R.string.repeat_mode_one
+                    REPEAT_MODE_ALL -> R.string.repeat_mode_all
+                    else -> throw IllegalStateException()
+                }
+            )
+        )
+        .setSessionCommand(CommandToggleRepeatMode)
+        .setSlots(slot)
+        .build()
+    private fun likeButton(slot : Int =SLOT_OVERFLOW) : CommandButton {
+        val song = currentSong.value
+        return  CommandButton.Builder(if (song?.song?.liked == true) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+            .setDisplayName(getString(if (song?.song?.liked == true) R.string.action_remove_like else R.string.action_like))
+            .setSessionCommand(CommandToggleLike)
+            .setEnabled(song != null)
+            .setSlots(slot)
+            .build()
+    }
+    private fun radioButton(slot: Int = SLOT_OVERFLOW): CommandButton {
+        val song = currentSong.value
+        return  CommandButton.Builder(CommandButton.ICON_RADIO)
+            .setDisplayName(getString(R.string.start_radio))
+            .setSessionCommand(CommandToggleStartRadio)
+            .setEnabled(song != null)
+            .setSlots(slot)
+            .build()
     }
 
-    private fun mediaControlButton(button: MediaControlButton): CommandButton {
+    private fun libraryButton(slot: Int = SLOT_OVERFLOW): CommandButton {
         val song = currentSong.value
+        return CommandButton.Builder(
+            if (song?.song?.inLibrary != null) CommandButton.ICON_CHECK_CIRCLE_FILLED else CommandButton.ICON_PLUS_CIRCLE_UNFILLED
+        )
+            .setDisplayName(getString(if (song?.song?.inLibrary != null) R.string.remove_from_library else R.string.add_to_library))
+            .setSessionCommand(CommandToggleLibrary)
+            .setEnabled(song != null && !song.song.isLocal)
+            .setSlots(slot)
+            .build()
+    }
+    private fun mediaControlButton(button: MediaControlButton): CommandButton {
         // Semantic icons rather than our own drawables, for every one of these.
         //
         // A controller that redraws the media controls in its own style, which on Samsung is every
@@ -4228,59 +4332,21 @@ class MusicService : MediaLibraryService(),
             // flag while the icon read the player's, and this button calls toggleShuffleMode,
             // which sets player.shuffleModeEnabled and never touches the queue. So pressing it
             // moved the icon and left the label behind, sometimes for good.
-            MediaControlButton.SHUFFLE ->
-                CommandButton.Builder(if (activePlayer.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
-                    .setDisplayName(getString(if (activePlayer.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
-                    .setSessionCommand(CommandToggleShuffle)
-                    .build()
+            MediaControlButton.SHUFFLE -> shuffleButton()
 
-            MediaControlButton.REPEAT ->
-                CommandButton.Builder(
-                    when (activePlayer.repeatMode) {
-                        REPEAT_MODE_OFF -> CommandButton.ICON_REPEAT_OFF
-                        REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
-                        REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
-                        else -> throw IllegalStateException()
-                    }
-                )
-                    .setDisplayName(
-                        getString(
-                            when (activePlayer.repeatMode) {
-                                REPEAT_MODE_OFF -> R.string.repeat_mode_off
-                                REPEAT_MODE_ONE -> R.string.repeat_mode_one
-                                REPEAT_MODE_ALL -> R.string.repeat_mode_all
-                                else -> throw IllegalStateException()
-                            }
-                        )
-                    )
-                    .setSessionCommand(CommandToggleRepeatMode)
-                    .build()
+            MediaControlButton.REPEAT -> repeatButton()
 
-            MediaControlButton.LIKE ->
-                CommandButton.Builder(if (song?.song?.liked == true) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-                    .setDisplayName(getString(if (song?.song?.liked == true) R.string.action_remove_like else R.string.action_like))
-                    .setSessionCommand(CommandToggleLike)
-                    .setEnabled(song != null)
-                    .build()
 
-            MediaControlButton.RADIO ->
-                CommandButton.Builder(CommandButton.ICON_RADIO)
-                    .setDisplayName(getString(R.string.start_radio))
-                    .setSessionCommand(CommandToggleStartRadio)
-                    .setEnabled(song != null)
-                    .build()
+            MediaControlButton.LIKE -> likeButton()
+
+            MediaControlButton.RADIO -> radioButton()
+
 
             // A plus that turns into a tick, as the add button does in other players. Off for a
             // local file: it is in the library because it is on the phone, and the player's own
             // menu does not offer to take it out either.
-            MediaControlButton.LIBRARY ->
-                CommandButton.Builder(
-                    if (song?.song?.inLibrary != null) CommandButton.ICON_CHECK_CIRCLE_FILLED else CommandButton.ICON_PLUS_CIRCLE_UNFILLED
-                )
-                    .setDisplayName(getString(if (song?.song?.inLibrary != null) R.string.remove_from_library else R.string.add_to_library))
-                    .setSessionCommand(CommandToggleLibrary)
-                    .setEnabled(song != null && !song.song.isLocal)
-                    .build()
+            MediaControlButton.LIBRARY ->libraryButton()
+
         }
     }
 
@@ -6143,6 +6209,7 @@ class MusicService : MediaLibraryService(),
     }
 
     companion object {
+        const val COMMAND_CHANGE_LAYOUT = "Change_Button_Layout"
         /**
          * Skip silence that only skips silence. media3's defaults count anything under level 1024 (about
          * -30 dBFS) for 100 ms as silence and play it faster, so the quiet start of a piano piece or a fade

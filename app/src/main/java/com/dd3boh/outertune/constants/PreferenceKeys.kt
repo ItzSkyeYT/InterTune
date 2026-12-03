@@ -434,6 +434,8 @@ val GroupedPlayerControlsKey = booleanPreferencesKey("groupedPlayerControls")
 /** Which set of buttons the player shows. See [PlayerButtonsStyle]. */
 val PlayerButtonsStyleKey = stringPreferencesKey("playerButtonsStyle")
 
+val CustomButtomLayout = stringPreferencesKey("player_button_layout")
+
 /** The buttons the player keeps outside its menu, per place, as [com.dd3boh.outertune.ui.player.PlayerPins] writes them; today's until chosen. */
 val PlayerPinsKey = stringPreferencesKey("playerPins")
 

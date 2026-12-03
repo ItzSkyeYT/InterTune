@@ -125,7 +125,11 @@ fun ColumnScope.PlayerButtonsFrag() {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The row is the control; the radio only shows the state.
-                    RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(8.dp))
+                    RadioButton(
+                        selected = selected,
+                        onClick = null,
+                        modifier = Modifier.padding(8.dp)
+                    )
                     Text(
                         text = stringResource(
                             when (style) {
@@ -140,10 +144,14 @@ fun ColumnScope.PlayerButtonsFrag() {
         }
     }
 
+
     // Off keeps the sheet pulled up from the bottom of the player, as it has always been. On puts
     // a queue button with the others: beside lyrics under the controls in Connected, and first in
     // the row by the title in Classic.
-    val (queueAsButton, onQueueAsButtonChange) = rememberPreference(QueueButtonKey, defaultValue = false)
+    val (queueAsButton, onQueueAsButtonChange) = rememberPreference(
+        QueueButtonKey,
+        defaultValue = false
+    )
 
     // Which buttons stay on the player outside its menu, for the style chosen above (issue #27):
     // a chip each, in the places that style has. Today's until somebody chooses.
@@ -151,7 +159,11 @@ fun ColumnScope.PlayerButtonsFrag() {
     val pins = remember(pinsRaw) { PlayerPins.read(pinsRaw) }
     // The row, its chips and the way back to the default under one mark, for the tour from What's
     // new: its bubble is about the chips, and with the row alone marked it would stand over them.
-    Column(Modifier.fillMaxWidth().tourTarget(Tour.SETTING_PLAYER_PINS)) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .tourTarget(Tour.SETTING_PLAYER_PINS)
+    ) {
         PreferenceEntry(
             modifier = Modifier.settingRow(R.string.player_pins),
             title = { Text(stringResource(R.string.player_pins)) },
@@ -170,7 +182,8 @@ fun ColumnScope.PlayerButtonsFrag() {
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)
                 )
             }
-            val most = if (place == PinPlace.CLASSIC) PlayerPins.classicMost(queueAsButton) else place.most
+            val most =
+                if (place == PinPlace.CLASSIC) PlayerPins.classicMost(queueAsButton) else place.most
             val chosen = pins[place].orEmpty()
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,7 +197,18 @@ fun ColumnScope.PlayerButtonsFrag() {
                         selected = on,
                         // A full place takes no more until one comes off.
                         enabled = on || chosen.size < most,
-                        onClick = { onPinsRawChange(PlayerPins.write(PlayerPins.toggle(pins, place, pin, most))) },
+                        onClick = {
+                            onPinsRawChange(
+                                PlayerPins.write(
+                                    PlayerPins.toggle(
+                                        pins,
+                                        place,
+                                        pin,
+                                        most
+                                    )
+                                )
+                            )
+                        },
                         label = { Text(pinName(pin)) },
                         leadingIcon = {
                             Icon(
@@ -228,7 +252,10 @@ fun ColumnScope.PlayerButtonsFrag() {
     // Off keeps Back from the queue going to the song first, as it always has. On, Back from the
     // queue closes the whole player and leaves the queue open in it, so the player opens on the
     // queue next time, after a restart too (issue #30).
-    val (backClosesPlayer, onBackClosesPlayerChange) = rememberPreference(QueueBackClosesPlayerKey, defaultValue = false)
+    val (backClosesPlayer, onBackClosesPlayerChange) = rememberPreference(
+        QueueBackClosesPlayerKey,
+        defaultValue = false
+    )
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.queue_back_closes_player),
         title = { Text(stringResource(R.string.queue_back_closes_player)) },
@@ -248,3 +275,4 @@ private fun pinName(pin: PlayerPin): String = stringResource(
         PlayerPin.LIKE -> R.string.action_like
     }
 )
+
