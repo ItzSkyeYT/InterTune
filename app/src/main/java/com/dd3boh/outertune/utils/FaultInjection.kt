@@ -101,9 +101,13 @@ object FaultInjection {
      * either leaves out the placeholder notification of MediaButtonStart, as before it.
      * "slowcreate <ms>" holds MusicService.onCreate that long before anything else, a service that
      * starts slowly (issue #229's first road: the guard's look must still come before Android's
-     * time is up). Removed with `rm files/fault-resume`. Read only by a debug build.
+     * time is up). "refreshonstop" has the app swiped away send the notification's buttons again
+     * just after the service stopped, before media3 has heard of the pause, which has media3 ask a
+     * service that is gone for the foreground (issue #345); with "nohold" the start that comes of it
+     * is left alone too, as before MusicService.settleStartSelf. Removed with `rm files/fault-resume`.
+     * Read only by a debug build.
      */
-    class ResumeFault(val delayMs: Long, val empty: Boolean, val noHold: Boolean, val createDelayMs: Long = 0L)
+    class ResumeFault(val delayMs: Long, val empty: Boolean, val noHold: Boolean, val createDelayMs: Long = 0L, val refreshOnStop: Boolean = false)
 
     fun resumeFault(context: Context): ResumeFault? {
         if (!enabled) return null
@@ -116,7 +120,10 @@ object FaultInjection {
         val words = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return null
         fun msAfter(word: String) = words.indexOf(word).takeIf { it >= 0 }?.let { words.getOrNull(it + 1)?.toLongOrNull() } ?: 0L
-        return ResumeFault(delayMs = msAfter("slow"), empty = "empty" in words, noHold = "nohold" in words, createDelayMs = msAfter("slowcreate"))
+        return ResumeFault(
+            delayMs = msAfter("slow"), empty = "empty" in words, noHold = "nohold" in words, createDelayMs = msAfter("slowcreate"),
+            refreshOnStop = "refreshonstop" in words,
+        )
     }
 
     /** The songs [setAside] named "gone": see [goneAgain]. */

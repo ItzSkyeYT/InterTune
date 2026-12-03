@@ -7539,6 +7539,19 @@ class MusicService : MediaLibraryService(),
     /** No start has reached the service yet: the first may be the one it was created for. */
     private var firstStart = true
 
+    /**
+     * This service's own media3 has asked for the foreground ([onUpdateNotification]): a start with nothing in it may
+     * then be its own ([settleStartSelf]).
+     */
+    private var foregroundAsked = false
+
+    /**
+     * This service was made for a start the one before it sent as it stopped, and stops again at once
+     * ([settleStartSelf]): it plays nothing and may not have read the saved queues by its end, so it leaves the widget
+     * as the service before it left it ([onDestroy]).
+     */
+    private var madeForStrayStart = false
+
     private val mediaButtonHandler = Handler(Looper.getMainLooper())
 
     /** A resumption media3 asked for is being read (MediaLibrarySessionCallback). */
@@ -7691,6 +7704,49 @@ class MusicService : MediaLibraryService(),
             // Asking is enough: Android drops its demand before it decides whether to refuse.
             Log.i(TAG, "Brought back by Android with no intent: the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
         }
+    }
+
+    /**
+     * A start with nothing in it ([MediaButtonStart.isStartSelf]) that finds the service out of the foreground. media3
+     * sends it to its own service and calls startForeground in the same breath, which meets what Android waits for,
+     * unless the service that sent it had already stopped: Android then makes a new service for the start and waits on
+     * that one, and the old one's startForeground goes nowhere (ActiveServices.findServiceLocked wants the same
+     * service). The app swiped away is such a stop: onTaskRemoved pauses and stops the service, and a notification
+     * update that comes before media3's own controller has heard of the pause still asks for the foreground. Nothing
+     * plays in the new service, so Android closed the app 30 s later, with no caller in its trace (issue #345; media3
+     * 1.10.0 settles the same start: "Handle start intent from previous service instance").
+     *
+     * What may be owed is met at once and taken away, as after a restart ([settleAfterRestart], under the same id), and
+     * a service made for that start alone, its own media3 never having asked for anything, stops again. Its stop names
+     * this start, so a start that came after it keeps the service.
+     */
+    private fun settleStartSelf(startId: Int) {
+        // media3's own start, met in the same call, or a press already being seen to.
+        if (mediaButtonPending || foregroundNow()) return
+        if (FaultInjection.resumeFault(this)?.noHold == true) {
+            Log.w(TAG, "A start with nothing in it, out of the foreground: left alone (fault injection)")
+            return
+        }
+        val strayed = firstStart && !foregroundAsked
+        if (strayed) ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.AFTER_STOP, null)
+        try {
+            ServiceCompat.startForeground(
+                this,
+                RESTART_NOTIFICATION_ID,
+                MediaButtonStart.placeholder(this, CHANNEL_ID),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            Log.i(TAG, "A start with nothing in it, out of the foreground: in the foreground for an instant, which meets its demand if it had one")
+        } catch (e: Exception) {
+            // Asking is enough: Android drops its demand before it decides whether to refuse.
+            Log.i(TAG, "A start with nothing in it, out of the foreground: the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
+        }
+        if (!strayed) return
+        Log.i(TAG, "A start with nothing in it made this service, for the one before it that had stopped: it stops again (#345)")
+        ReportTrail.thisRun.owedStart(ReportTrail.Owed.MET_BEFORE_STOP, null)
+        madeForStrayStart = true
+        stopSelf(startId)
     }
 
     /** The plain notification, under media3's notification id, in the foreground. */
@@ -7851,6 +7907,8 @@ class MusicService : MediaLibraryService(),
         // A cast keeps it in the foreground, paused too: the receiver fetches every song from the
         // server here, and a service out of the foreground loses the network in Doze.
         if (startInForegroundRequired || activePlayer.isPlaying || isCasting || !dataStore.get(KeepAliveKey, false)) {
+            // media3 sends its own service a start with nothing in it as it goes into the foreground: see settleStartSelf.
+            if (startInForegroundRequired || isCasting) foregroundAsked = true
             super.onUpdateNotification(session, startInForegroundRequired || isCasting)
         }
     }
@@ -7931,6 +7989,8 @@ class MusicService : MediaLibraryService(),
             holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))
         // A song tapped on the widget, which plays here without the app (WidgetSongStart).
         else if (intent.action == WidgetSongStart.ACTION) playWidgetSong(intent, flags)
+        // media3's own start, or one the service before this one sent as it stopped (#345).
+        else if (MediaButtonStart.isStartSelf(intent)) settleStartSelf(startId)
         // Only the start the service was created for began with the process.
         firstStart = false
         return super.onStartCommand(intent, flags, startId)
@@ -7993,8 +8053,10 @@ class MusicService : MediaLibraryService(),
         if (instance?.get() === this) instance = null
         // The widget keeps the song and loses the pause: its play button then resumes the queue
         // through the same receiver a headset button uses. Read as stopped rather than from the
-        // player, which is about to be released.
-        updateWidget(stopped = true)
+        // player, which is about to be released. A service made only for a stray start, which
+        // played nothing, may end before it has read the saved queues: it would write "Nothing
+        // playing" over the song the service before it left there (settleStartSelf, #345).
+        if (!madeForStrayStart || currentMediaMetadata.value != null) updateWidget(stopped = true)
         if (volumeReceiverRegistered) runCatching { unregisterReceiver(volumeReceiver) }
         // The audio manager holds the callback, and through it this instance, until it is let go.
         if (resumeOnBluetooth) runCatching { getSystemService<AudioManager>()?.unregisterAudioDeviceCallback(bluetoothOutputs) }
@@ -8139,10 +8201,23 @@ class MusicService : MediaLibraryService(),
         if (dataStore.get(StopMusicOnTaskClearKey, true) && !dataStore.get(KeepAliveKey, false)) {
             Log.i(TAG, "onTaskRemoved kill")
             pauseAllPlayersAndStopSelf()
+            // Debug builds: a notification update at once, before media3's controller has heard of the pause (#345).
+            if (FaultInjection.resumeFault(this)?.refreshOnStop == true) refreshNotificationAfterStop()
         } else {
             Log.i(TAG, "onTaskRemoved def")
             super.onTaskRemoved(rootIntent)
         }
+    }
+
+    /**
+     * The notification's buttons sent again, in another order, as a button that changes sends them (FaultInjection's
+     * "refreshonstop", debug builds only): media3 updates its notification at once, with what its controller knows,
+     * the music still playing, and asks a service that is no longer there for the foreground ([settleStartSelf]).
+     */
+    private fun refreshNotificationAfterStop() {
+        val layout = sentLayout ?: return
+        Log.w(TAG, "fault injection: the notification's buttons sent again just after the stop")
+        mediaSession.setCustomLayout(layout.reversed())
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession

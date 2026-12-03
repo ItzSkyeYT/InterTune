@@ -95,6 +95,12 @@ class FaultInjectionTest {
         assertEquals(25_000L, both.delayMs)
         assertEquals(0L, both.createDelayMs)
         assertTrue(both.noHold)
+        assertFalse("the swipe's refresh only when asked for", both.refreshOnStop)
+        // #345: the notification sent again just after the swipe's stop, with the guard of what comes of it or without.
+        val refresh = FaultInjection.resumeFaultOf("refreshonstop nohold")!!
+        assertTrue(refresh.refreshOnStop && refresh.noHold)
+        assertEquals("no slow resumption with it", 0L, refresh.delayMs)
+        assertTrue(FaultInjection.resumeFaultOf("refreshonstop")!!.let { it.refreshOnStop && !it.noHold && !it.empty })
         assertEquals(null, FaultInjection.resumeFaultOf("  \n"))
     }
 

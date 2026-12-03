@@ -95,6 +95,7 @@ class ReportFeedTest {
             // A start from outside the app and how what it owed Android was met (issues #229 and #232).
             "ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.MEDIA_BUTTON, sinceStart)",
             "ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.RESTART, SystemClock.uptimeMillis() - processStartedAt)",
+            "ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.AFTER_STOP, null)",
             "ReportTrail.thisRun.owedStart(met, owedFor())",
             "ReportTrail.thisRun.swipedAway()",
         )) assertTrue("$hook is not in MusicService", hook in service)
