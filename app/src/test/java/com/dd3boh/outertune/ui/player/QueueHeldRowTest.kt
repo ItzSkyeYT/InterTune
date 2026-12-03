@@ -115,8 +115,24 @@ class QueueHeldRowTest {
     fun `nothing is held while the queue opens, before it is put at the song playing`() {
         assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = false, dragging = false, placed = false))
         // Put there for the queue playing, by the effect that marks it so once the scroll is done.
-        assertTrue(songList.contains("val placed = scrolledFor == \"playing \" + qb.getCurrentQueue()?.id"))
+        assertTrue(songList.contains("else scrolledFor == \"playing \" + qb.getCurrentQueue()?.id"))
         assertTrue(queue.contains("val showing = \"playing \" + qb.getCurrentQueue()?.id"))
+    }
+
+    @Test
+    fun `the saved queue shown before the first play holds its song too, at its saved place (#338)`() {
+        // Ti-Die, #338: "song clamp not active when current song not playing". After a restart the list is the
+        // queue the player will play (movesStoredQueue), shown detached because the player holds nothing yet.
+        assertEquals(40, QueueHeld.place(storedBeforePlay = true, storedPlace = 40, playing = -1))
+        assertEquals(3, QueueHeld.place(storedBeforePlay = false, storedPlace = 40, playing = 3))
+        assertEquals(-1, QueueHeld.place(storedBeforePlay = true, storedPlace = null, playing = 3))
+        assertTrue(songList.contains("val heldPlace = QueueHeld.place(movesStoredQueue, detachedPlace, currentWindowIndex)"))
+        // Placed once the list was put at that song, by the effect's own mark for a detached list.
+        assertTrue(songList.contains("val placed = if (movesStoredQueue) scrolledFor == \"detached \" + detachedQueue?.id"))
+        assertTrue(queue.contains("val showing = \"detached \" + detachedQueue!!.id"))
+        // A queue picked from the list to look at is still not held: only the stored one is let through.
+        assertTrue(queue.contains("val movesStoredQueue = detachedHead && detachedQueue != null && detachedQueue === fallbackSeed && queueWindows.isEmpty()"))
+        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = true, dragging = false, placed = true))
     }
 
     private val queue = File("src/main/java/com/dd3boh/outertune/ui/player/Queue.kt").readText()
@@ -126,8 +142,8 @@ class QueueHeldRowTest {
 
     @Test
     fun `the song list holds the playing song over itself, from what is on show and where`() {
-        assertTrue(songList.contains("QueueHeld.holds(isSearching, inSelectMode, detachedHead, reorderableState.isAnyItemDragging, placed)"))
-        assertTrue(songList.contains("val heldSong = visibleSongs.getOrNull(currentWindowIndex)"))
+        assertTrue(songList.contains("QueueHeld.holds(isSearching, inSelectMode, detachedHead && !movesStoredQueue, reorderableState.isAnyItemDragging, placed)"))
+        assertTrue(songList.contains("val heldSong = visibleSongs.getOrNull(heldPlace)"))
         // In the rows' own offsets: the top of the list, and the top of what floats over its foot.
         assertTrue(songList.contains("top = 0,"))
         assertTrue(songList.contains("bottom = info.viewportEndOffset - heldRoomPx,"))
@@ -155,7 +171,7 @@ class QueueHeldRowTest {
         assertTrue(held.contains(".background(MaterialTheme.colorScheme.secondaryContainer)"))
         assertTrue(held.contains("isActive = true,"))
         // And while it is held, the row in the list does not: under the bar at the foot it showed the song twice.
-        assertTrue(songList.contains("val playingRow = (index == currentWindowIndex && !detachedHead && heldEdge == QueueHeld.Edge.NONE) || index == detachedPlace"))
+        assertTrue(songList.contains("val playingRow = heldEdge == QueueHeld.Edge.NONE && ((index == currentWindowIndex && !detachedHead) || index == detachedPlace)"))
         assertTrue(songList.contains("isActive = playingRow,"))
         assertTrue(held.contains("if (top) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore"))
         assertTrue(held.contains("onClickLabel = stringResource(R.string.queue_held_row_label)"))

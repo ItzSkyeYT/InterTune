@@ -195,6 +195,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="playback_auth_when_refused">Only when a song is refused</string>
     <string name="playback_auth_always">Always</string>
     <string name="err_age_restricted">YouTube won\'t play this one without an account old enough to see it.</string>
+    <string name="err_age_sign_in">YouTube only plays this one for a signed-in account old enough to see it.</string>
     <string name="err_song_unavailable">YouTube no longer has this song, or not where you are.</string>
     <string name="err_not_audio">What came back for this song is not audio. Something on this connection may be answering in YouTube\'s place, like a VPN or an ad blocker.</string>
     <string name="err_sign_in_wanted">YouTube wants a sign-in to play from this network. VPNs and shared connections are often refused.</string>

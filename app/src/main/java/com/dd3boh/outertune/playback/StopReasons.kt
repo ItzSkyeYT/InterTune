@@ -23,20 +23,24 @@ import java.util.Locale
  * process and its log lines with it.
  */
 object StopReasons {
-    /** What paused the player, or null when it was asked for: a tap, a button, the app itself. */
+    /**
+     * What paused the player, or null when it was asked for: a tap, a button, the app itself. Each is a plain sentence
+     * that reads after "paused because" and "paused:" (Report a problem shows them: Mel, 3 Dec 2026, "the speaker
+     * disconnected" instead of "went away", which "sounds so much like ai").
+     */
     fun paused(reason: Int): String? = when (reason) {
         Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> null
         Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "another app took the sound"
-        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "the headphones or the speaker went away"
-        Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "a change from elsewhere"
-        Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "the end of the song, as set"
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "the headphones or speaker disconnected"
+        Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "another device or app paused it"
+        Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "the song ended, as set"
         Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "the sound was held back too long"
-        else -> "the player's reason $reason"
+        else -> "the player gave reason $reason"
     }
 
     /** The line for a pause nobody asked for, or null when it was asked for. */
     fun pausedLine(reason: Int, screenOn: Boolean?, inForeground: Boolean?): String? =
-        paused(reason)?.let { "STOPPED: paused by $it${state(screenOn, inForeground)}" }
+        paused(reason)?.let { "STOPPED: paused because $it${state(screenOn, inForeground)}" }
 
     /**
      * The line for the service ending while music plays: Android stopping it, most likely. Without

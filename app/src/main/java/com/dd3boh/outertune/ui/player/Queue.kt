@@ -1392,10 +1392,14 @@ fun BoxScope.QueueContent(
         val heldRoom = maxOf(contentPadding.calculateBottomPadding(), heldBottomRoom)
         val heldRoomPx = with(density) { heldRoom.roundToPx() }
         val rowPx = with(density) { ListItemHeight.roundToPx() }
-        val placed = scrolledFor == "playing " + qb.getCurrentQueue()?.id
-        val heldSong = visibleSongs.getOrNull(currentWindowIndex)
-            ?.takeIf { QueueHeld.holds(isSearching, inSelectMode, detachedHead, reorderableState.isAnyItemDragging, placed) }
-        val heldAt = if (heldSong != null) currentWindowIndex else -1
+        // Before the first play after a restart the list is the saved queue the player will play (movesStoredQueue),
+        // detached only because the player holds nothing yet: its song is held at its saved place (#338).
+        val placed = if (movesStoredQueue) scrolledFor == "detached " + detachedQueue?.id
+            else scrolledFor == "playing " + qb.getCurrentQueue()?.id
+        val heldPlace = QueueHeld.place(movesStoredQueue, detachedPlace, currentWindowIndex)
+        val heldSong = visibleSongs.getOrNull(heldPlace)
+            ?.takeIf { QueueHeld.holds(isSearching, inSelectMode, detachedHead && !movesStoredQueue, reorderableState.isAnyItemDragging, placed) }
+        val heldAt = if (heldSong != null) heldPlace else -1
 
         // The wheel (Ti-Die, #testers 26 Nov 2026): a light tick as each row crosses the middle under the finger or a
         // fling, none when the app moves the list itself (QueueWheel). The setting decides what it feels like.
@@ -1543,7 +1547,7 @@ fun BoxScope.QueueContent(
                     }
 
                     // The row of the song playing, lit (below), with the held row's bar around it.
-                    val playingRow = (index == currentWindowIndex && !detachedHead && heldEdge == QueueHeld.Edge.NONE) || index == detachedPlace
+                    val playingRow = heldEdge == QueueHeld.Edge.NONE && ((index == currentWindowIndex && !detachedHead) || index == detachedPlace)
                     val content = @Composable {
                         MediaMetadataListItem(
                             mediaMetadata = window,

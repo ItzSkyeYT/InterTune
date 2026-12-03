@@ -124,7 +124,7 @@ class ReportWithStepsTest {
         val later = List(24) { "10-13 18:45:%02d.000 D/MusicService( 6711): ordinary line after the fault, number $it".format(it) }
         val text = ProblemLog.report(
             ProblemLog.excerpt(early + fault + later), build = "0.12.7 (97, core debug)", device = "Google Pixel 5, Android 14 (API 34)",
-            installedFrom = "F-Droid", settings = settings, trail = steps, stops = listOf("11-02 16:00:00 STOPPED: paused by another app"),
+            installedFrom = "F-Droid", settings = settings, trail = steps, stops = listOf("11-02 16:00:00 STOPPED: paused because another app took the sound"),
         )
         for (limit in listOf(1900, 2400)) {
             val cut = ProblemLog.fitted(text, limit)
@@ -135,7 +135,7 @@ class ReportWithStepsTest {
             assertTrue("$limit: the steps and the settings", ReportTrail.HEADER_START in cut && settings.all { it in cut })
             assertTrue("$limit: what was left out is said", "(the later lines are left out)" in cut && "(the earlier lines are left out)" in cut)
             assertFalse("$limit: the last of the lines after it are not", "number 23" in cut)
-            assertTrue("$limit: the stops stay at the end", cut.endsWith("STOPPED: paused by another app"))
+            assertTrue("$limit: the stops stay at the end", cut.endsWith("STOPPED: paused because another app took the sound"))
         }
         // With room for all of it, nothing is left out.
         assertEquals(text, ProblemLog.fitted(text, text.length))

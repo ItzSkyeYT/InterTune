@@ -1298,6 +1298,8 @@ internal fun OnlySlide(s: SlideScope) {
                 }
             }
         }
+        // With no Auto find the hero and its lines are one group in the middle (OnlyHero takes the room above it).
+        if (r.auto == null) Grow(room)
     }
 }
 
@@ -1309,6 +1311,9 @@ internal fun OnlySlide(s: SlideScope) {
 @Composable
 private fun ColumnScope.OnlyHero(song: RecapSongShown?, byEar: Boolean, s: SlideScope, room: SlideRoom) {
     val side = minOf(168.dp, room.width * 0.46f)
+    // The spare room above the hero, and the rest under the slide's last line (OnlySlide): the hero and its lines stand
+    // together in the middle. With the room under the hero, a year of one line had it at the foot, half the slide empty.
+    Grow(room)
     Box(Modifier.fillMaxWidth().padding(vertical = 20.dp).height(side + 20.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.size(side).anchor(s, Spot.FOUND), contentAlignment = Alignment.Center) {
             when {
@@ -1320,7 +1325,6 @@ private fun ColumnScope.OnlyHero(song: RecapSongShown?, byEar: Boolean, s: Slide
             }
         }
     }
-    Grow(room)
 }
 
 /** One more thing only InterTune does, on a line of its own under a hairline of ink. */

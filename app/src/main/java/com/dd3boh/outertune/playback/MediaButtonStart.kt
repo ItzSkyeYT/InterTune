@@ -175,6 +175,21 @@ internal object MediaButtonStart {
     fun isPlain(intent: Intent?): Boolean = runCatching { intent?.getBooleanExtra(EXTRA_PLAIN, false) == true }.getOrDefault(false)
 
     /**
+     * Whether a start of the service is the one media3 1.8.0 sends its own service as it goes into the foreground
+     * (MediaNotificationManager.startForeground: startForegroundService with the service's name and nothing else, then
+     * startForeground in the same call): no action, no address, no extras. Every start the app makes has an action (a
+     * media button, a song tapped on the widget), and so has the notification's play button. [action] and [data] are
+     * the intent's, [extraKeys] the names of its extras, null for none.
+     */
+    fun isStartSelf(action: String?, data: String?, extraKeys: Set<String>?): Boolean =
+        action == null && data == null && extraKeys.isNullOrEmpty()
+
+    /** [isStartSelf] of [intent]: false when its extras cannot be read. */
+    fun isStartSelf(intent: Intent): Boolean = runCatching {
+        isStartSelf(intent.action, intent.dataString, intent.extras?.keySet())
+    }.getOrDefault(false)
+
+    /**
      * How long since the app's process started, for the guard of the first start of a service
      * created with its process ([sinceStart]); null when the service was not, or when this start
      * came long after its creation (a service a screen had bound and a press that came later).
