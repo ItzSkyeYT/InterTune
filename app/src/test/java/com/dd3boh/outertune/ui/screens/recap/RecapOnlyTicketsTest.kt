@@ -372,6 +372,9 @@ class RecapOnlyTicketsTest {
         // The words agree with the count in French: one song "reconnu", several "reconnus".
         assertEquals("reconnu à l\\'oreille", forms(french, "recap_by_ear_after").getValue("one"))
         assertEquals("reconnus à l\\'oreille", forms(french, "recap_by_ear_after").getValue("other"))
+        // Its count is on the strip before it, so its "one", which in French also holds 0, has no number: lint's
+        // ImpliedQuantity is told so, as for the units (recap_plays_unit). Unmarked, it failed the full check's lint (3 Dec 2026).
+        assertTrue(french.contains("<plurals name=\"recap_by_ear_after\" tools:ignore=\"ImpliedQuantity\">"))
     }
 
     @Test
