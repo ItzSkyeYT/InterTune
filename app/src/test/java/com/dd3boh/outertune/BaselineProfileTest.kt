@@ -73,6 +73,16 @@ class BaselineProfileTest {
     }
 
     @Test
+    fun `the release carries the profile where Android 15 reads it at the install`() {
+        val build = File("build.gradle.kts").readText()
+        // assets/art-profile/baseline.prof, from the dex metadata AGP writes for Android 12 and later (format 015).
+        assertTrue(build.contains("""resolve("art-profile")"""))
+        assertTrue(build.contains("""map.getProperty("31")"""))
+        assertTrue(build.contains("""variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)"""))
+        assertTrue(build.contains("""onVariants(selector().withBuildType("release"))"""))
+    }
+
+    @Test
     fun `the generator is a test APK and never part of the app`() {
         val build = File("build.gradle.kts").readLines().map { it.trim() }
             .filterNot { it.startsWith("//") || it.startsWith("*") || it.startsWith("/*") }

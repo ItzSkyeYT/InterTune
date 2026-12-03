@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.FileInputStream
 import java.util.Properties
+import java.util.zip.ZipFile
 
 
 plugins {
@@ -369,6 +370,52 @@ androidComponents {
     // (benchmarkRelease): signed with the machine's debug key, never the release key, whatever a release is signed with.
     onVariants(selector().withBuildType("nonMinifiedRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
     onVariants(selector().withBuildType("benchmarkRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+}
+
+/**
+ * Android 15 and later compile an app at its install or update from a profile inside the APK itself
+ * (assets/art-profile/baseline.prof, in Android's own format) when the installer brings none of its own: Play brings
+ * one, GitHub, F-Droid and Obtainium don't. Without it the app runs uncompiled until the phone's idle maintenance,
+ * usually the next night, profileinstaller or not. AGP writes that format already, for its own installs (the dex
+ * metadata for Android 12 and later), but doesn't put it in the APK: this does. Android's side: artd's
+ * copyAndRewriteEmbeddedProfile, which ART Service tries from Android 15 on (Utils.initReferenceProfile). Older
+ * versions get assets/dexopt instead, from profileinstaller on the first start, compiled at the next idle maintenance.
+ */
+abstract class EmbedArtProfile : DefaultTask() {
+    /** AGP's dex metadata for the variant: dex-metadata-map.properties, and a .dm for each range of Android versions. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dexMetadata: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun embed() {
+        val folder = dexMetadata.get().asFile
+        val map = Properties().apply { FileInputStream(folder.resolve("dex-metadata-map.properties")).use { load(it) } }
+        // The one for Android 12 and later, in format 015: the format Android 15 reads.
+        val dm = folder.resolve(map.getProperty("31") ?: throw GradleException("No dex metadata for Android 12 in $folder"))
+        val out = assets.get().asFile.resolve("art-profile")
+        out.deleteRecursively()
+        out.mkdirs()
+        ZipFile(dm).use { zip ->
+            val entry = zip.getEntry("primary.prof") ?: throw GradleException("No primary.prof in $dm")
+            zip.getInputStream(entry).use { input -> out.resolve("baseline.prof").outputStream().use { input.copyTo(it) } }
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
+            // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
+            dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
+            dependsOn("compile${name}ArtProfile")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
+    }
 }
 
 dependencies {
