@@ -3883,6 +3883,7 @@ class MusicService : MediaLibraryService(),
     private val offloadOutputs = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
             if (!destroyed) applyOffload()
+            if (!destroyed) wiredOutputsAdded(addedDevices)
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
@@ -6335,7 +6336,40 @@ class MusicService : MediaLibraryService(),
         // Why the music stopped, for Resume when Bluetooth connects. Kept with the setting off as
         // well: it is three fields, and the setting can be turned on after the stop.
         bluetoothResume.playWhenReadyChanged(playWhenReady, reason, SystemClock.elapsedRealtime())
+        // And for wired headphones that blink: always on, for the few seconds after such a stop (WiredBlink).
+        wiredBlink.playWhenReadyChanged(playWhenReady, reason, SystemClock.elapsedRealtime())
     }
+
+    /** Wired headphones that blink (WiredBlink): what stopped the music last. Main thread, as the player and the output watch report there. */
+    private val wiredBlink = WiredBlink()
+
+    /** The music starting again, a moment after wired headphones came back. */
+    private var wiredBlinkJob: Job? = null
+
+    /**
+     * Wired headphones arrived: if they went a moment ago and their going stopped the music, it plays again once
+     * the sound has had [WiredBlink.SETTLE_MS] to move to them. Asked again then: anything that played or paused
+     * meanwhile, or the headphones going again, leaves it.
+     */
+    private fun wiredOutputsAdded(added: Array<out AudioDeviceInfo>?) {
+        if (added.orEmpty().none { WiredBlink.isWiredOutput(it.type, it.isSink) } || !wiredBlinkWanted()) return
+        wiredBlinkJob?.cancel()
+        wiredBlinkJob = scope.launch {
+            delay(WiredBlink.SETTLE_MS)
+            if (!wiredBlinkWanted(grace = WiredBlink.SETTLE_MS)) return@launch
+            Log.i(TAG, "PLAYING: the wired headphones were back within ${WiredBlink.WITHIN_MS / 1000} s, and the music their going stopped plays again")
+            wiredBlink.resumed()
+            player.play()
+        }
+    }
+
+    private fun wiredBlinkWanted(grace: Long = 0L): Boolean = wiredBlink.shouldResume(
+        now = SystemClock.elapsedRealtime(),
+        playWhenReady = player.playWhenReady,
+        playbackState = player.playbackState,
+        hasSong = player.currentMediaItem != null,
+        grace = grace,
+    )
 
     /**
      * Starts or stops watching the Bluetooth outputs, as Resume when Bluetooth connects is turned
