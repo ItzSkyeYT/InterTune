@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
+import com.dd3boh.outertune.recs.PoolRecall
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -45,6 +46,10 @@ import kotlin.random.Random
  * to YouTube per seed (RelatedSql.ENGINE_EDGES). Its lists are today's, so known at every moment. With
  * `ENGINE_CROWD_EXTRA_MODE=merge` a seed keeps the crowd's own list as well, the two sources side by side for the
  * learned mix (SourceMix), as the app holds YouTube's and Last.fm's.
+ *
+ * Every start also builds the 0.14 engine's candidate pool from the same input (PoolSources, 3 Dec 2026), whatever the
+ * arms, and counts whether the session's first song was in it at all and which sources had offered it (PoolRecall): the
+ * ceiling no ranker can pass, printed after the arms.
  */
 class EngineCrowdTrial {
     private class Event(val user: Int, val t: Long, val target: Int, val new: Boolean)
@@ -97,6 +102,8 @@ class EngineCrowdTrial {
         val listeners = index.let { all -> if (userLimit != null && userLimit < all.size) (0 until userLimit).map { all[(it.toLong() * all.size / userLimit).toInt()] } else all }
         val plays = map(File(dir, "plays.bin"))
         val tallies = arms.associateWith { Tally() }
+        val recall = PoolRecall()
+        var poolNanos = 0L
 
         for ((user, first, count) in listeners) {
             val ts = LongArray(count); val song = IntArray(count)
@@ -145,6 +152,9 @@ class EngineCrowdTrial {
                 }
                 val input = EngineInput(ev.t, songs, listens.subList(0, k), edges, bucket = dayPartBucket(ev.t, 0), tzOffsetMin = 0)
                 val target = "s${ev.target}"
+                val p0 = System.nanoTime()
+                recall.add(PoolSources.pool(input), target, ev.new)
+                poolNanos += System.nanoTime() - p0
                 for (arm in arms) {
                     val tally = tallies.getValue(arm)
                     val t0 = System.nanoTime()
@@ -182,6 +192,7 @@ class EngineCrowdTrial {
             println("    within a week: %.1f%% of new cards played, %.1f%% of familiar cards played again".format(100.0 * t.newWeek / maxOf(1L, t.newCards), 100.0 * t.famWeek / maxOf(1L, t.famCards)))
             println("    by lane: " + Lane.entries.joinToString(", ") { "${it.name.lowercase()} ${t.laneHits[it.ordinal]} hits of ${t.laneCards[it.ordinal]} cards" })
         }
+        print(recall.report("  pool, every list the phone would hold, built in %.1f ms a start".format(poolNanos / 1e6 / maxOf(1, recall.starts))))
     }
 
     private fun map(f: File) = RandomAccessFile(f, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()).order(ByteOrder.LITTLE_ENDIAN) }
