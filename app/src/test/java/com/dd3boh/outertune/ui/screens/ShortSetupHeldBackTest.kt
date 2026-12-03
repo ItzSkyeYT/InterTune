@@ -103,7 +103,9 @@ class ShortSetupHeldBackTest {
             .toSet()
         assertEquals(
             setOf(
-                // On a tap of the banner over a list.
+                // On a tap of the banner over a list, and of the same banner a tablet draws across the width above its
+                // line of chips and sort (LibraryStorageBanner, 3 Dec 2026).
+                "ui/component/StoragePermissionBanner.kt",
                 "ui/screens/library/FolderScreen.kt",
                 "ui/screens/library/LibraryAlbumsScreen.kt",
                 "ui/screens/library/LibraryArtistsScreen.kt",

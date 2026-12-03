@@ -282,7 +282,7 @@ fun FolderScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         ScrollToTopManager(navController, lazyListState)
-        val oneHeaderLine = LocalLandscape.current.active
+        val oneHeaderLine = LocalLandscape.current.wide
         LazyColumn(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),

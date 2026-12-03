@@ -181,8 +181,8 @@ fun LibrarySongsScreen(
         }
     }
 
-    // On a phone on its side the chips and the sort row share a line, a half each (Landscape.kt).
-    val oneHeaderLine = LocalLandscape.current.active
+    // On its side, a phone or a tablet, the chips and the sort row share a line, a half each (Landscape.kt).
+    val oneHeaderLine = LocalLandscape.current.wide
     val filterContent = @Composable {
         ChipsRow(
             chips = listOf(

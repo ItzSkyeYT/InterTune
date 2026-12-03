@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.utils
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -73,5 +74,22 @@ class LandscapeSourceTest {
                 .map { "${file.name}: ${it.trim()}" }
         }.toList()
         assertEquals(twice.joinToString("\n"), emptyList<String>(), twice)
+    }
+
+    /**
+     * On a tablet the storage banner a library screen draws above its chips ran half the page in the first half of the
+     * line it shares with the sort row (3 Dec 2026): SideBySide keeps it out of that half there, and the screens that
+     * hand their chips to it give it the banner to draw across the whole width above the line. A phone keeps it as it was.
+     */
+    @Test
+    fun `on a tablet a library's storage banner stands above its line of chips and sort, across the width`() {
+        val landscape = File(sources, "com/dd3boh/outertune/ui/utils/Landscape.kt").readText()
+        assertTrue(landscape, "if (tablet) CompositionLocalProvider(LocalBannerInPlace provides false) { first() } else first()" in landscape)
+        assertTrue(landscape, "if (tablet && banner != null) {" in landscape)
+        for (name in listOf("LibraryScreen", "LibraryAlbumsScreen", "LibraryArtistsScreen", "LibraryPlaylistsScreen")) {
+            val screen = File(sources, "com/dd3boh/outertune/ui/screens/library/$name.kt").readText()
+            assertTrue(name, Regex("""if \(localLibEnable && showStoragePerm && LocalBannerInPlace\.current""").containsMatchIn(screen))
+            assertEquals(name, 2, Regex("""SideBySide\(.*banner = \{ LibraryStorageBanner\(\) \}\)""").findAll(screen).count())
+        }
     }
 }

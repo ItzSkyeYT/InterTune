@@ -8,6 +8,7 @@ package com.dd3boh.outertune.ui.utils
 
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -277,17 +279,37 @@ inline fun <T> LazyListScope.itemsInColumns(
 /**
  * Two things that each ask for the whole width, on one line with a half each: the filter chips
  * and the sort row of a library screen, which upright are two lines one above the other.
+ *
+ * On a tablet the red banner that asks for the storage permission, which a library screen draws
+ * above its chips, is not drawn in the first half ([LocalBannerInPlace]): it ran half the page
+ * there, with the sort row standing in the middle of its height beside it (3 Dec 2026). [banner],
+ * where a screen gives one, stands across the whole width above the line instead. A phone on its
+ * side keeps it in its half, as it was.
  */
 @Composable
-fun SideBySide(first: @Composable () -> Unit, second: @Composable () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box(Modifier.weight(1f)) { first() }
-        Box(Modifier.weight(1f)) { second() }
+fun SideBySide(first: @Composable () -> Unit, second: @Composable () -> Unit, banner: (@Composable () -> Unit)? = null) {
+    val tablet = LocalLandscape.current.tablet
+    val line = @Composable {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (tablet) CompositionLocalProvider(LocalBannerInPlace provides false) { first() } else first()
+            }
+            Box(Modifier.weight(1f)) { second() }
+        }
     }
+    if (tablet && banner != null) {
+        Column(Modifier.fillMaxWidth()) {
+            banner()
+            line()
+        }
+    } else line()
 }
+
+/** Whether a library screen's storage banner is drawn where it stands: not in the first half of a tablet's [SideBySide]. */
+val LocalBannerInPlace = staticCompositionLocalOf { true }
 
 /**
  * A page under a header (an album, a playlist, an artist) on a phone on its side. Upright the

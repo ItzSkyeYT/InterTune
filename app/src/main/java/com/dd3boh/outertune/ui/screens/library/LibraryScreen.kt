@@ -105,6 +105,8 @@ import com.dd3boh.outertune.viewmodels.LibraryViewModel
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.SameTextSize
 import com.dd3boh.outertune.ui.utils.SideBySide
+import com.dd3boh.outertune.ui.utils.LocalBannerInPlace
+import com.dd3boh.outertune.ui.component.LibraryStorageBanner
 import com.dd3boh.outertune.ui.utils.itemsInColumns
 import com.dd3boh.outertune.ui.utils.rememberListColumns
 import com.dd3boh.outertune.viewmodels.libraryKey
@@ -356,8 +358,8 @@ fun LibraryScreen(
         }
     }
 
-    // On a phone on its side the chips and the sort row share a line, a half each (Landscape.kt).
-    val oneHeaderLine = LocalLandscape.current.active
+    // On its side, a phone or a tablet, the chips and the sort row share a line, a half each (Landscape.kt).
+    val oneHeaderLine = LocalLandscape.current.wide
     // The list view runs two rows abreast there, as Songs does.
     val columns = columnsWhileOrdering(rememberListColumns(), canDrag)
     val filterContent = @Composable {
@@ -366,7 +368,8 @@ fun LibraryScreen(
         }
 
         Column {
-            if (localLibEnable && showStoragePerm
+            // On a tablet the line of chips and sort draws it across the whole width above them (SideBySide).
+            if (localLibEnable && showStoragePerm && LocalBannerInPlace.current
             ) {
                 StoragePermissionBanner(
                     onClick = {
@@ -532,7 +535,7 @@ fun LibraryScreen(
                                 contentType = CONTENT_TYPE_HEADER
                             ) {
                                 if (oneHeaderLine) {
-                                    SideBySide({ filterContent() }, { headerContent() })
+                                    SideBySide({ filterContent() }, { headerContent() }, banner = { LibraryStorageBanner() })
                                 } else {
                                     filterContent()
                                 }
@@ -660,7 +663,7 @@ fun LibraryScreen(
                                 contentType = CONTENT_TYPE_HEADER
                             ) {
                                 if (oneHeaderLine) {
-                                    SideBySide({ filterContent() }, { headerContent() })
+                                    SideBySide({ filterContent() }, { headerContent() }, banner = { LibraryStorageBanner() })
                                 } else {
                                     filterContent()
                                 }
