@@ -269,7 +269,7 @@ class ReportTrailTest {
         t.signedIn(true)
         t.songStarted(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, true, false, false)
         t.seeked(61_000)
-        t.paused(); t.paused("the headphones or the speaker went away"); t.resumed()
+        t.paused(); t.paused("the headphones or speaker disconnected"); t.resumed()
         t.playbackError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED")
         t.playbackError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403)
         t.gaveUp(3)
