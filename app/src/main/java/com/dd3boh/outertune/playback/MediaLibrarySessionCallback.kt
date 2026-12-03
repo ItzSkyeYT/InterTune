@@ -322,8 +322,11 @@ class MediaLibrarySessionCallback @Inject constructor(
         // small player in a corner, so no row of what is playing across the top of a tab.
         val own = browser.packageName == context.packageName
         val bar = if (Unreleased.AUTO_REWORK && !own && parentId in AutoBrowse.TABS) listOfNotNull(nowPlaying()) else emptyList()
+        // A page at a time, as the browser asks: Media3 refuses an answer longer than the page asked
+        // for, and handed all 525 songs of a list asked for 50 at a time it threw on the main thread
+        // and the app was gone (#331). Android Auto names no page and is handed it all, as before.
         LibraryResult.ofItemList(
-            bar + when (parentId) {
+            CarSearch.page(bar + when (parentId) {
                 MusicService.ROOT -> if (Unreleased.AUTO_REWORK) carTabs() + carMore() else listOf(
                     browsableMediaItem(
                         MusicService.SONG,
@@ -443,7 +446,7 @@ class MediaLibrarySessionCallback @Inject constructor(
 
                     else -> emptyList()
                 }
-            },
+            }, page, pageSize),
             params
         )
     }
