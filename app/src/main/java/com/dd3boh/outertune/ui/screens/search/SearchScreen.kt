@@ -258,7 +258,7 @@ fun SearchBarContainer(
         SearchBar(
             // The pill, which grows to the whole screen while searching, floats over the page.
             pillModifier = Modifier.tourTarget(Tour.SEARCH_BAR).dpadOverlay(),
-            closedMaxWidth = if (LocalLandscape.current.active) Landscape.PanelMaxWidth else Dp.Unspecified,
+            closedMaxWidth = if (LocalLandscape.current.wide) Landscape.PanelMaxWidth else Dp.Unspecified,
             query = query,
             onQueryChange = onQueryChange,
             onSearch = onSearch,

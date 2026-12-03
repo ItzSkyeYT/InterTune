@@ -642,7 +642,7 @@ fun HomeScreen(
         }
 
         ScrollToTopManager(navController, lazylistState)
-        val tilesBeside = LocalLandscape.current.active
+        val tilesBeside = LocalLandscape.current.wide
         LazyColumn(
             state = lazylistState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -657,7 +657,8 @@ fun HomeScreen(
                 ) {
                     // Upright each tile has an equal share of the row, its title under its icon.
                     // On its side a share of the row is 200dp, and the row a quarter of the
-                    // height: there they are pills at the start, title beside icon.
+                    // height, and on a tablet on its side the tiles stood 286dp apart: there they
+                    // are pills at the start, title beside icon.
                     val tile = if (tilesBeside) Modifier else Modifier.weight(1f)
                     // One size for the titles: the smallest that any of them needs.
                     val titleSize = remember { SameTextSize() }
