@@ -29,11 +29,12 @@ class RecapOnlyFlowerTest {
         assertEquals(Spot.FOUND, usual.at)
         assertTrue(body("fun ColumnScope.AutoFind(").contains("anchor(s, Spot.FOUND)"))
         assertTrue(body("fun ColumnScope.OnlyHero(").contains("anchor(s, Spot.FOUND)"))
-        // The tickets' shapes sit where the design has them: on no spot, so none is left empty.
+        // The tickets' shapes sit where the design has them, but the burst, under the heading on the spot the slide marks.
         for (lines in listOf(listOf(OnlyLine.OWN_FILES), listOf(OnlyLine.AUTO, OnlyLine.OWN_FILES, OnlyLine.WIDGET))) {
             val set = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), lines)).single().set
-            assertTrue(set.values.all { it.at == null })
+            assertEquals(mapOf(ActorId.B to Spot.BURST), set.filterValues { it.at != null }.mapValues { it.value.at })
         }
+        assertTrue(body("private fun TicketsHeading(").contains("s.stage.anchors.put(s.visit, Spot.BURST,"))
         // Each lead is drawn: the tickets, Auto's find, the rooms' huddle.
         assertTrue(slide.contains("Tickets(plan.tickets"))
         assertTrue(slide.contains("AutoFind(auto"))

@@ -45,6 +45,9 @@ internal object Spot {
     const val WEEK = "week"
     const val NIGHT = "night"
     const val BACK = "back"
+
+    /** Under the tickets' heading: where their burst goes (Choreography.burstBelow). */
+    const val BURST = "burst"
 }
 
 /** How a slide's sheet comes in over the last one. */
@@ -116,16 +119,28 @@ internal object Choreography {
         SlideKind.THANKS -> Sheet.Grow(Paper.BLOB2, at = 207f to 780f)
     }
 
+    /** The tickets' burst, its size in the design's pixels: smaller where the lines under the tickets are many. */
+    fun ticketBurst(fewLines: Boolean): Float = if (fewLines) 56f else 40f
+
+    /**
+     * How far below the tickets' heading their burst has its middle, in px: its outer points (half its [size], whatever its
+     * turn), as far again as it drifts at rest, and [air] beyond. So no letter of the heading comes nearer to it than [air],
+     * in any language and at any text size. Beside the heading's last line, as the mock has it, "reconnus à l'oreille" ran
+     * into it in French (3 Dec 2026).
+     */
+    fun burstBelow(size: Float, unit: Float, air: Float): Float = (size / 2f + RecapMotion.Rest.drift.getValue(B).ay) * unit + air
+
     /**
      * Only on InterTune with its tickets (3 Dec 2026, the mock's A): the flower leaves the middle to them. With one line or
      * none under the tickets it sits low on the right, beside that line, and the pill by the tickets; with more lines, which
-     * fill the foot, it goes up by the first ticket's end and the pill is put away.
+     * fill the foot, it goes up by the first ticket's end and the pill is put away. The burst stands where the mock has it
+     * across, and as far down as the slide measures its heading to end (Spot.BURST).
      */
     private fun onlyTickets(fewLines: Boolean) = listOf(
         Poses(
             0f, if (fewLines) mapOf(
                 A to pose(Paper.FLOWER, 410f, 618f, 120f, 8f, listOf(Blue, Sky), listOf(1f, 0f)),
-                B to pose(Paper.BURST, 372f, 148f, 56f, c = listOf(Lemon), spin = 60f),
+                B to pose(Paper.BURST, x = 372f, s = ticketBurst(true), c = listOf(Lemon), spin = 60f, at = Spot.BURST),
                 C to pose(Paper.TRI, 24f, 196f, 50f, 12f, listOf(Ink, Cream), listOf(1f, 0.42f)),
                 D to hide,
                 F to pose(Paper.PILL, 416f, 350f, 92f, 28f, listOf(Blue)),
@@ -134,7 +149,7 @@ internal object Choreography {
                 H to hide,
             ) else mapOf(
                 A to pose(Paper.FLOWER, 414f, 214f, 116f, 8f, listOf(Blue, Sky), listOf(1f, 0f)),
-                B to pose(Paper.BURST, 380f, 158f, 40f, c = listOf(Lemon), spin = 60f),
+                B to pose(Paper.BURST, x = 380f, s = ticketBurst(false), c = listOf(Lemon), spin = 60f, at = Spot.BURST),
                 C to pose(Paper.TRI, 14f, 186f, 44f, 12f, listOf(Ink, Cream), listOf(1f, 0.42f)),
                 D to hide,
                 F to hide,

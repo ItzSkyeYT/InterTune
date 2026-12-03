@@ -19,6 +19,8 @@ import com.dd3boh.outertune.recap.Rooms
 import com.dd3boh.outertune.recap.SongAmount
 import com.dd3boh.outertune.recap.TopSong
 import com.dd3boh.outertune.recap.WhereFrom
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -161,7 +163,7 @@ class RecapOnlyTicketsTest {
             for ((id, pose) in sets.single().set) if (!pose.hide) {
                 if (id.kind == ActorKind.SHAPE) assertTrue("$lines $id has colours", pose.c.isNotEmpty())
                 assertFalse("$lines $id has a size", pose.s.isNaN())
-                assertFalse("$lines $id has a place", pose.x.isNaN() || pose.y.isNaN())
+                assertTrue("$lines $id has a place", pose.at != null || (!pose.x.isNaN() && !pose.y.isNaN()))
                 if (pose.spin > 0f) assertTrue(pose.spin >= RecapMotion.Rest.SLOWEST_TURN_S)
             }
         }
@@ -169,6 +171,14 @@ class RecapOnlyTicketsTest {
         // One line: low on the right beside it, as the mock's thin year. More: up by the first ticket's end, clear of the lines.
         assertTrue(flower(listOf(OnlyLine.OWN_FILES)).y > 500f)
         assertTrue(flower(listOf(OnlyLine.AUTO, OnlyLine.OWN_FILES)).y < 300f)
+        // The burst on the spot the slide measures under its heading, across where the mock has it.
+        for (few in listOf(true, false)) {
+            val burst = Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.TICKETS, emptyList(), if (few) emptyList() else OnlyLine.entries.toList()))
+                .single().set.getValue(ActorId.B)
+            assertEquals(Spot.BURST, burst.at)
+            assertEquals(if (few) 372f else 380f, burst.x)
+            assertEquals(Choreography.ticketBurst(few), burst.s)
+        }
         // Auto's and the rooms' years keep the flower on what leads them.
         assertEquals(Spot.FOUND, Choreography.of(SlideKind.ONLY_HERE, 0, OnlyPlan(OnlyTop.AUTO, emptyList(), OnlyLine.entries.toList())).single().set.getValue(ActorId.A).at)
     }
@@ -203,6 +213,41 @@ class RecapOnlyTicketsTest {
         val stub = body("private fun TicketStub(")
         assertTrue(stub.contains(".padding(bottom = covered)"))
         assertEquals(2, Regex("""\.baselineAt\(""").findAll(stub).count())
+    }
+
+    @Test
+    fun `the burst stands below the heading's measured foot, 12 dp clear of its letters with its points and drift`() {
+        // Beside the heading's last line, as the mock has it, "reconnus à l'oreille" ran into it in French (3 Dec 2026).
+        val s = shown(recap(recognition = tiDie, localPlays = 40))
+        val slides = planSlides(s)
+        val stage = RecapStage(slides, false, 0, 0).apply { resize(1080f, 2340f) }
+        stage.go(slides.indexOfFirst { it.kind == SlideKind.ONLY_HERE } + 1, 0, How.INSTANT)
+        val foot = 600f
+        val air = 36f
+        val below = Choreography.burstBelow(Choreography.ticketBurst(true), stage.unit, air)
+        // The slide's mark: a box of a pixel at the spot, as TicketsHeading puts one under its last line.
+        stage.anchors.put(stage.current.visit, Spot.BURST, Rect(0f, foot + below - 0.5f, 1f, foot + below + 0.5f))
+        repeat(8) { stage.frame(16.0, false) }
+        val b = stage.actors[ActorId.B.ordinal].last!!
+        assertEquals("across, where the mock has it", 372f / 414f * 1080f, b.x, 0.5f)
+        assertEquals(foot + below, b.y, 0.5f)
+        // Its highest point at the top of its drift at rest, whatever its turn: the air from there to the heading's foot.
+        val highest = b.y - b.s / 2f - RecapMotion.Rest.drift.getValue(ActorId.B).ay * stage.unit
+        assertEquals(foot + air, highest, 0.5f)
+        // The slide marks the spot by the same rule, under the foot of the whole heading, from day to day included, as laid out.
+        val heading = body("private fun TicketsHeading(")
+        assertTrue(heading.contains("val belowPx = Choreography.burstBelow(burst, s.unit, air)"))
+        assertTrue(heading.contains("s.stage.anchors.put(s.visit, Spot.BURST, Rect(b.right - 1f, b.bottom + belowPx - 0.5f, b.right, b.bottom + belowPx + 0.5f))"))
+        val measured = heading.substringAfter("Spot.BURST")
+        assertTrue(measured.contains("Words(after") && measured.contains("recap_by_ear_from_to"))
+        assertEquals(12.dp, BURST_AIR)
+    }
+
+    @Test
+    fun `the burst's points reach half its size from its middle, whatever its turn`() {
+        val p = PaperShapes.of(Paper.BURST)
+        val reach = (0 until PaperShapes.N).maxOf { kotlin.math.hypot(p[2 * it] - 50f, p[2 * it + 1] - 50f) }
+        assertEquals(50f, reach, 0.01f)
     }
 
     @Test

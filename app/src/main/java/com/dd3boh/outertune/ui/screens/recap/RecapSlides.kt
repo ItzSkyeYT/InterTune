@@ -100,6 +100,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -1266,7 +1269,7 @@ internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
         when {
             plan.top == OnlyTop.TICKETS && heard != null -> {
                 // The spare room shared out as the mock has it: a little more above the tickets than under them, less at the foot.
-                TicketsHeading(heard, plan.big, s)
+                TicketsHeading(heard, plan.big, Choreography.ticketBurst(plan.lines.size <= 1), s)
                 Grow(room, if (plan.big) 1f else 1.05f)
                 Tickets(plan.tickets, plan.big, s)
                 Grow(room, if (plan.big) 0.93f else 1f)
@@ -1319,25 +1322,43 @@ private fun ColumnScope.AutoFind(auto: AutoFinds, s: SlideScope, room: SlideRoom
 /**
  * How many songs were named by ear, on a strip, the rest of the heading rising after it; under it, from when to when, where
  * the days differ. Big, the strip stands alone and the words go on the line under it, as the mock has them: in one row they
- * broke after "named by" and left "ear" alone on the second line.
+ * broke after "named by" and left "ear" alone on the second line. The heading's measured foot says where the burst of
+ * [burst] design pixels goes (Choreography.burstBelow): 12 dp of air under its last letters, on any phone, in any language,
+ * at any text size.
  */
 @Composable
-private fun TicketsHeading(heard: Recognitions, big: Boolean, s: SlideScope) {
+private fun TicketsHeading(heard: Recognitions, big: Boolean, burst: Float, s: SlideScope) {
     val w = s.words
     val strip = pluralStringResource(R.plurals.recap_by_ear_strip, heard.count, w.number(heard.count))
     val after = pluralStringResource(R.plurals.recap_by_ear_after, heard.count)
-    if (big) {
-        Words("", s, at = 1.2f, style = RecapType.h1, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 6.dp))
-        Words(after, s, at = 1.5f, style = RecapType.h1, colour = s.paper.ink)
-    } else {
-        Words("", s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink, strip = strip, after = after, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
+    // Real px: 12 dp also on a slide drawn smaller to fit a small phone (RecapFit.zoom).
+    val air = BURST_AIR.value * LocalContext.current.resources.displayMetrics.density
+    val belowPx = Choreography.burstBelow(burst, s.unit, air)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { c ->
+                // The burst's spot, under the heading's foot: its last line's box, which holds every letter, descenders included.
+                val b = c.boundsInRoot()
+                s.stage.anchors.put(s.visit, Spot.BURST, Rect(b.right - 1f, b.bottom + belowPx - 0.5f, b.right, b.bottom + belowPx + 0.5f))
+            },
+    ) {
+        if (big) {
+            Words("", s, at = 1.2f, style = RecapType.h1, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 6.dp))
+            Words(after, s, at = 1.5f, style = RecapType.h1, colour = s.paper.ink)
+        } else {
+            Words("", s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink, strip = strip, after = after, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (heard.firstDay != heard.lastDay) Text(
+            stringResource(R.string.recap_by_ear_from_to, w.day(heard.firstDay), w.day(heard.lastDay)),
+            fontSize = 15.sp, lineHeight = 1.35.em, color = s.paper.ink2,
+            modifier = Modifier.padding(top = 8.dp).enter(s, Entrance.UP, 1.9f),
+        )
     }
-    if (heard.firstDay != heard.lastDay) Text(
-        stringResource(R.string.recap_by_ear_from_to, w.day(heard.firstDay), w.day(heard.lastDay)),
-        fontSize = 15.sp, lineHeight = 1.35.em, color = s.paper.ink2,
-        modifier = Modifier.padding(top = 8.dp).enter(s, Entrance.UP, 1.9f),
-    )
 }
+
+/** The least air between the tickets' heading and their burst. */
+internal val BURST_AIR = 12.dp
 
 /** The tickets' papers, the latest first. */
 private val TICKET_PAPERS = listOf(RecapInk.Lemon, RecapInk.Cream, RecapInk.Sky)
