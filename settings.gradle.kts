@@ -18,6 +18,8 @@ include(":lrclib")
 include(":lastfm")
 include(":listenbrainz")
 include(":fingerprint")
+// The 0.14 recommendations engine's new code: plain Kotlin, ready for a Kotlin Multiplatform core.
+include(":recs")
 include(":mix")
 include(":material-color-utilities")
 include(":ffMetadataEx")

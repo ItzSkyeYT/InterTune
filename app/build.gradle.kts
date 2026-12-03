@@ -431,6 +431,8 @@ dependencies {
     implementation(project(":fingerprint"))
     // AutoMix's analysis, planning and mixing, pure Kotlin like the fingerprint code (Unreleased.AUTOMIX).
     implementation(project(":mix"))
+    // The 0.14 recommendations engine's new code, plain Kotlin with no Android (recs/build.gradle.kts).
+    implementation(project(":recs"))
     implementation(project(":innertube"))
     implementation(project(":sabr"))
     implementation(libs.ktor.client.okhttp)
