@@ -10,7 +10,7 @@ import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SectionListRenderer
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
-import com.zionhuang.innertube.models.oddElements
+import com.zionhuang.innertube.models.splitBySeparator
 
 data class HomePage(
     val chips: List<Chip>?,
@@ -62,8 +62,9 @@ data class HomePage(
                     renderer.contents.mapNotNull {
                         it.musicResponsiveListItemRenderer
                     }.mapNotNull {
-                        // Same rows search results are built from, reused rather than rewritten.
-                        SearchSummaryPage.fromMusicResponsiveListItemRenderer(it)
+                        // Same rows search results are built from, reused rather than rewritten,
+                        // but with no kind of thing in front of the artist: see labelled.
+                        SearchSummaryPage.fromMusicResponsiveListItemRenderer(it, labelled = false)
                     }
                 }
 
@@ -84,7 +85,8 @@ data class HomePage(
                             musicVideoType = renderer.musicVideoType,
                             id = renderer.navigationEndpoint.watchEndpoint?.videoId ?: return null,
                             title = renderer.title.runs?.firstOrNull()?.text ?: return null,
-                            artists = listOfNotNull(renderer.subtitle?.runs?.firstOrNull()?.let {
+                            // Never a play or view count standing where the artist goes: see PageHelper.credit.
+                            artists = listOfNotNull(PageHelper.credit(renderer.subtitle?.runs?.splitBySeparator()?.firstOrNull())?.firstOrNull()?.let {
                                 Artist(
                                     name = it.text,
                                     id = it.navigationEndpoint?.browseEndpoint?.browseId
@@ -106,7 +108,7 @@ data class HomePage(
                                 ?.musicPlayButtonRenderer?.playNavigationEndpoint
                                 ?.watchPlaylistEndpoint?.playlistId ?: return null,
                             title = renderer.title.runs?.firstOrNull()?.text ?: return null,
-                            artists = renderer.subtitle?.runs?.oddElements()?.drop(1)?.map {
+                            artists = PageHelper.credit(renderer.subtitle?.runs)?.drop(1)?.map {
                                 Artist(
                                     name = it.text,
                                     id = it.navigationEndpoint?.browseEndpoint?.browseId

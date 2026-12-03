@@ -10,7 +10,6 @@ import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.Run
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
-import com.zionhuang.innertube.models.oddElements
 import com.zionhuang.innertube.utils.parseTime
 
 data class LibraryPage(
@@ -83,13 +82,8 @@ data class LibraryPage(
                         title = renderer.flexColumns.firstOrNull()
                             ?.musicResponsiveListItemFlexColumnRenderer?.text
                             ?.runs?.firstOrNull()?.text ?: return null,
-                        artists = renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.oddElements()
-                            ?.map {
-                                Artist(
-                                    name = it.text,
-                                    id = it.navigationEndpoint?.browseEndpoint?.browseId
-                                )
-                            } ?: emptyList(),
+                        artists = PageHelper.artistsIn(renderer.flexColumns.getOrNull(1)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs)
+                            ?: emptyList(),
                         album = renderer.flexColumns.getOrNull(2)?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.firstOrNull()
                             ?.let {
                                 Album(

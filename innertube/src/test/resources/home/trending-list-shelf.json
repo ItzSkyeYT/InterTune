@@ -1,0 +1,169 @@
+{
+ "header": {
+  "musicCarouselShelfBasicHeaderRenderer": {
+   "title": {
+    "runs": [
+     {
+      "text": "Trending"
+     }
+    ]
+   }
+  }
+ },
+ "contents": [
+  {
+   "musicResponsiveListItemRenderer": {
+    "flexColumns": [
+     {
+      "musicResponsiveListItemFlexColumnRenderer": {
+       "text": {
+        "runs": [
+         {
+          "text": "Roulette Russe",
+          "navigationEndpoint": {
+           "watchEndpoint": {
+            "videoId": "x-PnocmaZ8Y",
+            "playlistId": "OLAK5uy_mnRyLDuByhBA_r8-L9ugjllTxfVytwAp0",
+            "watchEndpointMusicSupportedConfigs": {
+             "watchEndpointMusicConfig": {
+              "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+             }
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "musicResponsiveListItemFlexColumnRenderer": {
+       "text": {
+        "runs": [
+         {
+          "text": "Lagui",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "UCqjYDjofnynW6u4SEz7lSyA",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+             }
+            }
+           }
+          }
+         },
+         {
+          "text": " • "
+         },
+         {
+          "text": "2.8M views"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "musicResponsiveListItemFlexColumnRenderer": {
+       "text": null
+      }
+     }
+    ],
+    "thumbnail": {
+     "musicThumbnailRenderer": {
+      "thumbnail": {
+       "thumbnails": [
+        {
+         "url": "https://i.ytimg.com/vi/x-PnocmaZ8Y/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3lPbZmwB69UcGiv6pycKZz2KEIvVQ",
+         "width": 400,
+         "height": 225
+        }
+       ]
+      }
+     }
+    },
+    "playlistItemData": {
+     "videoId": "x-PnocmaZ8Y"
+    }
+   }
+  },
+  {
+   "musicResponsiveListItemRenderer": {
+    "flexColumns": [
+     {
+      "musicResponsiveListItemFlexColumnRenderer": {
+       "text": {
+        "runs": [
+         {
+          "text": "12",
+          "navigationEndpoint": {
+           "watchEndpoint": {
+            "videoId": "ihRnBGjz7T8",
+            "playlistId": "OLAK5uy_mnRyLDuByhBA_r8-L9ugjllTxfVytwAp0",
+            "watchEndpointMusicSupportedConfigs": {
+             "watchEndpointMusicConfig": {
+              "musicVideoType": "MUSIC_VIDEO_TYPE_OMV"
+             }
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     },
+     {
+      "musicResponsiveListItemFlexColumnRenderer": {
+       "text": {
+        "runs": [
+         {
+          "text": "Mauvais djo",
+          "navigationEndpoint": {
+           "browseEndpoint": {
+            "browseId": "UCmz_Ex4zmTVXvBSzXW_JnKw",
+            "browseEndpointContextSupportedConfigs": {
+             "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+             }
+            }
+           }
+          }
+         },
+         {
+          "text": " • "
+         },
+         {
+          "text": "2.4M views"
+         }
+        ]
+       }
+      }
+     },
+     {
+      "musicResponsiveListItemFlexColumnRenderer": {
+       "text": null
+      }
+     }
+    ],
+    "thumbnail": {
+     "musicThumbnailRenderer": {
+      "thumbnail": {
+       "thumbnails": [
+        {
+         "url": "https://i.ytimg.com/vi/ihRnBGjz7T8/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mhTVFs5YyaM6IZ2XCSnd1dSlVTRA",
+         "width": 400,
+         "height": 225
+        }
+       ]
+      }
+     }
+    },
+    "playlistItemData": {
+     "videoId": "ihRnBGjz7T8"
+    }
+   }
+  }
+ ],
+ "itemSize": "COLLECTION_STYLE_ITEM_SIZE_MEDIUM",
+ "numItemsPerColumn": 4
+}

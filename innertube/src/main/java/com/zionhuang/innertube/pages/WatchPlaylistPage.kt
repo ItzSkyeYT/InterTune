@@ -50,7 +50,10 @@ object WatchPlaylistPage {
             ?.mapNotNull { (it as? JsonObject)?.string("url") }?.lastOrNull() ?: return null
         val byline = (row.obj("longBylineText") ?: row.obj("shortBylineText"))
             ?.let { it["runs"] as? JsonArray }?.firstOrNull() as? JsonObject
-        val artist = byline?.string("text")?.let(::channelName)?.takeIf { it.isNotBlank() }
+        // Never a view count standing where the channel goes: see PageHelper.readsAsCount.
+        val artist = byline?.string("text")
+            ?.takeUnless { byline.obj("navigationEndpoint") == null && PageHelper.readsAsCount(it) }
+            ?.let(::channelName)?.takeIf { it.isNotBlank() }
         val artistId = byline?.obj("navigationEndpoint")?.obj("browseEndpoint")?.string("browseId")
         return SongItem(
             id = id,
