@@ -68,7 +68,8 @@ class CastAtTopTest {
         val at = calls.single()
         assertEquals("if (tabletTwoPane) {", player.substring(player.lastIndexOf("if (", at), at).lines().first().trim())
         val call = player.substring(at, player.indexOf("\n                            )", at))
-        assertTrue(call, ".align(Alignment.TopEnd)" in call && ".padding(end = 4.dp)" in call)
+        // Its icon level with the cover's top and on the gutter, with the title's line (TabletPlayerSpacingTest).
+        assertTrue(call, ".align(Alignment.TopEnd)" in call && ".padding(top = queueLayout.artworkPadding - IconButtonInset, end = PlayerHorizontalPadding - IconButtonInset)" in call)
         // The pinned one is not drawn on a tablet's two panes, so it never shows twice.
         assertTrue("val castShown = castLook != null && !tabletTwoPane" in player)
     }

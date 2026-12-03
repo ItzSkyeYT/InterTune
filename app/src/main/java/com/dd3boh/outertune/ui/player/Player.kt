@@ -2256,6 +2256,11 @@ fun BottomSheetPlayer(
                                 smallWindow = compactPlayer,
                                 modifier = Modifier
 //                                .width(horizontalLazyGridItemWidth)
+                                    // A tablet's cover fills the height it is given, so it touched the top of
+                                    // the screen and the title's line: the same room above and below as the
+                                    // strip of covers that swipes to skip has (artworkPadding, 24dp). Upright
+                                    // the cover is held back by the width and centred, so it has room already.
+                                    .then(if (tabletTwoPane) Modifier.padding(vertical = queueLayout.artworkPadding) else Modifier)
                                     .animateContentSize(),
                                 sliderPositionProvider = { sliderPosition },
                                 showLyricsOnClick = true,
@@ -2289,17 +2294,17 @@ fun BottomSheetPlayer(
                         }
 
                         // A tablet's two panes keep the cast button where they always had it, laid over the
-                        // empty top right corner, under the status bar, so nothing else on the player moves
-                        // or changes size for it; their buttons by the title leave it out (castShown).
-                        // Everywhere else it is one of the player's buttons since 0.13 (PlayerPin.CAST, his
-                        // word of 20 Nov 2026).
+                        // empty top right corner, so nothing else on the player moves or changes size for it;
+                        // their buttons by the title leave it out (castShown). Its icon's top is level with
+                        // the cover's and its right edge with the title's line and the seek bar's, on the
+                        // gutter (IconButtonInset: the button's room around its icon). Everywhere else it is
+                        // one of the player's buttons since 0.13 (PlayerPin.CAST, his word of 20 Nov 2026).
                         if (tabletTwoPane) {
                             CastButton(
                                 tint = onBackgroundColor,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                    .padding(end = 4.dp)
+                                    .padding(top = queueLayout.artworkPadding - IconButtonInset, end = PlayerHorizontalPadding - IconButtonInset)
                                     .tourTarget(Tour.PLAYER_CAST)
                             )
                         }
@@ -2339,7 +2344,14 @@ fun BottomSheetPlayer(
                             }
                         }
                     } else {
-                        coverBox(Modifier.weight(1f))
+                        // On a tablet the cover's room starts under the same edge as the queue's beside
+                        // it (safe drawing: a notch as well as the status bar), so the two halves start
+                        // on one line. The status bar's part is taken here, and the cover's own padding
+                        // for it adds nothing more.
+                        coverBox(
+                            if (tabletTwoPane) Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                            else Modifier.weight(1f)
+                        )
                     }
 
                     // Shrunk as a block when the window is too short for them, as the landscape
@@ -2439,6 +2451,7 @@ fun BottomSheetPlayer(
             backdrop = if (liquidGlass && Unreleased.GLASS_QUEUE) playerBackdrop else null,
             glassIntensity = glassIntensity,
             backClosesPlayer = queueBack(queueBackClosesPlayer, compact = queueLayout.compactSheet, tabletPane = tabletTwoPane) == QueueBack.CLOSE_PLAYER,
+            handleUnderPlayer = tabletTwoPane,
         )
 
         // Upright, the controls stand in the half of the queue's strip that its arrow gave up (his pick of 27 Nov 2026),
@@ -2521,6 +2534,9 @@ fun BottomSheetPlayer(
  * tablet does not need because the queue is permanently beside the player.
  */
 private val TabletQueueHandleReserve = 48.dp
+
+/** The room a 48dp icon button leaves around its 24dp icon, to line the icon itself up with what is beside it. */
+private val IconButtonInset = 12.dp
 
 /** The side gutter of a small player, Material's margin for a compact window. */
 private val CompactPlayerGutter = 16.dp

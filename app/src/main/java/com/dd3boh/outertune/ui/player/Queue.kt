@@ -362,6 +362,12 @@ fun QueueSheet(
      * selection or a search in it is left first either way, by its own handlers further in.
      */
     backClosesPlayer: Boolean = false,
+    /**
+     * A tablet's two panes: the handle stands under the player's controls, at the foot of the pane the player has,
+     * 36dp under them as upright (their 24dp and the button's 12dp around its arrow). Across the whole width and at the
+     * top of the strip it sat in the middle of the screen, between the panes, 4dp under the controls.
+     */
+    handleUnderPlayer: Boolean = false,
 ) {
     Log.v("QueueSheet", "Q-1")
     val haptic = LocalHapticFeedback.current
@@ -380,9 +386,10 @@ fun QueueSheet(
             Log.v("QueueSheet", "Q-2")
             if (showHandle) Row(
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = if (handleUnderPlayer) Alignment.Bottom else Alignment.Top,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxHeight()
+                    .fillMaxWidth(if (handleUnderPlayer) 0.5f else 1f)
                     .windowInsetsPadding(
                         WindowInsets.systemBars
                             .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
@@ -1298,7 +1305,14 @@ fun BoxScope.QueueContent(
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                // The tablet's pane (songsOnly) lines its title up with what is around it: its letters start
+                // over the songs' pictures, 14dp in (the row's 8dp and the picture's 6dp), and their top is level
+                // with the player's cover, 24dp down (the 24sp letters start 4dp into their line); the lock
+                // stands over the songs' drag handles. Upright and in the queue's sheet, as it always was.
+                .then(
+                    if (songsOnly) Modifier.padding(start = 14.dp, top = 20.dp, end = 24.dp, bottom = 8.dp)
+                    else Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
