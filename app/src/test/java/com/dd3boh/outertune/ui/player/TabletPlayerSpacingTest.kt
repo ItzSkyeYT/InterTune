@@ -112,6 +112,14 @@ class TabletPlayerSpacingTest {
     }
 
     @Test
+    fun `lyrics in a tablet's small cover box keep their fades to a quarter of its height`() {
+        // At 960x600 dp in Connected the box is 183dp tall: 64dp of fade at each end left one line in sight.
+        assertEquals(2, Regex("""smallWindow = compactPlayer \|\| tabletTwoPane,""").findAll(player).count())
+        assertEquals(45.75f, com.dd3boh.outertune.ui.component.lyricsFadeLength(183.dp, smallWindow = true).value, 0.01f)
+        assertEquals(64.dp, com.dd3boh.outertune.ui.component.lyricsFadeLength(589.dp, smallWindow = true))
+    }
+
+    @Test
     fun `upright nothing moved`() {
         val phone = player.substringAfter("} else Column(").substringBefore("// The right pane.")
         assertTrue(phone, ".padding(bottom = queueReserve - queueLayout.outputRoom)" in phone)

@@ -2242,7 +2242,10 @@ fun BottomSheetPlayer(
                             // No room for a cover worth the name, so none rather than a sliver.
                         } else if (!swipeToSkip) {
                             Thumbnail(
-                                smallWindow = compactPlayer,
+                                // A tablet's column can leave the lyrics in the cover's place under 200dp (960x600 dp,
+                                // Connected): there too their fades take a quarter of the height and not 64dp at each
+                                // end, which met in the middle and left one line in sight (lyricsFadeLength).
+                                smallWindow = compactPlayer || tabletTwoPane,
                                 modifier = Modifier
 //                                .width(horizontalLazyGridItemWidth)
                                     .animateContentSize(),
@@ -2264,7 +2267,7 @@ fun BottomSheetPlayer(
                                 onSkip = { forward -> skipFromArtwork(playerConnection, forward) },
                             ) {
                                 Thumbnail(
-                                    smallWindow = compactPlayer,
+                                    smallWindow = compactPlayer || tabletTwoPane,
                                     modifier = Modifier
                                         .width(maxWidth)
                                         .animateContentSize(),
