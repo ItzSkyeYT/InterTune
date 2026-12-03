@@ -109,7 +109,7 @@
     <string name="sync_progress_success">Synchronisation terminée</string>
     <string name="tab_arrangement_home_required">L\'onglet Accueil est obligatoire.</string>
     <string name="scanner_manual_btn">Déclencher la synchronisation manuelle</string>
-    <string name="scanner_missing_storage_perm">Le scanner local a besoin de l\'autorisation de stockage.</string>
+    <string name="scanner_missing_storage_perm">Le scanner de médias locaux nécessite des autorisations d\'accès au stockage pour fonctionner</string>
     <string name="scanner_scan_fail">Échec de l\'analyse</string>
     <string name="scanner_ytm_link_fail">La tâche de liaison des artistes YouTube a échoué</string>
     <string name="scanner_ytm_link_success">Le travail de création de liens vers les artistes YouTube est terminé</string>
@@ -1314,7 +1314,7 @@
     </plurals>
     <string name="recommendations_recent_not_counted">, pas comptée comme lecture</string>
     <string name="recommendations_recent_yesterday">hier à %1$s</string>
-    <string name="recommendations_recent_day_time">%1$s à %2$s</string>
+    <string name="recommendations_recent_day_time">%1$s, %2$s</string>
     <string name="recommendations_recent_not_learned">, ne lui apprend rien</string>
     <string name="recommendations_origin_search">recherche</string>
     <string name="recommendations_origin_quick_picks">Sélection Rapide</string>
@@ -2864,9 +2864,9 @@
     <string name="recap_this_year_here">Tout ici vient de cette année, calculé sur ce téléphone.</string>
     <string name="recap_note_read_kick">De votre Recap %1$s</string>
     <plurals name="recap_note_read_title">
-        <item quantity="one">Un mot de %1$s</item>
-        <item quantity="many">%2$s mots de %1$s</item>
-        <item quantity="other">%2$s mots de %1$s</item>
+        <item quantity="one">%2$s note de votre %1$s</item>
+        <item quantity="many">%2$s notes provenant de vos %1$s</item>
+        <item quantity="other">%2$s notes provenant de vos %1$s</item>
     </plurals>
     <string name="recap_note_read_strip">vous, il y a un an</string>
     <string name="recap_note_written_on">Écrit le %1$s</string>
@@ -2877,7 +2877,7 @@
     <string name="recap_alert_title">Votre Recap %1$s est là</string>
     <string name="recap_alert_line">Votre année en musique, prête quand vous l\'êtes.</string>
     <plurals name="recap_alert_notes" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Et un mot de vous, il y a un an</item>
+        <item quantity="one">Et %1$d mot de vous, il y a un an</item>
         <item quantity="many">Et %1$d mots de vous, il y a un an</item>
         <item quantity="other">Et %1$d mots de vous, il y a un an</item>
     </plurals>
@@ -3081,9 +3081,9 @@
     <string name="recap_line_first">Écouté pour la première fois le %1$s.</string>
     <string name="recap_skipped_kick">Celui que vous zappiez sans arrêt</string>
     <plurals name="recap_skipped_times" tools:ignore="ImpliedQuantity">
-        <item quantity="one">fois zappé</item>
-        <item quantity="many">fois zappé</item>
-        <item quantity="other">fois zappé</item>
+        <item quantity="one">passé</item>
+        <item quantity="many">passés</item>
+        <item quantity="other">passés</item>
     </plurals>
     <plurals name="recap_skipped_finished">
         <item quantity="one">Vous l\'avez quand même laissé finir %1$s fois.</item>
@@ -3093,9 +3093,9 @@
     <string name="recap_skipped_never">Il n\'est jamais allé jusqu\'au bout.</string>
     <string name="recap_skipped_stamp">Zappé</string>
     <plurals name="recap_skips">
-        <item quantity="one">%1$s fois zappé</item>
-        <item quantity="many">%1$s fois zappé</item>
-        <item quantity="other">%1$s fois zappé</item>
+        <item quantity="one">%1$s passé</item>
+        <item quantity="many">%1$s passés</item>
+        <item quantity="other">%1$s passés</item>
     </plurals>
     <string name="recap_back_kick">Celui que vous avez retrouvé</string>
     <string name="recap_back_stamp">De retour</string>
