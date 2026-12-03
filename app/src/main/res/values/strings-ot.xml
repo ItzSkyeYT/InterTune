@@ -1167,6 +1167,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="discover_something_new">Discover something new</string>
     <string name="discover_row_description">A row under Quick picks of songs you have never played</string>
     <string name="discover_row_info">Songs you\'ve never played, picked from what you listen to. Pull down to get others.</string>
+    <!-- Home's shelf of the playlists ListenBrainz makes for a connected account (Unreleased.LB_RECS), held from translators until it ships. -->
+    <string name="listenbrainz_recs_title" translatable="false">From ListenBrainz</string>
+    <plurals name="listenbrainz_recs_missing" translatable="false">
+        <item quantity="one">%1$d not found</item>
+        <item quantity="other">%1$d not found</item>
+    </plurals>
     <string name="recognition_service_none_heard">Nothing recognised yet</string>
     <string name="recognition_service_stop">Stop</string>
     <plurals name="recognition_service_added">
@@ -1335,6 +1341,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="chip_learning">Play a few things while %1$s is on and this row will learn it: %2$d of %3$d so far.</string>
     <string name="reason_new">New to you</string>
     <string name="reason_wildcard">A wildcard from your related songs</string>
+    <!-- A Discover card ListenBrainz picked (Unreleased.LB_RECS), held from translators until it ships. -->
+    <string name="reason_listenbrainz" translatable="false">Picked for you by ListenBrainz</string>
     <string name="quick_picks_try_both_label">Try both: Best recommendations and the other source, one after the other</string>
     <string name="quick_picks_showing_library">Showing your library\'s picks: not enough listening yet for Best recommendations</string>
     <string name="quick_picks_showing_youtube">Showing YouTube\'s picks: not enough listening yet for Best recommendations</string>

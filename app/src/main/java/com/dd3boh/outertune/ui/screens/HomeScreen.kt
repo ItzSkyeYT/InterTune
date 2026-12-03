@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import com.dd3boh.outertune.viewmodels.CardReason
+import com.dd3boh.outertune.viewmodels.LISTENBRAINZ_REASON
 import com.dd3boh.outertune.viewmodels.ytRowOnScreenFor
 import com.dd3boh.outertune.constants.ShowReasonsKey
 import com.dd3boh.outertune.utils.seenSlots
@@ -282,6 +283,7 @@ fun HomeScreen(
     val keepListening by viewModel.keepListening.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
+    val listenBrainzShelf by viewModel.listenBrainzShelf.collectAsState()
     val homePage by viewModel.homePage.collectAsState()
     val explorePage by viewModel.explorePage.collectAsState()
 
@@ -1183,6 +1185,33 @@ fun HomeScreen(
                 }
             }
 
+            // The playlists ListenBrainz made for the connected account (Unreleased.LB_RECS), under the rows made
+            // from the listener's own listening here, each played from its first song.
+            listenBrainzShelf.takeIf { Unreleased.LB_RECS && it.isNotEmpty() }?.let { shelf ->
+                item(key = "listenbrainz_title", contentType = HOME_TITLE) {
+                    NavigationTitle(
+                        title = stringResource(R.string.listenbrainz_recs_title),
+                        modifier = Modifier.animateItem()
+                    )
+                }
+
+                item(key = "listenbrainz_row", contentType = HOME_ROW) {
+                    ListenBrainzShelf(
+                        playlists = shelf,
+                        onPlay = { playlist ->
+                            playerConnection.playQueue(
+                                ListQueue(
+                                    title = playlist.name,
+                                    items = playlist.songs.map { it.toMediaMetadata() },
+                                ),
+                                origin = PlayOrigin.HOME_ROW,
+                            )
+                        },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+
             accountPlaylists?.takeIf { it.isNotEmpty() }?.let { accountPlaylists ->
                 item(key = "account_title", contentType = HOME_TITLE) {
                     NavigationTitle(
@@ -1490,6 +1519,7 @@ private fun reasonText(reason: CardReason): String = when (reason.key) {
     "x_co" -> stringResource(R.string.reason_co)
     "new_to_you" -> stringResource(R.string.reason_new)
     "wildcard" -> stringResource(R.string.reason_wildcard)
+    LISTENBRAINZ_REASON -> stringResource(R.string.reason_listenbrainz)
     else -> stringResource(R.string.reason_activation)
 }
 

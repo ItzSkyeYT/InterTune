@@ -1,0 +1,394 @@
+{
+ "playlist": {
+  "annotation": "We made this Daily Jams playlist from your recommended tracks to create a comfortable playlist of music you've not listened to recently.",
+  "creator": "troi-bot",
+  "date": "2026-11-22T23:02:57.778110+00:00",
+  "extension": {
+   "https://musicbrainz.org/doc/jspf#playlist": {
+    "additional_metadata": {
+     "algorithm_metadata": {
+      "source_patch": "daily-jams"
+     },
+     "expires_at": "2026-12-06T23:02:51.268054"
+    },
+    "collaborators": [
+     "example_listener"
+    ],
+    "created_for": "example_listener",
+    "creator": "troi-bot",
+    "last_modified_at": "2026-11-22T23:02:57.778110+00:00",
+    "public": true
+   }
+  },
+  "identifier": "https://listenbrainz.org/playlist/b3c266c5-a45c-4c8c-88cf-35a5a39826dd",
+  "title": "Daily Jams for example_listener, 2026-11-23 Mon",
+  "track": [
+   {
+    "album": "Island Songs",
+    "creator": "Ólafur Arnalds",
+    "duration": 235000,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Ólafur Arnalds",
+         "artist_mbid": "6655955b-1c1e-4bcb-84e4-81bcd9efab30",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 15051053192,
+       "caa_release_mbid": "086c9065-9437-40ba-9980-32faa925a42c"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/6655955b-1c1e-4bcb-84e4-81bcd9efab30"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/e6c231a6-4e82-47e7-b8e2-8bd5d92b4474"
+    ],
+    "title": "Particles"
+   },
+   {
+    "album": "A Moment Apart",
+    "creator": "ODESZA feat. Naomi Wild",
+    "duration": 215130,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "ODESZA",
+         "artist_mbid": "2e222fce-02ae-4221-b1c6-3c3242b423b6",
+         "join_phrase": " feat. "
+        },
+        {
+         "artist_credit_name": "Naomi Wild",
+         "artist_mbid": "f07a2fca-e37b-4f1b-bae0-9e49b8a0b412",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 33337086792,
+       "caa_release_mbid": "809d0d8c-1958-46a5-ab4a-89710ea95736"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/2e222fce-02ae-4221-b1c6-3c3242b423b6",
+       "https://musicbrainz.org/artist/f07a2fca-e37b-4f1b-bae0-9e49b8a0b412"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/868cdd62-00a9-4fe9-afbd-74ec9f8901fd"
+    ],
+    "title": "Higher Ground"
+   },
+   {
+    "album": "Tomorrow’s Harvest",
+    "creator": "Boards of Canada",
+    "duration": 222466,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Boards of Canada",
+         "artist_mbid": "69158f97-4c07-4c4e-baf8-4e4ab1ed666e",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 4293243591,
+       "caa_release_mbid": "d1f52538-291c-45a3-80a1-ac601f84ab87"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/69158f97-4c07-4c4e-baf8-4e4ab1ed666e"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/28b58f86-dc23-4745-ba8d-1964f2c1c23a"
+    ],
+    "title": "Cold Earth"
+   },
+   {
+    "album": "The Campfire Headphase",
+    "creator": "Boards of Canada",
+    "duration": 300186,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Boards of Canada",
+         "artist_mbid": "69158f97-4c07-4c4e-baf8-4e4ab1ed666e",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 31180848258,
+       "caa_release_mbid": "21f8abb6-d3ce-4047-9b53-c3ccc4783eef"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/69158f97-4c07-4c4e-baf8-4e4ab1ed666e"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/ef756a43-0905-4e59-8f05-a6b2bd977aa8"
+    ],
+    "title": "Dayvan Cowboy"
+   },
+   {
+    "album": "Carboot Soul",
+    "creator": "Nightmares on Wax",
+    "duration": 380306,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Nightmares on Wax",
+         "artist_mbid": "b8c5cc4f-239f-4e02-b46f-b040b77c2030",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 6927015224,
+       "caa_release_mbid": "b233430b-4d27-4994-b32e-114c6966e895"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/b8c5cc4f-239f-4e02-b46f-b040b77c2030"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/67240386-0f5d-4592-ad63-e94797d0473d"
+    ],
+    "title": "Les Nuits"
+   },
+   {
+    "album": "Portraits",
+    "creator": "Maribou State feat. Pedestrian",
+    "duration": 247000,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Maribou State",
+         "artist_mbid": "72034a05-bcd8-40c2-8255-3ee4ac0e7ef0",
+         "join_phrase": " feat. "
+        },
+        {
+         "artist_credit_name": "Pedestrian",
+         "artist_mbid": "d2aec88d-89ef-4be1-8b68-b86a5ff7cfe5",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 21019839116,
+       "caa_release_mbid": "90e55a78-c4d3-4c87-936f-f9478e0e9ef7"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/72034a05-bcd8-40c2-8255-3ee4ac0e7ef0",
+       "https://musicbrainz.org/artist/d2aec88d-89ef-4be1-8b68-b86a5ff7cfe5"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/55bd8c92-6a5f-4876-993b-109ea23887c5"
+    ],
+    "title": "The Clown"
+   },
+   {
+    "album": "Sonido cósmico",
+    "creator": "Hermanos Gutiérrez",
+    "duration": 157386,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Hermanos Gutiérrez",
+         "artist_mbid": "82b922a4-410d-4b89-ac2e-c0d1f00136cd",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 38049475749,
+       "caa_release_mbid": "d36eb726-26f9-4f47-ae1a-15c4ef451d86"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/82b922a4-410d-4b89-ac2e-c0d1f00136cd"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/8ed06fa3-28b9-45c4-876a-4edda6535257"
+    ],
+    "title": "Cumbia lunar"
+   },
+   {
+    "album": "Eingya",
+    "creator": "Helios",
+    "duration": 361880,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Helios",
+         "artist_mbid": "50a32791-ee43-4c67-aabc-3dc65e4a9838",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 4469616343,
+       "caa_release_mbid": "bdbeeba8-11c2-49aa-b01d-eb445af7f44c"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/50a32791-ee43-4c67-aabc-3dc65e4a9838"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/93de842a-1150-4d00-92a2-c7006975ca38"
+    ],
+    "title": "Bless This Morning Year"
+   },
+   {
+    "album": "Isles",
+    "creator": "Bicep",
+    "duration": 200240,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Bicep",
+         "artist_mbid": "10e8f0df-90f9-4957-aedd-c4e0d187e3a8",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 28387736026,
+       "caa_release_mbid": "32d2437b-3975-4445-a5b3-b4e6ceb35fd9"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/10e8f0df-90f9-4957-aedd-c4e0d187e3a8"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/418bce6c-1195-4cf2-b5c0-4cf163acbd46"
+    ],
+    "title": "Lido"
+   },
+   {
+    "album": "Suzuki",
+    "creator": "Tosca",
+    "duration": 364000,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Tosca",
+         "artist_mbid": "3231d12a-c42d-4977-b2a4-a6e4d87978e1",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 13276098607,
+       "caa_release_mbid": "505f0ee9-6113-46aa-b44e-fbae0bcff839"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/3231d12a-c42d-4977-b2a4-a6e4d87978e1"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/9e866291-4231-473f-9e47-f16fb0a607da"
+    ],
+    "title": "Suzuki"
+   },
+   {
+    "album": "Begin Again",
+    "creator": "Ben Böhmer feat. lau.ra",
+    "duration": 253000,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Ben Böhmer",
+         "artist_mbid": "e4f12dfc-1ee7-4250-8e24-549b6d46676d",
+         "join_phrase": " feat. "
+        },
+        {
+         "artist_credit_name": "lau.ra",
+         "artist_mbid": "b506a9db-0129-47d5-9ee1-cd78a73213f4",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 30498093733,
+       "caa_release_mbid": "6d36a06e-dc0e-4b72-9509-eb953eede4f4"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/e4f12dfc-1ee7-4250-8e24-549b6d46676d",
+       "https://musicbrainz.org/artist/b506a9db-0129-47d5-9ee1-cd78a73213f4"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/62a53799-6877-4acb-9206-72544ea6c261"
+    ],
+    "title": "Erase"
+   },
+   {
+    "album": "LP5",
+    "creator": "Apparat",
+    "duration": 272000,
+    "extension": {
+     "https://musicbrainz.org/doc/jspf#track": {
+      "added_at": "2026-11-22T23:02:57.774814+00:00",
+      "added_by": "troi-bot",
+      "additional_metadata": {
+       "artists": [
+        {
+         "artist_credit_name": "Apparat",
+         "artist_mbid": "dc3dbfc1-f1f1-49c6-9d7c-425fabf3ae12",
+         "join_phrase": ""
+        }
+       ],
+       "caa_id": 25249084002,
+       "caa_release_mbid": "b57d8785-70b8-4013-a496-8763d95691dd"
+      },
+      "artist_identifiers": [
+       "https://musicbrainz.org/artist/dc3dbfc1-f1f1-49c6-9d7c-425fabf3ae12"
+      ]
+     }
+    },
+    "identifier": [
+     "https://musicbrainz.org/recording/92be5d4a-c333-41c4-878d-4df701f1f9dd"
+    ],
+    "title": "DAWAN"
+   }
+  ]
+ }
+}
