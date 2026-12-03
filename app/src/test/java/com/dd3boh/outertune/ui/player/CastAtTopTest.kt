@@ -20,8 +20,7 @@ import java.io.File
  * toggleable"), and a badge on the mini player's cover while a room or a cast is on, all behind
  * CAST_AT_TOP. The button stood alone at the top right until 20 Nov 2026, when it became one of the
  * player's buttons by the title (his word: "it looks bad on both portrait and landscape"; CastPinTest);
- * a tablet keeps it at the top right, where it always had it, and leaves it out of its buttons by the
- * title (TitleButtonsTest). Partly read from the
+ * a tablet, whose player is one column since 3 Dec 2026, has it by the title as well. Partly read from the
  * source, as the flag tests are: what Compose draws where cannot be looked at on the JVM.
  */
 class CastAtTopTest {
@@ -62,16 +61,11 @@ class CastAtTopTest {
     }
 
     @Test
-    fun `only a tablet keeps a cast button at the top right, everywhere else it is one of the player's buttons`() {
-        val calls = Regex("""\bCastButton\(""").findAll(player).map { it.range.first }.toList()
-        assertEquals(1, calls.size)
-        val at = calls.single()
-        assertEquals("if (tabletTwoPane) {", player.substring(player.lastIndexOf("if (", at), at).lines().first().trim())
-        val call = player.substring(at, player.indexOf("\n                            )", at))
-        // Its icon level with the cover's top and on the gutter, with the title's line (TabletPlayerSpacingTest).
-        assertTrue(call, ".align(Alignment.TopEnd)" in call && ".padding(top = queueLayout.artworkPadding - IconButtonInset, end = PlayerHorizontalPadding - IconButtonInset)" in call)
-        // The pinned one is not drawn on a tablet's two panes, so it never shows twice.
-        assertTrue("val castShown = castLook != null && !tabletTwoPane" in player)
+    fun `the cast button is one of the player's buttons everywhere, a tablet's too`() {
+        // A tablet kept one at the top right of the cover's pane until its player became one column (3 Dec 2026,
+        // TabletPlayerSpacingTest), which has no corner for it: it is with the buttons by the title there too.
+        assertEquals(0, Regex("""\bCastButton\(""").findAll(player).count())
+        assertTrue("val castShown = castLook != null\n" in player)
     }
 
     @Test
@@ -95,8 +89,7 @@ class CastAtTopTest {
         // 25 Nov (pause at y 2350 rather than 2206 on the emulator's 1344x2992). The column keeps clear only the strip's
         // other half, where the arrow is, and draws nothing the half's height under the controls.
         assertTrue("outputRow = Unreleased.CASTING," in player)
-        assertTrue("bottom = if (tabletTwoPane) TabletQueueHandleReserve" in player)
-        assertTrue("else queueReserve - queueLayout.outputRoom" in player)
+        assertTrue(".padding(bottom = queueReserve - queueLayout.outputRoom)" in player)
         assertFalse(".height(queueLayout.outputRoom)" in player)
         // With the switch on as off: the pill takes no room under the controls, it is laid over the strip's corner after
         // the queue's sheet (whose strip would take its taps), as on a phone on its side, so flipping it moves nothing.

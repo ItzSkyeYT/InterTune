@@ -7,18 +7,19 @@
 package com.dd3boh.outertune.ui.player
 
 import androidx.compose.ui.unit.dp
-import com.dd3boh.outertune.constants.PlayerHorizontalPadding
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * The player on a tablet on its side, spaced as the upright player is (Mel, 3 Dec 2026: "SPACING!!!! cant you see the
- * album cover is way too close to buttons??"). Measured on the emulator at 1536x960 dp before: the cover touched the top
- * of the screen and stood 5dp over the title's line, the queue's arrow sat in the middle of the screen 4dp under the
- * controls, the queue's title stood 6dp off its songs. Every change is a tablet's own: upright nothing moves. Read from
- * the source, as the other layout tests are: what Compose draws where cannot be looked at on the JVM.
+ * The player on a tablet on its side as one column, as the leading apps lay it out (Mel, 3 Dec 2026: "SPACING!!!! cant you
+ * see the album cover is way too close to buttons??"). Measured on the emulator before: the cover touched the top of the
+ * screen and stood 5dp over the title's line, the title and the seek bar ran 32dp from the pane's sides past a cover 40dp
+ * in, the queue's arrow sat in the middle of the screen 4dp under the controls. Now the cover is as big as the height
+ * allows, the title's line, the seek bar and the controls share its edges, and the column stands in the middle of its half
+ * with 24dp at the least around it. Every change is a tablet's own: upright nothing moves. Partly read from the source, as
+ * the other layout tests are: what Compose draws where cannot be looked at on the JVM.
  */
 class TabletPlayerSpacingTest {
     private val folder = File("src/main/java/com/dd3boh/outertune")
@@ -26,54 +27,98 @@ class TabletPlayerSpacingTest {
     private val queue = File(folder, "ui/player/Queue.kt").readText()
     private val thumbnail = File(folder, "ui/player/Thumbnail.kt").readText()
 
-    /** The stacked column, which is a tablet's left pane, from its comment to the queue's pane beside it. */
-    private val stacked = player.substringAfter("Two panes on a tablet").substringBefore("// The right pane.")
+    /** The tablet's column, from its condition to the phone's column after it. */
+    private val tablet = player.substringAfter("                    if (tabletTwoPane) {\n                        /**").substringBefore("} else Column(")
+
+    private val sizes = playerControlSizes(landscapePlayer = false, compact = false)
+    private val classic = tabletControlsEstimate(connected = false, sizes = sizes)
+    private val connected = tabletControlsEstimate(connected = true, sizes = sizes)
+
+    /** Under the cover: the gap, the controls, the gap and the queue's 24dp arrow. */
+    private fun under(controls: androidx.compose.ui.unit.Dp) = TabletColumnGap + controls + TabletColumnGap + 24.dp
 
     @Test
-    fun `the cover has the swipe strip's room above and below it, 24dp, at every tablet height`() {
-        for (height in listOf(600, 800, 960, 1200)) {
-            val tablet = playerQueueLayout(windowHeight = height.dp, bottomInset = 0.dp, landscape = true, twoPane = true, queueAsButton = false, songLoaded = true)
-            assertEquals("$height dp tall", 24.dp, tablet.artworkPadding)
+    fun `the controls are counted as the emulator measured them`() {
+        // 52 the title's line, 48 the seek bar, 16 its times, 12 the gap, 72 the play button; Connected's row 24 + 40 more.
+        assertEquals(200.dp, classic)
+        assertEquals(264.dp, connected)
+        assertEquals(24.dp, TabletColumnGap)
+    }
+
+    @Test
+    fun `at 1536x960 the column is as wide as its cover, with 24dp above and below`() {
+        val c = tabletColumn(paneWidth = 768.dp, paneHeight = 960.dp, under = under(classic), controlsMin = transportMinWidth(sizes.playButton, 4))
+        assertEquals(640.dp, c.cover)
+        assertEquals(c.cover, c.width)
+        assertEquals(24.dp, c.room)
+        val k = tabletColumn(paneWidth = 768.dp, paneHeight = 960.dp, under = under(connected), controlsMin = transportMinWidth(sizes.playButton, 4))
+        assertEquals(576.dp, k.cover)
+        assertEquals(k.cover, k.width)
+        assertEquals(24.dp, k.room)
+    }
+
+    @Test
+    fun `at 960x600 the controls need more than the cover, and the column takes their width with the cover in its middle`() {
+        val min = transportMinWidth(sizes.playButton, 4)
+        assertEquals("four slots of 56dp, the play button and its gaps", 312.dp, min)
+        assertEquals("with the seek buttons", 424.dp, transportMinWidth(sizes.playButton, 6))
+        val c = tabletColumn(paneWidth = 480.dp, paneHeight = 600.dp, under = under(classic), controlsMin = min)
+        assertEquals(280.dp, c.cover)
+        assertEquals(312.dp, c.width)
+        val k = tabletColumn(paneWidth = 480.dp, paneHeight = 600.dp, under = under(connected), controlsMin = min)
+        assertEquals(216.dp, k.cover)
+        assertEquals(312.dp, k.width)
+        assertEquals(24.dp, k.room)
+    }
+
+    @Test
+    fun `the room is the same above and below, never under 24dp, and the column never wider than the pane allows`() {
+        for (w in listOf(480, 600, 768, 900, 1280)) for (h in listOf(600, 720, 800, 960, 1200)) for (controls in listOf(classic, connected)) {
+            val c = tabletColumn(paneWidth = w.dp, paneHeight = h.dp, under = under(controls), controlsMin = transportMinWidth(sizes.playButton, 4))
+            assertTrue("$w x $h", c.room >= 24.dp)
+            assertTrue("$w x $h", c.width <= (w - 48).dp)
+            assertTrue("$w x $h", c.width >= c.cover)
+            // Above and below are the same: what the cover and the rest leave, halved.
+            assertEquals("$w x $h", h.toFloat(), (c.cover + under(controls) + c.room * 2).value, 0.01f)
         }
-        val plain = stacked.substringAfter("} else if (!swipeToSkip) {").substringBefore("} else {")
-        assertTrue(plain, ".then(if (tabletTwoPane) Modifier.padding(vertical = queueLayout.artworkPadding) else Modifier)" in plain)
-        // The strip of covers that swipes to skip had it already, upright as well.
-        assertTrue("modifier = Modifier.padding(vertical = queueLayout.artworkPadding)," in stacked)
     }
 
     @Test
-    fun `the cover starts under the same edge as the queue beside it`() {
-        assertTrue(stacked, "if (tabletTwoPane) Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))\n                            else Modifier.weight(1f)" in stacked)
-        // The queue's pane: its title under the safe drawing area's top.
-        assertTrue("songHeader(Modifier.windowInsetsPadding(InsetsSafeSTE))" in queue)
+    fun `the tablet lays the column out from it, every part of it as wide as the column`() {
+        assertTrue(tablet, "val column = tabletColumn(" in tablet)
+        assertTrue(tablet, ".width(column.width)" in tablet)
+        // The cover a square in the middle of a box the column's width, where the lyrics have that width.
+        assertTrue(tablet, "coverBox(Modifier.size(width = column.width, height = column.cover))" in tablet)
+        assertTrue(tablet, ".onSizeChanged { controlsHeight = with(density) { it.height.toDp() } }" in tablet)
+        assertTrue(tablet, "controlsContent(controlsFor)" in tablet)
+        assertTrue(tablet, ".windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))" in tablet)
+        assertTrue(tablet, ".shrinkToFitHeight()" in tablet)
+        // Nothing under the cover has a gutter of its own there: the title's line, the seek bar and the controls keep the
+        // cover's edges. The cover fills the box it is given.
+        assertTrue("tabletTwoPane -> 0.dp" in player)
+        assertTrue(Regex("""tabMode -> 0\.dp\s+isLandscape && maxSide\.isUnspecified -> 8\.dp""").containsMatchIn(thumbnail))
     }
 
     @Test
-    fun `the cover keeps the gutter at its sides on a tablet, and a phone on its side its 8dp`() {
-        assertTrue("padding(horizontal = if (isLandscape && !tabMode && maxSide.isUnspecified) 8.dp else PlayerHorizontalPadding)" in thumbnail)
-        assertEquals(32.dp, PlayerHorizontalPadding)
+    fun `the queue's arrow stands at the foot of the column, and the sheet has no strip on a tablet`() {
+        assertTrue(tablet, "queueSheetState.expandSoft()" in tablet)
+        assertTrue(tablet, "imageVector = Icons.Rounded.ExpandLess," in tablet)
+        assertTrue(tablet, "Spacer(Modifier.height(TabletColumnGap - IconButtonInset))" in tablet)
+        // As much above the cover as the arrow's button keeps under the arrow, so the room is the same both ways.
+        assertTrue(tablet, "if (arrow) Spacer(Modifier.height(IconButtonInset))" in tablet)
+        assertTrue("showHandle = queueLayout.showHandle && !tabletTwoPane," in player)
+        assertTrue("dismissedBound = if (tabletTwoPane) 0.dp else queueLayout.sheetDismissed," in player)
+        assertTrue("collapsedBound = if (tabletTwoPane) 0.dp else queueLayout.sheetCollapsed," in player)
     }
 
     @Test
-    fun `the cast icon stands level with the cover's top, on the gutter`() {
-        val at = stacked.indexOf("CastButton(")
-        val call = stacked.substring(at, stacked.indexOf("\n                            )", at))
-        assertTrue(call, ".padding(top = queueLayout.artworkPadding - IconButtonInset, end = PlayerHorizontalPadding - IconButtonInset)" in call)
-        assertTrue("private val IconButtonInset = 12.dp" in player)
-    }
-
-    @Test
-    fun `the queue's arrow stands under the controls, 36dp below them as upright`() {
-        assertTrue("handleUnderPlayer = tabletTwoPane," in player)
-        val handle = queue.substringAfter("collapsedContent = {").substringBefore("QueueContent(")
-        assertTrue(handle, "verticalAlignment = if (handleUnderPlayer) Alignment.Bottom else Alignment.Top," in handle)
-        assertTrue(handle, ".fillMaxWidth(if (handleUnderPlayer) 0.5f else 1f)" in handle)
-        // It stands at the foot of the 48dp the pane keeps under the 24dp below the controls: its button's 12dp around the
-        // arrow make the 36dp the upright player has between the controls and the arrow.
-        assertTrue("private val TabletQueueHandleReserve = 48.dp" in player)
-        assertTrue("bottom = if (tabletTwoPane) TabletQueueHandleReserve" in player)
-        assertTrue(stacked, "if (!compactPlayer) Spacer(Modifier.height(24.dp))" in stacked)
-        assertTrue("handleUnderPlayer: Boolean = false," in queue)
+    fun `upright nothing moved`() {
+        val phone = player.substringAfter("} else Column(").substringBefore("// The right pane.")
+        assertTrue(phone, ".padding(bottom = queueReserve - queueLayout.outputRoom)" in phone)
+        assertTrue(phone, "coverBox(Modifier.weight(1f))" in phone)
+        assertTrue(phone, "if (!compactPlayer) Spacer(Modifier.height(24.dp))" in phone)
+        // The strip of covers that swipes to skip keeps its room upright.
+        assertTrue("modifier = Modifier.padding(vertical = if (tabletTwoPane) 0.dp else queueLayout.artworkPadding)," in player)
     }
 
     @Test
@@ -83,6 +128,5 @@ class TabletPlayerSpacingTest {
         assertTrue(header, "else Modifier.padding(horizontal = 20.dp, vertical = 8.dp)" in header)
         // Only the tablet's pane asks for the songs alone.
         assertEquals(1, Regex("""songsOnly = true""").findAll(player).count())
-        assertTrue(stacked, "if (tabletTwoPane) {" in stacked.substringAfter("val coverBox"))
     }
 }

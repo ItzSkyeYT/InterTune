@@ -362,12 +362,6 @@ fun QueueSheet(
      * selection or a search in it is left first either way, by its own handlers further in.
      */
     backClosesPlayer: Boolean = false,
-    /**
-     * A tablet's two panes: the handle stands under the player's controls, at the foot of the pane the player has,
-     * 36dp under them as upright (their 24dp and the button's 12dp around its arrow). Across the whole width and at the
-     * top of the strip it sat in the middle of the screen, between the panes, 4dp under the controls.
-     */
-    handleUnderPlayer: Boolean = false,
 ) {
     Log.v("QueueSheet", "Q-1")
     val haptic = LocalHapticFeedback.current
@@ -386,10 +380,9 @@ fun QueueSheet(
             Log.v("QueueSheet", "Q-2")
             if (showHandle) Row(
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = if (handleUnderPlayer) Alignment.Bottom else Alignment.Top,
+                verticalAlignment = Alignment.Top,
                 modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(if (handleUnderPlayer) 0.5f else 1f)
+                    .fillMaxSize()
                     .windowInsetsPadding(
                         WindowInsets.systemBars
                             .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)

@@ -67,8 +67,8 @@ class LandscapeCoverSizeTest {
     @Test
     fun `it keeps the margin it has upright at its left, as it has above and below`() {
         // 32dp when held to a size of its own; the 8dp that hugged the edge stays for the covers that are not, but for
-        // a tablet's, whose pane is the upright column (TabletPlayerSpacingTest)
-        assertTrue(Regex("""padding\(horizontal = if \(isLandscape && !tabMode && maxSide\.isUnspecified\) 8\.dp else PlayerHorizontalPadding\)""").containsMatchIn(thumbnail))
+        // a tablet's, which fills the box its column gives it (TabletPlayerSpacingTest)
+        assertTrue(Regex("""tabMode -> 0\.dp\s+isLandscape && maxSide\.isUnspecified -> 8\.dp\s+else -> PlayerHorizontalPadding""").containsMatchIn(thumbnail))
     }
 
     @Test

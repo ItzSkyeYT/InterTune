@@ -81,7 +81,7 @@ class TitleButtonsTest {
     }
 
     @Test
-    fun `like and the three-dots button are among them, and a tablet still has one cast button`() {
+    fun `like, the three-dots button and the cast button are among them, a tablet's too`() {
         assertTrue(LIKE_BY_DEFAULT, PlayerPin.LIKE in PinPlace.CLASSIC.defaults)
         assertTrue(LIKE_BY_DEFAULT, PlayerPin.LIKE in PinPlace.CONNECTED_TITLE.defaults)
         assertTrue("PlayerPin.LIKE -> likeCircle()" in player)
@@ -97,9 +97,11 @@ class TitleButtonsTest {
         assertEquals(0.dp, tablet.outputRoom)
         assertTrue("else if (menuAtBottom && queueLayout.outputRoom == 0.dp) {" in player)
 
-        // The cast button stays at a tablet's top right and is never drawn by its title as well.
-        assertTrue("val castShown = castLook != null && !tabletTwoPane" in player)
+        // The cast button is one of them on a tablet too, as on a phone: its one column has no corner for the button it
+        // had at the top right (TabletPlayerSpacingTest), and there is never a second one.
+        assertTrue("val castShown = castLook != null\n" in player)
         assertTrue("cast = castLook.takeIf { castShown })" in player)
+        assertEquals(0, Regex("""\bCastButton\(""").findAll(player).count())
     }
 
     private companion object {
