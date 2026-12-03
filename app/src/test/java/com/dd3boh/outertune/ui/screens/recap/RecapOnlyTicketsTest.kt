@@ -288,10 +288,15 @@ class RecapOnlyTicketsTest {
         // alone; smaller, it shares its line only where the strip and the words are measured to fit across.
         val heading = body("private fun TicketsHeading(")
         assertTrue(heading.contains("if (across <= room) {"))
-        assertTrue(heading.contains("measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 12.dp.toPx() +"))
-        assertTrue(heading.contains("(RecapType.h2.fontSize * 0.24f).toPx() + measurer.measure(after, RecapType.h2, softWrap = false).size.width"))
-        // The gap is the one Words leaves between its words.
+        // Measured word by word, as Words lays them out: as one string, the words' own spaces were narrower than Words'
+        // gap at text size 1.3, and the French broke as "[14 titres] reconnus à / l'oreille" (3 Dec 2026).
+        assertTrue(heading.contains("measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 2 * 6.dp.roundToPx() +"))
+        assertTrue(heading.contains("words.sumOf { measurer.measure(it, RecapType.h2, softWrap = false).size.width + gap }"))
+        assertFalse(heading.contains("measurer.measure(after,"))
+        // The gap is the one Words leaves between its words, rounded as FlowRow rounds it; the strip's padding is Strip's.
+        assertTrue(heading.contains("val gap = (RecapType.h2.fontSize * 0.24f).toDp().roundToPx()"))
         assertTrue(code.contains("val gap = with(LocalDensity.current) { (style.fontSize * 0.24f).toDp() }"))
+        assertTrue(code.contains(".padding(horizontal = 6.dp, vertical = 1.dp)"))
         assertEquals(2, Regex("Words\\(after, s, at = 1.5f").findAll(heading).count())
     }
 

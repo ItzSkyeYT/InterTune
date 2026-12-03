@@ -1425,9 +1425,13 @@ private fun TicketsHeading(heard: Recognitions, big: Boolean, s: SlideScope) {
                 val room = constraints.maxWidth
                 val across = remember(strip, after, room, density) {
                     with(density) {
-                        // The strip's own padding, 6 dp a side, and the gap Words leaves between words.
-                        measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 12.dp.toPx() +
-                            (RecapType.h2.fontSize * 0.24f).toPx() + measurer.measure(after, RecapType.h2, softWrap = false).size.width
+                        // As Words lays them out: the strip with its padding, 6 dp a side, then each word on its own, the gap
+                        // Words leaves before each. Measured as one string, the words' own spaces came out narrower than that
+                        // gap at text size 1.3, and the French broke as "[14 titres] reconnus à / l'oreille" (3 Dec 2026).
+                        val words = after.split(' ').filter { it.isNotEmpty() }
+                        val gap = (RecapType.h2.fontSize * 0.24f).toDp().roundToPx()
+                        measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 2 * 6.dp.roundToPx() +
+                            words.sumOf { measurer.measure(it, RecapType.h2, softWrap = false).size.width + gap }
                     }
                 }
                 if (across <= room) {
