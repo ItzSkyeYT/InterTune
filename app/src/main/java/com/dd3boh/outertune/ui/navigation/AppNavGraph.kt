@@ -89,6 +89,8 @@ import com.dd3boh.outertune.ui.screens.settings.LyricsSettings
 import com.dd3boh.outertune.ui.screens.settings.EqualizerSettings
 import com.dd3boh.outertune.ui.screens.settings.PlayerSettings
 import com.dd3boh.outertune.ui.screens.settings.PrivacySettings
+import com.dd3boh.outertune.ui.screens.settings.WHATS_SENT_ROUTE
+import com.dd3boh.outertune.ui.screens.settings.WhatsSentScreen
 import com.dd3boh.outertune.ui.screens.settings.ListenTogetherSettings
 import com.dd3boh.outertune.ui.screens.settings.RecognitionSettings
 import com.dd3boh.outertune.ui.screens.settings.RecommendationsDataSettings
@@ -510,6 +512,11 @@ fun NavGraphBuilder.appDestinations(
         }
         screen("settings/privacy") {
             PrivacySettings(navController, scrollBehavior)
+        }
+        if (Unreleased.SETTINGS_COUNT) {
+            screen(WHATS_SENT_ROUTE) {
+                WhatsSentScreen(navController, scrollBehavior)
+            }
         }
         screen("settings/together") {
             ListenTogetherSettings(navController, scrollBehavior)

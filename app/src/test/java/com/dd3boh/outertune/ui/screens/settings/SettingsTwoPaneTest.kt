@@ -104,7 +104,7 @@ class SettingsTwoPaneTest {
             assertTrue(route, listed.any { route.startsWith("$it/") })
         }
         assertEquals(further.size, further.toSet().size)
-        assertEquals(listOf("settings/about/attribution", "settings/about/oss_licenses"), settingsFurtherIn(import = false, engine = false))
+        assertEquals(listOf("settings/about/attribution", "settings/about/oss_licenses"), settingsFurtherIn(import = false, engine = false, settingsCount = false))
     }
 
     @Test

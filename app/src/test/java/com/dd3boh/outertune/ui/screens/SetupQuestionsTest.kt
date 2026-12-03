@@ -400,7 +400,7 @@ class SetupQuestionsTest {
         assertTrue("var questions by rememberSaveable(saver = QuestionsSaver) {" in code)
         val saver = code.substringAfter("private val QuestionsSaver = ").substringBefore("\n)\n")
         assertTrue(saver, "save = { it.value.saved() }" in saver)
-        assertTrue(saver, "SetupQuestions.ofSaved(saved, lastFmQuestionAskable())" in saver)
+        assertTrue(saver, "SetupQuestions.ofSaved(saved, lastFmQuestionAskable(), settingsCountAskable())" in saver)
     }
 
     @Test
