@@ -40,6 +40,12 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
     private val notSongs = ConcurrentHashMap.newKeySet<String>()
 
     /**
+     * The files the app wrote into a download folder, by document id (DownloadOwnership, #348): the only ones it may
+     * delete besides the old downloads' own "Title [id].mka". Read when first needed, from the no-backup folder.
+     */
+    private val written by lazy { WrittenFiles(runCatching { context.noBackupFilesDir }.getOrNull()?.let { java.io.File(it, WRITTEN_FILES) }) }
+
+    /**
      * The download dirs the last non-cached getAvailableFiles call could not list at all: a
      * volume that is not mounted, a grant that is gone, a provider that failed, or (the main dir
      * itself) doInit having failed outright. Not empty, just not looked at, the same distinction
@@ -157,6 +163,10 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
     fun deleteFile(mediaId: String): FileRemoval {
         val file = isExists(mediaId) ?: return FileRemoval.NOT_HERE
         if (!isInMainDir(file)) return FileRemoval.READ_ONLY
+        // Only a file the app wrote goes (#348): one it only took for the song's, by an id in its name as yt-dlp writes
+        // it, a link in its tags, a recorded path, is the person's and stays, whatever is asked (DownloadOwnership).
+        val docId = documentId(file)
+        if (!DownloadOwnership.mayDelete(file.name, mediaId, docId, written::contains)) return FileRemoval.NOT_OURS
         val removal = fileRemoval(
             deleted = file.delete(),
             fileThere = { file.exists() },
@@ -166,7 +176,7 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
         // rest of the session and the song could not be streamed instead.
         if (removal.over) {
             availableFiles = availableFiles - file
-            documentId(file)?.let { songFileIds.remove(it) }
+            docId?.let { songFileIds.remove(it); written.remove(it) }
         }
         return removal
     }
@@ -183,6 +193,8 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
         ownFileAt(mediaId, fileName)?.let { return it }
         // Whole or not at all (writeWhole): a half file under this name was taken for the download.
         val newFile = writeWhole(directory, fileName) { out -> input.copyTo(out) } ?: return null
+        // The app's own from now on: the only kind of file it may delete again (DownloadOwnership).
+        documentId(newFile)?.let { written.add(it) }
         // In the list at once, as a song file is (saveSongFile): the player finds a download in the
         // folder through it, and Remove download deletes through it. Left out until the next full
         // scan, the song was streamed meanwhile and Remove download did nothing.
@@ -257,7 +269,7 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
             write(buffered)
             buffered.flush()
         } ?: return null
-        documentId(newFile)?.let { songFileIds[it] = mediaId }
+        documentId(newFile)?.let { songFileIds[it] = mediaId; written.add(it) }
         val saved = TreeDocumentFileOt(null, context, newFile.uri, newFile.name ?: fileName, mimeType)
         addAvailable(saved)
         return newFile.uri
@@ -696,6 +708,9 @@ fun knownPaths(songs: List<Song>): Map<String, String> =
  * [over]: the song's download is over, whether the file went just now or was gone already; the
  * song leaves the Downloads list and its download state is cleared (DownloadUtil.deleteSong).
  */
+/** The record of the files the app wrote into download folders (WrittenFiles), in the no-backup folder. */
+private const val WRITTEN_FILES = "download-files-written.txt"
+
 enum class FileRemoval(val over: Boolean) {
     /** The file was deleted. */
     DELETED(true),
@@ -708,6 +723,13 @@ enum class FileRemoval(val over: Boolean) {
 
     /** Nothing was tried: no file of the song in the list. */
     NOT_HERE(false),
+
+    /**
+     * Nothing was tried: the song's file in the main folder is not one the app wrote (DownloadOwnership, #348), only one it
+     * took for the song's, by an id in its name, a link in its tags or a recorded path. It is the person's and stays; they
+     * are told so, and where to delete it if they want it gone.
+     */
+    NOT_OURS(false),
 
     /**
      * Nothing was tried: the song's file is in an extra import folder, which is only read (the storage
