@@ -8,6 +8,7 @@ package com.dd3boh.outertune.ui.player
 
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -117,6 +118,24 @@ class TabletPlayerSpacingTest {
         assertEquals(2, Regex("""smallWindow = compactPlayer \|\| tabletTwoPane,""").findAll(player).count())
         assertEquals(45.75f, com.dd3boh.outertune.ui.component.lyricsFadeLength(183.dp, smallWindow = true).value, 0.01f)
         assertEquals(64.dp, com.dd3boh.outertune.ui.component.lyricsFadeLength(589.dp, smallWindow = true))
+    }
+
+    @Test
+    fun `a tablet keeps its status bar and taskbar with the player open, and the screen still stays on while it plays`() {
+        // His answer of 3 Dec 2026: the bars stay on a tablet; a phone on its side hides them as before.
+        assertTrue("val hideBars = immersiveLandscape && !LocalLandscape.current.tablet" in player)
+        assertTrue("DisposableEffect(hideBars) {" in player)
+        assertTrue("        if (hideBars) {" in player)
+        assertFalse("DisposableEffect(immersiveLandscape)" in player)
+        // Lean-back itself, and the screen kept on by it, are as they were.
+        assertTrue("            !isLandscape -> false\n            state.isExpanded -> true" in player)
+        assertTrue("val landscapeKeepAwake = immersiveLandscape && isPlaying" in player)
+        // The rule the layout goes by: 600dp or more on the short side, on its side.
+        assertTrue(com.dd3boh.outertune.ui.utils.Landscape(1536.dp, 960.dp).tablet)
+        assertTrue(com.dd3boh.outertune.ui.utils.Landscape(960.dp, 600.dp).tablet)
+        assertFalse(com.dd3boh.outertune.ui.utils.Landscape(997.dp, 448.dp).tablet)
+        // With the bars there the column still stands in the middle of what they leave (safe drawing, above and below).
+        assertTrue(tablet, ".windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))" in tablet)
     }
 
     @Test

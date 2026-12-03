@@ -808,6 +808,13 @@ fun BottomSheetPlayer(
     }
 
     /**
+     * Whether lean-back hides the system bars: on a phone on its side, and not on a tablet (Landscape.tablet: its short
+     * side 600dp or more, the rule its layout goes by), which keeps its status bar and taskbar with the player open (his
+     * answer of 3 Dec 2026). The screen still stays on while it plays (landscapeKeepAwake), as before.
+     */
+    val hideBars = immersiveLandscape && !LocalLandscape.current.tablet
+
+    /**
      * Landscape with the player open is a lean-back "now playing" mode: hide the system bars, since
      * the user is looking at artwork rather than reading. An edge swipe brings them back
      * transiently, and onDispose restores them so collapsing or rotating cannot strand the user
@@ -816,12 +823,12 @@ fun BottomSheetPlayer(
      * Gated on [state].isExpanded so the mini player does not take over the screen.
      */
     val currentView = LocalView.current
-    DisposableEffect(immersiveLandscape) {
+    DisposableEffect(hideBars) {
         val controller = (currentView.context as? Activity)?.window?.let {
             WindowCompat.getInsetsController(it, currentView)
         }
 
-        if (immersiveLandscape) {
+        if (hideBars) {
             controller?.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller?.hide(WindowInsetsCompat.Type.systemBars())
