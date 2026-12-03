@@ -158,6 +158,27 @@ class TabletPlayerSpacingTest {
         assertTrue("val bottom = if (LocalLandscape.current.dockedMini) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)" in landscape)
     }
 
+    /**
+     * Docked (B), the bar has no edge of its own for the line to end at, and across its whole 440dp the line stuck out 12dp
+     * past the cover and 17.5dp past the Next arrow (3 Dec 2026). It runs under the song and its buttons only now: the
+     * cover's edge is 6dp + 6dp in, the arrow's 12dp (its button round the icon) + 5.5dp (the arrow in its icon).
+     */
+    @Test
+    fun `docked, the mini player's line runs under its song and its buttons only`() {
+        val mini = File(folder, "ui/player/MiniPlayer.kt").readText()
+        assertTrue("internal val DockedLineStart = 12.dp" in mini)
+        assertTrue("internal val DockedLineEnd = 17.5.dp" in mini)
+        assertTrue("docked -> if (coverOnRight) Modifier.absolutePadding(left = DockedLineEnd, right = DockedLineStart)" in mini)
+        assertTrue("else Modifier.absolutePadding(left = DockedLineStart, right = DockedLineEnd)" in mini)
+        // What the two numbers are measured from: the cover's paddings, and the arrow's place in its 24dp icon.
+        assertTrue("modifier = Modifier.padding(horizontal = 6.dp)" in mini)
+        assertTrue(".padding(6.dp)\n                .size(48.dp)" in mini)
+        val next = File("src/main/res/drawable/skip_next.xml").readText()
+        assertTrue(next, "android:viewportWidth=\"960\"" in next && "L740,240" in next && "M220,720" in next)
+        // The panel (A) keeps its line as it was: across the panel, inset only on glass.
+        assertTrue("floats -> Modifier.padding(horizontal = 20.dp)" in mini)
+    }
+
     @Test
     fun `upright nothing moved`() {
         val phone = player.substringAfter("} else Column(").substringBefore("// The right pane.")
