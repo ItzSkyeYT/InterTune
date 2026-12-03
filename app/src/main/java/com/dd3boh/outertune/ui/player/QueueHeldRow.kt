@@ -97,6 +97,16 @@ internal object QueueHeld {
      */
     fun holds(searching: Boolean, selecting: Boolean, detached: Boolean, dragging: Boolean, placed: Boolean): Boolean =
         !searching && !selecting && !detached && !dragging && placed
+
+    /**
+     * The row of the song playing, for holding it: the player's own [playing] place, or before the first play
+     * after a restart the place saved in the queue the player will play ([storedBeforePlay], the sheet's
+     * movesStoredQueue). That list is shown detached, since the player holds nothing yet, but it is the queue
+     * playing all the same, so its song is held too (#338, Ti-Die: "song clamp not active when current song not
+     * playing"). -1: none.
+     */
+    fun place(storedBeforePlay: Boolean, storedPlace: Int?, playing: Int): Int =
+        if (storedBeforePlay) storedPlace ?: -1 else playing
 }
 
 /** The soft edge on the side of the held row that faces the list, so the list reads as passing beneath it. */
