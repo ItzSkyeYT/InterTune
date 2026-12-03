@@ -167,6 +167,8 @@ class ChainWalkTest {
         private val sabrFrom: Set<String> = emptySet(),
         /** False: SabrOver makes no start, as while YouTube has turned down the song's last two (SabrStarts.restsUntil). */
         private val sabrGives: Boolean = true,
+        /** The sessions whose po tokens the page fails to make. */
+        private val noTokensFor: Set<String> = emptySet(),
     ) : YTPlayerUtils.Wire {
         /** The answers kept for a start over SABR, this walk's and any a test put there before it. */
         val answers = PlayerAnswers()
@@ -358,6 +360,9 @@ class ChainWalkTest {
         override fun poTokens(videoId: String, sessionId: String?): PoTokenResult? {
             tokensSawTheRequest += webRequestOut.await(2, TimeUnit.SECONDS)
             tokensMadeFor += sessionId
+            // As the app's own wire: none for no session (getWebClientPoTokenOrNull), and none
+            // where a test has the page fail.
+            if (sessionId == null || sessionId in noTokensFor) return null
             return PoTokenResult(VIDEO_TOKEN, SESSION_TOKEN)
         }
 
@@ -2176,6 +2181,96 @@ class ChainWalkTest {
         assertEquals(listOf("ANDROID_VR" to false, "WEB_REMIX" to true), script.carriedInOrder)
         assertEquals("ANDROID_VR LOGIN_REQUIRED, WEB_REMIX (account) OK, HEAD 200 with the video's token", YTPlayerUtils.lastStreamTrail)
         assertEquals(listOf<String?>("ACCOUNT-DATASYNC-ID"), script.tokensMadeFor)
+        assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+    }
+
+    // --- #332 (0.13.1, signed in): a song behind the age gate, every client "Sign in to confirm
+    // your age", the account's web client OK, and then "HEAD 403 with no token" at once and six
+    // seconds on, "the video's token of 0 characters, the session's of 0": the song failed. The
+    // sign-in had no dataSyncId kept, and the account's tokens were made for it, so for nobody:
+    // none at all, not even the video's, which needs no session. ---
+
+    /** The age gate signed in, as #332's walk went, with the stream host refusing an address that carries no token. */
+    private fun ageGateWithTheAccount(noTokensFor: Set<String> = emptySet()) = Script(
+        says = mapOf(
+            "VISIONOS" to listOf(refused(ageGate)),
+            "ANDROID_VR" to listOf(refused(ageGate)),
+            "IOS" to listOf(refused(ageGate)),
+            // The chain's own web client as a visitor, then the same client as the account.
+            "WEB_REMIX" to listOf(refused(ageGate), ciphered()),
+        ),
+        headOf = { url -> if ("&pot=" in url) 200 else 403 },
+        playerScript = playerScript,
+        solver = solving,
+        canSolve = true,
+        noTokensFor = noTokensFor,
+    )
+
+    @Test
+    fun `signed in with no dataSyncId kept, the account's web stream carries the video's token, and the song plays`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        YouTube.cookie = "SAPISID=made-up"
+        YouTube.dataSyncId = null
+        val script = ageGateWithTheAccount()
+        val data = walk(script).getOrThrow()
+
+        assertEquals(
+            "VISIONOS LOGIN_REQUIRED, ANDROID_VR LOGIN_REQUIRED, WEB_REMIX LOGIN_REQUIRED, IOS LOGIN_REQUIRED, " +
+                "WEB_REMIX (account) OK, HEAD 200 with the video's token",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals("the visitor's web client carried no cookie, the account's did", listOf("WEB_REMIX" to false, "WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+        assertEquals("one set of tokens, the visitor's, which the account has too: none made for nobody", listOf<String?>(visitor), script.tokensMadeFor)
+        assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+        assertTrue(data.validated)
+        assertEquals("no wait for an ad that is not there: the first try passed", emptyList<Long>(), script.paused)
+    }
+
+    @Test
+    fun `a blank dataSyncId is no session either`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        YouTube.cookie = "SAPISID=made-up"
+        YouTube.dataSyncId = ""
+        val script = ageGateWithTheAccount()
+        val data = walk(script).getOrThrow()
+
+        assertEquals(listOf<String?>(visitor), script.tokensMadeFor)
+        assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+    }
+
+    @Test
+    fun `when the account's own tokens cannot be made, its address carries the video's token of the visitor's page, never the visitor's session's`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        YouTube.cookie = "SAPISID=made-up"
+        YouTube.dataSyncId = "ACCOUNT-DATASYNC-ID"
+        val script = ageGateWithTheAccount(noTokensFor = setOf("ACCOUNT-DATASYNC-ID"))
+        val data = walk(script).getOrThrow()
+
+        assertEquals("both were asked for", setOf<String?>(visitor, "ACCOUNT-DATASYNC-ID"), script.tokensMadeFor.toSet())
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty().endsWith("WEB_REMIX (account) OK, HEAD 200 with the video's token"))
+        assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+        assertTrue("the visitor's session's token is never tried as the account's", script.checked.none { "&pot=${Script.SESSION_TOKEN}&" in it })
+    }
+
+    @Test
+    fun `an app without a visitorData makes the web client's tokens for the one the main client's answer brought`() {
+        YouTube.visitorData = null
+        val script = Script(
+            says = mapOf(
+                "ANDROID_VR" to listOf(refused(bot)),
+                "VISIONOS" to listOf(refused(ageGate)),
+                "WEB_REMIX" to listOf(ciphered()),
+            ),
+            headOf = { url -> if ("&pot=" in url) 200 else 403 },
+            playerScript = playerScript,
+            solver = solving,
+            canSolve = true,
+        )
+        val data = walk(script).getOrThrow()
+
+        assertEquals(visitor, YouTube.visitorData)
+        assertEquals("made for the visitorData taken in this walk, not for none", listOf<String?>(visitor), script.tokensMadeFor)
+        assertEquals("ANDROID_VR LOGIN_REQUIRED, VISIONOS LOGIN_REQUIRED, WEB_REMIX OK, HEAD 200 with the video's token", YTPlayerUtils.lastStreamTrail)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
     }
 
