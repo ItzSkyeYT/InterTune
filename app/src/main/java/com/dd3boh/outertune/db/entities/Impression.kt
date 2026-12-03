@@ -60,7 +60,8 @@ data class Impression(
     val appliedAt: Long? = null,
     /**
      * [com.dd3boh.outertune.engine.Provenance] bits of the card: 1 YouTube's list proposed it, 2
-     * Last.fm's, 4 a song that proposed it had both. 0 for other cards and for rows written before
+     * Last.fm's, 8 ListenBrainz's in Last.fm's place (since 3 Dec 2026; Last.fm's 2 on the tester line
+     * before), 4 a song that proposed it had both. 0 for other cards and for rows written before
      * version 24.
      */
     @ColumnInfo(defaultValue = "0") val sources: Int = 0,

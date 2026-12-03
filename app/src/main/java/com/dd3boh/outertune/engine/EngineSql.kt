@@ -94,11 +94,13 @@ object EngineSql {
      * for, pending or graded as played, played elsewhere or ignored. A card waiting on a resume of
      * its failed play (outcome 8, Outcome.WAITING) is not among them: it decides nothing until it
      * is graded. SourceMix.share applies the same filter again, so the query can be widened
-     * without the share changing meaning.
+     * without the share changing meaning. The one source is YouTube (1), Last.fm (2), or
+     * ListenBrainz in Last.fm's place (8, Provenance.LISTENBRAINZ); rows written before that bit
+     * have none of it, so (sources & 11) reads them as (sources & 3) did.
      */
     const val SOURCE_EVIDENCE = """
         SELECT songId, team, lane, sources, visibleAt, outcome, y FROM impression
-        WHERE team IN (1, 4) AND slot >= 0 AND lane IN (1, 4) AND (sources & 4) != 0 AND (sources & 3) IN (1, 2)
+        WHERE team IN (1, 4) AND slot >= 0 AND lane IN (1, 4) AND (sources & 4) != 0 AND (sources & 11) IN (1, 2, 8)
           AND outcome IN (0, 1, 2, 3) AND visibleAt >= :since
     """
 

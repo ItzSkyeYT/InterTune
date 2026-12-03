@@ -139,11 +139,16 @@ class RelatedSqlTest {
             impression(outcome = 0),
             impression(outcome = 1),
             impression(outcome = 2),
+            // ListenBrainz's, in Last.fm's place, with its own bit (Provenance.LISTENBRAINZ).
+            impression(sources = 12),
+            impression(team = 4, lane = 4, sources = 12),
         )
         // Each of these misses the filter by one condition.
         impression(team = 2); impression(team = 3); impression(slot = -1)
         impression(lane = 2); impression(lane = 3); impression(lane = 5)
         impression(sources = 1); impression(sources = 2); impression(sources = 3); impression(sources = 7); impression(sources = 0); impression(sources = 4)
+        // ListenBrainz's alone with no song that had both lists, both lists proposing it, and two second sources at once.
+        impression(sources = 8); impression(sources = 13); impression(sources = 14)
         impression(outcome = 4); impression(outcome = 6); impression(outcome = 7); impression(outcome = 8)
         impression(visibleAt = 3_999)
         // The app's text as it is, and again with the id selected so the rows can be named.

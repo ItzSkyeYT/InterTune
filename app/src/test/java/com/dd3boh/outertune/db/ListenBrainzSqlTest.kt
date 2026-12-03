@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.db
 
 import com.dd3boh.outertune.db.entities.RelatedSongMap
+import com.dd3boh.outertune.engine.Provenance
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -17,7 +18,9 @@ import java.sql.Connection
 /**
  * ListenBrainz's similar recordings in Last.fm's place (Unreleased.LB_SIMILAR), source 2 of related_song_map: the
  * engine reads them per seed with YouTube's list wherever ListenBrainz has nothing, Both merges them with YouTube's,
- * and Last.fm's lists kept from before are neither read with them nor touched by them. Run against the exported
+ * and Last.fm's lists kept from before are neither read with them nor touched by them. Their edges carry a bit of their
+ * own, 8 (Provenance.LISTENBRAINZ, the 0.14 engine's Origin.LISTENBRAINZ_SIMILAR), never Last.fm's 2, so what a card
+ * says of its sources in the impression log tells the two apart. Run against the exported
  * schema with foreign keys on, as RelatedSqlTest runs Last.fm's.
  */
 class ListenBrainzSqlTest {
@@ -71,7 +74,7 @@ class ListenBrainzSqlTest {
         edge("unknown", "c", 0)
         edge("seed", "d", 0); edge("seed", "a", 1)
         assertEquals(
-            mapOf(("known" to "b") to 2, ("unknown" to "c") to 1, ("seed" to "d") to 1),
+            mapOf(("known" to "b") to Provenance.LISTENBRAINZ, ("unknown" to "c") to 1, ("seed" to "d") to 1),
             edgeBits(bind(RelatedSql.ENGINE_EDGES, source = lb)),
         )
         // Without the flag the same query reads Last.fm's, exactly as before: its edge bit 2, YouTube's bit 1.
@@ -91,7 +94,10 @@ class ListenBrainzSqlTest {
         edge("seed", "d", 1); edge("seed", "d", 0)
         edge("unknown", "a", 0); edge("unknown", "a", 0)
         assertEquals(
-            mapOf(("known" to "a") to 1, ("known" to "b") to 2, ("known" to "c") to 3, ("seed" to "d") to 1, ("unknown" to "a") to 1),
+            mapOf(
+                ("known" to "a") to 1, ("known" to "b") to Provenance.LISTENBRAINZ, ("known" to "c") to (Provenance.YOUTUBE or Provenance.LISTENBRAINZ),
+                ("seed" to "d") to 1, ("unknown" to "a") to 1,
+            ),
             edgeBits(RelatedSql.ENGINE_EDGES_ALL_LISTENBRAINZ),
         )
         // And Both without the flag is Last.fm's, as before.

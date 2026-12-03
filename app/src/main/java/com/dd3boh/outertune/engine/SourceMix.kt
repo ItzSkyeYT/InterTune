@@ -9,20 +9,38 @@ package com.dd3boh.outertune.engine
 import com.dd3boh.outertune.constants.SimilarSource
 import kotlin.math.pow
 
-/** Which similar-song lists proposed a card, as bits. */
+/**
+ * Which similar-song lists proposed a card, as bits: YouTube's, and the second source's, Last.fm's or ListenBrainz's in its
+ * place (Unreleased.LB_SIMILAR). A build reads one second source, never both (EngineLoader), so the rules below speak of
+ * "both sources" and mean YouTube's and that one, whichever it is.
+ */
 object Provenance {
     const val YOUTUBE = 1
     const val LASTFM = 2
+    /** YouTube's and Last.fm's: both lists of a build that reads Last.fm's. */
     const val SOURCES = 3
     /** At least one song that proposed it has lists from both sources, so the two competed for it. */
     const val CONTESTED = 4
+    /**
+     * ListenBrainz's similar songs, in Last.fm's place (related_song_map source 2). A bit of its own, the 0.14 engine's
+     * Origin.LISTENBRAINZ_SIMILAR, so the impression log never takes its cards for Last.fm's: they carried Last.fm's bit
+     * on the tester line until 3 Dec 2026.
+     */
+    const val LISTENBRAINZ = 8
+    /** The second source's bit, whichever it is in a build. */
+    const val SECOND = LASTFM or LISTENBRAINZ
+    /** Every list's bit. */
+    const val LISTS = YOUTUBE or SECOND
+
+    /** Whether [bits] name YouTube's list and the second source's. */
+    fun both(bits: Int) = bits and YOUTUBE != 0 && bits and SECOND != 0
 
     /**
      * Only a card one source proposed, from a song both have a list for, says which source the
      * listener prefers: anywhere else the other source had no say, and a card both proposed
      * credits neither.
      */
-    fun isEvidence(bits: Int) = bits and CONTESTED != 0 && (bits and SOURCES == YOUTUBE || bits and SOURCES == LASTFM)
+    fun isEvidence(bits: Int) = bits and CONTESTED != 0 && (bits and LISTS).let { it == YOUTUBE || it == LASTFM || it == LISTENBRAINZ }
 }
 
 /** One graded impression, as the share reads it. */
@@ -37,7 +55,8 @@ data class SourceEvidence(
 )
 
 /**
- * How much of the similar-song places Last.fm gets in Both, from how the cards each source
+ * How much of the similar-song places Last.fm gets in Both, or ListenBrainz in its place (its own cards, by
+ * [Provenance.LISTENBRAINZ], since it took that place: LbSimilar.evidenceSince), from how the cards each source
  * proposed have fared. Recomputed at every build from the impressions and never stored as a
  * weight, so it can always be explained from what is on disk, and Reset weights leaves it alone.
  */
@@ -72,7 +91,7 @@ object SourceMix {
             // before the cards ignored beside it are graded.
             val y = if (r.outcome == Outcome.PENDING) 0.0 else (r.y ?: 0f).toDouble()
             val day = Math.floorDiv(r.visibleAt + tzOffsetMin * 60_000L, 86_400_000L)
-            val k = Kept(r.team * 8 + r.lane, r.sources and Provenance.SOURCES, day, r.visibleAt, y)
+            val k = Kept(r.team * 8 + r.lane, r.sources and Provenance.LISTS, day, r.visibleAt, y)
             val had = best[day to r.songId]
             if (had == null || k.y > had.y || (k.y == had.y && k.visibleAt > had.visibleAt)) best[day to r.songId] = k
         }
@@ -89,16 +108,17 @@ object SourceMix {
             n[k.cell] = (n[k.cell] ?: 0.0) + w(k)
             yy[k.cell] = (yy[k.cell] ?: 0.0) + w(k) * k.y
         }
-        fun side(s: Int): Side {
+        fun side(of: (Int) -> Boolean): Side {
             var c = 0.0; var h = 0.0; var e = 0.0
-            for (k in best.values) if (k.side == s) {
+            for (k in best.values) if (of(k.side)) {
                 val wk = w(k)
                 c += wk; h += wk * k.y; e += wk * yy[k.cell]!! / n[k.cell]!!
             }
             return Side(c, h, e)
         }
-        val l = side(Provenance.LASTFM)
-        val yt = side(Provenance.YOUTUBE)
+        // The second source's cards, Last.fm's or ListenBrainz's in its place: a build reads one of them.
+        val l = side { it and Provenance.SECOND != 0 }
+        val yt = side { it == Provenance.YOUTUBE }
         // The prior is in plays, not cards, so one good play on the first day cannot swing the
         // row, and with evidence on one side only both ratios are exactly one.
         val rhoL = (l.heard + PRIOR) / (l.expected + PRIOR)

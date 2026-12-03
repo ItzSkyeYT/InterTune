@@ -12,9 +12,10 @@ package com.dd3boh.outertune.recs
  * origins are bits of one Int.
  *
  * The first two bits are the impression log's own (Provenance in the app: 1 for YouTube's related list, 2 for Last.fm's
- * similar songs), and 4 is that log's CONTESTED flag, which is not a source and is never given to one. So a card's
- * origins could go into the impression table's `sources` column as they are, with its format and the meaning of the
- * bits already in it unchanged. Nothing writes them there yet: that waits for his word.
+ * similar songs, and since 3 Dec 2026 8 for ListenBrainz's in Last.fm's place), and 4 is that log's CONTESTED flag,
+ * which is not a source and is never given to one. So a card's origins could go into the impression table's `sources`
+ * column as they are, with its format and the meaning of the bits already in it unchanged. Nothing writes the other
+ * origins there yet: that waits for his word.
  *
  * Bits are only ever added, never moved or given to another source, as with the lane and lean codes.
  */
@@ -29,9 +30,11 @@ enum class Origin(val bit: Int) {
     LASTFM_SIMILAR(2),
 
     /**
-     * ListenBrainz's similar songs, asked one song at a time with no account and nothing about the listener: the tester
-     * line has them in Last.fm's place (branch lb-similar-013), the next version's line does not. On the crowd they gained
-     * nothing on 20 Nov 2026 (experiments/features/recs-014/STEPS.md); in the pool they are one more source to judge.
+     * ListenBrainz's similar songs, asked one song at a time with no account and nothing about the listener (related_song_map,
+     * source 2): in Last.fm's place behind Unreleased.LB_SIMILAR (branch lb-similar-013), on the tester line and, since 3 Dec
+     * 2026, on the 0.14 line, where their edges and cards carry this bit in the impression log too (Provenance.LISTENBRAINZ in
+     * the app; the tester line's builds gave them Last.fm's 2). On the crowd they gained nothing on 20 Nov 2026
+     * (experiments/features/recs-014/STEPS.md); in the pool they are one more source to judge.
      */
     LISTENBRAINZ_SIMILAR(8),
 

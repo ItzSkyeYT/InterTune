@@ -253,12 +253,12 @@ object EngineRow {
         // that says anything about which one the listener prefers. In YouTube only and Last.fm
         // only no seed has both, so no card is ever marked contested.
         val listsOf = HashMap<String, Int>()
-        for (e in input.edges) listsOf[e.seedId] = (listsOf[e.seedId] ?: 0) or (e.sources and Provenance.SOURCES)
+        for (e in input.edges) listsOf[e.seedId] = (listsOf[e.seedId] ?: 0) or (e.sources and Provenance.LISTS)
         fun proposedBy(from: Iterable<String>): Map<String, Int> {
             val out = HashMap<String, Int>()
             for (s in from) {
-                val c = if (listsOf[s] == Provenance.SOURCES) Provenance.CONTESTED else 0
-                for (e in edgesBySeed[s].orEmpty()) out[e.songId] = (out[e.songId] ?: 0) or (e.sources and Provenance.SOURCES) or c
+                val c = if (Provenance.both(listsOf[s] ?: 0)) Provenance.CONTESTED else 0
+                for (e in edgesBySeed[s].orEmpty()) out[e.songId] = (out[e.songId] ?: 0) or (e.sources and Provenance.LISTS) or c
             }
             return out
         }
@@ -452,7 +452,7 @@ object EngineRow {
                 val f = stats.songs[e.seedId]?.familiarScore ?: continue
                 if (f <= 0) continue
                 score.merge(e.songId, f, Double::plus)
-                bits[e.songId] = (bits[e.songId] ?: 0) or (e.sources and Provenance.SOURCES)
+                bits[e.songId] = (bits[e.songId] ?: 0) or (e.sources and Provenance.LISTS)
                 if ((bestSeed[e.songId]?.second ?: 0.0) < f) bestSeed[e.songId] = e.seedId to f
             }
             // New by version group, as x_novel counts it, checked before any features are worked out.
@@ -477,9 +477,9 @@ object EngineRow {
         }.let { m -> if (lead == null) m else m + (lead to m[lead].orEmpty().take(p.leanLaneTrim)) }
         // The lean has nothing to give: the caller builds Auto's row instead.
         if (lead != null && lanes[lead].isNullOrEmpty()) return null
-        // A graph with nothing from Last.fm in the similar-song lanes draws exactly as it would
-        // without a split: no ledger and no extra draw.
-        val split = lastFmShare?.takeIf { (lanes[Lane.RELATED].orEmpty() + lanes[Lane.EXPLORE].orEmpty()).any { it.sources and Provenance.LASTFM != 0 } }
+        // A graph with nothing from Last.fm, or ListenBrainz in its place, in the similar-song lanes
+        // draws exactly as it would without a split: no ledger and no extra draw.
+        val split = lastFmShare?.takeIf { (lanes[Lane.RELATED].orEmpty() + lanes[Lane.EXPLORE].orEmpty()).any { it.sources and Provenance.SECOND != 0 } }
         // Under Playing now a seed may refer more than three, so twelve cards can come from a short session.
         val ap = if (lean == Lean.SIMILAR && lead != null) p.copy(maxPerSeed = maxOf(p.leanSimilarMaxPerSeed, ceil((quotasNow[Lane.RELATED] ?: 0).toDouble() / maxOf(1, nowSeeds.size)).toInt())) else p
         val placed = Assembly(lanes, quotasNow, weights, ap, random, split, lead, leadArtistCap).run()

@@ -90,7 +90,10 @@ class Assembly(
     private val used = HashMap<Lane, Int>()
     /** Lanes whose quota was handed on because they ran short. */
     private val effectiveQuotas = quotas.toMutableMap()
-    /** The source each placed card's place was credited to, [Provenance.LASTFM] or YOUTUBE, or 0 outside the split. */
+    /**
+     * The source each placed card's place was credited to: YOUTUBE, or the second source's own bit ([Provenance.LASTFM], or
+     * [Provenance.LISTENBRAINZ] in its place), or 0 outside the split.
+     */
     val credited = ArrayList<Int>()
 
     // Drawn once and only with a split, so a row without one uses exactly the dice it always did.
@@ -99,7 +102,8 @@ class Assembly(
     private var lastFmCards = 0
     private var lastDue = 0
     private fun splits(l: Lane) = lastFmShare != null && (l == Lane.RELATED || l == Lane.EXPLORE)
-    private fun due() = if (floor(lastFmShare!! * (edgeCards + 1) + offset) > lastFmCards) Provenance.LASTFM else Provenance.YOUTUBE
+    /** The source owed the next place: YouTube, or the second source ([Provenance.SECOND]), whichever it is in this row. */
+    private fun due() = if (floor(lastFmShare!! * (edgeCards + 1) + offset) > lastFmCards) Provenance.SECOND else Provenance.YOUTUBE
 
     private fun columnOf(slot: Int) = slot / p.columns
     private fun artistsInColumn(col: Int): Set<String> =
@@ -123,13 +127,13 @@ class Assembly(
         c.artistId?.let { perArtist[it] = (perArtist[it] ?: 0) + 1 }
         if (c.lane == Lane.RELATED && c.seedId != null) perSeed[c.seedId] = (perSeed[c.seedId] ?: 0) + 1
         used[c.lane] = (used[c.lane] ?: 0) + 1
-        val bits = c.sources and Provenance.SOURCES
+        val bits = c.sources and Provenance.LISTS
         if (splits(c.lane) && bits != 0) {
             edgeCards++
             // A song both lists proposed fills whichever source was due, so agreement never costs
             // the source that was owed the place.
-            val to = if (bits == Provenance.SOURCES) lastDue else bits
-            if (to == Provenance.LASTFM) lastFmCards++
+            val to = if (Provenance.both(bits)) bits and lastDue else bits
+            if (to and Provenance.SECOND != 0) lastFmCards++
             credited += to
         } else credited += 0
     }
@@ -142,7 +146,7 @@ class Assembly(
             lastDue = due()
             // Cards no list proposed stay in, so the split never pushes a library song out, and
             // when the due source has nothing open the place goes to what the lane has.
-            val narrowed = open.filter { it.sources and lastDue != 0 || it.sources and Provenance.SOURCES == 0 }
+            val narrowed = open.filter { it.sources and lastDue != 0 || it.sources and Provenance.LISTS == 0 }
             if (narrowed.any { it.sources and lastDue != 0 }) open = narrowed
         }
         val quota = effectiveQuotas[lane] ?: 0
