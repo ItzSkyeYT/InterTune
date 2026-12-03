@@ -48,10 +48,11 @@ class ExportPlanTest {
     fun `every reason is said in its place, after the exported ones`() {
         val result = ExportResult(
             2,
-            listOf(skip(1, SkipReason.FAILED), skip(2, SkipReason.LOCAL), skip(3, SkipReason.ALREADY_THERE), skip(4, SkipReason.NOT_ON_PHONE), skip(5, SkipReason.NOT_ON_PHONE)),
+            listOf(skip(1, SkipReason.FAILED), skip(2, SkipReason.LOCAL), skip(3, SkipReason.ALREADY_THERE), skip(4, SkipReason.NOT_ON_PHONE), skip(5, SkipReason.NOT_ON_PHONE),
+                skip(6, SkipReason.INSIDE_APP)),
         )
         assertEquals(
-            listOf(Part.EXPORTED to 2, Part.NOT_ON_PHONE to 2, Part.ALREADY_THERE to 1, Part.LOCAL to 1, Part.FAILED to 1),
+            listOf(Part.EXPORTED to 2, Part.NOT_ON_PHONE to 2, Part.ALREADY_THERE to 1, Part.INSIDE_APP to 1, Part.LOCAL to 1, Part.FAILED to 1),
             ExportSummary.parts(result),
         )
     }
@@ -63,6 +64,17 @@ class ExportPlanTest {
         assertEquals(listOf("Song 8") to 0, ExportSummary.named(result, SkipReason.FAILED))
         assertEquals(emptyList<String>() to 0, ExportSummary.named(result, SkipReason.LOCAL))
         assertEquals(listOf("Song 1", "Song 2") to 5, ExportSummary.named(result, SkipReason.NOT_ON_PHONE, limit = 2))
+    }
+
+    @Test
+    fun `a folder that cannot be written is said as that, and no song is counted as one that could not be converted`() {
+        // The export never began: the line is the folder's refusal (exportLine), not "0 songs exported, 1 could not be converted".
+        val refused = ExportResult(0, emptyList(), folderRefused = true)
+        assertEquals(emptyList<Pair<Part, Int>>(), ExportSummary.parts(refused))
+        assertEquals(0, refused.count(SkipReason.FAILED))
+        assertEquals(false, ExportResult(0, listOf(skip(1, SkipReason.FAILED))).folderRefused)
+        // A conversion that failed in a folder that takes files is still said as one.
+        assertEquals(listOf(Part.EXPORTED to 0, Part.FAILED to 1), ExportSummary.parts(ExportResult(0, listOf(skip(1, SkipReason.FAILED)))))
     }
 
     @Test

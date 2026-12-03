@@ -175,7 +175,7 @@ fun AlbumScreen(
         FloatingTopBar(title = null, navController = navController)
         return
     }
-    val otherVersions by viewModel.otherVersions.collectAsState()
+    val shelf by viewModel.shelf.collectAsState()
     val state = rememberLazyListState()
     val isLoading by viewModel.isLoading.collectAsState()
     val failedKind by viewModel.failedKind.collectAsState()
@@ -541,16 +541,15 @@ fun AlbumScreen(
                 )
             }
 
-            if (otherVersions.isNotEmpty()) {
+            shelf?.let { shelf ->
                 item {
-                    NavigationTitle(
-                        title = stringResource(R.string.other_versions),
-                    )
+                    // YouTube's own title: it's only "Other versions" for an album that has some (#311).
+                    NavigationTitle(title = shelf.title)
                 }
                 item {
                     LazyRow {
                         items(
-                            items = otherVersions,
+                            items = shelf.albums,
                             key = { it.id },
                         ) { item ->
                             YouTubeGridItem(

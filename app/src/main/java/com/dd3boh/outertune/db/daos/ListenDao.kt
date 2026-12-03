@@ -14,6 +14,10 @@ import com.dd3boh.outertune.db.HistorySql
 import com.dd3boh.outertune.db.entities.HistoryPiece
 import com.dd3boh.outertune.db.entities.HistoryPlayWithSong
 import com.dd3boh.outertune.db.StatsSql
+import com.dd3boh.outertune.db.RecapSql
+import com.dd3boh.outertune.recap.RecapAmount
+import com.dd3boh.outertune.recap.RecapCredit
+import com.dd3boh.outertune.recap.RecapListen
 import com.dd3boh.outertune.engine.EngineSql
 import com.dd3boh.outertune.stats.FoundFirstListen
 import com.dd3boh.outertune.stats.StatsBounds
@@ -141,6 +145,10 @@ interface ListenDao {
     // ---- The engine's input, see engine/EngineLoader.kt. Plain rows, no entities.
     @Query(EngineSql.SONGS)
     fun engineSongs(): List<EngineSongRow>
+
+    /** Every song the listener knows, for Discover's rule: see [EngineSql.KNOWN_SONGS] and HeardSet. */
+    @Query(EngineSql.KNOWN_SONGS)
+    fun knownSongs(): List<com.dd3boh.outertune.engine.KnownSong>
 
     /** The songs the adaptive queue reads, see [EngineSql.SONGS_HEARD_OR_LIKED]. */
     @Query(EngineSql.SONGS_HEARD_OR_LIKED)
@@ -400,8 +408,9 @@ interface ListenDao {
         SELECT listen.id, song.title, listen.endReason, listen.origin, listen.originSlot, listen.ratio,
                listen.playedMs, listen.endedAt, listen.counted, listen.autoplayDepth, listen.learn
         FROM listen JOIN song ON song.id = listen.songId
-        ORDER BY listen.endedAt DESC LIMIT :limit
+        ORDER BY CASE WHEN listen.endedAt = 0 THEN 1 ELSE 0 END DESC, listen.endedAt DESC LIMIT :limit
     """)
+    /** The newest listens, the one still going (endedAt 0) first: it came last, as the oldest of all (26 Nov 2026). */
     fun recentListenRows(limit: Int): Flow<List<ListenRow>>
 
     @Query("SELECT duration FROM song WHERE id = :id")
@@ -453,6 +462,20 @@ interface ListenDao {
 
     @Query(StatsSql.BOUNDS)
     fun statsBounds(): StatsBounds
+
+    // ---- The InterTune Recap, see recap/Recaps.kt. Plain reads, once when it is worked out, with
+    // the Stats page's reads above for what was heard before the year and where the log begins.
+    @Query(RecapSql.LISTENS)
+    fun recapListens(from: Long): List<RecapListen>
+
+    @Query(RecapSql.CREDITS)
+    fun recapCredits(from: Long): List<RecapCredit>
+
+    @Query(RecapSql.LIKED)
+    fun recapLiked(from: Long): List<String>
+
+    @Query(RecapSql.AMOUNT)
+    fun recapAmount(from: Long, to: Long): RecapAmount
 
     @Query(StatsSql.FOUND_FIRST_LISTENS)
     fun statsFoundFirstListens(): List<FoundFirstListen>

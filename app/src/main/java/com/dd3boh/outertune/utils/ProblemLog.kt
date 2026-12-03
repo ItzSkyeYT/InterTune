@@ -70,7 +70,7 @@ object ProblemLog {
      * request's every field: SABR's. Without them a song over SABR left no trace in the run's file
      * but its failures, and the phone's own log has rolled past the rest within the hour.
      */
-    val TELLING_FROM_INFO = setOf("SabrOver", "SabrDataSource")
+    val TELLING_FROM_INFO = setOf("SabrOver", "SabrDataSource", "Together")
 
     /**
      * Whose errors count as a fault: the app's own and the player's. Every phone has parts that
@@ -81,6 +81,9 @@ object ProblemLog {
         "SimpleCache", "CacheDataSink", "AndroidRuntime",
         // A failure the person was told about: see FailureLog.
         FailureLog.TAG,
+        // A listening room's own failures (TogetherSession.failed): a room never takes the app down, so a report is
+        // where they show (his word of 21 Nov 2026).
+        "Together",
     )
 
     /** Warnings every phone writes for every song, whatever happens next. */
@@ -192,7 +195,9 @@ object ProblemLog {
     /**
      * A report opened from the player's error screen: the player's [lines] (its error, the client
      * the song's stream came from, what each client answered) at the end of the heading block,
-     * which [fitted] always keeps, and the error in [full] as the last block.
+     * which [fitted] always keeps, and the error in [full] as the last block. Both [scrub]bed as the
+     * log's lines are: the player's error names the stream's server when a host cannot be reached,
+     * and a file's folders when one cannot be read, and the relay files the report in public.
      */
     fun withPlayerError(report: String, lines: List<String>, full: String?): String {
         val cut = report.indexOf("\n\n")
@@ -200,9 +205,9 @@ object ProblemLog {
         val rest = if (cut < 0) "" else report.substring(cut).trimEnd()
         return buildString {
             append(head)
-            lines.forEach { append('\n').append(it) }
+            lines.forEach { append('\n').append(scrub(it)) }
             append(rest)
-            full?.trim()?.takeIf { it.isNotEmpty() }?.let { append("\n\nThe player's error in full:\n").append(it) }
+            full?.trim()?.takeIf { it.isNotEmpty() }?.let { append("\n\nThe player's error in full:\n").append(scrub(it)) }
         }
     }
 

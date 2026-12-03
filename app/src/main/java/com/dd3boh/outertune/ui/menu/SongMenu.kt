@@ -101,6 +101,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.component.Feel
 import com.dd3boh.outertune.ui.player.likeName
 
 @Composable
@@ -121,9 +122,6 @@ fun SongMenu(
     val downloadUtil = LocalDownloadUtil.current
     val clipboardManager = LocalClipboard.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    // A listening room this phone is a guest in, for Play next in the room (TogetherSession.suggest).
-    val room by playerConnection.service.together.collectAsState()
-    val guestIn = room?.takeIf { it.following }
 
     val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
 
@@ -202,7 +200,8 @@ fun SongMenu(
             val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
-                    haptic.tapTick()
+                    // Under the Vibration setting's Strong a like is two clicks, taking it back the pop.
+                    haptic.tapTick(if (song.song.liked) Feel.POP else Feel.DOUBLE)
                     // toggleLike sends the like to YouTube itself. A likeSong here sent it again.
                     val s = song.song.toggleLike()
                     database.query {
@@ -237,7 +236,7 @@ fun SongMenu(
                 title = R.string.start_radio
             ) {
                 onDismiss()
-                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true)
+                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true, radioAsked = true)
             }
 
         GridMenuItem(
@@ -439,18 +438,6 @@ fun SongMenu(
         if (Unreleased.ARTIST_BLOCK && blockable.isNotEmpty()) {
             GridMenuItem(icon = BlockArtistIcon, title = R.string.menu_block_artist) { showBlockArtist = true }
         }
-        // In a listening room as a guest: the host plays it next, for everyone. After everything else,
-        // Block artist included, so that it moves no item people know the place of.
-        if (Unreleased.LISTEN_TOGETHER && guestIn != null && !song.song.isLocal) {
-            GridMenuItem(
-                icon = Icons.Rounded.Group,
-                title = R.string.together_suggest
-            ) {
-                guestIn.suggest(song.toMediaMetadata())
-                Toaster.show(context, R.string.together_suggested, Toast.LENGTH_SHORT)
-                onDismiss()
-            }
-        }
     }
 
     /**
@@ -476,6 +463,7 @@ fun SongMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { listOf(song.toMediaMetadata()) },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, listOf(song.toMediaMetadata()),
@@ -510,7 +498,8 @@ fun SongMenu(
         ArtistDialog(
             navController = navController,
             artists = song.artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
         )
     }
 

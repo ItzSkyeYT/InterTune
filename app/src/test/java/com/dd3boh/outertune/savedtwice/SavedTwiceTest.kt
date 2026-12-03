@@ -298,4 +298,19 @@ class SavedTwiceTest {
         assertFalse(SavedTwice.isSingle(copy("Houdini", "Eminem", album = "The Death of Slim Shady")))
         assertFalse(SavedTwice.isSingle(copy("Houdini", "Eminem", album = null)))
     }
+
+    @Test
+    fun `a double single, named after both its songs, is a single too`() {
+        val double = copy("Paresthesia", "Early Eyes", duration = 202, album = "Paresthesia / Revel Berry", savedAt = 1)
+        val album = copy("Paresthesia", "Early Eyes", duration = 202, album = "Look Alive!", savedAt = 2)
+        assertTrue(SavedTwice.isSingle(double))
+        assertTrue(SavedTwice.isSingle(copy("Revel Berry", "Early Eyes", album = "Paresthesia / Revel Berry")))
+        assertTrue(SavedTwice.isSingle(copy("Revolution", "The Beatles", album = "Hey Jude b/w Revolution")))
+        // Saved first, it was kept by default over the album's own track (a picture from 0.13, 1 Dec 2026).
+        assertEquals(album, SavedTwice.groups(listOf(double, album)).single().keptByDefault)
+        // A song it isn't named after, an album whose own name has a slash in it, and a longer list of names.
+        assertFalse(SavedTwice.isSingle(copy("Look Alive!", "Early Eyes", album = "Paresthesia / Revel Berry")))
+        assertFalse(SavedTwice.isSingle(copy("Love", "L.A. Guns", album = "Love/Hate")))
+        assertFalse(SavedTwice.isSingle(copy("One", "A", album = "One / Two / Three / Four")))
+    }
 }

@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.recap.RecapNote
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
@@ -49,7 +50,9 @@ object BackupWriter {
      * files and not in the database (DESIGN.md 5 has them travel with backups). A backup made
      * before they were carried restores without touching the ones on the phone.
      */
-    val FILES: List<String> = listOf(JsonFileTransitionStore.FILE, JsonFileBeatFixStore.FILE)
+    // The Recap's notes to next year's you and their key go with the library too (RecapNote: his "the paper recap
+    // needs to come with backups", 22 Nov 2026).
+    val FILES: List<String> = listOf(JsonFileTransitionStore.FILE, JsonFileBeatFixStore.FILE, RecapNote.KEY_FILE, RecapNote.NOTES_FILE)
 
     /**
      * Writes what [parts] asks for into [output] as one zip: the settings, Mix's [FILES] and the
@@ -149,6 +152,39 @@ object BackupWriter {
         }
         throw IOException("The library could not be copied whole: SQLite's check refused the copy")
     }
+
+    /**
+     * How many songs the library in [file] holds, opened by itself, or null when it is not a whole library: it does not
+     * open, SQLite's integrity check refuses it, or it has no schema version or no table of songs. An empty file opens
+     * as an empty database, which Room fills in with its tables and then finds whole.
+     *
+     * A restore asks this of a backup's database before Room opens it. Room opens a damaged file with the default
+     * error handler, which deletes it and makes an empty database in its place. That one passed the integrity check
+     * and took the library's place: restoring a damaged backup emptied the library (the end-to-end test of
+     * 29 Nov 2026, with a file that was no database and with a good backup's database cut in half).
+     */
+    internal fun librarySongs(file: File): Long? = try {
+        SQLiteDatabase.openDatabase(
+            file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        ) { Log.w(TAG, "SQLite found ${file.name} damaged") }.use { db ->
+            val hasSongs = db.rawQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'song'", null).use { it.moveToFirst() }
+            if (db.version <= 0 || !hasSongs || !db.isDatabaseIntegrityOk) {
+                Log.w(TAG, "${file.name} is no whole library: version ${db.version}, a table of songs: $hasSongs")
+                null
+            } else {
+                db.rawQuery("SELECT COUNT(*) FROM song", null).use { if (it.moveToFirst()) it.getLong(0) else null }
+            }
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not open ${file.name} on its own", e)
+        null
+    }
+
+    /**
+     * Whether a library that held [before] songs on its own may still be one once Room has opened and migrated it with
+     * [after]: never when it held songs and has none left, whatever emptied it.
+     */
+    internal fun keepsSongs(before: Long, after: Long): Boolean = before == 0L || after > 0L
 
     /**
      * Opens [file] by itself and folds its write-ahead log in, so that the one file holds all of it.

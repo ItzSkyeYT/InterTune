@@ -87,13 +87,18 @@ class LibraryStats(input: EngineInput, private val p: EngineParams = EngineParam
 
         // Newest first, so a session's three most recent listens of a song are the ones that count.
         for (l in input.listens.sortedByDescending { it.startedAt }) {
+            val st = song(l.songId)
+            st.listens++
+            if (l.startedAt > st.lastStartedAt) st.lastStartedAt = l.startedAt
+            // Not to learn from (someone else's song in a listening room, together/WhoAdded, a queue told "Don't learn
+            // from this", a session forgotten): it was heard, which the lines above say and the rows leave out for a
+            // while, and it says nothing more. Its value was already 0, but how much of it was heard counted it as a
+            // song heard well, and the room's songs came back as picks (found by a tester on 29 Nov 2026).
+            if (!l.learn) continue
             val songRow = input.songs[l.songId]
             val likedAt = songRow?.likedAt?.takeIf { l.songId !in bulkLikeSongIds }
             val g = Signals.engagement(l, likedAt, p)
             val v = Signals.value(l, likedAt, p)
-            val st = song(l.songId)
-            st.listens++
-            if (l.startedAt > st.lastStartedAt) st.lastStartedAt = l.startedAt
             val good = g >= p.justPlayedEngagement
             if (good) {
                 st.goodListens++

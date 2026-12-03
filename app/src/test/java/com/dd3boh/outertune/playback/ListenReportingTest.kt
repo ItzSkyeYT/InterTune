@@ -523,4 +523,18 @@ class ListenReportingTest {
         assertTrue("if (BuildConfig.DEBUG)" in rows)
         assertFalse("registerPlayback" in rows)
     }
+
+    /** YouTube makes its recommendations from its history, so someone else's song in a room stays out of it (29 Nov 2026). */
+    @Test
+    fun `someone else's song in a listening room never reaches YouTube's history`() {
+        assertFalse(
+            ListenReporting.pingsYouTubeHistory(isLocal = false, loggedIn = true, remoteHistoryPaused = false, throttled = false, someoneElses = true)
+        )
+        val service = java.io.File("src/main/java/com/dd3boh/outertune/playback/MusicService.kt").readText()
+        // Known as the play starts, kept with it, and asked when its end is reported.
+        assertTrue("someoneElses = roomLearns == false," in service)
+        assertTrue("someoneElses = closed.play?.someoneElses ?: false" in service)
+        val ping = service.substringAfter("val ytHist = ListenReporting.pingsYouTubeHistory(").substringBefore(")\n")
+        assertTrue(ping, "someoneElses = someoneElses," in ping)
+    }
 }

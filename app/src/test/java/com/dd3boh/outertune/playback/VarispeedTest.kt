@@ -80,7 +80,7 @@ class VarispeedTest {
         val row = frag.indexOf("settingRow(R.string.varispeed)")
         assertTrue("$silence $flag $row", silence in 0 until flag && flag < row)
         assertTrue("rememberPreference(key = VarispeedKey, defaultValue = false)" in frag)
-        assertTrue("description = stringResource(R.string.varispeed_description)" in frag)
+        assertFalse("no line under the row: it only said what the name does (24 Nov 2026)", "R.string.varispeed_description" in frag)
     }
 
     @Test
@@ -104,8 +104,13 @@ class VarispeedTest {
         assertTrue(speed, "val pitch = if (linked()) 1f else player.playbackParameters.pitch" in speed)
         assertTrue(speed, "PlaybackParameters(speed.toFloat(), pitch)" in speed)
         assertFalse("a restore still keeps the room's pitch", "speed(service.exoPlayer, speedBefore.toDouble())" in session)
-        // Room stopped, own way, paused here, made the leader, the leader gone quiet: five, besides its own line.
-        assertEquals(5, Regex("""\bownSpeed\(\)""").findAll(session).count() - 1)
+        // Room stopped, paused here, made the leader, the leader gone quiet (which is also nobody playing for the room), a
+        // guest's cast begun, and the leader's song from its own files that nothing here can play (holdForPhoneSong): six,
+        // besides its own line. Own way and its goAlone went on 26 Nov 2026 (rooms on Spotify Jam's model): a guest follows
+        // the room's speed for as long as it is in the room, muted or not.
+        assertEquals(6, Regex("""\bownSpeed\(\)""").findAll(session).count() - 1)
+        assertTrue("ownSpeed()" in session.substringAfter("No playback from the leader for").substringBefore("_status.value = _status.value.copy(waitingForHost = true"))
+        assertTrue("ownSpeed()" in session.substringAfter("private fun holdForPhoneSong(").substringBefore("\n    }\n"))
         val own = session.substringAfter("private fun ownSpeed() {").substringBefore("\n    }\n")
         assertTrue(own, "Varispeed.parameters(speedBefore, 0, linked = true)" in own)
         assertTrue(own, "if (!linked()) return speed(player, speedBefore.toDouble())" in own)
@@ -116,7 +121,7 @@ class VarispeedTest {
     fun `Settings search finds it by the words people use`() {
         val index = source("ui/screens/settings/SettingsIndex.kt")
         assertTrue(
-            "SettingEntry(Tour.ROUTE_PLAYER, R.string.varispeed, R.string.varispeed_description, words = listOf(R.string.search_words_varispeed), there = Unreleased.VARISPEED)," in index
+            "SettingEntry(Tour.ROUTE_PLAYER, R.string.varispeed, words = listOf(R.string.search_words_varispeed), there = Unreleased.VARISPEED)," in index
         )
     }
 
@@ -126,11 +131,11 @@ class VarispeedTest {
     private fun text(xml: String, name: String) = Regex("""<string name="$name"[^>]*>(.*?)</string>""").find(xml)?.groupValues?.get(1)
 
     @Test
-    fun `its texts are held from translators, short, with their French beside them`() {
+    fun `its texts are open to translators, short, with their French beside them`() {
         for (name in listOf("varispeed", "varispeed_description", "search_words_varispeed")) {
-            // Search words are open to translators whatever their feature (SettingsSearchTest); the rest is held.
+            // Open to translators since 0.13's push of 20 Nov 2026, the search words always were (SettingsSearchTest).
             if (name != "search_words_varispeed") {
-                assertTrue("$name is not held", "translatable=\"false\"" in (tag(english, name) ?: error("$name is not in the English file")))
+                assertFalse("$name is still held", "translatable=\"false\"" in (tag(english, name) ?: error("$name is not in the English file")))
             }
             assertNotNull("$name has no French", text(french, name))
             for (xml in listOf(english, french)) assertFalse("$name has a long dash", '—' in text(xml, name)!!)

@@ -9,6 +9,7 @@ import com.dd3boh.outertune.ui.screens.mix.rememberMixBlocker
 import com.dd3boh.outertune.ui.screens.mix.rememberMixOn
 import com.dd3boh.outertune.ui.screens.mix.rememberMixPlanner
 import com.dd3boh.outertune.ui.screens.mix.rememberSavedTransitions
+import com.dd3boh.outertune.ui.component.KeptSelection
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,11 +72,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -151,6 +150,8 @@ import com.dd3boh.outertune.ui.component.SortHeader
 import com.dd3boh.outertune.ui.component.TopBarActions
 import com.dd3boh.outertune.ui.component.TopBarSearchField
 import com.dd3boh.outertune.ui.component.TopBarTitle
+import com.dd3boh.outertune.ui.component.rememberHeaderGone
+import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.PlaylistThumbnail
 import com.dd3boh.outertune.ui.component.items.SongListItem
@@ -243,16 +244,13 @@ fun LocalPlaylistScreen(
     val mixPlanner = if (Unreleased.AUTOMIX_EDITOR && mixOn) rememberMixPlanner(mutableSongs.map { it.song.pillSong() }) else null
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
-    val selection = rememberSaveable(
-        saver = listSaver<MutableList<String>, String>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf() }
+    val selection = rememberSaveable(saver = KeptSelection.saver<String>()) { mutableStateListOf() }
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
     }
+    // A selection too large to keep (KeptSelection) comes back empty, and select mode goes with it.
+    LaunchedEffect(Unit) { if (inSelectMode && selection.isEmpty()) inSelectMode = false }
 
     // search
     var isSearching by rememberSaveable { mutableStateOf(false) }
@@ -507,6 +505,14 @@ fun LocalPlaylistScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    // Each search of YouTube Music starts at its best match, and its wheel can be seen. The list keeps the row it
+    // showed first in its place, by its key, so the wheel and a new best match came in above it, under the search box
+    // (found by a tester on 29 Nov 2026). By the words answered and not by the songs: a block from a song's menu
+    // changes those alone, and the list stays where it is.
+    val addWaiting = PlaylistSearch.waiting(query.text, addAnswered, addSearching)
+    LaunchedEffect(searchOnline, addWaiting, addAnswered) {
+        if (searchOnline) lazyListState.scrollToItem(0)
+    }
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
@@ -578,11 +584,8 @@ fun LocalPlaylistScreen(
         }
     }
 
-    val showTopBarTitle by remember {
-        derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0
-        }
-    }
+    // Once the header has left the screen, not as soon as it is under the bar (rememberHeaderGone).
+    val showTopBarTitle by rememberHeaderGone(lazyListState)
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -980,9 +983,9 @@ fun LocalPlaylistScreen(
                             }
                         }) else null,
                     )
-                } else if (showTopBarTitle && !twoPanes) {
+                } else if (!twoPanes) {
                     // Not beside the header, which says the name already and never scrolls away.
-                    TopBarTitle(playlistWithSongs.first?.playlist?.name.orEmpty())
+                    TopBarTitleOnScroll(playlistWithSongs.first?.playlist?.name.orEmpty(), showTopBarTitle)
                 }
             },
             navController = navController,

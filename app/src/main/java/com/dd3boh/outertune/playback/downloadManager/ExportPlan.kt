@@ -22,24 +22,35 @@ enum class SkipReason {
 
     /** The conversion or the write failed; the reason is in the log. */
     FAILED,
+
+    /**
+     * Original into a download folder for a song still inside the app (his pick of 20 Nov 2026): the copy would carry no
+     * link, Remove download would never delete it, and the song's own move into the folder later would make a second one.
+     */
+    INSIDE_APP,
 }
 
 class ExportSkip(val item: ExportItem, val reason: SkipReason)
 
-/** How an export ended: how many songs were exported, which were not and why, and whether it was stopped before the end. */
-class ExportResult(val exported: Int, val skipped: List<ExportSkip>, val stopped: Boolean = false) {
+/**
+ * How an export ended: how many songs were exported, which were not and why, and whether it was stopped before the end.
+ * [folderRefused]: the folder could not be written at all (deleted, or its permission gone), so nothing was tried. It is
+ * said as that, with the way to choose another folder, and never as songs that "could not be converted" (28 Nov 2026).
+ */
+class ExportResult(val exported: Int, val skipped: List<ExportSkip>, val stopped: Boolean = false, val folderRefused: Boolean = false) {
     fun count(reason: SkipReason): Int = skipped.count { it.reason == reason }
 }
 
 /** What an export says of itself in a line: "12 songs exported, 1 skipped: not downloaded". */
 object ExportSummary {
-    enum class Part { EXPORTED, NOT_ON_PHONE, ALREADY_THERE, LOCAL, FAILED }
+    enum class Part { EXPORTED, NOT_ON_PHONE, ALREADY_THERE, INSIDE_APP, LOCAL, FAILED }
 
     /**
      * The parts of the line in the order they are said, each with its count: how many were exported
-     * always, even none, and a reason for skipping only when a song was skipped for it.
+     * always, even none, and a reason for skipping only when a song was skipped for it. None for a
+     * folder that could not be written: the line says that instead (exportLine).
      */
-    fun parts(result: ExportResult): List<Pair<Part, Int>> = buildList {
+    fun parts(result: ExportResult): List<Pair<Part, Int>> = if (result.folderRefused) emptyList() else buildList {
         add(Part.EXPORTED to result.exported)
         for ((reason, part) in REASONS) {
             val n = result.count(reason)
@@ -56,6 +67,7 @@ object ExportSummary {
     private val REASONS = listOf(
         SkipReason.NOT_ON_PHONE to Part.NOT_ON_PHONE,
         SkipReason.ALREADY_THERE to Part.ALREADY_THERE,
+        SkipReason.INSIDE_APP to Part.INSIDE_APP,
         SkipReason.LOCAL to Part.LOCAL,
         SkipReason.FAILED to Part.FAILED,
     )

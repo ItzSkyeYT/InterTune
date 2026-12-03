@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -52,6 +53,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,6 +111,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -138,9 +141,16 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.together.RoomCode
+import com.dd3boh.outertune.together.RoomRole
+import com.dd3boh.outertune.together.controlFromOlder
 import com.dd3boh.outertune.together.TogetherSession
+import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.walkthrough.TourSpot
+import com.dd3boh.outertune.ui.screens.walkthrough.TourTargets
+import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.shrinkToFit
+import com.dd3boh.outertune.utils.NotificationAsk
 import com.dd3boh.outertune.utils.dataStore
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.utils.Toaster
@@ -160,7 +170,6 @@ import androidx.compose.material3.MenuDefaults
 import android.view.WindowManager
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
@@ -180,6 +189,30 @@ val togetherAvailable: Boolean
     get() = Unreleased.LISTEN_TOGETHER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
 /**
+ * The room the sheet shows: the service's, or while a new service brings back the room it showed (the old one stopped
+ * while the app was away: MusicService.rejoinSavedRoom), that room still. Before, the sheet fell to its start page for
+ * that moment and the room slid in again at every return to the app (Ti-Die, #testers 20 Nov 2026: "the open animation
+ * plays each time").
+ */
+internal class RoomOnScreen<T : Any> {
+    private var last: T? = null
+
+    fun of(live: T?, comingBack: Boolean): T? = (live ?: last?.takeIf { comingBack }).also { last = it }
+}
+
+/** Material's drag handle with 8dp above and below instead of 22dp: the room sheet's on a phone on its side. */
+@Composable
+private fun SlimDragHandle() {
+    Surface(
+        modifier = Modifier.padding(vertical = 8.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+        shape = MaterialTheme.shapes.extraLarge,
+    ) {
+        Box(Modifier.size(width = 32.dp, height = 4.dp))
+    }
+}
+
+/**
  * Listen together, from the player's menu. Out of a room: two phones on one song, a big Start, and
  * the field for a friend's code. In one: its code to pass on, the song the room plays, for a guest
  * how close it follows, and who is in.
@@ -190,7 +223,12 @@ fun TogetherSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val service = playerConnection.service
-    val session by service.together.collectAsState()
+    // Each service's own flows from its first frame (key): a collected value stays the old service's until the new flow
+    // speaks, a frame later, and in that frame a room on its way back looked gone.
+    val live = key(service) { service.together.collectAsState().value }
+    val coming = key(service) { service.togetherComing.collectAsState().value }
+    val onScreen = remember { RoomOnScreen<TogetherSession>() }
+    val session = onScreen.of(live, comingBack = !playerConnection.isAlive || coming)
     val song by playerConnection.mediaMetadata.collectAsState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
@@ -198,13 +236,21 @@ fun TogetherSheet(onDismiss: () -> Unit) {
 
     // The service the app held before it came back from another app has stopped, and a room made on it would be held
     // by nothing (MusicService.startTogether). Its room is on its way back with the next one, which the sheet is
-    // drawn again with: until then it shows neither a start page nor a room.
-    val ready = playerConnection.isAlive
+    // drawn again with: until then it shows the room it showed, or with none, neither a start page nor a room.
+    val ready = playerConnection.isAlive || session != null
+
+    // For the tour: the sheet says it is up as a screen does (Tour.ROUTE_TOGETHER_SHEET).
+    DisposableEffect(Unit) {
+        TourTargets.screenArrived(Tour.ROUTE_TOGETHER_SHEET)
+        onDispose { TourTargets.screenLeft(Tour.ROUTE_TOGETHER_SHEET) }
+    }
 
     fun open(code: RoomCode, owner: Boolean) {
         if (!playerConnection.isAlive) return
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         scope.launch { service.startTogether(code, owner, togetherRelays(context), togetherName(context)) }
+        // A guest's proposal comes to the one in control as a notification: the first room asks Android for them, once (NotificationAsk).
+        NotificationAsk.atUse()
     }
 
     // Starting or joining a room with no name set asks for one first; Continue keeps it in the setting. A guest is asked
@@ -233,60 +279,82 @@ fun TogetherSheet(onDismiss: () -> Unit) {
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        // Upright, the sheet stands below the status bar, and its page never asks for the bar's room. Material's sheet
+        // gives its page the bar's room less as far as the sheet is up under the bar, so a page nearly as tall as the
+        // screen was taller the higher the sheet went: where it comes to rest moved as it moved, and Material put it
+        // there at once. It jumped at the end of its opening and, dragged down slowly, sprang back every few frames
+        // instead of following the finger (his Pixel 5 in a room, 21 Nov 2026).
+        modifier = if (landscape.active) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetMaxWidth = landscape.panelWidth(BottomSheetDefaults.SheetMaxWidth),
+        // On a phone on its side the sheet stands in the middle, clear of the status bar's icons at the sides: no room is
+        // kept for the status bar at its top, and its handle is a slim one. The status bar's height and the standard
+        // handle's 22dp above and below made a forehead of about 90dp on a screen 480dp high, and Close the room fell
+        // off the bottom (his S25U, 21 Nov 2026).
+        dragHandle = if (landscape.active) ({ SlimDragHandle() }) else ({ BottomSheetDefaults.DragHandle() }),
         contentWindowInsets = {
-            if (landscape.active) WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical) else WindowInsets.safeDrawing
+            if (landscape.active) WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+            else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         },
     ) {
-        if (!ready) Box(Modifier.fillMaxWidth().padding(vertical = 56.dp), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        } else AnimatedContent(
-            targetState = session,
-            contentKey = { it?.code?.raw },
-            transitionSpec = {
-                (fadeIn(tween(240, delayMillis = 60)) + slideInVertically(tween(240)) { it / 16 }) togetherWith fadeOut(tween(120))
-            },
-            label = "together",
-        ) { room ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 16.dp)
-            ) {
-                if (room == null) {
-                    StartPage(
-                        cover = song?.thumbnailUrl,
-                        onStart = {
-                            scope.launch {
-                                if (needsName(context.dataStore.data.first()[TogetherNameKey])) askingName = true
-                                else open(RoomCode.generate(), owner = true)
-                            }
-                        },
-                        onJoin = { code ->
-                            scope.launch {
-                                if (needsName(context.dataStore.data.first()[TogetherNameKey])) {
-                                    joinAfterName = code.raw
-                                    askingName = true
-                                } else open(code, owner = false)
-                            }
-                        },
-                    )
-                } else {
-                    RoomPage(room, song, onLeave = {
-                        haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                        room.leave()
-                    })
+        // A box round the page for the tour's stop in it (What's new's Listen together, TourSpot), which
+        // dims the page round Start a room and holds the bubble.
+        Box(Modifier.fillMaxWidth()) {
+            if (!ready) Box(Modifier.fillMaxWidth().padding(vertical = 56.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            } else AnimatedContent(
+                targetState = session,
+                contentKey = { it?.code?.raw },
+                transitionSpec = {
+                    (fadeIn(tween(240, delayMillis = 60)) + slideInVertically(tween(240)) { it / 16 }) togetherWith fadeOut(tween(120))
+                },
+                label = "together",
+            ) { room ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 16.dp)
+                ) {
+                    if (room == null) {
+                        // As the player draws it: a song from a file has the file's path there, and showed nothing.
+                        val coverPx = with(LocalDensity.current) { 46.dp.roundToPx() }
+                        StartPage(
+                            cover = song?.getThumbnailModel(coverPx, coverPx),
+                            onStart = {
+                                scope.launch {
+                                    if (needsName(context.dataStore.data.first()[TogetherNameKey])) askingName = true
+                                    else open(RoomCode.generate(), owner = true)
+                                }
+                            },
+                            onJoin = { code ->
+                                scope.launch {
+                                    if (needsName(context.dataStore.data.first()[TogetherNameKey])) {
+                                        joinAfterName = code.raw
+                                        askingName = true
+                                    } else open(code, owner = false)
+                                }
+                            },
+                        )
+                    } else {
+                        // The walk over this page after the tour's pages (RoomWalk).
+                        RoomWalkArea(owner = room.owner) {
+                            RoomPage(room, song, onLeave = {
+                                haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                                room.leave()
+                            })
+                        }
+                    }
                 }
             }
+            TourSpot(Tour.ROUTE_TOGETHER_SHEET, Modifier.matchParentSize())
         }
     }
 }
 
 @Composable
-private fun StartPage(cover: String?, onStart: () -> Unit, onJoin: (RoomCode) -> Unit) {
+private fun StartPage(cover: Any?, onStart: () -> Unit, onJoin: (RoomCode) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     var typed by rememberSaveable { mutableStateOf("") }
@@ -317,6 +385,7 @@ private fun StartPage(cover: String?, onStart: () -> Unit, onJoin: (RoomCode) ->
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
+                .tourTarget(Tour.TOGETHER_START)
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
@@ -369,6 +438,9 @@ private fun StartPage(cover: String?, onStart: () -> Unit, onJoin: (RoomCode) ->
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
             Text(stringResource(R.string.together_scan))
         }
+        // The tour of a room, before starting or joining one (RoomTour).
+        Spacer(Modifier.height(8.dp))
+        HowRoomsWork()
     }
 }
 
@@ -379,26 +451,27 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
     val haptics = LocalHapticFeedback.current
     val status by room.status.collectAsState()
     val copied = stringResource(R.string.together_copied)
-    val invite = stringResource(R.string.together_invite_text, room.code.pretty, room.code.webLink)
+    // One short line and the link, the code inside it (Ti-Die, #testers 21 Nov 2026: chat apps show the link's preview;
+    // his pick of the same day).
+    val invite = stringResource(R.string.together_invite_line, room.code.webLink)
     var showingQr by rememberSaveable { mutableStateOf(false) }
     if (showingQr) RoomQrDialog(room.code, onDismiss = { showingQr = false })
-    // The owner's leaving ends the room for everyone: asked first (his word of 17 Oct 2026).
+    // The owner's leaving is asked first (his word of 17 Oct 2026): hand the room on, the others carrying on, or close it
+    // for everyone (his find of 23 Nov 2026, RoomLeaveDialog). Who would get it as the room's last look saw it, two seconds
+    // ago at most, and the room goes to that one: a phone that went quiet is no longer offered while the dialog is open.
     var confirmingClose by rememberSaveable { mutableStateOf(false) }
     if (confirmingClose) {
-        AlertDialog(
-            onDismissRequest = { confirmingClose = false },
-            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
-            title = { Text(stringResource(R.string.together_close_room_title)) },
-            text = { Text(stringResource(R.string.together_close_room_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingClose = false
-                    onLeave()
-                }) { Text(stringResource(R.string.together_close_room), color = MaterialTheme.colorScheme.error) }
+        RoomLeaveDialog(
+            choice = status.leaveChoice,
+            onHandOn = {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                if (room.handOnAndLeave(status.leaveChoice.heirKey)) confirmingClose = false
             },
-            dismissButton = {
-                TextButton(onClick = { confirmingClose = false }) { Text(stringResource(android.R.string.cancel)) }
+            onClose = {
+                confirmingClose = false
+                onLeave()
             },
+            onDismiss = { confirmingClose = false },
         )
     }
 
@@ -447,17 +520,45 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
             )
         }
 
-        // Someone else leads: who, and for the owner the way back.
-        val leaderName = status.leaderName
-        if (!hostAway && !status.leading && leaderName != null) {
-            Spacer(Modifier.height(14.dp))
-            ControlRow(leaderName, canTakeBack = room.owner, onTakeBack = {
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                room.takeBack()
-            })
+        // Who chooses the music and what this phone can do, in plain words (RoomRole); for the owner who gave control away, the
+        // way back as well.
+        val leaderName = status.leaderName ?: stringResource(R.string.together_someone)
+        // InterTune's developer in control: his name lit in the line (TogetherDev).
+        val leaderDev = status.leaderName != null && status.members.any { it.leader && it.dev }
+        // Every role line starts with 14 dp of space (in RoleLine, or the Spacer before ControlRow): the walk's outline
+        // starts under it, clear of the line above. With no role line the stop has no height and is left out.
+        WalkFrom(WalkStop.ROLE, inset = 14.dp)
+        when (RoomRole.of(room.owner, status.leading, hostAway, status.waitingForHost)) {
+            RoomRole.IN_CONTROL -> RoleLine(stringResource(R.string.together_role_in_control))
+            RoomRole.OWNER_GAVE -> {
+                Spacer(Modifier.height(14.dp))
+                ControlRow(leaderName, canTakeBack = true, glow = leaderDev, onTakeBack = {
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    room.takeBack()
+                })
+            }
+            // With control for everyone (RoomSettings.everyoneControls), the guest's line says so: its buttons work for all.
+            RoomRole.GUEST -> RoleLine(
+                if (status.settings?.everyoneControls == true && status.leaderControls) R.string.together_role_guest_controls else R.string.together_role_guest,
+                leaderName,
+                glow = leaderDev,
+            )
+            null -> Unit
         }
+        // The host lets everyone control the music, but the one in control is on an older InterTune, which drops a guest's
+        // moves (Control): this phone listens, and says why (review of 27 Nov 2026).
+        if (controlFromOlder(status)) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.together_control_older, leaderName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        WalkTo(WalkStop.ROLE)
 
         Spacer(Modifier.height(20.dp))
+        WalkFrom(WalkStop.INVITE)
         SectionLabel(stringResource(R.string.together_code))
         Spacer(Modifier.height(10.dp))
         CodeChips(room.code, onClick = ::copy)
@@ -487,15 +588,22 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 Text(stringResource(R.string.together_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+        WalkTo(WalkStop.INVITE)
 
         Hairline()
+        WalkFrom(WalkStop.PLAYING)
         SectionLabel(stringResource(R.string.together_playing))
         Spacer(Modifier.height(12.dp))
         val hostSong = status.hostSong
+        val coverPx = with(LocalDensity.current) { 56.dp.roundToPx() }
         when {
-            // The cover and the names from this phone's own player when it plays what the room plays.
+            // The cover and the names from this phone's own player when it plays what the room plays. The cover as the
+            // player draws it: a song from a file has the file's path there, and showed an empty square (Niko, 22 Nov 2026).
             song != null && (status.leading || song.id == status.hostSongId) ->
-                SongRow(song.thumbnailUrl, song.title, song.artists.joinToString { it.name })
+                SongRow(song.getThumbnailModel(coverPx, coverPx), song.title, song.artists.joinToString { it.name })
+            // A song from the files of the one in control that isn't on YouTube Music: its name if its tags gave one, and
+            // why nothing plays here (PhoneSongs).
+            !status.leading && status.songOnlyThere && !status.waitingForHost -> SongOnlyThere(hostSong, status.leaderName)
             !status.leading && hostSong != null -> SongRow(null, hostSong, null)
             else -> Text(
                 stringResource(R.string.together_nothing_playing),
@@ -503,25 +611,46 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!status.leading && !hostAway) {
+        // Following YouTube Music's version of a file on the phone in control: a quiet note that it may not be exactly what
+        // they play (his word of 22 Nov 2026). Never for a song that is on YouTube Music for everyone.
+        if (!status.leading && status.songMatched && !status.waitingForHost) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.together_song_matched, status.leaderName ?: stringResource(R.string.together_someone)),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // In control, a song from a file here that the others can't hear: why they hear nothing (PhoneSongs).
+        if (status.leading && status.songOnlyHere && status.others > 0) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.together_song_only_here),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // Nobody plays for the room (the host away past the wait): said, with Leave below (RoomListen, 26 Nov 2026). Nobody
+        // goes their own way in a room any more, so the guest's music stays the room's until someone plays again.
+        if (!status.leading && status.nobodyPlays) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.together_nobody_plays),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (!status.leading && !hostAway) {
             Spacer(Modifier.height(16.dp))
             when {
                 status.waitingForHost -> Waiting()
-                status.ownWay -> OwnWay(
-                    proposed = status.proposed,
-                    // A song from a file on this phone: the leader could never play it.
-                    canPropose = song?.isLocal != true,
-                    onPropose = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        room.propose()
-                    },
-                    onCatchUp = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        room.catchUp()
-                    },
-                )
+                // Away from the room while this phone casts (GuestCast): back with it by itself when the cast ends.
+                status.ownWay && status.casting -> CastOwnWay(catchUpAfter = status.catchUpAfterCast)
                 status.pausedHere -> PausedHere()
+                // Said with the song, above (SongOnlyThere).
+                status.songOnlyThere -> Unit
                 status.songUnavailable -> SongUnavailable()
+                // A line too slow to keep up: said plainly, in place of "Catching up" for good (DataWait).
+                status.tooSlow -> RoomTooSlow()
                 else -> SyncMeter(status.driftMs, status.locked, status.toleranceMs)
             }
         }
@@ -542,18 +671,38 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 )
             }
         }
+        WalkTo(WalkStop.PLAYING)
+        // A guest's song waiting for this phone's answer: here too, since this sheet covers the card at the top of the app.
+        WalkFrom(WalkStop.PROPOSAL)
+        if (status.leading) status.proposals.firstOrNull()?.let {
+            Spacer(Modifier.height(14.dp))
+            ProposalCard(
+                proposal = it,
+                onPlay = room::acceptProposal,
+                onNotNow = room::dismissProposal,
+                container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                elevation = 0.dp,
+            )
+        }
+        WalkTo(WalkStop.PROPOSAL)
 
         Hairline()
+        WalkFrom(WalkStop.PEOPLE)
         SectionLabel(stringResource(R.string.together_people))
         Spacer(Modifier.height(12.dp))
         People(
             members = status.members,
             meOwner = room.owner,
             meLeading = status.leading,
+            meDev = status.dev,
+            canGiveControl = room::canGiveControl,
             onGiveControl = { haptics.performHapticFeedback(HapticFeedbackType.Confirm); room.handOver(it) },
             onKick = { haptics.performHapticFeedback(HapticFeedbackType.Reject); room.kick(it) },
         )
-        if (!status.leading) {
+        WalkTo(WalkStop.PEOPLE)
+        // Only where Play next and Add to queue reach the room: not for a guest casting on its own (GuestCast), whose two
+        // are its own, as PlayerConnection.followedRoom says.
+        if (!status.leading && !status.ownWay) {
             Spacer(Modifier.height(14.dp))
             Text(
                 stringResource(R.string.together_suggest_hint),
@@ -561,24 +710,44 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // The host's own switches for the room, who may do what (RoomSettings), the same as in Settings > Listen together.
+        if (room.owner) {
+            Hairline()
+            WalkFrom(WalkStop.SETTINGS)
+            SectionLabel(stringResource(R.string.together_room_settings))
+            Spacer(Modifier.height(4.dp))
+            RoomSettingsSwitches()
+            WalkTo(WalkStop.SETTINGS)
+        }
         Spacer(Modifier.height(24.dp))
+        WalkFrom(WalkStop.LEAVE)
+        // Handing the room on, the host stays until the phone it named says it hosts the room, about a second (RoomHandOn):
+        // the button says so meanwhile, and asks nothing more.
+        val handingTo = status.handingTo
         OutlinedButton(
             onClick = { if (room.owner) confirmingClose = true else onLeave() },
+            enabled = handingTo == null,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = if (handingTo == null) 0.5f else 0.2f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            // The owner's leaving closes the room for everyone, and says so.
-            Text(stringResource(if (room.owner) R.string.together_close_room else R.string.together_leave))
+            // Everyone leaves the same way; the owner is then asked whether the room goes on without it (RoomLeaveDialog).
+            // Without the flag the owner's leaving closes the room for everyone, and says so, as before.
+            if (handingTo != null) Text(stringResource(R.string.together_handing_on, handingTo))
+            else Text(stringResource(if (room.owner && !Unreleased.ROOM_HAND_ON) R.string.together_close_room else R.string.together_leave))
         }
+        WalkTo(WalkStop.LEAVE)
+        // The tour of a room, any time (RoomTour).
+        Spacer(Modifier.height(8.dp))
+        HowRoomsWork(Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
 /** Two phones on the same song at the same moment: the cover on both, one playhead, waves from the host to the other. */
 @Composable
-private fun InStepPicture(cover: String?, modifier: Modifier = Modifier) {
+private fun InStepPicture(cover: Any?, modifier: Modifier = Modifier) {
     val motion = rememberInfiniteTransition(label = "in step")
     val head by motion.animateFloat(0.08f, 0.92f, infiniteRepeatable(tween(7000, easing = LinearEasing)), label = "head")
     val wave by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "wave")
@@ -607,7 +776,7 @@ private fun InStepPicture(cover: String?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PhoneSketch(cover: String?, head: () -> Float) {
+private fun PhoneSketch(cover: Any?, head: () -> Float) {
     val primary = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.outlineVariant
     val lines = MaterialTheme.colorScheme.onSurfaceVariant
@@ -707,7 +876,7 @@ private fun LiveDot(connected: Boolean) {
  */
 @Composable
 private fun RoomQrDialog(code: RoomCode, onDismiss: () -> Unit) {
-    val modules = remember(code) { RoomQr.modules(code.appLink) }
+    val modules = remember(code) { RoomQr.modules(code.webLink) }
     val screen = LocalConfiguration.current
     // As large as fits: most of the width upright, about half the height on its side.
     val side = minOf(300, (screen.screenWidthDp * 0.62f).toInt(), (screen.screenHeightDp * 0.5f).toInt()).dp
@@ -798,7 +967,7 @@ private fun CodeChips(code: RoomCode, modifier: Modifier = Modifier, onClick: ((
 }
 
 @Composable
-private fun SongRow(cover: String?, title: String, artist: String?) {
+private fun SongRow(cover: Any?, title: String, artist: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             contentAlignment = Alignment.Center,
@@ -924,7 +1093,27 @@ private fun SongUnavailable() {
     )
 }
 
-/** A follower paused by its listener: the room goes on, and play brings this phone back to it. */
+/**
+ * The one in control, [name] (null while not known), plays a song from their files that isn't on YouTube Music
+ * (PhoneSongs): its name, [song], when its tags gave one, and why nothing plays here. The room's next song plays here
+ * by itself.
+ */
+@Composable
+private fun SongOnlyThere(song: String?, name: String?) {
+    Column(Modifier.fillMaxWidth()) {
+        if (song != null) {
+            SongRow(null, song, null)
+            Spacer(Modifier.height(12.dp))
+        }
+        Text(
+            stringResource(R.string.together_song_only_there, name ?: stringResource(R.string.together_someone)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A follower paused by the phone itself (a call, headphones out): the room goes on, and play brings this phone back to it. */
 @Composable
 private fun PausedHere() {
     Text(
@@ -934,62 +1123,16 @@ private fun PausedHere() {
     )
 }
 
-@Composable
-private fun OwnWay(proposed: Boolean, canPropose: Boolean, onPropose: () -> Unit, onCatchUp: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.together_own_way), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Spacer(Modifier.width(12.dp))
-            FilledTonalButton(onClick = onCatchUp) {
-                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.together_catch_up))
-            }
-        }
-        // What this phone plays on its own, offered to the one who leads, queue and all (his ask of
-        // 17 Oct 2026). Sent once; another song of its own can be proposed again. Not for a song from a file on this
-        // phone, which no other phone can play (TogetherSession.propose).
-        if (canPropose) {
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = onPropose, enabled = !proposed, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(if (proposed) R.string.together_proposed else R.string.together_propose))
-            }
-        }
-    }
-}
-
 /**
- * A guest's song and queue proposed to this phone, the one that leads: asked wherever the app is,
- * since the room's sheet need not be open. A yes plays them from where the guest is.
+ * A guest away from the room while this phone casts (his pick of 20 Nov 2026): that it is back with the room when the
+ * cast ends.
  */
 @Composable
-fun TogetherProposalDialog(connection: PlayerConnection?) {
-    val room = connection?.service?.together?.collectAsState()?.value ?: return
-    val status by room.status.collectAsState()
-    val proposal = status.proposal ?: return
-    val first = proposal.songs.first()
-    val more = proposal.songs.size - 1
-    AlertDialog(
-        onDismissRequest = room::dismissProposal,
-        icon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
-        title = { Text(stringResource(R.string.together_proposal_title, proposal.by)) },
-        text = {
-            Column {
-                SongRow(first.thumbnail.ifBlank { null }, first.title.ifBlank { first.id }, first.artist.ifBlank { null })
-                if (more > 0) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        pluralStringResource(R.plurals.together_proposal_more, more, more),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = room::acceptProposal) { Text(stringResource(R.string.together_proposal_play)) } },
-        dismissButton = { TextButton(onClick = room::dismissProposal) { Text(stringResource(R.string.together_proposal_later)) } },
+private fun CastOwnWay(catchUpAfter: Boolean) {
+    Text(
+        stringResource(R.string.together_catch_up_after_cast),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -1003,6 +1146,9 @@ private fun People(
     members: List<TogetherSession.Member>,
     meOwner: Boolean,
     meLeading: Boolean,
+    meDev: Boolean,
+    /** Whether [onGiveControl] is offered for a member: not to an older build by a host that was handed the room (RoomHandOn). */
+    canGiveControl: (TogetherSession.Member) -> Boolean,
     onGiveControl: (TogetherSession.Member) -> Unit,
     onKick: (TogetherSession.Member) -> Unit,
 ) {
@@ -1010,7 +1156,7 @@ private fun People(
     val haptics = LocalHapticFeedback.current
     val myName by produceState(phoneModel()) { value = togetherName(context) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Person(stringResource(R.string.together_you), myName, initials(myName), owner = meOwner, leader = meLeading, you = true)
+        Person(stringResource(R.string.together_you), myName, initials(myName), owner = meOwner, leader = meLeading, you = true, dev = meDev)
         members.forEach { member ->
             key(member.key) {
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -1018,7 +1164,7 @@ private fun People(
                 AnimatedVisibility(shown, enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.85f)) {
                     Box {
                         Person(
-                            member.name.ifBlank { "?" }, null, initials(member.name), owner = member.owner, leader = member.leader,
+                            member.name.ifBlank { "?" }, null, initials(member.name), owner = member.owner, leader = member.leader, dev = member.dev,
                             onPress = if (meOwner) {
                                 {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1027,9 +1173,15 @@ private fun People(
                             } else null,
                         )
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (!member.leader) {
+                            if (!member.leader && canGiveControl(member)) {
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.together_give_control)) },
+                                    // Who gets it, by name (testers, 22 Nov 2026: control changed hands and nobody knew to whom).
+                                    text = {
+                                        Text(
+                                            if (member.name.isBlank()) stringResource(R.string.together_give_control)
+                                            else stringResource(R.string.together_give_control_to, member.name)
+                                        )
+                                    },
                                     leadingIcon = { Icon(Icons.Rounded.PlayCircle, contentDescription = null) },
                                     onClick = { menu = false; onGiveControl(member) },
                                 )
@@ -1060,6 +1212,8 @@ private fun Person(
     owner: Boolean,
     leader: Boolean,
     you: Boolean = false,
+    /** InterTune's developer, proven (TogetherSession.Member.dev): his badge, and his name lit (TogetherDev). */
+    dev: Boolean = false,
     onPress: (() -> Unit)? = null,
 ) {
     val ring = BottomSheetDefaults.ContainerColor
@@ -1103,10 +1257,23 @@ private fun Person(
                         .padding(2.dp),
                 )
             }
+            // InterTune's developer: his badge where the host's star goes, or across from it when he is the host.
+            if (dev) {
+                DevBadgeMark(
+                    ring,
+                    Modifier
+                        .align(if (owner) Alignment.BottomStart else Alignment.BottomEnd)
+                        .offset(x = if (owner) (-3).dp else 3.dp, y = 3.dp),
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         // Two lines: a phone's name ("Galaxy S25 Ultra") was cut after its first word or two on one.
-        Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (dev) {
+            GlowingName(name, 0, name.length, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        } else {
+            Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
         if (detail != null) {
             Text(
                 detail,
@@ -1117,12 +1284,28 @@ private fun Person(
                 textAlign = TextAlign.Center,
             )
         }
+        // Room for the halo under the developer's name, which the press's rounded clip would cut.
+        if (dev) Spacer(Modifier.height(4.dp))
     }
+}
+
+/** One or two plain lines on who chooses the music and what this phone can do. */
+@Composable
+private fun RoleLine(text: String) {
+    Spacer(Modifier.height(14.dp))
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** The same with who chooses the music in it, [name], lit when it is InterTune's developer ([glow], NamedLine). */
+@Composable
+private fun RoleLine(@StringRes id: Int, name: String, glow: Boolean) {
+    Spacer(Modifier.height(14.dp))
+    NamedLine(id, name, glow, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 /** Someone else has control: who, and for the owner, the way to take it back. */
 @Composable
-private fun ControlRow(name: String, canTakeBack: Boolean, onTakeBack: () -> Unit) {
+private fun ControlRow(name: String, canTakeBack: Boolean, onTakeBack: () -> Unit, glow: Boolean = false) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -1133,11 +1316,7 @@ private fun ControlRow(name: String, canTakeBack: Boolean, onTakeBack: () -> Uni
     ) {
         Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
-        Text(
-            stringResource(R.string.together_has_control, name),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
+        NamedLine(R.string.together_has_control, name, glow, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         if (canTakeBack) TextButton(onClick = onTakeBack) { Text(stringResource(R.string.together_take_back)) }
     }
 }
@@ -1263,8 +1442,13 @@ fun TogetherInviteDialog(code: RoomCode, playerConnection: PlayerConnection?, on
     playerConnection ?: return
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    // A host who joins another room closes its own for everyone (MusicService.startTogether: closeNow): said before the
+    // Join, with the way to keep it going, the room's Leave and its hand-on (the whole-app scan of 26 Nov 2026).
+    val session by playerConnection.service.together.collectAsState()
+    val hosting = session?.owner == true
     suspend fun join() {
         playerConnection.service.startTogether(code, owner = false, relays = togetherRelays(context), name = togetherName(context))
+        NotificationAsk.atUse()
         onDone()
     }
     // With no name set, one is asked for first, as in the sheet; Cancel there goes back to the invite.
@@ -1285,7 +1469,12 @@ fun TogetherInviteDialog(code: RoomCode, playerConnection: PlayerConnection?, on
         icon = { Icon(Icons.Rounded.Group, contentDescription = null) },
         title = { Text(stringResource(R.string.together_join_title)) },
         // Held to a width: chips that fill the dialog stretched it to the edges of the screen.
-        text = { CodeChips(code, Modifier.widthIn(max = 320.dp)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CodeChips(code, Modifier.widthIn(max = 320.dp))
+                if (hosting) Text(stringResource(R.string.together_join_closes_yours), style = MaterialTheme.typography.bodyMedium)
+            }
+        },
         confirmButton = {
             // Not on a service that has stopped: see MusicService.startTogether.
             TextButton(enabled = playerConnection.isAlive, onClick = {

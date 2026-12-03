@@ -12,8 +12,8 @@ import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.albumWithOrderedSongs
 import com.dd3boh.outertune.utils.ContentLocale
 import com.zionhuang.innertube.YouTube
-import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.pages.AlbumPage
+import com.zionhuang.innertube.pages.AlbumShelf
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +39,9 @@ class AlbumViewModel @Inject constructor(
      * opened headed the tracklist as number one. albumSongs sorts in the query itself.
      */
     val albumWithSongs = database.albumWithOrderedSongs(albumId).stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    val otherVersions = MutableStateFlow<List<AlbumItem>>(emptyList())
+
+    /** The row of other albums under the songs, with the title YouTube gives it. */
+    val shelf = MutableStateFlow<AlbumShelf?>(null)
 
     val isLoading = MutableStateFlow(true)
 
@@ -82,8 +84,8 @@ class AlbumViewModel @Inject constructor(
             answer.onSuccess {
                 failedKind.value = null
                 YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
-                // Set before the wait below, so the other versions are ready when the songs appear.
-                otherVersions.value = it.otherVersions
+                // Set before the wait below, so the row is ready when the songs appear.
+                shelf.value = it.shelf
                 val mapped = database.albumWithSongs(albumId).first()?.songs.orEmpty().map { song -> song.id }
                 if (AlbumRows.pageAddsSongs(album?.album, mapped, it.songs.map { song -> song.id }) ||
                     AlbumRows.pageAddsArtist(album?.artists.orEmpty().map { a -> a.id }, it.album.artists.orEmpty().map { a -> a.name })

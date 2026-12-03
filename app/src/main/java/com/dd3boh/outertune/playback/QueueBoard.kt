@@ -37,7 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.PriorityQueue
+import java.util.concurrent.PriorityBlockingQueue
 import kotlin.math.max
 import kotlin.math.min
 
@@ -771,6 +771,22 @@ class QueueBoard(
     }
 
     /**
+     * The current queue made to start again from its first song when it had played to its end
+     * (ResumePoint.playFrom), for Play on an empty player, before the queue is loaded into it. True when it was.
+     */
+    fun startOverIfEnded(): Boolean {
+        val q = getCurrentQueue()?.takeIf { it.queue.isNotEmpty() } ?: return false
+        val songs = q.getCurrentQueueShuffled()
+        val at = q.getQueuePosShuffled()
+        val start = ResumePoint.playFrom(at, songs.size, q.lastSongPos, songs.getOrNull(at)?.duration ?: 0)
+        if (start == at to q.lastSongPos) return false
+        Log.i(TAG, "Queue ${q.title} had played to its end: Play starts it again from its first song")
+        q.setCurrentQueuePos(start.first)
+        q.lastSongPos = start.second
+        return true
+    }
+
+    /**
      * Load the current queue into the media player
      *
      * @param shouldResume Set to true for the player should resume playing at the current song's last save position or
@@ -902,8 +918,12 @@ class QueueBoard(
         override fun compareTo(other: PriorityJob): Int = this.priority - other.priority
     }
 
-    var queueEntity = PriorityQueue<PriorityJob>()
-    var queueSongMap = PriorityQueue<PriorityJob>()
+    // Filled on the player's thread and walked by databaseDispatcher on IO, so lists that take both
+    // at once: a plain PriorityQueue's last() threw ConcurrentModificationException when a save came
+    // in during the walk (a shuffle saves the songs), and the app closed with the shuffle unsaved
+    // (#236). This one's walk goes over a copy, and its adds and clears hold its own lock.
+    val queueEntity = PriorityBlockingQueue<PriorityJob>()
+    val queueSongMap = PriorityBlockingQueue<PriorityJob>()
     var jobActive = Mutex()
     // One save at a time, in the order they were asked for: see saveDispatcher.
     val coroutineScope = CoroutineScope(saveDispatcher + saveFailed)
@@ -974,7 +994,7 @@ class QueueBoard(
                     }
                 )
             )
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO + saveFailed).launch {
                 databaseDispatcher()
             }
         }
@@ -1010,7 +1030,7 @@ class QueueBoard(
                     }
                 )
             )
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO + saveFailed).launch {
                 databaseDispatcher()
             }
         }
@@ -1048,7 +1068,7 @@ class QueueBoard(
                     }
                 )
             )
-            CoroutineScope(Dispatchers.IO).launch {
+            CoroutineScope(Dispatchers.IO + saveFailed).launch {
                 databaseDispatcher()
             }
         }

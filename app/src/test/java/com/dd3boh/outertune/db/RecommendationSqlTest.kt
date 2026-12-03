@@ -115,6 +115,30 @@ class RecommendationSqlTest {
         assertFalse("C" in ids(RecommendationSql.QUICK_PICKS))
     }
 
+    /**
+     * His word of 23 Nov 2026: songs others put in a listening room's queue don't count towards your recommendations
+     * (together/WhoAdded). Their plays are written as listens not to learn from, and the classic row seeds from none
+     * of them, nor from a queue told "Don't learn from this" or a session forgotten. Still counted plays.
+     */
+    @Test
+    fun `quick picks seeds from no play whose listen is not to be learned from`() {
+        song("MINE", "THEIRS", "M1", "T1")
+        play("MINE", daysAgo = 0.1)
+        play("THEIRS", daysAgo = 0.05)
+        related("MINE", "M1")
+        related("THEIRS", "T1")
+        assertEquals(setOf("M1", "T1"), ids(RecommendationSql.QUICK_PICKS).toSet())
+        // the listens written for the two plays: the guest's song, heard in the room, not to be learned from
+        fun listen(id: String, learn: Int) = exec(
+            "INSERT INTO listen(songId, startedAt, endedAt, tzOffsetMin, playedMs, durationMs, ratio, endReason, origin, originSlot, " +
+                "queueId, autoplayDepth, sessionId, counted, learn, sourceEventId) VALUES ('$id', 1, 2, 0, 200000, 200000, 1.0, 1, 0, -1, " +
+                "0, 0, 1, 1, $learn, (SELECT id FROM event WHERE songId = '$id'))"
+        )
+        listen("MINE", learn = 1)
+        listen("THEIRS", learn = 0)
+        assertEquals(listOf("M1"), ids(RecommendationSql.QUICK_PICKS))
+    }
+
     @Test
     fun `quick picks counts only YouTube's own edges`() {
         song("seed", "X", "Y"); play("seed", 0.1)
@@ -179,5 +203,77 @@ class RecommendationSqlTest {
         loved("LIGHT", playsBefore = 3)
         loved("HEAVY", playsBefore = 12)
         assertEquals(listOf("HEAVY", "LIGHT"), ids(RecommendationSql.FORGOTTEN_FAVORITES))
+    }
+
+    // Every other row made from what was played (29 Nov 2026: only Quick picks left these plays out)
+
+    /** A counted play with its listen, which says whether to learn from it. */
+    private fun playAs(id: String, daysAgo: Double, learn: Boolean, playTimeMs: Long = 200_000) {
+        play(id, daysAgo, playTimeMs)
+        val at = now - (daysAgo * day).toLong()
+        exec(
+            "INSERT INTO listen(songId, startedAt, endedAt, tzOffsetMin, playedMs, durationMs, ratio, endReason, origin, originSlot, " +
+                "queueId, autoplayDepth, sessionId, counted, learn, sourceEventId) VALUES ('$id', $at, ${at + playTimeMs}, 0, $playTimeMs, 200000, " +
+                "1.0, 1, 0, -1, 0, 0, 1, 1, ${if (learn) 1 else 0}, (SELECT MAX(id) FROM event))"
+        )
+    }
+
+    private fun ids(sql: String, vararg values: Long): List<String> = db.prepareStatement(sql).use { ps ->
+        values.forEachIndexed { i, v -> ps.setLong(i + 1, v) }
+        ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.getString("id")) } }
+    }
+
+    @Test
+    fun `forgotten favourites are this phone's own, and what others played lately hides none of them`() {
+        song("OWN", "THEIRS", "OLD")
+        repeat(3) { playAs("OWN", 60.0 + it, learn = true) }
+        repeat(5) { playAs("THEIRS", 60.0 + it, learn = false) }
+        // From before listens were kept: no listen, and it counts as ever.
+        repeat(3) { play("OLD", 70.0 + it) }
+        repeat(4) { playAs("OWN", 1.0 + it, learn = false) }
+        assertEquals(setOf("OWN", "OLD"), ids(RecommendationSql.FORGOTTEN_FAVORITES).toSet())
+    }
+
+    @Test
+    fun `keep listening's albums are this phone's own`() {
+        song("OWN", "THEIRS")
+        for ((album, id) in listOf("A_OWN" to "OWN", "A_THEIRS" to "THEIRS")) {
+            exec("INSERT INTO album(id, title, songCount, duration, lastUpdateTime) VALUES ('$album', '$album', 1, 200, 0)")
+            exec("UPDATE song SET albumId = '$album' WHERE id = '$id'")
+        }
+        playAs("OWN", 1.0, learn = true)
+        repeat(6) { playAs("THEIRS", 0.5, learn = false) }
+        assertEquals(listOf("A_OWN"), ids(RecommendationSql.KEEP_LISTENING_ALBUMS, 0, 10, 0))
+    }
+
+    @Test
+    fun `the artists played most, whose rows Home asks YouTube for, go by this phone's own plays`() {
+        song("OWN", "THEIRS")
+        exec("UPDATE song SET inLibrary = 1")
+        for ((artist, id) in listOf("B_OWN" to "OWN", "A_THEIRS" to "THEIRS")) {
+            exec("INSERT INTO artist(id, name, lastUpdateTime, isLocal) VALUES ('$artist', '$artist', 0, 0)")
+            exec("INSERT INTO song_artist_map(songId, artistId, position) VALUES ('$id', '$artist', 0)")
+        }
+        exec("INSERT INTO playCount(song, year, month, count) VALUES ('OWN', 2026, 11, 3), ('THEIRS', 2026, 11, 10)")
+        val ranked = { ids(RecommendationSql.MOST_PLAYED_ARTISTS, 0, 1, 10) }
+        assertEquals("by the counter alone", listOf("A_THEIRS", "B_OWN"), ranked())
+        repeat(9) { playAs("THEIRS", 0.5, learn = false) }
+        assertEquals(listOf("B_OWN", "A_THEIRS"), ranked())
+    }
+
+    @Test
+    fun `every row and radio made from what was played asks whether to learn from it`() {
+        val made = mapOf(
+            "QUICK_PICKS" to RecommendationSql.QUICK_PICKS, "FORGOTTEN_FAVORITES" to RecommendationSql.FORGOTTEN_FAVORITES,
+            "KEEP_LISTENING_ALBUMS" to RecommendationSql.KEEP_LISTENING_ALBUMS, "MOST_PLAYED_ARTISTS" to RecommendationSql.MOST_PLAYED_ARTISTS,
+            "MOST_PLAYED_SONGS" to com.dd3boh.outertune.db.daos.SongsDao.MOST_PLAYED_SONGS,
+            "HEARD_WITH" to RadioSql.HEARD_WITH, "BY_ITS_ARTISTS" to RadioSql.BY_ITS_ARTISTS,
+        )
+        for ((name, sql) in made) assertTrue(name, "learn = 0" in sql || "learn = 1" in sql)
+        // The queries Home, the widget and Android Auto call are these.
+        fun dao(name: String) = java.io.File("src/main/java/com/dd3boh/outertune/db/daos/$name.kt").readText()
+        assertTrue("@Query(RecommendationSql.KEEP_LISTENING_ALBUMS)\n    fun mostPlayedAlbums(" in dao("AlbumsDao"))
+        assertTrue("@Query(RecommendationSql.MOST_PLAYED_ARTISTS)\n    fun mostPlayedArtists(" in dao("ArtistsDao"))
+        assertTrue("@Query(MOST_PLAYED_SONGS)\n    fun mostPlayedSongs(" in dao("SongsDao"))
     }
 }

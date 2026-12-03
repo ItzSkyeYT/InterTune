@@ -40,25 +40,40 @@ class RoomScanTest {
         return bytes
     }
 
-    /** Rooms whose code in ZXing's own mask its reader could not read in this frame (19 Oct 2026, see RoomQr.modules). */
-    private val onceUnreadable = listOf("MNCX4QZNEXSS", "KUTYVUNFXNMC", "2UUJ4QBCMXXU")
+    /**
+     * Rooms whose code in ZXing's own mask its reader could not read in this frame (see RoomQr.modules), with the web link
+     * the code holds since 2 Dec 2026 (qr-flake's harness, find 3000 5).
+     */
+    private val onceUnreadable = listOf("NR3JBZX86TP2", "3Y844FX9DDKX", "SHHYDFMHMEVV")
+
+    /** The same with the app's link, which the code held up to 0.13.1 (19 Oct 2026). */
+    private val onceUnreadableApp = listOf("MNCX4QZNEXSS", "KUTYVUNFXNMC", "2UUJ4QBCMXXU")
 
     /** A quarter turn: a phone held upright hands its camera's frame over sideways. */
     private fun turned(modules: Array<BooleanArray>) =
         Array(modules.size) { y -> BooleanArray(modules.size) { x -> modules[modules.size - 1 - x][y] } }
 
+    /** [code]'s QR code holding [link], seen in four turns, reads back as [link] and the room. */
+    private fun assertJoins(code: RoomCode, link: String) {
+        var modules = RoomQr.modules(link)
+        for (turn in listOf(0, 90, 180, 270)) {
+            val seen = RoomScan.read(frame(modules), rowStride, width, height)
+            assertEquals("$code turned $turn", link, seen)
+            assertEquals(code, RoomScan.room(seen))
+            modules = turned(modules)
+        }
+    }
+
     @Test
     fun `a room's QR code seen by the camera reads back as the room`() {
         val codes = onceUnreadable.map { RoomCode.parse(it)!! } + List(10) { RoomCode.generate() }
-        for (code in codes) {
-            var modules = RoomQr.modules(code.appLink)
-            for (turn in listOf(0, 90, 180, 270)) {
-                val seen = RoomScan.read(frame(modules), rowStride, width, height)
-                assertEquals("$code turned $turn", code.appLink, seen)
-                assertEquals(code, RoomScan.room(seen))
-                modules = turned(modules)
-            }
-        }
+        for (code in codes) assertJoins(code, code.webLink)
+    }
+
+    @Test
+    fun `the code an older version shows, with the app's link, still joins its room`() {
+        val codes = onceUnreadableApp.map { RoomCode.parse(it)!! } + List(5) { RoomCode.generate() }
+        for (code in codes) assertJoins(code, code.appLink)
     }
 
     @Test

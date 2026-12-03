@@ -93,6 +93,9 @@ object SavedTwice {
     /** "Houdini - Single", "Houdini (Single)": how files and some stores name a single. */
     private val SINGLE_SUFFIX = Regex("""(?:\s+[-\u2013\u2014]\s+single|\s*[(\[]single[)\]])\s*$""", RegexOption.IGNORE_CASE)
 
+    /** A double single is named after both its songs: "Paresthesia / Revel Berry", "Hey Jude b/w Revolution". */
+    private val BOTH_SONGS = Regex("""\s+(?:/|b/w)\s+""", RegexOption.IGNORE_CASE)
+
     /** A YouTube video's own frame, which is what a music video's cover is. */
     private val VIDEO_FRAME = Regex("""^https?://i\d?\.ytimg\.com/(?:vi|vi_webp)/""")
 
@@ -144,11 +147,17 @@ object SavedTwice {
         else -> Kind.SONG
     }
 
-    /** Whether the copy's album is the song's single: an album named as the song is, or called a single. */
+    /**
+     * Whether the copy's album is the song's single: an album named as the song is, or called a single, or a single
+     * named after two or three songs, this one among them.
+     */
     fun isSingle(copy: Copy): Boolean {
         val album = copy.album?.takeIf { it.isNotBlank() } ?: return false
         if (SINGLE_SUFFIX.containsMatchIn(album)) return true
-        return name(album, copy.artists) == name(copy.title, copy.artists)
+        val song = name(copy.title, copy.artists)
+        if (name(album, copy.artists) == song) return true
+        val songs = album.split(BOTH_SONGS)
+        return song.isNotEmpty() && songs.size in 2..3 && songs.any { name(it, copy.artists) == song }
     }
 
     /** Whether [a] and [b] are copies of one song. */

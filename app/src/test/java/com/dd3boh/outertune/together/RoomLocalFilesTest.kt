@@ -60,9 +60,9 @@ class RoomLocalFilesTest {
 
     @Test
     fun `a path that comes from a room is not taken as a picture on this phone`() {
-        val raw = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"x","title":"t","artist":"a","thumb":"/sdcard/Pictures/me.jpg"}]}"""
+        val raw = """{"t":"queue","repeat":0,"shuffle":false,"songs":[{"id":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"/sdcard/Pictures/me.jpg"}]}"""
         assertEquals("", (TogetherMessage.decode(raw) as TogetherMessage.Queue).songs.single().thumbnail)
-        val suggest = """{"t":"suggest","song":"x","title":"t","artist":"a","thumb":"file:///sdcard/a.jpg","by":"b"}"""
+        val suggest = """{"t":"suggest","song":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"file:///sdcard/a.jpg","by":"b"}"""
         assertEquals("", (TogetherMessage.decode(suggest) as TogetherMessage.Suggest).thumbnail)
     }
 
@@ -94,17 +94,19 @@ class RoomLocalFilesTest {
             assertEquals(refused, "", TogetherMessage.thumbnailFor(refused))
         }
         // and as it is read from a room
-        val raw = """{"t":"suggest","song":"x","title":"t","artist":"a","thumb":"https://their.server.example/a.jpg","by":"b"}"""
+        val raw = """{"t":"suggest","song":"dQw4w9WgXcQ","title":"t","artist":"a","thumb":"https://their.server.example/a.jpg","by":"b"}"""
         assertEquals("", (TogetherMessage.decode(raw) as TogetherMessage.Suggest).thumbnail)
     }
 
     /**
      * The path was gone, but a local song still went to the room by name, and an untagged file's name is its title
      * ("Recording 2026-11-18 call with Jane"): in the queue every 30 s and in a guest's proposal, shown in every guest's
-     * queue though no guest can play it (review 2, 18 Nov 2026). Now local songs stay out of both.
+     * queue though no guest can play it (review 2, 18 Nov 2026). Local songs stayed out of both. Since 22 Nov 2026 one
+     * goes in as the same recording on YouTube Music when its tags find one (PhoneSongs): the match's id, name and cover,
+     * never the file's own (PhoneSongsTest).
      */
     @Test
-    fun `songs from files on the phone stay out of the room's queue and a guest's proposal`() {
+    fun `songs from files on the phone go to the room's queue only as their match on YouTube Music`() {
         // by what the app knows of the song, or failing that by a local id's shape
         assertTrue(fromThisPhone(isLocal = true, mediaId = "LSabcdefgh"))
         assertTrue(fromThisPhone(isLocal = null, mediaId = "LSabcdefgh"))
@@ -117,14 +119,18 @@ class RoomLocalFilesTest {
         val own = session.substringAfter("private fun ownQueue()").substringBefore("private fun send(")
         assertTrue("if (!fromThisPhone(item.metadata?.isLocal, item.mediaId)) {" in own)
         assertTrue(own.indexOf("if (!fromThisPhone(") < own.indexOf("songs += TogetherMessage.Song("))
+        // A song from a file adds its match and nothing of its own: no id, name or picture of the item.
+        val fromFile = own.substringAfter("} else {").substringBefore("index = timeline.getNextWindowIndex(")
+        assertTrue("if (heard is PhoneSongs.Heard) songs += heard.song" in fromFile)
+        for (part in listOf("TogetherMessage.Song(", "item.mediaMetadata", "metadata.title", "artworkUri", "localPath")) {
+            assertFalse(part, part in fromFile)
+        }
         // a guest proposes its own song first or nothing (the proposal is built from ownQueue)
         val propose = session.substringAfter("fun propose()").substringBefore("\n    }\n")
         assertTrue("it.isNotEmpty() && it.first().id == service.exoPlayer.currentMediaItem?.mediaId" in propose)
-        // and the sheet does not offer Propose for a song from this phone
+        // and the sheet offers no Propose at all since 26 Nov 2026 (guests listen, or leave: Spotify's Jam)
         val sheet = File("src/main/java/com/dd3boh/outertune/ui/dialog/TogetherDialog.kt").readText()
-        assertTrue("canPropose = song?.isLocal != true," in sheet)
-        val ownWay = sheet.substringAfter("private fun OwnWay(").substringBefore("\n}\n")
-        assertTrue(ownWay.indexOf("if (canPropose) {") in 0 until ownWay.indexOf("OutlinedButton(onClick = onPropose"))
+        assertFalse("onPropose" in sheet)
     }
 
     @Test

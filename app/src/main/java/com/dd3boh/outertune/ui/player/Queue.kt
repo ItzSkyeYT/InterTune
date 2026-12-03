@@ -9,6 +9,10 @@
 
 package com.dd3boh.outertune.ui.player
 
+import com.dd3boh.outertune.ui.component.wheelTick
+import com.dd3boh.outertune.ui.component.hapticsLive
+import androidx.compose.ui.platform.LocalView
+import android.os.SystemClock
 import androidx.compose.ui.focus.focusProperties
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.constants.PlayOrigin
@@ -163,7 +167,9 @@ import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.toMediaItem
-import com.dd3boh.outertune.extensions.toggleRepeatMode
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import com.dd3boh.outertune.together.guestArranges
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.ui.component.BottomSheet
@@ -178,8 +184,12 @@ import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
 import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.openProxySetting
 import com.dd3boh.outertune.playback.QueueStart
+import com.dd3boh.outertune.ui.component.Feel
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.SelectHeader
+import com.dd3boh.outertune.ui.component.buttonFeel
+import com.dd3boh.outertune.ui.component.repeatFeel
+import com.dd3boh.outertune.ui.component.felt
 import com.dd3boh.outertune.ui.component.SwipeToRemoveBox
 import com.dd3boh.outertune.ui.component.SwipeToRemoveState
 import com.dd3boh.outertune.ui.component.button.IconButton
@@ -462,6 +472,24 @@ fun BoxScope.QueueContent(
     // preferences
     var lockQueue by rememberPreference(LockQueueKey, defaultValue = false)
 
+    // Listen together: a guest that follows plays the room's queue, which only the person in control changes
+    // (queueIsTheRooms). Its songs are not dragged, swiped away or removed here, and a line says whose they are. Only
+    // those two are read from the room's status, through derivedStateOf: the status changes four times a second while
+    // a guest follows a room that plays (its drift), and the whole queue would be composed again each time.
+    val room by playerConnection.service.together.collectAsState()
+    val roomStatus = room?.status?.collectAsState()
+    val roomsQueue by remember(roomStatus) {
+        derivedStateOf { roomStatus?.value.let { queueIsTheRooms(inRoom = it != null, leading = it?.leading == true, ownWay = it?.ownWay == true) } }
+    }
+    val roomLeaderName by remember(roomStatus) { derivedStateOf { roomStatus?.value?.leaderName } }
+    // InterTune's developer in control: his name lit in the line (TogetherDev).
+    val roomLeaderDev by remember(roomStatus) { derivedStateOf { roomStatus?.value?.members?.any { it.leader && it.dev } == true } }
+    // Unless the host lets everyone change the queue and the person in control takes a guest's changes (guestArranges):
+    // then a guest moves and removes songs here as ever, all but the one playing, and each change goes to the person in
+    // control (TogetherSession.arrangeMoved, arrangeRemoved), whose next queue brings it to everyone.
+    val roomArranges by remember(roomStatus) { derivedStateOf { roomStatus?.value?.let(::guestArranges) == true } }
+    val roomReadOnly = roomsQueue && !roomArranges
+
     // player
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
     val isPlaying by playerConnection.isPlaying.collectAsState()
@@ -471,6 +499,10 @@ fun BoxScope.QueueContent(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
+    // A guest who listens in a room: the bar's transport shown disabled, its play button a mute (RoomListen).
+    val roomListens by playerConnection.roomListens.collectAsState()
+    val roomMuteButton by playerConnection.roomMuteButton.collectAsState()
+    val roomMuted by playerConnection.roomMuted.collectAsState()
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val seekIncrement by rememberEnumPreference(
         key = SeekIncrementKey,
@@ -680,8 +712,8 @@ fun BoxScope.QueueContent(
     // holds nothing, and it is not asked to remove what it does not hold: the songs come out of the
     // queue board alone, as a drag moves them, and the song on the mini player is read from the
     // board again, since the one it showed may be among them. A song in the queue twice shows both
-    // rows picked, so both go.
-    val removeSelected: (() -> Unit)? = if (lockQueue || (detachedHead && !movesStoredQueue)) null else {
+    // rows picked, so both go. Not in the room's queue on a guest that may not change it (roomReadOnly): they came back.
+    val removeSelected: (() -> Unit)? = if (lockQueue || roomReadOnly || (detachedHead && !movesStoredQueue)) null else {
         {
             val picked = selectedItems.toSet()
             val places = mutableSongs.indices.filter { mutableSongs[it].hashCode() in picked }.sortedDescending()
@@ -691,18 +723,22 @@ fun BoxScope.QueueContent(
             val notes = RemovalNotes(at = System.currentTimeMillis(), whole = wholeBefore(places.size))
             for (place in places) {
                 val song = mutableSongs.getOrNull(place) ?: continue
+                // Never the song the room plays, on a guest: what plays now is the person in control's.
+                if (roomArranges && place == currentWindowIndex) continue
                 if (qb.removeCurrentQueueSong(place)) {
                     notes.removals += playerConnection.service.noteRemovedByHand(song)
                     ActivityLog.note(context, database, song.id, SignalKind.REMOVED_FROM_QUEUE)
                     if (loaded) playerConnection.player.removeMediaItem(place)
                     mutableSongs.removeAt(place)
                     taken += QueueUndo.Taken(place, song)
+                    if (roomArranges) room?.arrangeRemoved(song.id)
                 }
             }
             notes.dropped = dropIfEmptied()
             if (!loaded) playerConnection.storedQueueEdited()
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            offerUndo(queueId, taken, notes)
+            // Not on a guest: the next queue from the person in control would take an Undo back.
+            if (!roomArranges) offerUndo(queueId, taken, notes)
             onExitSelectionMode()
         }
     }
@@ -811,6 +847,8 @@ fun BoxScope.QueueContent(
                     }
                     // Where the listener put it, the adaptive queue leaves it.
                     mutableSongs.getOrNull(to)?.id?.let { playerConnection.service.noteMovedByHand(it) }
+                    // A guest that may change the room's queue: the person in control moves it there too (Arrange).
+                    if (roomArranges) mutableSongs.getOrNull(to)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(to - 1)?.id) }
                 }
                 // Cleared either way. A drag dropped where it started used to leave it set, and
                 // the next drag then moved from where the last one had begun.
@@ -1358,6 +1396,26 @@ fun BoxScope.QueueContent(
         val heldSong = visibleSongs.getOrNull(currentWindowIndex)
             ?.takeIf { QueueHeld.holds(isSearching, inSelectMode, detachedHead, reorderableState.isAnyItemDragging, placed) }
         val heldAt = if (heldSong != null) currentWindowIndex else -1
+
+        // The wheel (Ti-Die, #testers 26 Nov 2026): a light tick as each row crosses the middle under the finger or a
+        // fling, none when the app moves the list itself (QueueWheel). The setting decides what it feels like.
+        val wheel = remember { QueueWheel() }
+        val wheelHaptic = LocalHapticFeedback.current
+        val wheelView = LocalView.current
+        val wheelLive = remember { hapticsLive(wheelView.context) }
+        LaunchedEffect(lazySongsListState) {
+            if (!Unreleased.HAPTICS_FEEL) return@LaunchedEffect
+            snapshotFlow {
+                val info = lazySongsListState.layoutInfo
+                QueueWheel.middleRow(
+                    info.visibleItemsInfo.map { QueueWheel.Row(it.index, it.offset, it.size) },
+                    info.viewportStartOffset,
+                    info.viewportEndOffset,
+                )
+            }.collect { middle ->
+                if (wheel.crossed(middle, SystemClock.uptimeMillis())) wheelHaptic.wheelTick(wheelView, wheelLive)
+            }
+        }
         val heldEdge by remember(heldAt, heldRoomPx, rowPx) {
             derivedStateOf {
                 val info = lazySongsListState.layoutInfo
@@ -1371,10 +1429,31 @@ fun BoxScope.QueueContent(
             }
         }
 
+        // Over the songs while they are the room's on a guest, in the status bar's room above them, and still while they
+        // scroll. Not a row of the list: that is out of sight whenever the queue opens on its song, and the list's places
+        // are the queue's (the opening scroll, the song held at an edge).
+        val roomLine = roomsQueue && (!detachedHead || movesStoredQueue)
+        // The status bar's room over the songs, in the colour of the song held under it and of the bar at the foot
+        // (Ti-Die, #testers 23 Nov 2026: "this header ... the same accent color as the song/bottom"). Only at the top of
+        // the sheet: under the search field the results keep that room below it, and on its side or with the queues
+        // open the list has none.
+        val headerBand = if (isSearching) Modifier else Modifier.queueHeaderBand(MaterialTheme.colorScheme.secondaryContainer, contentPadding.calculateTopPadding())
+        if (roomLine) {
+            QueueRoomLine(
+                leaderName = roomLeaderName,
+                leaderDev = roomLeaderDev,
+                modifier = headerBand.padding(
+                    start = contentPadding.calculateStartPadding(listDirection),
+                    top = contentPadding.calculateTopPadding(),
+                    end = contentPadding.calculateEndPadding(listDirection),
+                ),
+            )
+        }
         Box(
             modifier = Modifier
-                .padding(top = contentPadding.calculateTopPadding())
-                .movesListFromHeldRow(lazySongsListState)
+                .then(if (roomLine) Modifier else headerBand)
+                .padding(top = if (roomLine) 0.dp else contentPadding.calculateTopPadding())
+                .movesListFromHeldRow(lazySongsListState, wheel)
         ) {
         LazyColumn(
             state = lazySongsListState,
@@ -1383,7 +1462,7 @@ fun BoxScope.QueueContent(
                 end = contentPadding.calculateEndPadding(listDirection),
                 bottom = contentPadding.calculateBottomPadding(),
             ),
-            modifier = if (songsScroll != null) Modifier.nestedScroll(songsScroll) else Modifier
+            modifier = (if (songsScroll != null) Modifier.nestedScroll(songsScroll) else Modifier).nestedScroll(wheel.connection)
         ) {
             if ((if (isSearching) filteredSongs else songs).isEmpty()) {
                 item {
@@ -1418,6 +1497,9 @@ fun BoxScope.QueueContent(
                 // from then goes stale. Removing a song shifts every later one down without changing
                 // its key, and a second swipe then removed the song after the one swiped.
                 val currentIndex by rememberUpdatedState(index)
+                // Not moved or swiped away: the room's queue on a guest that may not change it, and on one that may, the
+                // song the room plays.
+                val roomFixed = roomReadOnly || (roomArranges && index == currentWindowIndex)
                 ReorderableItem(
                     state = reorderableState,
                     key = QueueRows.key(window)
@@ -1441,10 +1523,12 @@ fun BoxScope.QueueContent(
                             val loaded = playerConnection.player.mediaItemCount > 0
                             if (loaded) playerConnection.player.removeMediaItem(swipedIndex)
                             mutableSongs.removeAt(swipedIndex)
+                            if (roomArranges) room?.arrangeRemoved(window.id)
                             notes.dropped = dropIfEmptied()
                             if (!loaded) playerConnection.storedQueueEdited()
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            offerUndo(queueId, listOf(QueueUndo.Taken(swipedIndex, window)), notes)
+                            // Not on a guest: the next queue from the person in control would take an Undo back.
+                            if (!roomArranges) offerUndo(queueId, listOf(QueueUndo.Taken(swipedIndex, window)), notes)
                         }
                         removed
                     }
@@ -1458,13 +1542,15 @@ fun BoxScope.QueueContent(
                         }
                     }
 
+                    // The row of the song playing, lit (below), with the held row's bar around it.
+                    val playingRow = (index == currentWindowIndex && !detachedHead && heldEdge == QueueHeld.Edge.NONE) || index == detachedPlace
                     val content = @Composable {
                         MediaMetadataListItem(
                             mediaMetadata = window,
                             // Not while the song is held at an edge (#81): the held row wears it then. What
                             // is left of this row in sight is under that one, and the rest passes under
                             // the bar at the foot, where its highlight showed the song a second time.
-                            isActive = (index == currentWindowIndex && !detachedHead && heldEdge == QueueHeld.Edge.NONE) || index == detachedPlace,
+                            isActive = playingRow,
                             isPlaying = isPlaying && !detachedHead,
                             isNew = adaptiveSaying && window.id in adaptivePicks,
                             trailingContent = {
@@ -1484,8 +1570,8 @@ fun BoxScope.QueueContent(
                                     }
                                     // Not over search results, as in a playlist: the results are not redrawn
                                     // after a move, so a second drag started from rows that were no longer
-                                    // where they showed.
-                                    if (!lockQueue && (!detachedHead || movesStoredQueue) && !isSearching) {
+                                    // where they showed. Nor in the room's queue on a guest, where it may not be changed (roomFixed).
+                                    if (!lockQueue && !roomFixed && (!detachedHead || movesStoredQueue) && !isSearching) {
                                         Icon(
                                             imageVector = Icons.Rounded.DragHandle,
                                             contentDescription = null,
@@ -1500,6 +1586,10 @@ fun BoxScope.QueueContent(
                             preferredSize = thumbnailSize,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                // Across the whole row and square, as the held row's bar, so the song keeps its shape
+                                // as it is held at an edge (Ti-Die, #testers 23 Nov 2026: "*always* edge to edge"). Its
+                                // own rounded highlight, the same colour, melts into it. In the row: a swipe takes it along.
+                                .then(if (playingRow) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier)
                                 .combinedClickable(
                                     onClick = {
                                         if (inSelectMode) {
@@ -1512,9 +1602,10 @@ fun BoxScope.QueueContent(
                                                     val index = index // race condition...?
                                                     if (detachedHead) {
                                                         detachedQueue?.setCurrentQueuePos(index)
+                                                        playerConnection.service.askedFor(window.id)
                                                         qb.setCurrQueue(detachedQueue, false, origin = PlayOrigin.QUEUE)
                                                     } else {
-                                                        playerConnection.markUserChoice(); playerConnection.player.seekToDefaultPosition(index)
+                                                        playerConnection.markUserChoice(window.id); playerConnection.player.seekToDefaultPosition(index)
                                                     }
                                                     playerConnection.player.prepare() // else cannot click to play after auto-skip onError stop
                                                     playerConnection.player.playWhenReady = true
@@ -1541,11 +1632,22 @@ fun BoxScope.QueueContent(
                     val ownSwipe = remember { SwipeToRemoveState() }
 
                     // A column, as the item lays its content over itself: under the song playing
-                    // in a Mix queue, the next change in a line that is not swiped with the row.
-                    Column {
+                    // in a Mix queue, the next change in a line that is not swiped with the row. Around
+                    // it, the playing row's bar over the list's room at its sides, which the held row's covers.
+                    Column(
+                        modifier = Modifier.playingRowSides(
+                            on = playingRow,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            start = contentPadding.calculateStartPadding(listDirection),
+                            end = contentPadding.calculateEndPadding(listDirection),
+                            height = ListItemHeight,
+                            swiped = { (if (swipesPicked || window.hashCode() in pickedLeaving) pickedSwipe else ownSwipe).offset != 0f },
+                        )
+                    ) {
                         // Before play after a restart too (movesStoredQueue), as Remove from queue is: the songs
-                        // leave the saved queue alone, the player holding nothing yet.
-                        if (!lockQueue && (!inSelectMode || Unreleased.QUEUE_SWIPE_PICKED) && (!detachedHead || movesStoredQueue)) {
+                        // leave the saved queue alone, the player holding nothing yet. Not in the room's queue on a
+                        // guest, where it may not be changed (roomFixed).
+                        if (!lockQueue && !roomFixed && (!inSelectMode || Unreleased.QUEUE_SWIPE_PICKED) && (!detachedHead || movesStoredQueue)) {
                             SwipeToRemoveBox(
                                 onRemove = if (swipesPicked) removePickedSwiped else removeSwiped,
                                 state = if (swipesPicked || window.hashCode() in pickedLeaving) pickedSwipe else ownSwipe,
@@ -1908,6 +2010,8 @@ fun BoxScope.QueueContent(
                             .fillMaxWidth()
                             .padding(horizontal = PlayerHorizontalPadding)
                     ) {
+                        // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
+                        val orderHeld by rememberOrderHeld(playerConnection)
                         Box(modifier = Modifier.weight(1f)) {
                             // Shuffle and repeat say what they are on a long press, their state too ("Repeat
                             // off"), by the name screen readers hear (Niko, 11 Nov 2026).
@@ -1920,11 +2024,14 @@ fun BoxScope.QueueContent(
                                         .padding(4.dp)
                                         .named(shuffleName(shuffleModeEnabled)),
                                     color = iconButtonColor,
-                                    enabled = barWorks,
+                                    enabled = barWorks && !orderHeld,
                                     onClick = {
+                                        if (orderHeld) return@ShuffleButton sayOrderHeld(context, playerConnection)
+                                        // As the player's: under Strong as a like, read before the tap turns it.
+                                        val feel = buttonFeel(turnsOff = shuffleModeEnabled)
                                         playerConnection.loadQueueIfEmpty()
                                         playerConnection.triggerShuffle()
-                                        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                        haptic.felt(feel, HapticFeedbackType.SegmentFrequentTick)
                                     }
                                 )
                             }
@@ -1943,7 +2050,7 @@ fun BoxScope.QueueContent(
                                                                     // Cold start: the saved queue is not in the player yet, and a
                                                                     // skip in an empty player goes nowhere. As the full player does.
                                                                     playerConnection.loadQueueIfEmpty().seekToPrevious()
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                                                    haptic.felt(Feel.FIRM, HapticFeedbackType.SegmentFrequentTick)
                                                                 }
                                                             )
                             }
@@ -1957,7 +2064,7 @@ fun BoxScope.QueueContent(
                                                                         modifier = Modifier
                                                                             .size(32.dp)
                                                                             .named(seekBackName()),
-                                                                        enabled = barWorks,
+                                                                        enabled = barWorks && !roomListens,
                                                                         onClick = {
                                                                             playerConnection.loadQueueIfEmpty().let { it.seekTo(it.currentPosition - seekIncrement.millisec) }
                                                                         }
@@ -1969,16 +2076,22 @@ fun BoxScope.QueueContent(
                         Spacer(Modifier.width(8.dp))
 
                         Box(modifier = Modifier.weight(1f)) {
-                            LongPressLabel(playPauseName(isPlaying && playbackState != STATE_ENDED), Modifier.align(Alignment.Center)) {
+                            val playName = if (roomMuteButton) muteName(roomMuted) else playPauseName(isPlaying && playbackState != STATE_ENDED)
+                            LongPressLabel(playName, Modifier.align(Alignment.Center)) {
                                                             ResizableIconButton(
-                                                                icon = if (playbackState == STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                                icon = when {
+                                                                    roomMuteButton -> if (roomMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
+                                                                    playbackState == STATE_ENDED -> Icons.Rounded.Replay
+                                                                    isPlaying -> Icons.Rounded.Pause
+                                                                    else -> Icons.Rounded.PlayArrow
+                                                                },
                                                                 modifier = Modifier
                                                                     .size(36.dp)
-                                                                    .named(playPauseName(isPlaying && playbackState != STATE_ENDED)),
+                                                                    .named(playName),
                                                                 color = iconButtonColor,
                                                                 enabled = barWorks,
                                                                 onClick = {
-                                                                    if (playbackState == STATE_ENDED) {
+                                                                    if (playbackState == STATE_ENDED && !roomMuteButton) {
                                                                         playerConnection.player.seekTo(0, 0)
                                                                         playerConnection.player.playWhenReady = true
                                                                     } else {
@@ -2001,7 +2114,7 @@ fun BoxScope.QueueContent(
                                                                         modifier = Modifier
                                                                             .size(32.dp)
                                                                             .named(seekForwardName()),
-                                                                        enabled = barWorks,
+                                                                        enabled = barWorks && !roomListens,
                                                                         onClick = {
                                                                             playerConnection.loadQueueIfEmpty().let { it.seekTo(it.currentPosition + seekIncrement.millisec) }
                                                                         }
@@ -2020,8 +2133,8 @@ fun BoxScope.QueueContent(
                                                                 color = iconButtonColor,
                                                                 enabled = barWorks && (canSkipNext || movesStoredQueue),
                                                                 onClick = {
-                                                                    playerConnection.loadQueueIfEmpty().seekToNext()
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                                                    playerConnection.skipToNext()
+                                                                    haptic.felt(Feel.FIRM, HapticFeedbackType.SegmentFrequentTick)
                                                                 }
                                                             )
                             }
@@ -2037,10 +2150,13 @@ fun BoxScope.QueueContent(
                                         .padding(4.dp)
                                         .named(repeatName(repeatMode)),
                                     color = iconButtonColor,
-                                    enabled = barWorks,
+                                    enabled = barWorks && !orderHeld,
                                     onClick = {
-                                        playerConnection.player.toggleRepeatMode()
-                                        haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                                        if (orderHeld) return@RepeatButton sayOrderHeld(context, playerConnection)
+                                        // As the player's: only the tap from off turns it on, into one and back off is the pop.
+                                        val feel = repeatFeel(repeatMode)
+                                        playerConnection.toggleRepeat()
+                                        haptic.felt(feel, HapticFeedbackType.SegmentFrequentTick)
                                     }
                                 )
                             }

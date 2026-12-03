@@ -178,13 +178,13 @@ internal sealed interface SideCircle {
  * its circles move down 22dp while the room lasts; the other column stays. Without it, as in a
  * release, it is counted in, right before the menu.
  */
-internal fun classicSideColumns(pins: List<PlayerPin>, inRoom: Boolean, roomAtFreeEnd: Boolean): Pair<List<SideCircle>, List<SideCircle>> {
+internal fun classicSideColumns(pins: List<PlayerPin>, inRoom: Boolean, roomAtFreeEnd: Boolean, menu: Boolean = true): Pair<List<SideCircle>, List<SideCircle>> {
     val roomCounted = inRoom && !roomAtFreeEnd
     val circles = buildList<SideCircle> {
         add(SideCircle.Queue)
         pins.forEach { add(SideCircle.Pin(it)) }
         if (roomCounted) add(SideCircle.Room)
-        add(SideCircle.Menu)
+        if (menu) add(SideCircle.Menu)
     }
     val onLeft = (circles.size + 1) / 2
     val left = circles.take(onLeft)
@@ -248,6 +248,15 @@ internal fun playerControlSizes(landscapePlayer: Boolean, compact: Boolean): Pla
         transportIcon = 32.dp,
         gapAboveTransport = 12.dp,
     )
+}
+
+/**
+ * The space between the controls and Connected's row under them. As much as above the controls it looked less, the times
+ * under the seek bar standing in the space above (Ti-Die, #testers 20 Nov 2026; his yes): 24dp, but 16dp in a small
+ * player, where every dp goes to the cover.
+ */
+internal object ConnectedRowGap {
+    fun above(compact: Boolean): Dp = if (compact) 16.dp else 24.dp
 }
 
 /** The narrowest each of Connected's buttons under a small player's controls gets. */

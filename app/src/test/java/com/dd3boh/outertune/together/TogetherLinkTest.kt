@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.together
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -33,13 +34,16 @@ class TogetherLinkTest {
     @Test
     fun `share sends the https link, on its own line`() {
         val code = RoomCode.generate()
-        assertEquals("https://intertune.app/together/${code.raw}", code.webLink)
+        assertEquals("https://intertune.app/together/#${code.raw}", code.webLink)
         val dialog = File("src/main/java/com/dd3boh/outertune/ui/dialog/TogetherDialog.kt").readText()
-        assertTrue("room.code.pretty, room.code.webLink" in dialog)
+        assertTrue("stringResource(R.string.together_invite_line, room.code.webLink)" in dialog)
         for (res in listOf("values", "values-fr")) {
             val text = File("src/main/res/$res/strings-ot.xml").readText()
-            val line = Regex("<string name=\"together_invite_text\">(.*)</string>").find(text)!!.groupValues[1]
-            assertTrue("$res: the link goes on its own line", line.endsWith("\\n%2\$s"))
+            val line = Regex("<string name=\"together_invite_line\">(.*)</string>").find(text)!!.groupValues[1]
+            // One short line, then the link on its own: the code is in the link (his pick of 21 Nov 2026).
+            assertTrue("$res: the link goes on its own line", line.endsWith("\\n%1\$s"))
+            assertFalse("$res: no second sentence", line.substringBefore("\\n").count { it == '.' } > 0)
+            assertFalse("$res: the old two-sentence invite is gone", "together_invite_text" in text)
         }
     }
 
@@ -148,5 +152,17 @@ class TogetherLinkTest {
         assertTrue("InviteAnswer.forInvite(invite," in main)
         val service = File("src/main/java/com/dd3boh/outertune/playback/MusicService.kt").readText()
         assertTrue("together.value?.takeIf { it.code == code }" in service)
+    }
+
+    @Test
+    fun `the code travels after a #, so neither the site's log nor a link preview gets it, and old links still open`() {
+        val code = RoomCode.generate()
+        val uri = java.net.URI(code.webLink)
+        assertEquals("/together/", uri.rawPath)
+        assertEquals(code.raw, uri.rawFragment)
+        // Links sent before 20 Nov 2026 have the code in the path: they still open the room.
+        assertEquals(code, RoomCode.parse("https://intertune.app/together/${code.raw}"))
+        assertEquals(code, RoomCode.parse("https://intertune.app/together/#${code.raw}?utm=x"))
+        assertEquals(null, RoomCode.parse("https://intertune.app/together/#"))
     }
 }

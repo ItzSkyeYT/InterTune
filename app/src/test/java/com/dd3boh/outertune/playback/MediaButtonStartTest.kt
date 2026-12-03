@@ -86,9 +86,10 @@ class MediaButtonStartTest {
         val next = android.view.KeyEvent.KEYCODE_MEDIA_NEXT
         // Nothing in the player: every start is looked at again, as before, whatever the key and the Android.
         for (sdk in 24..37) for (key in listOf(play, next, null)) assertTrue("$sdk $key", MediaButtonStart.looksAgain(hasSong = false, keyCode = key, sdk = sdk))
-        // A song in the player: a play press, from Android 10, where the service can tell media3 is in the foreground.
-        for (sdk in 29..37) assertTrue("$sdk", MediaButtonStart.looksAgain(hasSong = true, keyCode = play, sdk = sdk))
-        for (sdk in 24..28) assertFalse("$sdk", MediaButtonStart.looksAgain(hasSong = true, keyCode = play, sdk = sdk))
+        // A song in the player: a play press, from Android 8, where Android waits on the start and its list of the
+        // app's own services says whether media3 met it (C4, 21 Nov 2026: until then from Android 10 only).
+        for (sdk in 26..37) assertTrue("$sdk", MediaButtonStart.looksAgain(hasSong = true, keyCode = play, sdk = sdk))
+        for (sdk in 24..25) assertFalse("$sdk", MediaButtonStart.looksAgain(hasSong = true, keyCode = play, sdk = sdk))
         for (sdk in 24..37) for (key in listOf(next, null)) assertFalse("$sdk $key", MediaButtonStart.looksAgain(hasSong = true, keyCode = key, sdk = sdk))
         // What an earlier press left behind does not count for this one.
         val fresh = hold.indexOf("holdingForMediaButton = false")
@@ -122,10 +123,28 @@ class MediaButtonStartTest {
     }
 
     @Test
-    fun `held at once only before Android 12 and only with nothing in the player`() {
+    fun `held at once before Android 12 with nothing in the player, and on any Android with under 2 s left`() {
         val service = source("MusicService.kt")
         val hold = body(service, holdStart)
-        assertTrue(hold, "val held = !hasSong && Build.VERSION.SDK_INT < Build.VERSION_CODES.S && holdForeground()" in hold)
+        assertTrue(hold, "val held = MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart) && holdForeground()" in hold)
+        // The time left is known before the hold is decided.
+        assertTrue(hold, hold.indexOf("val sinceStart = ") in 0 until hold.indexOf("val held = "))
+        // As before: nothing in the player before Android 12, whatever the time.
+        for (sdk in 26..30) assertTrue("$sdk", MediaButtonStart.holdsAtOnce(sdk, hasSong = false, sinceStartMs = null))
+        for (sdk in 31..37) assertFalse("$sdk", MediaButtonStart.holdsAtOnce(sdk, hasSong = false, sinceStartMs = null))
+        for (sdk in 26..37) assertFalse("$sdk", MediaButtonStart.holdsAtOnce(sdk, hasSong = true, sinceStartMs = null))
+        // C2, his call of 21 Nov 2026: under 2 s of Android's time left, held at once, song or not, Android 12 or not.
+        assertEquals(2_000L, MediaButtonStart.HOLD_AT_ONCE_UNDER_MS)
+        assertTrue(MediaButtonStart.holdsAtOnce(33, hasSong = true, sinceStartMs = 28_500L))
+        assertFalse(MediaButtonStart.holdsAtOnce(33, hasSong = true, sinceStartMs = 28_000L))
+        assertTrue(MediaButtonStart.holdsAtOnce(31, hasSong = false, sinceStartMs = 8_500L))
+        assertFalse(MediaButtonStart.holdsAtOnce(31, hasSong = false, sinceStartMs = 7_900L))
+        assertTrue(MediaButtonStart.holdsAtOnce(28, hasSong = true, sinceStartMs = 8_001L))
+        assertTrue(MediaButtonStart.holdsAtOnce(26, hasSong = true, sinceStartMs = 3_500L))
+        // Past the limit already: holding is still the best try.
+        assertTrue(MediaButtonStart.holdsAtOnce(37, hasSong = false, sinceStartMs = 40_000L))
+        // A start that cannot be timed is never late.
+        for (sdk in 26..37) assertFalse("$sdk", MediaButtonStart.tooLateToWait(sdk, null))
         assertTrue(hold, "mediaButtonHandler.postDelayed(mediaButtonGuard, MediaButtonStart.guardDelayMs(Build.VERSION.SDK_INT, held, sinceStart))" in hold)
         val held = service.substringAfter("private fun holdForeground(): Boolean = try {").substringBefore("    } catch")
         assertTrue(held, "NOTIFICATION_ID,\n            MediaButtonStart.placeholder(this, CHANNEL_ID),\n            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK," in held)
@@ -148,6 +167,69 @@ class MediaButtonStartTest {
         assertTrue(guard, "if (holdingForMediaButton) mediaButtonHandler.postDelayed(mediaButtonLetGo, MediaButtonStart.LET_GO_MS)" in guard)
         assertTrue(guard, "holdingForMediaButton && resumptionRunning -> mediaButtonHandler.postDelayed(this, 10_000)" in guard)
         assertTrue(guard, "else -> giveUpMediaButtonStart(" in guard)
+    }
+
+    @Test
+    fun `a press that plays nothing is met a second after it, before Android may stop the service of an idle app`() {
+        // 28 Nov 2026, Pixel 5 on Android 14: Play on the widget over a queue that had ended, the app idle for 18
+        // minutes. The press paused the ended player, nothing played, and Android stopped the service for app idle 15 s
+        // later, before the guard's look at 20 s: "Bringing down service while still waiting for start foreground".
+        val ended = androidx.media3.common.Player.STATE_ENDED
+        val idle = androidx.media3.common.Player.STATE_IDLE
+        val buffering = androidx.media3.common.Player.STATE_BUFFERING
+        val ready = androidx.media3.common.Player.STATE_READY
+        fun look(fg: Boolean = false, way: Boolean = false, play: Boolean, state: Int) = MediaButtonStart.earlyLook(fg, way, play, state)
+        val meet = MediaButtonStart.EarlyLook.MEET
+        // That press: paused on an ended queue. Android refusing the sound (a call) leaves it paused too.
+        assertEquals(meet, look(play = false, state = ended))
+        assertEquals(meet, look(play = false, state = ready))
+        assertEquals(meet, look(play = false, state = idle))
+        assertEquals(meet, look(play = true, state = ended))
+        // Playing or about to: media3 is in the foreground with its notification by itself.
+        assertEquals(MediaButtonStart.EarlyLook.MEDIA3, look(play = true, state = buffering))
+        assertEquals(MediaButtonStart.EarlyLook.MEDIA3, look(play = true, state = ready))
+        for (play in listOf(true, false)) for (state in listOf(idle, buffering, ready, ended)) {
+            assertEquals(MediaButtonStart.EarlyLook.MEDIA3, look(fg = true, play = play, state = state))
+            // A saved queue being read, an empty player, a song tapped on the widget: not yet, and the guard as before.
+            assertEquals(MediaButtonStart.EarlyLook.AGAIN, look(way = true, play = play, state = state))
+        }
+        // Set to play and stopped by an error: the app may try again, so it is left to the guard as before.
+        assertEquals(MediaButtonStart.EarlyLook.AGAIN, look(play = true, state = idle))
+
+        // A second: after media3 has taken the press (a double press's wait, 300 ms), before the guard on every Android,
+        // and far before the 15 s that Android gave the idle app.
+        assertEquals(1_000L, MediaButtonStart.EARLY_LOOK_MS)
+        for (sdk in 26..37) assertTrue("$sdk", MediaButtonStart.EARLY_LOOK_MS < MediaButtonStart.guardMs(sdk, held = false))
+
+        val service = source("MusicService.kt")
+        val hold = body(service, holdStart)
+        // Fresh for each press, and only when nothing holds the foreground from the press.
+        val fresh = hold.indexOf("mediaButtonHandler.removeCallbacks(mediaButtonEarlyLook)")
+        val posted = hold.indexOf("if (!held) mediaButtonHandler.postDelayed(mediaButtonEarlyLook, MediaButtonStart.EARLY_LOOK_MS)")
+        assertTrue(hold, fresh >= 0 && posted > fresh && posted > hold.indexOf("val held = "))
+        val early = service.substringAfter("private val mediaButtonEarlyLook = object : Runnable {").substringBefore("\n    }\n")
+        assertTrue(early, "if (!mediaButtonPending || destroyed || holdingForMediaButton || !::player.isInitialized) return" in early)
+        assertTrue(early, "val onItsWay = resumptionRunning || player.mediaItemCount == 0 || widgetSongOwed != null" in early)
+        assertTrue(early, "MediaButtonStart.earlyLook(foregroundNow(), onItsWay, player.playWhenReady, player.playbackState)" in early)
+        assertTrue(early, "MediaButtonStart.EarlyLook.AGAIN -> mediaButtonHandler.postDelayed(this, MediaButtonStart.EARLY_LOOK_MS)" in early)
+        assertTrue(early, "MediaButtonStart.EarlyLook.MEET -> meetPressThatPlaysNothing()" in early)
+
+        // Met and let go: the player's own notification into the foreground and out again as media3 leaves it after a
+        // pause (DETACH, the notification stays); the plain one, up and away, when none shows. The service is not
+        // stopped here: Android may stop it now, which is an ordinary stop.
+        val met = body(service, "private fun meetPressThatPlaysNothing()")
+        val settled = met.indexOf("mediaButtonPending = false")
+        assertTrue(met, settled >= 0 && settled < met.indexOf("ServiceCompat.startForeground("))
+        assertTrue(met, "mediaButtonHandler.removeCallbacks(mediaButtonGuard)" in met)
+        assertTrue(met, "ReportTrail.thisRun.owedStart(ReportTrail.Owed.NOTHING_PLAYS, owedFor())" in met)
+        val up = met.indexOf("ServiceCompat.startForeground(this, NOTIFICATION_ID, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)")
+        val away = met.indexOf("ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)")
+        assertTrue(met, up >= 0 && away > up)
+        assertTrue(met, "if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)" in met)
+        assertTrue("a refusal is caught: Android drops its demand before it decides", "} catch (e: Exception) {" in met)
+        assertFalse(met, "stopSelf()" in met)
+        val shown = service.substringAfter("private fun playerNotification(): Notification? = runCatching {").substringBefore("}.getOrNull()")
+        assertTrue(shown, "activeNotifications?.firstOrNull { it.id == NOTIFICATION_ID }?.notification" in shown)
     }
 
     @Test
@@ -332,8 +414,11 @@ class MediaButtonStartTest {
         val plain = start.indexOf("else if (intent.action == Intent.ACTION_MEDIA_BUTTON && !MediaButtonStart.isPlain(intent))")
         val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))")
         assertTrue(start, plain >= 0 && plain < press)
-        // Nothing else in the service starts the guard, so the plain press reaches media3 alone.
-        assertEquals("one caller", 2, Regex("""holdForegroundForMediaButton\(""").findAll(service).count())
+        // Nothing else in the service starts the guard, so the plain press reaches media3 alone: the media button's
+        // start, and a song tapped on the widget (27 Nov 2026), which Android waits on as on a play press.
+        assertEquals("two callers", 3, Regex("""holdForegroundForMediaButton\(""").findAll(service).count())
+        assertTrue("holdForegroundForMediaButton(KeyEvent.KEYCODE_MEDIA_PLAY, MediaButtonStart.handedAtOf(intent, flags))" in
+            body(service, "private fun playWidgetSong(intent: Intent, flags: Int) {"))
         // Still the start the service may have been created for: the next one is not counted from the process.
         val first = start.indexOf("firstStart = false")
         assertTrue(start, first > press && first < start.indexOf("return super.onStartCommand("))
@@ -363,5 +448,33 @@ class MediaButtonStartTest {
         assertTrue("nothing to meet when media3 or the plain notification holds the foreground", "if (holdingForMediaButton || foregroundNow()) return" in settle)
         val hold = settle.indexOf("if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)")
         assertTrue(settle, hold > settle.indexOf("mediaButtonHandler.removeCallbacks(mediaButtonGuard)"))
+    }
+
+    @Test
+    fun `whether the service is in the foreground is Android's own record on 10 to 13, where the type outlives the foreground`() {
+        // AOSP ActiveServices sets ServiceRecord.foregroundServiceType in startForeground only, up to
+        // android-13.0.0_r83, and puts it back to 0 when the service leaves the foreground from
+        // android-14.0.0_r1. Read on Android 10 to 13 it said "in the foreground" for a player paused
+        // long enough for media3 to leave it, and for a service Android brought back after its
+        // process died: a play press on it had no look (holdForegroundForMediaButton returned at
+        // once) and settleAfterRestart did not meet what the dead process owed. Android closes the
+        // app for either, 10 s later on 10 to 12L, 30 s on 13.
+        val service = source("MusicService.kt")
+        val now = service.substringAfter("private fun foregroundNow(): Boolean =").substringBefore("\n")
+        assertEquals("Android's answer, media3's only where Android has none", " inForeground() ?: isPlaybackOngoing", now)
+        val asked = body(service, "private fun inForeground(): Boolean? = when {")
+        val type = asked.indexOf("Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> foregroundServiceType != ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE")
+        // From Android 8 (C4, 21 Nov 2026): 8 and 9 have no type to read, and their list answers as 10 to 13's does.
+        val listed = asked.indexOf("Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> MediaButtonStart.listedInForeground(this, ComponentName(this, MusicService::class.java))")
+        assertTrue(asked, type >= 0 && listed > type && asked.indexOf("else -> null") > listed)
+        // The type is read there and nowhere else in the service: never on its own below Android 14.
+        assertEquals(1, Regex("""foregroundServiceType\s*!=""").findAll(service).count())
+        // Android's list of the app's own services carries the record's isForeground, the flag
+        // Android decides its demand by.
+        val list = source("MediaButtonStart.kt")
+            .substringAfter("fun listedInForeground(context: Context, component: ComponentName): Boolean? = runCatching {")
+            .substringBefore("}.getOrNull()")
+        assertTrue(list, "getRunningServices(" in list)
+        assertTrue(list, ".firstOrNull { it.service == component }?.foreground" in list)
     }
 }

@@ -4,9 +4,6 @@ import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
-import com.dd3boh.outertune.constants.NewSongsOnlyKey
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChip
 import com.dd3boh.outertune.engine.ContextChip
@@ -168,6 +165,7 @@ import com.dd3boh.outertune.ui.menu.YouTubeArtistMenu
 import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
+import com.dd3boh.outertune.ui.utils.OpensOnScreen
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.HomeViewModel
@@ -183,7 +181,10 @@ import kotlinx.coroutines.launch
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import com.dd3boh.outertune.ui.screens.recap.RecapBanner
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapOnHome
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.walkthrough.TourInSheet
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeBanner
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeCard
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
@@ -245,7 +246,12 @@ fun HomeScreen(
     // Listen together from Home too, beside Account: the player's menu is two taps further and
     // needs a song playing to be found (his word of 17 Oct 2026).
     var showTogether by rememberSaveable { mutableStateOf(false) }
-    if (showTogether) TogetherSheet(onDismiss = { showTogether = false })
+    // Opened by a tap, and by Listen together's Show me on the What's new page: its second stop is
+    // Start a room, in this sheet, which the tour opens here as a tap on the tile would (TourInSheet).
+    // That one comes from an effect, so the sheet waits for the app to be on screen (#197).
+    if (showTogether) OpensOnScreen { TogetherSheet(onDismiss = { showTogether = false }) }
+    val tourAtSheet = TourInSheet.stop?.route == Tour.ROUTE_TOGETHER_SHEET
+    LaunchedEffect(tourAtSheet) { if (tourAtSheet) showTogether = true }
 
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -267,6 +273,7 @@ fun HomeScreen(
             pollChecker.consumeOpenRequest()
         }
     }
+    val recapYear = rememberRecapOnHome()
     val ytQuickPicks by viewModel.ytQuickPicks.collectAsState()
     val quickPicksLoading by viewModel.quickPicksLoading.collectAsState()
     val discover by viewModel.discover.collectAsState()
@@ -701,7 +708,7 @@ fun HomeScreen(
                             title = stringResource(R.string.together_title),
                             icon = Icons.Rounded.Group,
                             onClick = { showTogether = true },
-                            modifier = tile,
+                            modifier = tile.tourTarget(Tour.HOME_TOGETHER),
                             beside = tilesBeside,
                             titleSize = titleSize,
                         )
@@ -720,6 +727,15 @@ fun HomeScreen(
             }
 
 
+
+            // The year's InterTune Recap in its season, from its reveal day to the end of January:
+            // the banner at the top of Settings, the same. First of the notes here, as it comes
+            // once a year and the others can wait under it.
+            recapYear?.let { year ->
+                item(key = "recap_banner") {
+                    RecapBanner(year, Modifier.animateItem().padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
 
             // Same slot reasoning as the poll banner below: above Quick picks, below the chips.
             // Shown only while YouTube is actually refusing this connection, and it takes itself
@@ -948,6 +964,7 @@ fun HomeScreen(
                                                             origin = PlayOrigin.QUICK_PICKS,
                                                             originSlot = slot,
                                                             tappedAt = tappedAt,
+                                                            discoverRow = viewModel.quickPickKeepsToNeverHeard(shownSource),
                                                         )
                                                     }
                                                 },
@@ -986,6 +1003,8 @@ fun HomeScreen(
                                                 origin = PlayOrigin.QUICK_PICKS,
                                                 originSlot = slot,
                                                 tappedAt = tappedAt,
+                                                // The row built under Discover: its queue too holds only songs never heard.
+                                                discoverRow = viewModel.quickPickKeepsToNeverHeard(shownSource),
                                             )
                                         },
                                         modifier = Modifier.width(horizontalLazyGridItemWidth)
@@ -1477,7 +1496,6 @@ private fun reasonText(reason: CardReason): String = when (reason.key) {
 /** The first chip's name: Auto, or the short name of the chosen lean. */
 internal fun leanChipName(lean: Lean): Int = when (lean) {
     Lean.AUTO, Lean.FAMILIAR -> R.string.chip_auto
-    Lean.NEW -> R.string.chip_lean_new
     Lean.ARTIST -> R.string.chip_lean_artist
     Lean.FORGOTTEN -> R.string.chip_lean_forgotten
     Lean.SIMILAR -> R.string.chip_lean_similar
@@ -1489,7 +1507,6 @@ internal fun leanChipName(lean: Lean): Int = when (lean) {
  */
 internal fun leanOptionName(lean: Lean): Int = when (lean) {
     Lean.AUTO, Lean.FAMILIAR -> R.string.quick_picks_lean_auto
-    Lean.NEW -> R.string.quick_picks_lean_new
     Lean.ARTIST -> R.string.quick_picks_lean_artist
     Lean.FORGOTTEN -> R.string.quick_picks_lean_forgotten
     Lean.SIMILAR -> R.string.quick_picks_lean_similar
@@ -1502,7 +1519,6 @@ private fun leanHeadingText(state: LeanOnScreen): String? {
     val context = LocalContext.current
     val base = when (state.applied) {
         Lean.AUTO, Lean.FAMILIAR -> return null
-        Lean.NEW -> stringResource(R.string.quick_picks_leaning_new)
         Lean.ARTIST -> stringResource(R.string.quick_picks_leaning_artist)
         Lean.FORGOTTEN -> stringResource(R.string.quick_picks_leaning_forgotten)
         Lean.SIMILAR -> state.lastSessionEndedAt?.let { at ->
@@ -1573,7 +1589,6 @@ private fun WhyTheseDialog(viewModel: HomeViewModel, navController: NavControlle
 private fun ContextChipRow(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
     val (chip, onChipChange) = rememberPreference(ContextChipKey, defaultValue = ContextChip.AUTO)
     val tagged by viewModel.engineChipTagged.collectAsState()
-    val (newSongsOnly, onNewSongsOnlyChange) = rememberPreference(NewSongsOnlyKey, defaultValue = false)
     // While a lean is chosen the first chip carries its short name, in the same place and at the
     // same size, so "Auto" means one thing on screen at a time.
     val lean by viewModel.quickPicksLean.collectAsState()
@@ -1598,24 +1613,6 @@ private fun ContextChipRow(viewModel: HomeViewModel, modifier: Modifier = Modifi
                         label = { Text(name) },
                     )
                 }
-
-                // Beside the moods rather than buried in settings, because it is the same kind of
-                // decision: what this row should be right now. It is not one of them, though, so
-                // it toggles on its own instead of joining the group.
-                FilterChip(
-                    selected = newSongsOnly,
-                    onClick = { onNewSongsOnlyChange(!newSongsOnly); viewModel.chipChanged() },
-                    label = { Text(stringResource(R.string.new_songs_only)) },
-                    leadingIcon = if (!newSongsOnly) null else {
-                        {
-                            Icon(
-                                Icons.Rounded.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
-                            )
-                        }
-                    },
-                )
             }
             // Outside the scrolling row on purpose: a chip row wider than the screen would
             // otherwise carry the explanation off the right hand edge.

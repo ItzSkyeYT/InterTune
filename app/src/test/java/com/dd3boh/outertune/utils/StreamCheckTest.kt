@@ -231,6 +231,7 @@ class StreamCheckTest {
             "This video is private",
             "Private video",
             "This video has been removed by the uploader",
+            "It was removed following a copyright removal request by Some Label",
             "This video is no longer available because the YouTube account associated with this video has been terminated.",
             "The uploader has not made this video available in your country",
             "This video contains content from SME, who has blocked it in your country on copyright grounds",

@@ -11,13 +11,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonArray
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -30,7 +34,8 @@ import kotlin.math.abs
  *
  * Two roles: the owner made the room and alone can close it, send someone out or hand the lead
  * over; the leader is the phone everyone follows. The owner leads until it hands the lead to
- * someone, and can take it back.
+ * someone, and can take it back. An owner that leaves without closing the room hands it on: the
+ * phone it names is the owner from then on, once it says so (RoomHandOn).
  */
 sealed interface TogetherMessage {
     /** The leader's playback: sent on every change and every [HEARTBEAT_MS]. [atMs] is the leader's clock. */
@@ -42,6 +47,11 @@ sealed interface TogetherMessage {
         val playing: Boolean,
         val speed: Double,
         val atMs: Long,
+        /**
+         * The song is YouTube Music's version of a file on the leader's phone (PhoneSongs.Heard): the others say it may not
+         * be exactly what the leader plays (his word of 22 Nov 2026). Sent only when true; builds before it ignore it.
+         */
+        val fromFile: Boolean = false,
     ) : TogetherMessage
 
     /** A follower asking the leader's clock, [askedAtMs] on its own. */
@@ -52,12 +62,40 @@ sealed interface TogetherMessage {
 
     /**
      * Somebody in the room, said every [HERE_MS] so the others know who is still there. The owner's
-     * also says who leads, [lead] being that phone's key: the only word on it anyone takes.
+     * also says who leads, [lead] being that phone's key: the only word on it anyone takes. And since
+     * when, [leadSince] by the owner's clock: relays do not keep order, and an older word on who leads
+     * is not taken after a newer one (LeadWord). Null from builds before 22 Nov 2026, taken as ever.
+     * And the owner's [settings], who may do what (RoomSettings): null from anyone else, and from
+     * an owner on an older build. [arranges]: this phone, given control, takes a guest's change to
+     * the queue ([Arrange]), which a build before this one drops. [dev]: the proof that this phone is
+     * InterTune's developer's (DevBadge), from his phones alone; a build before this one ignores it.
+     * [takesRoom]: this phone takes a room its host hands to it as it leaves, and the new host's word after (RoomHandOn);
+     * a build before this one says nothing, and is never handed one. [host]: in the host's word as it leaves, whose the
+     * room is now (RoomHandOn), the same phone as its [lead], which is all a build before this one reads of it. Said again
+     * every couple of seconds until that phone's own Here says it hosts the room (owner), which is the host's answer.
      */
-    data class Here(val name: String, val owner: Boolean, val lead: String? = null) : TogetherMessage
+    data class Here(
+        val name: String, val owner: Boolean, val lead: String? = null, val leadSince: Long? = null,
+        val settings: RoomSettings? = null, val arranges: Boolean = false, val dev: String? = null,
+        val takesRoom: Boolean = false, val host: String? = null,
+        /**
+         * Whether this phone, in control, takes a guest's [Control] (27 Nov 2026): a build before it drops it unread, so a
+         * guest asks it only of a phone in control that said so, as [arranges] does for an Arrange.
+         */
+        val controls: Boolean = false,
+    ) : TogetherMessage
 
-    /** A follower's song for the leader to play next. */
-    data class Suggest(val songId: String, val title: String, val artist: String, val thumbnail: String, val by: String) : TogetherMessage
+    /**
+     * A follower's song for the leader to play next, or at the end of its queue when [atEnd]. An older host
+     * does not know "end" and puts it next, which is acceptable. [batch], [index] and [count] say it is one of
+     * [count] songs of one action, [index] 0 being the one that plays first: relays do not keep the order of
+     * messages, so a newer host collects the batch and sorts it. Older hosts (and old guests, who send none of
+     * the three) go by arrival, which is why a guest still sends "next" songs last-first.
+     */
+    data class Suggest(
+        val songId: String, val title: String, val artist: String, val thumbnail: String, val by: String,
+        val atEnd: Boolean = false, val batch: String = "", val index: Int = 0, val count: Int = 1,
+    ) : TogetherMessage
 
     /**
      * The leader's queue from the song playing on, in the order it plays, what autoplay added
@@ -67,7 +105,19 @@ sealed interface TogetherMessage {
      */
     data class Queue(val songs: List<Song>, val repeat: Int, val shuffle: Boolean) : TogetherMessage
 
-    data class Song(val id: String, val title: String, val artist: String, val thumbnail: String)
+    /**
+     * A guest's change to the room's queue, for the person in control to make while the owner lets everyone change it
+     * (RoomSettings.everyoneArranges): [songId] moved to come right after [after], the song playing when that is null,
+     * or taken out when [remove]. A build before this one drops it, so a guest makes the change only where the person in
+     * control said in its Here that it takes them ([Here.arranges]).
+     */
+    data class Arrange(val songId: String, val after: String? = null, val remove: Boolean = false) : TogetherMessage
+
+    /**
+     * [by]: the key of the phone that put the song in the room's queue, said only when that is not the phone sending it
+     * (WhoAdded): null for the sender's own song, and for every song from a build before this one, which never says.
+     */
+    data class Song(val id: String, val title: String, val artist: String, val thumbnail: String, val by: String? = null)
 
     /**
      * A follower's own song proposed to the leader (his ask of 17 Oct 2026), with the queue its own
@@ -75,6 +125,35 @@ sealed interface TogetherMessage {
      * them from there, and the room with it.
      */
     data class Propose(val songs: List<Song>, val positionMs: Long, val by: String) : TogetherMessage
+
+    /**
+     * The leader's Not now to the guest with key [to], for the song [songId] it proposed: the guest's Propose comes back
+     * instead of saying "Proposed" for good (22 Nov 2026). A build before this one never sends it, and drops it unread as
+     * a word it does not know, so it stays as it was.
+     */
+    data class NotNow(val to: String, val songId: String) : TogetherMessage
+
+    /**
+     * A guest's move while the host lets everyone control the music (RoomSettings.everyoneControls, his word of 26 Nov
+     * 2026: Spotify's Jam), for the one in control, key [to], to make for everyone: play or pause ([playing]), a song of
+     * the room's queue ([songId], from [positionMs]), a place in the song playing ([songId] that song), shuffle or repeat,
+     * or [songs] to play now, the first at once and the rest after it, as a song or a list started by the guest. A build
+     * before this one drops it unread.
+     */
+    data class Control(
+        val to: String,
+        val playing: Boolean? = null,
+        val songId: String? = null,
+        val positionMs: Long? = null,
+        val shuffle: Boolean? = null,
+        val repeat: Int? = null,
+        val songs: List<Song> = emptyList(),
+        /**
+         * When the guest made the move, by its own clock: the relays do not keep order, so a quick pause and play, or two
+         * quick Nexts, could land the other way round. The one in control takes a guest's moves in this order (ControlOrder).
+         */
+        val at: Long = 0L,
+    ) : TogetherMessage
 
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
@@ -85,12 +164,40 @@ sealed interface TogetherMessage {
     /** The owner closes the room. */
     data object End : TogetherMessage
 
+    /**
+     * A guest leaves the room for good, its key gone with it (review of 0.13, 26 Nov 2026): the others take it off their
+     * list at once, and a host that leaves never hands the room to it. It said nothing before, and was taken for there
+     * for up to 20 s after it went. A build before this one drops it unread, as a word it does not know, before it counts
+     * the sender as heard, and takes the guest off its list once it has been quiet for 45 s, as before.
+     */
+    data object Bye : TogetherMessage
+
     companion object {
         const val KIND = 21430
         const val HEARTBEAT_MS = 2_000L
         const val HERE_MS = 10_000L
         /** How many songs of the leader's queue travel, the one playing first. */
         const val QUEUE_SONGS = 30
+        /** The longest a Here's developer proof is read (DevBadge's are 128): anything longer is no proof. */
+        private const val DEV_PROOF_MAX = 160
+
+        /**
+         * The ids a room's songs have: a YouTube video's, or the kind the phone's own songs have, which a room only gets
+         * made up (PhoneSongs). Like everything else a word carries it is checked as the word is read, since everyone with
+         * the room's code can write in it: ids, numbers and texts end up in the player, the queue and on the screen.
+         */
+        private val SONG_ID = Regex("[A-Za-z0-9_-]{11}|LS[A-Za-z0-9]{8}")
+
+        /** The longest title, artist and name a word is read with; a name typed in the app has at most 40 letters too. */
+        private const val TEXT_MAX = 300
+        private const val NAME_MAX = 40
+
+        /** Past the end of any song, and a little before its start, where a leader on Bluetooth can say it is. */
+        const val PAST_ANY_SONG_MS = 48 * 3_600_000L
+        private const val BEFORE_START_MS = 60_000L
+
+        /** The speeds the player's sound can have (media3's DefaultAudioSink). */
+        private val SPEEDS = 0.1..8.0
 
         /**
          * What a room carries of a song's picture: an address on YouTube's own picture servers, and nothing else. A song
@@ -118,40 +225,77 @@ sealed interface TogetherMessage {
             is State -> buildJsonObject {
                 put("t", "state"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
                 put("pos", message.positionMs); put("playing", message.playing); put("speed", message.speed); put("at", message.atMs)
+                if (message.fromFile) put("file", true)
             }
             is Ping -> buildJsonObject { put("t", "ping"); put("c", message.askedAtMs); put("to", message.to) }
             is Pong -> buildJsonObject { put("t", "pong"); put("c", message.askedAtMs); put("h", message.hostMs); put("to", message.to) }
             is Here -> buildJsonObject {
                 put("t", "here"); put("name", message.name); put("owner", message.owner)
+                message.dev?.let { put("dev", it) }
+                message.settings?.let { put("settings", it.toJson()) }
+                if (message.arranges) put("arranges", true)
+                if (message.controls) put("controls", true)
                 message.lead?.let { put("lead", it) }
+                message.leadSince?.let { put("since", it) }
+                if (message.takesRoom) put("takes", true)
+                message.host?.let { put("host", it) }
             }
             is Suggest -> buildJsonObject {
                 put("t", "suggest"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
                 put("thumb", thumbnailFor(message.thumbnail)); put("by", message.by)
+                if (message.atEnd) put("end", true)
+                if (message.batch.isNotBlank() && message.count > 1) {
+                    put("batch", message.batch); put("i", message.index); put("n", message.count)
+                }
             }
             is Queue -> buildJsonObject {
                 put("t", "queue"); put("repeat", message.repeat); put("shuffle", message.shuffle)
                 put("songs", songsJson(message.songs))
             }
+            is Arrange -> buildJsonObject {
+                put("t", "arrange"); put("song", message.songId)
+                message.after?.let { put("after", it) }
+                if (message.remove) put("remove", true)
+            }
             is Propose -> buildJsonObject {
                 put("t", "propose"); put("pos", message.positionMs); put("by", message.by)
                 put("songs", songsJson(message.songs))
             }
+            is NotNow -> buildJsonObject { put("t", "notnow"); put("to", message.to); put("song", message.songId) }
+            is Control -> buildJsonObject {
+                put("t", "control"); put("to", message.to)
+                message.playing?.let { put("playing", it) }
+                message.songId?.let { put("song", it) }
+                message.positionMs?.let { put("pos", it) }
+                message.shuffle?.let { put("shuffle", it) }
+                message.repeat?.let { put("repeat", it) }
+                if (message.songs.isNotEmpty()) put("songs", songsJson(message.songs.take(QUEUE_SONGS)))
+                if (message.at > 0) put("at", message.at)
+            }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
             is Move -> buildJsonObject { put("t", "move"); put("to", message.to); put("code", message.sealedCode) }
             End -> buildJsonObject { put("t", "end") }
+            Bye -> buildJsonObject { put("t", "bye") }
         }
 
         private fun songsJson(songs: List<Song>) = buildJsonArray {
             songs.forEach { song ->
-                addJsonObject { put("id", song.id); put("title", song.title); put("artist", song.artist); put("thumb", thumbnailFor(song.thumbnail)) }
+                addJsonObject {
+                    put("id", song.id); put("title", song.title); put("artist", song.artist); put("thumb", thumbnailFor(song.thumbnail))
+                    WhoAdded.named(song.by)?.let { put("by", it) }
+                }
             }
         }
 
-        private fun songsOf(o: JsonObject) = o["songs"]!!.jsonArray.map { item ->
+        /** A word's songs, as many as a room's word has at most: one whose id is none is left out, the others are kept. */
+        private fun songsOf(o: JsonObject) = o["songs"]!!.jsonArray.take(QUEUE_SONGS).mapNotNull { item ->
             val song = item.jsonObject
             fun f(key: String) = song[key]!!.jsonPrimitive.content
-            Song(f("id"), f("title"), f("artist"), thumbnailFor(f("thumb")))
+            if (!SONG_ID.matches(f("id"))) return@mapNotNull null
+            Song(
+                f("id"), f("title").take(TEXT_MAX), f("artist").take(TEXT_MAX), thumbnailFor(f("thumb")),
+                by = WhoAdded.named((song["by"] as? JsonPrimitive)?.contentOrNull),
+            )
         }
 
         fun decode(text: String): TogetherMessage? = runCatching { decodeObject(Json.parseToJsonElement(text) as JsonObject) }.getOrNull()
@@ -172,23 +316,66 @@ sealed interface TogetherMessage {
         private fun decodeObject(o: JsonObject): TogetherMessage? {
             fun s(key: String) = o[key]!!.jsonPrimitive.content
             fun l(key: String) = o[key]!!.jsonPrimitive.long
-            return when (s("t")) {
-                "state" -> State(s("song"), s("title"), s("artist"), l("pos"), o["playing"]!!.jsonPrimitive.boolean, o["speed"]!!.jsonPrimitive.double, l("at"))
+            fun text(key: String) = s(key).take(TEXT_MAX)
+            fun name(key: String) = s(key).take(NAME_MAX)
+            // A word about a song whose id is none is left out whole: what is thrown here makes it null (decode).
+            fun known(id: String) = id.also { require(SONG_ID.matches(it)) { "not a song's id" } }
+            fun spot(key: String) = l(key).coerceIn(-BEFORE_START_MS, PAST_ANY_SONG_MS)
+            val message = when (s("t")) {
+                "state" -> State(
+                    known(s("song")), text("title"), text("artist"), spot("pos"), o["playing"]!!.jsonPrimitive.boolean,
+                    speed = o["speed"]!!.jsonPrimitive.double.let { if (it.isNaN()) 1.0 else it.coerceIn(SPEEDS) }, atMs = l("at"),
+                    fromFile = o["file"]?.jsonPrimitive?.boolean == true,
+                )
                 "ping" -> Ping(l("c"), s("to"))
                 "pong" -> Pong(l("c"), l("h"), s("to"))
-                "here" -> Here(s("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content)
-                "suggest" -> Suggest(s("song"), s("title"), s("artist"), thumbnailFor(s("thumb")), s("by"))
+                "here" -> Here(
+                    name("name"), o["owner"]!!.jsonPrimitive.boolean, o["lead"]?.jsonPrimitive?.content, o["since"]?.jsonPrimitive?.longOrNull,
+                    dev = (o["dev"] as? JsonPrimitive)?.contentOrNull?.take(DEV_PROOF_MAX),
+                    // Whether it takes a room handed to it, and in a host's last word whose the room is now (RoomHandOn).
+                    takesRoom = (o["takes"] as? JsonPrimitive)?.booleanOrNull == true,
+                    host = RoomHandOn.keyOf((o["host"] as? JsonPrimitive)?.contentOrNull),
+                )
+                "suggest" -> Suggest(
+                    known(s("song")), text("title"), text("artist"), thumbnailFor(s("thumb")), name("by"),
+                    atEnd = o["end"]?.jsonPrimitive?.booleanOrNull == true,
+                    batch = o["batch"]?.jsonPrimitive?.content.orEmpty().take(16),
+                    index = o["i"]?.jsonPrimitive?.intOrNull ?: 0,
+                    count = (o["n"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 64),
+                )
                 "queue" -> Queue(
                     songs = songsOf(o),
-                    repeat = o["repeat"]!!.jsonPrimitive.int,
+                    repeat = o["repeat"]!!.jsonPrimitive.int.coerceIn(0, 2),
                     shuffle = o["shuffle"]!!.jsonPrimitive.boolean,
                 )
-                "propose" -> Propose(songsOf(o), l("pos"), s("by"))
+                "arrange" -> Arrange(
+                    known(s("song")), after = o["after"]?.jsonPrimitive?.content?.let(::known),
+                    remove = o["remove"]?.jsonPrimitive?.content == "true",
+                )
+                "propose" -> Propose(songsOf(o), spot("pos"), name("by"))
+                "notnow" -> NotNow(s("to"), known(s("song")))
+                "control" -> Control(
+                    s("to"),
+                    playing = (o["playing"] as? JsonPrimitive)?.booleanOrNull,
+                    songId = (o["song"] as? JsonPrimitive)?.contentOrNull?.let(::known),
+                    positionMs = (o["pos"] as? JsonPrimitive)?.longOrNull?.coerceIn(0, PAST_ANY_SONG_MS),
+                    shuffle = (o["shuffle"] as? JsonPrimitive)?.booleanOrNull,
+                    repeat = (o["repeat"] as? JsonPrimitive)?.intOrNull?.coerceIn(0, 2),
+                    songs = if (o["songs"] != null) songsOf(o) else emptyList(),
+                    at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
+                )
                 "kick" -> Kick(s("to"))
                 "move" -> Move(s("to"), s("code"))
                 "end" -> End
+                "bye" -> Bye
                 else -> null
             }
+            // The owner's room settings, one more field of its Here (RoomSettings): none from an older build.
+            return if (message is Here) message.copy(
+                settings = RoomSettings.of(o["settings"]),
+                arranges = o["arranges"]?.jsonPrimitive?.content == "true",
+                controls = o["controls"]?.jsonPrimitive?.content == "true",
+            ) else message
         }
     }
 }
@@ -360,6 +547,54 @@ object PauseHere {
         !playWhenReady && roomPlaying && !pausedHere -> true
         playWhenReady && pausedHere -> false
         else -> null
+    }
+}
+
+/**
+ * A guest that casts (his pick of 20 Nov 2026 for 0.13, "the small step"). The room's corrections are made for the
+ * phone's own player, which a cast empties: they put each of the host's songs on the receiver from its start, and
+ * fought the cast all the while (review of 0.13, 18 Nov 2026). So while a cast is on, a guest follows nothing, as one
+ * that went its own way. One that went its own way for the cast alone catches up by itself once the cast ends; one that
+ * had gone its own way before stays on it. Catch up asked for during a cast waits for its end. The one who leads is
+ * left as it was: its side of a cast comes later.
+ */
+class GuestCast {
+    enum class Step {
+        NONE,
+
+        /** The cast has begun: on its own way until it ends. */
+        OWN_WAY,
+
+        /** The cast it went its own way for has ended: back with the room, as Catch up brings it. */
+        CATCH_UP,
+    }
+
+    /** On its own way for the cast alone: it catches up by itself when the cast ends. */
+    var catchUpAfter = false
+        private set
+
+    /** A look of the room's: this phone [casting] or not, [following] someone or leading, on its [ownWay] or not. */
+    fun look(casting: Boolean, following: Boolean, ownWay: Boolean): Step = when {
+        // The one who leads follows nobody, and has nothing to catch up with.
+        !following -> {
+            catchUpAfter = false
+            Step.NONE
+        }
+        casting && !ownWay -> {
+            catchUpAfter = true
+            Step.OWN_WAY
+        }
+        !casting && catchUpAfter -> {
+            catchUpAfter = false
+            Step.CATCH_UP
+        }
+        else -> Step.NONE
+    }
+
+    /** Catch up, asked for while this phone is [casting] or not: true to catch up now, false to wait for the cast's end. */
+    fun catchUpNow(casting: Boolean): Boolean {
+        catchUpAfter = casting
+        return !casting
     }
 }
 
@@ -599,5 +834,22 @@ class SyncLock(
         /** Above [Follow.IN_STEP_MS], or it would lock and unlock on the same readings. */
         const val MIN_TOLERANCE_MS = 30L
         const val MAX_TOLERANCE_MS = 200L
+    }
+}
+
+/**
+ * The order the one in control takes a guest's moves in (TogetherMessage.Control.at, 27 Nov 2026): never one older than
+ * the newest already taken from the same guest, as the relays do not keep order. A move without a time (0) is taken.
+ */
+internal class ControlOrder {
+    private val newest = HashMap<String, Long>()
+
+    /** Whether the move [from] made at [at] is taken: true for the first, and for each newer than the last taken. */
+    fun take(from: String, at: Long): Boolean {
+        if (at <= 0L) return true
+        val before = newest[from]
+        if (before != null && at < before) return false
+        newest[from] = at
+        return true
     }
 }

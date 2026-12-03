@@ -132,6 +132,14 @@ object YouTube {
         if (!accountWritesAllowed()) throw AccountWriteRefused()
     }
 
+    /**
+     * The Most replayed heat map of [videoId], as YouTube's answer in JSON for the caller to read:
+     * one masked WEB `next`, asked as a visitor (InnerTube.heatMap).
+     */
+    suspend fun heatMap(videoId: String): Result<String> = runCatchingCancellable {
+        innerTube.heatMap(videoId).bodyAsText()
+    }
+
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatching {
         val response = innerTube.getSearchSuggestions(WEB_REMIX, query).body<GetSearchSuggestionsResponse>()
         SearchSuggestions(
@@ -320,10 +328,8 @@ object YouTube {
                 !listedSongs.isNullOrEmpty() -> listedSongs
                 else -> AlbumPage.getSongs(response, album)
             },
-            otherVersions = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)?.musicCarouselShelfRenderer?.contents
-                ?.mapNotNull { it.musicTwoRowItemRenderer }
-                ?.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
-                .orEmpty()
+            shelf = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)
+                ?.musicCarouselShelfRenderer?.let(AlbumPage::getShelf),
         )
     }
 

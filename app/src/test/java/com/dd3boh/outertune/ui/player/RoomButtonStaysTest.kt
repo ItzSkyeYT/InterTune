@@ -30,7 +30,9 @@ import kotlin.math.abs
  * a room (the look he turned down for the queue button on 11 Nov 2026); without it, as in a release, the
  * room's button is where next-013 has it. In Connected's normal player it sits by the title instead, at the
  * free end of the pair, in every build (his pick of 19 Nov 2026): a full row on a 360 dp phone had no room for
- * it. Partly read from the source: what Compose draws where cannot be looked at on the JVM.
+ * it. Partly read from the source: what Compose draws where cannot be looked at on the JVM. A pinned
+ * Listen together is the room's button, in the pins' place (PlayerPinsTest), so the button
+ * placed here is the room's own one, roomApart: in a room and not pinned.
  */
 class RoomButtonStaysTest {
     private val folder = File("src/main/java/com/dd3boh/outertune")
@@ -63,10 +65,10 @@ class RoomButtonStaysTest {
     }
 
     @Test
-    fun `held back, a release keeps the room's button where next-013 has it`() {
-        assertTrue("val ROOM_AT_FREE_END = BuildConfig.PREVIEW_FEATURES" in File(folder, "constants/Unreleased.kt").readText())
-        assertTrue("val roomAtFreeEnd = inRoom && Unreleased.ROOM_AT_FREE_END" in player)
-        assertTrue("val roomBeforeMenu = inRoom && !Unreleased.ROOM_AT_FREE_END" in player)
+    fun `the room's button at the row's free end in every build since his pick of 20 Nov, and the old place still drawn without the flag`() {
+        assertTrue("val ROOM_AT_FREE_END = true" in File(folder, "constants/Unreleased.kt").readText())
+        assertTrue("val roomAtFreeEnd = roomApart && Unreleased.ROOM_AT_FREE_END" in player)
+        assertTrue("val roomBeforeMenu = roomApart && !Unreleased.ROOM_AT_FREE_END" in player)
         // Classic's circles: the queue, the pins, the room and the menu, as on next-013.
         assertInOrder(
             classicRow,
@@ -81,12 +83,12 @@ class RoomButtonStaysTest {
             connectedRow,
             "if (queueLayout.queueButton) queueSegment()",
             "rowPins.forEachIndexed",
-            "if (rowRoomBeforeMenu) roomSegment(rowPins.isEmpty() && !queueLayout.queueButton)",
+            "if (rowRoomBeforeMenu) roomSegment(roomBeforeMenuAt)",
             "contentDescription = stringResource(R.string.options)",
         )
-        assertTrue("shape = connectedShape(first = !rowRoomFirst, last = false)" in connectedRow)
-        assertTrue("connectedShape(first = i == 0 && !queueLayout.queueButton && !rowRoomFirst, last = false)" in connectedRow)
-        assertTrue("connectedShape(first = rowPins.isEmpty() && !roomInRow && !queueLayout.queueButton, last = true)" in connectedRow)
+        assertTrue("shape = shapeAt(queueAt)" in connectedRow)
+        assertTrue("val shape = shapeAt(pinsAt + i)" in connectedRow)
+        assertTrue("shape = shapeAt(menuAt)" in connectedRow)
         // The row never hangs the room any more: the normal player has it by the title, a small player counts it in.
         assertEquals("hangingFirst is asked for nowhere", 0, Regex("""hangingFirst = """).findAll(player).count())
         // One circle and one segment, each drawn in the two places the flag chooses between.
@@ -97,7 +99,7 @@ class RoomButtonStaysTest {
 
     @Test
     fun `held back, a small player's columns are next-013's`() {
-        assertTrue("classicSideColumns(pinned, inRoom, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END)" in player)
+        assertTrue("classicSideColumns(pinned, roomApart, roomAtFreeEnd = Unreleased.ROOM_AT_FREE_END, menu = menuAtTop)" in player)
         for (pins in pinSets) for (inRoom in listOf(false, true)) {
             assertEquals("$pins, in a room $inRoom", next013Columns(pins, inRoom), classicSideColumns(pins, inRoom, roomAtFreeEnd = false))
         }
@@ -112,25 +114,41 @@ class RoomButtonStaysTest {
             "classicPins(queueCircle = queueLayout.queueButton)",
             "menuCircle()",
         )
-        assertInOrder(connectedRow, "if (rowRoomFirst) roomSegment(true)", "if (queueLayout.queueButton) queueSegment()", "rowPins.forEachIndexed")
+        assertInOrder(connectedRow, "if (rowRoomFirst) roomSegment(0)", "if (queueLayout.queueButton) queueSegment()", "rowPins.forEachIndexed")
     }
 
     @Test
-    fun `in Connected the room's button sits by the title at the pair's free end, and the row under the controls never takes it`() {
-        // His pick of 19 Nov 2026, in every build; a small player keeps it in its row, counted in with the others.
-        assertTrue("val roomByTitle = inRoom && !compactPlayer" in player)
+    fun `in Connected the room's button is a circle of its own by the title, and the row under the controls never takes it`() {
+        // His pick of 19 Nov 2026, in every build; a small player keeps it in its row, counted in with the others. A
+        // circle of its own beside the pair, sliding out from under it (Ti-Die, his yes of 20 Nov 2026). A long press
+        // says its name as on every button (his word of 21 Nov 2026).
+        assertTrue("val roomByTitle = roomApart && !compactPlayer" in player)
         val pair = player.substringAfter("val connectedButtons: @Composable RowScope.() -> Unit = {").substringBefore("val actionButtons")
         assertInOrder(
             pair,
-            "if (roomByTitle) {",
+            "AnimatedVisibility(\n                        visible = roomCircleShown && roomByTitle,",
+            "enter = expandHorizontally(expandFrom = Alignment.End) + slideInHorizontally { it },",
+            "exit = shrinkHorizontally(shrinkTowards = Alignment.End) + slideOutHorizontally { it },",
             "contentDescription = stringResource(R.string.together_in_room)",
-            "shape = connectedShape(first = true, last = titlePins.isEmpty())",
-            "onClick = { showRoom = true }",
+            "shape = CircleShape,\n                                circle = true,",
+            "onClick = { showRoom = true },",
+            "if (titlePins.isNotEmpty() || menuAtTop) Spacer(Modifier.width(RoomCircleGap))",
             "titlePins.forEachIndexed",
         )
-        // Share and like keep their shapes' outer ends where they were: the room takes the pair's start.
-        assertTrue("titleSegment(pin, connectedShape(first = i == 0 && !roomByTitle, last = i == titlePins.lastIndex))" in pair)
-        assertTrue("val roomInRow = inRoom && !roomByTitle" in connectedRow)
+        // Seen arriving: the player open and no sheet over it, then kept, a room coming back with a new service too. Held
+        // outside the full view, which a collapsed player does not draw, so a room started from Home slides in as it opens.
+        val arrival = player.substringAfter("var roomCircleShown by rememberSaveable { mutableStateOf(false) }").substringBefore("\n    }\n")
+        assertTrue(arrival, "LaunchedEffect(circleRoom != null, state.isExpanded, windowFocused, circleRoomComing) {" in arrival)
+        assertTrue(arrival, "circleRoom == null && (circleRoomComing || !playerConnection.isAlive) -> Unit" in arrival)
+        assertTrue(arrival, "!roomCircleShown && state.isExpanded && windowFocused -> {" in arrival)
+        assertTrue(player.indexOf("var roomCircleShown") in 0 until player.indexOf("val connectedButtons"))
+        // The pair is the same in a room and out of one: the room takes nothing of it.
+        assertTrue("titleSegment(pin, connectedShape(first = i == 0, last = i == titleCount - 1))" in pair)
+        val segment = player.substringAfter("private fun PlayerActionSegment(").substringBefore("\n}")
+        assertTrue(segment, "OptionalLongPressLabel(contentDescription) {" in segment)
+        assertFalse("onLongClick" in segment)
+        assertTrue(segment, ".then(if (circle) Modifier.size(40.dp) else Modifier.height(40.dp).widthIn(min = width))" in segment)
+        assertTrue("val roomInRow = roomApart && !roomByTitle" in connectedRow)
         assertTrue("val rowRoomFirst = roomAtFreeEnd && roomInRow" in connectedRow)
         assertTrue("val rowRoomBeforeMenu = roomBeforeMenu && roomInRow" in connectedRow)
     }

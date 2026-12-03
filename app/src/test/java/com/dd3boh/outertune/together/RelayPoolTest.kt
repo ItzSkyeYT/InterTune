@@ -114,7 +114,7 @@ class RelayPoolTest {
         val scope = CoroutineScope(job + Dispatchers.Unconfined)
         val pool = RelayPool(listOf("wss://one.example"), buildJsonObject {}, relays, scope)
         val got = Collections.synchronizedList(mutableListOf<NostrEvent>())
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { pool.events.collect { got += it } }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { pool.events.collect { got += it.event } }
         pool.start()
         val (socket, listener) = relays.made.single()
         listener.onOpen(socket, opened(socket))
@@ -149,5 +149,79 @@ class RelayPoolTest {
         assertTrue("retries.put(url, scope.launch {" in nostr)
         assertFalse("retries +=" in nostr)
         assertFalse("mutableListOf<Job>()" in nostr)
+    }
+
+    @Test
+    fun `what a relay kept is history until it says EOSE, and what comes after is live`() {
+        // 21 Nov 2026, his two phones: a guest joined just after the host closed the room, a relay handed it the host's
+        // last words it had kept, and the guest took them for a live room. What comes before a relay's EOSE is history.
+        val relays = Relays()
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.Unconfined)
+        var now = 1_000L
+        val pool = RelayPool(listOf("wss://one.example", "wss://two.example"), buildJsonObject {}, relays, scope, clock = { now })
+        val got = Collections.synchronizedList(mutableListOf<Incoming>())
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { pool.events.collect { got += it } }
+        pool.start()
+        val (one, oneListener) = relays.made[0]
+        val (two, twoListener) = relays.made[1]
+        oneListener.onOpen(one, opened(one))
+        twoListener.onOpen(two, opened(two))
+        fun word() = NostrEvent.signed(Secp256k1.newSecretKey(), TogetherMessage.KIND, listOf(listOf("t", "tag")), "sealed")
+        fun relayed(listener: okhttp3.WebSocketListener, socket: FakeSocket, e: NostrEvent) =
+            listener.onMessage(socket, buildJsonArray { add(JsonPrimitive("EVENT")); add(JsonPrimitive("room")); add(e.toJson()) }.toString())
+
+        val kept = word()
+        relayed(oneListener, one, kept)
+        oneListener.onMessage(one, """["EOSE","room"]""")
+        val live = word()
+        relayed(oneListener, one, live)
+        assertEquals(listOf(kept.id to false, live.id to true), got.map { it.event.id to it.live })
+
+        // A relay that never says EOSE is taken as caught up a while after it was asked.
+        got.clear()
+        val early = word()
+        relayed(twoListener, two, early)
+        now += RelayPool.CAUGHT_UP_MS
+        val late = word()
+        relayed(twoListener, two, late)
+        assertEquals(listOf(early.id to false, late.id to true), got.map { it.event.id to it.live })
+
+        pool.stop()
+        job.cancel()
+    }
+
+    @Test
+    fun `a relay that had stayed up starts its waits again from a second when it drops`() {
+        // The waits: a second, doubling, half a minute at most.
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), (0..6).map(RelayRetry::waitMs))
+        // A connection that never opened, or opened a moment before, keeps its count.
+        assertEquals(5, RelayRetry.attemptAfter(5, openedAt = null, now = 100_000L))
+        assertEquals(5, RelayRetry.attemptAfter(5, openedAt = 90_000L, now = 100_000L))
+        // One that stayed up a while counts as a first try again.
+        assertEquals(0, RelayRetry.attemptAfter(5, openedAt = 60_000L, now = 100_000L))
+    }
+
+    @Test
+    fun `after a failed try a relay that then stayed up is asked again within a second of its next drop`() {
+        var now = 0L
+        val relays = Relays()
+        val job = SupervisorJob()
+        val pool = RelayPool(listOf("wss://one.example"), buildJsonObject {}, relays, CoroutineScope(job + Dispatchers.Default), clock = { now })
+        pool.start()
+        // The first try fails before it opens: the next one waits a second.
+        val (first, firstListener) = relays.made.single()
+        firstListener.onFailure(first, IOException("no network"), null)
+        Thread.sleep(1_600)
+        assertEquals(2, relays.made.size)
+        // That one opens and stays up a minute, then drops: asked again after a second, not after the two its count says.
+        val (second, secondListener) = relays.made[1]
+        secondListener.onOpen(second, opened(second))
+        now += 60_000L
+        secondListener.onFailure(second, IOException("gone"), null)
+        Thread.sleep(1_600)
+        assertEquals("a relay that had stayed up waited as after a failed try", 3, relays.made.size)
+        pool.stop()
+        job.cancel()
     }
 }

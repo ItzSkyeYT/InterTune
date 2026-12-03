@@ -21,10 +21,17 @@ import kotlin.math.abs
  * The tick of a tap where the app gave none (Unreleased.HAPTICS_MORE, #176): the one a chip, a
  * library row and the queue's button already give, ContextClick. It goes through the view, so
  * Android's Touch feedback setting decides whether anything is felt, as it does for every app.
+ *
+ * As the Vibration setting says (Unreleased.HAPTICS_FEEL, Haptics): that tick under Light, [strong] under Strong (a
+ * like's two clicks, a tap's tick), nothing under Off. It reads the setting itself, so it does in the menus and
+ * dialogs too, whose windows have Compose's own haptic feedback.
  */
-fun HapticFeedback.tapTick() {
-    if (Unreleased.HAPTICS_MORE) performHapticFeedback(HapticFeedbackType.ContextClick)
+fun HapticFeedback.tapTick(strong: Feel = Feel.TICK) {
+    if (Unreleased.HAPTICS_MORE) Haptics.play(strong) { performHapticFeedback(HapticFeedbackType.ContextClick) }
 }
+
+/** [light], the haptic a button has always asked, under Light; [strong] under Strong; nothing under Off. */
+fun HapticFeedback.felt(strong: Feel, light: HapticFeedbackType) = Haptics.play(strong) { performHapticFeedback(light) }
 
 /**
  * Whether Compose gives haptics on this phone at all. Compose 1.9 hands every haptic to one that does nothing unless the
@@ -56,13 +63,27 @@ fun tickWay(sdk: Int, live: Boolean): TickWay = when {
  * knows these from 14 on (HapticFeedbackConstants.SEGMENT_TICK is API 34); below, Compose hands them to the view all
  * the same and nothing is felt, so the view's CLOCK_TICK, which every Android has, takes their place there, on a
  * phone where Compose gives haptics at all ([live], from [hapticsLive]).
+ *
+ * That is Light's way. Under the Vibration setting's Strong (Haptics) the seek bar ticks low and the volume clicks as
+ * it lands, on any phone from Android 11, or [strong] where a caller has its own (the seek bar's ends, Feel.EDGE);
+ * under Off neither plays.
  */
-fun HapticFeedback.segmentTick(view: View, live: Boolean, frequent: Boolean = false) {
-    when (tickWay(Build.VERSION.SDK_INT, live)) {
-        TickWay.COMPOSE -> performHapticFeedback(if (frequent) HapticFeedbackType.SegmentFrequentTick else HapticFeedbackType.SegmentTick)
-        TickWay.CLOCK -> view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        TickWay.NONE -> Unit
+fun HapticFeedback.segmentTick(view: View, live: Boolean, frequent: Boolean = false, strong: Feel = if (frequent) Feel.LOW_TICK else Feel.CLICK) {
+    Haptics.play(strong) {
+        when (tickWay(Build.VERSION.SDK_INT, live)) {
+            TickWay.COMPOSE -> performHapticFeedback(if (frequent) HapticFeedbackType.SegmentFrequentTick else HapticFeedbackType.SegmentTick)
+            TickWay.CLOCK -> view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            TickWay.NONE -> Unit
+        }
     }
+}
+
+/**
+ * The queue's wheel tick (QueueWheel; Ti-Die, #testers 26 Nov 2026): as light as the seek bar's, the low tick under the
+ * Vibration setting's steps, Light's own frequent tick under Light, nothing under Off.
+ */
+fun HapticFeedback.wheelTick(view: View, live: Boolean) {
+    if (Unreleased.HAPTICS_MORE) segmentTick(view, live, frequent = true)
 }
 
 /**
@@ -93,13 +114,37 @@ class SeekRumble(private val steps: Int = STEPS) {
         return true
     }
 
+    /** Which end of the bar the drag is at: -1 the start, 1 the end, 0 neither; null before the drag's first move. */
+    private var end: Int? = null
+
+    /**
+     * Whether the drag, now at [position] of [duration], has just reached the start or the end of the bar: once each
+     * time it gets there, not where the drag went down (Ti-Die, #testers 20 Nov 2026: a click "when you slide to the
+     * start or end ... instead" of one when letting go).
+     */
+    fun hitsEnd(position: Long, duration: Long): Boolean {
+        if (duration <= 0) return false
+        val now = when {
+            position <= 0L -> -1
+            position >= duration -> 1
+            else -> 0
+        }
+        val was = end
+        end = now
+        return was != null && now != 0 && now != was
+    }
+
     fun reset() {
         anchor = null
+        end = null
     }
 
     companion object {
-        /** Forty ticks from one end of the bar to the other: about one every 8 dp on a phone. */
-        const val STEPS = 40
+        /**
+         * Eighty ticks from one end of the bar to the other, about one every 4 dp on a phone: dense and faint, like a
+         * phone's own volume slider (Ti-Die, #testers 20 Nov 2026: forty felt like "dots").
+         */
+        const val STEPS = 80
     }
 }
 

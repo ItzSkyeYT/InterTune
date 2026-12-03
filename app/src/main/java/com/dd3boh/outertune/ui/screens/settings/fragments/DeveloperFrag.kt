@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.navigation.NavController
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Bolt
@@ -74,6 +75,10 @@ import com.dd3boh.outertune.constants.PauseRemoteListenHistoryKey
 import com.dd3boh.outertune.constants.SCANNER_OWNER_LM
 import com.dd3boh.outertune.constants.ScannerImpl
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.constants.RecapPopUpShownKey
+import com.dd3boh.outertune.constants.RecapRevealedEarlyKey
+import com.dd3boh.outertune.recap.RecapDoor
+import java.time.LocalDate
 import com.dd3boh.outertune.constants.VisitorDataKey
 import com.dd3boh.outertune.constants.OwnVisionosRefusedKey
 import com.dd3boh.outertune.constants.VisionosRefusedKey
@@ -162,6 +167,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
     val (everyDirectRefused, onEveryDirectRefusedChange) = rememberPreference(key = EveryDirectRefusedKey, defaultValue = false)
     val (visionosRefused, onVisionosRefusedChange) = rememberPreference(key = VisionosRefusedKey, defaultValue = false)
     val (ownVisionosRefused, onOwnVisionosRefusedChange) = rememberPreference(key = OwnVisionosRefusedKey, defaultValue = false)
+    val recapRevealedEarly by rememberPreference(key = RecapRevealedEarlyKey, defaultValue = false)
 
     var nukeEnabled by remember {
         mutableStateOf(false)
@@ -224,15 +230,38 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                     },
                 )
             }
-            // Last.fm as it is from 1 December 2026 (LastFmEnd), to walk that before the date.
-            // Kept across starts, so the next start forgets the account as the first one after
-            // the date does.
+            // Last.fm as it is from 1 December 2026 (LastFmEnd.similarGone): similar songs from
+            // YouTube alone, scrobbling as before. To walk that before the date.
             val (lastFmEnded, onLastFmEndedChange) = rememberPreference(key = LastFmActAsEndedKey, defaultValue = false)
             SwitchPreference(
-                title = { Text("DEBUG: Act as after 1 December (Last.fm)") },
+                title = { Text("DEBUG: Act as after 1 December (Last.fm's similar songs)") },
                 icon = { Icon(Icons.Rounded.Science, null) },
                 checked = lastFmEnded,
                 onCheckedChange = onLastFmEndedChange,
+            )
+        }
+        if (BuildConfig.PREVIEW_FEATURES && Unreleased.RECAP) {
+            // The InterTune Recap on demand, and its reveal day brought forward: see RecapCalendar.
+            PreferenceEntry(
+                title = { Text("DEBUG: Open the InterTune Recap") },
+                description = "This year's, from this phone's listening as it is now.",
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                onClick = { RecapDoor.open(LocalDate.now().year) },
+            )
+            SwitchPreference(
+                title = { Text("DEBUG: Today is the Recap's reveal day") },
+                description = "Its pop-up comes once at the next start of the app, and its banner is at the top of Settings.",
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                checked = recapRevealedEarly,
+                onCheckedChange = { on ->
+                    coroutineScope.launch {
+                        context.dataStore.edit {
+                            it[RecapRevealedEarlyKey] = on
+                            // Owed again each time it is switched on.
+                            if (on) it.remove(RecapPopUpShownKey)
+                        }
+                    }
+                },
             )
         }
         if (VisionosTest.offered(testBuild = BuildConfig.PREVIEW_FEATURES, identities = Unreleased.VISIONOS_IDENTITIES, fallback = Unreleased.WEB_FALLBACK)) {
@@ -356,6 +385,10 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
         if (catchUpPreview) {
             OptInCatchUp(appScope = coroutineScope, preview = true, onDone = { catchUpPreview = false })
         }
+
+        // InterTune's developer's badge in rooms, from the developer key pasted here (together/DevBadge): every build, for
+        // the developer's phones run Preview and release builds too.
+        DeveloperKeyRow()
 
 
         Spacer(Modifier.height(100.dp))

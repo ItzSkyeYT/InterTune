@@ -68,6 +68,40 @@ class SessionPlayer(player: Player) : ForwardingPlayer(player) {
         super.removeListener(listener)
     }
 
+    /**
+     * A pause asked through the session, by the notification, the lock screen, a headset, a watch or a car (media3 calls
+     * pause for each of them, and setPlayWhenReady(false) as the service stops, which is not a listener's): true when a
+     * listening room took it in its place, a guest's mute (TogetherSession.askedPause, review of 27 Nov 2026).
+     */
+    var onAskedPause: () -> Boolean = { false }
+
+    /** A play asked through the session, the same way: the listener's, by hand (TogetherSession.byHand). */
+    var onAskedPlay: () -> Unit = {}
+
+    override fun pause() {
+        if (onAskedPause()) return
+        super.pause()
+    }
+
+    override fun play() {
+        onAskedPlay()
+        super.play()
+    }
+
+    /** Whether Play on a queue that has played to its end starts it again: not for a guest who only listens in a room. */
+    var startsOverWhenEnded: () -> Boolean = { true }
+
+    /**
+     * Play asked of the session itself and not by a key, as Android's media controls ask it (and a car's screen): on a
+     * queue that has played to its end, media3 1.8.0 first seeks to the start of the song it stands on, the last one,
+     * and plays that one again (Util.handlePlayButtonAction). Play starts the queue again from its first song in the
+     * app (playSafe) and on the widget (EndedQueuePress), so it does here too (the end-to-end test of 29 Nov 2026).
+     */
+    override fun seekToDefaultPosition() {
+        if (playbackState == Player.STATE_ENDED && mediaItemCount > 0 && startsOverWhenEnded()) seekTo(0, 0L)
+        else super.seekToDefaultPosition()
+    }
+
     override fun getMediaMetadata(): MediaMetadata {
         val told = super.getMediaMetadata()
         val (stored, name) = renamed ?: return told

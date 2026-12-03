@@ -42,20 +42,20 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <!-- Menu -->
     <string name="more_settings">More settings</string>
-    <string name="delete_lyric_confirm">Are you sure you want to delete the stored lyrics for \"%s\"?</string>
+    <string name="delete_lyric_confirm">Delete the saved lyrics for \"%s\"?</string>
     <string name="tap_show_more">Tap to show more information</string>
 
 <!-- Player -->
     <!-- A YouTube link pasted in the search or shared to the app (youtubeNavigator): a video that is no song on YouTube Music, and no answer at all (with Retry; offline it says error_no_internet). For 0.13, the French beside them in values-fr. -->
     <string name="err_invalid_ytm_song">InterTune can\'t play this video. It isn\'t a song on YouTube Music.</string>
-    <string name="link_open_failed" translatable="false">Couldn\'t open this link. Try again in a moment.</string>
-    <string name="err_play_next_on_error">Error occurred, playing the next song</string>
+    <string name="link_open_failed">Couldn\'t open this link. Try again in a moment.</string>
+    <string name="err_play_next_on_error">Couldn\'t play it. Playing the next song.</string>
     <string name="err_stop_on_error">Error occurred. Playback stopped</string>
     <string name="err_stop_on_too_many_errors">Too many errors. Playback stopped</string>
     <string name="wait_to_reconnect">Wait to reconnect</string>
-    <string name="err_youtube_busy">YouTube has temporarily stopped serving music to this internet connection. Try another network, such as mobile data, or try again later.</string>
+    <string name="err_youtube_busy">YouTube has stopped serving music to this connection for now. Try mobile data or another network, or try again later.</string>
     <string name="spatial_audio">Spatial audio</string>
-    <string name="spatial_audio_description">Plays music from in front of you, like speakers, instead of inside your head.</string>
+    <string name="spatial_audio_description">Music plays in front of you, like speakers, not inside your head.</string>
     <string name="spatial_audio_off">Off</string>
     <string name="spatial_audio_headphones">Headphones</string>
     <string name="spatial_audio_surround">Surround upmix</string>
@@ -96,7 +96,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="spatial_bass" translatable="false">Keep bass out of the effect</string>
     <string name="stage_width">Stage width</string>
     <string name="stage_width_value">Speakers at %1$d degrees either side</string>
-    <string name="stage_width_explain">Exaggerates or reduces the stereo effect</string>
+    <string name="stage_width_explain">Makes the stereo wider or narrower</string>
     <string name="head_tracking">Head tracking</string>
     <string name="head_tracking_description">The music stays where it is when you turn your head.</string>
     <string name="head_tracking_report_prompt">Your headphones have head tracking and this still says they do not? Tell me about it.</string>
@@ -112,7 +112,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="head_tracking_response_instant">Instant</string>
     <string name="head_tracking_response_explain">\"Smooth\" never overshoots but lags a little. \"Quick\" and \"Instant\" feel immediate but can overshoot when you stop. \"Balanced\" is in between.</string>
     <string name="proximity_volume">Quieter as you walk away</string>
-    <string name="proximity_volume_explain">Treats your phone as where the music is coming from.\n\nNeeds Bluetooth headphones and the Nearby devices permission.</string>
+    <string name="proximity_volume_explain">The music sounds like it comes from your phone.\n\nNeeds Bluetooth headphones and the Nearby devices permission.</string>
     <string name="proximity_probe">Bluetooth signal log</string>
     <string name="proximity_probe_stop">Stop logging</string>
     <string name="proximity_probe_description">Check how well distance can be measured where you are.</string>
@@ -140,7 +140,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="head_tracking_lead_full_explain">How far ahead the sound aims, to make up for your headphones\' delay. Play something, turn your head and drag until the sound stays put.</string>
     <string name="head_tracking_lead_value">Aiming %1$d ms ahead</string>
     <string name="high_precision_audio">32-bit audio processing</string>
-    <string name="high_precision_audio_description">Keeps more detail, at the cost of a little more battery</string>
+    <string name="high_precision_audio_description">Keeps more detail, uses a bit more battery</string>
     <string name="high_precision_audio_explain">Keeps a little more detail when songs\' loudness is evened out. It uses a bit more battery and the difference is small, so it\'s up to you.</string>
     <string name="import_engine_data">Load a copy</string>
     <string name="import_engine_data_description">Replaces what it learned with a copy you saved</string>
@@ -154,7 +154,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="adaptive_queue_autoplay">Only songs the app added</string>
     <string name="adaptive_queue_always">Any queue</string>
     <string name="adaptive_queue_note">Tuned to this session</string>
-    <string name="adaptive_queue_note_detail">Songs further into the queue adjust to what you have been listening to. The next few stay put.</string>
+    <string name="adaptive_queue_note_detail">Songs further into the queue adjust to what you\'ve been listening to. The next few stay put.</string>
     <!--
       Keep radios up to date, 0.12. Every string from here to the end of this block is new or
       changed for 0.12, and waits for a yes on its words before it goes to translators. The note is
@@ -194,7 +194,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="playback_auth_never">Never</string>
     <string name="playback_auth_when_refused">Only when a song is refused</string>
     <string name="playback_auth_always">Always</string>
-    <string name="err_age_restricted">YouTube will not play this one without an account old enough to see it.</string>
+    <string name="err_age_restricted">YouTube won\'t play this one without an account old enough to see it.</string>
     <string name="err_song_unavailable">YouTube no longer has this song, or not where you are.</string>
     <string name="err_not_audio">What came back for this song is not audio. Something on this connection may be answering in YouTube\'s place, like a VPN or an ad blocker.</string>
     <string name="err_sign_in_wanted">YouTube wants a sign-in to play from this network. VPNs and shared connections are often refused.</string>
@@ -230,9 +230,9 @@ while also allowing users to translate our app as well. New, specific strings to
 <!-- Sync-->
     <string name="sync_progress_active">Syncing with YouTube account…</string>
     <string name="sync_progress_success">Sync complete</string>
-    <string name="sync_progress_failed">Sync did not finish. Try again later.</string>
+    <string name="sync_progress_failed">Sync didn\'t finish. Try again later.</string>
     <string name="sync_progress_nothing">Nothing to sync. Check that sync is on for at least one kind of content.</string>
-    <string name="playlist_sync_failed">Could not sync this playlist.</string>
+    <string name="playlist_sync_failed">Couldn\'t sync this playlist.</string>
 
 <!-- Settings -->
     <string name="settings_debug">Debug</string>
@@ -259,7 +259,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="device_info_title">Device information</string>
     <string name="ffmpeg_lgpl">This software uses libraries from the FFmpeg project under the LGPLv2.1</string>
     <string name="help_bug_report_action">Report a problem</string>
-    <string name="help_contact_email_inquiries">Other inquiries (Email)</string>
+    <string name="help_contact_email_inquiries">Other questions (email)</string>
     <string name="help_support_forum">Help and support (Via GitHub)</string>
     <string name="help_discord">Official Discord</string>
     <string name="help_translate">Help translate InterTune (Via Weblate)</string>
@@ -294,6 +294,14 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="player_living_sample_play">Play a song to tune by</string>
     <string name="player_living_sample_queue">Tuning Living blur</string>
     <string name="player_living_sample_nothing">There is no song of yours to play yet. Play one, then come back.</string>
+    <!-- Living blur on the whole screen: the player's background with its three settings, opened from the sample in Look and feel. -->
+    <string name="living_tune_open">Tune on the whole screen</string>
+    <string name="living_tune_three_colours">Three colours</string>
+    <string name="living_tune_cover">The cover</string>
+    <string name="living_tune_strength">Strength</string>
+    <string name="living_tune_smoothing">Smoothing</string>
+    <string name="living_tune_hide">Hide the controls</string>
+    <string name="living_tune_show">Show the controls</string>
     <string name="player_background_style">Player background style</string>
     <string name="show_liked_and_downloaded_playlist">Show playlists for liked and downloaded songs in library</string>
     <string name="slim_navbar_title">Slim navbar</string>
@@ -308,14 +316,14 @@ while also allowing users to translate our app as well. New, specific strings to
 <!-- Content settings -->
     <string name="like_autodownload">Automatically download your liked songs</string>
     <string name="action_logout_tooltip">To fully log out, please sign out of your YouTube account in the web portal before using this logout button</string>
-    <string name="token_adv_login_description">Advanced: paste a login token instead of signing in on the web page. Be careful: anyone with this token can use your YouTube account.</string>
+    <string name="token_adv_login_description">Advanced: paste a login token to skip the sign-in page. Careful: anyone with this token can use your YouTube account.</string>
     <string name="token_hidden">Tap to show token</string>
     <string name="token_shown">Tap again to copy or edit</string>
     <string name="sync_conflict_add_only">Keep all local content, add new remote content</string>
     <string name="sync_conflict_overwrite">Overwrite local content with remote content</string>
     <string name="sync_conflict_title">Conflict resolution</string>
     <string name="sync_mode">Sync mode</string>
-    <string name="sync_mode_off" translatable="false">Off</string>
+    <string name="sync_mode_off">Off</string>
     <string name="sync_mode_ro">View the account\'s YouTube Music library (read only)</string>
     <string name="sync_mode_rw">View and change the account\'s YouTube Music library (read and write)</string>
     <string name="ytm_sync">Automatically sync with your YouTube Music account</string>
@@ -333,7 +341,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="grouped_player_controls">Group the player buttons</string>
     <string name="grouped_player_controls_description">Puts the playback buttons together in one glass bar. Needs Liquid glass.</string>
     <string name="player_buttons_style">Player buttons</string>
-    <string name="player_buttons_style_description">Connected puts share and like by the title, and lyrics and the menu in a row under the controls.</string>
+    <string name="player_buttons_style_description">Connected puts cast, share and like by the title, and lyrics and the menu in a row under the controls.</string>
     <string name="player_buttons_classic">Classic</string>
     <string name="player_buttons_connected">Connected</string>
     <string name="queue_button">Queue button</string>
@@ -358,7 +366,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="quick_picks_source_engine">Best recommendations (experimental)</string>
     <string name="quick_picks_source_compare">Try both (experimental)</string>
     <string name="quick_picks_source_off">Off</string>
-    <string name="quick_picks_source_description">Where \"Quick picks\" gets its songs. \"YouTube Music\" uses YouTube\'s picks for you, \"Your library\" songs related to what you play, \"Best recommendations\" learns from how you listen, and \"Try both\" mixes it with another source.</string>
+    <string name="quick_picks_source_description">Where \"Quick picks\" gets its songs. \"YouTube Music\" uses YouTube\'s picks for you, \"Your library\" songs related to what you play, \"Best recommendations\" learns from how you listen, and \"Try both\" alternates \"Best recommendations\" with YouTube Music\'s picks.</string>
     <string name="oobe_update_auto_description">Download it in the background so it\'s ready. Android will still ask you first.</string>
     <string name="oobe_polls_answered">You can change this any time in Settings</string>
     <string name="oobe_usage_count_answered">You can change this any time in Settings</string>
@@ -373,7 +381,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="grp_polls">Questions and news</string>
     <string name="polls_enabled">Occasional questions</string>
     <string name="polls_enabled_description">Now and then, about what to build next</string>
-    <string name="polls_enabled_info">Now and then InterTune fetches a short question from GitHub and shows it on Home. Your answer is anonymous.</string>
+    <string name="polls_enabled_info">Now and then InterTune fetches a short question from GitHub, intertune.app and Cloudflare (GitLab when those are down), and shows it on Home. Your answer is anonymous.</string>
     <string name="polls_none">No questions right now</string>
     <string name="polls_one_waiting">There is a question waiting</string>
     <string name="news_one_waiting">There is news waiting</string>
@@ -386,7 +394,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="shortcut_no_liked_songs">No liked songs yet</string>
     <string name="announcement_done">Got it</string>
     <string name="announcement_picture">Picture %1$d of %2$d</string>
-    <string name="announcement_picture_failed">This picture could not be loaded</string>
+    <string name="announcement_picture_failed">Couldn\'t load this picture</string>
     <string name="polls_forget_description">Forgets what you\'ve answered, dismissed and read, so past questions and news can come back.</string>
     <string name="catch_up_title">A few quick questions</string>
     <string name="catch_up_body">These settings need your say-so, and this install has never been asked.</string>
@@ -399,18 +407,21 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="polls_opt_in_no">No thanks</string>
     <string name="news_enabled">News from InterTune</string>
     <string name="news_enabled_description">New features and other news</string>
-    <string name="news_enabled_info">Now and then InterTune fetches news from GitHub and shows it on Home. Opening one sends its title and the app version, to count readers.</string>
+    <string name="news_enabled_info">Now and then InterTune fetches news from GitHub, intertune.app and Cloudflare (GitLab when those are down), and shows it on Home. Opening one sends its title and the app version, to count readers.</string>
     <string name="news_opt_in_title">Get news from InterTune?</string>
     <string name="news_opt_in_body">Now and then InterTune can show a short announcement on Home, like a new feature. Opening one is counted anonymously, and you can turn this off in Settings any time.</string>
     <string name="news_opt_in_yes">Yes, show me</string>
     <string name="oobe_news_answered">You can change this any time in Settings, under Questions and news.</string>
     <string name="grp_usage_count">Anonymous count</string>
     <string name="usage_count_enabled">Count this install</string>
-    <string name="usage_count_enabled_description">One short message a day: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives out no download figures, so this is the only way to know how many people use InterTune.</string>
+    <string name="usage_count_enabled_description">One anonymous message a day, to know how many people use InterTune.</string>
+    <!-- The (i) of Count this install: what it sends. -->
+    <string name="usage_count_enabled_info">Sent once a day:\n• a random name, new every month\n• if you got the app from F-Droid\n• the app and Android versions\nSent the first time you open each year\'s Recap:\n• its year and the app version\nNever what you play, your account or anything tied to your phone.</string>
     <string name="usage_count_forget">Get a new name</string>
     <string name="usage_count_forget_description">Drops the random name this install is counted under. The next count uses a new one.</string>
     <string name="usage_count_opt_in_title">Count this install?</string>
     <string name="usage_count_opt_in_body">Once a day InterTune can send a short message saying it\'s still in use: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives no download figures, so this is the only way to know how many people use InterTune. You can turn it off any time.</string>
+    <string name="usage_count_recap">The first time you open each year\'s Recap is counted too, with only its year and the app version.</string>
     <string name="usage_count_opt_in_yes">Yes, count me</string>
     <string name="grp_updates">Updates</string>
     <string name="update_available_title">Available</string>
@@ -426,7 +437,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_prompt_fdroid">Update in F-Droid</string>
     <string name="update_fdroid_note">This copy came from F-Droid, so updates come from there. F-Droid builds each release itself, so a new one can take a little while.</string>
     <string name="update_fdroid_source">Updates come from F-Droid</string>
-    <string name="update_check_description_fdroid">Checks GitHub so you know when a release exists. Your copy came from F-Droid, so that is where it gets installed from, and F-Droid may not have built it yet.</string>
+    <string name="update_check_description_fdroid">Checks GitHub and intertune.app so you know when a release exists. Your copy came from F-Droid, so that is where it gets installed from, and F-Droid may not have built it yet.</string>
     <string name="update_auto">Download updates automatically</string>
     <string name="update_auto_description">Downloads new versions in the background so they\'re ready. Android still asks you before installing.</string>
     <string name="update_install_description">Downloads the new version and asks Android to install it. Nothing is installed without your OK.</string>
@@ -444,7 +455,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_skip">Skip this version</string>
     <string name="update_installed_version">Installed version</string>
     <string name="update_check">Tell me about updates</string>
-    <string name="update_check_description">Checks GitHub for a new version each time you open the app. Nothing installs without your OK.</string>
+    <string name="update_check_description">Checks GitHub and intertune.app for a new version each time you open the app. Nothing installs without your OK.</string>
     <string name="update_available">Version %1$s is available</string>
     <string name="audio_offload">Enable offload</string>
     <string name="audio_offload_description">Can save battery, but may cause playback glitches on some phones.</string>
@@ -466,10 +477,10 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%1$d seconds</item>
     </plurals>
     <!-- AutoMix, held back behind Unreleased.AUTOMIX: its words wait for a yes before translators. -->
-    <string name="automix">AutoMix</string>
-    <string name="automix_description">Blends each song into the next, like a DJ set.</string>
-    <string name="automix_explain">When a song ends, the next one comes in under it, on the beat when it can. Songs you skip to and songs from the same album change as usual.</string>
-    <string name="transition_fade_automix_on">Not used while AutoMix is on.</string>
+    <string name="automix" translatable="false">AutoMix</string>
+    <string name="automix_description" translatable="false">Blends each song into the next, like a DJ set.</string>
+    <string name="automix_explain" translatable="false">When a song ends, the next one comes in under it, on the beat when it can. Songs you skip to and songs from the same album change as usual.</string>
+    <string name="transition_fade_automix_on" translatable="false">Not used while AutoMix is on.</string>
     <!-- Crossfade, held back behind Unreleased.CROSSFADE and from translators until the words are agreed. -->
     <string name="crossfade" translatable="false">Crossfade</string>
     <string name="crossfade_description" translatable="false">A song that ends by itself fades out while the next one fades in.</string>
@@ -495,7 +506,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="local_player_settings_title">Local media</string>
     <string name="flat_subfolders_title">Flatten subfolders</string>
     <string name="flat_subfolders_description">Disable to preserve the file structure as on disk</string>
-    <string name="disable_lm_confirm">Are you sure you want to turn off local media? Your library stays as it is.</string>
+    <string name="disable_lm_confirm">Turn off local media? Your library stays as it is.</string>
 
 <!-- Scanner settings -->
     <string name="auto_scanner_title">Scan automatically</string>
@@ -522,7 +533,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="dl_extra_path_overlap_kept">Overlaps a scan folder; kept as is because it was already saved</string>
     <string name="dl_extra_path_overlaps_scan">This folder overlaps a scan folder, so it cannot be an extra import location</string>
     <string name="dl_main_path_part_of_scan">This folder is part of a scan folder, so it cannot be the download folder</string>
-    <string name="scanner_warning">By default, the scanner will NOT reload any metadata of existing songs unless you specify otherwise above. This may take a while.</string>
+    <string name="scanner_warning">Songs already in your library keep their details unless you choose to rescan them above. This can take a while.</string>
 
 <!-- Scanner progress strings-->
     <string name="scanner_missing_storage_perm">The local media scanner requires storage permissions to function</string>
@@ -557,6 +568,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <string name="scan_note_kept">Android can\'t see any music in %1$s. Your songs there were left as they are.</string>
     <string name="scan_note_blocked">Some songs couldn\'t be read. A .nomedia file in their folder can cause that.</string>
+    <string name="scan_note_elsewhere">Some songs can\'t be read from where their folder was picked. Remove it and add it again from the phone\'s storage.</string>
     <string name="scan_note_empty">No music found in %1$s.</string>
 
 <!-- Scanner parameter settings-->
@@ -594,11 +606,11 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="sleep_timer_fade">Fade out before stopping</string>
     <string name="sleep_timer_fade_description">Ease the volume down as the sleep timer runs out, instead of cutting off abruptly</string>
     <string name="sleep_timer_fade_duration">Fade length</string>
-    <string name="sleep_timer_fade_duration_description">How long the fade out lasts before the sleep timer stops playback. 0 is no fade.</string>
+    <string name="sleep_timer_fade_duration_description">How long the music fades before the sleep timer stops it. 0 means no fade.</string>
     <string name="sleep_timer_fade_duration_value">%1$d seconds</string>
-    <string name="sleep_timer_fade_off" translatable="false">Off</string>
+    <string name="sleep_timer_fade_off">Off</string>
     <string name="download_on_wifi_only_title">Download on Wi-Fi only</string>
-    <string name="download_on_wifi_only_description">Downloads will wait until Wi-Fi is available.</string>
+    <string name="download_on_wifi_only_description">Downloads wait for Wi-Fi.</string>
     <string name="download_waiting_for_wifi">Queued. Will download when Wi-Fi is available</string>
     <plurals name="download_progress_songs">
         <item quantity="one">%1$d of %2$d song</item>
@@ -614,7 +626,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="liked_autodownload_stopped_failed">Stopped. %1$d downloaded and %2$d failed, the rest were cancelled.</string>
     <string name="liked_autodownload_needs_wifi">You are not on Wi-Fi. Connect to Wi-Fi and try again.</string>
     <string name="liked_autodownload_nothing_to_do">Your liked songs are already downloaded.</string>
-    <string name="liked_autodownload_blocked">Paused. YouTube has temporarily stopped serving music to this connection, so downloads are waiting rather than failing. They carry on by themselves.</string>
+    <string name="liked_autodownload_blocked">Paused: YouTube has stopped serving music to this connection for now. Downloads carry on by themselves.</string>
     <string name="dl_extra_path_title">Configure extra import locations…</string>
     <!-- Issue 122. -->
     <string name="dl_extra_path_dialog_title">Extra import locations</string>
@@ -627,7 +639,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="dl_oobe_tooltip">Songs are downloaded to the app\'s private storage. To download to a folder you can reach, choose one here; you can change it later in Settings.</string>
     <string name="dl_rescan_title">Rescan download folders…</string>
     <string name="dl_rescan_description">Do this if you changed files in your download folders yourself.</string>
-	<string name="dl_rescan_confirm">Rescan all download folders now? This may take a while.</string>
+	<string name="dl_rescan_confirm">Rescan all download folders now? This can take a while.</string>
     <!-- File sizes as the settings write them (utils formatFileSize), smallest first: the French beside them in values-fr. -->
     <string-array name="file_size_units">
         <item>B</item>
@@ -640,7 +652,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="dl_size_used_cache">Internal: %s used</string>
     <string name="dl_size_used_main">External: %s used</string>
     <string name="dl_size_used_extra">Extra imports: %s used</string>
-    <string name="dl_storage_tooltip">Internal downloads live in the app\'s private storage. External downloads go to a folder you choose; pick an empty one, since InterTune may change or delete files in it. Extra import folders are only read.</string>
+    <string name="dl_storage_tooltip">Internal downloads stay in the app\'s own storage. External ones go to a folder you choose: pick an empty one, as InterTune may change or delete files there. Extra import folders are only read.</string>
     <string name="restart_to_apply_changes">An app restart is required for changes to take effect</string>
 
 <!-- Privacy settings -->
@@ -653,10 +665,10 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <!-- Experimental settings -->
     <string name="dev_settings_title">Enable developer settings</string>
-    <string name="dev_settings_description">Additional advanced settings intended for development use</string>
+    <string name="dev_settings_description">Settings for testing and development</string>
 
     <string name="swipe_to_skip_title">Swipe horizontally to change song</string>
-    <string name="swipe_to_skip_description">Applies to the full player</string>
+    <string name="swipe_to_skip_description">In the full player</string>
 
     <string name="max_queues_title">Maximum number of queues</string>
 
@@ -674,8 +686,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="oobe_cross_platform_sync">Cross-Platform Sync</string>
     <string name="oobe_cross_platform_sync_description">Keep your music in harmony across devices</string>
     <string name="oobe_update_check_title">Tell you about updates?</string>
-    <string name="oobe_update_check_description">InterTune isn\'t on an app store, so it checks GitHub for new versions when you open it. It can download and install them for you (Android asks you first).</string>
-    <string name="oobe_update_check_description_fdroid">Your copy came from F-Droid, so F-Droid keeps it up to date and you do not need this. InterTune can still check GitHub and tell you when a release exists, which is usually a little before F-Droid has built it.</string>
+    <string name="oobe_update_check_description">InterTune isn\'t on an app store, so it checks GitHub and intertune.app for new versions when you open it. It can download and install them for you (Android asks you first).</string>
+    <string name="oobe_update_check_description_fdroid">You got InterTune from F-Droid, so F-Droid keeps it up to date and you don\'t need this. It can still check GitHub and intertune.app and tell you about a new version, usually a bit before F-Droid has it.</string>
     <string name="oobe_update_check_yes">Yes, check</string>
     <string name="oobe_update_check_no">No thanks</string>
     <string name="oobe_update_check_answered">You can change this any time in Settings, under Updates.</string>
@@ -691,7 +703,7 @@ while also allowing users to translate our app as well. New, specific strings to
 
     <!-- Local media setup -->
     <string name="oobe_local_media_title">Local media</string>
-    <string name="oobe_local_media_subtitle">Choose folders that contain your music.</string>
+    <string name="oobe_local_media_subtitle">Choose the folders with your music.</string>
 
     <!-- Downloads -->
     <string name="oobe_cache_subtitle">Pick how much space to keep for songs. A bigger cache helps when the connection is poor.</string>
@@ -730,8 +742,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="setup_choices_title">A few questions</string>
     <string name="setup_choices_body">You can change your mind later in Settings.</string>
     <string name="setup_updates_question">Hear about new versions?</string>
-    <string name="setup_updates_line">Looks on GitHub for a new version when you open the app.</string>
-    <string name="setup_updates_line_fdroid">F-Droid keeps your copy up to date. This looks on GitHub, where a release appears a little earlier.</string>
+    <string name="setup_updates_line">Looks on GitHub and intertune.app for a new version when you open the app.</string>
+    <string name="setup_updates_line_fdroid">F-Droid keeps your copy up to date. This looks on GitHub and intertune.app, where a release appears a little earlier.</string>
     <string name="setup_updates_short">New versions</string>
     <string name="setup_word_question">A word from InterTune now and then?</string>
     <string name="setup_word_line">A piece of news or a short question on Home, a few times a year.</string>
@@ -805,7 +817,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="flush_image_cache_description">Album art is fetched again when needed.</string>
     <string name="song_cache_max_size">Maximum song cache size</string>
     <string name="image_cache_max_size">Maximum artwork cache size</string>
-    <string name="max_queues_description">The oldest queue gets removed when the limit is surpassed.</string>
+    <string name="max_queues_description">When you go over, the oldest queue is removed.</string>
     <string name="enable_proxy_description">Sends everything the app fetches through another server, pictures and lyrics included. Leave it off unless you know you need it.</string>
 
     <!-- Descriptions for rows whose titles alone did not say what they do -->
@@ -819,7 +831,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="enable_kugou_description">Large collection, strongest for Chinese music.</string>
     <!-- Lyrics sources (Unreleased.LYRICS_SOURCES). -->
     <string name="lyrics_sources">Lyrics sources</string>
-    <string name="lyrics_sources_hint">Asked in this order. Prioritises word-by-word and line-by-line lyrics over plain text.</string>
+    <string name="lyrics_sources_hint">Asked in this order. Word-by-word and line-by-line lyrics come before plain text.</string>
     <string name="lyrics_source_youtube_captions">YouTube captions</string>
     <string name="lyrics_source_youtube_music">YouTube Music</string>
     <string name="lyrics_source_youtube_music_line">YouTube Music\'s lyrics are plain text only.</string>
@@ -832,7 +844,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="skip_silence_description">Skip silent gaps at the start and end of a track.</string>
     <string name="stop_music_on_task_clear_description">Stop the music when you swipe the app away from your recent apps.</string>
     <string name="enable_dynamic_theme_description">The app\'s colours follow the cover of the song playing.</string>
-    <string name="pure_black_description">May help with battery on OLED screens.</string>
+    <string name="pure_black_description">Saves a little battery on OLED screens.</string>
     <string name="min_playback_duration_short">How much of a song has to play to count as a play, in InterTune and in your YouTube Music history.</string>
     <string name="throttle_banner_title">YouTube has paused this connection</string>
     <plurals name="throttle_banner_body">
@@ -843,7 +855,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="share_audio_focus_description">InterTune doesn\'t stop other apps\' sound when it plays.</string>
     <string name="share_audio_focus_explain">InterTune keeps playing alongside other apps, and doesn\'t turn itself down for navigation or alarms. Calls still mute it.</string>
     <string name="resume_on_bluetooth">Bluetooth auto-resume</string>
-    <string name="resume_on_bluetooth_description">Music that stopped due to Bluetooth disconnection plays again if it reconnects soon after.</string>
+    <string name="resume_on_bluetooth_description">If Bluetooth drops and comes back soon after, the music starts again.</string>
     <string name="sleep_timer_notif_end_of_song">The music stops at the end of this song</string>
     <string name="sleep_timer_notif_chip">%1$d min</string>
     <plurals name="sleep_timer_notif_minutes">
@@ -865,7 +877,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognise_once">Listen once</string>
     <string name="recognise_keep_listening">Keep listening</string>
     <string name="recognise_once_desc">Names one song, then stops.</string>
-    <string name="recognise_keep_listening_short">Keeps going until stopped manually.</string>
+    <string name="recognise_keep_listening_short">Keeps going until you stop it.</string>
     <string name="recognition_source_room">Around you</string>
     <string name="recognition_source_phone">On this device</string>
     <string name="recognition_phone_note">Uses Android\'s screen recording to find songs playing from other apps. Only the audio from the recording is taken.</string>
@@ -881,6 +893,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognition_phone_continue">Continue</string>
     <string name="recognition_phone_needs_notifications">InterTune needs notifications to give you the song.</string>
     <string name="recognise_tap_to_listen">Tap to listen</string>
+    <string name="recognition_needs_microphone">InterTune needs the microphone to listen. Tap to allow it in Android\'s settings.</string>
     <string name="recognise_screen_off_hint">You can turn the screen off while recognition is running.</string>
     <string name="recognise_history_title">Recognised this session</string>
     <string name="recognise_clear_history">Clear</string>
@@ -902,7 +915,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="tour_recognise_body">Tap this and hold the phone up. InterTune listens through the microphone for a few seconds and names the song playing around you.</string>
     <string name="tour_library_title">Your library lives here</string>
     <string name="tour_library_body">Playlists, albums, artists and everything saved to this device.</string>
-    <string name="tour_settings_body">These options can be found in Settings.</string>
+    <string name="tour_settings_body">You\'ll find these in Settings.</string>
 
 
     <!-- The welcome back page after an update, and the walk round Settings (WelcomeBack.kt, Walkthrough.kt). -->
@@ -941,7 +954,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_living_blur_way">The player\'s background is set in here: what you see behind the cover while a song plays.</string>
     <string name="new_living_blur_here">What is behind the player: the theme\'s colour, or a gradient or a blur made from the cover. Living blur is the blur that moves with the music, and its own settings appear under it.</string>
     <string name="new_sleep_schedule_title">Scheduled sleep timer</string>
-    <string name="new_sleep_schedule_body">Automatically starts the sleep timer every day at a given time.</string>
+    <string name="new_sleep_schedule_body">Starts the sleep timer every day at a time you pick.</string>
     <string name="new_sleep_schedule_way">Sleep timer on a schedule is in here.</string>
     <string name="new_sleep_schedule_here">Turn it on, then pick when it starts and how long it runs.</string>
     <string name="new_content_filters_title">Hide explicit songs and music videos</string>
@@ -972,7 +985,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_battery_use_body">Full, Balanced or Saver, in Settings &gt; Battery use. Saver comes on with the phone\'s battery saver unless you turn that off.</string>
     <!-- The bubbles of their Show me tours: held from translators until the words are agreed, their French beside them in values-fr. -->
     <string name="new_player_pins_way">The buttons that stay on the player are picked in here.</string>
-    <string name="new_player_pins_here">Tap a button to pin it to the player, and tap it again to put it back in the menu.</string>
+    <string name="new_player_pins_here">Hold a button and drag it where you want it on the player, or tap it to pick a place.</string>
     <string name="new_settings_search_here">Type what you want to change, typos and all, and tap a result to land right on it.</string>
     <string name="new_battery_use_here">Pick Full, Balanced or Saver in here, and Saver comes on with the phone\'s battery saver.</string>
     <!-- About in a fork's build, in place of InterTune's name and logo (FORKS.md, his yes of 27 Oct 2026). -->
@@ -1099,8 +1112,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lastfm_unavailable">Not available in this build</string>
     <string name="lastfm_unavailable_description">This copy of InterTune was built without a Last.fm key. Official releases have one.</string>
     <string name="lastfm_login_failed">Last.fm would not start the login: %1$s</string>
-    <string name="lastfm_ended" translatable="false">Last.fm no longer works here</string>
-    <string name="lastfm_ended_description" translatable="false">Since 1 December, Last.fm only works in apps whose maker pays for Last.fm Pro. Your scrobbles stay on Last.fm.</string>
+    <string name="lastfm_ended">Last.fm no longer works here</string>
+    <string name="lastfm_ended_description">Last.fm turned this app\'s key away, so nothing more is sent to it. Your scrobbles stay on Last.fm.</string>
     <string name="polls_unavailable">Not available in this build</string>
     <string name="polls_unavailable_description">This copy of InterTune was built without a source for questions.</string>
     <string name="playlist_empty_title">Let\'s find something for this playlist</string>
@@ -1322,8 +1335,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="familiarity">Familiarity</string>
     <string name="familiarity_description">Songs you\'ve enjoyed lately and are due to hear again: %1$d of 20 cards.</string>
     <string name="why_these_lane_again">%1$d you come back to</string>
-    <string name="new_songs_only">New songs only</string>
-    <string name="new_songs_only_description">Every card in the Best recommendations row is a song new to you.</string>
     <string name="similar_source">Similar songs from</string>
     <string name="login_reassurance">This is Google\'s own sign-in page. InterTune never sees your password. It keeps only the sign-in YouTube Music hands back.</string>
     <string name="login_secure">Secure connection</string>
@@ -1701,7 +1712,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="rank_with_listening_info">Puts \"Quick picks\" in an order that suits you: songs you play often, lately or liked come first. Nothing is added or removed.</string>
     <string name="recommendations_engine_title_info">Songs like what you play, favourites old and new, more from your artists and a few surprises. They show when \"Quick picks source\" is \"Best recommendations\" or \"Try both\", so pull down on Home to see a change.</string>
     <string name="similar_source_info">Where \"Best recommendations\" and \"Discover something new\" look for songs like yours. With \"Both\" or \"Last.fm only\", the title and artist of songs you play or like go to Last.fm, with no account. \"YouTube only\" sends Last.fm nothing.</string>
-    <string name="new_songs_only_info">Fills the whole row with songs you haven\'t really heard yet. The row can come up short, and then \"Quick picks\" uses another source.</string>
     <string name="show_reasons_info">Each card says why it\'s there: a song it goes with, an artist you play, a like, or that it\'s new to you. A wildcard is picked at random to keep things fresh.</string>
     <string name="exclusions_info">Long-press a card in \"Quick picks\" for \"Not this song\", \"Less of this artist\" or \"Never this artist\". This only affects recommendations, never search, your library or playlists. Lift one here to undo it.</string>
     <string name="rest_songs_i_skip_info">Skip a favourite early and it sits out of \"Best recommendations\" for a week. You can bring it back early from \"Exclusions\".</string>
@@ -1716,8 +1726,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="export_engine_data_info">Saves what it learned as a file of numbers, wherever you choose. It has no titles, artists, play counts or account details, only the date it was saved, and nothing is uploaded.</string>
     <string name="recommendations_learned_title_info">This stays in the app on this phone and is never uploaded, though backups include it. \"Pause listen history\" stops it and \"Clear listen history\" deletes it, both under \"Privacy and history\".</string>
     <string name="recommendations_where_from_info">How often you started playing from each place. What you pick yourself counts more, and a search counts most. \"Not recorded\" means the app didn\'t note where.</string>
-    <string name="recommendations_recent_title_info">Your last listens, newest first: how each ended, how much you heard and where it started. \"Not learned from\" means you asked it to forget that one.</string>
-    <string name="context_chips_info">The first chip is your usual row. The others steer it until you switch back: \"Discover\" to new songs, \"Favourites\" to ones you liked, \"Focus\", \"Chill\" and \"Party\" to what you play in that mood. The last chip works with any of them.</string>
+    <string name="recommendations_recent_title_info">Your last listens, newest first: how each ended, how much you heard and where it started. \"Not learned from\" means you asked it to forget that one, or someone else added that song in a room.</string>
+    <string name="context_chips_info">The first chip is your usual row. The others steer it until you switch back: \"Discover\" to songs you have never heard, \"Favourites\" to ones you liked, \"Focus\", \"Chill\" and \"Party\" to what you play in that mood.</string>
     <string name="context_chips">Quick picks chips</string>
     <string name="explain_what_this_does">What %1$s does</string>
     <string name="explain_close">Close</string>
@@ -1906,6 +1916,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="import_library_error_no_title">There is no column of song titles in that file. Its first line reads: %1$s</string>
     <string name="import_library_error_no_tracks">That file has column names but no songs under them.</string>
     <string name="import_library_error_not_songs">That is a list of albums or artists. Only songs can be imported for now: export the playlist or your liked songs instead.</string>
+    <string name="import_library_error_backup">That file is a backup, not a list of songs. Use Restore, or Import from Metrolist for one from Metrolist.</string>
     <string name="import_library_contents">%1$s in %2$s</string>
     <string name="import_library_checked">Looked up %1$d of %2$d</string>
     <string name="import_library_matched">Matched</string>
@@ -1965,7 +1976,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Quick picks leans toward: a standing choice for Best recommendations. The option names are the poll's answers. -->
     <string name="quick_picks_lean">Quick picks leans toward</string>
     <string name="quick_picks_lean_auto">Auto</string>
-    <string name="quick_picks_lean_new">Songs I have never heard</string>
     <string name="quick_picks_lean_artist">More from artists I keep coming back to</string>
     <string name="quick_picks_lean_forgotten">Things I loved and forgot about</string>
     <string name="quick_picks_lean_similar">Songs that fit what I am playing now</string>
@@ -1973,10 +1983,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="quick_picks_lean_description_compare">About %1$d of the 20 cards and %2$d of the first four, since Try both gives half the row to the other source.</string>
     <string name="quick_picks_lean_not_source">Applies when Quick picks source is Best recommendations or Try both.</string>
     <string name="quick_picks_lean_set_aside_chip">The %1$s chip on Home takes over while it is on.</string>
-    <string name="quick_picks_lean_set_aside_new_only">New songs only takes over while it is on.</string>
-    <string name="quick_picks_lean_new_only_strict">With New songs only on, Best recommendations picks only songs you have never even started, as long as there are enough.</string>
     <string name="quick_picks_lean_info">\"Auto\" is the usual mix, and the other choices give most of the row to one kind of song. \"Songs that fit what I am playing now\" also updates as you listen.</string>
-    <string name="quick_picks_leaning_new">Leaning toward songs you have never heard</string>
     <string name="quick_picks_leaning_artist">Leaning toward artists you keep coming back to</string>
     <string name="quick_picks_leaning_forgotten">Leaning toward things you loved and forgot about</string>
     <string name="quick_picks_leaning_similar">Leaning toward what you are playing now</string>
@@ -1984,12 +1991,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="quick_picks_leaning_short">%1$s: only %2$d right now, the rest is the usual mix</string>
     <string name="quick_picks_leaning_none">%1$s: nothing yet, so this is the usual mix for now</string>
     <string name="quick_picks_leaning_forgotten_none">Nothing you loved has been quiet for 45 days yet, so this is the usual mix for now</string>
-    <string name="chip_lean_new">Never heard</string>
     <string name="chip_lean_artist">Your artists</string>
     <string name="chip_lean_forgotten">Forgotten</string>
     <string name="chip_lean_similar">Playing now</string>
     <string name="why_these_lean">Leaning toward: %1$s, %2$d of the %3$d cards on screen</string>
-    <string name="adventurousness_description_lean_new">Set by Quick picks leaning toward songs you have never heard: %1$d of 20 cards.</string>
     <string name="share_link_kind_title">Links you share</string>
     <string name="share_link_youtube_music">YouTube Music link</string>
     <string name="share_link_page">A page for any music app</string>
@@ -2015,14 +2020,20 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="history_address_check_asking" translatable="false">Asking YouTube</string>
     <string name="premium_check" translatable="false">Check Premium formats</string>
     <string name="premium_check_description" translatable="false">Asks YouTube, as your account, which audio streams it offers for the song now playing. A Premium account may get 256 kbps.</string>
+    <string name="dev_key" translatable="false">Developer key</string>
+    <string name="dev_key_set" translatable="false">Set, so your spanner shows in rooms</string>
+    <string name="dev_key_not_set" translatable="false">Not set</string>
+    <string name="dev_key_paste" translatable="false">Paste the key</string>
+    <string name="dev_key_wrong" translatable="false">That\'s not the developer key</string>
+    <string name="dev_key_remove" translatable="false">Remove</string>
     <string name="stats_nothing_played">Nothing was played in this period.</string>
     <string name="sort_order_ascending">Ascending order</string>
     <string name="sort_order_descending">Descending order</string>
     <string name="home_play_at_random">Play something at random</string>
     <string name="view_as_list">Shown as a list</string>
     <string name="view_as_grid">Shown as a grid</string>
-    <string name="view_as_tree" translatable="false">Shown as a tree</string>
-    <string name="previous_folder" translatable="false">Previous folder</string>
+    <string name="view_as_tree">Shown as a tree</string>
+    <string name="previous_folder">Previous folder</string>
     <string name="playlist_order_locked">Order locked</string>
     <string name="playlist_order_unlocked">Order unlocked</string>
     <string name="cancel_download">Cancel download</string>
@@ -2062,10 +2073,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="problem_report_copy_link">Copy link</string>
     <string name="problem_report_held">Sent. It goes on GitHub once someone has looked at it.</string>
     <string name="problem_report_send_failed">Couldn\'t send it. Try again, or copy it and post it in #bug-reports.</string>
-    <string name="problem_report_failed_build">The site does not accept this build\'s name yet. Pick GitHub above, or copy the report.</string>
+    <string name="problem_report_failed_build">The site doesn\'t take this build\'s name yet. Pick GitHub above, or copy the report.</string>
     <string name="problem_report_failed_network">No connection to InterTune. Check your network and try again.</string>
     <string name="problem_report_failed_busy">Too many reports from this connection today. Try again tomorrow, or pick GitHub above.</string>
-    <string name="problem_report_failed_long">This report is too long to send. Pick GitHub above, which keeps the end of it, or copy it.</string>
+    <string name="problem_report_failed_long">This report is too long to send. Copy it, or pick GitHub above: it keeps the end.</string>
     <string name="problem_report_failed_site">The InterTune site or GitHub had a problem. Try again in a minute, or pick GitHub above.</string>
     <!-- The two ways a report goes, picked at the top of Report a problem and the crash page; the pick is kept. For translators only after his yes. -->
     <string name="report_way_anonymous">Anonymous</string>
@@ -2093,10 +2104,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="output_this_phone">This phone</string>
     <string name="output_wired">Wired headphones</string>
     <string name="output_cable">On a cable</string>
-    <string name="output_pill" translatable="false">Output button</string>
-    <string name="output_pill_description" translatable="false">Shows where music plays, under the controls.</string>
+    <string name="output_pill">Output button</string>
+    <string name="output_pill_description">Shows where music plays, under the controls. Tap it to cast.</string>
     <string name="cast_searching">Looking for receivers on this Wi-Fi</string>
-    <string name="cast_about">Casts to FCast receivers, to Chromecast and Google TV devices, and to DLNA TVs and speakers on the same Wi-Fi. FCast needs the FCast Receiver app on the TV or computer. The phone stays awake and sends the music while it casts.</string>
+    <string name="cast_about">Plays on Chromecast and Google TV, AirPlay speakers, DLNA TVs and speakers, and FCast receivers on your Wi-Fi (FCast needs its Receiver app). Your phone stays awake and sends the music while it casts.</string>
+    <!-- Under the cast list's text: a TV or speaker fetches the music over plain HTTP. -->
+    <string name="cast_public_wifi">On a public Wi-Fi, others on it can reach the songs you cast.</string>
     <string name="cast_add_by_address">Add by address</string>
     <string name="cast_address_hint">192.168.1.20 for FCast, chromecast 192.168.1.21, or a DLNA description URL</string>
     <string name="cast_address_invalid">Not an address this can use</string>
@@ -2218,10 +2231,11 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <string name="queue_from_search">“%1$s”</string>
     <string name="support_title">Support InterTune</string>
-    <string name="support_text">InterTune is free and has no ads. To give something back, use InterTune\'s Ko-fi and say in your message if you want your name here. For crypto, message the developer on Discord.</string>
+    <string name="support_text">InterTune is free and has no ads. To give something back, use InterTune\'s Ko-fi or GitHub Sponsors and say if you want your name here. For crypto, message the developer on Discord.</string>
     <string name="support_thanks">Thanks to those who already gave:</string>
     <string name="support_discord">Open Discord</string>
     <string name="support_kofi">Donate on Ko-fi</string>
+    <string name="support_github">Sponsor on GitHub</string>
     <plurals name="list_queued_here">
         <item quantity="one">%1$d song added to the end of this queue</item>
         <item quantity="other">%1$d songs added to the end of this queue</item>
@@ -2279,8 +2293,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="battery_follow_phone_description">\"Saver\" while it is on.</string>
     <string name="battery_follow_phone_now">\"Saver\" now: the phone\'s battery saver is on.</string>
     <!-- The note said twice at most when the phone's battery saver puts the app on Saver (SaverNote, Unreleased.SAVER_NOTE). -->
-    <string name="saver_note_title" translatable="false">Battery saver is on</string>
-    <string name="saver_note_body" translatable="false">InterTune saves battery along with it. The player\'s moving background and sound effects (not the equalizer) pause, the theme turns black and syncs wait for Wi-Fi. It all comes back when the saver goes off.</string>
+    <string name="saver_note_title">Battery saver is on</string>
+    <string name="saver_note_body">InterTune saves battery too: the moving background and sound effects pause (not the equalizer), the theme goes black and syncs wait for Wi-Fi. Everything\'s back when the saver turns off.</string>
     <!-- The search at the top of Settings (SettingsSearch.kt, Unreleased.SETTINGS_SEARCH). %1$s is what was typed. -->
     <string name="search_settings">Search settings</string>
     <string name="search_settings_none">No setting matches \"%1$s\".</string>
@@ -2391,6 +2405,31 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="player_pins_under_controls">Under the controls</string>
     <string name="player_pin_lyrics">Lyrics</string>
     <string name="player_pins_reset">Reset to default</string>
+    <!-- The player buttons editor (PlayerButtonsEditor): the box of the buttons the player does not show, the room left in a place, and the moves a tap offers. -->
+    <string name="player_pins_not_shown">Not shown</string>
+    <plurals name="player_pins_free">
+        <item quantity="one">%d free</item>
+        <item quantity="other">%d free</item>
+    </plurals>
+    <string name="player_pins_full">Full</string>
+    <string name="player_pins_menu">Menu</string>
+    <string name="player_pins_put_by_title">Put by the title</string>
+    <string name="player_pins_put_under_controls">Put under the controls</string>
+    <string name="player_pins_remove">Remove</string>
+    <!-- The three-dots button in the editor: Classic's corner under the controls holds it and no other button; Not shown, which it can never go to, says so in red while it is held there. -->
+    <string name="player_pins_menu_only">Menu only</string>
+    <string name="player_pins_menu_stays">Always shown</string>
+    <!-- Said in red beside Classic's corner under the controls when it refuses a button, and by TalkBack for that move. -->
+    <string name="player_pins_classic_menu_only">In Classic, only the menu goes here. Connected lets you pin buttons under the controls.</string>
+    <!-- A player button that can do nothing for the song playing, greyed: what a tap on it says (PinGreyed). -->
+    <string name="pin_not_for_local">Not for a local file</string>
+    <string name="pin_no_album">No album for this song</string>
+    <string name="pin_only_local">Only for a file on this phone</string>
+    <string name="pin_not_in_playlist">Not in one of your playlists</string>
+    <string name="pin_head_tracking_off">Head tracking is off</string>
+    <string name="player_menu_place">Three-dots button</string>
+    <string name="player_menu_top">Top</string>
+    <string name="player_menu_bottom">Bottom</string>
     <!-- Saved twice (issue #47, Unreleased.SAVED_TWICE): held back from translators until his yes on the words, their French beside them in values-fr. The place in each is the list the screen was opened from. -->
     <string name="saved_twice">Saved twice</string>
     <!-- For a screen reader: the round button beside Play and Shuffle, and the number on it. -->
@@ -2462,6 +2501,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="why_stopped_sign_in_body">YouTube no longer accepts the sign-in InterTune keeps, so search, radios and mixes don\'t load. Sign in again to bring them back.</string>
     <string name="why_stopped_sign_in_again">Sign in again</string>
     <string name="why_stopped_unreachable_title">YouTube can\'t be reached</string>
+    <string name="why_stopped_unreachable_body_plain">The connection may just be weak. Downloaded and local songs still play.</string>
     <string name="why_stopped_unreachable_body">This connection isn\'t getting through to YouTube. If you use a VPN, make sure its split tunnelling includes InterTune, or try another network.</string>
     <!-- Under a radio's songs in the queue when YouTube gave the radio nothing and InterTune picked them itself (LocalRadio, Unreleased.RADIO_FALLBACK). -->
     <string name="radio_from_intertune_title">Picked by InterTune</string>
@@ -2569,6 +2609,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="export_done_title">Export finished</string>
     <string name="export_stopped_title">Export stopped</string>
     <string name="export_names_more">%1$s and %2$d more</string>
+    <!-- An export into a folder that cannot be written (deleted, or its permission gone): said in the sheet, with the button that picks another folder, or in a toast when the sheet is closed (so 70 characters at most). -->
+    <string name="export_folder_refused">InterTune can\'t write to this folder. Nothing was exported.</string>
+    <string name="export_choose_folder">Choose another folder</string>
     <plurals name="export_exported">
         <item quantity="one">%1$d song exported</item>
         <item quantity="other">%1$d songs exported</item>
@@ -2580,6 +2623,11 @@ while also allowing users to translate our app as well. New, specific strings to
     <plurals name="export_skipped_there">
         <item quantity="one">%1$d skipped: already in the folder</item>
         <item quantity="other">%1$d skipped: already in the folder</item>
+    </plurals>
+    <!-- Export Original into the download folder, for songs still inside the app. -->
+    <plurals name="export_skipped_inside_app">
+        <item quantity="one">%1$d skipped: kept inside the app, not in the download folder</item>
+        <item quantity="other">%1$d skipped: kept inside the app, not in the download folder</item>
     </plurals>
     <plurals name="export_skipped_local">
         <item quantity="one">%1$d skipped: a file on the phone already</item>
@@ -2623,6 +2671,38 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_downloads_move_here">Choose the folder here. Songs you downloaded before can move there with it.</string>
     <string name="new_original_audio_title">Podcasts and videos in their own language</string>
     <string name="new_original_audio_body">When YouTube dubs a podcast or a video into other languages, InterTune now plays the language it was made in.</string>
+    <string name="new_together_title">Listen together</string>
+    <string name="new_together_body">Start a room and your friends hear what you play, in step, each on their own phone. Listen together is on Home, beside Account, and in the player\'s menu.</string>
+    <string name="new_airplay_title">AirPlay speakers in the cast list</string>
+    <string name="new_airplay_body">The cast button, now by the song\'s title, finds AirPlay speakers too. The equalizer and Audio normalization are heard on them.</string>
+    <string name="new_listenbrainz_title">Scrobble to ListenBrainz</string>
+    <string name="new_listenbrainz_body">Connect a ListenBrainz account and each song you finish goes to your profile there, with or without Last.fm.</string>
+    <string name="new_listenbrainz_way">Your accounts and what they keep in sync are set in here, ListenBrainz too.</string>
+    <string name="new_listenbrainz_here">Connect with the user token from your ListenBrainz settings. Each song you finish then goes to your profile.</string>
+    <string name="new_vibration_title">Vibration you can feel</string>
+    <string name="new_vibration_body">Off, or five steps from faint to strong, in Look and feel. Strong, the default, gives each button its own feel.</string>
+    <string name="new_vibration_way">How the app looks, moves and vibrates is set in here.</string>
+    <string name="new_vibration_here">Slide it from faint to strong: each step gives each button its own feel, gentler the lower. Off turns it off.</string>
+    <string name="new_metrolist_title">Move over from Metrolist</string>
+    <string name="new_metrolist_body">Import from Metrolist brings your likes, playlists, plays and the lyrics you edited over from a Metrolist backup.</string>
+    <string name="new_metrolist_way">Backups, and libraries from other apps, are brought in here.</string>
+    <string name="new_metrolist_here">Pick a backup made in Metrolist. You see what it holds before anything is imported.</string>
+    <string name="new_custom_order_title">Your library in your own order</string>
+    <string name="new_custom_order_body">Sort your playlists, albums or artists by Custom order, then drag them where you want them, on the Library page too.</string>
+    <string name="new_file_format_title">Downloads as MP3, M4A, FLAC or WAV</string>
+    <string name="new_file_format_body">File format, in Storage and downloads, saves songs as files other apps and cars can play, at a bitrate that follows what YouTube sent.</string>
+    <string name="new_file_format_here">Pick the format your other apps or your car read best. The bitrate follows what YouTube sent unless you pick one.</string>
+    <!-- 0.13's page kept to its headline features, each with a Show me (26 Nov 2026): Varispeed's card, and the bubbles
+         of the tours to Listen together, the cast button and the Playlists screen's sort. -->
+    <string name="new_varispeed_title">Varispeed, like a record</string>
+    <string name="new_varispeed_body">With Varispeed on, Tempo and Pitch moves the pitch with the speed, like a record. Faster sounds higher, slower sounds lower.</string>
+    <string name="new_varispeed_way">How songs play and sound is set in here, Varispeed too.</string>
+    <string name="new_varispeed_here">Turn it on, then pick a speed in Tempo and Pitch, in the player\'s menu. The pitch follows it.</string>
+    <string name="new_together_way">Rooms start here, on Home. The player\'s menu has Listen together too.</string>
+    <string name="new_together_here">Start a room, then send the link to your friends. They hear what you play, in step.</string>
+    <string name="new_airplay_here">Your cast list opens here. AirPlay speakers are in it now, with TVs and Chromecasts.</string>
+    <string name="new_custom_order_way">Your playlists are in Library, under Playlists.</string>
+    <string name="new_custom_order_here">Pick Custom order here, then drag a playlist by its handle to where you want it.</string>
     <!-- What's new in 0.12.8 (Walkthrough.kt, V0_12_8). -->
     <string name="new_report_send_title">Send a report to InterTune</string>
     <string name="new_report_send_body">Report a problem can now send the report to InterTune itself, no GitHub account needed. Or share it as a file to post on Discord.</string>
@@ -2649,7 +2729,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="backup_part_photos">Playlist photos</string>
     <string name="backup_part_photos_note">Covers you picked from your phone</string>
     <string name="backup_part_signins">Your sign-ins</string>
-    <string name="backup_part_signins_note">YouTube Music and Last.fm</string>
+    <string name="backup_part_signins_note">YouTube Music, Last.fm and ListenBrainz</string>
     <string name="backup_part_signins_warning">Anyone with this file could use these accounts.</string>
     <string name="backup_parts_confirm">Back up</string>
     <!-- The Animations switch, first row of Look and feel (Animations, his yes of 4 Nov 2026): held from translators until his go, their French beside them in values-fr. -->
@@ -2681,6 +2761,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="remove_download_selection_confirm">Remove the downloads of the songs you picked?</string>
     <!-- A toast when Remove download could not delete a song's file from the download folder (DownloadUtil.deleteSong): the song stays listed. -->
     <string name="remove_download_refused">Could not delete the file. Check the download folder.</string>
+    <string name="remove_download_read_only">This file is in an extra import folder, only read: delete it there.</string>
     <!-- Read out by screen readers for the playing song's row held at the top or the foot of the queue while the list is scrolled away from it (#81): a tap puts the list back at the song. -->
     <string name="queue_held_row_label">go back to the song playing</string>
     <!-- Stats, Found with InterTune (his idea of 6 Nov 2026): a card among the findings. %1$s is how many of the songs the listener liked InterTune played them first, in the accent colour; under it the split by where those first plays came from, and "Only known since" the day the app began to note where songs come from. -->
@@ -2697,7 +2778,27 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="media_button_resuming">Resuming your queue</string>
     <!-- Listen together (TogetherDialog), step 1, debug and Preview builds. -->
     <string name="together_title">Listen together</string>
-    <string name="together_intro">Start a room and share its code, or type the code of a friend\'s room. Everyone hears what the host plays, each phone playing it from YouTube.</string>
+    <string name="together_intro">Start a room and share its code, or type a friend\'s code. Everyone hears what the host plays, on their own phone.</string>
+    <string name="together_tour_entry">How rooms work</string>
+    <string name="together_tour_skip">Skip</string>
+    <string name="together_tour_step_title">Listen together</string>
+    <string name="together_tour_step_body">Everyone in the room hears the same song at the same time, on their own phone. Just start a room and send the link to your friends.</string>
+    <string name="together_tour_control_title">Choose who manages the queue</string>
+    <string name="together_tour_control_body">The host starts with control, so they pick what plays and can change the queue. Tap on someone to give it to them, and take it back whenever you want.</string>
+    <string name="together_tour_add_title">Anyone can add songs</string>
+    <string name="together_tour_add_body">Just press Play next on a song and it\'ll play after the current one, for everyone in the room.</string>
+    <string name="together_tour_own_title">Listen, or mute</string>
+    <string name="together_tour_own_body">Guests listen while the host controls the music, and the host can let everyone control it. Mute to stay in step quietly, or leave to play your own.</string>
+    <string name="together_walk_role">This tells you who\'s picking the music right now, and what you can do.</string>
+    <string name="together_walk_invite">Send the link to your friends, or let them scan the QR code.</string>
+    <string name="together_walk_playing">This is what the room\'s playing, at the same moment on every phone.</string>
+    <string name="together_walk_proposal">When someone proposes a song it shows up here, just press Play it or Not now.</string>
+    <string name="together_walk_people">Everyone in the room. The star is the host and the ring is whoever\'s picking the music.</string>
+    <string name="together_walk_people_host">Everyone in the room. Tap on someone to give them control or remove them from the room.</string>
+    <string name="together_walk_settings">Your room settings: choose whether everyone can control the music.</string>
+    <string name="together_walk_leave">Leave whenever you want, the others keep listening.</string>
+    <string name="together_walk_close">This closes the room for everyone.</string>
+    <string name="together_walk_leave_host">Leave whenever you want. You can hand the room on so everyone keeps listening, or close it.</string>
     <string name="together_start">Start a room</string>
     <string name="together_code">Room code</string>
     <string name="together_join">Join</string>
@@ -2706,15 +2807,47 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_following">Following the host</string>
     <string name="together_in_step">In step, %1$d ms apart</string>
     <string name="together_catching_up">Catching up, %1$d ms apart</string>
+    <string name="together_too_slow">Your connection is too slow to keep up with the room. You\'ll hear it a bit behind.</string>
     <string name="together_leave">Leave</string>
     <string name="together_join_title">Join this listening room?</string>
+    <!-- The invite dialog, on a phone that hosts a room: joining the other one closes this one for everyone (MusicService.startTogether). -->
+    <string name="together_join_closes_yours">You host a room: joining this one closes yours for everyone. To keep it going, hand it on first with Leave.</string>
     <string name="together_share">Share</string>
-    <string name="together_invite_text">Join my room on InterTune. Tap the link, or type the code %1$s under Listen together.\n%2$s</string>
-    <string name="together_own_way">Playing on your own</string>
-    <string name="together_catch_up">Catch up</string>
-    <string name="together_suggest">Play next in the room</string>
-    <string name="together_suggested">Sent to the host</string>
+    <string name="together_invite_line">Join my room on InterTune:\n%1$s</string>
+    <!-- Under the player's seek bar, between the two times, beside Catch up, while a guest in a listening room plays on its own (RoomOnBar). As short as it can be. -->
+    <!-- Said when a guest touches the seek bar while the host lets only the person in control move in the song (RoomSettings): the name is the person in control's. -->
+    <string name="together_seek_held">%1$s decides where the song is</string>
+    <string name="together_seek_held_host">The host decides where the song is</string>
+    <!-- Said when a guest following a listening room taps shuffle or repeat, which are the room's: the name is the person in control's. -->
+    <string name="together_order_held">%1$s decides on shuffle and repeat</string>
+    <string name="together_order_held_host">The host decides on shuffle and repeat</string>
+    <string name="together_suggested">Added to the room: it plays next</string>
+    <plurals name="together_suggested_many">
+        <item quantity="one">Added to the room: %1$d song plays next</item>
+        <item quantity="other">Added to the room: %1$d songs play next</item>
+    </plurals>
+    <string name="together_suggested_end">Added to the end of the room\'s queue</string>
+    <plurals name="together_suggested_many_end">
+        <item quantity="one">%1$d song added to the end of the room\'s queue</item>
+        <item quantity="other">%1$d songs added to the end of the room\'s queue</item>
+    </plurals>
+    <plurals name="together_suggested_cut">
+        <item quantity="one">%1$d song added to the room; the rest stayed out</item>
+        <item quantity="other">%1$d songs added to the room; the rest stayed out</item>
+    </plurals>
+    <string name="together_suggested_files">Songs from your files can\'t be played by the others</string>
+    <string name="together_suggested_none">Nothing added to the room: the list came back empty. Try again.</string>
     <string name="together_from_guest">%1$s suggested %2$s: it plays next</string>
+    <string name="together_from_guest_end">%1$s added %2$s to the end of the queue</string>
+    <plurals name="together_from_guest_many">
+        <item quantity="one">%1$s added %2$d song to the queue</item>
+        <item quantity="other">%1$s added %2$d songs to the queue</item>
+    </plurals>
+    <!-- Said to the person in control of a listening room who starts a whole album, playlist or radio: the songs put in the queue by hand that hadn't played yet stay, right after its first song (RoomTap). -->
+    <plurals name="together_kept_added">
+        <item quantity="one">%1$d added song still plays next</item>
+        <item quantity="other">%1$d added songs still play next</item>
+    </plurals>
     <string name="together_last_suggestion">Last from a guest: %1$s</string>
     <string name="together_live_hosting">You\'re hosting</string>
     <string name="together_live_guest">You joined a room</string>
@@ -2727,22 +2860,71 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_people">In the room</string>
     <string name="together_you">You</string>
     <string name="together_host">Host</string>
+    <!-- Read out by TalkBack for the spanner on the circle of the app's developer in a room's people list (DevBadge). -->
+    <string name="together_developer">InterTune\'s developer</string>
     <string name="together_behind">Behind</string>
     <string name="together_ahead">Ahead</string>
     <string name="together_nothing_playing">Nothing playing yet</string>
-    <string name="together_suggest_hint">To suggest a song, long-press it and choose Play next in the room.</string>
+    <string name="together_suggest_hint">To add a song to the room, long-press it and choose Play next or Add to queue.</string>
     <string name="together_you_control">You have control</string>
-    <string name="together_has_control">%1$s has control</string>
-    <string name="together_take_back">Take back control</string>
+    <string name="together_has_control">%1$s chooses the music for now.</string>
+    <string name="together_role_in_control">You choose the music. Anyone in the room can add songs.</string>
+    <string name="together_role_guest">%1$s chooses the music. You can add songs, and mute just for you.</string>
+    <string name="together_role_guest_controls">%1$s is in control, and everyone can control the music.</string>
+    <string name="together_control_older">%1$s has an older InterTune, so only they control the music.</string>
+    <string name="together_take_back">Choose the music</string>
     <string name="together_give_control">Give control</string>
+    <string name="together_give_control_to">Give control to %1$s</string>
+    <string name="together_control_yours">You\'re in control now: you choose the music for everyone.</string>
+    <string name="together_control_theirs">%1$s is in control now</string>
+    <string name="together_control_back">%1$s stopped answering, so you\'re in control again.</string>
+    <string name="together_hosts_now">%1$s hosts the room now</string>
+    <string name="together_host_yours">You\'re the host now: you choose the music for everyone.</string>
+    <string name="together_handing_on">Handing the room to %1$s</string>
+    <string name="together_nobody_took">Nobody could take the room, so it closed for everyone.</string>
     <string name="together_kick">Remove from the room</string>
+    <!-- The host's own part of the room sheet: switches for who may do what in the room (RoomSettings). -->
+    <string name="together_room_settings">Room settings</string>
+    <string name="together_everyone_controls">Let everyone control the music</string>
+    <string name="together_everyone_controls_explain">Guests can then play, pause, skip and change the queue for everyone.</string>
+    <!-- Said when a guest who only listens in a room tried to change what plays (a notification, a watch): who controls it. -->
+    <string name="together_control_held">%1$s controls the music</string>
+    <string name="together_control_held_host">The host controls the music</string>
+    <!-- The play button of a guest who only listens in a room: its sound off, in step with the room. -->
+    <string name="together_mute">Mute</string>
+    <string name="together_unmute">Unmute</string>
+    <string name="together_nobody_plays">Nobody is playing for the room right now. Leave it to play your own music.</string>
+    <string name="together_nobody_plays_short">Nobody is playing for the room right now</string>
+    <!-- Asked when a guest who only listens taps a song: in a room the host chooses the music. -->
+    <string name="together_leave_to_play">Leave the room to play this?</string>
+    <string name="together_leave_to_play_body">The room goes on without you. You can join again with its code.</string>
+    <string name="together_leave_and_play">Leave and play</string>
+    <!-- The same for the host who gave control to someone else. -->
+    <string name="together_take_to_play">Take control back to play this?</string>
+    <string name="together_take_to_play_body">It plays for everyone in the room.</string>
+    <string name="together_take_and_play">Take control and play</string>
+    <!-- Said to the person in control when a guest moved or took out a song in the room's queue (Arrange): the guest's name. -->
+    <string name="together_arranged">%1$s changed the queue</string>
     <string name="together_kicked">You were removed from the room</string>
     <string name="together_closed">The room was closed</string>
     <string name="together_host_away">The host is away</string>
     <string name="together_host_gone">The host didn\'t come back, so the room ended.</string>
+    <string name="together_nobody">Nobody answered in this room. It may be closed, or the code may be wrong.</string>
+    <string name="together_failed">Something went wrong in the room, so you left it. Join again to carry on.</string>
+    <string name="together_joining">Joining the room</string>
+    <string name="together_youre_in">You\'re in the room</string>
+    <string name="together_someone_joined">%1$s joined the room</string>
+    <!-- Said to the host when the app's developer joins, proven by his key (DevBadge): his name. -->
+    <string name="together_dev_joined">%1$s, InterTune\'s developer, joined the room</string>
+    <string name="together_someone">Someone</string>
     <string name="together_close_room">Close the room</string>
-    <string name="together_song_unavailable">This song isn\'t available for you. The next one from the host plays by itself.</string>
+    <string name="together_song_unavailable">This song isn\'t available to you. You\'ll hear the host\'s next one.</string>
+    <string name="together_song_only_there">%1$s is playing a song that\'s only on their phone.</string>
+    <string name="together_song_only_here">This song is only on your phone, so the others can\'t hear it.</string>
+    <string name="together_song_matched">%1$s is playing a song from their phone, so you\'re hearing the YouTube Music version. It might not be exactly the same.</string>
+    <string name="together_song_version">YouTube Music version</string>
     <string name="together_paused_here">Paused here. Press play to go back to where the room is.</string>
+    <string name="together_catch_up_after_cast">You\'ll be back with the room when the cast ends.</string>
     <string name="together_in_room">In a room</string>
     <string name="settings_together_description">Your name in rooms, and how closely phones keep in step</string>
     <string name="together_settings_you">You</string>
@@ -2763,19 +2945,25 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_qr_hint">Point the other phone\'s camera at this. It opens the room in InterTune.</string>
     <string name="together_close_room_title">Close the room?</string>
     <string name="together_close_room_text">Everyone in it leaves, and its code stops working.</string>
+    <string name="together_close_room_older">To hand it on instead, the others need to update InterTune.</string>
+    <string name="together_leave_title">Leave the room?</string>
+    <string name="together_hand_on">Hand it to %1$s</string>
+    <string name="together_hand_on_text">Everyone keeps listening, with %1$s as the host.</string>
     <string name="together_scan">Scan a QR code</string>
     <string name="together_scan_hint">Point the camera at the QR code on the other phone.</string>
     <string name="together_scan_refused">Scanning needs the camera. Allow it for InterTune in the phone\'s settings, or type the code.</string>
-    <string name="together_propose">Propose to the host</string>
-    <string name="together_proposed">Proposed to the host</string>
     <string name="together_proposal_title">%1$s proposes a song</string>
+    <string name="together_proposal_notice">%1$s proposes %2$s</string>
+    <string name="together_proposals_channel">Room proposals</string>
     <string name="together_proposal_play">Play it</string>
     <string name="together_proposal_later">Not now</string>
+    <string name="together_proposal_not_now">%1$s said not now</string>
     <plurals name="together_proposal_more">
-        <item quantity="one">And %1$d more after it, from their queue.</item>
-        <item quantity="other">And %1$d more after it, from their queue.</item>
+        <item quantity="one">And %1$d more after it, from their queue</item>
+        <item quantity="other">And %1$d more after it, from their queue</item>
     </plurals>
     <string name="together_removed">%1$s was removed. The room has a new code.</string>
+    <string name="together_removed_control">%1$s was removed. The room has a new code, and you\'re in control again.</string>
     <!-- Choose what's in the three-dot menus (MENU_CHOICES): a menu being edited, and the line under a trimmed one. -->
     <string name="menu_hidden">Hidden</string>
     <string name="menu_hidden_hint">Tap an entry to move it here, or back.</string>
@@ -2794,9 +2982,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- A picker asked for on a device with none (#120, #121). -->
     <string name="no_app_to_pick">No file picker here. Install a file manager app.</string>
     <!-- The sign-in page on a phone whose web view cannot start (#221). -->
-    <string name="no_web_view_title" translatable="false">The sign-in page can\'t open here</string>
-    <string name="no_web_view_body" translatable="false">Signing in happens on a web page, and this phone\'s web view won\'t start. Updating Android System WebView or Chrome from the Play Store usually fixes it.</string>
-    <string name="no_web_view_store" translatable="false">Open the Play Store</string>
+    <string name="no_web_view_title">The sign-in page can\'t open here</string>
+    <string name="no_web_view_body">Signing in happens on a web page, and this phone\'s web view won\'t start. Updating Android System WebView or Chrome from the Play Store usually fixes it.</string>
+    <string name="no_web_view_store">Open the Play Store</string>
     <!-- The sleep timer's sheet and its notification (SleepTimerDialog, SleepTimerNotification). -->
     <string name="sleep_row_in">In</string>
     <string name="sleep_row_at">At</string>
@@ -2824,16 +3012,372 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="sleep_notif_line_fade_after">Fades out %1$d&#160;s, after %2$s</string>
     <string name="sleep_notif_line_after">After %1$s</string>
     <string name="sleep_notif_stop">Stop</string>
-    <!-- The app's own language (AppLanguageFrag), above the content language. Held from translators until the next push of texts, the French beside it in values-fr. -->
-    <string name="app_language" translatable="false">App language</string>
-    <!-- The two rows under App language (LocalizationFrag): what YouTube Music writes in, which is not the app's own words (a Dutch phone set to "English" there was left half Dutch, 15 Nov 2026). They replace Default content language and Default content country. Held from translators until the next push of texts, the French beside it in values-fr. -->
-    <string name="youtube_language" translatable="false">YouTube Music language</string>
-    <string name="youtube_country" translatable="false">YouTube Music country</string>
+    <!-- The app's own language, above YouTube Music's. -->
+    <string name="app_language">App language</string>
+    <!-- The two rows under App language: the language and country YouTube Music uses for its own words. They replace Default content language and Default content country. -->
+    <string name="youtube_language">YouTube Music language</string>
+    <string name="youtube_country">YouTube Music country</string>
     <!-- Said under the queue after songs were taken out of it by hand, with Undo beside it (QueueUndo): the song's title, or how many. -->
     <string name="queue_removed_one">Removed %1$s</string>
     <plurals name="queue_removed_songs">
         <item quantity="one">Removed %1$d song</item>
         <item quantity="other">Removed %1$d songs</item>
+    </plurals>
+    <!-- Over the queue's songs on a guest that follows a listening room (QueueRoomLine), where songs are not moved or removed: whose queue it is, by the name of the person in control, or the host until their name is known. Play next is the song menu's item. -->
+    <string name="together_queue_theirs">%1$s chooses the music. Add a song with Play next.</string>
+    <string name="together_queue_host">The host chooses the music. Add a song with Play next.</string>
+    <!-- InterTune Recap, behind Unreleased.RECAP: held back from translators until the words are agreed. -->
+    <string name="recap_name" translatable="false">InterTune Recap</string>
+    <string name="recap_short" translatable="false">Recap</string>
+    <string name="recap_open">Open Recap</string>
+    <string name="recap_start_first">Your first one, since you started on %1$s.</string>
+    <string name="recap_start_year">Everything you played in %1$s.</string>
+    <string name="recap_start_foot">Worked out on this phone, without uploading your listening.</string>
+    <string name="recap_working">Working out your year</string>
+    <string name="recap_too_little">There is not enough music in %1$s for a Recap yet.</string>
+    <string name="recap_close">Close</string>
+    <string name="recap_next">Next</string>
+    <string name="recap_previous">Previous</string>
+    <string name="recap_sound_on">Sound on</string>
+    <string name="recap_sound_off">Sound off</string>
+    <string name="recap_banner_title">Your InterTune Recap</string>
+    <string name="recap_banner_line">Your year in music.</string>
+    <string name="recap_hours_minutes">%1$s h %2$s min</string>
+    <string name="recap_minutes_only">%1$s min</string>
+    <plurals name="recap_plays">
+        <item quantity="one">%1$s play</item>
+        <item quantity="other">%1$s plays</item>
+    </plurals>
+    <string name="recap_share">Share this</string>
+    <string name="recap_first_kick">Your first InterTune Recap</string>
+    <string name="recap_year_kick">Your InterTune Recap</string>
+    <string name="recap_first_title">Since you started on %1$s</string>
+    <string name="recap_year_title">Your %1$s on InterTune</string>
+    <string name="recap_first_song_at">The first song, at %1$s</string>
+    <string name="recap_first_song_on">The year\'s first song, on %1$s</string>
+    <plurals name="recap_days_since">
+        <item quantity="one">Everything here comes from the %1$s day since, worked out on this phone.</item>
+        <item quantity="other">Everything here comes from the %1$s days since, worked out on this phone.</item>
+    </plurals>
+    <string name="recap_this_year_here">Everything here comes from this year, worked out on this phone.</string>
+    <!-- For translators: %1$s is a year (2025). -->
+    <string name="recap_note_read_kick">From your %1$s Recap</string>
+    <!-- For translators: %1$s is where "past self" (recap_note_read_strip) goes, on a strip of its own; %2$s is how many notes. -->
+    <plurals name="recap_note_read_title">
+        <item quantity="one">%2$s note from your %1$s</item>
+        <item quantity="other">%2$s notes from your %1$s</item>
+    </plurals>
+    <string name="recap_note_read_strip">past self</string>
+    <string name="recap_note_written_on">Written on %1$s</string>
+    <string name="recap_note_read_line">You can write next year\'s at the end.</string>
+    <string name="recap_notes_title">Your notes</string>
+    <string name="recap_notes_opened_by">Opened by your %1$s Recap</string>
+    <string name="recap_notes_none">Notes you write at the end of your Recap show up here.</string>
+    <string name="recap_alert_title">Your %1$s Recap is here</string>
+    <string name="recap_alert_line">Your year in music, ready when you are.</string>
+    <plurals name="recap_alert_notes">
+        <item quantity="one">And %1$d note from your past self</item>
+        <item quantity="other">And %1$d notes from your past self</item>
+    </plurals>
+    <string name="recap_minutes_kick_since">Since %1$s you listened for</string>
+    <string name="recap_minutes_kick_year">In %1$s you listened for</string>
+    <plurals name="recap_minutes_unit">
+        <item quantity="one">minute</item>
+        <item quantity="other">minutes</item>
+    </plurals>
+    <plurals name="recap_minutes_hours">
+        <item quantity="one">That\'s %1$s hour of music.</item>
+        <item quantity="other">That\'s %1$s hours of music.</item>
+    </plurals>
+    <plurals name="recap_minutes_days">
+        <item quantity="one">That\'s %1$s whole day of music.</item>
+        <item quantity="other">That\'s %1$s days of music.</item>
+    </plurals>
+    <!-- For translators: %1$s is the whole days before the half (2 in two and a half days). -->
+    <plurals name="recap_minutes_days_half">
+        <item quantity="one">That\'s %1$s and a half days of music.</item>
+        <item quantity="other">That\'s %1$s and a half days of music.</item>
+    </plurals>
+    <!-- For translators: %1$s is a number of minutes, %2$s a song title. -->
+    <plurals name="recap_minutes_top">
+        <item quantity="one">%1$s of those minutes went to %2$s, more than to any other song.</item>
+        <item quantity="other">%1$s of those minutes went to %2$s, more than to any other song.</item>
+    </plurals>
+    <string name="recap_flag" translatable="false">%1$s, %2$s</string>
+    <!-- The Recap's seasons (SeasonsSlide): its kicker, the four names (for December to February first: winter in the north, summer in the south), and a season's line, its song's plays then its months. -->
+    <string name="recap_seasons_kick">Your seasons</string>
+    <string name="recap_season_winter">Winter</string>
+    <string name="recap_season_spring">Spring</string>
+    <string name="recap_season_summer">Summer</string>
+    <string name="recap_season_autumn">Autumn</string>
+    <!-- For translators: %1$s is the season's song's plays (12 plays), %2$s and %3$s its first and last months (Dec, Feb). -->
+    <string name="recap_season_line">%1$s, %2$s to %3$s</string>
+    <string name="recap_hour_kick">Your listening hour</string>
+    <!-- For translators: %1$s and %2$s are hours (10 pm, 11 pm), %3$s a number of minutes, %4$s a song title. The plural follows %3$s. -->
+    <plurals name="recap_hour_line">
+        <item quantity="one">Your busiest hour was %1$s to %2$s, with %3$s minute of music. The song you played most then: %4$s.</item>
+        <item quantity="other">Your busiest hour was %1$s to %2$s, with %3$s minutes of music. The song you played most then: %4$s.</item>
+    </plurals>
+    <!-- For translators: %1$s is a number of nights (2 or more), %2$s a time of night. -->
+    <plurals name="recap_late_nights">
+        <item quantity="one">And %1$s night went past midnight. The latest song started at %2$s.</item>
+        <item quantity="other">And %1$s nights went past midnight. The latest song started at %2$s.</item>
+    </plurals>
+    <!-- The Recap's 2 AM songs (NightSlide): its kicker (the morning's where there is no night), the headline round the song, the hours on the tag, the line under it, and the morning's note. -->
+    <string name="recap_night_kick">Your 2 AM songs</string>
+    <string name="recap_morning_kick">Your morning songs</string>
+    <string name="recap_night_title">After midnight it was %1$s</string>
+    <string name="recap_morning_title">First thing in the morning, it was %1$s</string>
+    <string name="recap_part_hours">%1$s to %2$s</string>
+    <plurals name="recap_night_line">
+        <item quantity="one">You played it %1$s time after midnight.</item>
+        <item quantity="other">You played it %1$s times after midnight.</item>
+    </plurals>
+    <plurals name="recap_morning_line">
+        <item quantity="one">You played it %1$s time first thing in the morning.</item>
+        <item quantity="other">You played it %1$s times first thing in the morning.</item>
+    </plurals>
+    <string name="recap_morning_note">And first thing in the morning</string>
+    <string name="recap_streak_kick">Your longest streak</string>
+    <plurals name="recap_streak_unit">
+        <item quantity="one">day in a row</item>
+        <item quantity="other">days in a row</item>
+    </plurals>
+    <string name="recap_streak_line">Music every day from %1$s to %2$s.</string>
+    <plurals name="recap_streak_song">
+        <item quantity="one">%1$s was there on %2$s of them.</item>
+        <item quantity="other">%1$s was there on %2$s of them.</item>
+    </plurals>
+    <!-- The Recap's week you couldn't stop (WeekSlide): its kicker, the word beside its count, and its line (the week's dates, then its plays of the song and of everything). -->
+    <string name="recap_week_kick">The week you couldn\'t stop</string>
+    <plurals name="recap_week_times">
+        <item quantity="one">time</item>
+        <item quantity="other">times</item>
+    </plurals>
+    <plurals name="recap_week_line">
+        <item quantity="one">From %1$s to %2$s, that\'s %3$s of your %4$s play.</item>
+        <item quantity="other">From %1$s to %2$s, that\'s %3$s of your %4$s plays.</item>
+    </plurals>
+    <string name="recap_artists_kick">Your artists</string>
+    <string name="recap_number_one">Number one</string>
+    <plurals name="recap_artist_minutes">
+        <item quantity="one">%1$s, %2$s minute</item>
+        <item quantity="other">%1$s, %2$s minutes</item>
+    </plurals>
+    <string name="recap_most_played">Most played: %1$s</string>
+    <plurals name="recap_new_artists_first">
+        <item quantity="one">After your first month you still found %1$s new artist.</item>
+        <item quantity="other">After your first month you still found %1$s new artists.</item>
+    </plurals>
+    <plurals name="recap_new_artists_year">
+        <item quantity="one">This year you found %1$s new artist.</item>
+        <item quantity="other">This year you found %1$s new artists.</item>
+    </plurals>
+    <string name="recap_best_of_them">The best of them:</string>
+    <string name="recap_best_find_line">First played on %1$s, %2$s since</string>
+    <string name="recap_only_kick">Only on InterTune</string>
+    <string name="recap_auto_chip" translatable="false">Auto</string>
+    <!-- For translators: the words under the song's plays, a big number. \n is a line break on the slide; keep it. %1$s is a date. -->
+    <plurals name="recap_auto_plays_since">
+        <item quantity="one">play since\n%1$s</item>
+        <item quantity="other">plays since\n%1$s</item>
+    </plurals>
+    <!-- For translators: %1$s is a song title. -->
+    <string name="recap_auto_title">Auto found you %1$s</string>
+    <string name="recap_auto_line">Quick picks played it for you on %1$s, and you kept it.</string>
+    <plurals name="recap_auto_brought_since">
+        <item quantity="one">Since %2$s, Auto brought you %1$s new song, one dot each.</item>
+        <item quantity="other">Since %2$s, Auto brought you %1$s new songs, one dot each.</item>
+    </plurals>
+    <plurals name="recap_auto_brought">
+        <item quantity="one">Auto brought you %1$s new song, one dot each.</item>
+        <item quantity="other">Auto brought you %1$s new songs, one dot each.</item>
+    </plurals>
+    <!-- For translators: (lit) and (ringed) name how the slide draws those dots: lit up brighter, and with a ring round them. -->
+    <string name="recap_auto_kept">You played %1$s of them three times or more (lit) and liked %2$s (ringed).</string>
+    <plurals name="recap_by_ear">
+        <item quantity="one">%1$s song named by ear</item>
+        <item quantity="other">%1$s songs named by ear</item>
+    </plurals>
+    <string name="recap_by_ear_from_to">From %1$s to %2$s</string>
+    <string name="recap_by_ear_on">On %1$s</string>
+    <string name="recap_by_ear_both_on">Both on %1$s</string>
+    <string name="recap_by_ear_all_on">All on %1$s</string>
+    <plurals name="recap_rooms">
+        <item quantity="one">%1$s room with %2$s</item>
+        <item quantity="other">%1$s rooms with %2$s</item>
+    </plurals>
+    <plurals name="recap_people">
+        <item quantity="one">%1$s friend</item>
+        <item quantity="other">%1$s friends</item>
+    </plurals>
+    <string name="recap_listen_together">Listen together</string>
+    <string name="recap_top_songs_kick">Your top songs</string>
+    <string name="recap_tap_for_number">Tap for number %1$s</string>
+    <string name="recap_tap_for_one">Tap for your number one</string>
+    <!-- For translators: %1$s of the song's %2$s plays came in the month %3$s (August). The plural follows %2$s. -->
+    <plurals name="recap_line_month">
+        <item quantity="one">%1$s of its %2$s play came in %3$s.</item>
+        <item quantity="other">%1$s of its %2$s plays came in %3$s.</item>
+    </plurals>
+    <plurals name="recap_line_days">
+        <item quantity="one">Played on %1$s different day, more than any other song here.</item>
+        <item quantity="other">Played on %1$s different days, more than any other song here.</item>
+    </plurals>
+    <plurals name="recap_line_minutes">
+        <item quantity="one">%1$s minute in all, more than any song above it.</item>
+        <item quantity="other">%1$s minutes in all, more than any song above it.</item>
+    </plurals>
+    <plurals name="recap_line_found_day">
+        <item quantity="one">%1$s play on %2$s, the day you found it.</item>
+        <item quantity="other">%1$s plays on %2$s, the day you found it.</item>
+    </plurals>
+    <plurals name="recap_line_in_a_row">
+        <item quantity="one">%1$s time in a row on %2$s.</item>
+        <item quantity="other">%1$s times in a row on %2$s.</item>
+    </plurals>
+    <plurals name="recap_line_best_day">
+        <item quantity="one">%1$s play on %2$s, its biggest day.</item>
+        <item quantity="other">%1$s plays on %2$s, its biggest day.</item>
+    </plurals>
+    <string name="recap_line_first">First played on %1$s.</string>
+    <!-- The Recap's slide of the song skipped most (SkippedSlide): its kicker, the unit after the count, and whether it was ever let finish. -->
+    <string name="recap_skipped_kick">The one you kept skipping</string>
+    <plurals name="recap_skipped_times">
+        <item quantity="one">skip</item>
+        <item quantity="other">skips</item>
+    </plurals>
+    <plurals name="recap_skipped_finished">
+        <item quantity="one">You still let it finish %1$s time.</item>
+        <item quantity="other">You still let it finish %1$s times.</item>
+    </plurals>
+    <string name="recap_skipped_never">It never made it to the end.</string>
+    <!-- The stamp on the cover of the song skipped most, and each of the next ones' count. -->
+    <string name="recap_skipped_stamp">Skipped</string>
+    <plurals name="recap_skips">
+        <item quantity="one">%1$s skip</item>
+        <item quantity="other">%1$s skips</item>
+    </plurals>
+    <!-- The Recap's song you came back to (CameBackSlide): its kicker, the stamp on its cover, the days on the gap in its line of the year, and the line under it. -->
+    <string name="recap_back_kick">The one you came back to</string>
+    <string name="recap_back_stamp">Back</string>
+    <plurals name="recap_back_days">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <plurals name="recap_back_line">
+        <item quantity="one">Nothing for %1$s day after %2$s, then you found it again on %3$s.</item>
+        <item quantity="other">Nothing for %1$s days after %2$s, then you found it again on %3$s.</item>
+    </plurals>
+    <!-- The Recap's slide of where the songs came from (WhereFromSlide), for someone with nothing for Only on InterTune: its kicker, the headline round the first source, the line about its song, a row's share, the giant share's mark, and since when. -->
+    <string name="recap_from_kick">Where your songs came from</string>
+    <string name="recap_from_mostly">Mostly from %1$s</string>
+    <string name="recap_from_top">%1$s came from there more than any other song: %2$s.</string>
+    <string name="recap_from_percent">%1$s%%</string>
+    <string name="recap_from_percent_mark" translatable="false" formatted="false">%</string>
+    <string name="recap_from_since">Since %1$s, when InterTune began keeping where each song came from.</string>
+    <!-- Where-from's sources: a row's name, then the same in the headline's "Mostly from …". -->
+    <string name="recap_from_playlists">Your playlists</string>
+    <string name="recap_from_radios">Radios</string>
+    <string name="recap_from_search">Search</string>
+    <string name="recap_from_library">Your library</string>
+    <string name="recap_from_home">Home</string>
+    <string name="recap_from_rest">Everything else</string>
+    <string name="recap_from_in_playlists">your playlists</string>
+    <string name="recap_from_in_radios">radios</string>
+    <string name="recap_from_in_search">search</string>
+    <string name="recap_from_in_library">your library</string>
+    <string name="recap_from_in_home">Home</string>
+    <string name="recap_from_in_rest">everything else</string>
+    <string name="recap_number_one_kick">Your number one song</string>
+    <plurals name="recap_plays_unit">
+        <item quantity="one">play</item>
+        <item quantity="other">plays</item>
+    </plurals>
+    <string name="recap_found_on">You found it on %1$s at %2$s.</string>
+    <!-- For translators: %1$s is a date, %2$s how many times (2 or more). The plural follows %2$s. -->
+    <plurals name="recap_in_a_row_on">
+        <item quantity="one">On %1$s you played it %2$s time in a row.</item>
+        <item quantity="other">On %1$s you played it %2$s times in a row.</item>
+    </plurals>
+    <plurals name="recap_times_on">
+        <item quantity="one">On %1$s you played it %2$s time.</item>
+        <item quantity="other">On %1$s you played it %2$s times.</item>
+    </plurals>
+    <string name="recap_card_described">Your year on one card: top songs, top artists, your minutes, your hour and your longest streak</string>
+    <string name="recap_note_write_kick">Before you go</string>
+    <string name="recap_note_write_title">Write a note for %1$s</string>
+    <string name="recap_note_write_strip">next year\'s you</string>
+    <string name="recap_note_placeholder">Dear me in %1$s…</string>
+    <string name="recap_note_seal">Seal it</string>
+    <string name="recap_note_not_now">Not now</string>
+    <string name="recap_note_write_line">It stays sealed on this phone and in your backups. Next year\'s Recap opens it for you.</string>
+    <plurals name="recap_note_left">
+        <item quantity="one">%1$s character left</item>
+        <item quantity="other">%1$s characters left</item>
+    </plurals>
+    <string name="recap_note_sealed">Sealed until your next Recap</string>
+    <plurals name="recap_note_sealed_count">
+        <item quantity="one">%1$s note sealed for your %2$s Recap</item>
+        <item quantity="other">%1$s notes sealed for your %2$s Recap</item>
+    </plurals>
+    <string name="recap_note_sealed_line">Next year\'s Recap opens what you sealed.</string>
+    <string name="recap_note_another">Write another</string>
+    <string name="recap_note_full">That\'s your note for this year. Next year\'s Recap opens it for you.</string>
+    <string name="recap_note_failed">Couldn\'t seal your note. The phone may be out of space: free some up and tap Seal it again.</string>
+    <string name="recap_thanks_title" translatable="false">Thank you</string>
+    <string name="recap_thanks_words" translatable="false">Thank you for using InterTune this year. It\'s a small project I make in my free time, and I\'ve loved every bit of it (still do!). Thank you for reporting bugs, sharing ideas and translating, and a big thank you to everyone who donated. You\'re the reason it keeps going!</string>
+    <string name="recap_thanks_signature" translatable="false">Mel</string>
+    <string name="recap_see_you_first">See you next December. %1$s, your first song here, plays you out.</string>
+    <string name="recap_see_you_year">See you next December. %1$s, your first song this year, plays you out.</string>
+    <string name="recap_watch_again">Watch again</string>
+    <string name="recap_done">Done</string>
+    <string name="recap_card_number_one">My number one song</string>
+    <string name="recap_card_plays_since">since %1$s</string>
+    <string name="recap_card_plays_in">in %1$s</string>
+    <plurals name="recap_card_plays">
+        <item quantity="one">play %1$s</item>
+        <item quantity="other">plays %1$s</item>
+    </plurals>
+    <string name="recap_card_site" translatable="false">intertune.app</string>
+    <string name="recap_card_made_here">Made on my phone</string>
+    <string name="recap_card_my_year">My %1$s on InterTune</string>
+    <string name="recap_card_top_songs">Top songs</string>
+    <string name="recap_card_top_artists">Top artists</string>
+    <!-- The words under the three numbers on the year's card: its minutes, the listening hour, the longest streak's days. -->
+    <plurals name="recap_card_minutes">
+        <item quantity="one">minute</item>
+        <item quantity="other">minutes</item>
+    </plurals>
+    <string name="recap_card_my_hour">my hour</string>
+    <plurals name="recap_card_days_in_a_row">
+        <item quantity="one">day in a row</item>
+        <item quantity="other">days in a row</item>
+    </plurals>
+    <string name="recap_card_since">Since %1$s</string>
+    <!-- The calm shapes look: the badge on the first song's sticker, the artist's badge, the pins under the streak. %1$s is a number. -->
+    <string name="recap_badge_first_play">first play</string>
+    <string name="recap_badge_number_one">No.\n1</string>
+    <string name="recap_streak_day_first">Day 1</string>
+    <string name="recap_streak_day_n">Day %1$s</string>
+    <!-- The pause button in the Recap's top bar: what TalkBack says it does. -->
+    <string name="recap_pause">Pause</string>
+    <string name="recap_play">Play</string>
+    <!-- Save as a playlist, under the year's card. The name is the playlist's: the Recap's year goes in at %1$s. -->
+    <string name="recap_playlist_name">Your %1$s on InterTune</string>
+    <string name="recap_playlist_save">Save as a playlist</string>
+    <string name="recap_playlist_saved">Saved</string>
+    <string name="recap_playlist_open">Open</string>
+    <string name="recap_playlist_open_described">Open the playlist</string>
+    <string name="recap_playlist_failed">Could not save the playlist.</string>
+    <!-- The second, separate choice, only where the account may be changed. -->
+    <string name="recap_playlist_copy">Also add to YouTube Music</string>
+    <string name="recap_playlist_copying">Adding to YouTube Music: %1$s of %2$s</string>
+    <string name="recap_playlist_copied">On YouTube Music</string>
+    <!-- For translators: %1$s of the playlist's %2$s songs are on YouTube Music. The plural follows %2$s. -->
+    <plurals name="recap_playlist_copied_some">
+        <item quantity="one">On YouTube Music: %1$s of %2$s song</item>
+        <item quantity="other">On YouTube Music: %1$s of %2$s songs</item>
     </plurals>
     <!-- A download folder saved that does not open (DownloadFolderState): under its row on Settings > Storage, and said once, in a toast (so 70 characters at most, ToastLengthTest), when a download cannot be moved into it. Then the question after a folder is chosen while downloads are still inside the app. -->
     <string name="dl_folder_cannot_open">InterTune can\'t open this folder any more. New downloads stay inside the app until you choose it again.</string>
@@ -2854,9 +3398,22 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%d songs could not be moved and stay inside the app</item>
     </plurals>
     <!-- The songs a move leaves for later because they are playing (HeldWhilePlaying): at the end of its notification, or in a toast where none shows (so 70 characters at most). -->
-    <plurals name="dl_move_notice_held" translatable="false">
+    <plurals name="dl_move_notice_held">
         <item quantity="one">%d song moves once it stops playing</item>
         <item quantity="other">%d songs move once they stop playing</item>
+    </plurals>
+    <!-- The extra copies of downloads a bug of 0.12 left in the download folder ("Song [id].mka (1)"), on a card at the top of Library > Downloaded songs (DownloadCopiesCleanup, Unreleased.DOWNLOAD_COPIES_CLEANUP): %1$d how many files, %2$s the room they take ("4 GB"). Then its line while they go, and the toast once they have gone. -->
+    <string name="dl_copies_title">Extra copies of your songs</string>
+    <plurals name="dl_copies_body">
+        <item quantity="one">A bug left %1$d extra copy of a song in your download folder, taking up %2$s. Removing it keeps one file per song.</item>
+        <item quantity="other">A bug left %1$d extra copies of your songs in your download folder, taking up %2$s. Removing them keeps one file per song.</item>
+    </plurals>
+    <string name="dl_copies_remove">Remove</string>
+    <string name="dl_copies_not_now">Not now</string>
+    <string name="dl_copies_removing">Removing the extra copies: %1$d of %2$d</string>
+    <plurals name="dl_copies_removed">
+        <item quantity="one">Removed %1$d extra copy (%2$s)</item>
+        <item quantity="other">Removed %1$d extra copies (%2$s)</item>
     </plurals>
     <!-- Downloading songs, simpler (DownloadsSimpleLook): the words of the simpler page he chose, C (experiments/features/downloads-simple). The Storage page in plain words, the one row for where downloads go, the choice of two, and what Download says of where a song goes. The words of the ways not chosen go with the switch. -->
     <string name="dl_simple_size_folder">In your folder: %s</string>
@@ -2881,51 +3438,83 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">%d song downloaded, kept inside the app</item>
         <item quantity="other">%d songs downloaded, kept inside the app</item>
     </plurals>
-    <string name="open_file_location" translatable="false">Open file location</string>
-    <string name="open_file_location_failed" translatable="false">Couldn\'t open the folder</string>
-    <string name="no_artist_found" translatable="false">No artist found</string>
-    <string name="lyrics_word_by_word_saver" translatable="false">Off while \"Battery use\" is on \"Saver\".</string>
-    <string name="order_move_up" translatable="false">Move up</string>
-    <string name="order_move_down" translatable="false">Move down</string>
-    <string name="dont_play_state" translatable="false">Plays only when you pick it</string>
+    <string name="open_file_location">Open file location</string>
+    <string name="open_file_location_failed">Couldn\'t open the folder</string>
+    <string name="no_artist_found">No artist found</string>
+    <string name="lyrics_word_by_word_saver">Off while \"Battery use\" is on \"Saver\".</string>
+    <string name="order_move_up">Move up</string>
+    <string name="order_move_down">Move down</string>
+    <string name="dont_play_state">Plays only when you pick it</string>
     <string name="metrolist_import">Import from Metrolist</string>
     <string name="metrolist_import_description">Likes, playlists and plays from a Metrolist backup</string>
     <string name="metrolist_import_reading">Reading the backup</string>
     <string name="search_words_metrolist">Metrolist, switch, move, transfer, backup</string>
-    <string name="metrolist_import_summary" translatable="false">Songs in its library: %1$d\nLiked songs: %2$d\nPlaylists: %3$d\nPlays: %4$d\n\nNothing is removed. Songs you already have get its likes, library dates, artists and albums, and the higher play count.</string>
+    <string name="metrolist_import_summary">Songs in its library: %1$d\nLiked songs: %2$d\nPlaylists: %3$d\nPlays: %4$d\n\nNothing is removed. Songs you already have get its likes, library dates, artists and albums, and the higher play count.</string>
     <string name="metrolist_import_confirm">Import</string>
     <string name="metrolist_import_done_title">Imported from Metrolist</string>
     <string name="metrolist_import_done">New songs: %1$d\nNewly liked: %2$d\nNew in your library: %3$d\nNew playlists: %4$d\nPlays added: %5$d</string>
     <string name="metrolist_import_not_metrolist">This isn\'t a Metrolist backup. In Metrolist, make one under Settings, Backup and restore.</string>
-    <string name="metrolist_import_ours">This is an InterTune or OuterTune backup. Restore takes it.</string>
-    <string name="metrolist_import_too_old">This backup comes from InnerTune or an older Metrolist. Restore takes InnerTune\'s; for Metrolist, update it and make a new backup.</string>
+    <string name="metrolist_import_ours">This is an InterTune or OuterTune backup. Use Restore for it.</string>
+    <string name="metrolist_import_too_old">This backup comes from InnerTune or an older Metrolist. For InnerTune\'s, use Restore. For Metrolist, update it and make a new backup.</string>
     <string name="metrolist_import_other_file">Choose another file</string>
     <string name="metrolist_import_failed">Couldn\'t read this backup</string>
-    <string name="err_download_not_on_phone" translatable="false">This song is marked as downloaded, but its file is missing or incomplete on this phone. Download it again when you\'re online.</string>
-    <!-- The library search when it finds nothing (#200), under "No results found": held from translators like the other new 0.13 texts. Its button wears search_yt_music, translated. -->
-    <string name="library_search_none" translatable="false">Not in your library</string>
+    <string name="restore_is_metrolist">This is a backup from Metrolist. Import it to bring over your likes, playlists and plays.</string>
+    <string name="err_download_not_on_phone">This song is marked as downloaded, but its file is missing or incomplete on this phone. Download it again when you\'re online.</string>
+    <!-- The library search when it finds nothing, under "No results found". -->
+    <string name="library_search_none">Not in your library</string>
     <!-- Dislike (Unreleased.DISLIKE, #171): Don't play this song for a song from YouTube Music, which YouTube Music hears too when the account can be changed, and the same for the media controls. Held from translators until his go, French beside them in values-fr. -->
     <string name="menu_dislike" translatable="false">Dislike</string>
     <string name="menu_dislike_lift" translatable="false">Remove dislike</string>
     <string name="dislike_done" translatable="false">Disliked here and on YouTube Music. It plays only when you pick it.</string>
     <string name="dislike_not_sent" translatable="false">Disliked here only. YouTube Music didn\'t get it.</string>
     <string name="dislike_lift_not_sent" translatable="false">Dislike removed here only. YouTube Music didn\'t get it.</string>
-    <!-- Varispeed (Unreleased.VARISPEED, #225): held from translators until it ships, French beside them. -->
-    <string name="varispeed" translatable="false">Varispeed</string>
-    <string name="varispeed_description" translatable="false">Faster sounds higher and slower sounds lower, like a record player.</string>
+    <!-- Varispeed: the pitch follows the speed, like a record. -->
+    <string name="varispeed">Varispeed</string>
+    <string name="varispeed_description">Faster sounds higher and slower sounds lower, like a record player.</string>
     <!-- What TalkBack says for the minus and plus of Tempo and Pitch (player menu > Advanced). -->
-    <string name="tempo_slower" translatable="false">Slower</string>
-    <string name="tempo_faster" translatable="false">Faster</string>
-    <string name="pitch_lower" translatable="false">Lower pitch</string>
-    <string name="pitch_higher" translatable="false">Higher pitch</string>
+    <string name="tempo_slower">Slower</string>
+    <string name="tempo_faster">Faster</string>
+    <string name="pitch_lower">Lower pitch</string>
+    <string name="pitch_higher">Higher pitch</string>
     <string name="search_words_varispeed">pitch, speed, tempo, record player, vinyl, tape, key lock, nightcore, slowed</string>
-    <!-- Remove from library on a file of the phone's and Exclude folder on a folder's row of the Folders tab (LocalRemoval, Unreleased.LOCAL_REMOVE): the folder menu's entry (the song's is remove_from_library, as a YouTube song's), and what each says after, beside Undo. Held from translators. -->
-    <string name="local_exclude_folder" translatable="false">Exclude folder</string>
-    <string name="local_removed" translatable="false">Removed from your library. The file stays.</string>
-    <string name="local_removed_liked" translatable="false">Removed from your library and Liked songs. The file stays.</string>
-    <string name="local_folder_excluded" translatable="false">%1$s excluded. Its files stay.</string>
-    <!-- Under a language of the App language list most of whose words are still English (AppLanguage.PARTLY). Held from translators. -->
-    <string name="app_language_partly" translatable="false">Partly translated</string>
+    <!-- Remove from library on a phone song, and Exclude folder on a folder's row of the Folders tab, with what each says after, beside Undo. -->
+    <string name="local_exclude_folder">Exclude folder</string>
+    <string name="local_removed">Removed from your library. The file stays.</string>
+    <string name="local_removed_liked">Removed from your library and Liked songs. The file stays.</string>
+    <string name="local_folder_excluded">%1$s excluded. Its files stay.</string>
+    <!-- Under a language whose words are still mostly English. -->
+    <string name="app_language_partly">Partly translated</string>
+    <!-- ListenBrainz, which takes over scrobbling from Last.fm: its card in Account and sync. -->
+    <string name="grp_listenbrainz">ListenBrainz</string>
+    <string name="listenbrainz_connect">Connect a ListenBrainz account</string>
+    <string name="listenbrainz_connect_description">Paste the user token from your ListenBrainz settings.</string>
+    <string name="listenbrainz_dialog_title">Connect ListenBrainz</string>
+    <string name="listenbrainz_dialog_body">Each song you finish is added to your ListenBrainz profile, and the one playing shows as playing now. Your listens there are public.</string>
+    <string name="listenbrainz_token">User token</string>
+    <string name="listenbrainz_get_token">Get my token</string>
+    <string name="listenbrainz_connect_button">Connect</string>
+    <string name="listenbrainz_token_unknown">ListenBrainz doesn\'t know this token. Copy it again from your settings page.</string>
+    <string name="listenbrainz_unreachable">Couldn\'t reach ListenBrainz. Check your connection and try again.</string>
+    <string name="listenbrainz_slow">ListenBrainz is slow or busy right now. Try again in a few minutes.</string>
+    <string name="listenbrainz_checking">Checking with ListenBrainz…</string>
+    <string name="listenbrainz_connected_as">Connected as %1$s</string>
+    <string name="listenbrainz_disconnect_description">Tap to disconnect. Nothing already sent is removed.</string>
+    <string name="listenbrainz_scrobble">Scrobble what I play</string>
+    <string name="listenbrainz_scrobble_description">When off, nothing is sent and you stay connected.</string>
+    <string name="listenbrainz_scrobble_explain">Sent for each song you finish:\n• its title, artist, album and length\n• when you played it, and its YouTube Music link\n• InterTune\'s name and version\nThe song playing goes too, without the time. Your listens are public there, and nothing goes while \"Pause listen history\" is on.</string>
+    <string name="listenbrainz_refused">ListenBrainz no longer accepts your token</string>
+    <string name="listenbrainz_refused_description">Paste the new one from your settings page. Listens waiting here go out once it works.</string>
+    <string name="listenbrainz_needs_email">ListenBrainz needs a verified email</string>
+    <string name="listenbrainz_needs_email_description">Tap to verify yours on your MetaBrainz profile. Listens waiting here go out once it\'s done.</string>
+    <string name="listenbrainz_account_refused">ListenBrainz isn\'t taking your listens</string>
+    <string name="listenbrainz_account_refused_description">Your token works, but ListenBrainz won\'t take listens from your account right now. Listens waiting here go out once it does.</string>
+    <string name="search_words_listenbrainz">listenbrainz, scrobble, scrobbling</string>
+    <!-- Vibration under Look and feel: how strong the app's taps and ticks feel. -->
+    <string name="vibration">Vibration</string>
+    <string name="vibration_off">Off</string>
+    <string name="vibration_step">%1$d of 5</string>
+    <string name="vibration_strong">Strong</string>
+    <string name="search_words_vibration">haptics, haptic feedback, vibrate, buzz, touch feedback</string>
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>

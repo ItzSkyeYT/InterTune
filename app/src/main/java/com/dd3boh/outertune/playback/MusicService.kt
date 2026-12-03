@@ -9,6 +9,8 @@
 
 package com.dd3boh.outertune.playback
 
+import kotlin.math.abs
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.drop
 import com.dd3boh.outertune.models.blockedArtists
 import com.dd3boh.outertune.models.dontPlaySongs
@@ -19,6 +21,8 @@ import com.dd3boh.outertune.constants.RelatedRefreshCountKey
 import com.dd3boh.outertune.constants.RelatedRefreshDayKey
 import com.dd3boh.outertune.engine.DatabaseBackfillIo
 import com.dd3boh.outertune.engine.LegacyBackfill
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -37,6 +41,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.Log
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.core.app.ServiceCompat
 import androidx.core.content.getSystemService
@@ -137,8 +142,10 @@ import com.dd3boh.outertune.constants.SpatialAudioKey
 import com.dd3boh.outertune.constants.SpatialAudioMode
 import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.PlayingQueueKey
+import com.dd3boh.outertune.constants.NeverHeardQueuesKey
 import com.dd3boh.outertune.db.daos.playingQueueAt
 import com.dd3boh.outertune.engine.EngineLoader
+import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.ListenLog
 import com.dd3boh.outertune.engine.TagFit
 import com.dd3boh.outertune.engine.SongTags
@@ -239,9 +246,17 @@ import com.dd3boh.outertune.playback.ListenReporting.AddressFrom
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.together.AfterRoom
+import com.dd3boh.outertune.together.listensOnly
+import com.dd3boh.outertune.together.RoomListen
+import com.dd3boh.outertune.extensions.nextRepeatMode
+import com.dd3boh.outertune.together.orderHeldLine
+import com.dd3boh.outertune.together.RoomTap
 import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.together.RoomMemory
+import com.dd3boh.outertune.together.RoomWay
+import com.dd3boh.outertune.together.WhoAdded
 import com.dd3boh.outertune.together.hexToBytes
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.dialog.togetherName
@@ -292,7 +307,10 @@ import com.zionhuang.innertube.models.WatchEndpoint
 import dagger.hilt.android.AndroidEntryPoint
 import io.ktor.client.plugins.ResponseException
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
+import com.dd3boh.outertune.widget.WidgetCommands
 import com.dd3boh.outertune.widget.WidgetLayout
+import com.dd3boh.outertune.widget.WidgetSong
+import com.dd3boh.outertune.widget.WidgetSongStart
 import com.dd3boh.outertune.widget.WidgetStore
 import com.dd3boh.outertune.widget.upNext
 import com.dd3boh.outertune.widget.likeGuess
@@ -310,6 +328,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.plus
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.Flow
@@ -460,6 +479,13 @@ class MusicService : MediaLibraryService(),
     var isCasting = false
         private set
 
+    /**
+     * Whether a cast is on: from the pick of a receiver until the music is back on the phone, a move from one receiver
+     * straight to another included, and both hand-overs of the music inside it. A listening room's guest follows nothing
+     * meanwhile (TogetherSession.castLook). Main thread.
+     */
+    val castOn: Boolean get() = castSession?.state?.value.let { it != null && it != CastSession.State.Off }
+
     val qbInit = MutableStateFlow(false)
     var queueBoard = QueueBoard(this, maxQueues = 1)
     var queuePlaylistId: String? = null
@@ -527,8 +553,67 @@ class MusicService : MediaLibraryService(),
     /** A listening room while one lasts (together/TogetherSession), null otherwise. */
     val together = MutableStateFlow<TogetherSession?>(null)
 
+    /** A room this phone was in is on its way back with this service ([rejoinSavedRoom]): the sheet keeps showing it. */
+    val togetherComing = MutableStateFlow(false)
+
+    /**
+     * A command the listener gives by hand comes in now: a seek, a skip or a list asked of the app's player (RoutedPlayer:
+     * the screens, the notification, a headset, a car, a watch) or of the player the screens act on in the same tap
+     * (PlayerConnection.loadQueueIfEmpty). A room this phone follows takes what the player does in this turn as the
+     * listener's at once (TogetherSession.byHand). Main thread.
+     */
+    fun byHand() {
+        together.value?.byHand()
+    }
+
     /** The room this phone is in, kept so that it comes back: see [RoomMemory]. */
     private val roomMemory by lazy { RoomMemory(File(noBackupFilesDir, RoomMemory.FILE)) }
+
+    /** Whose the songs are in the queues that rooms left behind (AfterRoom). */
+    private val afterRoom by lazy { AfterRoom(File(noBackupFilesDir, AfterRoom.FILE)) }
+
+    /**
+     * Whether [songId] in the queue playing teaches this phone's recommendations: not one someone else put in, in a
+     * listening room (WhoAdded) and in the queue it left once it is over (AfterRoom). Null when no room has a word on it.
+     */
+    private fun roomTeaches(songId: String): Boolean? =
+        if (afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)) false else together.value?.learnsFrom(songId)
+
+    /** [room] is over, or stops here with the service, and its queue plays on: whose its songs are is kept for it. */
+    private fun keepWhose(room: TogetherSession?) {
+        val songs = room?.carriedSongs() ?: return
+        afterRoom.over(queueBoard.getCurrentQueue()?.id ?: return, songs.theirs, songs.mine)
+    }
+
+    /**
+     * Whether someone else put [songId] in the queue playing before the room that is on knew of it: in an earlier room with
+     * that queue, or in this one before the app was ended in the middle of it (WhoAdded).
+     */
+    fun leftByRoom(songId: String): Boolean = afterRoom.isTheirs(queueBoard.getCurrentQueue()?.id, songId)
+
+    /** The queue and the room's count of changes ([TogetherSession.songsChanged]) last kept, and last seen. */
+    private var whoseKept: Pair<Long, Int>? = null
+    private var whoseSeen: Pair<Long, Int>? = null
+
+    /**
+     * Whose [room]'s songs are, kept while it is on and not only as it ends. A process that ended in the middle of a room,
+     * by a force-stop or an update, forgot it: the room came back, the host sent its whole queue as its own, and a guest's
+     * songs in it taught the host's recommendations (found by a tester, 30 Nov 2026). Looked at every two seconds, and
+     * written only when it changed and is the same twice in a row: never under the queue that was playing before while a
+     * guest's phone loads the room's. Main thread, written off it.
+     */
+    fun keepRoomSongs(room: TogetherSession) {
+        if (together.value !== room) return
+        val now = (queueBoard.getCurrentQueue()?.id ?: return) to room.songsChanged
+        if (now == whoseKept) return
+        if (now != whoseSeen) {
+            whoseSeen = now
+            return
+        }
+        whoseKept = now
+        val songs = room.carriedSongs()
+        scope.launch(Dispatchers.IO) { afterRoom.over(now.first, songs.theirs, songs.mine) }
+    }
     private var roomTouchedAt = 0L
 
     /**
@@ -545,6 +630,32 @@ class MusicService : MediaLibraryService(),
         scope.launch(Dispatchers.IO) { roomMemory.touch(room, at) }
     }
 
+    /** The phone with [key] is in control of the room [code] now: kept, so that the room comes back with it (RoomMemory). */
+    fun roomLead(code: RoomCode, key: String) {
+        scope.launch(Dispatchers.IO) { roomMemory.lead(code, key) }
+    }
+
+    /** This phone listens in the room [code] the [way] it does now: kept, so that the room comes back with it (RoomWay). */
+    fun roomWay(code: RoomCode, way: RoomWay) {
+        scope.launch(Dispatchers.IO) { roomMemory.way(code, way) }
+    }
+
+    /**
+     * This phone hosts the room [code] now: its host handed it on as it left (together/RoomHandOn). Kept so, so that it
+     * comes back to it as its host, with the key it had there (RoomMemory.hosted).
+     */
+    fun roomHosted(code: RoomCode) {
+        scope.launch(Dispatchers.IO) { roomMemory.hosted(code) }
+    }
+
+    /**
+     * This phone, the host of the room [code], is leaving it and hands it on (together/RoomHandOn): forgotten now, so that
+     * a service that stops before the next host answers never brings this phone back as a second host of it.
+     */
+    fun roomLeaving(code: RoomCode) {
+        if (together.value?.code == code) roomMemory.forget()
+    }
+
     /**
      * Opens a room, hosting or following, in place of any already open. Main thread. Null on a service that has
      * stopped: a room made there is held by nothing and stopped by nothing (onDestroy has run), and went on saying it
@@ -553,7 +664,8 @@ class MusicService : MediaLibraryService(),
      *
      * [identity] is the key a room that comes back signs with, the same as before (RoomMemory). [hostHeardAt] is, for a
      * guest's room that comes back, when it last heard the host: kept as the room's time, and the host's absence counted
-     * from it.
+     * from it. [lead] is who was in control as this phone last knew it, for a room that comes back. [way] is how this phone
+     * listened in it, for a room that comes back or moves to a new code (RoomWay).
      */
     fun startTogether(
         code: RoomCode,
@@ -563,6 +675,10 @@ class MusicService : MediaLibraryService(),
         moving: Boolean = false,
         identity: ByteArray? = null,
         hostHeardAt: Long? = null,
+        lead: String? = null,
+        /** Whose each song was in the room this one carries on from under a new code (moveTogether). */
+        carried: WhoAdded.Carried? = null,
+        way: RoomWay? = null,
     ): TogetherSession? {
         if (destroyed) {
             Log.w(TAG, "No room is made on a service that has stopped")
@@ -572,33 +688,50 @@ class MusicService : MediaLibraryService(),
         together.value?.takeIf { it.code == code }?.let { return it }
         // Another room in its place: the one it replaces ends, and an owner's says so. Not when the room carries on under
         // a new code (moveTogether): its people have moved with it.
+        if (!moving) keepWhose(together.value)
         together.value?.let { if (moving) it.stop() else it.closeNow() }
-        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L)
-        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L)
+        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, way = way)
+        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way)
         together.value = session
+        // Another room counts its changes from the start again.
+        whoseKept = null
+        whoseSeen = null
         session.start()
         // Not now for a guest's room that comes back: saved as now, a room its host had closed was kept six more hours
         // by every start.
         roomTouchedAt = hostHeardAt ?: System.currentTimeMillis()
-        roomMemory.save(code, owner, session.identityHex, roomTouchedAt)
+        roomMemory.save(code, owner, session.identityHex, roomTouchedAt, lead, session.way())
         return session
     }
 
     /** The room carries on under [code], each phone as it was: what its owner does after sending someone out. */
     fun moveTogether(code: RoomCode) {
         val room = together.value ?: return
-        startTogether(code, room.owner, room.relays, room.name, moving = true)
+        // The songs others put in stay theirs under the new code, where everyone has a new key (WhoAdded). And this phone
+        // listens as it did: paused here, or on its own way (RoomWay); a new session followed and played.
+        startTogether(code, room.owner, room.relays, room.name, moving = true, carried = room.carriedSongs(), way = room.way())
     }
 
     /** The room is over, by the person's own hand or because it was closed: it is forgotten, and does not come back. */
     fun stopTogether() {
+        // A room that ends while this phone is muted pauses it, rather than playing the room's song aloud by itself (the
+        // host closed the room, this phone was sent out, the host is gone, the room failed: review of 27 Nov 2026).
+        val wasMuted = roomMuted.value
+        keepWhose(together.value)
         together.value?.stop()
         together.value = null
+        if (wasMuted) player.pause()
+        roomMuted.value = false
         roomMemory.forget()
     }
 
     /** The room stops here with the service and is remembered: the next service joins it again (rejoinSavedRoom). */
     private fun pauseTogether() {
+        // How this phone listened, kept on the spot, so that the room comes back so (RoomWay): the room's own next look,
+        // which keeps it as it changes, never comes for a service that ends. A pause just made (a swipe away) is in it.
+        together.value?.let { roomMemory.way(it.code, it.way()) }
+        // The room that comes back knows none of its songs at first, and the host's own never again.
+        keepWhose(together.value)
         together.value?.stop()
         together.value = null
     }
@@ -612,17 +745,27 @@ class MusicService : MediaLibraryService(),
         if (!togetherAvailable) return
         val saved = roomMemory.load(System.currentTimeMillis()) ?: return
         val code = RoomCode.parse(saved.code) ?: return
+        togetherComing.value = true
         scope.launch {
-            val relays = togetherRelays(this@MusicService)
-            val name = togetherName(this@MusicService)
-            if (together.value != null || destroyed) return@launch
-            Log.i(TAG, "A room this phone was in comes back, as ${if (saved.owner) "its host" else "a guest"}")
-            startTogether(
-                code, saved.owner, relays, name,
-                identity = saved.identity.hexToBytes(),
-                // A guest goes on from the last time it heard the host, not from now.
-                hostHeardAt = saved.aliveAt.takeIf { !saved.owner },
-            )
+            try {
+                val relays = togetherRelays(this@MusicService)
+                val name = togetherName(this@MusicService)
+                if (together.value != null || destroyed) return@launch
+                Log.i(TAG, "A room this phone was in comes back, as ${if (saved.owner) "its host" else "a guest"}")
+                startTogether(
+                    code, saved.owner, relays, name,
+                    identity = saved.identity.hexToBytes(),
+                    // A guest goes on from the last time it heard the host, not from now.
+                    hostHeardAt = saved.aliveAt.takeIf { !saved.owner },
+                    // Control where it was: a host's restart no longer takes it from the guest who has it.
+                    lead = saved.lead,
+                    // Paused here or on its own way as it was, and paused here unless it was with the room and playing:
+                    // nothing plays aloud by itself as the app opens again (RoomWay).
+                    way = RoomWay.afterRestart(saved.way),
+                )
+            } finally {
+                togetherComing.value = false
+            }
         }
     }
 
@@ -695,6 +838,15 @@ class MusicService : MediaLibraryService(),
      * radio reaching it, clears the stop first and leaves what was set aside as it is.
      */
     @Volatile private var stoppedOn: String? = null
+
+    /**
+     * The songs somebody started a play of: the player's next fetch of each asks YouTube once, even
+     * for a song set aside as gone (StandIns). See [AskedFor].
+     */
+    private val askedSongs = AskedFor()
+
+    /** Somebody started a play of [songId]: the song a room moves to, Retry, a tap in the queue. See [AskedFor]. */
+    fun askedFor(songId: String) = askedSongs.asked(songId)
 
     /** Where each streamed song is fetched from, until the player fails on it: see [StreamAddresses]. */
     private val streamAddresses = StreamAddresses()
@@ -791,7 +943,9 @@ class MusicService : MediaLibraryService(),
     private val standIns by lazy {
         StandIns(
             resolve = { id ->
-                YTPlayerUtils.playerResponseForPlayback(id, audioQuality = audioQualityNow(), connectivityManager = connectivityManager)
+                // A song the developer set aside to be called gone again, debug builds only: see FaultInjection.setAside.
+                if (FaultInjection.goneAgain(id)) Result.failure(YTPlayerUtils.SongUnavailable("This video is not available (fault injection)", byTheAccountToo = true))
+                else YTPlayerUtils.playerResponseForPlayback(id, audioQuality = audioQualityNow(), connectivityManager = connectivityManager)
             },
             wanted = { id ->
                 queueBoard.getCurrentQueue()?.findSong(id)?.let { queued ->
@@ -900,6 +1054,20 @@ class MusicService : MediaLibraryService(),
 
     /** What has played in the current queue, in the order it was heard. See [AdaptiveQueue.Heard]. */
     private val heard = AdaptiveQueue.Heard()
+
+    /**
+     * The queues kept to songs never heard, a Discover pick's (NeverHeardQueue), by id with the set
+     * of songs known each was started with. The ids are kept in the settings for a restart; the
+     * sets are read again from the database then, the first time a restored queue needs one.
+     */
+    private val neverHeardQueues = NeverHeardQueues { ids ->
+        scope.launch { dataStore.edit { it[NeverHeardQueuesKey] = ids.mapTo(HashSet()) { id -> id.toString() } } }
+    }
+
+    /** Every song the listener knows, read from the database once (EngineLoader.known): nothing when the read fails. */
+    private suspend fun knownSongsNow(): HeardSet = withContext(Dispatchers.IO) {
+        runCatching { EngineLoader.known(database) }.onFailure { Log.w(TAG, "Discover queue: could not read the songs known", it) }.getOrDefault(HeardSet.EMPTY)
+    }
 
     /** Whether this process has read what the last one saved of the radios (AdaptiveMemory). */
     private var adaptiveMemoryRead = false
@@ -1157,6 +1325,12 @@ class MusicService : MediaLibraryService(),
     val playerVolume = MutableStateFlow(dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, 1f))
 
     /**
+     * A guest who listens in a room muted its phone (TogetherSession.toggleMute, his word of 26 Nov 2026): the player plays
+     * on in step with the room, its volume 0, so unmuting is where the room is. Off as the room is left (stopTogether).
+     */
+    val roomMuted = MutableStateFlow(false)
+
+    /**
      * Battery use as it stands (BatteryUse), kept by its observer in onCreate. Read at
      * construction, as the head tracking switch is, so the first song is set up knowing it. A flow
      * for the volume, which Saver holds at 100%; the radios and the stream's resolver read its value
@@ -1170,7 +1344,7 @@ class MusicService : MediaLibraryService(),
      * The player's gain line and Mix's stage read this one, so that a blend scales each song as
      * the player would.
      */
-    private val heardVolume: Float get() = BatteryUse.volume(playerVolume.value, batteryMode)
+    private val heardVolume: Float get() = if (roomMuted.value) 0f else BatteryUse.volume(playerVolume.value, batteryMode)
 
     /**
      * Battery use in force from these settings and the phone's battery saver, which runs the app as
@@ -1282,6 +1456,12 @@ class MusicService : MediaLibraryService(),
     var consecutivePlaybackErr = 0
 
     override fun onCreate() {
+        // A service that starts slowly, made on purpose in a debug build ("slowcreate <ms>", FaultInjection): the
+        // proof that a media button's start is still met in time when onStartCommand comes late (issue #229).
+        FaultInjection.resumeFault(this)?.createDelayMs?.takeIf { it > 0 }?.let {
+            Log.w(TAG, "fault injection: onCreate held $it ms")
+            Thread.sleep(it)
+        }
         Log.i(TAG, "Starting MusicService")
         super.onCreate()
         isRunning = true
@@ -1291,6 +1471,11 @@ class MusicService : MediaLibraryService(),
         // (MediaButtonStart.sinceStart). The app's own starts carry the moment they were handed on.
         processStartedAt = android.os.Process.getStartUptimeMillis()
         createdAt = SystemClock.uptimeMillis()
+        // The developer's songs set aside as gone, debug builds only: see FaultInjection.setAside.
+        FaultInjection.setAside(this).forEach { id ->
+            StandInMemory.set(StandInMemory.remember(StandInMemory.current, id, null, System.currentTimeMillis()))
+            lastingScope.launch { goneSongs.gone(id, sure = true) }
+        }
         // media3 writes this under its own name only, which Report a problem leaves out, and it is
         // the line that explains a song stopping a minute after the screen goes off (issue #26).
         setListener(object : Listener {
@@ -1364,7 +1549,7 @@ class MusicService : MediaLibraryService(),
         // player reads songs through, so a song is resolved once and its address kept for both.
         val playerSource = createDataSourceFactory()
         exoPlayer = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(playerSource))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(playerSource, seekableMp3Extractors()))
             // media3's analytics, told each queued period once: a period listed twice closed the app (#102, #103).
             .setAnalyticsCollector(UniqueQueueAnalytics())
             .setRenderersFactory(createRenderersFactory(isGaplessOffloadAllowed))
@@ -1524,6 +1709,8 @@ class MusicService : MediaLibraryService(),
         player = exoPlayer
         if (Unreleased.CASTING) {
             val routed = RoutedPlayer(exoPlayer)
+            // What the screens and the session ask of it is the listener's, by hand: a room takes it so (byHand).
+            routed.onAsked = ::byHand
             routedPlayer = routed
             player = routed
             sleepTimer = SleepTimer(scope, routed)
@@ -1545,6 +1732,17 @@ class MusicService : MediaLibraryService(),
         // run on this service's scope and end with it.
         val covers = SessionBitmapLoader(this, CoroutineScope(scope.coroutineContext + coilCoroutine))
         val sessionPlayer = SessionPlayer(player)
+        // A pause through the session is the listener's own, a guest's mute when it only listens in a room; the app's own
+        // pauses never go through it (TogetherSession.askedPause, review of 27 Nov 2026).
+        sessionPlayer.onAskedPause = { together.value?.askedPause() == true }
+        sessionPlayer.onAskedPlay = { byHand() }
+        sessionPlayer.startsOverWhenEnded = { together.value?.listens != true }
+        // A guest who only listens in a room: the notification and the lock screen offer no skip or seek (RoomSessionCommands).
+        scope.launch {
+            together.flatMapLatest { room -> room?.status?.map(::listensOnly) ?: flowOf(false) }
+                .distinctUntilChanged()
+                .collect { lockSessionForRoom(it) }
+        }
         covers.sharper = { stored, sharp ->
             scope.launch { sessionPlayer.coverArrived(stored.toUri(), sharp.toUri()) }
         }
@@ -1684,7 +1882,7 @@ class MusicService : MediaLibraryService(),
             combine(
                 // Saver holds the volume at 100%: past it the gain is on the samples, which the
                 // low-power path never sees (BatteryUse.volume).
-                combine(playerVolume, batteryModeNow) { volume, mode -> BatteryUse.volume(volume, mode) },
+                combine(playerVolume, batteryModeNow, roomMuted) { volume, mode, muted -> if (muted) 0f else BatteryUse.volume(volume, mode) },
                 normalizeFactor,
                 sleepTimer.fadeFactor,
                 proximityVolume.factor,
@@ -2360,6 +2558,8 @@ class MusicService : MediaLibraryService(),
         val autoplayDepth: Int,
         val runId: Long,
         val tappedAt: Long?,
+        /** Someone else's song in a listening room or in the queue it left ([roomTeaches]): not for YouTube's history either. */
+        val someoneElses: Boolean,
     ) : PlayEnd() {
         /** When and where sound first came out, set when the row is opened, not when the item was loaded. */
         @Volatile var startedAt: Long = 0L
@@ -2406,8 +2606,9 @@ class MusicService : MediaLibraryService(),
 
     /**
      * The last radio asked for at the end of an album (EndlessQueue): which run of which queue,
-     * and the song it was asked from. Kept from the moment it is asked, answered or not, so an
-     * album is asked once for each end it has. Main thread.
+     * and the song it was asked from. Kept from the moment it is asked, so an album is asked once
+     * for each end it has; forgotten when the ask brought nothing back or its answer was dropped,
+     * so the next song change asks again (26 Nov 2026). Main thread.
      */
     private var endRadioAsked: EndlessQueue.Asked? = null
 
@@ -2612,6 +2813,9 @@ class MusicService : MediaLibraryService(),
                 if (song.id == currentSong.value?.song?.id) {
                     val liked = song.liked
                     scope.launch {
+                        // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
+                        // queue takes nothing from it (WhoAdded).
+                        if (roomTeaches(song.id) == false) return@launch
                         if (liked) heard.liked(song.id) else heard.unliked(song.id)
                         adaptiveChanged()
                         if (liked) replanQueueTail(strong = true, like = true)
@@ -2638,7 +2842,7 @@ class MusicService : MediaLibraryService(),
 
     fun toggleStartRadio() {
         val mediaMetadata = activePlayer.currentMetadata ?: return
-        playQueue(YouTubeQueue.radio(mediaMetadata), isRadio = true)
+        playQueue(YouTubeQueue.radio(mediaMetadata), isRadio = true, radioAsked = true)
     }
 
 
@@ -2665,6 +2869,13 @@ class MusicService : MediaLibraryService(),
         origin: PlayOrigin = PlayOrigin.UNKNOWN,
         originSlot: Int = -1,
         tappedAt: Long? = null,
+        /** The card's row was the one built under the Discover chip, as Home knew it at the tap (NeverHeardQueue.isPick). */
+        discoverRow: Boolean = false,
+        /**
+         * Start radio, asked for on a song, whose queue is the one a card's tap starts: in a listening room a whole start,
+         * where a song tapped plays next and now (RoomTap).
+         */
+        radioAsked: Boolean = false,
     ) {
         // Radio was already a flag; it is also an origin, and the more useful of the two.
         val playOrigin = if (origin == PlayOrigin.UNKNOWN && isRadio) PlayOrigin.RADIO else origin
@@ -2674,10 +2885,6 @@ class MusicService : MediaLibraryService(),
         pendingTap = tappedAt
         val runId = System.currentTimeMillis()
 
-        queuePlaylistId = queue.playlistId
-        // Whatever the last start left unsaid is for that start alone.
-        radioStopped.value = null
-        radioFromInterTune.value = null
         // do not use scope.launch ... it breaks randomly... why is this bug back???
         CoroutineScope(Dispatchers.Main).launch {
             // This coroutine is not a child of anything onDestroy cancels, so it checks
@@ -2685,6 +2892,15 @@ class MusicService : MediaLibraryService(),
             // body runs on a later turn of the main loop than the launch, and QueueStart does
             // after each point where it suspends.
             if (destroyed) return@launch
+            // On the phone in control of a listening room, a song tapped plays next and now, and the room's queue stays
+            // after it (RoomTap): the queue playing is kept, and nothing below, which starts a new one, is for it.
+            if (roomTap(queue, radioAsked, origin, playWhenReady)) return@launch
+            queuePlaylistId = queue.playlistId
+            // Whatever the last start left unsaid is for that start alone.
+            radioStopped.value = null
+            radioFromInterTune.value = null
+            // And a whole list or a radio there keeps the songs put in by hand that have not played (roomStartEnds).
+            val roomStart = roomStartBegins()
             Log.d(TAG, "playQueue: Resolving additional queue data...")
             // Before the queue loads, whose song changes are this start's: the stop on a song not
             // to play or a blocked artist's is the queue before's, and a list's Play or Shuffle
@@ -2711,6 +2927,7 @@ class MusicService : MediaLibraryService(),
                     // the second stayed plain; a start dropped for a newer tap, or whose answer
                     // failed, never gets here and leaves the queue that plays as it was.
                     beforeStart = { if (Unreleased.AUTOMIX_EDITOR) linkMixQueue((queue as? ListQueue)?.mixPlaylistId) },
+                    neverHeard = NeverHeardQueue.isPick(playOrigin, discoverRow),
                 )
             } catch (e: Exception) {
                 reportException(e)
@@ -2735,6 +2952,9 @@ class MusicService : MediaLibraryService(),
                                     title = title,
                                     origin = origin,
                                     originSlot = originSlot,
+                                    discoverRow = discoverRow,
+                                    // The radio asked for again: in a room too, not a song tapped (RoomTap).
+                                    radioAsked = true,
                                 )
                             }
                         }
@@ -2742,9 +2962,107 @@ class MusicService : MediaLibraryService(),
             }
             // The steps stop where they are when the service is torn down under them.
             if (destroyed) return@launch
+            // What a room's start kept goes back in where it landed, loaded or failed, once no later start will.
+            roomStart?.let(::roomStartEnds)
 
             Log.d(TAG, "playQueue: Queue additional data resolution complete")
         }
+    }
+
+    /** The whole starts made in a room still waiting for an answer, and what they kept: see RoomTap.Starts. Main thread. */
+    private val roomStarts = RoomTap.Starts<MultiQueueObject, MediaMetadata>()
+
+    /**
+     * A song tapped on the phone in control of a listening room (RoomTap): put in right after the song playing, or moved
+     * there when it is further on in the queue already, and played, every song after it where it was. The room hears of
+     * it as of any song change (TogetherSession's listener). False when this is no such tap, and the start goes on as
+     * ever: outside a room, on a phone that follows someone, for a whole list or a radio asked for, and while the player
+     * holds nothing to keep. Main thread.
+     */
+    private fun roomTap(queue: Queue, radioAsked: Boolean, origin: PlayOrigin, playWhenReady: Boolean): Boolean {
+        if (together.value?.following != false || !qbInit.value) return false
+        val song = RoomTap.songOf(queue, radioAsked) ?: return false
+        val q = queueBoard.getCurrentQueue() ?: return false
+        val player = activePlayer
+        if (player.currentMediaItem == null || q.getSize() == 0) return false
+        // This tap is the last one: a start still waiting for its answer would load over it.
+        queueStart.drop()
+        val (from, kept) = roomStarts.tap()
+        letGoOfBlockedStop()
+        unpickedStart = 0L
+        val current = player.currentMediaItemIndex
+        val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+        val at = when (val step = RoomTap.step(ids, current, song.id)) {
+            RoomTap.Step.Playing -> null
+            is RoomTap.Step.Move -> step.to.also {
+                if (step.from != step.to) {
+                    queueBoard.moveSong(step.from, step.to)
+                    player.moveMediaItem(step.from, step.to)
+                }
+            }
+            is RoomTap.Step.Insert -> step.at.also {
+                noteByHand(q, listOf(song.id))
+                queueBoard.addSongsToQueue(q, it, listOf(song))
+            }
+        }
+        if (at != null) {
+            // Its listen is the tap's, from where it was tapped; the queue keeps its own origin.
+            if (origin != PlayOrigin.UNKNOWN) pendingOrigin = origin
+            player.seekTo(at, (queue as? ListQueue)?.position ?: 0L)
+        } else {
+            // The song playing plays on: no song change will read the mark.
+            userChoicePending = false
+            pendingTap = null
+        }
+        // A whole start still waiting, dropped for this tap: what it kept goes on after the song tapped.
+        putBackRoomSongs(from, kept)
+        player.prepare()
+        player.playWhenReady = playWhenReady
+        Log.i(TAG, "Room: a song tapped plays ${if (at == null) "on" else "next and now, the queue after it as it was"}")
+        return true
+    }
+
+    /**
+     * A start in a room: its number, and the songs put in by hand ahead in the queue playing kept for it (RoomTap.Starts),
+     * while this phone is in control of a room; null otherwise. Main thread.
+     */
+    private fun roomStartBegins(): Long? {
+        val q = queueBoard.getCurrentQueue()
+        val inRoom = together.value?.following == false && q != null && activePlayer.currentMediaItem != null
+        return roomStarts.begin(q.takeIf { inRoom }, if (inRoom && q != null) handAddedIn(q, playing = true) else null)
+    }
+
+    /** The start numbered [n] has loaded, or failed: what the room's starts kept goes back, when it is the last of them. */
+    private fun roomStartEnds(n: Long) {
+        val (from, kept) = roomStarts.end(n) ?: return
+        putBackRoomSongs(from, kept)
+    }
+
+    /** The songs put in by hand after the song playing in [q] (RoomTap.handAdded): the player's place when [playing], else the queue's. */
+    private fun handAddedIn(q: MultiQueueObject, playing: Boolean): List<MediaMetadata> {
+        if (q.getSize() == 0) return emptyList()
+        val at = if (playing) activePlayer.currentMediaItemIndex else q.getQueuePosShuffled()
+        return RoomTap.handAdded(q.getCurrentQueueShuffled(), at, heard.byHandIn(q.id, q.runId)) { it.id }
+    }
+
+    /**
+     * The songs put in by hand that a room's whole start left out of the queue playing now, [kept] from the queue the
+     * room played, [from], and those put into it while the start waited, go back in right after the song playing, in
+     * their order, put in by hand there too; and out of [from], so that they are not waiting there twice. Said once.
+     */
+    private fun putBackRoomSongs(from: MultiQueueObject?, kept: List<MediaMetadata>) {
+        val now = queueBoard.getCurrentQueue() ?: return
+        if (activePlayer.currentMediaItem == null) return
+        val waited = from?.takeIf { it !== now && queueBoard.getAllQueues().any { q -> q === it } }?.let { handAddedIn(it, playing = false) }.orEmpty()
+        val all = kept + waited.filter { w -> kept.none { it === w } }
+        val current = activePlayer.currentMediaItemIndex
+        val back = RoomTap.toPutBack(all, now.getCurrentQueueShuffled().drop(current + 1), activePlayer.currentMediaItem?.mediaId) { it.id }
+        if (back.isEmpty()) return
+        noteByHand(now, back.map { it.id })
+        queueBoard.addSongsToQueue(now, now.playNextIndex(current).coerceIn(0, now.getSize()), back)
+        if (from != null && from !== now) queueBoard.takeOut(from, back)
+        Log.i(TAG, "Room: ${back.size} songs put in by hand go on after the new start's first song")
+        Toaster.show(this, resources.getQuantityString(R.plurals.together_kept_added, back.size, back.size))
     }
 
     /** The songs put in with Play next that have not played yet. Main thread. See [PlayNextWaiting]. */
@@ -2817,6 +3135,10 @@ class MusicService : MediaLibraryService(),
         override fun renameQueue(queue: MultiQueueObject, title: String) = queueBoard.renameQueue(queue, title)
 
         override fun setCurrQueue(queue: MultiQueueObject?, shouldResume: Boolean) {
+            // The song a start plays first is somebody's pick (a tap, a radio started from it, a
+            // room's song): asked of YouTube even if it was set aside as gone, once for the start,
+            // however often the start loads it (AskedFor). Before the player has it.
+            queue?.let { q -> q.queue.getOrNull(q.queuePos)?.let { askedSongs.asked(it.id, start = q.runId.takeIf { run -> run != 0L }) } }
             queueBoard.setCurrQueue(queue, shouldResume)
         }
 
@@ -2870,6 +3192,10 @@ class MusicService : MediaLibraryService(),
         override fun pickedByInterTune(queue: MultiQueueObject) {
             radioFromInterTune.value = queue.id
         }
+
+        override suspend fun knownSongs(): HeardSet = knownSongsNow()
+
+        override fun keepNeverHeard(queue: MultiQueueObject, heard: HeardSet?) = neverHeardQueues.set(queue.id, heard)
     })
 
     /**
@@ -2932,6 +3258,8 @@ class MusicService : MediaLibraryService(),
      * Add items to queue, right after current playing item
      */
     fun enqueueNext(items: List<MediaItem>) {
+        // Each asked of YouTube when it comes to play, even one set aside as gone (AskedFor).
+        askedSongs.asked(items.map { it.mediaId })
         scope.launch {
             // With no queue to put them in, the songs play as a new queue: the board is down (the
             // mini player swiped away) or holds none (a fresh install, Persistent queue off after a
@@ -2976,6 +3304,8 @@ class MusicService : MediaLibraryService(),
      * Add items to end of current queue
      */
     fun enqueueEnd(items: List<MediaItem>) {
+        // Each asked of YouTube when it comes to play, even one set aside as gone (AskedFor).
+        askedSongs.asked(items.map { it.mediaId })
         // With the queue board down, as it is once the mini player has been swiped away, the
         // songs play as a new queue, as they do from Play next. They used to go to the end of the
         // dismissed queue instead, where nothing showed them and nothing played them. A board with
@@ -2994,6 +3324,172 @@ class MusicService : MediaLibraryService(),
         }
         queueBoard.getCurrentQueue()?.let { addToQueue(it, items.mapNotNull { item -> item.metadata }) }
     }
+
+    /**
+     * The InterTune Recap's last song, slid into the queue as the song playing now (RecapSound): it
+     * plays on from [positionMs], where the Recap had it, in front of the song that was current, and
+     * when it ends the queue carries on, that song from where it was ([resumeAfterSlideIn]). Put in
+     * as by the listener's hand, and the song it goes in front of is set aside, not skipped. With no
+     * queue at all, a queue of its own. [from] is the Recap's own player, still sounding the song: it
+     * plays on until the queue's player takes over without a gap (startSlidIn). Main thread.
+     */
+    fun slideIn(songId: String, positionMs: Long, from: ExoPlayer? = null) {
+        if (destroyed) {
+            from?.release()
+            return
+        }
+        scope.launch {
+            // The Recap's player is let go wherever this stops short of starting the song (startSlidIn).
+            var handed = false
+            try {
+                if (destroyed) return@launch
+                val song = withContext(Dispatchers.IO) { database.song(songId).first() }?.toMediaMetadata() ?: return@launch
+                if (!qbInit.value) initQueue(onlyIfNeeded = true)
+                if (destroyed) return@launch
+                val q = queueBoard.getCurrentQueue()?.takeIf { it.getSize() > 0 }
+                if (q == null) {
+                    val own = queueBoard.addQueue(song.title, listOf(song), replace = true, origin = PlayOrigin.UNKNOWN) ?: return@launch
+                    own.setCurrentQueuePos(0)
+                    own.lastSongPos = positionMs
+                    userChoicePending = true
+                    queueBoard.setCurrQueue(own, shouldResume = true)
+                    activePlayer.prepare()
+                    handed = true
+                    startSlidIn(songId, from)
+                    Log.i(TAG, "Recap: $songId slid in at $positionMs ms, a queue of its own")
+                    return@launch
+                }
+                // After a restart the player holds nothing until play: the saved queue goes in first,
+                // at the song it stopped on, which is the one the Recap's song goes in front of.
+                if (activePlayer.currentMediaItem == null) queueBoard.setCurrQueue(q)
+                val at = activePlayer.currentMediaItemIndex
+                val current = activePlayer.currentMediaItem
+                val currentAt = activePlayer.currentPosition
+                if (current?.mediaId == songId) {
+                    // The song playing already: it plays on from where the Recap had it.
+                    quietSeek = !isCasting
+                    activePlayer.seekTo(positionMs)
+                } else {
+                    noteByHand(q, listOf(song.id))
+                    queueBoard.addSongsToQueue(q, at, listOf(song))
+                    userChoicePending = true
+                    activePlayer.seekTo(at, positionMs)
+                    if (current != null) resumeAfterSlideIn = current.mediaId to currentAt
+                }
+                activePlayer.prepare()
+                handed = true
+                startSlidIn(songId, from)
+                Log.i(TAG, "Recap: $songId slid in at $positionMs ms, in front of ${current?.mediaId} at $currentAt ms")
+            } finally {
+                if (!handed) from?.release()
+            }
+        }
+    }
+
+    /**
+     * Starts the queue's player on the song the Recap slid in. With [from], the Recap's own player still
+     * sounding it, there is no gap (his "slight cut between when the recap ends and the end song plays",
+     * 22 Nov 2026): the Recap's sings on while the queue's player makes the song ready and starts it SILENT,
+     * a little ahead ([HANDOVER_LEAD_MS]). Once the queue's player is heard (playing, and [HANDOVER_SETTLE_MS]
+     * more), the gap between the two is measured and put right by a silent seek that lands that much further
+     * on ([HANDOVER_IN_STEP_MS], [HANDOVER_TRIES] at most); then the two cross over in [HANDOVER_FADE_MS].
+     * A player takes a varying moment to be heard after it starts, which a start timed in advance cannot know:
+     * the Pixel's first handovers were 14 and 143 ms apart. This phone's own player only: a cast or routed one
+     * starts at once, as before, and so does a song not ready in [HANDOVER_WAIT_MS]. The Recap's player is
+     * always let go here, and the queue's is never left silent. Main thread.
+     */
+    private fun startSlidIn(songId: String, from: ExoPlayer?) {
+        val p = exoPlayer
+        val sounding = from != null && from.playWhenReady &&
+            (from.playbackState == Player.STATE_READY || from.playbackState == Player.STATE_BUFFERING)
+        if (from == null || !sounding || activePlayer !== p) {
+            from?.release()
+            activePlayer.playWhenReady = true
+            return
+        }
+        p.playWhenReady = false
+        scope.launch {
+            val target = p.volume
+            var set = target
+            try {
+                val t0 = SystemClock.elapsedRealtime()
+                suspend fun ready() {
+                    while (!(p.playbackState == Player.STATE_READY && p.currentMediaItem?.mediaId == songId)) delay(10)
+                }
+                // Heard: playing, and a moment more for its sound to come out. Watching its place move does not work on
+                // every phone (the Pixel 5, 22 Nov 2026: never seen moving in ten seconds, its place reported in steps).
+                suspend fun heard() {
+                    withTimeoutOrNull(2_000) { while (!p.isPlaying) delay(10) }
+                    delay(HANDOVER_SETTLE_MS)
+                }
+                var tries = 0
+                var gap = Long.MAX_VALUE
+                val inStep = withTimeoutOrNull(HANDOVER_WAIT_MS) {
+                    ready()
+                    // Silent from here until the crossing, playing a little ahead of the Recap's.
+                    set = 0f
+                    p.volume = set
+                    var lead = HANDOVER_LEAD_MS
+                    quietSeek = true
+                    p.seekTo(from.currentPosition + lead)
+                    p.playWhenReady = true
+                    while (true) {
+                        ready()
+                        heard()
+                        gap = from.currentPosition - p.currentPosition
+                        if (abs(gap) <= HANDOVER_IN_STEP_MS || tries >= HANDOVER_TRIES) break
+                        tries++
+                        // What the seek cost was off by the gap: the next one lands that much further on.
+                        lead = (lead + gap).coerceIn(0L, HANDOVER_WAIT_MS / 4)
+                        quietSeek = true
+                        p.seekTo(from.currentPosition + lead)
+                    }
+                    abs(gap) <= HANDOVER_IN_STEP_MS
+                } ?: false
+                p.playWhenReady = true
+                // The crossing: the queue's player from silent up to the volume the service gave it, the Recap's
+                // down to nothing. The queue's is left alone from the moment anything else sets its volume.
+                val loud = from.volume
+                for (i in 1..HANDOVER_FADE_STEPS) {
+                    delay(HANDOVER_FADE_MS / HANDOVER_FADE_STEPS)
+                    val k = i.toFloat() / HANDOVER_FADE_STEPS
+                    from.volume = loud * (1f - k)
+                    if (p.volume == set) {
+                        set = target * k
+                        p.volume = set
+                    }
+                }
+                Log.i(TAG, "Recap: handed over after ${SystemClock.elapsedRealtime() - t0} ms, " +
+                    (if (inStep) "in step after $tries correction(s)" else "not in step ($tries correction(s), $gap ms apart)") +
+                    ": the queue at ${p.currentPosition} ms, the Recap's at ${from.currentPosition} ms")
+            } finally {
+                // Never left silent, whatever stopped the crossing.
+                if (p.volume == set && set != target) p.volume = target
+                from.release()
+            }
+        }
+    }
+
+    /**
+     * The volume the app plays [songId] at, before any fade: the player's own volume and the song's
+     * levelling, as the song playing gets them. For the Recap's players, so that its songs are
+     * neither louder nor quieter than the app plays them, and the last one does not jump when it
+     * goes on in the queue.
+     */
+    suspend fun volumeFor(songId: String, isLocal: Boolean): Float {
+        val loudness = withContext(Dispatchers.IO) { database.readOrNull { formatRow(songId) }?.loudnessDb }
+        val level = Normalization.factor(loudness, isLocal, dataStore.get(AudioNormalizationKey, true))
+        return (level * heardVolume).coerceAtMost(1f)
+    }
+
+    /**
+     * The song the Recap's last song went in front of, and where it was: when that song ends and
+     * this one comes next, it carries on from there (slideIn). Cleared at the next change of song.
+     */
+    private var resumeAfterSlideIn: Pair<String, Long>? = null
+
+    /** The next seek is the app's own, putting a song back where it was: no seek of the listener's is noted for it. */
+    private var quietSeek = false
 
     /**
      * [songs] added to [q] with Add to queue, by the listener's hand: at the end of a list somebody
@@ -3045,7 +3541,9 @@ class MusicService : MediaLibraryService(),
      * comes back for the sheet's Undo ([notePutBackByHand]). Main thread.
      */
     fun noteRemovedByHand(song: MediaMetadata): AdaptiveQueue.Heard.Removal {
-        val removal = heard.removedByHand(song.id, song.title, song.artists.map { it.name })
+        // Someone else's song in a listening room goes, and says nothing against its artists (WhoAdded).
+        val learns = roomTeaches(song.id) != false
+        val removal = heard.removedByHand(song.id, song.title, song.artists.map { it.name }, learns)
         adaptiveChanged()
         return removal
     }
@@ -3079,6 +3577,8 @@ class MusicService : MediaLibraryService(),
             q.id, item.mediaId, item.mediaMetadata.title?.toString(),
             item.metadata?.artists?.map { it.name }.orEmpty(), item.metadata?.duration ?: -1,
             runId = q.runId, radio = q.playlistId != null,
+            // Someone else's song in a listening room, carried into the queue loaded under it (WhoAdded).
+            learns = roomTeaches(item.mediaId) != false,
         )
         if (heard.runKey == before) return
         heard.takeRestored()?.let { Log.d(TAG, AdaptivePass.restoredLine(it)) }
@@ -3129,6 +3629,13 @@ class MusicService : MediaLibraryService(),
             // waiting for it (see deInitQueue); read after it lands, or this reads the rows it is
             // still in the middle of writing and treats a genuine save as if it had never happened.
             pendingQueueSave?.join()
+            // The same for the save of the service before this one in this process (queueSaveUnderWay).
+            queueSaveUnderWay?.takeIf { it.isActive }?.let { save ->
+                Log.i(TAG, "The last service's queue save is still under way: the saved queues are read once it has landed")
+                if (withTimeoutOrNull(LAST_QUEUE_SAVE_WAIT_MS) { save.join() } == null) {
+                    Log.w(TAG, "The last service's queue save was not in after $LAST_QUEUE_SAVE_WAIT_MS ms: the saved queues are read without it")
+                }
+            }
             val persistQueue = dataStore.get(PersistentQueueKey, true)
             val maxQueues = dataStore.get(MaxQueuesKey, 19)
             // The queue playing, by its id: the board's own while it holds one (built again after a
@@ -3141,6 +3648,12 @@ class MusicService : MediaLibraryService(),
                 queueBoard = QueueBoard(this, queueBoard.masterQueues, maxQueues = maxQueues)
             }
             Log.d(TAG, "Queue with $maxQueues queue limit. Persist queue = $persistQueue. Queues loaded = ${queueBoard.masterQueues.size}")
+            // A Discover pick's queue keeps to songs never heard after a restart: its id was kept,
+            // and the songs known are read again the first time it asks for more.
+            neverHeardQueues.restore(
+                dataStore[NeverHeardQueuesKey].orEmpty().mapNotNullTo(HashSet()) { it.toLongOrNull() },
+                queueBoard.masterQueues.map { it.id },
+            )
             // What the radios had played, for when their queue plays again. Once a process: this
             // also runs mid-session (Max queues, a scan, the mini player swiped away), and the file
             // is older than anything the runs hold by then.
@@ -3243,6 +3756,8 @@ class MusicService : MediaLibraryService(),
             if (!qbInit.value) initQueue(onlyIfNeeded = true)
             // Something may have been loaded meanwhile, a tap in the app: that one plays as it is.
             if (activePlayer.mediaItemCount == 0) {
+                // From its first song when it had played to its end, as the app's play button plays it.
+                queueBoard.startOverIfEnded()
                 val loaded = queueBoard.setCurrQueue(shouldResume = true)
                 if (loaded == null || activePlayer.mediaItemCount == 0) {
                     Log.i(TAG, "$what with nothing loaded, and no saved queue to play")
@@ -3277,13 +3792,14 @@ class MusicService : MediaLibraryService(),
                 // Given up when it is not in by then: the place in the queue, if the process
                 // dies before it is.
                 val save = lastingScope.launch { saveQueueToDisk(pos, playerSongId) }
+                queueSaveUnderWay = save
                 if (!save.joinWithin(QUEUE_SAVE_WAIT_MS)) {
                     Log.w(TAG, "The queue save was not in after $QUEUE_SAVE_WAIT_MS ms, teardown goes on without it")
                 }
             } else {
                 pendingQueueSave = scope.launch(Dispatchers.IO) {
                     saveQueueToDisk(pos, playerSongId)
-                }
+                }.also { queueSaveUnderWay = it }
             }
         }
         // do not replace the object. Can lead to entire queue being deleted even though it is supposed to be saved already
@@ -3474,6 +3990,17 @@ class MusicService : MediaLibraryService(),
      * stream. A lyrics video cuts its sound out of the song the same way (LyricsVideo).
      */
     fun songSource(): DataSource.Factory = createDataSourceFactory(forPlayer = false)
+
+    /**
+     * The InterTune Recap's players (RecapPlayer): as [songSource], their reads and resolves kept
+     * apart from the player's stall watch, but with the player's own resolver, so that the stream a
+     * song was found on is known to the player too. The Recap's last song then goes on in the queue
+     * without being looked up again: with a resolver of their own the player asked YouTube afresh,
+     * and the song came in 1.6 and 5.0 s after Done on the emulator (29 and 30 Oct 2026). Every
+     * source reads through the player's resolver now (playerResolver), so this is [songSource]
+     * under the Recap's name.
+     */
+    fun recapSource(): DataSource.Factory = createDataSourceFactory(forPlayer = false)
 
     /**
      * [forPlayer] false for a lyrics clip: its reads go through calls of their own, which the
@@ -3696,7 +4223,7 @@ class MusicService : MediaLibraryService(),
                 }
             }
 
-            val one = fetches ?: return fetch(mediaId, position, staleQuality, partialCopy, said)
+            val one = fetches ?: return fetch(mediaId, position, staleQuality, partialCopy, said, ahead)
             return one.run(mediaId) {
                 // Fetched by the other reader while this one waited, the upgrade or the clearing
                 // of a partial copy done with it: its answer is this one's.
@@ -3706,7 +4233,7 @@ class MusicService : MediaLibraryService(),
                     Log.i(TAG, "$said: remote song (fetched for it a moment ago)")
                     ResolvedSong.KnownStream(fetched, format)
                 } else {
-                    fetch(mediaId, position, staleQuality, partialCopy, said)
+                    fetch(mediaId, position, staleQuality, partialCopy, said, ahead)
                 }
             }
         }
@@ -3728,9 +4255,10 @@ class MusicService : MediaLibraryService(),
         /**
          * The song's stream fetched from YouTube, its row and its address kept, with what a copy
          * already here needs done about it: [staleQuality] and [partialCopy] as [resolve] found
-         * them, for a read from [position]. [said] names the resolve in the log, AHEAD or PLAYING.
+         * them, for a read from [position]. [said] names the resolve in the log, AHEAD or PLAYING,
+         * and [ahead] is the read ahead's, which never takes a play's ask (AskedFor).
          */
-        private fun fetch(mediaId: String, position: Long, staleQuality: Boolean, partialCopy: Boolean, said: String): ResolvedSong {
+        private fun fetch(mediaId: String, position: Long, staleQuality: Boolean, partialCopy: Boolean, said: String, ahead: Boolean): ResolvedSong {
             Log.i(TAG, "$said: remote song (online fetch)")
 
             // The whole resolve within RouteTimes.RESOLVE_MS of waiting: each step has its own
@@ -3746,13 +4274,18 @@ class MusicService : MediaLibraryService(),
                 // Refused in the player under the visitorData the app has now: see SongRoutes.refused.
                 refusedByPlayer = songRoutes.refused(mediaId, SystemClock.elapsedRealtime(), YouTube.visitorData.orEmpty()),
             )
+            // A play somebody started asks YouTube once, even for a song set aside as gone, and so
+            // does Play on the song the music stopped on. The read ahead is the app's own, and never
+            // takes a play's ask: the player's fetch of the song does (AskedFor).
+            val askedNow = !ahead && askedSongs.take(mediaId)
+            val askedAgain = askedNow || (stoppedByError && stoppedOn == mediaId)
             // The answers of this walk come after this: the developer's "Stream over SABR only" starts from one of them.
             val resolveBegan = System.currentTimeMillis()
             val played = runBlocking(Dispatchers.IO) {
                 try {
                     // The developer's "The next song fetched is gone from YouTube", debug builds only: see FaultInjection.callsGone.
                     if (FaultInjection.callsGone(mediaId)) Result.failure(YTPlayerUtils.SongUnavailable("This video is not available (fault injection)"))
-                    else withinResolveTime(context = wish) { standIns.playbackData(mediaId, askedAgain = stoppedByError && stoppedOn == mediaId) }
+                    else withinResolveTime(context = wish) { standIns.playbackData(mediaId, askedAgain = askedAgain) }
                 } catch (e: StepTimedOut) {
                     Log.w(TAG, "$said: [$mediaId] no stream within ${StepLog.limit(e.ms)}, given up as a timeout")
                     Result.failure(e)
@@ -4793,12 +5326,21 @@ class MusicService : MediaLibraryService(),
         }
         val liked = snap.view.likePending
         val seeds = (listOfNotNull(liked) + snap.view.seeds).distinct()
+        // A Discover pick's queue picks only songs never heard, by the set it was started with.
+        val neverHeard = neverHeardQueues.heardFor(snap.queueId) { knownSongsNow() }
         // Never a song not to play, as the songs are now: a list is kept for the whole run, and
         // the taste that leaves them out too for half an hour or more (DontPlay, tasteFor).
         fun sources(): List<AdaptivePass.Source> {
             val dontPlay = ContentFilter.current.dontPlay
             return seeds.mapNotNull { seed -> listFor(seed, snap.explicitHidden) }
                 .map { source -> if (dontPlay.isEmpty) source else source.copy(songs = source.songs.filterNot(dontPlay::covers)) }
+                .let { lists ->
+                    if (neverHeard == null) lists else {
+                        val kept = lists.map { source -> source to NeverHeardQueue.keep(source.songs, neverHeard) }
+                        Log.d(TAG, "Adaptive queue: " + NeverHeardQueue.said("its picks", kept.sumOf { it.second.songs.size }, kept.sumOf { it.second.passedOver }, 0))
+                        kept.map { (source, k) -> source.copy(songs = k.songs) }
+                    }
+                }
         }
         val skippedRelated = snap.view.lastSkipped?.takeIf { snap.ask.skip }?.let { id ->
             runCatching { database.youtubeRelatedSongs(id).mapTo(HashSet()) { it.id } }.getOrDefault(emptySet())
@@ -5044,7 +5586,10 @@ class MusicService : MediaLibraryService(),
      * show more. See [MediaControlButtons].
      */
     fun updateNotification() {
-        val buttons = if (inCar) MediaControlButtons.CAR else MediaControlButtons.layout(mediaControlButtons)
+        // Shuffle and repeat are the room's while this phone only listens in one (RoomSessionCommands).
+        val buttons = RoomSessionCommands.buttons(
+            if (inCar) MediaControlButtons.CAR else MediaControlButtons.layout(mediaControlButtons), roomLocksSession,
+        )
         val layout = buttons.map(::mediaControlButton)
         // Each send has media3 post the notification anew and the system draw it again, and this
         // runs on every change to the playing song's row (a play counted, its format found), most
@@ -5054,6 +5599,45 @@ class MusicService : MediaLibraryService(),
         if (layout == sentLayout) return
         sentLayout = layout
         mediaSession.setCustomLayout(layout)
+    }
+
+    /** This phone only listens in a listening room: the session offers no skip, seek, shuffle or repeat (RoomSessionCommands). */
+    var roomLocksSession = false
+        private set
+
+    /** Gives every controller the session's commands as the room has them now, and the notification its buttons. Main thread. */
+    private fun lockSessionForRoom(locked: Boolean) {
+        if (roomLocksSession == locked) return
+        roomLocksSession = locked
+        val session = mediaSession
+        val commands = mediaLibrarySessionCallback.sessionCommands(MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS)
+        val playerCommands = RoomSessionCommands.playerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS, locked)
+        session.connectedControllers.forEach { controller ->
+            runCatching { session.setAvailableCommands(controller, commands, playerCommands) }.onFailure { reportException(it) }
+        }
+        updateNotification()
+    }
+
+    /**
+     * Shuffle asked for by the listener (the player's and the queue's buttons, the notification's own) on a phone that
+     * follows a room: the room's (review of 27 Nov 2026). A guest the host lets control the music asks the one in control
+     * for the opposite of the room's shuffle; any other is told who decides. False outside a room, or while this phone
+     * casts on its own: the player's own shuffle then.
+     */
+    fun roomShuffleAsked(): Boolean {
+        val room = together.value?.takeIf { it.following && !it.status.value.ownWay } ?: return false
+        val status = room.status.value
+        if (room.controls) room.askOrder(shuffle = !RoomListen.shownShuffle(follows = true, roomShuffle = status.roomShuffle, playerShuffle = exoPlayer.shuffleModeEnabled))
+        else Toaster.show(this, orderHeldLine(this, status))
+        return true
+    }
+
+    /** Repeat asked for the same way: the room's next mode, off, all, one, asked of the one in control, or who decides said. */
+    fun roomRepeatAsked(): Boolean {
+        val room = together.value?.takeIf { it.following && !it.status.value.ownWay } ?: return false
+        if (room.controls) room.askOrder(repeat = nextRepeatMode(exoPlayer.repeatMode))
+        else Toaster.show(this, orderHeldLine(this, room.status.value))
+        return true
     }
 
     /** The buttons last sent to the session by [updateNotification]. */
@@ -5092,6 +5676,17 @@ class MusicService : MediaLibraryService(),
                         else -> throw IllegalStateException()
                     }
                 )
+                    // The player's three looks (#182, his pick 3B): off the plain icon at full
+                    // strength, on and one a lit box with the glyph cut out. The semantic constant
+                    // above stays, so One UI still knows the button; the drawable is what media3
+                    // and the legacy custom action draw where they draw our own.
+                    .setCustomIconResId(
+                        when (activePlayer.repeatMode) {
+                            REPEAT_MODE_OFF -> R.drawable.repeat_on
+                            REPEAT_MODE_ONE -> R.drawable.repeat_one_box
+                            else -> R.drawable.repeat_all_box
+                        }
+                    )
                     .setDisplayName(
                         getString(
                             when (activePlayer.repeatMode) {
@@ -5309,9 +5904,17 @@ class MusicService : MediaLibraryService(),
      * A restore is about to close the database, put the backup's in its place and restart the
      * app: the music stops first, so that playing writes nothing more into a database that is
      * closing (a listen's progress, the next song, the place in the queue). Main thread.
+     *
+     * Then this service's observers and reads on the database end: its own scope, whose Flows
+     * collect on the main thread, and offloadScope, whose read of the saved queues was still under
+     * way when the database closed under it (#287). What they still run, and what is under way on
+     * lastingScope, which is not stopped, is handed back for the restore to wait for before it
+     * closes the database.
      */
-    fun stopForRestore() {
+    fun stopForRestore(): List<Job> {
         if (::exoPlayer.isInitialized) activePlayer.pause()
+        val ended = listOf(scope, offloadScope).map { it.coroutineContext.job.apply { cancel() } }
+        return ended + lastingScope.coroutineContext.job.children
     }
 
     /**
@@ -5837,6 +6440,16 @@ class MusicService : MediaLibraryService(),
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         super.onMediaItemTransition(mediaItem, reason)
+        // The song the Recap's last song went in front of, come round by itself after it: from
+        // where it was, before its listen opens, so that the listen carries on the one before.
+        resumeAfterSlideIn?.let { (id, at) ->
+            resumeAfterSlideIn = null
+            if (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO && mediaItem?.mediaId == id && at > 0 && !isCasting) {
+                Log.i(TAG, "Recap: $id carries on from $at ms, after the song slid in front of it")
+                quietSeek = true
+                activePlayer.seekTo(activePlayer.currentMediaItemIndex, at)
+            }
+        }
         songChanges.value += 1
         // Nothing of the new song has played yet: see readyFor. Before onPlayerError, which the
         // player calls after this when the song it moved on to failed while read ahead.
@@ -5917,6 +6530,8 @@ class MusicService : MediaLibraryService(),
                 q?.id ?: 0L, it.mediaId, it.mediaMetadata.title?.toString(),
                 it.metadata?.artists?.map { a -> a.name }.orEmpty(), it.metadata?.duration ?: -1,
                 runId = q?.runId ?: 0L, radio = q?.playlistId != null,
+                // Someone else's song in a listening room: the run hears it and learns nothing from it (WhoAdded).
+                learns = roomTeaches(it.mediaId) != false,
             )
             heard.takeRestored()?.let { Log.d(TAG, AdaptivePass.restoredLine(it)) }
             // A pass asked in the run before has nothing to plan here: none of this one is heard yet.
@@ -5930,8 +6545,6 @@ class MusicService : MediaLibraryService(),
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
             replanQueueTail(strong = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !transitionWentBack, skip = leftAs == AdaptiveQueue.Leave.SKIPPED)
         }
-        // "Listening now" on Last.fm. Not a scrobble, not stored, and allowed to fail quietly.
-        mediaItem?.metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }
         // +2 when and error happens, and -1 when transition. Thus when error, number increments by 1, else doesn't change
         if (consecutivePlaybackErr > 0) {
             consecutivePlaybackErr--
@@ -6007,11 +6620,16 @@ class MusicService : MediaLibraryService(),
         ) {
             Log.d(TAG, "onMediaItemTransition: Triggering queue auto load more" + if (endRadio) " (the end of an album, a radio from $endSeed)" else "")
             if (endRun != null && endSeed != null) endRadioAsked = EndlessQueue.Asked(endRun, endSeed)
+            val asked = endRadioAsked.takeIf { endRun != null && endSeed != null }
             scope.launch(SilentHandler) {
+                // An album's ask that brought nothing back or whose answer was dropped spent nothing: the album's next song
+                // change asks again, as offline does. Kept as asked, the album played out and the music stopped (26 Nov 2026).
+                fun spentNothing() { if (asked != null && endRadioAsked == asked) endRadioAsked = null }
                 val endpoint = playlistId // playlistId.substringBefore("\n")
                 val continuation = null // playlistId.substringAfter("\n")
                 val yq = YouTubeQueue(WatchEndpoint(endpoint, continuation))
                 val fromYouTube = yq.nextPage()
+                if (endRadio && fromYouTube.drop(1).isEmpty()) spentNothing()
                 // YouTube gave this seed nothing, however it was asked: the app's own picks keep a
                 // radio going (LocalRadio). Not an album's first radio, which stays an album.
                 val own = Unreleased.RADIO_FALLBACK && !endRadio && fromYouTube.drop(1).isEmpty()
@@ -6033,12 +6651,12 @@ class MusicService : MediaLibraryService(),
                 // still no radio of its own, the same songs and the same run. One that was
                 // refilled, made a radio, given a song by hand or played again meanwhile is not
                 // the end that was asked about, and the radio is not wanted at the end of it.
-                val wanted = activePlayer.playbackState != STATE_IDLE &&
+                fun wanted() = activePlayer.playbackState != STATE_IDLE &&
                     (songCount > 1 || endRadio) && // initial radio loading is handled by playQueue()
                     activePlayer.mediaItemCount > 0 && qbInit.value &&
                     queueBoard.getCurrentQueue()?.id == q.id &&
                     (!endRadio || (q.playlistId == null && q.getSize() == songCount && AdaptiveQueue.runKey(q.id, q.runId) == endRun))
-                if (!wanted) return@launch
+                if (!wanted()) return@launch spentNothing()
                 // Seed the next page from something the listener actually finished.
                 //
                 // This used to be a random pick from the last four songs of the page just
@@ -6066,11 +6684,29 @@ class MusicService : MediaLibraryService(),
                 // Nor, with the radio kept up to date, what this run turned down, banned songs or
                 // lasting dislikes: the page joins five songs from now at most, inside the lock by
                 // the next song change, where no pass looks (AdaptivePass.pageKeeps).
-                val joining = if (!adaptiveQueueMode.isOn) fresh else {
+                val offered = if (!adaptiveQueueMode.isOn) fresh else {
                     val view = heard.view()
                     AdaptivePass.pageKeeps(fresh, view.turnedDown, view.positiveArtists, tasteCache?.second)
                 }
-                if (joining.size < fresh.size) Log.d(TAG, "Adaptive queue: the radio's next page left out ${fresh.size - joining.size} songs")
+                if (offered.size < fresh.size) Log.d(TAG, "Adaptive queue: the radio's next page left out ${fresh.size - offered.size} songs")
+                // A Discover pick's queue: only songs never heard join, after whatever kept the
+                // page whole above, and while too few do, more of this seed's radio is asked for.
+                val neverHeard = neverHeardQueues.heardFor(q.id) { knownSongsNow() }
+                val joining = if (neverHeard == null) offered else {
+                    var kept = NeverHeardQueue.keep(offered, neverHeard)
+                    var pages = 0
+                    while (kept.songs.size < NeverHeardQueue.ENOUGH_TOP_UP && pages < NeverHeardQueue.MORE_PAGES && yq.hasNextPage()) {
+                        val page = try { yq.nextPage() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+                        pages++
+                        val more = NeverHeardQueue.keep(RadioPage.fresh(page, songs + kept.songs, heard.reached, heard.reachedVersions), neverHeard)
+                        kept = NeverHeardQueue.Kept(kept.songs + more.songs, kept.passedOver + more.passedOver)
+                        if (page.isEmpty()) break
+                    }
+                    Log.i(TAG, "onMediaItemTransition: " + NeverHeardQueue.said("a top-up", kept.songs.size, kept.passedOver, pages))
+                    // The queue may have moved on while it was read and asked for.
+                    if (!wanted()) return@launch spentNothing()
+                    kept.songs
+                }
                 val next = RadioPage.nextSeed(anchor, joining, songs, asked = playlistId)
                 // The first radio of an album makes it a radio only when it brings something: an
                 // album it cannot extend stays what it was, and is not asked again from the same
@@ -6129,7 +6765,10 @@ class MusicService : MediaLibraryService(),
         // pick, read at that start's own song change only (unpickedStart).
         val startPicked = reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED || unpickedStart == 0L || q?.runId != unpickedStart
         if (!startPicked) unpickedStart = 0L
-        if (Unreleased.ARTIST_BLOCK && mediaItem != null && (!ContentFilter.current.blocked.isEmpty || !ContentFilter.current.dontPlay.isEmpty)) {
+        // Not on a phone that follows a room: the room's song is the room's, and passing it over went to the room as the
+        // guest's Next, or fought the room's next look for it (review of 27 Nov 2026).
+        val inRoom = together.value?.following == true
+        if (Unreleased.ARTIST_BLOCK && !inRoom && mediaItem != null && (!ContentFilter.current.blocked.isEmpty || !ContentFilter.current.dontPlay.isEmpty)) {
             val id = mediaItem.mediaId
             val back = !isCasting && transitionWentBack
             val dontPlay = DontPlaySkip.passes(reason, chosen = chosen, byHand = id in heard.byHand, casting = isCasting, startPicked = startPicked)
@@ -6142,7 +6781,7 @@ class MusicService : MediaLibraryService(),
 
         // Block everywhere: an AI song the player came to by itself is passed over, once this
         // transition has been seen through like any other (AiFilter).
-        if (Unreleased.AI_FILTER && reason == MEDIA_ITEM_TRANSITION_REASON_AUTO && mediaItem != null) {
+        if (Unreleased.AI_FILTER && !inRoom && reason == MEDIA_ITEM_TRANSITION_REASON_AUTO && mediaItem != null) {
             val id = mediaItem.mediaId
             scope.launch {
                 if (activePlayer.currentMediaItem?.mediaId == id) {
@@ -6320,14 +6959,21 @@ class MusicService : MediaLibraryService(),
         checkpointJob?.cancel()
         val q = queueBoard.getCurrentQueue()
         val id = mediaItem?.mediaId ?: run { plays.transition(reason, null, null); return }
+        // In a listening room, a song someone else put in the queue is heard, and written to the history, Stats and the
+        // Recap as ever, but it teaches nothing (WhoAdded): his word of 23 Nov 2026.
+        val roomLearns = roomTeaches(id)
+        if (roomLearns != null) {
+            Log.i(TAG, if (roomLearns) "Room: $id was put in by this phone, learned from as ever" else "Room: $id was put in by someone else, heard but not learned from")
+        }
         val info = StartInfo(
             origin = origin?.code ?: q?.origin ?: PlayOrigin.UNKNOWN.code,
             originSlot = q?.originSlot ?: -1,
             queueId = q?.id ?: 0L,
-            learn = q?.learn ?: true,
+            learn = (q?.learn ?: true) && roomLearns != false,
             autoplayDepth = autoplayRun,
             runId = q?.runId ?: 0L,
             tappedAt = tap,
+            someoneElses = roomLearns == false,
         )
         // The play in progress was left for this reason, and this one begins.
         plays.transition(reason, id, info)
@@ -6392,6 +7038,10 @@ class MusicService : MediaLibraryService(),
         info.lastCheckpointPositionMs = info.startPositionMs
         if (listenHistoryPaused) { info.rowReady.complete(0L); return }
         val metadata = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
+        // "Playing now" on Last.fm and ListenBrainz, at the song's first sound. Not a scrobble, not
+        // kept, and allowed to fail quietly. It went at every change of song, which also told them
+        // of the queue put back paused when the app opens.
+        metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }
         database.transaction {
             runCatching {
                 // The row points at the song table, and recoverSong may still be fetching the
@@ -6538,6 +7188,11 @@ class MusicService : MediaLibraryService(),
             it.lastCheckpointPositionMs = newPosition.positionMs
         }
         val delta = newPosition.positionMs - oldPosition.positionMs
+        // The app putting a song back where it was (slideIn), not the listener seeking in it.
+        if (quietSeek) {
+            quietSeek = false
+            return
+        }
         if (kotlin.math.abs(delta) < 3_000) return
         noteSignal(id, if (delta < 0) SignalKind.SEEK_BACK else SignalKind.SEEK_FORWARD, newPosition.positionMs, delta / 1000f)
     }
@@ -6641,6 +7296,10 @@ class MusicService : MediaLibraryService(),
             var listenId = 0L
             // How this play ended, once its row is written: its own, never another play's.
             var endReason: Int? = null
+            // Whether it teaches: not a play of a queue told not to, nor of someone else's song in a listening room.
+            var learned = true
+            // Someone else's song in a listening room: not for YouTube's history (ListenReporting.pingsYouTubeHistory).
+            var someoneElses = false
             // The complete record, under the same privacy switch as the counted play. Every song
             // that actually sounded goes in, however briefly: a second of something before
             // skipping it is still a fact about what was played, and the row carries `counted` so
@@ -6658,13 +7317,15 @@ class MusicService : MediaLibraryService(),
                 listenId = runCatching {
                     val closed = plays.close(mediaItem.mediaId, endedByPlayer = playbackStats.endedCount > 0) { delay(300) }
                     endReason = closed.endReason
+                    learned = closed.play?.learn ?: true
+                    someoneElses = closed.play?.someoneElses ?: false
                     logListen(mediaItem.mediaId, closed, playbackStats, durationSec, playRatio, counted)
                 }.onFailure { Log.w(TAG, "Could not log listen", it) }.getOrDefault(0L)
             }
             // Rest songs I skip: a skip before the middle of a liked or often-played song rests it
             // from the engine row for a week, so a mood does not become a verdict.
             if (!historyPaused && playRatio in 0f..0.5f && playbackStats.totalPlayTimeMs >= 30_000 &&
-                endReason == EndReason.SKIPPED && dataStore.get(RestSongsISkipKey, false)
+                endReason == EndReason.SKIPPED && learned && dataStore.get(RestSongsISkipKey, false)
             ) {
                 val title = mediaItem.metadata?.title ?: mediaItem.mediaId
                 database.query {
@@ -6730,6 +7391,7 @@ class MusicService : MediaLibraryService(),
                     loggedIn = loggedIn,
                     remoteHistoryPaused = dataStore.get(PauseRemoteListenHistoryKey, false),
                     throttled = Throttle.isBlocked,
+                    someoneElses = someoneElses,
                 )
                 Log.d(TAG, "Trying to register remote history: $ytHist")
                 if (ytHist) {
@@ -6830,6 +7492,12 @@ class MusicService : MediaLibraryService(),
     /** The plain notification is up, holding the foreground for a media button's start. */
     private var holdingForMediaButton = false
 
+    /** The uptime Android's time for the start owed began at, when known: for the steps of Report a problem. */
+    private var mediaButtonOrigin: Long? = null
+
+    /** How much of Android's time for the start owed has gone, when known. */
+    private fun owedFor(): Long? = mediaButtonOrigin?.let { SystemClock.uptimeMillis() - it }
+
     /** When the app's process started and when this service was created, in uptime ([MediaButtonStart.sinceStart]). */
     private var processStartedAt = 0L
     private var createdAt = 0L
@@ -6855,7 +7523,12 @@ class MusicService : MediaLibraryService(),
      * given and left at once when there is nothing to play.
      *
      * With a song in the player media3 plays and shows at once, so nothing is held: the guard
-     * alone looks again, after a play press, in case the song did not start.
+     * alone looks again, after a play press, in case the song did not start (from Android 8:
+     * [MediaButtonStart.looksAgain]).
+     *
+     * Whatever the Android and the player, a start that reaches the service with under 2 s of
+     * Android's time left is held at once, since the guard's look could come too late
+     * ([MediaButtonStart.tooLateToWait], his call of 21 Nov 2026: a stop beats a crash).
      *
      * [handedAt] is when the app handed Android this start, if it did (MediaButtonStart.markHanded):
      * Android's time runs from there, not from the process's start.
@@ -6874,10 +7547,68 @@ class MusicService : MediaLibraryService(),
         // Nothing holds the foreground now, whatever an earlier press left here.
         holdingForMediaButton = false
         mediaButtonHandler.removeCallbacks(mediaButtonLetGo)
-        val held = !hasSong && Build.VERSION.SDK_INT < Build.VERSION_CODES.S && holdForeground()
+        mediaButtonHandler.removeCallbacks(mediaButtonEarlyLook)
         val sinceStart = MediaButtonStart.sinceStart(handedAt, firstStart, processStartedAt, createdAt, SystemClock.uptimeMillis())
+        if (MediaButtonStart.tooLateToWait(Build.VERSION.SDK_INT, sinceStart)) {
+            Log.i(TAG, "Media button start: ${sinceStart}ms of Android's ${MediaButtonStart.limitMs(Build.VERSION.SDK_INT)}ms already gone, so the foreground is held at once")
+        }
+        val held = MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart) && holdForeground()
+        mediaButtonOrigin = sinceStart?.let { SystemClock.uptimeMillis() - it }
+        ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.MEDIA_BUTTON, sinceStart)
         mediaButtonHandler.postDelayed(mediaButtonGuard, MediaButtonStart.guardDelayMs(Build.VERSION.SDK_INT, held, sinceStart))
+        // A press that plays nothing is met as soon as that is known: Android may stop the service before the guard looks.
+        if (!held) mediaButtonHandler.postDelayed(mediaButtonEarlyLook, MediaButtonStart.EARLY_LOOK_MS)
     }
+
+    /**
+     * A second after a play press Android waits on, and every second while what it asked for is on its way into the
+     * player: a press that plays nothing is met at once ([MediaButtonStart.earlyLook], [meetPressThatPlaysNothing]).
+     * The guard still looks at its time, at whatever this leaves.
+     */
+    private val mediaButtonEarlyLook = object : Runnable {
+        override fun run() {
+            if (!mediaButtonPending || destroyed || holdingForMediaButton || !::player.isInitialized) return
+            val onItsWay = resumptionRunning || player.mediaItemCount == 0 || widgetSongOwed != null
+            when (MediaButtonStart.earlyLook(foregroundNow(), onItsWay, player.playWhenReady, player.playbackState)) {
+                MediaButtonStart.EarlyLook.MEDIA3 -> Unit
+                MediaButtonStart.EarlyLook.AGAIN -> mediaButtonHandler.postDelayed(this, MediaButtonStart.EARLY_LOOK_MS)
+                MediaButtonStart.EarlyLook.MEET -> meetPressThatPlaysNothing()
+            }
+        }
+    }
+
+    /**
+     * A play press that plays nothing (a queue at its end that the press paused, a song whose sound Android refused):
+     * what Android waits for is met now and let go at once, so a stop that comes after, Android's own for an idle app
+     * included, is an ordinary stop. The player's own notification takes the foreground and leaves it again, shown as
+     * it was, as media3 leaves it after a pause; with none showing, the plain one, up and away at once.
+     */
+    private fun meetPressThatPlaysNothing() {
+        mediaButtonPending = false
+        widgetSongOwed = null
+        mediaButtonHandler.removeCallbacks(mediaButtonGuard)
+        ReportTrail.thisRun.owedStart(ReportTrail.Owed.NOTHING_PLAYS, owedFor())
+        val shown = playerNotification()
+        if (shown == null) {
+            Log.i(TAG, "Media button start: the press plays nothing, and no player notification shows: the plain one, up and away")
+            if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            holdingForMediaButton = false
+            return
+        }
+        try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+            Log.i(TAG, "Media button start: the press plays nothing, so the player's notification took the foreground and let it go")
+        } catch (e: Exception) {
+            // Asking is enough: Android drops its demand before it decides whether to refuse (settleAfterRestart).
+            Log.i(TAG, "Media button start: the press plays nothing; the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
+        }
+    }
+
+    /** The player's notification as it shows now, media3's under [NOTIFICATION_ID]; null when none shows. */
+    private fun playerNotification(): Notification? = runCatching {
+        getSystemService<NotificationManager>()?.activeNotifications?.firstOrNull { it.id == NOTIFICATION_ID }?.notification
+    }.getOrNull()
 
     /**
      * The service is about to stop while a media button's start may still be owed: Android closes
@@ -6887,7 +7618,9 @@ class MusicService : MediaLibraryService(),
      */
     private fun meetMediaButtonStartBeforeStop() {
         if (!mediaButtonPending) return
+        ReportTrail.thisRun.owedStart(ReportTrail.Owed.MET_BEFORE_STOP, owedFor())
         mediaButtonPending = false
+        widgetSongOwed = null
         mediaButtonHandler.removeCallbacks(mediaButtonGuard)
         if (holdingForMediaButton || foregroundNow()) return
         if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -6910,6 +7643,7 @@ class MusicService : MediaLibraryService(),
             Log.w(TAG, "Brought back by Android with no intent: left alone (fault injection)")
             return
         }
+        ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.RESTART, SystemClock.uptimeMillis() - processStartedAt)
         try {
             ServiceCompat.startForeground(
                 this,
@@ -6942,17 +7676,19 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Whether the service is in the foreground now, media3's notification or the plain one. Before
-     * Android 10 only media3 can say, of its own notification.
+     * Whether the service is in the foreground now, media3's notification or the plain one, as
+     * Android has it ([inForeground]). Before Android 8, or when Android's list cannot be read,
+     * media3 says, of its own notification.
      */
-    private fun foregroundNow(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) foregroundServiceType != 0 else isPlaybackOngoing
+    private fun foregroundNow(): Boolean = inForeground() ?: isPlaybackOngoing
 
     /** Before the end of Android's time for a media button's start: see [holdForegroundForMediaButton]. */
     private val mediaButtonGuard = object : Runnable {
         override fun run() {
             if (!mediaButtonPending || destroyed) return
             val hasSong = ::player.isInitialized && player.mediaItemCount > 0
+            // For Report a problem's steps: media3's notification already up when the guard looks.
+            if (!holdingForMediaButton && foregroundNow()) ReportTrail.thisRun.owedStart(ReportTrail.Owed.PLAYER_UP, owedFor())
             when {
                 // media3's notification is up: nothing more to do.
                 !holdingForMediaButton && foregroundNow() -> mediaButtonPending = false
@@ -6961,12 +7697,20 @@ class MusicService : MediaLibraryService(),
                 hasSong -> {
                     mediaButtonPending = false
                     if (!holdingForMediaButton && !foregroundNow()) holdForeground()
+                    val met = when {
+                        holdingForMediaButton -> ReportTrail.Owed.HELD
+                        foregroundNow() -> ReportTrail.Owed.PLAYER_UP
+                        else -> ReportTrail.Owed.MISSED
+                    }
+                    ReportTrail.thisRun.owedStart(met, owedFor())
                     if (holdingForMediaButton) mediaButtonHandler.postDelayed(mediaButtonLetGo, MediaButtonStart.LET_GO_MS)
                 }
                 // Held since the press (before Android 12) while the queue is still being read.
                 holdingForMediaButton && resumptionRunning -> mediaButtonHandler.postDelayed(this, 10_000)
                 else -> giveUpMediaButtonStart("nothing to play in time")
             }
+            // Seen to: a song the widget handed over for the start is in the player, or went to the app.
+            if (!mediaButtonPending) widgetSongOwed = null
         }
     }
 
@@ -6992,9 +7736,18 @@ class MusicService : MediaLibraryService(),
     private fun giveUpMediaButtonStart(why: String) {
         if (!mediaButtonPending || destroyed) return
         if (::player.isInitialized && player.mediaItemCount > 0) return
+        // A song tapped on the widget that is not in the player by now goes to the app, as the tap always did: never
+        // nothing. Android lets the app come up for a few seconds after a tap only, which this look is within on
+        // Android 12 and 12L (6 s or so), and mostly not from Android 13, where it comes at 20 s.
+        widgetSongOwed?.let { song ->
+            widgetSongOwed = null
+            Log.i(TAG, "A song tapped on the widget did not reach the player in time: the app opens on it")
+            WidgetCommands.openOnSong(this, song)
+        }
         mediaButtonPending = false
         mediaButtonHandler.removeCallbacks(mediaButtonGuard)
         Log.i(TAG, "Media button start: $why, so the service stops")
+        ReportTrail.thisRun.owedStart(ReportTrail.Owed.GAVE_UP, owedFor())
         if (!holdingForMediaButton && !foregroundNow()) holdForeground()
         holdingForMediaButton = false
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -7004,6 +7757,53 @@ class MusicService : MediaLibraryService(),
     /** The resumption found nothing: [giveUpMediaButtonStart] after media3 has put that answer in the player. */
     fun letGoOfMediaButtonHoldSoon(why: String) {
         mediaButtonHandler.post { giveUpMediaButtonStart(why) }
+    }
+
+    /**
+     * The song a tap on the widget handed over for the start Android waits on now, while it is on its way into the
+     * player ([playWidgetSong]): a start given up before the song is in opens the app on it instead
+     * ([giveUpMediaButtonStart]). Main thread.
+     */
+    private var widgetSongOwed: WidgetSong? = null
+
+    /**
+     * Whether a song tapped on the widget is the app's to play rather than this service's ([playWidgetSong]): on a
+     * phone that follows a listening room, a song played plays for the room or asks first whether to leave it
+     * (PlayerConnection.playQueue), and both are the app's to do.
+     */
+    fun songTapNeedsTheApp(): Boolean = together.value?.let { it.following && !it.status.value.ownWay } == true
+
+    /**
+     * A song tapped on the widget, played here without the app (WidgetSongStart): the queue the app gives the same
+     * tap, the library's own song where it has it, alone when it is a file on the phone and with its radio otherwise.
+     *
+     * The widget started the service with startForegroundService, as its play button does, so Android waits on this
+     * start as on a play press, and the guard looks at it the same way, ahead of the song: from Android 12 nothing is
+     * held early, media3's own notification meets the wait once the song is in, and a start that came to nothing in
+     * time is met and given up, its song then opened in the app ([widgetSongOwed]). A start that hands over no song, as
+     * one from another app would (the service is exported for media3's controllers), plays nothing, and the guard
+     * meets what Android waits for.
+     */
+    private fun playWidgetSong(intent: Intent, flags: Int) {
+        holdForegroundForMediaButton(KeyEvent.KEYCODE_MEDIA_PLAY, MediaButtonStart.handedAtOf(intent, flags))
+        val song = WidgetSongStart.take(intent) ?: return
+        Log.i(TAG, "A song tapped on the widget plays here, without the app")
+        widgetSongOwed = song.takeIf { mediaButtonPending }
+        // media3 adds the session itself for a media button's start (MediaSessionService.onStartCommand), and this one
+        // is none: added here, so that its notification follows the player before any controller has connected.
+        if (::mediaSession.isInitialized && !isSessionAdded(mediaSession)) addSession(mediaSession)
+        scope.launch {
+            val known = runCatching { withContext(Dispatchers.IO) { database.song(song.id).first() } }.getOrNull()
+            if (destroyed) return@launch
+            if (songTapNeedsTheApp()) {
+                widgetSongOwed = null
+                WidgetCommands.openOnSong(this@MusicService, song)
+                return@launch
+            }
+            val play = WidgetSongStart.play(WidgetSongStart.metadata(known?.toMediaMetadata(), song))
+            // Started as the app starts it (PlayerConnection.playQueue, from MainActivity's playFromWidget).
+            playQueue(play.queue, replace = true, isRadio = play.isRadio, origin = PlayOrigin.WIDGET)
+        }
     }
 
     override fun onUpdateNotification(
@@ -7095,6 +7895,8 @@ class MusicService : MediaLibraryService(),
         if (intent == null) settleAfterRestart()
         else if (intent.action == Intent.ACTION_MEDIA_BUTTON && !MediaButtonStart.isPlain(intent))
             holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))
+        // A song tapped on the widget, which plays here without the app (WidgetSongStart).
+        else if (intent.action == WidgetSongStart.ACTION) playWidgetSong(intent, flags)
         // Only the start the service was created for began with the process.
         firstStart = false
         return super.onStartCommand(intent, flags, startId)
@@ -7283,12 +8085,21 @@ class MusicService : MediaLibraryService(),
     /** Whether the screen is on, for the lines that say why the music stopped. */
     private fun screenOn(): Boolean? = getSystemService<PowerManager>()?.isInteractive
 
-    /** Whether this service is in the foreground, which Android 10 and later can say. */
-    private fun inForeground(): Boolean? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) foregroundServiceType != ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE else null
+    /**
+     * Whether this service is in the foreground, which Android 8 and later can say: from Android 14
+     * in foregroundServiceType, and on 8 to 13 in Android's list of the app's own services
+     * ([MediaButtonStart.listedInForeground]): 8 and 9 have no foregroundServiceType, and 10 to 13
+     * leave the type of the last startForeground there once the service has left the foreground.
+     */
+    private fun inForeground(): Boolean? = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> foregroundServiceType != ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> MediaButtonStart.listedInForeground(this, ComponentName(this, MusicService::class.java))
+        else -> null
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         Log.i(TAG, "onTaskRemoved called")
+        ReportTrail.thisRun.swipedAway()
         // Both ways below may stop the service: not while Android still waits on a media button's start.
         meetMediaButtonStartBeforeStop()
         if (dataStore.get(StopMusicOnTaskClearKey, true) && !dataStore.get(KeepAliveKey, false)) {
@@ -7308,8 +8119,34 @@ class MusicService : MediaLibraryService(),
     }
 
     companion object {
+        /** The Recap's last song, handed to the queue's player (startSlidIn): how long it may take to be ready, how far
+         *  ahead of the Recap's the silent queue's player starts, how close is in step, the corrections tried, the crossing. */
+        const val HANDOVER_WAIT_MS = 10_000L
+        const val HANDOVER_LEAD_MS = 250L
+        const val HANDOVER_IN_STEP_MS = 25L
+        const val HANDOVER_SETTLE_MS = 250L
+        const val HANDOVER_TRIES = 3
+        const val HANDOVER_FADE_MS = 80L
+        const val HANDOVER_FADE_STEPS = 8
+
         /** The Mix playlist the debug app's trial queue counts as (see mixTrial). */
         private const val MIX_TRIAL_PLAYLIST = "mix-trial"
+
+        /**
+         * The last queue save a service launched, kept for the process rather than the service: the
+         * next service is made in the same process when the app is opened again soon after it was
+         * closed, and its initQueue read the saved queues while that save could still be writing
+         * them, once onDestroy's wait for it had run out (QUEUE_SAVE_WAIT_MS) on a database slow to
+         * write. The board then held the place, the song and the queue before the close while the
+         * screen, reading later, showed the ones after it: Play went back to the board's, and the
+         * board's next save wrote them over the newer ones (his report of 27 Nov 2026).
+         */
+        @Volatile
+        private var queueSaveUnderWay: kotlinx.coroutines.Job? = null
+
+        /** How long initQueue waits for [queueSaveUnderWay]: a database that never answers is not waited on for ever, and the read after would not answer either. */
+        private const val LAST_QUEUE_SAVE_WAIT_MS = 10_000L
+
         /**
          * Skip silence that only skips silence. media3's defaults count anything under level 1024 (about
          * -30 dBFS) for 100 ms as silence and play it faster, so the quiet start of a piano piece or a fade

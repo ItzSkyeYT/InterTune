@@ -9,6 +9,8 @@
 
 package com.dd3boh.outertune
 
+import com.dd3boh.outertune.recap.RecapAlert
+import com.dd3boh.outertune.ui.component.Haptics
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.ChannelNames
 import com.dd3boh.outertune.utils.AppProxySelector
@@ -83,6 +85,8 @@ import com.dd3boh.outertune.utils.ReportFeed
 import com.dd3boh.outertune.utils.RunLogs
 import com.dd3boh.outertune.utils.Scrobbler
 import com.dd3boh.outertune.utils.LocalArtworkPathKeyer
+import com.dd3boh.outertune.ui.screens.recap.RecapCoverFetcher
+import com.dd3boh.outertune.ui.screens.recap.RecapMadeCoverKeyer
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.mayPushToYouTube
@@ -91,11 +95,18 @@ import com.dd3boh.outertune.utils.YouTubeRegion
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.StreamOrder
 import com.dd3boh.outertune.utils.RemoteRoutes
-import com.dd3boh.outertune.constants.CachedPollsJsonKey
+import com.dd3boh.outertune.utils.CheckedPictureFetcher
+import com.dd3boh.outertune.utils.CheckedPictureKeyer
+import com.dd3boh.outertune.utils.CheckedPictures
+import com.dd3boh.outertune.utils.SignedDocument
+import com.dd3boh.outertune.constants.SignedNewsKey
 import com.dd3boh.outertune.constants.LastPollFetchKey
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.zionhuang.innertube.YouTube
 import dagger.hilt.android.HiltAndroidApp
+import com.dd3boh.outertune.listenbrainz.ListenBrainzWorker
+import com.dd3boh.outertune.listenbrainz.ListenOutbox
+import com.dd3boh.outertune.lyrics.LyricsVideo
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -147,10 +158,16 @@ class App : Application(), SingletonImageLoader.Factory {
         if (Unreleased.PREVIOUS_LOGS) GlobalScope.launch(Dispatchers.IO) { RunLogs.start(this@App) }
         // What Report a problem tells of the last few minutes: the app in front or not, the settings changed.
         ReportFeed.start(this)
+        // The Vibration setting reads the settings and the vibrator from here (Unreleased.HAPTICS_FEEL). Nothing is read yet.
+        Haptics.start(this)
         // Before anything can read a built-in key: until it has run they all read as empty.
         BuiltInKeys.verify(this)
         // Before anything reads Battery use: the phone's battery saver can turn Saver on (PhoneBatterySaver).
         PhoneBatterySaver.start(this)
+        // Plays still waiting for ListenBrainz go once there is a connection: a look for the file, off the main thread.
+        if (Unreleased.LISTENBRAINZ) GlobalScope.launch(Dispatchers.IO) {
+            if (ListenOutbox.anyWaiting(this@App)) ListenBrainzWorker.schedule(this@App)
+        }
 
         if (BuildConfig.DEBUG) {
             System.setProperty("kotlinx.coroutines.debug", "on")
@@ -159,8 +176,11 @@ class App : Application(), SingletonImageLoader.Factory {
         // 0.11 and 0.11.1 showed a test row that wrote the Bluetooth devices nearby to files in
         // this folder, which Android backs up. Nothing ever read them, so they go.
         GlobalScope.launch(Dispatchers.IO) { ProximityProbe.forgetOldLogs(getExternalFilesDir(null)) }
-        // From 1 December 2026 Last.fm takes nothing from this app (LastFmEnd), so its account
-        // goes too, once: a sign-in nobody can use stays out of the settings and of backups.
+        // The lyrics videos of over an hour ago: Android clears nothing in the app's own files, where
+        // they are made (LyricsVideo). In the cache too, where they were up to 0.13.
+        GlobalScope.launch(Dispatchers.IO) { runCatching { for (place in listOf(filesDir, cacheDir)) LyricsVideo.clearOld(place) } }
+        // Once Last.fm has refused the app's key (LastFmEnd), its account goes too, once: a
+        // sign-in nobody can use stays out of the settings and of backups.
         GlobalScope.launch(Dispatchers.IO) { Scrobbler.forgetIfClosed(dataStore) }
 
         instance = this;
@@ -185,6 +205,9 @@ class App : Application(), SingletonImageLoader.Factory {
         }
         // And at every start, for a language changed while the app was not running.
         GlobalScope.launch(Dispatchers.IO) { ChannelNames.follow(this@App) }
+        // The year's Recap now out: told once, by a look planned here and never made at the start
+        // itself, when a pop-up opening with the app may be about to tell (RecapAlert).
+        GlobalScope.launch(Dispatchers.IO) { runCatching { RecapAlert.plan(this@App) } }
         GlobalScope.launch(Dispatchers.IO) { runCatching { RecognitionWidgetReceiver.redraw(this@App) } }
 
         // The proxy every client takes once, here: the settings page offers a restart while the one
@@ -222,8 +245,12 @@ class App : Application(), SingletonImageLoader.Factory {
         // the player, which runs on every song. See StreamOrder.
         YTPlayerUtils.streamMemory = StreamOrder.decode(dataStore[StreamOrderKey])
         // The maintainer's playback block, from the document fetched last: see RemoteRoutes. It is
-        // read again whenever the document is.
-        RemoteRoutes.read(dataStore[CachedPollsJsonKey], BuildConfig.VERSION_CODE, dataStore[LastPollFetchKey] ?: 0L)
+        // read again whenever the document is. Only a signed one, in date (SignedDocument).
+        RemoteRoutes.read(
+            dataStore[SignedNewsKey]?.takeIf { SignedDocument.inDate(it, System.currentTimeMillis()) },
+            BuildConfig.VERSION_CODE,
+            dataStore[LastPollFetchKey] ?: 0L,
+        )
         YTPlayerUtils.warmIfTheWebClientServedLast()
         YTPlayerUtils.onStreamMemoryChanged = { changed ->
             GlobalScope.launch { dataStore.edit { it[StreamOrderKey] = changed } }
@@ -353,6 +380,12 @@ class App : Application(), SingletonImageLoader.Factory {
                 .components {
                     add(CoilBitmapLoader.Factory(this@App))
                     add(LocalArtworkPathKeyer())
+                    // The pictures of the news, each checked against the hash its signed document gives.
+                    add(CheckedPictureFetcher.Factory(cacheDir.resolve(CheckedPictures.FOLDER)))
+                    add(CheckedPictureKeyer())
+                    // The Recap's covers for songs that may have none (RecapMadeCover).
+                    add(RecapCoverFetcher.Factory(this@App))
+                    add(RecapMadeCoverKeyer())
                 // A downloaded song's kept cover, served from the app's own storage: see DownloadCovers.
                 add(DownloadCovers.Interceptor(filesDir))
                 }
@@ -372,6 +405,12 @@ class App : Application(), SingletonImageLoader.Factory {
             .components {
                 add(CoilBitmapLoader.Factory(this@App))
                 add(LocalArtworkPathKeyer())
+                // The pictures of the news, each checked against the hash its signed document gives.
+                add(CheckedPictureFetcher.Factory(cacheDir.resolve(CheckedPictures.FOLDER)))
+                add(CheckedPictureKeyer())
+                // The Recap's covers for songs that may have none (RecapMadeCover).
+                add(RecapCoverFetcher.Factory(this@App))
+                add(RecapMadeCoverKeyer())
                 // A downloaded song's kept cover, served from the app's own storage: see DownloadCovers.
                 add(DownloadCovers.Interceptor(filesDir))
             }

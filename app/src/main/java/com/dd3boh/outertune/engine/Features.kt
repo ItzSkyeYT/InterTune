@@ -81,7 +81,8 @@ object Features {
         val tagContext: TagFit.Context = TagFit.context(
             input.listens
                 .asSequence()
-                .filter { it.startedAt >= input.now - RUN_WINDOW_MS }
+                // Not what someone else plays in a listening room, nor anything else not to learn from.
+                .filter { it.learn && it.startedAt >= input.now - RUN_WINDOW_MS }
                 .sortedByDescending { it.startedAt }
                 .mapNotNull { input.songs[it.songId]?.title }
                 .map { SongTags.of(it) }

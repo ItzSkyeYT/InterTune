@@ -279,6 +279,7 @@ fun AlbumMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { songs.map { it.toMediaMetadata() } },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, songs.map { it.toMediaMetadata() },
@@ -311,7 +312,8 @@ fun AlbumMenu(
         ArtistDialog(
             navController = navController,
             artists = album.artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
         )
     }
 

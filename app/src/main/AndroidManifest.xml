@@ -22,6 +22,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <!-- The Vibration setting's Strong (Unreleased.HAPTICS_FEEL): the app's own haptics, played through the vibrator as
+         touch feedback. Granted at install, nothing to prompt for. Taken out of a release while the setting is held back
+         (src/release/AndroidManifest.xml). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
       Song recognition only. Requested when the user starts listening, never at launch. It listens
@@ -65,8 +69,20 @@
             <action android:name="samsung.myfiles.intent.action.LAUNCH_MY_FILES" />
         </intent>
     </queries>
+    <!--
+      requestLegacyExternalStorage: on Android 10 the app reads the phone's storage by the files'
+      paths, as on every other version. Without it Android 10 runs the app under scoped storage,
+      which keeps it from the files other apps wrote, while the scanners and the player open songs
+      by path: the library found no song there and a song on the phone did not play (upstream fixed
+      it in 44ae23618, "app: Fix file access on Q").
+      On Android 10 only (values-v29/storage_access.xml), never a plain true. Android 11 and later
+      ignore it, but an update that newly asks for it has the app's storage and music permissions
+      taken away (Android's revokeStoragePermissionsIfScopeExpanded): every song on the phone then
+      fails with "Permission denied" until music access is allowed again (#298).
+    -->
     <application
         android:name=".App"
+        android:requestLegacyExternalStorage="@bool/request_legacy_storage"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -77,6 +93,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OuterTune"
         android:enableOnBackInvokedCallback="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="tiramisu">
         <uses-library
             android:name="org.apache.http.legacy"
@@ -393,10 +410,13 @@
         <!--
           Song on this phone: a Quick Settings tile that names the song in what is playing on the
           phone without leaving it (recognition/PhoneSongTileService). Its tap shows only Android's
-          question to record, over the video, through an activity with nothing on it.
+          question to record, over the video, through an activity with nothing on it. Offered from
+          Android 10 only (values-v29/recognition_tiles.xml): before, the phone's sound cannot be had
+          and the tap did nothing.
         -->
         <service
             android:name=".recognition.PhoneSongTileService"
+            android:enabled="@bool/phone_song_tile_offered"
             android:exported="true"
             android:icon="@drawable/ic_recognise_phone"
             android:label="@string/recognition_phone_tile"

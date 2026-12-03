@@ -361,6 +361,13 @@ fun UsageCountOptInCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
                 )
+                // A text of its own, so that a language whose translation is older still has it, in English.
+                Text(
+                    text = stringResource(R.string.usage_count_recap),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
                 Row(
                     horizontalArrangement = Arrangement.End,
                     modifier = Modifier

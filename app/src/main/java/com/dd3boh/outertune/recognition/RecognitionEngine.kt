@@ -903,7 +903,7 @@ class RecognitionEngine @Inject constructor(
                 // playing after stop had taken it down, and stayed, with no length to run out.
                 currentCoroutineContext().ensureActive()
                 val items = found.getOrNull()?.items
-                val firstFound = items?.filterIsInstance<SongItem>()?.take(4).orEmpty()
+                val firstFound = firstSongs(items)
                 // Listen once, which somebody is waiting on: a version YouTube Music does not list
                 // as a song brought back other people's covers and uploads, the song itself not
                 // among them, and that is all the screen offered. His reel of 30 Oct 2026, a flip of
@@ -962,6 +962,7 @@ class RecognitionEngine @Inject constructor(
                     videoId = Heard.idFor(outcome.track, song),
                     at = System.currentTimeMillis(),
                     checked = true,
+                    cover = outcome.track.artworkUrl,
                 )
                 val kept = outcome.track.shazamKey?.let { confirmed[it] } ?: pickBest(outcome.track, candidates, PlaybackVariant.ORIGINAL)
                 val saved = scope.launch { history.add(heard(kept)) }

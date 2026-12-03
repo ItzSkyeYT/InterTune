@@ -6,12 +6,14 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.recap.RecapAlert
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.playback.ExoDownloadService
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.SleepTimerNotification
 import com.dd3boh.outertune.recognition.RecogniseLaterWorker
 import com.dd3boh.outertune.recognition.RecognitionService
+import com.dd3boh.outertune.together.ProposalNotice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +41,8 @@ class ChannelNamesTest {
         Triple("recognition/RecognitionService.kt", RecognitionService.RESULTS_CHANNEL_ID, "recognition_phone_results_channel"),
         Triple("recognition/RecogniseLaterWorker.kt", RecogniseLaterWorker.CHANNEL_ID, "recognise_later_channel"),
         Triple("utils/BackgroundChecks.kt", BackgroundCheckWorker.CHANNEL_ID, "background_channel"),
+        Triple("together/ProposalNotice.kt", ProposalNotice.CHANNEL_ID, "together_proposals_channel"),
+        Triple("recap/RecapAlert.kt", RecapAlert.CHANNEL_ID, "recap_name"),
     )
 
     @Test

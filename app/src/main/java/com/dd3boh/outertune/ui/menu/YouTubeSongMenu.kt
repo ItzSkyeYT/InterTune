@@ -73,7 +73,11 @@ import androidx.compose.material.icons.rounded.Group
 import com.dd3boh.outertune.utils.Toaster
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.component.Feel
 import com.dd3boh.outertune.ui.player.likeName
+import com.dd3boh.outertune.utils.urlEncode
+import com.dd3boh.outertune.models.viewRoute
+import com.dd3boh.outertune.models.viewable
 
 @Composable
 fun YouTubeSongMenu(
@@ -91,16 +95,10 @@ fun YouTubeSongMenu(
     val playerConnection = LocalPlayerConnection.current ?: return
 
     val librarySong by remember(song.id) { database.song(song.id) }.collectAsState(initial = null)
-    val room by playerConnection.service.together.collectAsState()
-    val guestIn = room?.takeIf { it.following }
     val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectAsState(initial = null)
-    val artists = remember {
-        song.artists.mapNotNull {
-            it.id?.let { artistId ->
-                MediaMetadata.Artist(id = artistId, name = it.name)
-            }
-        }
-    }
+    // Every credited artist, one YouTube gave no page as a search for its name (ArtistLinks): So What, of
+    // "Thread The Needle", was left out, and the choice offered Hoax and Dynamite MC alone.
+    val artists = remember { song.artists.viewable() }
 
     var showChooseQueueDialog by rememberSaveable {
         mutableStateOf(false)
@@ -135,7 +133,8 @@ fun YouTubeSongMenu(
             val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
-                    haptic.tapTick()
+                    // Under the Vibration setting's Strong a like is two clicks, taking it back the pop.
+                    haptic.tapTick(if (librarySong?.song?.liked == true) Feel.POP else Feel.DOUBLE)
                     database.transaction {
                         librarySong.let { librarySong ->
                             // One push: toggleLike sends the like to YouTube itself. This sent it
@@ -180,7 +179,7 @@ fun YouTubeSongMenu(
             icon = Icons.Rounded.Radio,
             title = R.string.start_radio
         ) {
-            playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true)
+            playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true, radioAsked = true)
             onDismiss()
         }
         GridMenuItem(
@@ -240,7 +239,7 @@ fun YouTubeSongMenu(
             ) {
                 if (artists.size == 1) {
                     ActivityLog.note(context, database, song.id, SignalKind.ARTIST_PAGE)
-                    navController.navigate("artist/${artists[0].id}")
+                    artists[0].viewRoute { it.urlEncode() }?.let { navController.navigate(it) }
                     onDismiss()
                 } else {
                     showSelectArtistDialog = true
@@ -283,19 +282,6 @@ fun YouTubeSongMenu(
         if (Unreleased.ARTIST_BLOCK && blockable.isNotEmpty()) {
             GridMenuItem(icon = BlockArtistIcon, title = R.string.menu_block_artist) { showBlockArtist = true }
         }
-        // In a listening room as a guest: the host plays it next, for everyone, after Block artist so
-        // that it moves no item people know the place of. As in SongMenu: Quick picks and search
-        // results open this menu, not that one (the two-phone run of 17 Oct found it).
-        if (guestIn != null) {
-            GridMenuItem(
-                icon = Icons.Rounded.Group,
-                title = R.string.together_suggest
-            ) {
-                guestIn.suggest(song.toMediaMetadata())
-                Toaster.show(context, R.string.together_suggested, Toast.LENGTH_SHORT)
-                onDismiss()
-            }
-        }
     }
 
     /**
@@ -306,6 +292,7 @@ fun YouTubeSongMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { listOf(song.toMediaMetadata()) },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, listOf(song.toMediaMetadata()),
@@ -349,7 +336,8 @@ fun YouTubeSongMenu(
         ArtistDialog(
             navController = navController,
             artists = artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
         )
     }
 

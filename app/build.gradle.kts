@@ -52,8 +52,8 @@ android {
         applicationId = "dev.skye.intertune"
         minSdk = 24
         targetSdk = 36
-        versionCode = 103
-        versionName = "0.12.11"
+        versionCode = 105
+        versionName = "0.13.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Obfuscated, not encrypted, and the difference matters. Anything the app can read, so
@@ -97,6 +97,18 @@ android {
             "int[]",
             "POLLS_URL",
             obfuscated(service("polls.gistUrl"))
+        )
+        // The same signed document on the other hosts, asked at once with the gist (SignedDocument.kt),
+        // and the one asked only when those give nothing (GitLab).
+        buildConfigField(
+            "int[]",
+            "POLLS_MIRRORS",
+            obfuscated(service("polls.mirrors"))
+        )
+        buildConfigField(
+            "int[]",
+            "POLLS_LAST_RESORT",
+            obfuscated(service("polls.lastResort"))
         )
         buildConfigField(
             "int[]",
@@ -151,7 +163,9 @@ android {
             buildConfigField("boolean", "PREVIEW_FEATURES", "false")
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // A debug build under another name for test runs on a phone whose debug app holds another line (the
+            // Pixel 5's, 22 Nov 2026): -PdebugAppSuffix=.walk installs it beside that app. ".debug" otherwise.
+            applicationIdSuffix = providers.gradleProperty("debugAppSuffix").orNull ?: ".debug"
             manifestPlaceholders["carScreens"] = "true"
             manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.InterTune.WidgetConfig.Wallpaper"
             // The builds that show what is held back (Unreleased.kt): this one, the preview and the beta type. Each type
@@ -423,6 +437,8 @@ dependencies {
     implementation(project(":kugou"))
     implementation(project(":lrclib"))
     implementation(project(":lastfm"))
+    // Scrobbling in place of Last.fm, held back for now: Unreleased.LISTENBRAINZ.
+    implementation(project(":listenbrainz"))
     implementation(libs.work)
 
     testImplementation(libs.junit)

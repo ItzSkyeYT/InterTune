@@ -111,16 +111,7 @@ interface AlbumsDao : ArtistsDao {
     fun albumSongsToDownload(albumId: String): Flow<List<String>>
 
     @Transaction
-    @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
-        FROM album
-            JOIN song ON album.id = song.albumId
-            JOIN event ON song.id = event.songId
-        WHERE event.timestamp > :fromTimeStamp
-        GROUP BY album.id
-        ORDER BY SUM(event.playTime) DESC
-        LIMIT :limit OFFSET :offset;
-    """)
+    @Query(RecommendationSql.KEEP_LISTENING_ALBUMS)
     fun mostPlayedAlbums(fromTimeStamp: Long, limit: Int = 6, offset: Int = 0): Flow<List<Album>>
 
     /** The Stats page's row, each album with the plays of its songs in the period: see [StatsSql.MOST_PLAYED_ALBUMS]. */

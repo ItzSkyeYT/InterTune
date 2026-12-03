@@ -141,6 +141,16 @@ object Unreleased {
     val LIVING_BACKGROUND = true
 
     /**
+     * Living blur tuned on the whole screen (his ask of 20 Nov 2026, a mockup first): the player's picture over
+     * the whole screen and the three settings in one glass bar (LivingBlurTune), opened from the sample in Look
+     * and feel. In the debug app, the Preview and the Tester app since his pick of 20 Nov 2026 ("Into the Preview"),
+     * and on for everyone in 0.13 on his yes of the same evening ("i like the fullscreen thing you made for today").
+     * Without it there is no button under the sample to open it, and since Living blur's rows in Look and feel went
+     * (27 Nov 2026) nothing would set the three: tidy the flag away, never turn it off.
+     */
+    val LIVING_TUNE = true
+
+    /**
      * The welcome back page: after an update, what is new since the version somebody came from,
      * each thing with a "Show me" that leads to where it lives, and a walk round Settings
      * (WelcomeBack.kt, Walkthrough.kt). It does not open by itself: a card at the top of Home
@@ -612,6 +622,40 @@ object Unreleased {
     val CAST_AIRPLAY = true
 
     /**
+     * InterTune Recap, the year told as a story (recap/Recaps.kt, ui/screens/recap): worked out on
+     * the phone from the listen log, which is not uploaded. From the reveal day (RecapCalendar) it opens
+     * once by itself, full screen and easy to close, and after that a banner at the top of Settings
+     * opens it whenever wanted. Its first opening each year is counted as a banner's is, only with
+     * Count this install on (PollChecker.recapOpened). The builds that have it (the debug app, the Preview,
+     * the Tester app) have two rows in the developer options, one that opens it at once and one that
+     * makes today the reveal day; the debug app alone has a made-up year to write from adb
+     * (RecapSample).
+     *
+     * For the December release: the numbers, the slides, the share cards and the way in, and the
+     * sound under the slides (RecapSound): each slide's song from its Most replayed peak, the
+     * listener's music paused while it plays, the last song slid into their queue at the end. Its
+     * texts are held back from translators for now. When it ships: set this to true and add its
+     * name to ReleasedFlagsTest, or delete it with the checks that read it, in RecapEntry (twice),
+     * SettingsScreen, SettingsTwoPane, DeveloperFrag and RecapSample.
+     *
+     * On for everyone from 0.13 (his "Show it" of 27 Nov 2026: the Recap leads 0.13's cover and
+     * notes); RecapCalendar keeps it shut until 2 December.
+     */
+    val RECAP = true
+
+    /**
+     * Four more of the Recap's slides, each from the phone's own play history (his "Yeah can we do all
+     * the recap things", 24 Nov 2026; recap/RecapMoments.kt, ui/screens/recap/RecapMomentSlides.kt):
+     * your seasons, a song each, after the minutes; your 2 AM songs and the morning's, after the hour;
+     * the week you couldn't stop, after the streak; the one you came back to, just before the countdown.
+     * Each is left out where the year has too little for it. Without it the story is the one it was. Its
+     * texts are held from translators with the Recap's. Seen on the emulator only, with the made-up year
+     * (RecapSample). His yes of 24 Nov 2026 for 0.13, for everyone: on wherever the Recap is (RECAP), and
+     * turned on for the release together with it.
+     */
+    val RECAP_MOMENTS = true
+
+    /**
      * Songs put in with Play next stay next when a song is picked out of a list: they play right
      * after the picked song, in the order they stood, then the list (PlayNextWaiting), as Spotify's
      * "Next in queue" does. Asked for in issue #42 (23 Oct 2026). Without it a pick leaves them in
@@ -996,6 +1040,23 @@ object Unreleased {
     val DOWNLOAD_FORMATS = true
 
     /**
+     * The extra copies of downloads a bug left in the download folder, found and removed on the
+     * person's tap (DownloadCopies, DownloadCopiesCleanup, DownloadCopiesNote). 0.12.11 wrote
+     * "<title> [<id>].mka (1)" beside a song's file whenever its scan had lost track of it, and a phone
+     * whose folder lists as empty got one more copy of every liked song at each liked catch up (dvd,
+     * 23 Nov 2026: five of each of his 397 songs). A card at the top of Library > Downloaded songs says
+     * how many there are and the room they take, with Remove and Not now; nothing is deleted before
+     * Remove, and each song keeps one file. Without the flag nothing is looked for and the card never
+     * shows. It was to be on for everyone in 0.13 (his word of 27 Nov 2026: "only if it works well and is
+     * robust enough"). It isn't: on 30 Nov 2026 a tester's Remove kept a copy cut short, which the scan had
+     * recorded as the song's file, and deleted the two whole ones. The largest isn't always the whole one
+     * either (a copy from Wi-Fi is about twice a whole download from mobile data, cut or not), so it needs
+     * to know which files are whole before it removes one. Debug builds only until then, so not for
+     * testers; its texts stay open to translators.
+     */
+    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * The adaptive queue reads a skip by what the skipped song is like (an idea of 9 Nov 2026). A song
      * skipped early and not gone back to has its related list asked for when the phone has none (one radio
      * page of it, online only, never while YouTube refuses us, once a song in a run and one every
@@ -1195,10 +1256,56 @@ object Unreleased {
      * normal player has it by the title in every build since 19 Nov 2026 (his pick: the row under the controls never
      * takes it), so its row no longer hangs it off centre, the look he turned down for the queue button on 11 Nov.
      *
-     * Held back as the line's held features are: the debug app, the Preview and the Tester app have it; a release
-     * only on his word.
+     * On for everyone in 0.13, his pick of 20 Nov 2026 (the calls page: "the Preview's way for everyone in 0.13").
      */
-    val ROOM_AT_FREE_END = BuildConfig.PREVIEW_FEATURES
+    val ROOM_AT_FREE_END = true
+
+    /**
+     * A host can leave its listening room without closing it (his find of 23 Nov 2026, hosting three testers: "there's
+     * no way to leave the room without closing it"): its Leave offers handing the room on, to whoever is in control or
+     * else whoever has been there longest, who hosts it from then on, or closing it for everyone as before
+     * (RoomLeaveDialog, together/RoomHandOn). This switch is the offer: the host's button and the walk's line on it.
+     * Every build understands a room handed to it and says so, so that a phone on any build can be handed one. Its
+     * texts go to translators with 0.13's, French beside them. Without the flag the host's button closes the room,
+     * asked first, as it did.
+     *
+     * On for everyone in 0.13, his word of 23 Nov 2026 ("0.13"), after the emulator walk of 24 Nov; before that debug
+     * builds only.
+     */
+    val ROOM_HAND_ON = true
+
+    /**
+     * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
+     * 2026 (his decision of 18 Nov 2026: no Pro, ListenBrainz). A card under Last.fm's in Account
+     * and sync takes the user token pasted from listenbrainz.org/settings (ListenBrainzFrag); the
+     * songs that count for Last.fm count here too (ListenRules), each kept in an outbox before it
+     * is sent (ListenOutbox), what could not go sent later in batches (ListenBrainzWorker); playing
+     * now goes at a song's first sound. The plan: experiments/features/listenbrainz/PLAN.md. Its
+     * texts are held from translators, French beside them. Without the flag nothing is sent and
+     * nothing is kept. To ship: set this to true and add it to ReleasedFlagsTest, after a run on
+     * a phone with a real token.
+     */
+    // On for everyone in 0.13, his yes of 20 Nov 2026: Last.fm stops scrobbling on 1 December.
+    val LISTENBRAINZ = true
+
+    /**
+     * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
+     * S25U: "the haptics aren't really noticeable... how custom can we make them?"): Off, Light or Strong, with one buzz
+     * of the pick as it is made. Light is today's haptics, exactly: the view's own feedback, which Android's Touch
+     * feedback setting turns off. Strong is the app's own, played through the vibrator as touch feedback, so the phone's
+     * vibration switches and its touch strength still apply: a firm click for play and pause, two clicks for a like, a
+     * tick for skip and every tap, low ticks along the seek bar, a click as the volume lands on 100% (Vibration.kt,
+     * Haptics). Each with the best the phone's vibrator has: its primitives, else its own effects, else plain pulses;
+     * below Android 11 Light's way. Off is none at all. Strong by default for the trial. The shape is Essentials', his
+     * design reference: one setting, and Compose's own haptics through it (FeltHaptics, the main window's).
+     *
+     * Held back as the line's held features are, for him to feel on his Preview and pick. Its texts are held from
+     * translators, French beside them. It needs android.permission.VIBRATE, which the main manifest asks for and
+     * src/release's takes out again while this is held back, so a release asks for nothing new. Without the flag there is
+     * no row, the setting is never read, and every haptic is today's.
+     */
+    // On for everyone in 0.13, Strong by default: his pick of 20 Nov 2026 after feeling it ("vibration is fine").
+    val HAPTICS_FEEL = true
 
     /**
      * The 0.14 engine, step 2 of his yes of 20 Nov 2026 ("it should be the key new feature for 0.14"; testers first,
