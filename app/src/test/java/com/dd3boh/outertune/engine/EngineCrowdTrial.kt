@@ -7,7 +7,10 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
+import com.dd3boh.outertune.recs.CandidatePool
+import com.dd3boh.outertune.recs.Origin
 import com.dd3boh.outertune.recs.PoolRecall
+import com.dd3boh.outertune.recs.Pooled
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -15,6 +18,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import java.util.Locale
 import kotlin.random.Random
 
 /**
@@ -52,6 +56,11 @@ import kotlin.random.Random
  * arms, and counts whether the session's first song was in it at all and which sources had offered it (PoolRecall): the
  * ceiling no ranker can pass, printed after the arms. Since step 3 it also holds every card of every arm, and every card
  * of its pool, to that pool: a card's origins, which the build works out for its cards alone, are its song's there.
+ *
+ * `ENGINE_CROWD_PROBE=<file>` (step 4, 3 Dec 2026): at every start whose song is new to the listener and in the pool, one
+ * line on the first arm's row: whether it placed the song, which of its lanes held it at what place, its features, and
+ * what each candidate signal for new songs says of it against every other new song of the pool and of its lane
+ * ([probeLine]). For choosing the one signal step 4 tries; nothing is judged by it.
  */
 class EngineCrowdTrial {
     private class Event(val user: Int, val t: Long, val target: Int, val new: Boolean)
@@ -79,6 +88,8 @@ class EngineCrowdTrial {
         val userLimit = System.getenv("ENGINE_CROWD_USERS")?.toIntOrNull()
         val evalLimit = System.getenv("ENGINE_CROWD_EVALS")?.toIntOrNull()
         val out = System.getenv("ENGINE_CROWD_OUT")?.takeIf { it.isNotBlank() }?.let { File(it).printWriter() }
+        val probe = System.getenv("ENGINE_CROWD_PROBE")?.takeIf { it.isNotBlank() }?.let { File(it).printWriter() }
+        probe?.println(PROBE_HEADER)
         val started = System.nanoTime()
 
         val artistOf = readInts(File(dir, "artist.bin"))
@@ -161,9 +172,12 @@ class EngineCrowdTrial {
                 poolNanos += System.nanoTime() - p0
                 for (arm in arms) {
                     val tally = tallies.getValue(arm)
+                    var traced: Map<Lane, List<Candidate>>? = null
+                    val trace = if (probe != null && arm === arms[0] && ev.new && target in pool) EngineRow.LaneTrace { _, l -> traced = l } else null
                     val t0 = System.nanoTime()
-                    val row = EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean)
+                    val row = EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
                     tally.nanos += System.nanoTime() - t0
+                    if (trace != null) probe!!.println(probeLine(ev, input, pool, row, traced.orEmpty(), arm.p, heard, song, k))
                     // Step 3: every card's origins, worked out by the build for its cards alone, are the pool's for its song.
                     for (c in row.cards + row.pool) { originCards++; if (c.origins != (pool[c.songId]?.origins ?: 0)) originsDiffer++ }
                     val ids = row.cards.map { it.songId }
@@ -188,6 +202,7 @@ class EngineCrowdTrial {
             }
         }
         out?.close()
+        probe?.close()
         val secs = (System.nanoTime() - started) / 1e9
         println("crowd: ${listeners.size} listeners, ${"%.0f".format(secs)} s, ${nEdges} related rows; hit = the session's first song in the row of twenty")
         if (extraFile != null) println("  second source: ${extraFile.name}, $nExtra rows for ${xFirst.size} songs, ${if (mergeExtra) "beside" else "in place of"} the crowd's own; it gave the list of %.1f%% of the seeds with one".format(100.0 * seedsFromExtra / maxOf(1L, seedsWithList)))
@@ -202,6 +217,79 @@ class EngineCrowdTrial {
         println("  cards and pool cards of every arm: $originCards, of them $originsDiffer with origins other than the pool's for their song")
         assertEquals("cards whose origins are not the pool's", 0L, originsDiffer)
     }
+
+    /**
+     * The probe's line for one start whose song [ev] names is new and in [pool]: see [PROBE_HEADER]. Each candidate signal
+     * is a number, higher better, for every new song of the pool: how many distinct sources offered it (agree), how many
+     * songs heard before name it in a related list (vias), how few songs were played since the latest of those (recent),
+     * the votes of those songs weighed by how recently each was played (recentVote) and by Familiar first's score
+     * (famVote), and its best place in a related list (place). For each, the songs that beat the target and that tie it,
+     * among the pool's new songs and among the candidates of the lane that held it.
+     */
+    private fun probeLine(ev: Event, input: EngineInput, pool: CandidatePool, row: BuiltRow, lanes: Map<Lane, List<Candidate>>, p: EngineParams, heard: Set<Int>, song: IntArray, k: Int): String {
+        val target = "s${ev.target}"
+        // Distinct songs played since each heard song's last play: 0 for the last song played.
+        val since = HashMap<String, Int>()
+        for (i in k - 1 downTo 0) { val id = "s${song[i]}"; if (id !in since) since[id] = since.size }
+        val stats = LibraryStats(input, p)
+        val lists = listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR)
+        val sourceBits = Origin.ALL_BITS and Origin.HEARD.bit.inv()
+        fun isNew(id: String) = id.substring(1).toInt() !in heard
+        fun signals(e: Pooled): DoubleArray {
+            val vias = LinkedHashSet<String>()
+            for (o in lists) vias += e.vias(o)
+            val newest = vias.minOfOrNull { since[it] ?: Int.MAX_VALUE } ?: Int.MAX_VALUE
+            val best = lists.mapNotNull { e.bestRank(it) }.minOrNull() ?: 99
+            return doubleArrayOf(
+                Integer.bitCount(e.origins and sourceBits).toDouble(),
+                vias.size.toDouble(),
+                -minOf(newest, 100_000).toDouble(),
+                vias.sumOf { 1.0 / (1 + (since[it] ?: 100_000)) },
+                vias.sumOf { stats.songs[it]?.familiarScore ?: 0.0 },
+                -best.toDouble(),
+            )
+        }
+        val all = HashMap<String, DoubleArray>()
+        for (e in pool.all) if (isNew(e.songId)) all[e.songId] = signals(e)
+        val t = all[target] ?: return "${ev.user}\t${ev.t}\tNOT_NEW"
+        fun beat(among: Collection<DoubleArray>, s: Int): String {
+            var better = 0; var ties = 0
+            for (x in among) { if (x[s] > t[s]) better++ else if (x[s] == t[s]) ties++ }
+            return "$better\t${ties - 1}"
+        }
+        // The target's features as the build saw them: its referrers among the build's seeds only, as x_seed counts them.
+        val groups = VersionGroups(input.songs.values, input.versionLinks)
+        val seeds = row.seeds.toHashSet()
+        val referrers = HashMap<String, MutableList<String>>()
+        for (e in input.edges) if (e.seedId in seeds) referrers.getOrPut(e.songId) { ArrayList() }.add(e.seedId)
+        val x = Features.of(target, Features.Context(stats, groups, input, referrers, p))
+        val artist = input.songs[target]?.artistId
+        val artistRank = if (artist == null || (stats.artists[artist]?.strength ?: 0.0) <= 0) -1
+            else stats.artists.values.count { it.strength > stats.artists.getValue(artist).strength }
+        val rank = row.cards.indexOfFirst { it.songId == target }
+        val cols = ArrayList<String>()
+        cols += listOf("${ev.user}", "${ev.t}", "$rank", if (rank >= 0) row.cards[rank].lane.name else "-", "${pool[target]!!.origins}")
+        cols += t.map(::f4)
+        cols += listOf("${referrers[target]?.size ?: 0}", "$artistRank")
+        cols += listOf(Features.SEED, Features.ART, Features.NOVEL, Features.CO, Features.CTX, Features.OVER).map { f4(x[it]) }
+        cols += f4(Scorer.z(x, Weights.PRIORS))
+        for (s in t.indices) cols += beat(all.values, s)
+        for (lane in listOf(Lane.RELATED, Lane.ARTIST, Lane.EXPLORE)) {
+            val l = lanes[lane].orEmpty()
+            val at = l.indexOfFirst { it.songId == target }
+            cols += listOf("$at", "${l.size}", "${row.quotas[lane] ?: 0}")
+            // Among the lane's new candidates, by each signal: only where the lane held the target.
+            val inLane = l.filter { isNew(it.songId) }.mapNotNull { all[it.songId] }
+            for (s in t.indices) cols += if (at >= 0) beat(inLane, s) else "-1\t-1"
+        }
+        val newCards = row.cards.filter { isNew(it.songId) }.mapNotNull { all[it.songId] }
+        cols += listOf("${all.size}", "${newCards.size}")
+        for (s in t.indices) cols += if (newCards.isEmpty()) "nan" else f4(newCards.map { it[s] }.average())
+        return cols.joinToString("\t")
+    }
+
+    /** A number for the probe's file, with a point whatever the machine's language. */
+    private fun f4(v: Double): String = String.format(Locale.ROOT, "%.4f", v)
 
     private fun map(f: File) = RandomAccessFile(f, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()).order(ByteOrder.LITTLE_ENDIAN) }
 
@@ -221,6 +309,12 @@ class EngineCrowdTrial {
     }
 
     private companion object {
+        /** The probe's columns: see [probeLine]. Signals: agree, vias, recent, recentVote, famVote, place. */
+        val SIGNALS = listOf("agree", "vias", "recent", "recentVote", "famVote", "place")
+        val PROBE_HEADER = (listOf("user", "t", "rank", "hitLane", "origins") + SIGNALS + listOf("seedsNaming", "artistRank",
+            "x_seed", "x_art", "x_novel", "x_co", "x_ctx", "x_over", "z") + SIGNALS.flatMap { listOf("pool_${it}_better", "pool_${it}_ties") } +
+            listOf("related", "artist", "explore").flatMap { lane -> listOf("${lane}_at", "${lane}_size", "${lane}_quota") + SIGNALS.flatMap { listOf("${lane}_${it}_better", "${lane}_${it}_ties") } } +
+            listOf("poolNew", "rowNew") + SIGNALS.map { "rowNew_$it" }).joinToString("\t")
         const val GAP_MS = 30 * 60_000L
         const val WEEK_MS = 7 * 86_400_000L
         /** A scrobble is a song heard well; its length is unknown, so every play is three minutes and twenty seconds, heard whole. */

@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.engine
 
+import com.dd3boh.outertune.recs.RecentReferrers
 import kotlin.math.ln
 import kotlin.math.ceil
 import kotlin.random.Random
@@ -157,6 +158,8 @@ object EngineRow {
         lastFmShare: Double? = null,
         /** The stored Quick picks lean; [Lean.applied] decides whether this build follows it. */
         stored: Lean = Lean.AUTO,
+        /** Told what the lanes held before the assembly, for the judges; null, as everywhere in the app, tells nobody. */
+        trace: LaneTrace? = null,
     ): BuiltRow {
         val stats = LibraryStats(input, p)
         val groups = VersionGroups(input.songs.values, input.versionLinks)
@@ -165,7 +168,7 @@ object EngineRow {
         val mixNew = share?.let { MixShare.newCards(it, p) }
         val shape = shape(p, dial, neverPlayed, input.chip, stored, mixNew)
         // No lean to follow: the ordinary row, from the caller's dice as they come.
-        if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, weights, p, shape, random, lastFmShare))
+        if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, weights, p, shape, random, lastFmShare, trace))
 
         // A lean never leaves the listener with less than Auto would. When its lane has nothing to
         // give, the row is Auto's, whole: built from the same dice, so it is the very row a build
@@ -173,14 +176,26 @@ object EngineRow {
         // leaned row comes out too short to be shown and Auto's does not, Auto's is the row as well.
         // A leaned row long enough to show stands, even where Auto's would have been longer.
         val dice = RememberedDice(random)
-        val leaned = row(input, stats, groups, heard, weights, p, shape, dice, lastFmShare)
+        val leaned = row(input, stats, groups, heard, weights, p, shape, dice, lastFmShare, trace)
         if (leaned != null && leaned.cards.size >= p.minCards) return if (share != null && leaned.lean == Lean.FAMILIAR) leaned.copy(mixShare = share) else leaned
-        val auto = checkNotNull(row(input, stats, groups, heard, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare))
+        val auto = checkNotNull(row(input, stats, groups, heard, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare, trace))
         return when {
             leaned == null -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = true))
             auto.cards.size >= p.minCards -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = leaned.cards.isEmpty()))
             else -> leaned
         }
+    }
+
+    /** The lanes whose songs may be new to the listener: where step 4's lift ([EngineParams.newRecent]) applies. */
+    private val NEW_SONG_LANES = setOf(Lane.RELATED, Lane.ARTIST, Lane.EXPLORE)
+
+    /**
+     * What a build's lanes held just before the assembly, each lane's candidates in the order the assembly reads them,
+     * with the build's seeds: for the judges' look at why a song was placed or not (the 0.14 engine's step 4). A build
+     * whose lean gives way builds twice and tells both.
+     */
+    fun interface LaneTrace {
+        fun lanes(seeds: List<String>, lanes: Map<Lane, List<Candidate>>)
     }
 
     /**
@@ -233,6 +248,7 @@ object EngineRow {
         shape: Shape,
         random: Random,
         lastFmShare: Double?,
+        trace: LaneTrace?,
     ): BuiltRow? {
         val day = 86_400_000.0
         val lean = shape.lean
@@ -302,6 +318,20 @@ object EngineRow {
         val cache = HashMap<String, DoubleArray>()
         fun x(id: String) = cache.getOrPut(id) { Features.of(id, ctx) }
 
+        // The 0.14 engine's step 4, a test that only a trial arm turns on: how many songs heard well since each song heard
+        // well was last heard, for the lift a new song gets from the recent songs whose related lists name it. With
+        // newRecent at 0, as in the app, nothing is worked out and every score is as it was.
+        val heardSince: Map<String, Int> = if (p.newRecent == 0.0) emptyMap() else RecentReferrers.since(
+            input.listens.filter { l ->
+                l.learn && Signals.engagement(l, input.songs[l.songId]?.likedAt?.takeIf { l.songId !in stats.bulkLikeSongIds }, p) >= p.justPlayedEngagement
+            }.sortedByDescending { it.startedAt }.map { it.songId }
+        )
+        fun score(id: String, lane: Lane, f: DoubleArray): Double {
+            val z = Scorer.z(f, weights)
+            if (p.newRecent == 0.0 || lane !in NEW_SONG_LANES || f[Features.NOVEL] < 0.5) return z
+            return z + p.newRecent * RecentReferrers.vote(referrersAll[id].orEmpty(), heardSince)
+        }
+
         fun candidate(id: String, lane: Lane): Candidate? {
             if (!eligible(id)) return null
             val f = x(id)
@@ -314,7 +344,7 @@ object EngineRow {
                 Lane.EXPLORE -> exploreBits[id] ?: 0
                 else -> 0
             }
-            return Candidate(id, lane, f, Scorer.z(f, weights), seed, input.songs[id]?.artistId, groups.groupOf(id), sources)
+            return Candidate(id, lane, f, score(id, lane, f), seed, input.songs[id]?.artistId, groups.groupOf(id), sources)
         }
 
         // Related: the seeds' candidates, distinct. Under Playing now only what the session under
@@ -448,6 +478,7 @@ object EngineRow {
         }.let { m -> if (lead == null) m else m + (lead to m[lead].orEmpty().take(p.leanLaneTrim)) }
         // The lean has nothing to give: the caller builds Auto's row instead.
         if (lead != null && lanes[lead].isNullOrEmpty()) return null
+        trace?.lanes(seeds, lanes)
         // A graph with nothing from Last.fm, or ListenBrainz in its place, in the similar-song lanes
         // draws exactly as it would without a split: no ledger and no extra draw.
         val split = lastFmShare?.takeIf { (lanes[Lane.RELATED].orEmpty() + lanes[Lane.EXPLORE].orEmpty()).any { it.sources and Provenance.SECOND != 0 } }

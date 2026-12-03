@@ -11,8 +11,10 @@ package com.dd3boh.outertune.engine
  * any changes joined by +: fresh<N> the fresh hours, cap<N> the cards one artist may hold,
  * decay<N> Familiar first's decay in tenths, floor<N> the learned mix's fewest new cards,
  * window<N> the listens it reads, ranker Familiar first ordered by FamiliarRanker, newall the
- * mix's new songs from one list (mixNewFromAll). FAMILIAR+cap4 is Familiar first with four cards
- * an artist; MIX+newall+ranker the learned mix with both.
+ * mix's new songs from one list (mixNewFromAll), recent<N> the 0.14 engine's step 4: new songs
+ * lifted by how recently the songs naming them were heard, at a weight of N tenths (newRecent).
+ * FAMILIAR+cap4 is Familiar first with four cards an artist; MIX+newall+ranker the learned mix
+ * with both; MIX+ranker+cap3+recent10 the 21 Oct Auto with step 4's signal at weight one.
  */
 object TrialArm {
     fun lean(name: String): Lean = name.substringBefore('+').let { if (it == "MIX") Lean.FAMILIAR else Lean.valueOf(it) }
@@ -29,6 +31,7 @@ object TrialArm {
                 "decay" -> p.copy(familiarDecay = n / 10.0)
                 "floor" -> p.copy(mixNewMin = n)
                 "window" -> p.copy(mixWindowListens = n)
+                "recent" -> p.copy(newRecent = n / 10.0)
                 else -> error("unknown change $change in arm $name")
             }
         }
