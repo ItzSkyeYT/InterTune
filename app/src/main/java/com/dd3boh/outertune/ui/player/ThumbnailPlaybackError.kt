@@ -165,7 +165,8 @@ fun ThumbnailPlaybackError(
                 text = if (isYouTubeBusy) {
                     if (signedIn) stringResource(R.string.err_youtube_busy) else stringResource(R.string.err_sign_in_wanted)
                 } else if (isAgeGated) {
-                    stringResource(R.string.err_age_restricted)
+                    // Signed out, signing in is the only way to it (#330); signed in, the account was asked already.
+                    if (signedIn) stringResource(R.string.err_age_restricted) else stringResource(R.string.err_age_sign_in)
                 } else if (isGone) {
                     stringResource(R.string.err_song_unavailable)
                 } else if (isNotAudio) {
@@ -182,9 +183,10 @@ fun ThumbnailPlaybackError(
                 style = MaterialTheme.typography.bodyMedium
             )
         }
-        // The way out of it: Log in for who is signed out, and the proxy setting, where a network
-        // YouTube turns away can be left behind. Before Retry, which tries the same thing again.
-        if (isYouTubeBusy) {
+        // The way out of it: Log in for who is signed out, when YouTube wants a sign-in and when the
+        // song is age-restricted, and the proxy setting, where a network YouTube turns away can be
+        // left behind. Before Retry, which tries the same thing again.
+        if (isYouTubeBusy || (isAgeGated && !signedIn)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!signedIn) {
                     TextButton(onClick = onSignIn) {
@@ -202,19 +204,21 @@ fun ThumbnailPlaybackError(
                         )
                     }
                 }
-                TextButton(onClick = onProxy) {
-                    Icon(
-                        imageVector = Icons.Rounded.Public,
-                        contentDescription = null,
-                        tint = textColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.region_note_proxy),
-                        color = textColor,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                if (isYouTubeBusy) {
+                    TextButton(onClick = onProxy) {
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = textColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.region_note_proxy),
+                            color = textColor,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
         }
