@@ -125,6 +125,38 @@ class UpnpTest {
         assertEquals("http://h:1/my%20ctl", UpnpDevice.resolve("http://h:1/", " my ctl "))
     }
 
+    /** #336: a HONOR phone's renderer gives its control address with a colon in it and no leading slash. */
+    @Test
+    fun `a control address with a colon and no leading slash is a path beside the description`() {
+        val description = "http://192.168.1.20:49152/description.xml"
+        assertEquals(
+            "http://192.168.1.20:49152/_urn:schemas-upnp-org:service:AVTransport_control",
+            UpnpDevice.resolve(description, "_urn:schemas-upnp-org:service:AVTransport_control"),
+        )
+        // One that java.net.URI would read as an address of its own is a path too.
+        assertEquals(
+            "http://192.168.1.20:49152/urn:schemas-upnp-org:service:AVTransport_control",
+            UpnpDevice.resolve(description, "urn:schemas-upnp-org:service:AVTransport_control"),
+        )
+        assertEquals("http://192.168.1.20:49152/dev/_urn:x:y_control", UpnpDevice.resolve("http://192.168.1.20:49152/dev/desc.xml", "_urn:x:y_control"))
+        // And the forms that worked before resolve as they did.
+        assertEquals("http://192.168.1.20:49152/upnp/control/AVTransport1", UpnpDevice.resolve(description, "/upnp/control/AVTransport1"))
+        assertEquals("http://192.168.1.20:49152/control", UpnpDevice.resolve(description, "control"))
+        assertEquals("http://192.168.1.21:8080/ctl", UpnpDevice.resolve(description, "http://192.168.1.21:8080/ctl"))
+        assertEquals("https://192.168.1.21:8443/ctl", UpnpDevice.resolve(description, "https://192.168.1.21:8443/ctl"))
+    }
+
+    @Test
+    fun `a description whose control address has a colon and no leading slash gives a renderer that can be called`() {
+        val honor = renderer.replace("/upnp/control/AVTransport1", "_urn:schemas-upnp-org:service:AVTransport_control")
+        val found = UpnpDevice.parse(honor, "http://192.168.1.20:49152/description.xml")!!
+        assertEquals("http://192.168.1.20:49152/_urn:schemas-upnp-org:service:AVTransport_control", found.avTransport.controlUrl)
+        // What every AVTransport call failed on: "Not a url".
+        val uri = LanHttp.parseUrl(found.avTransport.controlUrl)
+        assertEquals("/_urn:schemas-upnp-org:service:AVTransport_control", uri.rawPath)
+        assertEquals(49152, uri.port)
+    }
+
     @Test
     fun `a renderer embedded in another device is found, under its own name`() {
         val embedded = """<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
