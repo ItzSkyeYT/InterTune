@@ -331,8 +331,8 @@ class RecapOnlyTicketsTest {
     @Test
     fun `three tickets that don't fit even at the floor become the two newest, and the floor stays`() {
         // His answer of 3 Dec 2026, "one ticket fewer": French at text size 2.0 on a phone 360 dp wide ran half a line under
-        // the song's bar. Measured at zoom 1: 1000 px with three tickets, 820 with two, in a room of 650 (the floor gives 700).
-        val need = { fewer: Int -> if (fewer == 0) 1000f else 820f }
+        // the song's bar. At zoom 1: 1000 px with three tickets, 820 with two, in a room of 650 (the floor gives 700).
+        val need = { fewer: Int, at: Float -> (if (fewer == 0) 1000f else 820f) * at }
         val (fewer, zoom) = RecapFit.fitFewer(1f, true, 650f, 1f, 1, need)
         assertEquals(1, fewer)
         assertEquals("two, drawn just small enough", 650f / 820f, zoom, 0.0001f)
@@ -340,12 +340,17 @@ class RecapOnlyTicketsTest {
         assertEquals("never more steps than the slide allows", 0, RecapFit.fitFewer(1f, true, 650f, 1f, 0, need).first)
         assertEquals("on its side it scrolls with all three", 0 to 1f, RecapFit.fitFewer(1f, false, 650f, 1f, 1, need))
         assertEquals("two that still don't fit stay at the floor and scroll", 1 to RecapFit.LEAST, RecapFit.fitFewer(1f, true, 400f, 1f, 1, need))
+        // Drawn smaller, the slide is wider in its own dp and wraps less: three tickets that fit once measured at the floor
+        // stay three, though measured at zoom 1 they seemed not to (English at 2.0 on a 360 dp phone, 3 Dec 2026).
+        val wraps = { fewer: Int, at: Float -> if (fewer == 0) (if (at < 1f) 640f else 1000f) else 820f * at }
+        assertEquals(0 to RecapFit.LEAST, RecapFit.fitFewer(1f, true, 650f, 1f, 1, wraps))
         // The slide: one step fewer where it has three tickets, the two newest (latest first), numbered as they were.
         val only = body("internal fun OnlySlide(")
         assertTrue(only.contains("SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0) { room ->"))
         assertTrue(only.contains("Tickets(if (room.fewer > 0) plan.tickets.take(2) else plan.tickets, plan.big, s)"))
         val fitted = body("private fun FittedSlide(")
-        assertTrue(fitted.contains("RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest) { step ->"))
+        assertTrue(fitted.contains("RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest) { step, at ->"))
+        assertTrue(fitted.contains("subcompose(\"need\$step@\$at\") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content) }"))
         assertTrue(fitted.contains("SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, content)"))
         assertTrue(body("private fun SlideBody(").contains("SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer)"))
     }
@@ -362,7 +367,7 @@ class RecapOnlyTicketsTest {
         // Measured once for each size of room, with nothing spread out and nothing scrolling.
         val fitted = body("private fun FittedSlide(")
         assertTrue(fitted.contains("if (measured.room != room) {"))
-        assertTrue(fitted.contains("SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, step, content)"))
+        assertTrue(fitted.contains("SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content)"))
         assertTrue(body("private fun SlideBody(").contains("if (measuring) Modifier else Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).heightIn(min = height)"))
     }
 

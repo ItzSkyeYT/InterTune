@@ -276,19 +276,24 @@ internal object RecapFit {
 
     /**
      * How many steps fewer a slide shows, [fewest] at most, and how much smaller it is drawn (fit), for all of it to fit
-     * [room] px: the first step whose height, measured at [zoom] by [need], fits once drawn as small as fit allows. Each
+     * [room] px: the first step whose height, measured by [need] at a zoom, fits once drawn as small as fit allows. Each
      * step costs something the slide shows, so it is taken only where the floor would leave the slide scrolling. Never on
      * its side, where the slide scrolls whatever it leaves out. In French at text size 2.0 on a phone 360 dp wide, a full
      * year's Only on InterTune ran half a line under the song's bar with three tickets; with two, all of it shows (his
      * answer of 3 Dec 2026: "one ticket fewer", never a lower floor).
      */
-    fun fitFewer(zoom: Float, upright: Boolean, room: Float, fontScale: Float, fewest: Int, need: (fewer: Int) -> Float): Pair<Int, Float> {
+    fun fitFewer(zoom: Float, upright: Boolean, room: Float, fontScale: Float, fewest: Int, need: (fewer: Int, at: Float) -> Float): Pair<Int, Float> {
         val last = maxOf(0, fewest)
         for (fewer in 0..last) {
-            val tall = need(fewer)
+            val tall = need(fewer, zoom)
             val drawn = fit(zoom, upright, room, tall, fontScale)
-            // Drawn at [drawn] it is [drawn] / [zoom] as tall as measured; a pixel of rounding is no reason to leave a ticket out.
-            if (!upright || fewer == last || tall * drawn / zoom <= room + 1f) return fewer to drawn
+            if (!upright || fewer == last) return fewer to drawn
+            // Drawn at [drawn] it is about [drawn] / [zoom] as tall as measured; a pixel of rounding is nothing.
+            if (tall * drawn / zoom <= room + 1f) return fewer to drawn
+            // Drawn smaller, a slide is wider in its own dp and its words wrap less than measured at [zoom]: measured at the
+            // floor itself, all of it may fit after all. English at 2.0 on a 360 dp phone did, with three tickets, and lost
+            // one where only the measure at [zoom] said it would not fit (3 Dec 2026).
+            if (need(fewer, drawn) <= room + 1f) return fewer to drawn
         }
         return 0 to zoom // not reached: the last step returns
     }
@@ -402,8 +407,8 @@ private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Flo
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
         val room = constraints.maxWidth to constraints.maxHeight
         if (measured.room != room) {
-            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest) { step ->
-                subcompose("need$step") { SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, step, content) }
+            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest) { step, at ->
+                subcompose("need$step@$at") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content) }
                     .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height }?.toFloat() ?: 0f
             }
             measured.zoom = drawn
