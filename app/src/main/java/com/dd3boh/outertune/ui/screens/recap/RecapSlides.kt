@@ -112,6 +112,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -187,8 +188,12 @@ internal class SlideScope(
     }
 }
 
-/** The room a slide has, in the dp it is drawn in (RecapFit): a short one is a phone on its side or large text. [tallFrom] grows with the text size. */
-internal class SlideRoom(val width: Dp, val height: Dp, private val tallFrom: Dp = 540.dp) {
+/**
+ * The room a slide has, in the dp it is drawn in (RecapFit): a short one is a phone on its side or large text. [tallFrom] grows
+ * with the text size. [fewer]: how many steps fewer a slide that measures itself shows, as it would not fit even at the floor
+ * (RecapFit.fitFewer): 0 where all of it fits.
+ */
+internal class SlideRoom(val width: Dp, val height: Dp, private val tallFrom: Dp = 540.dp, val fewer: Int = 0) {
     val tall: Boolean get() = height >= tallFrom
 }
 
@@ -268,6 +273,25 @@ internal object RecapFit {
         val least = if (fontScale > 1f) maxOf(LEAST, 1f / fontScale) else LEAST
         return maxOf(minOf(least, zoom), zoom * room / need)
     }
+
+    /**
+     * How many steps fewer a slide shows, [fewest] at most, and how much smaller it is drawn (fit), for all of it to fit
+     * [room] px: the first step whose height, measured at [zoom] by [need], fits once drawn as small as fit allows. Each
+     * step costs something the slide shows, so it is taken only where the floor would leave the slide scrolling. Never on
+     * its side, where the slide scrolls whatever it leaves out. In French at text size 2.0 on a phone 360 dp wide, a full
+     * year's Only on InterTune ran half a line under the song's bar with three tickets; with two, all of it shows (his
+     * answer of 3 Dec 2026: "one ticket fewer", never a lower floor).
+     */
+    fun fitFewer(zoom: Float, upright: Boolean, room: Float, fontScale: Float, fewest: Int, need: (fewer: Int) -> Float): Pair<Int, Float> {
+        val last = maxOf(0, fewest)
+        for (fewer in 0..last) {
+            val tall = need(fewer)
+            val drawn = fit(zoom, upright, room, tall, fontScale)
+            // Drawn at [drawn] it is [drawn] / [zoom] as tall as measured; a pixel of rounding is no reason to leave a ticket out.
+            if (!upright || fewer == last || tall * drawn / zoom <= room + 1f) return fewer to drawn
+        }
+        return 0 to zoom // not reached: the last step returns
+    }
 }
 
 /**
@@ -322,10 +346,12 @@ internal fun Modifier.wrapCentre(): Modifier = wrapContentHeight(Alignment.Cente
 /**
  * A slide's column: clear of the bars at the top and of the song at the foot. On a phone held
  * upright with less room than [RecapFit.ROOM], drawn smaller to fit (RecapFit). It fills its room
- * when it fits, its gaps ([Grow]) sharing out what is spare, and scrolls where it does not.
+ * when it fits, its gaps ([Grow]) sharing out what is spare, and scrolls where it does not. A slide
+ * that measures itself ([fitContent]) may show up to [fewest] steps fewer (SlideRoom.fewer) where
+ * even the floor would leave it scrolling.
  */
 @Composable
-internal fun SlideColumn(fitContent: Boolean = false, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -336,7 +362,7 @@ internal fun SlideColumn(fitContent: Boolean = false, content: @Composable Colum
         val fontScale = LocalDensity.current.fontScale
         val zoom = RecapFit.zoom(maxWidth, maxHeight, RecapFit.ROOM, fontScale)
         if (fitContent) {
-            FittedSlide(zoom, maxWidth, maxHeight, fontScale, content)
+            FittedSlide(zoom, maxWidth, maxHeight, fontScale, fewest, content)
             return@BoxWithConstraints
         }
         val width = maxWidth / zoom
@@ -361,37 +387,45 @@ internal fun SlideColumn(fitContent: Boolean = false, content: @Composable Colum
 private class Measured {
     var room: Pair<Int, Int>? = null
     var zoom = 1f
+    var fewer = 0
 }
 
 /**
  * A slide that measures itself (SlideColumn's fitContent): laid out once with nothing spread out, to find how tall it is,
- * then drawn as much smaller as that needs to fit its room (RecapFit.fit), once for each size of room. Where even that is
- * not enough it scrolls, as every slide does.
+ * then drawn as much smaller as that needs to fit its room (RecapFit.fit), once for each size of room. Where even the floor
+ * is not enough it is measured again showing a step fewer, [fewest] at most (RecapFit.fitFewer); where that is not enough
+ * either, it scrolls, as every slide does.
  */
 @Composable
-private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, fewest: Int, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     val measured = remember { Measured() }
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
         val room = constraints.maxWidth to constraints.maxHeight
         if (measured.room != room) {
-            val need = subcompose("need") { SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, content) }
-                .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height } ?: 0
-            measured.zoom = RecapFit.fit(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), need.toFloat(), fontScale)
+            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest) { step ->
+                subcompose("need$step") { SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, step, content) }
+                    .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height }?.toFloat() ?: 0f
+            }
+            measured.zoom = drawn
+            measured.fewer = fewer
             measured.room = room
         }
-        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, content) }
+        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, content) }
             .map { it.measure(constraints) }
         layout(constraints.maxWidth, constraints.maxHeight) { body.forEach { it.place(0, 0) } }
     }
 }
 
-/** A slide's column drawn [zoom] times its size in a room of [maxWidth] by [maxHeight]; [measuring], only to find its height: nothing spread out, nothing scrolls. */
+/**
+ * A slide's column drawn [zoom] times its size in a room of [maxWidth] by [maxHeight], showing [fewer] steps fewer
+ * (SlideRoom.fewer); [measuring], only to find its height: nothing spread out, nothing scrolls.
+ */
 @Composable
-private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, fewer: Int, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     val width = maxWidth / zoom
     val height = maxHeight / zoom
     Zoomed(zoom) {
-        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale))
+        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer)
         val scroll = rememberScrollState()
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -461,7 +495,7 @@ internal fun Words(
 ) {
     val before = text.split(' ').filter { it.isNotEmpty() }
     val later = after.split(' ').filter { it.isNotEmpty() }
-    val gap = with(LocalDensity.current) { (style.fontSize * 0.24f).toDp() }
+    val gap = with(LocalDensity.current) { wordGap(style) }
     fun clear(i: Int, from: Float) = if (behind == null) Modifier else Modifier.overConfetti(s, "$behind/$i", from)
     // It only puts the words in order. The lines stay on the app's side of the page, over the lines under them, and what
     // is on the strip (a date, a song's title) is written as it is anywhere else in the app: with this direction on it too,
@@ -481,6 +515,51 @@ internal fun Words(
                 RisingWord(word, s, from, style, colour, clear(before.size + i, from))
             }
         }
+    }
+}
+
+/** The gap Words leaves between its words: about a quarter of the type. Whatever measures Words' lines takes it from here. */
+internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize * 0.24f).toDp()
+
+/**
+ * How wide [words] are on one line in [style] as Words lays them out, in px: each word as its Text measures it, and between
+ * each two the gap Words leaves (wordGap), rounded as FlowRow rounds it.
+ */
+internal fun wordsAcross(words: List<String>, style: TextStyle, measurer: TextMeasurer, density: Density): Int = with(density) {
+    words.sumOf { measurer.measure(it, style, softWrap = false).size.width } + wordGap(style).roundToPx() * (words.size - 1).coerceAtLeast(0)
+}
+
+/**
+ * [style], set smaller where the words it is for are wider than [room] px ([across] measures them in a style): just enough
+ * for them to keep to one line, as the Thanks slide sets its title, never below [least] of the size, where they had better
+ * wrap. Since Android 14 large text does not grow in a straight line, so a size k times smaller is not k times narrower:
+ * each try is measured again. A big heading broke as "reconnus à / l'oreille" at text size 2.0, and on a phone 360 dp wide
+ * at every size (3 Dec 2026, his answer: "yes, like Thanks").
+ */
+internal fun oneLine(style: TextStyle, room: Int, least: Float = 0.6f, across: (TextStyle) -> Int): TextStyle {
+    var k = 1f
+    var wide = across(style)
+    var tries = 0
+    while (wide > room && k > least && tries < 6) {
+        k = maxOf(least, k * room / wide * 0.99f)
+        wide = across(style.copy(fontSize = style.fontSize * k))
+        tries++
+    }
+    return if (k == 1f) style else style.copy(fontSize = style.fontSize * k)
+}
+
+/** [text] by Words in [style], set smaller where it would wrap, so that it keeps to one line (oneLine). */
+@Composable
+private fun OneLineWords(text: String, s: SlideScope, at: Float, style: TextStyle) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val room = constraints.maxWidth
+        val fitted = remember(text, style, room, density) {
+            val words = text.split(' ').filter { it.isNotEmpty() }
+            oneLine(style, room) { wordsAcross(words, it, measurer, density) }
+        }
+        Words(text, s, at = at, style = fitted, colour = s.paper.ink)
     }
 }
 
@@ -1327,8 +1406,9 @@ internal fun ArtistsSlide(s: SlideScope) {
 @Composable
 internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
     val r = s.shown.recap
-    // Measured to fit: a full year on a small phone has more to show than its room (RecapFit.fit).
-    SlideColumn(fitContent = true) { room ->
+    // Measured to fit: a full year on a small phone has more to show than its room (RecapFit.fit). Where three tickets don't
+    // fit even at the floor, the two newest stand alone (RecapFit.fitFewer); their numbers stay their places in the year.
+    SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0) { room ->
         Kick(stringResource(R.string.recap_only_kick), s)
         val heard = r.recognition
         val auto = r.auto
@@ -1337,7 +1417,7 @@ internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
                 // The spare room shared out as the mock has it: a little more above the tickets than under them, less at the foot.
                 TicketsHeading(heard, plan.big, s)
                 Grow(room, if (plan.big) 1f else 1.05f)
-                Tickets(plan.tickets, plan.big, s)
+                Tickets(if (room.fewer > 0) plan.tickets.take(2) else plan.tickets, plan.big, s)
                 Grow(room, if (plan.big) 0.93f else 1f)
                 val words = remember(s.visit) { LineWordsReach() }
                 val laid = LocalDensity.current.density
@@ -1393,7 +1473,8 @@ private fun ColumnScope.AutoFind(auto: AutoFinds, s: SlideScope, room: SlideRoom
 /**
  * How many songs were named by ear, on a strip, the rest of the heading rising after it; under it, from when to when, where
  * the days differ. Big, the strip stands alone and the words go on the line under it, as the mock has them: in one row they
- * broke after "named by" and left "ear" alone on the second line. The heading's measured foot marks the spot 12 dp under it
+ * broke after "named by" and left "ear" alone on the second line. Words under the strip keep to one line, a little smaller
+ * where they would wrap (OneLineWords). The heading's measured foot marks the spot 12 dp under it
  * that the burst, the triangle and the upper flower hang from (Spot.UNDER_HEADING, Choreography.under): no letter of it
  * comes nearer to them, on any phone, in any language, at any text size.
  */
@@ -1415,7 +1496,7 @@ private fun TicketsHeading(heard: Recognitions, big: Boolean, s: SlideScope) {
     ) {
         if (big) {
             Words("", s, at = 1.2f, style = RecapType.h1, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 6.dp))
-            Words(after, s, at = 1.5f, style = RecapType.h1, colour = s.paper.ink)
+            OneLineWords(after, s, at = 1.5f, style = RecapType.h1)
         } else {
             // One line where the strip and the words fit across, as measured; else the strip alone and the words under it, so
             // that no word is left alone on a line of its own (at text size 2.0, "[14 songs] named by / ear").
@@ -1425,20 +1506,19 @@ private fun TicketsHeading(heard: Recognitions, big: Boolean, s: SlideScope) {
                 val room = constraints.maxWidth
                 val across = remember(strip, after, room, density) {
                     with(density) {
-                        // As Words lays them out: the strip with its padding, 6 dp a side, then each word on its own, the gap
-                        // Words leaves before each. Measured as one string, the words' own spaces came out narrower than that
-                        // gap at text size 1.3, and the French broke as "[14 titres] reconnus à / l'oreille" (3 Dec 2026).
+                        // As Words lays them out: the strip with its padding, 6 dp a side, the gap before the first word, then
+                        // the words and their gaps (wordsAcross). Measured as one string, the words' own spaces came out narrower
+                        // than Words' gap at text size 1.3, and the French broke as "[14 titres] reconnus à / l'oreille" (3 Dec 2026).
                         val words = after.split(' ').filter { it.isNotEmpty() }
-                        val gap = (RecapType.h2.fontSize * 0.24f).toDp().roundToPx()
                         measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 2 * 6.dp.roundToPx() +
-                            words.sumOf { measurer.measure(it, RecapType.h2, softWrap = false).size.width + gap }
+                            wordGap(RecapType.h2).roundToPx() + wordsAcross(words, RecapType.h2, measurer, density)
                     }
                 }
                 if (across <= room) {
                     Words("", s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink, strip = strip, after = after, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
                 } else Column {
                     Words("", s, at = 1.2f, style = RecapType.h2, colour = s.paper.ink, strip = strip, stripAt = 1.2f, stripTurn = -2.5f, modifier = Modifier.padding(top = 4.dp))
-                    Words(after, s, at = 1.5f, style = RecapType.h2, colour = s.paper.ink)
+                    OneLineWords(after, s, at = 1.5f, style = RecapType.h2)
                 }
             }
         }

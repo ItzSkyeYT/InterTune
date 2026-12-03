@@ -36,8 +36,8 @@ class RecapOnlyFlowerTest {
         assertEquals(mapOf(ActorId.A to Spot.UNDER_HEADING, ActorId.B to Spot.UNDER_HEADING, ActorId.C to Spot.UNDER_HEADING), many.filterValues { it.at != null }.mapValues { it.value.at })
         assertTrue(body("private fun TicketsHeading(").contains("s.stage.anchors.put(s.visit, Spot.UNDER_HEADING,"))
         assertTrue(slides.contains("stage.anchors.put(s.visit, Spot.TICKETS_FLOWER,"))
-        // Each lead is drawn: the tickets, Auto's find, the rooms' huddle.
-        assertTrue(slide.contains("Tickets(plan.tickets"))
+        // Each lead is drawn: the tickets (the two newest where three don't fit even at the floor), Auto's find, the rooms' huddle.
+        assertTrue(slide.contains("Tickets(if (room.fewer > 0) plan.tickets.take(2) else plan.tickets"))
         assertTrue(slide.contains("AutoFind(auto"))
         assertTrue(slide.contains("OnlyHero(s, room)"))
     }

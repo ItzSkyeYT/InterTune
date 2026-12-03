@@ -20,10 +20,13 @@ import com.dd3boh.outertune.recap.SongAmount
 import com.dd3boh.outertune.recap.TopSong
 import com.dd3boh.outertune.recap.WhereFrom
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -291,13 +294,60 @@ class RecapOnlyTicketsTest {
         // Measured word by word, as Words lays them out: as one string, the words' own spaces were narrower than Words'
         // gap at text size 1.3, and the French broke as "[14 titres] reconnus à / l'oreille" (3 Dec 2026).
         assertTrue(heading.contains("measurer.measure(strip, RecapType.h2, softWrap = false).size.width + 2 * 6.dp.roundToPx() +"))
-        assertTrue(heading.contains("words.sumOf { measurer.measure(it, RecapType.h2, softWrap = false).size.width + gap }"))
+        assertTrue(heading.contains("wordGap(RecapType.h2).roundToPx() + wordsAcross(words, RecapType.h2, measurer, density)"))
         assertFalse(heading.contains("measurer.measure(after,"))
-        // The gap is the one Words leaves between its words, rounded as FlowRow rounds it; the strip's padding is Strip's.
-        assertTrue(heading.contains("val gap = (RecapType.h2.fontSize * 0.24f).toDp().roundToPx()"))
-        assertTrue(code.contains("val gap = with(LocalDensity.current) { (style.fontSize * 0.24f).toDp() }"))
+        // The gap is the one Words leaves between its words (one function for both), rounded as FlowRow rounds it; the
+        // strip's padding is Strip's.
+        assertTrue(code.contains("val gap = with(LocalDensity.current) { wordGap(style) }"))
+        assertTrue(code.contains("internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize * 0.24f).toDp()"))
+        assertTrue(body("internal fun wordsAcross(").contains(
+            "words.sumOf { measurer.measure(it, style, softWrap = false).size.width } + wordGap(style).roundToPx() * (words.size - 1).coerceAtLeast(0)"
+        ))
         assertTrue(code.contains(".padding(horizontal = 6.dp, vertical = 1.dp)"))
-        assertEquals(2, Regex("Words\\(after, s, at = 1.5f").findAll(heading).count())
+        // Under the strip, big (the thin year) or not, the words keep to one line, a little smaller where they would wrap:
+        // the thin year's French broke as "reconnus à / l'oreille" at text size 2.0, and on a phone 360 dp wide at every
+        // size (his answer of 3 Dec 2026: "yes, like Thanks").
+        assertTrue(heading.contains("OneLineWords(after, s, at = 1.5f, style = RecapType.h1)"))
+        assertTrue(heading.contains("OneLineWords(after, s, at = 1.5f, style = RecapType.h2)"))
+        assertFalse(Regex("(?<![A-Za-z])Words\\(after,").containsMatchIn(heading))
+        val oneLine = body("private fun OneLineWords(")
+        assertTrue(oneLine.contains("oneLine(style, room) { wordsAcross(words, it, measurer, density) }"))
+        assertTrue(oneLine.contains("Words(text, s, at = at, style = fitted, colour = s.paper.ink)"))
+    }
+
+    @Test
+    fun `a heading's words are set just small enough to keep to one line, never below the floor`() {
+        val style = TextStyle(fontSize = 46.sp)
+        // As Android 14 draws large text: a part of the width does not shrink with the size, so k times smaller is wider
+        // than k times as wide.
+        val across = { s: TextStyle -> (s.fontSize.value * 8f + 120f).toInt() }
+        assertSame("it fits: as it is", style, oneLine(style, 600, across = across))
+        val fitted = oneLine(style, 400, across = across)
+        assertTrue("on one line: ${across(fitted)}", across(fitted) <= 400)
+        assertTrue("only as much smaller as it needs: ${across(fitted)}", across(fitted) > 380)
+        assertEquals("never below the floor", 46f * 0.6f, oneLine(style, 100, across = across).fontSize.value, 0.001f)
+    }
+
+    @Test
+    fun `three tickets that don't fit even at the floor become the two newest, and the floor stays`() {
+        // His answer of 3 Dec 2026, "one ticket fewer": French at text size 2.0 on a phone 360 dp wide ran half a line under
+        // the song's bar. Measured at zoom 1: 1000 px with three tickets, 820 with two, in a room of 650 (the floor gives 700).
+        val need = { fewer: Int -> if (fewer == 0) 1000f else 820f }
+        val (fewer, zoom) = RecapFit.fitFewer(1f, true, 650f, 1f, 1, need)
+        assertEquals(1, fewer)
+        assertEquals("two, drawn just small enough", 650f / 820f, zoom, 0.0001f)
+        assertEquals("three that fit at the floor stay three", 0 to 0.75f, RecapFit.fitFewer(1f, true, 750f, 1f, 1, need))
+        assertEquals("never more steps than the slide allows", 0, RecapFit.fitFewer(1f, true, 650f, 1f, 0, need).first)
+        assertEquals("on its side it scrolls with all three", 0 to 1f, RecapFit.fitFewer(1f, false, 650f, 1f, 1, need))
+        assertEquals("two that still don't fit stay at the floor and scroll", 1 to RecapFit.LEAST, RecapFit.fitFewer(1f, true, 400f, 1f, 1, need))
+        // The slide: one step fewer where it has three tickets, the two newest (latest first), numbered as they were.
+        val only = body("internal fun OnlySlide(")
+        assertTrue(only.contains("SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0) { room ->"))
+        assertTrue(only.contains("Tickets(if (room.fewer > 0) plan.tickets.take(2) else plan.tickets, plan.big, s)"))
+        val fitted = body("private fun FittedSlide(")
+        assertTrue(fitted.contains("RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest) { step ->"))
+        assertTrue(fitted.contains("SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, content)"))
+        assertTrue(body("private fun SlideBody(").contains("SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer)"))
     }
 
     @Test
@@ -308,11 +358,11 @@ class RecapOnlyTicketsTest {
         assertEquals("never below the floor", RecapFit.LEAST, RecapFit.fit(1f, true, 1000f, 5000f, 1f), 0f)
         assertEquals("large text never below its usual size", 1f / 1.3f, RecapFit.fit(1f, true, 1000f, 5000f, 1.3f), 0.0001f)
         assertEquals("on its side it scrolls", 1f, RecapFit.fit(1f, false, 1000f, 5000f, 1f), 0f)
-        assertTrue(body("internal fun OnlySlide(").contains("SlideColumn(fitContent = true) { room ->"))
+        assertTrue(body("internal fun OnlySlide(").contains("SlideColumn(fitContent = true, fewest = "))
         // Measured once for each size of room, with nothing spread out and nothing scrolling.
         val fitted = body("private fun FittedSlide(")
         assertTrue(fitted.contains("if (measured.room != room) {"))
-        assertTrue(fitted.contains("SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, content)"))
+        assertTrue(fitted.contains("SlideBody(zoom, maxWidth, maxHeight, fontScale, measuring = true, step, content)"))
         assertTrue(body("private fun SlideBody(").contains("if (measuring) Modifier else Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).heightIn(min = height)"))
     }
 
