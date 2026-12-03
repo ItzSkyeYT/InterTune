@@ -1299,6 +1299,15 @@ fun BottomSheetPlayer(
                 if (menuAtTop) menuCircle()
             }
 
+            // Where the buttons by the title stand in this layout, and there is always a place: see titleButtonsPlace.
+            val titleButtons = titleButtonsPlace(
+                landscape = isLandscape,
+                tablet = tabletTwoPane,
+                wide = wideScreen,
+                small = compactPlayer,
+                style = buttonsStyle,
+            )
+
             /**
              * Classic's four circles in a small window, two in a column on each side of the cover:
              * queue and sleep timer on the left, like and the menu on the right. The window is
@@ -1306,7 +1315,7 @@ fun BottomSheetPlayer(
              * circles above the title took height the cover could have had. On a keypad, left and
              * right from the cover reach them.
              */
-            val classicBesideCover = compactPlayer && buttonsStyle == PlayerButtonsStyle.CLASSIC
+            val classicBesideCover = titleButtons == TitleButtonsPlace.BESIDE_COVER
             val classicSideColumn: @Composable (Boolean) -> Unit = { left ->
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -1467,7 +1476,8 @@ fun BottomSheetPlayer(
             val actionButtons = if (buttonsStyle == PlayerButtonsStyle.CONNECTED) connectedButtons else classicButtons
 
             /**
-             * Whether the buttons by the title sit beside it, sharing its line.
+             * Whether the buttons by the title sit beside it, sharing its line, or in a row above
+             * it. titleButtonsPlace says which, in every layout.
              *
              * Always in portrait. Phone landscape used to put them in a row above the title, and a
              * long title then ran on right underneath share and like, touching them wherever the
@@ -1476,21 +1486,20 @@ fun BottomSheetPlayer(
              * row at the top of the two-pane column, lined up with the artwork, and narrow
              * landscape keeps the buttons above the title.
              *
-             * A tablet in landscape shows them nowhere, and keeps it that way unless the queue is
-             * on a button in Classic. Classic's queue button lives in its row of circles, and
-             * without that row the saved queues would be out of reach, so the row sits beside the
-             * title there too. Connected's queue button is in the row under the controls, which a
-             * tablet already shows.
+             * A tablet in landscape has them beside the title too, as upright: its left pane is the
+             * upright player's column. It used to show them nowhere unless Classic's queue circle
+             * needed them, so a tablet had no like button, and in Classic, the default, no
+             * three-dots button either: nothing on its player opened the menu (a Galaxy Tab S9 FE,
+             * on Discord, 3 Dec 2026). Its cast button stays at the top right (castShown), so there
+             * is still only one.
              *
              * A small window puts Classic's circles beside the cover instead (see classicBesideCover):
              * four circles beside the title left the title a few letters on a keypad phone, and a
              * row of them above it took height from the cover. Connected's pair stays beside the
              * title, with the queue in the row under the controls.
              */
-            val buttonsAboveTitle = isLandscape && !tabMode && !wideScreen
-            val buttonsBesideTitle = (!isLandscape && !classicBesideCover) ||
-                (landscapeTwoPane && buttonsStyle == PlayerButtonsStyle.CONNECTED) ||
-                (tabMode && queueAsButton && buttonsStyle == PlayerButtonsStyle.CLASSIC)
+            val buttonsAboveTitle = titleButtons == TitleButtonsPlace.ABOVE_TITLE
+            val buttonsBesideTitle = titleButtons == TitleButtonsPlace.BESIDE_TITLE
 
             // Lyrics, the sleep timer and the menu under the transport controls, filled while the
             // thing they control is on. The timer shows what is left, so a running timer is visible
@@ -2176,7 +2185,7 @@ fun BottomSheetPlayer(
                         // Classic's buttons sit at the very top of the column rather than riding
                         // the centred block, so they line up with the top of the artwork.
                         // Connected's pair sits beside the title instead, see buttonsBesideTitle.
-                        if (!buttonsBesideTitle) {
+                        if (titleButtons == TitleButtonsPlace.TOP_OF_COLUMN) {
                             Row(
                                 horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2279,10 +2288,11 @@ fun BottomSheetPlayer(
                             }
                         }
 
-                        // A tablet's two panes show no buttons by the title, so the cast button stays laid
-                        // over the empty top right corner there, under the status bar, so nothing else on
-                        // the player moves or changes size for it. Everywhere else it is one of the
-                        // player's buttons since 0.13 (PlayerPin.CAST, his word of 20 Nov 2026).
+                        // A tablet's two panes keep the cast button where they always had it, laid over the
+                        // empty top right corner, under the status bar, so nothing else on the player moves
+                        // or changes size for it; their buttons by the title leave it out (castShown).
+                        // Everywhere else it is one of the player's buttons since 0.13 (PlayerPin.CAST, his
+                        // word of 20 Nov 2026).
                         if (tabletTwoPane) {
                             CastButton(
                                 tint = onBackgroundColor,
@@ -2563,6 +2573,41 @@ private val NO_COVER_GRADIENT = listOf(Color(0xFF595959), Color(0xFF0D0D0D))
  */
 internal fun landscapeCoverSide(shortSide: Dp, gutter: Dp = PlayerHorizontalPadding): Dp =
     (shortSide - gutter * 2).coerceAtLeast(0.dp)
+
+/** Where the buttons by the title stand, Classic's circles or Connected's pair: see [titleButtonsPlace]. */
+internal enum class TitleButtonsPlace {
+    /** On the title's line, after it. */
+    BESIDE_TITLE,
+
+    /** In a row of their own above the title. */
+    ABOVE_TITLE,
+
+    /** At the top of the controls' column, level with the top of the cover. */
+    TOP_OF_COLUMN,
+
+    /** In two columns, one on each side of the cover. */
+    BESIDE_COVER,
+}
+
+/**
+ * Where the player puts the buttons by the title in each of its layouts. There is always a place:
+ * they hold like, the pins and, by default in Classic, the three-dots button, which nothing else on
+ * the player has.
+ *
+ * Upright, beside the title. A tablet on its side ([tablet], the tablet layout) the same, its left
+ * pane being the upright player's column: until 3 Dec 2026 it had them nowhere, unless Classic's
+ * queue circle needed them. A phone on its side wide enough for two panes ([wide]) has Connected's
+ * pair beside the title and Classic's circles at the top of the controls' column, and one too
+ * narrow for them a row above the title. A small window ([small], only ever upright) puts Classic's
+ * circles on each side of the cover.
+ */
+internal fun titleButtonsPlace(landscape: Boolean, tablet: Boolean, wide: Boolean, small: Boolean, style: PlayerButtonsStyle): TitleButtonsPlace = when {
+    small && style == PlayerButtonsStyle.CLASSIC -> TitleButtonsPlace.BESIDE_COVER
+    !landscape || tablet -> TitleButtonsPlace.BESIDE_TITLE
+    !wide -> TitleButtonsPlace.ABOVE_TITLE
+    style == PlayerButtonsStyle.CONNECTED -> TitleButtonsPlace.BESIDE_TITLE
+    else -> TitleButtonsPlace.TOP_OF_COLUMN
+}
 
 /**
  * Whether some queue list is genuinely on screen right now, i.e. whether the adaptive queue must

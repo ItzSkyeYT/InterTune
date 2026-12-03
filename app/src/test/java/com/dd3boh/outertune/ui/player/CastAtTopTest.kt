@@ -20,7 +20,8 @@ import java.io.File
  * toggleable"), and a badge on the mini player's cover while a room or a cast is on, all behind
  * CAST_AT_TOP. The button stood alone at the top right until 20 Nov 2026, when it became one of the
  * player's buttons by the title (his word: "it looks bad on both portrait and landscape"; CastPinTest);
- * a tablet, which shows no buttons by the title, keeps it at the top right. Partly read from the
+ * a tablet keeps it at the top right, where it always had it, and leaves it out of its buttons by the
+ * title (TitleButtonsTest). Partly read from the
  * source, as the flag tests are: what Compose draws where cannot be looked at on the JVM.
  */
 class CastAtTopTest {
