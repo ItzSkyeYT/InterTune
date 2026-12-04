@@ -79,6 +79,38 @@ class AutoUnchangedTest {
         }, "Auto stored")
     }
 
+    /**
+     * The 0.14 engine's Auto (NewAuto) is Familiar first with the mix learned, the ranker, three cards an artist and,
+     * since step 4 (4 Dec 2026), new songs lifted by the last songs heard. With Unreleased.NEW_ENGINE off, which is every
+     * build but the preview ones, none of it may reach a row: Auto through NewAuto is the classic Auto, to the bit,
+     * wherever the slider stands.
+     */
+    @Test
+    fun `with the 0_14 engine's flag off, Auto through NewAuto is still every one of these rows`() {
+        for (adventurousness in listOf(0, 50, 100)) {
+            assertEquals(Lean.AUTO, NewAuto.lean(Lean.AUTO, on = false))
+            val got = AutoRows.lines { input, weights, p, dial, neverPlayed, random, lastFmShare ->
+                EngineRow.build(input, weights, NewAuto.params(p, Lean.AUTO, on = false, adventurousness), dial, neverPlayed, random, lastFmShare,
+                    NewAuto.lean(Lean.AUTO, on = false))
+            }
+            same(before, got, "flag off, adventurousness $adventurousness")
+        }
+        // And with it on, Auto is another row wherever its lean applies on the big library: the flag is what keeps these
+        // lines, not a new Auto that happens to change nothing.
+        var applies = 0
+        for ((i, build) in builds.withIndex()) {
+            val (case, dice) = build
+            val got = AutoRows.line(case, dice) { input, weights, p, dial, neverPlayed, random, lastFmShare ->
+                EngineRow.build(input, weights, NewAuto.params(p, Lean.AUTO, on = true, 50), dial, neverPlayed, random, lastFmShare,
+                    NewAuto.lean(Lean.AUTO, on = true))
+            }
+            if (case.small || Lean.applied(NewAuto.lean(Lean.AUTO, on = true), case.chip, case.neverPlayed) == Lean.AUTO) continue
+            applies++
+            assertNotEquals("flag on, ${before[i].substringBefore('\t')}", before[i].split('\t')[1], got.split('\t')[1])
+        }
+        assertEquals("builds on the big library where the new Auto's lean applies", 60, applies)
+    }
+
     @Test
     fun `a lean set aside by a chip or New songs only is that row too, so is one with too little to give, and one that applies is another`() {
         for (lean in Lean.entries.filter { it != Lean.AUTO }) {

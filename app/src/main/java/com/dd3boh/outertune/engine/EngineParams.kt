@@ -78,9 +78,10 @@ data class EngineParams(
     /** The share is read over this many of the latest listens heard well, those started from the engine's own rows left out. */
     val mixWindowListens: Int = 300,
     /**
-     * The 0.14 engine's step 4, a test only a trial arm turns on (TrialArm's recent<N>): in the lanes that hold new
-     * songs, a song never heard well gains this times the vote of the songs heard well whose related lists name it, each
-     * by how recently it was heard (RecentReferrers in :recs). 0, as everywhere in the app, leaves every row as it was.
+     * The 0.14 engine's step 4: in the lanes that hold new songs, a song never heard well gains this times the vote of
+     * the songs heard well whose related lists name it, each by how recently it was heard (RecentReferrers in :recs).
+     * NewAuto sets it (NEW_RECENT) for Auto under Unreleased.NEW_ENGINE; 0, as for every other row, leaves the row as it
+     * was. TrialArm's recent<N> tries other weights.
      */
     val newRecent: Double = 0.0,
     /** Where the share starts on a new install, and how many listens that start counts as. */

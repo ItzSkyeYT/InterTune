@@ -15,7 +15,8 @@ import kotlin.random.Random
 /**
  * The 0.14 engine's step 4 (experiments/features/recs-engine-014/STEP4.md): in the lanes that hold new songs, a song never
  * heard well gains [EngineParams.newRecent] times the vote of the songs heard well whose related lists name it, each by how
- * recently it was heard ([RecentReferrers]). Only a trial arm turns it on (TrialArm's recent<N>); the app never does.
+ * recently it was heard ([RecentReferrers]). A trial arm turns it on (TrialArm's recent<N>), and since 4 Dec 2026 the new
+ * Auto under Unreleased.NEW_ENGINE at weight 2 (NewAuto); nothing else does.
  */
 class NewRecentTest {
     private val base = "MIX+ranker+cap3"
@@ -24,7 +25,7 @@ class NewRecentTest {
     private fun auto(p: EngineParams) = p.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3)
 
     @Test
-    fun `the arm is the 21 Oct Auto with the lift and nothing else, and the app never turns it on`() {
+    fun `the arm is the 21 Oct Auto with the lift and nothing else, and only the new Auto turns it on`() {
         assertEquals(0.0, EngineParams.DEFAULT.newRecent, 0.0)
         assertEquals(0.0, TrialArm.params(base).newRecent, 0.0)
         val arm = TrialArm.params("$base+recent10")
@@ -32,8 +33,12 @@ class NewRecentTest {
         assertEquals(TrialArm.params(base), arm.copy(newRecent = 0.0))
         assertEquals(TrialArm.lean(base), TrialArm.lean("$base+recent10"))
         assertEquals(0.5, TrialArm.params("$base+recent5").newRecent, 0.0)
-        // Whatever the slider says, what the flag builds as Auto carries no lift.
-        for (a in listOf(0, 50, 100)) assertEquals(0.0, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a).newRecent, 0.0)
+        // Since 4 Dec 2026 what the flag builds as Auto carries it at the crowd's weight, whatever the slider; with the flag
+        // off it carries none (NewAutoTest, AutoUnchangedTest).
+        for (a in listOf(0, 50, 100)) {
+            assertEquals(2.0, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a).newRecent, 0.0)
+            assertEquals(0.0, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = false, adventurousness = a).newRecent, 0.0)
+        }
     }
 
     @Test

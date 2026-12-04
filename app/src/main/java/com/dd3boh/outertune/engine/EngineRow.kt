@@ -318,9 +318,9 @@ object EngineRow {
         val cache = HashMap<String, DoubleArray>()
         fun x(id: String) = cache.getOrPut(id) { Features.of(id, ctx) }
 
-        // The 0.14 engine's step 4, a test that only a trial arm turns on: how many songs heard well since each song heard
-        // well was last heard, for the lift a new song gets from the recent songs whose related lists name it. With
-        // newRecent at 0, as in the app, nothing is worked out and every score is as it was.
+        // The 0.14 engine's step 4, on in the new Auto (NewAuto): how many songs heard well since each song heard well was
+        // last heard, for the lift a new song gets from the recent songs whose related lists name it. With newRecent at 0,
+        // as for every other row, nothing is worked out and every score is as it was.
         val heardSince: Map<String, Int> = if (p.newRecent == 0.0) emptyMap() else RecentReferrers.since(
             input.listens.filter { l ->
                 l.learn && Signals.engagement(l, input.songs[l.songId]?.likedAt?.takeIf { l.songId !in stats.bulkLikeSongIds }, p) >= p.justPlayedEngagement

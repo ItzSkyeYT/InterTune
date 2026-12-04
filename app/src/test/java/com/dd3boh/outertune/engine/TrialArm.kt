@@ -15,11 +15,17 @@ package com.dd3boh.outertune.engine
  * lifted by how recently the songs naming them were heard, at a weight of N tenths (newRecent).
  * FAMILIAR+cap4 is Familiar first with four cards an artist; MIX+newall+ranker the learned mix
  * with both; MIX+ranker+cap3+recent10 the 21 Oct Auto with step 4's signal at weight one.
+ * [NEW_AUTO] is the row the app builds as Auto under Unreleased.NEW_ENGINE, through NewAuto itself,
+ * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20 (NewAutoTest).
  */
 object TrialArm {
-    fun lean(name: String): Lean = name.substringBefore('+').let { if (it == "MIX") Lean.FAMILIAR else Lean.valueOf(it) }
+    const val NEW_AUTO = "NEWAUTO"
+
+    fun lean(name: String): Lean = if (name == NEW_AUTO) NewAuto.lean(Lean.AUTO, on = true)
+        else name.substringBefore('+').let { if (it == "MIX") Lean.FAMILIAR else Lean.valueOf(it) }
 
     fun params(name: String): EngineParams {
+        if (name == NEW_AUTO) return NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50)
         val parts = name.split('+')
         return parts.drop(1).fold(if (parts[0] == "MIX") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT) { p, change ->
             if (change == "ranker") return@fold p.copy(familiarRanker = true)

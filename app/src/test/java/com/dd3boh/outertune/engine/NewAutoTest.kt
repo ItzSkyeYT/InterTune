@@ -23,10 +23,14 @@ class NewAutoTest {
     private fun code(path: String) = File(main, path).readText()
 
     @Test
-    fun `under the flag Auto is the arm that was measured, MIX+ranker+cap3`() {
-        assertEquals(TrialArm.lean("MIX+ranker+cap3"), NewAuto.lean(Lean.AUTO, on = true))
-        // The slider in the middle nudges nothing, so the row is the measured arm exactly.
-        assertEquals(TrialArm.params("MIX+ranker+cap3"), NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50))
+    fun `under the flag Auto is the arm that was measured, MIX+ranker+cap3 with step 4's lift at weight 2`() {
+        assertEquals(TrialArm.lean("MIX+ranker+cap3+recent20"), NewAuto.lean(Lean.AUTO, on = true))
+        // The slider in the middle nudges nothing, so the row is the measured arm exactly (STEP4.md, 3 Dec 2026).
+        assertEquals(TrialArm.params("MIX+ranker+cap3+recent20"), NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50))
+        assertEquals(2.0, NewAuto.NEW_RECENT, 0.0)
+        // The judges' name for what the flag builds is that very row, so a judge of it judges the wiring, not a recipe.
+        assertEquals(NewAuto.lean(Lean.AUTO, on = true), TrialArm.lean(TrialArm.NEW_AUTO))
+        assertEquals(NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50), TrialArm.params(TrialArm.NEW_AUTO))
     }
 
     @Test
@@ -36,6 +40,17 @@ class NewAutoTest {
         assertTrue("left: ${left.mixNudge}", left.mixNudge < 0)
         assertTrue("right: ${right.mixNudge}", right.mixNudge > 0)
         assertEquals(MixShare.nudge(0), left.mixNudge)
+    }
+
+    @Test
+    fun `the lift is the new Auto's alone, whatever the slider`() {
+        for (a in listOf(0, 25, 50, 75, 100)) {
+            assertEquals(NewAuto.NEW_RECENT, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a).newRecent, 0.0)
+            assertEquals(0.0, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = false, adventurousness = a).newRecent, 0.0)
+            for (lean in Lean.entries.filter { it != Lean.AUTO }) {
+                assertEquals("$lean", 0.0, NewAuto.params(EngineParams.DEFAULT, lean, on = true, adventurousness = a).newRecent, 0.0)
+            }
+        }
     }
 
     @Test

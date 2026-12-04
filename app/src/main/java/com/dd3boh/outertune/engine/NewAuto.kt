@@ -13,10 +13,21 @@ package com.dd3boh.outertune.engine
  * order, three cards an artist. On 467 Last.fm listeners it held the session's first song 0.170 of the time against
  * today's Auto's 0.035, and 0.268 against 0.048 on his own history (experiments/features/recs-014/BASELINE.md).
  *
+ * Since 4 Dec 2026 (the engine's step 4) its new songs are lifted by how recently the songs that name them were heard,
+ * at [NEW_RECENT]: measured as "MIX+ranker+cap3+recent20", it found 29 of the new songs the crowd went on to play against
+ * 19, at the same hit@20 (0.172 against 0.170), and 0.267 against 0.268 on his history
+ * (experiments/features/recs-engine-014/STEP4.md).
+ *
  * It stands in for Auto and nothing else: a lean the listener picks is built as it always was, Discover keeps its own
  * settings, and with the flag off Auto is today's blend, the fallback. Plain functions, so the JVM tests cover them.
  */
 object NewAuto {
+    /**
+     * How much a new song's score gains from the vote of the songs recently heard that name it (EngineParams.newRecent):
+     * the crowd's pick among 1, 2 and 4 on 3 Dec 2026, by the rule written down before the numbers were in.
+     */
+    const val NEW_RECENT = 2.0
+
     /** Whether the row for the listener's [chosen] lean is the new Auto's, with the flag [on]. */
     fun applies(chosen: Lean, on: Boolean): Boolean = on && chosen == Lean.AUTO
 
@@ -27,8 +38,11 @@ object NewAuto {
      */
     fun lean(chosen: Lean, on: Boolean): Lean = if (applies(chosen, on)) Lean.FAMILIAR else chosen
 
-    /** The engine's parameters for that row: [p] with the mix learned and nudged by [adventurousness] (0 to 100), or [p] as it is. */
+    /**
+     * The engine's parameters for that row: [p] with the mix learned and nudged by [adventurousness] (0 to 100), and new
+     * songs lifted at [NEW_RECENT], or [p] as it is.
+     */
     fun params(p: EngineParams, chosen: Lean, on: Boolean, adventurousness: Int): EngineParams =
-        if (applies(chosen, on)) p.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3, mixNudge = MixShare.nudge(adventurousness))
+        if (applies(chosen, on)) p.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3, mixNudge = MixShare.nudge(adventurousness), newRecent = NEW_RECENT)
         else p
 }
