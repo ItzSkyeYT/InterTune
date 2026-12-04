@@ -359,7 +359,7 @@ internal class RecapStage(
     }
 
     private fun posesOf(page: PageState): List<Poses> {
-        val sets = page.kind?.let { Choreography.of(it, page.step) } ?: Choreography.start
+        val sets = page.kind?.let { Choreography.of(it, page.step, slides.getOrNull(page.at - 1)?.only) } ?: Choreography.start
         return page.shapes?.let { CoverLook.recolour(sets, it) } ?: sets
     }
 
@@ -525,7 +525,8 @@ internal class RecapStage(
             if (p.at != null) {
                 val spot = anchors.get(visit, p.at)
                 val c = spot?.center ?: at(207f, 368f)
-                x = c.x + p.dx * unit
+                // A pose that also gives x is placed across by the design and down by its spot (the tickets' burst).
+                x = if (!p.x.isNaN()) p.x / 414f * size.width else c.x + p.dx * unit
                 y = c.y + p.dy * unit
                 if (!p.fit.isNaN() && spot != null && spot.width > 0f) side = p.fit * spot.width
             } else {

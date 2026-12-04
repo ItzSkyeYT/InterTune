@@ -3197,14 +3197,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <!-- For translators: (lit) and (ringed) name how the slide draws those dots: lit up brighter, and with a ring round them. -->
     <string name="recap_auto_kept">You played %1$s of them three times or more (lit) and liked %2$s (ringed).</string>
-    <plurals name="recap_by_ear">
-        <item quantity="one">%1$s song named by ear</item>
-        <item quantity="other">%1$s songs named by ear</item>
-    </plurals>
     <string name="recap_by_ear_from_to">From %1$s to %2$s</string>
-    <string name="recap_by_ear_on">On %1$s</string>
-    <string name="recap_by_ear_both_on">Both on %1$s</string>
-    <string name="recap_by_ear_all_on">All on %1$s</string>
     <plurals name="recap_rooms">
         <item quantity="one">%1$s room with %2$s</item>
         <item quantity="other">%1$s rooms with %2$s</item>
@@ -3214,6 +3207,33 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%1$s friends</item>
     </plurals>
     <string name="recap_listen_together">Listen together</string>
+    <!-- For translators: the heading over the songs named by ear, each drawn as a ticket. It comes in two parts, this one on a strip ("2 songs"), then recap_by_ear_after ("named by ear"). -->
+    <plurals name="recap_by_ear_strip">
+        <item quantity="one">%1$s song</item>
+        <item quantity="other">%1$s songs</item>
+    </plurals>
+    <!-- For translators: the rest of the heading, after recap_by_ear_strip. The count is on the strip before it. -->
+    <plurals name="recap_by_ear_after">
+        <item quantity="one">named by ear</item>
+        <item quantity="other">named by ear</item>
+    </plurals>
+    <!-- For translators: on a song's ticket, its place among the songs named by ear this year. "No. 2" is the second. -->
+    <string name="recap_ticket_number">No. %1$s</string>
+    <!-- For translators: under "Auto found you" and the song's title. %2$s is a date. -->
+    <plurals name="recap_auto_plays_since_line">
+        <item quantity="one">%1$s play since %2$s</item>
+        <item quantity="other">%1$s plays since %2$s</item>
+    </plurals>
+    <plurals name="recap_own_files">
+        <item quantity="one">%1$s play of your own files</item>
+        <item quantity="other">%1$s plays of your own files</item>
+    </plurals>
+    <string name="recap_own_files_line">Songs on this phone</string>
+    <plurals name="recap_widget_plays">
+        <item quantity="one">%1$s play from the widget</item>
+        <item quantity="other">%1$s plays from the widget</item>
+    </plurals>
+    <string name="recap_widget_line">On your home screen</string>
     <string name="recap_top_songs_kick">Your top songs</string>
     <string name="recap_tap_for_number">Tap for number %1$s</string>
     <string name="recap_tap_for_one">Tap for your number one</string>

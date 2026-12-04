@@ -109,7 +109,8 @@ object RecapReader {
             recap.topSongs.mapTo(this) { it.songId }
             recap.topArtists.mapTo(this) { it.topSongId }
             recap.auto?.let { add(it.stuck.songId) }
-            recap.recognition?.let { addAll(it.songIds) }
+            // The tickets' songs too: where the history was cleared, their titles are the songs' own.
+            recap.recognition?.let { heard -> addAll(heard.songIds); heard.latest.mapNotNullTo(this) { it.songId } }
             recap.newArtists?.bestFind?.let { add(it.topSongId) }
             recap.mostSkipped?.let { k -> add(k.songId); k.more.mapTo(this) { it.songId } }
             recap.whereFrom?.rows?.mapTo(this) { it.songId }

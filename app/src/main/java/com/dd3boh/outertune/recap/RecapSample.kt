@@ -22,7 +22,10 @@ import com.dd3boh.outertune.constants.RecapRevealedEarlyKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.ViewedPollIdsKey
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Listen
+import com.dd3boh.outertune.db.entities.SongArtistMap
+import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.engine.ContextChip
 import com.dd3boh.outertune.migration.ImportSearch
 import com.dd3boh.outertune.models.toMediaMetadata
@@ -56,6 +59,11 @@ import kotlin.random.Random
  * year's Recap (RecapNote), a day apart up to a year ago today, and opens the Recap with open: the
  * slide "A note from your past self" can be seen on a phone that has none. With `--ei slow 3` it only slows the
  * sealing of a note down (NoteSeal), to film it on an emulator that draws few frames a second.
+ *
+ * For Only on InterTune's tickets (3 Dec 2026): `--ez unmatched true` names the songs heard by ear as tester Ti-Die's were,
+ * matched to no YouTube song; `--ei heard 14` names that many, spread over the year; `--ei files 312` writes eight made-up
+ * files of the phone's own to the library and plays them that often; `--ei widget 18` plays that often from the widget.
+ * Ti-Die's thin year: `--ez ear true --ez unmatched true --ei files 40`. A full one: `--ei heard 14 --ei files 312 --ei widget 18`.
  *
  * It finds about thirty well-known songs by name with the import's own anonymous search (a
  * search each, a second and a half apart), keeps the songs each search lists after the first as
@@ -115,6 +123,14 @@ object RecapSample {
                 val local = intent.getBooleanExtra("local", false)
                 // A year from 5 January, with all four seasons (RecapMoments' seasons, 24 Nov 2026).
                 val long = intent.getBooleanExtra("long", false)
+                // Only on InterTune's tickets and lines (3 Dec 2026): songs named by ear matched to no YouTube song, as tester
+                // Ti-Die's were; how many were named; plays of the phone's own files; plays from the widget.
+                val more = More(
+                    unmatched = intent.getBooleanExtra("unmatched", false),
+                    heard = intent.getIntExtra("heard", 2).coerceIn(1, 60),
+                    files = intent.getIntExtra("files", 0).coerceIn(0, 2000),
+                    widget = intent.getIntExtra("widget", 0).coerceIn(0, 500),
+                )
                 // Notes sealed for last year's Recap, split on "|", written a day apart up to a year ago today, so that this
                 // year's opens with them (NOTE_READ): nothing else is written.
                 intent.getStringExtra("note")?.let { all ->
@@ -150,7 +166,7 @@ object RecapSample {
                         return@launch
                     }
                     try {
-                        if (write(app, database, reveal, plain, local, ear, long) && open) RecapDoor.open(LocalDate.now().year)
+                        if (write(app, database, reveal, plain, local, ear, long, more) && open) RecapDoor.open(LocalDate.now().year)
                     } catch (e: Exception) {
                         Log.w(TAG, "failed: ${e.message}", e)
                     } finally {
@@ -169,7 +185,10 @@ object RecapSample {
     }
 
     /** Writes the year; false when it was refused. Each write waits for the one before (transactionNow). */
-    private suspend fun write(context: Context, database: MusicDatabase, reveal: Boolean, plain: Boolean = false, local: Boolean = false, ear: Boolean = false, long: Boolean = false): Boolean {
+    private suspend fun write(
+        context: Context, database: MusicDatabase, reveal: Boolean, plain: Boolean = false, local: Boolean = false, ear: Boolean = false,
+        long: Boolean = false, more: More = More(),
+    ): Boolean {
         val existing = database.listenCount().first()
         if (existing > MOST_EXISTING_LISTENS) {
             Log.w(TAG, "refused: this database already holds $existing listens")
@@ -212,8 +231,9 @@ object RecapSample {
             delay(1000)
         }
 
+        val files = if (more.files > 0) makeFiles(database) else emptyList()
         val zone = ZoneId.systemDefault()
-        val year = Year(LocalDate.now(zone), zone, named, extras, plain, ear, long)
+        val year = Year(LocalDate.now(zone), zone, named, extras, plain, ear, long, more, files)
         val listens = year.listens()
         database.transactionNow { listens.forEach { insert(it) } }
         val liked = year.liked()
@@ -226,14 +246,51 @@ object RecapSample {
             it[RecapRevealedEarlyKey] = true
             it.remove(RecapPopUpShownKey)
         }
-        Log.i(TAG, "done: ${named.size} named songs, ${extras.size} more, ${listens.size} listens, ${liked.size} liked, reveal=$reveal, plain=$plain, local=$local, long=$long")
+        Log.i(
+            TAG,
+            "done: ${named.size} named songs, ${extras.size} more, ${listens.size} listens, ${liked.size} liked, reveal=$reveal, plain=$plain, local=$local, " +
+                "long=$long, heard=${more.heard}, unmatched=${more.unmatched}, files=${more.files}, widget=${more.widget}",
+        )
         return true
+    }
+
+    /**
+     * What a year has for Only on InterTune's tickets and lines (3 Dec 2026): the songs named by ear matched to no YouTube
+     * song ([unmatched], with the names of tester Ti-Die's), how many were named, and the plays of the phone's own [files]
+     * and from the [widget].
+     */
+    private class More(val unmatched: Boolean = false, val heard: Int = 2, val files: Int = 0, val widget: Int = 0)
+
+    /** The made-up files' songs and their artists: nobody's, as the songs a person might keep on their phone. */
+    private val FILE_TITLES = listOf("Harbor Lights", "Paper Boats", "Late Bus Home", "Salt and Cedar", "Lantern Field", "Quiet Engines", "Small Hours", "Blue Kitchen")
+    private val FILE_ARTISTS = listOf("Mira Tolland", "The Low Tides", "Juno Park", "Ostrander")
+
+    /** Tester Ti-Die's two songs named by ear, the first first, neither of them matched to a YouTube song. */
+    private val TI_DIE_HEARD = listOf("Nothing’s Gonna Hurt You Baby" to "Cigarettes After Sex", "Big Apple" to "drug bug")
+
+    /** Made-up files on this phone written to the library, as a scan would: eight songs by four artists of the files. */
+    private fun makeFiles(database: MusicDatabase): List<SongItem> {
+        val artists = FILE_ARTISTS.map { ArtistEntity(id = ArtistEntity.generateArtistId(), name = it, isLocal = true) }
+        val songs = FILE_TITLES.mapIndexed { i, title ->
+            SongEntity(
+                id = SongEntity.generateSongId(), title = title, duration = 150 + 17 * i, isLocal = true,
+                inLibrary = LocalDateTime.now(), localPath = "/storage/emulated/0/Music/Sample/$title.mp3",
+            )
+        }
+        database.transactionNow {
+            artists.forEach { insert(it) }
+            songs.forEachIndexed { i, song ->
+                insert(song)
+                insert(SongArtistMap(songId = song.id, artistId = artists[i % artists.size].id, position = 0))
+            }
+        }
+        return songs.map { SongItem(it.id, it.title, emptyList(), duration = it.duration, thumbnail = "") }
     }
 
     /** The year itself, drawn from a fixed seed. */
     private class Year(
         val today: LocalDate, val zone: ZoneId, val named: List<SongItem>, val extras: List<SongItem>, val plain: Boolean = false, val ear: Boolean = false,
-        val long: Boolean = false,
+        val long: Boolean = false, val more: More = More(), val files: List<SongItem> = emptyList(),
     ) {
         private val random = Random(2026)
         private val listens = ArrayList<Listen>()
@@ -365,7 +422,8 @@ object RecapSample {
                             t = add(stuck, t, session, PlayOrigin.QUICK_PICKS)
                             repeat(3) { t = add(stuck, t, session, PlayOrigin.QUICK_PICKS) }
                         }
-                        if (day == byEarDay && minute == sessions.last()) {
+                        // Songs matched to no YouTube song could not be played from their recognition.
+                        if (day == byEarDay && minute == sessions.last() && !more.unmatched) {
                             for (song in byEar) t = add(song, t, session, PlayOrigin.RECOGNISED)
                         }
                         // Auto's finds, one or two a session from the day the live log began.
@@ -412,20 +470,41 @@ object RecapSample {
                 val s = at(d, 7 * 60 + i % 50)
                 add(song, s, s, PlayOrigin.RADIO)
             }
+            val span = end.toEpochDay() - start.toEpochDay() + 1
+            // The phone's own files at lunchtime, all over the year, played from the library as a scan's songs are.
+            if (files.isNotEmpty()) for (k in 0 until more.files) {
+                val s = at(start.plusDays(k * span / more.files), 12 * 60 + 30 + (k % 6) * 4)
+                add(files[k % files.size], s, s, PlayOrigin.LIBRARY)
+            }
+            // Mornings from the widget, of songs heard already: never a first play, which would make it one of Auto's finds.
+            val known = named.drop(1).take(4)
+            for (k in 0 until more.widget) {
+                val s = at(start.plusDays(20 + k * (span - 21) / more.widget), 7 * 60 + 52 + (k % 3) * 4)
+                add(known[k % known.size], s, s, PlayOrigin.WIDGET)
+            }
             return listens
         }
 
         /** The number one, the song Auto found, and a few of Auto's other finds. */
         fun liked(): List<String> = listOf(hit.id, stuck.id) + autoBrought.filterIndexed { i, _ -> i % 9 == 4 }.map { it.id }
 
-        fun heard(): List<Heard> = if (plain) emptyList() else byEar.mapIndexed { i, song ->
-            Heard(
-                title = song.title,
-                artist = song.artists.joinToString(", ") { it.name },
-                videoId = song.id,
-                at = at(byEarDay, 17 * 60 + 50 + i * 4),
-                checked = true,
-            )
+        fun heard(): List<Heard> = when {
+            plain -> emptyList()
+            // Tester Ti-Die's: two songs on one evening, neither matched to a YouTube song.
+            more.unmatched -> TI_DIE_HEARD.mapIndexed { i, (title, artist) -> Heard(title, artist, null, at(byEarDay, 21 * 60 + 40 + i * 25), checked = true) }
+            more.heard <= 2 -> byEar.take(more.heard).mapIndexed { i, song -> heard(song, at(byEarDay, 17 * 60 + 50 + i * 4)) }
+            else -> {
+                // Spread over the year, a fortnight in to a few days before its end, the two songs above the last of them.
+                val songs = (extras.filterIndexed { i, _ -> i % 2 == 1 }.take(more.heard - 2) + byEar).takeLast(more.heard)
+                val first = start.plusDays(14).toEpochDay()
+                val last = end.minusDays(4).toEpochDay()
+                songs.mapIndexed { i, song ->
+                    heard(song, at(LocalDate.ofEpochDay(first + i * (last - first) / maxOf(1, songs.size - 1)), 17 * 60 + 50 + i))
+                }
+            }
         }
+
+        private fun heard(song: SongItem, at: Long) =
+            Heard(title = song.title, artist = song.artists.joinToString(", ") { it.name }, videoId = song.id, at = at, checked = true)
     }
 }

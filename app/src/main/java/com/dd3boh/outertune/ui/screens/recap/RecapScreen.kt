@@ -373,7 +373,7 @@ internal fun RecapStory(
             SlideKind.STREAK -> StreakSlide(s)
             SlideKind.WEEK -> WeekSlide(s)
             SlideKind.ARTISTS -> ArtistsSlide(s)
-            SlideKind.ONLY_HERE -> OnlySlide(s)
+            SlideKind.ONLY_HERE -> slides[p.at - 1].only?.let { OnlySlide(s, it) }
             SlideKind.WHERE_FROM -> WhereFromSlide(s)
             SlideKind.SKIPPED -> SkippedSlide(s)
             SlideKind.CAME_BACK -> CameBackSlide(s)
