@@ -263,8 +263,9 @@ class WhoAddedTest {
 
     @Test
     fun `the listen of someone else's song is written not to learn from, and this phone's own as ever`() {
-        val note = body(service, "private fun noteTransition(")
-        assertTrue(note.indexOf("val roomLearns = roomTeaches(id)") in 0 until note.indexOf("val info = StartInfo("))
+        // Worked out in startOf since 0.13.5, for a play on the phone and on a cast receiver alike.
+        val note = body(service, "private fun startOf(")
+        assertTrue(note.indexOf("val roomLearns = roomTeaches(id)") in 0 until note.indexOf("return id to StartInfo("))
         assertTrue("learn = (q?.learn ?: true) && roomLearns != false," in note)
         // the listen row takes it from the play's start, as it takes the queue's own switch
         assertTrue("learn = info.learn, runId = info.runId" in body(service, "private fun openListen("))

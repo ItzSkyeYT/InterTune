@@ -107,7 +107,8 @@ object RecapPlaylist {
                 store.clear(id)
                 if (cover != null) store.setCoverIfNone(id, cover)
             }
-            store.add(songs.mapIndexed { position, song -> PlaylistSongMap(playlistId = id, songId = song.id, position = position) })
+            val at = System.currentTimeMillis()
+            store.add(songs.mapIndexed { position, song -> PlaylistSongMap(playlistId = id, songId = song.id, position = position, addedAt = at) })
             Saved(id, songs, created)
         }
     }

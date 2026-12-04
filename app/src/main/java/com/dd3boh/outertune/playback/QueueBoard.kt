@@ -17,6 +17,7 @@ import androidx.media3.common.C
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.constants.PlayingQueueKey
 import com.dd3boh.outertune.constants.QUEUE_DEBUG
+import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.db.daos.playingQueueAt
 import com.dd3boh.outertune.db.entities.QueueEntity
 import com.dd3boh.outertune.extensions.currentMetadata
@@ -25,6 +26,7 @@ import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
+import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import kotlinx.collections.immutable.toImmutableList
@@ -186,6 +188,9 @@ class QueueBoard(
         if (mediaList.isEmpty()) {
             return null
         }
+        // The menus' Add to queue is the listener's act, whichever branch below takes it: recorded for the 0.14 engine
+        // (0.13.5). Nothing else gives this origin to addQueue.
+        if (origin == PlayOrigin.QUEUE) ActivityLog.noteAll(player, player.database, mediaList.mapNotNull { it?.id }, SignalKind.ADD_TO_QUEUE)
 
         val match = masterQueues.firstOrNull { it.title == title } // look for matching queue. Title is uid
         if (match != null) { // found an existing queue

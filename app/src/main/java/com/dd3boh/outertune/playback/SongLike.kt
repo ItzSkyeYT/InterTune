@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.playback
 
+import android.content.Context
+import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.SongEntity
 
@@ -21,9 +23,12 @@ import com.dd3boh.outertune.db.entities.SongEntity
  * Undo gives back only the like; a download taken with it came back only from YouTube, online
  * (26 Nov 2026).
  */
-fun MusicDatabase.turnLike(id: String, downloadUtil: DownloadUtil, keepDownloads: Boolean = false): SongEntity? {
+fun MusicDatabase.turnLike(id: String, downloadUtil: DownloadUtil, keepDownloads: Boolean = false, context: Context? = null): SongEntity? {
     // toggleLike sends the like to YouTube itself. A likeSong here sent it again.
     val song = songRow(id)?.toggleLike() ?: return null
+    // A like the listener takes back is recorded for the 0.14 engine, before the write (0.13.5). Saved twice passes no
+    // [context]: taking out one of two copies says nothing against the song.
+    if (!song.liked && context != null) ActivityLog.unlikeNow(context, this, id)
     update(song)
     if (song.liked || !keepDownloads) downloadUtil.autoDownloadOnLike(song)
     return song

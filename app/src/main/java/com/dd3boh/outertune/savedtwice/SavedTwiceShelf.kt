@@ -135,7 +135,8 @@ private class StoredRows(private val database: MusicDatabase, private val playli
     override fun remove(mapId: Int): PlaylistSongMap? = database.removeFromPlaylist(mapId)
 
     override fun add(songId: String): Int {
-        if (database.addSongToPlaylist(playlist, listOf(songId)).isEmpty()) return -1
+        // Undo puts back a copy that was already there: when it first went in is not known any more, and it is not now.
+        if (database.addSongToPlaylist(playlist, listOf(songId), addedAt = null).isEmpty()) return -1
         return database.nextPlaylistPosition(playlist.id) - 1
     }
 

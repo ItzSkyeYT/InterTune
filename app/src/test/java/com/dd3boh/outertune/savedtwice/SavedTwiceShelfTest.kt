@@ -182,7 +182,8 @@ class SavedTwiceShelfTest {
         assertTrue("liked now, so the heart takes it off", "heart(copies.map { it.songId }.distinct(), likedNow = true)" in liked)
         assertTrue("not liked now, so Undo puts it on", "heart(taken, likedNow = false)" in liked)
         // turnLike is the heart: the player's service and the widget tap it through the same function.
-        assertTrue(Regex("""turnLike\(\s*it,\s*downloadUtil\s*\)""").containsMatchIn(code("playback/MusicService.kt")))
+        // With the service as the context an unlike is recorded with (0.13.5); Saved twice passes none.
+        assertTrue(Regex("""turnLike\(\s*it,\s*downloadUtil,\s*context = this@MusicService\s*\)""").containsMatchIn(code("playback/MusicService.kt")))
         assertTrue("turnLike(" in code("widget/WidgetActions.kt"))
         // And turnLike sends the like to YouTube through the row's own toggle, as it always has.
         assertTrue("songRow(id)?.toggleLike()" in code("playback/SongLike.kt"))
@@ -205,7 +206,8 @@ class SavedTwiceShelfTest {
         val playlist = shelfClass("PlaylistShelf")
         assertTrue("removeFromYouTubePlaylist(playlist.playlist.browseId, it)" in playlist)
         assertTrue("pushToYouTube(playlist, " in playlist)
-        assertTrue("database.addSongToPlaylist(playlist, listOf(songId))" in shelfClass("StoredRows"))
+        // Undated (0.13.5's recorder): the copy put back was in the playlist before, when nobody can say any more.
+        assertTrue("database.addSongToPlaylist(playlist, listOf(songId), addedAt = null)" in shelfClass("StoredRows"))
         // The song menu's Remove from playlist calls the same two.
         val menu = code("ui/menu/SongMenu.kt")
         val removeFromPlaylist = menu.substringAfter("title = R.string.remove_from_playlist").substringBefore("onDismiss()")

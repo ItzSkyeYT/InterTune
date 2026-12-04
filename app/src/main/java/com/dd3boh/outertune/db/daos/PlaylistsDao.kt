@@ -206,7 +206,7 @@ interface PlaylistsDao {
      * the log gets the number, never the ids. See [PlaylistAdd].
      */
     @Transaction
-    fun addSongToPlaylist(playlist: Playlist, songIds: List<String>): List<String> {
+    fun addSongToPlaylist(playlist: Playlist, songIds: List<String>, addedAt: Long? = System.currentTimeMillis()): List<String> {
         if (songIds.isEmpty()) return emptyList()
         val exists = playlistExists(playlist.id)
         val inTable = if (exists) chunkSongIds(songIds.distinct()).flatMapTo(HashSet<String>()) { songIdsInTable(it) } else emptySet()
@@ -219,7 +219,9 @@ interface PlaylistsDao {
                 PlaylistSongMap(
                     songId = row.songId,
                     playlistId = playlist.id,
-                    position = row.position
+                    position = row.position,
+                    // When it went in, for the 0.14 engine (0.13.5): now, unless the caller says it can't be known.
+                    addedAt = addedAt,
                 )
             )
         }

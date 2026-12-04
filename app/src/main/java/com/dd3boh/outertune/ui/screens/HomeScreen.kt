@@ -518,22 +518,30 @@ fun HomeScreen(
     }
     LaunchedEffect(shownPicks, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow {
-                // The grid knows its own viewport; Home's list says how much of the grid is on
-                // screen at all. Both have to agree before a card counts as seen.
-                val outer = lazylistState.layoutInfo
-                val holder = outer.visibleItemsInfo.firstOrNull { it.key == "quick_picks_grid" }
-                    ?: return@snapshotFlow emptySet()
-                val info = quickPicksLazyGridState.layoutInfo
-                seenSlots(
-                    cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
-                    rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
-                    rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
-                )
-            }.collectLatest { slots ->
-                if (slots.isEmpty()) return@collectLatest
-                delay(500)   // cancelled by the next change, so only a settled row counts
-                slots.forEach(viewModel::quickPickSeen)
+            try {
+                snapshotFlow {
+                    // The grid knows its own viewport; Home's list says how much of the grid is on
+                    // screen at all. Both have to agree before a card counts as seen.
+                    val outer = lazylistState.layoutInfo
+                    val holder = outer.visibleItemsInfo.firstOrNull { it.key == "quick_picks_grid" }
+                        ?: return@snapshotFlow emptySet()
+                    val info = quickPicksLazyGridState.layoutInfo
+                    seenSlots(
+                        cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
+                        rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
+                        rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
+                    )
+                }.collectLatest { slots ->
+                    // When the row moved, so a card's time on screen ends where it left (0.13.5's recorder).
+                    val at = System.currentTimeMillis()
+                    if (slots.isEmpty()) { viewModel.quickPicksInView(emptySet(), at); return@collectLatest }
+                    delay(500)   // cancelled by the next change, so only a settled row counts
+                    slots.forEach(viewModel::quickPickSeen)
+                    viewModel.quickPicksInView(slots, at)
+                }
+            } finally {
+                // Home out of sight, or another row: every card's time on screen ends now.
+                viewModel.quickPicksInView(emptySet(), System.currentTimeMillis())
             }
         }
     }
@@ -546,20 +554,26 @@ fun HomeScreen(
     }
     LaunchedEffect(discover, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow {
-                val outer = lazylistState.layoutInfo
-                val holder = outer.visibleItemsInfo.firstOrNull { it.key == "discover_grid" }
-                    ?: return@snapshotFlow emptySet()
-                val info = discoverLazyGridState.layoutInfo
-                seenSlots(
-                    cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
-                    rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
-                    rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
-                )
-            }.collectLatest { slots ->
-                if (slots.isEmpty()) return@collectLatest
-                delay(500)
-                slots.forEach(viewModel::discoverSeen)
+            try {
+                snapshotFlow {
+                    val outer = lazylistState.layoutInfo
+                    val holder = outer.visibleItemsInfo.firstOrNull { it.key == "discover_grid" }
+                        ?: return@snapshotFlow emptySet()
+                    val info = discoverLazyGridState.layoutInfo
+                    seenSlots(
+                        cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
+                        rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
+                        rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
+                    )
+                }.collectLatest { slots ->
+                    val at = System.currentTimeMillis()
+                    if (slots.isEmpty()) { viewModel.discoverInView(emptySet(), at); return@collectLatest }
+                    delay(500)
+                    slots.forEach(viewModel::discoverSeen)
+                    viewModel.discoverInView(slots, at)
+                }
+            } finally {
+                viewModel.discoverInView(emptySet(), System.currentTimeMillis())
             }
         }
     }

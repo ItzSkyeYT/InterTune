@@ -449,6 +449,8 @@ fun PlayerMenu(
                 title = R.string.remove_from_library,
             ) {
                 database.query {
+                    // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                    ActivityLog.unlikeNow(context, this, mediaMetadata.id)
                     toggleInLibrary(mediaMetadata.id, null)
                 }
             }

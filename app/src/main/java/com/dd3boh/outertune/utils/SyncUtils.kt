@@ -8,6 +8,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.db.PlaylistAddedAt
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Log
@@ -872,17 +873,21 @@ class SyncUtils @Inject constructor(
             // on after its page is left. Its map rows would then break the foreign key, and the
             // exception on Room's transaction thread would close the app.
             if (!playlistExists(playlistId)) return@transaction
+            // When each song went in (0.13.5's recorder) is kept through the clear: see PlaylistAddedAt.
+            val before = songMapsToPlaylist(playlistId, 0)
             clearPlaylist(playlistId)
             val songEntities = walked.items
                 .map(SongItem::toMediaMetadata)
                 .onEach { insert(it) }
 
+            val addedAt = PlaylistAddedAt.of(before, songEntities.map { it.id to it.setVideoId }, System.currentTimeMillis())
             val playlistSongMaps = songEntities.mapIndexed { position, song ->
                 PlaylistSongMap(
                     songId = song.id,
                     playlistId = playlistId,
                     position = position,
-                    setVideoId = song.setVideoId
+                    setVideoId = song.setVideoId,
+                    addedAt = addedAt[position],
                 )
             }
             playlistSongMaps.forEach { insert(it) }

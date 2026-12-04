@@ -25,6 +25,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.constants.PlayingQueueKey
+import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
 import com.dd3boh.outertune.db.entities.Song
@@ -41,6 +42,7 @@ import com.dd3boh.outertune.together.RoomListen
 import com.dd3boh.outertune.together.RoomPlayNext
 import com.dd3boh.outertune.together.RoomTap
 import com.dd3boh.outertune.together.listensOnly
+import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
@@ -345,6 +347,9 @@ class PlayerConnection(
      * Add items to queue, right after current playing item
      */
     fun enqueueNext(items: List<MediaItem>) {
+        // The listener's Play next, wherever it goes: recorded for the 0.14 engine (0.13.5), and never a room's song
+        // that someone else put in, which reaches the service without passing here (TogetherSession).
+        ActivityLog.noteAll(service, database, items.map { it.mediaId }, SignalKind.PLAY_NEXT)
         // A guest following a room has one Play next: it goes to the room (the person in control puts it next),
         // as the queue here is only a copy of theirs.
         if (toRoom(items, atEnd = false)) return
@@ -360,6 +365,7 @@ class PlayerConnection(
      * Add items to end of current queue
      */
     fun enqueueEnd(items: List<MediaItem>) {
+        ActivityLog.noteAll(service, database, items.map { it.mediaId }, SignalKind.ADD_TO_QUEUE)
         // The same for Add to queue: the end of the room's queue, not of this phone's copy.
         if (toRoom(items, atEnd = true)) return
         service.enqueueEnd(items)

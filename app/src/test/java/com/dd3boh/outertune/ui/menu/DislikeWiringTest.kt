@@ -62,8 +62,9 @@ class DislikeWiringTest {
         assertFalse(".toggleLike()" in toggle)
         assertTrue("downloadUtil?.autoDownloadOnLike(unliked)" in toggle)
         // Signed out at once, with the row; with sync on read and write only once the thumbs down landed.
-        assertTrue("if (plan.unlike == DislikePlan.Unlike.NOW) takeLikeBack(song.id, downloadUtil)" in toggle)
-        assertTrue("if (sent && kept && plan.unlike == DislikePlan.Unlike.AFTER_DISLIKE) takeLikeBack(song.id, downloadUtil)" in toggle)
+        // With the context its unlike is recorded with (0.13.5's recorder, ActivityLog.unlikeNow).
+        assertTrue("if (plan.unlike == DislikePlan.Unlike.NOW) takeLikeBack(app, song.id, downloadUtil)" in toggle)
+        assertTrue("if (sent && kept && plan.unlike == DislikePlan.Unlike.AFTER_DISLIKE) takeLikeBack(app, song.id, downloadUtil)" in toggle)
         // Dislike's words, its thumbs down, and Don't play this song's as they were.
         assertTrue("title = if (held) R.string.menu_dislike_lift else R.string.menu_dislike," in dontPlay)
         assertTrue("icon = if (held) Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownOffAlt," in dontPlay)

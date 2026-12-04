@@ -81,10 +81,101 @@ object SignalKind {
     const val LYRICS = 10
     const val ARTIST_PAGE = 11
     const val REMOVED_FROM_QUEUE = 12
+    /**
+     * A card on Home taken away from its menu (Not this song, Less of this artist, Never this artist), written since
+     * 0.13.5. Its value is what was picked, the exclusion's kind times ten plus its reason: 11 Not this song, 22 Less
+     * of this artist, 21 Never this artist ([com.dd3boh.outertune.viewmodels.ExclusionsViewModel]).
+     */
     const val CARD_DISMISSED = 13
     /**
      * Taken out of History by the listener, against the listen it names. Not something the engine
      * reads: the listen stays for it, as it always did when a play left History.
      */
     const val REMOVED_FROM_HISTORY = 14
+
+    // From 0.13.5, recorded for the 0.14 engine to learn from and read by nothing yet.
+
+    /** Put in the queue with Play next, one row a song; its value is how many songs went in together. */
+    const val PLAY_NEXT = 15
+    /** Put in a queue with Add to queue (the menus' and the swipe's), one row a song; its value as for [PLAY_NEXT]. */
+    const val ADD_TO_QUEUE = 16
+    /**
+     * A song's like taken back by the listener in the app: the heart, a Dislike, or Remove from library, which takes the
+     * like with it. Its value is how many days the like had stood, -1 when it had no date. A like taken away by a sync
+     * of YouTube Music's liked songs is not one: nothing was done on this phone.
+     */
+    const val UNLIKE = 17
+}
+
+/**
+ * What a play's sound came out of, as listen.output keeps it (0.13.5 on). By kind only, never a device's name: the same
+ * rule as SoundRoute's. A car is a car whatever carries the sound there (Android Auto, or a car's own audio bus); a
+ * Bluetooth car stereo without Android Auto is only Bluetooth, since the phone cannot tell it from headphones without a
+ * permission the app does not ask for. Stored by code; codes are only ever added.
+ */
+object OutputKind {
+    const val UNKNOWN = 0
+    const val PHONE_SPEAKER = 1
+    const val EARPIECE = 2
+    const val WIRED_HEADPHONES = 3
+    const val BLUETOOTH = 4
+    const val BLE_HEADSET = 5
+    const val BLE_SPEAKER = 6
+    const val USB = 7
+    const val HDMI = 8
+    const val LINE_OUT = 9
+    const val HEARING_AID = 10
+    const val CAR = 11
+    const val CAST = 12
+    const val OTHER = 13
+
+    /**
+     * The kind for an output of Android's [type] (an AudioDeviceInfo type, or null when the phone could not say), with
+     * a car connected ([inCar]) or a cast under way ([casting]), which say more than the device does.
+     */
+    fun of(type: Int?, inCar: Boolean, casting: Boolean): Int = when {
+        casting -> CAST
+        inCar -> CAR
+        type == null -> UNKNOWN
+        else -> when (type) {
+            TYPE_BUILTIN_SPEAKER, TYPE_BUILTIN_SPEAKER_SAFE -> PHONE_SPEAKER
+            TYPE_BUILTIN_EARPIECE -> EARPIECE
+            TYPE_WIRED_HEADSET, TYPE_WIRED_HEADPHONES -> WIRED_HEADPHONES
+            TYPE_BLUETOOTH_A2DP, TYPE_BLUETOOTH_SCO -> BLUETOOTH
+            TYPE_BLE_HEADSET -> BLE_HEADSET
+            TYPE_BLE_SPEAKER, TYPE_BLE_BROADCAST -> BLE_SPEAKER
+            TYPE_USB_HEADSET, TYPE_USB_DEVICE, TYPE_USB_ACCESSORY -> USB
+            TYPE_HDMI, TYPE_HDMI_ARC, TYPE_HDMI_EARC -> HDMI
+            TYPE_LINE_ANALOG, TYPE_LINE_DIGITAL, TYPE_AUX_LINE, TYPE_DOCK, TYPE_DOCK_ANALOG -> LINE_OUT
+            TYPE_HEARING_AID -> HEARING_AID
+            TYPE_BUS -> CAR
+            else -> OTHER
+        }
+    }
+
+    // AudioDeviceInfo's numbers, written out so this stays plain Kotlin that a JVM test runs as the phone does. They
+    // never change: Android keeps them for good (OutputKindTest holds them to the SDK's).
+    internal const val TYPE_BUILTIN_EARPIECE = 1
+    internal const val TYPE_BUILTIN_SPEAKER = 2
+    internal const val TYPE_WIRED_HEADSET = 3
+    internal const val TYPE_WIRED_HEADPHONES = 4
+    internal const val TYPE_LINE_ANALOG = 5
+    internal const val TYPE_LINE_DIGITAL = 6
+    internal const val TYPE_BLUETOOTH_SCO = 7
+    internal const val TYPE_BLUETOOTH_A2DP = 8
+    internal const val TYPE_HDMI = 9
+    internal const val TYPE_HDMI_ARC = 10
+    internal const val TYPE_USB_DEVICE = 11
+    internal const val TYPE_USB_ACCESSORY = 12
+    internal const val TYPE_DOCK = 13
+    internal const val TYPE_AUX_LINE = 19
+    internal const val TYPE_BUS = 21
+    internal const val TYPE_USB_HEADSET = 22
+    internal const val TYPE_HEARING_AID = 23
+    internal const val TYPE_BUILTIN_SPEAKER_SAFE = 24
+    internal const val TYPE_BLE_HEADSET = 26
+    internal const val TYPE_BLE_SPEAKER = 27
+    internal const val TYPE_HDMI_EARC = 29
+    internal const val TYPE_BLE_BROADCAST = 30
+    internal const val TYPE_DOCK_ANALOG = 31
 }

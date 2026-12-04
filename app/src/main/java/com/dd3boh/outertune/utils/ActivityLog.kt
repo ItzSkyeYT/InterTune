@@ -9,7 +9,10 @@ package com.dd3boh.outertune.utils
 import android.content.Context
 import android.util.Log
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
+import com.dd3boh.outertune.db.Converters
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.db.entities.ListenSignal
+import java.time.LocalDateTime
 
 /**
  * Something the listener did about a song from the interface: added it to a playlist, downloaded
@@ -36,5 +39,31 @@ object ActivityLog {
             runCatching { dropLastSignal(songId, kind, since) }
                 .onFailure { Log.w("ActivityLog", "Could not take back activity", it) }
         }
+    }
+
+    /**
+     * One act about several songs at once (Play next and Add to queue, 0.13.5): a row for each of [songIds], in one
+     * transaction, each with their number as its value, so a song put in alone is told from one of a whole album. Not
+     * tied to a listen: the songs are only going into the queue. Under the same switch as [note].
+     */
+    fun noteAll(context: Context, database: MusicDatabase, songIds: List<String>, kind: Int) {
+        if (songIds.isEmpty() || context.dataStore.get(PauseListenHistoryKey, false)) return
+        val at = System.currentTimeMillis()
+        val together = songIds.size.toFloat()
+        database.transaction {
+            runCatching { songIds.forEach { insertSignal(ListenSignal(listenId = null, songId = it, kind = kind, value = together, at = at)) } }
+                .onFailure { Log.w("ActivityLog", "Could not record activity", it) }
+        }
+    }
+
+    /**
+     * Before the write that takes [songId]'s like back, on the database thread that makes it and inside its transaction
+     * when it has one: an UNLIKE, dated, with how long the like had stood, if the song is liked now (0.13.5). Under the
+     * same switch as [note]. Never throws: a row not written never stops the unlike itself.
+     */
+    fun unlikeNow(context: Context, database: MusicDatabase, songId: String) {
+        if (context.dataStore.get(PauseListenHistoryKey, false)) return
+        runCatching { database.noteUnlike(songId, System.currentTimeMillis(), Converters().dateToTimestamp(LocalDateTime.now())!!) }
+            .onFailure { Log.w("ActivityLog", "Could not record an unlike", it) }
     }
 }

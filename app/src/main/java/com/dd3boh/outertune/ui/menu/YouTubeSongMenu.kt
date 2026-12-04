@@ -145,6 +145,8 @@ fun YouTubeSongMenu(
                                 s = song.toMediaMetadata().toSongEntity().let(SongEntity::localToggleLike)
                             } else {
                                 s = librarySong.song.toggleLike()
+                                // A like taken back, recorded for the 0.14 engine before the write (0.13.5).
+                                if (!s.liked) ActivityLog.unlikeNow(context, this, s.id)
                                 update(s)
                             }
 

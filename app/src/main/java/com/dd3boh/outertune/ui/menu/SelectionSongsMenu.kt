@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.menu
 
+import com.dd3boh.outertune.utils.ActivityLog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -181,6 +182,8 @@ fun SelectionMediaMetadataMenu(
                 ) {
                     database.transaction {
                         selection.forEach { song ->
+                            // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                            ActivityLog.unlikeNow(context, this, song.id)
                             toggleInLibrary(song.id, null)
                         }
                     }
@@ -230,7 +233,8 @@ fun SelectionMediaMetadataMenu(
                 // toggleLike sends each like to YouTube itself. A likeSong after it sent it again.
                 if (allLiked) {
                     val unliked = songs.filter { it.liked }.map { it.toggleLike() }
-                    unliked.forEach { update(it) }
+                    // Each like taken back, recorded for the 0.14 engine before its write (0.13.5).
+                    unliked.forEach { ActivityLog.unlikeNow(context, this, it.id); update(it) }
                     // Takes back the downloads the liked-songs setting made, when its switch says so (LikedDownloads).
                     downloadUtil.autoDownloadOnLike(unliked)
                 } else {
