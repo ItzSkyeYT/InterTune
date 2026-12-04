@@ -311,6 +311,9 @@ import com.dd3boh.outertune.utils.LoudnessRepair
 import com.dd3boh.outertune.utils.Scrobbler
 import com.dd3boh.outertune.utils.SavedStateSize
 import com.dd3boh.outertune.ui.navigation.KeptHistory
+import com.dd3boh.outertune.ui.navigation.KeptHomeLayer
+import com.dd3boh.outertune.ui.navigation.rememberKeptHome
+import com.dd3boh.outertune.ui.screens.HomeScreen
 import com.dd3boh.outertune.ui.navigation.LocalBackAnimations
 import com.dd3boh.outertune.ui.navigation.PagesBack
 import com.dd3boh.outertune.utils.SyncUtils
@@ -2246,13 +2249,17 @@ class MainActivity : ComponentActivity() {
 
 
                             val (backAnimations) = rememberPreference(BackAnimationsKey, defaultValue = true)
+                            val startRoute = (Screens.getAllScreens()
+                                .find { it.route == defaultOpenTab })?.route
+                                ?: Screens.Home.route
+                            // Home kept built while another tab shows (Unreleased.HOME_KEPT, KeptHome): null without
+                            // the flag, or when the app opens on another tab, and Home is built in the nav host.
+                            val keptHome = rememberKeptHome(startRoute)
                             // The pages. Their Back goes through PagesBack below (GitHub #210).
                             val pages: @Composable () -> Unit = @Composable {
                                 NavHost(
                                     navController = navController,
-                                    startDestination = (Screens.getAllScreens()
-                                        .find { it.route == defaultOpenTab })?.route
-                                        ?: Screens.Home.route,
+                                    startDestination = startRoute,
                                     enterTransition = {
                                         val currentRouteIndex = navigationItems.indexOfFirst {
                                             it.route == targetState.destination.route
@@ -2342,6 +2349,7 @@ class MainActivity : ComponentActivity() {
                                         onAutoBlockerNoteOpen = autoBlockerNoteOpen,
                                         onAutoBlockerNoteDone = autoBlockerNoteDone,
                                         appScope = coroutineScope,
+                                        keptHome = keptHome,
                                     )
                                 }
                             }
@@ -2702,6 +2710,27 @@ class MainActivity : ComponentActivity() {
                                         // only moves for the eye holds still (PlayingIndicator).
                                         CompositionLocalProvider(LocalHiddenByPlayer provides pagesHiddenByPlayer) {
                                             navHost()
+                                            // After the nav host, which sets the graph Home's entry comes from, and
+                                            // drawn under it: Home kept built (KeptHome), shown through its destination.
+                                            if (keptHome != null) {
+                                                KeptHomeLayer(
+                                                    keptHome,
+                                                    navController,
+                                                    // The nav host's: Home's scrolling moves the top bar, as it did there.
+                                                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                                                ) {
+                                                    HomeScreen(
+                                                        navController,
+                                                        welcomeCard = welcomeCard,
+                                                        onWelcomeSee = seeWelcome,
+                                                        onWelcomeDismiss = dismissWelcome,
+                                                        autoBlockerNote = autoBlockerNoteUp,
+                                                        onAutoBlockerNoteShown = autoBlockerNoteShown,
+                                                        onAutoBlockerNoteOpen = autoBlockerNoteOpen,
+                                                        onAutoBlockerNoteDone = autoBlockerNoteDone,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

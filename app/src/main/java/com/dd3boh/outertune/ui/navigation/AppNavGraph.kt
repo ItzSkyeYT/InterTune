@@ -139,18 +139,27 @@ fun NavGraphBuilder.appDestinations(
     onAutoBlockerNoteDone: () -> Unit,
     /** Outlives every destination, for work a destination starts and then pops itself before. */
     appScope: CoroutineScope,
+    /**
+     * Home kept built beside the nav host (KeptHome, Unreleased.HOME_KEPT): the destination then shows Home's last
+     * drawing, and has nothing floating of its own, Home's own glass being in the kept layer. Null: Home built here.
+     */
+    keptHome: KeptHome? = null,
 ) {
-        screen(Screens.Home.route) {
-            HomeScreen(
-                navController,
-                welcomeCard = welcomeCard(),
-                onWelcomeSee = onWelcomeSee,
-                onWelcomeDismiss = onWelcomeDismiss,
-                autoBlockerNote = autoBlockerNote(),
-                onAutoBlockerNoteShown = onAutoBlockerNoteShown,
-                onAutoBlockerNoteOpen = onAutoBlockerNoteOpen,
-                onAutoBlockerNoteDone = onAutoBlockerNoteDone,
-            )
+        screen(Screens.Home.route, floating = keptHome == null) {
+            if (keptHome != null) {
+                KeptHomeSlot(keptHome)
+            } else {
+                HomeScreen(
+                    navController,
+                    welcomeCard = welcomeCard(),
+                    onWelcomeSee = onWelcomeSee,
+                    onWelcomeDismiss = onWelcomeDismiss,
+                    autoBlockerNote = autoBlockerNote(),
+                    onAutoBlockerNoteShown = onAutoBlockerNoteShown,
+                    onAutoBlockerNoteOpen = onAutoBlockerNoteOpen,
+                    onAutoBlockerNoteDone = onAutoBlockerNoteDone,
+                )
+            }
         }
         screen(Screens.Songs.route, floating = false) {
             LibrarySongsScreen(navController)

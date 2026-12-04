@@ -81,7 +81,6 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +165,7 @@ import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
 import com.dd3boh.outertune.ui.utils.OpensOnScreen
+import com.dd3boh.outertune.ui.utils.collectWhileShown
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.HomeViewModel
@@ -253,20 +253,20 @@ fun HomeScreen(
     val tourAtSheet = TourInSheet.stop?.route == Tour.ROUTE_TOGETHER_SHEET
     LaunchedEffect(tourAtSheet) { if (tourAtSheet) showTogether = true }
 
-    val isPlaying by playerConnection.isPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val isPlaying by playerConnection.isPlaying.collectWhileShown()
+    val mediaMetadata by playerConnection.mediaMetadata.collectWhileShown()
 
-    val quickPicks by viewModel.quickPicks.collectAsState()
+    val quickPicks by viewModel.quickPicks.collectWhileShown()
 
     val pollChecker = LocalPollChecker.current
-    val pendingPoll by pollChecker.current.collectAsState()
-    val pendingAnnouncement by pollChecker.currentAnnouncement.collectAsState()
+    val pendingPoll by pollChecker.current.collectWhileShown()
+    val pendingAnnouncement by pollChecker.currentAnnouncement.collectWhileShown()
     var showPoll by rememberSaveable { mutableStateOf(false) }
     var showAnnouncement by rememberSaveable { mutableStateOf(false) }
 
     // Opened from its own notification. Waits for the question to have loaded, since the tap can
     // arrive before the cached document has been read back on a cold start.
-    val openPollRequested by pollChecker.openRequested.collectAsState()
+    val openPollRequested by pollChecker.openRequested.collectWhileShown()
     LaunchedEffect(openPollRequested, pendingPoll) {
         if (openPollRequested && pendingPoll != null) {
             showPoll = true
@@ -274,26 +274,26 @@ fun HomeScreen(
         }
     }
     val recapYear = rememberRecapOnHome()
-    val ytQuickPicks by viewModel.ytQuickPicks.collectAsState()
-    val quickPicksLoading by viewModel.quickPicksLoading.collectAsState()
-    val discover by viewModel.discover.collectAsState()
-    val discoverReasons by viewModel.discoverReasons.collectAsState()
-    val forgottenFavorites by viewModel.forgottenFavorites.collectAsState()
-    val keepListening by viewModel.keepListening.collectAsState()
-    val similarRecommendations by viewModel.similarRecommendations.collectAsState()
-    val accountPlaylists by viewModel.accountPlaylists.collectAsState()
-    val homePage by viewModel.homePage.collectAsState()
-    val explorePage by viewModel.explorePage.collectAsState()
+    val ytQuickPicks by viewModel.ytQuickPicks.collectWhileShown()
+    val quickPicksLoading by viewModel.quickPicksLoading.collectWhileShown()
+    val discover by viewModel.discover.collectWhileShown()
+    val discoverReasons by viewModel.discoverReasons.collectWhileShown()
+    val forgottenFavorites by viewModel.forgottenFavorites.collectWhileShown()
+    val keepListening by viewModel.keepListening.collectWhileShown()
+    val similarRecommendations by viewModel.similarRecommendations.collectWhileShown()
+    val accountPlaylists by viewModel.accountPlaylists.collectWhileShown()
+    val homePage by viewModel.homePage.collectWhileShown()
+    val explorePage by viewModel.explorePage.collectWhileShown()
 
-    val selectedChip by viewModel.selectedChip.collectAsState()
+    val selectedChip by viewModel.selectedChip.collectWhileShown()
 
-    val allLocalItems by viewModel.allLocalItems.collectAsState()
-    val allYtItems by viewModel.allYtItems.collectAsState()
+    val allLocalItems by viewModel.allLocalItems.collectWhileShown()
+    val allYtItems by viewModel.allYtItems.collectWhileShown()
 
-    val isLoading by viewModel.isLoading.collectAsState()
+    val isLoading by viewModel.isLoading.collectWhileShown()
     // The indicator follows its own flow, which stops when Quick picks settles rather than when
     // the whole page has finished filling. See HomeViewModel.refreshIndicator.
-    val isRefreshing by viewModel.refreshIndicator.collectAsState()
+    val isRefreshing by viewModel.refreshIndicator.collectWhileShown()
     val pullRefreshState = rememberPullToRefreshState()
 
 
@@ -491,9 +491,9 @@ fun HomeScreen(
     // it. Registered as a build whenever it changes, and each card logged once it has been at least
     // half visible for half a second while this screen is resumed: a card under the player sheet
     // or a row scrolled past in a flick is not something the listener passed over.
-    val engineFallback by viewModel.engineFallback.collectAsState()
-    val engineReasons by viewModel.engineReasons.collectAsState()
-    val leanState by viewModel.leanOnScreen.collectAsState()
+    val engineFallback by viewModel.engineFallback.collectWhileShown()
+    val engineReasons by viewModel.engineReasons.collectWhileShown()
+    val leanState by viewModel.leanOnScreen.collectWhileShown()
     val showReasons by rememberPreference(ShowReasonsKey, defaultValue = true)
     // YouTube's shelf is the row when it is the source, or when it stands in for the engine. The
     // view model tidies and logs by the same rule, so the row it tidies is the row drawn here.
@@ -1540,11 +1540,11 @@ private fun leanHeadingText(state: LeanOnScreen): String? {
 /** Why these? The seeds the row was built around (each can be turned down), the lanes and their quotas, and the exclusions in force. */
 @Composable
 private fun WhyTheseDialog(viewModel: HomeViewModel, navController: NavController, onDismiss: () -> Unit) {
-    val seeds by viewModel.engineSeeds.collectAsState()
-    val quotas by viewModel.engineQuotas.collectAsState()
-    val exclusions by viewModel.activeExclusions.collectAsState(initial = 0)
+    val seeds by viewModel.engineSeeds.collectWhileShown()
+    val quotas by viewModel.engineQuotas.collectWhileShown()
+    val exclusions by viewModel.activeExclusions.collectWhileShown(0)
     val adventurousness by rememberPreference(AdventurousnessKey, defaultValue = DefaultAdventurousness)
-    val leanState by viewModel.leanOnScreen.collectAsState()
+    val leanState by viewModel.leanOnScreen.collectWhileShown()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.why_these)) },
@@ -1588,10 +1588,10 @@ private fun WhyTheseDialog(viewModel: HomeViewModel, navController: NavControlle
 @Composable
 private fun ContextChipRow(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
     val (chip, onChipChange) = rememberPreference(ContextChipKey, defaultValue = ContextChip.AUTO)
-    val tagged by viewModel.engineChipTagged.collectAsState()
+    val tagged by viewModel.engineChipTagged.collectWhileShown()
     // While a lean is chosen the first chip carries its short name, in the same place and at the
     // same size, so "Auto" means one thing on screen at a time.
-    val lean by viewModel.quickPicksLean.collectAsState()
+    val lean by viewModel.quickPicksLean.collectWhileShown()
     val names = listOf(
         ContextChip.AUTO to stringResource(leanChipName(lean)), ContextChip.DISCOVER to stringResource(R.string.chip_discover),
         ContextChip.FAVOURITES to stringResource(R.string.chip_favourites), ContextChip.FOCUS to stringResource(R.string.chip_focus),
