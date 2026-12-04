@@ -1483,8 +1483,13 @@ class HomeViewModel @Inject constructor(
             ytQuickPicksPool = null
             ytQuickPicks.value = null
         }
+        // A pull's related songs (fetchRelatedToShelf, six requests in a row) held its row for 2.5 to 4.4 s after the
+        // feed was in (Pixel 5, 4 Dec 2026). With Unreleased.PULL_ROW_FIRST the row is made from the feed and what
+        // earlier pulls brought, and the related songs are asked for once it is on screen, for the next pull: the
+        // same requests, none of them in front of the row.
+        val relatedAfter = Unreleased.PULL_ROW_FIRST && moreOnNextLoad
         if (foundQuickPicksThisLoad) {
-            if (moreOnNextLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
+            if (moreOnNextLoad && !relatedAfter && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
             ytQuickPicksPool = ytRowPool()
             rankPools(includeShelf = true)
         }
@@ -1526,6 +1531,9 @@ class HomeViewModel @Inject constructor(
         allYtItems.value = AiFilter.current.recommendations(ContentFilter.current.apply(
             similarPool?.flatMap { it.items }.orEmpty() + homePagePool?.sections?.flatMap { it.items }.orEmpty()
         ))
+
+        // Last of all, nothing waiting on them: into the pool the next pull draws from.
+        if (relatedAfter && foundQuickPicksThisLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
 
         isLoading.value = false
         LoadTiming.mark("home load end")
