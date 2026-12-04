@@ -81,6 +81,7 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -166,6 +167,7 @@ import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
 import com.dd3boh.outertune.ui.utils.OpensOnScreen
+import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.HomeViewModel
@@ -509,6 +511,18 @@ fun HomeScreen(
         else -> 0
     }
     LaunchedEffect(shownPicks) { if (quickPicksSource != QuickPicksSource.OFF) viewModel.quickPicksShown(shownSource, shownPicks) }
+    // For the load timing on a test phone (LoadTiming): the frame Home is first drawn in, and the frames Quick picks'
+    // skeleton and its cards first show in, as the list below decides them.
+    val quickPicksCardsShown = quickPicksSource != QuickPicksSource.OFF &&
+        !(quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null) &&
+        (ytQuickPicks?.takeIf { ytShelfShown } != null || quickPicks.orEmpty().isNotEmpty())
+    LaunchedEffect(Unit) { if (LoadTiming.on) { withFrameNanos { }; LoadTiming.mark("home first frame") } }
+    LaunchedEffect(quickPicksCardsShown, quickPicksLoading) {
+        if (LoadTiming.on) {
+            withFrameNanos { }
+            LoadTiming.mark(if (quickPicksCardsShown) "quick picks shown n=${shownPicks.size} first=${shownPicks.firstOrNull()?.id}" else "quick picks not shown, skeleton=$quickPicksLoading")
+        }
+    }
     var showWhyThese by remember { mutableStateOf(false) }
     if (showWhyThese) WhyTheseDialog(viewModel = viewModel, navController = navController, onDismiss = { showWhyThese = false })
     val lifecycleOwner = LocalLifecycleOwner.current

@@ -89,6 +89,7 @@ import com.dd3boh.outertune.widget.WidgetStore
 import com.dd3boh.outertune.utils.RecentlyShown
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
+import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.syncCoroutine
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
@@ -997,6 +998,7 @@ class HomeViewModel @Inject constructor(
             ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.let(ai::recommendations)?.take(20)
         }
         leanOnScreen.value = leanOnScreenOf(engineRow, if (ytShown) emptyList() else quickPicks.value.orEmpty(), laneOf, source)
+        LoadTiming.mark("home rows tidied yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size} ytShown=$ytShown")
         // Under Quick picks, so it gives way to it; nothing just played, like Quick picks.
         // Held while a build is running, and claiming nothing then, as it is not what will be shown.
         if (discoverBuilding.get() == 0) discover.value = if (discoverWanted()) songs(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).take(20) else null
@@ -1202,6 +1204,7 @@ class HomeViewModel @Inject constructor(
     private suspend fun load(force: Boolean, localOnly: Boolean = false) {
         isLoading.value = true
         val source = quickPicksSource()
+        LoadTiming.mark("home load start source=$source force=$force local=$localOnly yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
         foundQuickPicksThisLoad = false
         lifted = null
         ytShelfExtras = emptyList()
@@ -1344,7 +1347,9 @@ class HomeViewModel @Inject constructor(
         // await simply drops it.
         val similar = viewModelScope.async(syncCoroutine) { fetchSimilar(fromTimeStamp) }
 
+        LoadTiming.mark("home feed asked")
         YouTube.home().onSuccess { page ->
+            LoadTiming.mark("home feed page 0: ${page.sections.size} sections")
             // Read past the first response, because on its own it is not a home feed.
             //
             // Measured against the live API on 8 Sep, signed out: the first response is 3 sections
@@ -1374,8 +1379,10 @@ class HomeViewModel @Inject constructor(
                     continuation = page2.continuation,
                 )
                 batches++
+                LoadTiming.mark("home feed page $batches: ${page2.sections.size} sections")
             }
             merged = takeQuickPicks(merged)
+            LoadTiming.mark("home feed done, Quick picks found=$foundQuickPicksThisLoad")
             Log.d(
                 "HomeViewModel",
                 "Home loaded: ${merged.sections.size} sections, " +
@@ -1406,6 +1413,7 @@ class HomeViewModel @Inject constructor(
         // Settled either way: found, or looked for and not there. Leaving it true on failure would
         // leave a skeleton shimmering over a row that is never going to fill.
         quickPicksLoading.value = false
+        LoadTiming.mark("home quick picks settled yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
 
         // And the spinner stops here, with the row it was pulled for. What follows is the explore
         // page, the activity sync and the similar lookups, none of which the listener is watching.
@@ -1437,6 +1445,7 @@ class HomeViewModel @Inject constructor(
         ))
 
         isLoading.value = false
+        LoadTiming.mark("home load end")
     }
 
 

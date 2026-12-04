@@ -9,6 +9,7 @@
 
 package com.dd3boh.outertune
 
+import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.recap.RecapAlert
 import com.dd3boh.outertune.ui.component.Haptics
 import com.dd3boh.outertune.utils.AppLanguage
@@ -155,6 +156,8 @@ class App : Application(), SingletonImageLoader.Factory {
         CrashLog.install(this)
         // Before there is a player: what Media3 logs for itself names the phone's address too.
         PlayerLogger.install()
+        // Before any request: how long loading takes, in the log on a test phone that asks for it (LoadTiming).
+        LoadTiming.install()
         // This run's own lines, kept for Report a problem after the phone's log has moved on. See RunLogs.
         if (Unreleased.PREVIOUS_LOGS) GlobalScope.launch(Dispatchers.IO) { RunLogs.start(this@App) }
         // What Report a problem tells of the last few minutes: the app in front or not, the settings changed.
