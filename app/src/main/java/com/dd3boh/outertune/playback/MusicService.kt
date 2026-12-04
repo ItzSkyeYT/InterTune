@@ -5626,6 +5626,7 @@ class MusicService : MediaLibraryService(),
             if (layout == sentLayout) return
             sentLayout = layout
             mediaSession.setMediaButtonPreferences(layout)
+            sentPreferences = true
             return
         }
         // Shuffle and repeat are the room's while this phone only listens in one (RoomSessionCommands).
@@ -5640,6 +5641,12 @@ class MusicService : MediaLibraryService(),
         // contentViews", a ConcurrentModificationException in the system's own drawing).
         if (layout == sentLayout) return
         sentLayout = layout
+        // Back from a layout of one's own (Reset, or a car): media3 lets button preferences, once sent, win over a
+        // custom layout in every controller and in the system's session, so they are taken back first.
+        if (sentPreferences) {
+            mediaSession.setMediaButtonPreferences(emptyList())
+            sentPreferences = false
+        }
         mediaSession.setCustomLayout(layout)
     }
 
@@ -5684,6 +5691,9 @@ class MusicService : MediaLibraryService(),
 
     /** The buttons last sent to the session by [updateNotification]. */
     private var sentLayout: List<CommandButton>? = null
+
+    /** Whether [updateNotification] last sent a layout of one's own, as button preferences. */
+    private var sentPreferences = false
 
     /**
      * One place of a layout of the listener's own. Previous and next there are the session's own commands
