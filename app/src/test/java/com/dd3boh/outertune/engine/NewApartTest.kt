@@ -16,7 +16,8 @@ import kotlin.random.Random
  * The 0.14 engine's step 7 (experiments/features/recs-engine-014/STEP7.md), a trial arm only: with
  * [EngineParams.newApart] the assembly counts an artist's new cards apart from its familiar ones (Again and Rediscover)
  * under the cap of cards an artist and the rule of one artist a column, so a familiar card no longer takes a new card's
- * place. Only TrialArm's apart turns it on; the app never does.
+ * place. TrialArm's apart turns it on, and since 4 Dec 2026 the new Auto under Unreleased.NEW_ENGINE (NewAuto); nothing
+ * else does.
  */
 class NewApartTest {
     private val base = "MIX+ranker+cap3+recent20"
@@ -24,15 +25,19 @@ class NewApartTest {
     private fun card(id: String, lane: Lane, artist: String, z: Double) = Candidate(id, lane, DoubleArray(Features.COUNT), z, null, artist, id)
 
     @Test
-    fun `the arm is the new Auto with the artist rules counted apart, and nothing else, and the app never turns it on`() {
+    fun `the arm is the step 4 Auto with the artist rules counted apart, and nothing else, and only the new Auto turns it on`() {
         assertFalse(EngineParams.DEFAULT.newApart)
         assertFalse(TrialArm.params(base).newApart)
-        assertFalse(TrialArm.params(TrialArm.NEW_AUTO).newApart)
         val arm = TrialArm.params("$base+apart")
         assertTrue(arm.newApart)
         assertEquals(TrialArm.params(base), arm.copy(newApart = false))
         assertEquals(TrialArm.lean(base), TrialArm.lean("$base+apart"))
-        for (a in listOf(0, 50, 100)) assertFalse(NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a).newApart)
+        // Since 4 Dec 2026 what the flag builds as Auto counts them apart, whatever the slider; with the flag off it never does.
+        assertTrue(TrialArm.params(TrialArm.NEW_AUTO).newApart)
+        for (a in listOf(0, 50, 100)) {
+            assertTrue(NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a).newApart)
+            assertFalse(NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = false, adventurousness = a).newApart)
+        }
     }
 
     @Test

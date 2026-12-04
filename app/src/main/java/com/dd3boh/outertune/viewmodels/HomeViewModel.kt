@@ -360,7 +360,7 @@ class HomeViewModel @Inject constructor(
         EngineTuning.params(EngineTuning.parse(context.dataStore.get(EngineOverridesKey, ""))).withFamiliarity(familiarity / 100.0)
             // Under the 0.14 engine, Auto's row as measured on 467 Last.fm listeners: the mix learned and nudged by the
             // slider, the familiar songs in the ranker's order, three cards an artist, new songs lifted by the last songs
-            // heard (NewAuto).
+            // heard, and an artist's new cards counted apart from its familiar ones (NewAuto).
             .let {
                 NewAuto.params(it, Lean.ofName(context.dataStore[QuickPicksLeanKey]), Unreleased.NEW_ENGINE,
                     context.dataStore.get(AdventurousnessKey, DefaultAdventurousness))

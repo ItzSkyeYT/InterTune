@@ -23,10 +23,10 @@ class NewAutoTest {
     private fun code(path: String) = File(main, path).readText()
 
     @Test
-    fun `under the flag Auto is the arm that was measured, MIX+ranker+cap3 with step 4's lift at weight 2`() {
-        assertEquals(TrialArm.lean("MIX+ranker+cap3+recent20"), NewAuto.lean(Lean.AUTO, on = true))
-        // The slider in the middle nudges nothing, so the row is the measured arm exactly (STEP4.md, 3 Dec 2026).
-        assertEquals(TrialArm.params("MIX+ranker+cap3+recent20"), NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50))
+    fun `under the flag Auto is the arm that was measured, MIX+ranker+cap3 with step 4's lift at weight 2 and step 7's apart`() {
+        assertEquals(TrialArm.lean("MIX+ranker+cap3+recent20+apart"), NewAuto.lean(Lean.AUTO, on = true))
+        // The slider in the middle nudges nothing, so the row is the measured arm exactly (STEP4.md, 3 Dec 2026; STEP7.md, 4 Dec 2026).
+        assertEquals(TrialArm.params("MIX+ranker+cap3+recent20+apart"), NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50))
         assertEquals(2.0, NewAuto.NEW_RECENT, 0.0)
         // The judges' name for what the flag builds is that very row, so a judge of it judges the wiring, not a recipe.
         assertEquals(NewAuto.lean(Lean.AUTO, on = true), TrialArm.lean(TrialArm.NEW_AUTO))
@@ -43,12 +43,18 @@ class NewAutoTest {
     }
 
     @Test
-    fun `the lift is the new Auto's alone, whatever the slider`() {
+    fun `the lift and the artist rules counted apart are the new Auto's alone, whatever the slider`() {
         for (a in listOf(0, 25, 50, 75, 100)) {
-            assertEquals(NewAuto.NEW_RECENT, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a).newRecent, 0.0)
-            assertEquals(0.0, NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = false, adventurousness = a).newRecent, 0.0)
+            val on = NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a)
+            assertEquals(NewAuto.NEW_RECENT, on.newRecent, 0.0)
+            assertTrue(on.newApart)
+            val off = NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = false, adventurousness = a)
+            assertEquals(0.0, off.newRecent, 0.0)
+            assertFalse(off.newApart)
             for (lean in Lean.entries.filter { it != Lean.AUTO }) {
-                assertEquals("$lean", 0.0, NewAuto.params(EngineParams.DEFAULT, lean, on = true, adventurousness = a).newRecent, 0.0)
+                val picked = NewAuto.params(EngineParams.DEFAULT, lean, on = true, adventurousness = a)
+                assertEquals("$lean", 0.0, picked.newRecent, 0.0)
+                assertFalse("$lean", picked.newApart)
             }
         }
     }

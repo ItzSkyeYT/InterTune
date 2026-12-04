@@ -16,7 +16,7 @@ package com.dd3boh.outertune.engine
  * FAMILIAR+cap4 is Familiar first with four cards an artist; MIX+newall+ranker the learned mix
  * with both; MIX+ranker+cap3+recent10 the 21 Oct Auto with step 4's signal at weight one.
  * [NEW_AUTO] is the row the app builds as Auto under Unreleased.NEW_ENGINE, through NewAuto itself,
- * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20 (NewAutoTest).
+ * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20+apart (NewAutoTest).
  * apart (step 7): an artist's new cards counted apart from its familiar ones under the artist rules (newApart).
  */
 object TrialArm {

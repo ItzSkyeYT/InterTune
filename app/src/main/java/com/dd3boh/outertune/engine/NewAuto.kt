@@ -16,7 +16,10 @@ package com.dd3boh.outertune.engine
  * Since 4 Dec 2026 (the engine's step 4) its new songs are lifted by how recently the songs that name them were heard,
  * at [NEW_RECENT]: measured as "MIX+ranker+cap3+recent20", it found 29 of the new songs the crowd went on to play against
  * 19, at the same hit@20 (0.172 against 0.170), and 0.267 against 0.268 on his history
- * (experiments/features/recs-engine-014/STEP4.md).
+ * (experiments/features/recs-engine-014/STEP4.md). And since step 7 (the same day) an artist's new cards are counted
+ * apart from its familiar ones under the cap of cards an artist and one artist a column (EngineParams.newApart): measured
+ * as "MIX+ranker+cap3+recent20+apart", hit@20 0.178 against 0.172 and 39 new songs found against 29 on the crowd, and on
+ * his history 0.267 both, 65 new songs against 62 (STEP7.md).
  *
  * It stands in for Auto and nothing else: a lean the listener picks is built as it always was, Discover keeps its own
  * settings, and with the flag off Auto is today's blend, the fallback. Plain functions, so the JVM tests cover them.
@@ -39,10 +42,11 @@ object NewAuto {
     fun lean(chosen: Lean, on: Boolean): Lean = if (applies(chosen, on)) Lean.FAMILIAR else chosen
 
     /**
-     * The engine's parameters for that row: [p] with the mix learned and nudged by [adventurousness] (0 to 100), and new
-     * songs lifted at [NEW_RECENT], or [p] as it is.
+     * The engine's parameters for that row: [p] with the mix learned and nudged by [adventurousness] (0 to 100), new songs
+     * lifted at [NEW_RECENT], and an artist's new cards counted apart from its familiar ones; or [p] as it is.
      */
     fun params(p: EngineParams, chosen: Lean, on: Boolean, adventurousness: Int): EngineParams =
-        if (applies(chosen, on)) p.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3, mixNudge = MixShare.nudge(adventurousness), newRecent = NEW_RECENT)
+        if (applies(chosen, on)) p.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3, mixNudge = MixShare.nudge(adventurousness),
+            newRecent = NEW_RECENT, newApart = true)
         else p
 }
