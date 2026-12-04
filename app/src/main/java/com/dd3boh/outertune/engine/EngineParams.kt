@@ -84,6 +84,17 @@ data class EngineParams(
      * was. TrialArm's recent<N> tries other weights.
      */
     val newRecent: Double = 0.0,
+    /**
+     * Track A of the 0.14 engine (experiments/features/recs-engine-014/STEP-EMB.md): song vectors learned from how people
+     * listen, read through [EngineInput.closeness], how close each song is to the last songs heard. In the lanes that hold
+     * new songs a song never heard well gains [embNew] times its closeness; in the Again lane under Familiar first a song
+     * gains [embFamiliar] times its; and the [embCards] songs closest that are new to the listener join the related lane
+     * as candidates. All 0, as everywhere in the app, or with no closeness in the input, leave the row as it was; only
+     * TrialArm's arms set them.
+     */
+    val embNew: Double = 0.0,
+    val embFamiliar: Double = 0.0,
+    val embCards: Int = 0,
     /** Where the share starts on a new install, and how many listens that start counts as. */
     val mixPrior: Double = 0.25,
     val mixPriorListens: Double = 30.0,

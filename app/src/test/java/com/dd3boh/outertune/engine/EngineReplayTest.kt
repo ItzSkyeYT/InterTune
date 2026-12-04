@@ -299,6 +299,7 @@ class EngineReplayTest {
                 // and what working them out costs a build on this library, beside the build itself.
                 var originCards = 0L; var originsDiffer = 0L
                 var builds = 0L; var buildNanos = 0L; var originNanos = 0L; var originsSeen = 0
+                val embed = EmbedTrial(listOfNotNull(System.getenv("ENGINE_REPLAY_ARM")?.takeIf { TrialArm.vectors(it) == "phone" }), IntArray(0))
                 for ((i, session) in sessions.withIndex()) {
                     if (i < 5) continue
                     val t = session.first().startedAt
@@ -336,6 +337,8 @@ class EngineReplayTest {
                     // the luck of one sampled row out of a comparison between two sets of edges.
                     val pickGroups = sessionPicks.associateBy { groups.groupOf(it.songId) }
                     val engineBefore = seeded.hits; val relatedBefore = byLane[Lane.RELATED]?.get(1) ?: 0; val classicBefore = qClassic.hits
+                    // Track A (STEP-EMB.md): a phone arm's own vectors, learned once a session from what the phone held then.
+                    val armInput = if (embed.active) input.copy(closeness = embed.learnPhone(input)) else input
                     for (rep in 0 until (System.getenv("ENGINE_REPLAY_SEEDS")?.toIntOrNull() ?: 1)) {
                         // ENGINE_REPLAY_LEAN names a lean to build under (FAMILIAR for Familiar first);
                         // unset, Auto, the row as the app builds it with no lean chosen.
@@ -345,7 +348,7 @@ class EngineReplayTest {
                         val rp = arm?.let(TrialArm::params) ?: if (System.getenv("ENGINE_REPLAY_MIXLEARNED") == "1") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT
                         val lean = arm?.let(TrialArm::lean) ?: Lean.ofName(System.getenv("ENGINE_REPLAY_LEAN"))
                         val b0 = System.nanoTime()
-                        val row = EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
+                        val row = EngineRow.build(armInput, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
                         buildNanos += System.nanoTime() - b0; builds++
                         val o0 = System.nanoTime()
                         for (c in row.cards + row.pool) originsSeen = originsSeen or songOrigins.of(c.songId)
@@ -371,6 +374,7 @@ class EngineReplayTest {
                 line("engine", seeded); line("classic", qClassic); line("recent", qRecent); line("frequent", qFrequent)
                 print(recall.report("  pool, every list the phone held, built in %.1f ms a session".format(poolNanos / 1e6 / maxOf(1, scored))))
                 println("  cards and pool cards: $originCards, of them $originsDiffer with origins other than the pool's for their song")
+                print(embed.report())
                 println("  a build %.1f ms; its cards' origins, worked out as it does, %.1f µs of it; origins on the cards: %s".format(
                     buildNanos / 1e6 / maxOf(1L, builds), originNanos / 1e3 / maxOf(1L, builds), com.dd3boh.outertune.recs.Origin.of(originsSeen)))
                 for (lane in Lane.values()) byLane[lane]?.let { (cards, hits, fresh) ->

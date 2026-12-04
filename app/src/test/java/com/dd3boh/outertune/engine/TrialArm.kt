@@ -17,9 +17,17 @@ package com.dd3boh.outertune.engine
  * with both; MIX+ranker+cap3+recent10 the 21 Oct Auto with step 4's signal at weight one.
  * [NEW_AUTO] is the row the app builds as Auto under Unreleased.NEW_ENGINE, through NewAuto itself,
  * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20 (NewAutoTest).
+ * Track A's song vectors (STEP-EMB.md): phone (learned at each start from the listener's own sessions and the related
+ * lists the phone holds) or global (a table trained on other listeners, an upper bound) says which vectors the judge
+ * puts in the input, then emb<N> new songs lifted by N tenths of their closeness to the last songs heard (embNew),
+ * fam<N> familiar songs by N tenths of theirs (embFamiliar), knn<N> the N closest new songs as related candidates
+ * (embCards): MIX+ranker+cap3+recent20+phone+emb10+knn20.
  */
 object TrialArm {
     const val NEW_AUTO = "NEWAUTO"
+
+    /** Which song vectors an arm reads, "phone" or "global", or null for none. */
+    fun vectors(name: String): String? = name.split('+').drop(1).firstOrNull { it == "phone" || it == "global" }
 
     fun lean(name: String): Lean = if (name == NEW_AUTO) NewAuto.lean(Lean.AUTO, on = true)
         else name.substringBefore('+').let { if (it == "MIX") Lean.FAMILIAR else Lean.valueOf(it) }
@@ -30,6 +38,7 @@ object TrialArm {
         return parts.drop(1).fold(if (parts[0] == "MIX") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT) { p, change ->
             if (change == "ranker") return@fold p.copy(familiarRanker = true)
             if (change == "newall") return@fold p.copy(mixNewFromAll = true)
+            if (change == "phone" || change == "global") return@fold p
             val n = change.dropWhile { it.isLetter() }.toInt()
             when (change.takeWhile { it.isLetter() }) {
                 "fresh" -> p.copy(engineFreshHours = n)
@@ -38,6 +47,9 @@ object TrialArm {
                 "floor" -> p.copy(mixNewMin = n)
                 "window" -> p.copy(mixWindowListens = n)
                 "recent" -> p.copy(newRecent = n / 10.0)
+                "emb" -> p.copy(embNew = n / 10.0)
+                "fam" -> p.copy(embFamiliar = n / 10.0)
+                "knn" -> p.copy(embCards = n)
                 else -> error("unknown change $change in arm $name")
             }
         }

@@ -68,6 +68,11 @@ import kotlin.random.Random
  * pool's own, with its size, the time it takes, and how many of the songs asked about have a list in the crowd's data at
  * all (the rest bring nothing here, so the gain is a floor). `ENGINE_CROWD_ARMS=none` builds no row, for a run that only
  * measures pools.
+ *
+ * Track A (STEP-EMB.md, 4 Dec 2026): an arm that reads song vectors (TrialArm.vectors: phone or global) builds from an
+ * input with them ([EmbedTrial]), and its report follows the pool's. `ENGINE_CROWD_STARTS=tuning` (or tuning<N>, N a
+ * listener) scores other starts of the same listeners, never the judge's own, for choosing settings ([EmbedTrial.tuning]);
+ * `ENGINE_CROWD_PART=k/n` keeps every n-th listener from the k-th, so n runs share the listeners between them.
  */
 class EngineCrowdTrial {
     private class Event(val user: Int, val t: Long, val target: Int, val new: Boolean)
@@ -135,8 +140,13 @@ class EngineCrowdTrial {
         val index = File(dir, "index.tsv").readLines().filter { it.isNotBlank() }.map { l -> l.split('\t').let { Triple(it[0].toInt(), it[1].toLong(), it[2].toInt()) } }
         val events = File(dir, "events.tsv").readLines().filter { it.isNotBlank() }.map { l -> l.split('\t').let { Event(it[0].toInt(), it[1].toLong(), it[2].toInt(), it[3] == "1") } }.groupBy { it.user }
         val listeners = index.let { all -> if (userLimit != null && userLimit < all.size) (0 until userLimit).map { all[(it.toLong() * all.size / userLimit).toInt()] } else all }
+            .let { all -> EmbedTrial.part(all, System.getenv("ENGINE_CROWD_PART")) }
         val plays = map(File(dir, "plays.bin"))
         val tallies = arms.associateWith { Tally() }
+        // Track A (STEP-EMB.md): song vectors for the arms that read them, worked out once a start.
+        val embed = EmbedTrial(arms.map { it.name }, artistOf)
+        val tuningStarts = System.getenv("ENGINE_CROWD_STARTS")?.startsWith("tuning") == true
+        val tuningPer = System.getenv("ENGINE_CROWD_STARTS")?.removePrefix("tuning")?.toIntOrNull() ?: 12
         val recall = PoolRecall()
         var poolNanos = 0L
         var originCards = 0L; var originsDiffer = 0L
@@ -160,7 +170,7 @@ class EngineCrowdTrial {
                 val k = lowerBound(times, from)
                 return k < times.size && times[k] < to
             }
-            val mine = events[user].orEmpty().let { all -> if (evalLimit != null && evalLimit < all.size) (0 until evalLimit).map { all[(it.toLong() * all.size / evalLimit).toInt()] } else all }
+            val mine = events[user].orEmpty().let { all -> if (tuningStarts) EmbedTrial.tuning(all, evalLimit ?: 10, tuningPer) else if (evalLimit != null && evalLimit < all.size) (0 until evalLimit).map { all[(it.toLong() * all.size / evalLimit).toInt()] } else all }
             for (ev in mine) {
                 val k = lowerBound(ts, ev.t)
                 if (k == 0) continue
@@ -193,16 +203,20 @@ class EngineCrowdTrial {
                 val pool = PoolSources.pool(input)
                 recall.add(pool, target, ev.new)
                 poolNanos += System.nanoTime() - p0
+                val emb = if (embed.active) embed.start(input, ev.t, target, ev.new, pool) else null
                 for (arm in arms) {
                     val tally = tallies.getValue(arm)
                     var traced: Map<Lane, List<Candidate>>? = null
                     val trace = if (probe != null && arm === arms[0] && ev.new && target in pool) EngineRow.LaneTrace { _, l -> traced = l } else null
                     val t0 = System.nanoTime()
-                    val row = EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
+                    val armInput = emb?.input(arm.name) ?: input
+                    val row = EngineRow.build(armInput, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
                     tally.nanos += System.nanoTime() - t0
                     if (trace != null) probe!!.println(probeLine(ev, input, pool, row, traced.orEmpty(), arm.p, heard, song, ts, k, artistOf, named!!, firstSeen))
                     // Step 3: every card's origins, worked out by the build for its cards alone, are the pool's for its song.
-                    for (c in row.cards + row.pool) { originCards++; if (c.origins != (pool[c.songId]?.origins ?: 0)) originsDiffer++ }
+                    // A global arm's input holds the songs its table fetched too, so its cards answer to its own pool.
+                    val armPool = if (armInput.songs === input.songs) pool else PoolSources.pool(armInput)
+                    for (c in row.cards + row.pool) { originCards++; if (c.origins != (armPool[c.songId]?.origins ?: 0)) originsDiffer++ }
                     val ids = row.cards.map { it.songId }
                     val rank = ids.indexOf(target)
                     val cardSongs = row.cards.map { it.songId.substring(1).toInt() }
@@ -276,6 +290,7 @@ class EngineCrowdTrial {
             println("    by lane: " + Lane.entries.joinToString(", ") { "${it.name.lowercase()} ${t.laneHits[it.ordinal]} hits of ${t.laneCards[it.ordinal]} cards" })
         }
         print(recall.report("  pool, every list the phone would hold, built in %.1f ms a start".format(poolNanos / 1e6 / maxOf(1, recall.starts))))
+        print(embed.report())
         for (h in hops) {
             val starts = maxOf(1, h.recall.starts)
             print(h.recall.report("  two steps out, with the related lists of the songs the lists of ${h.label} name, built in %.1f ms a start".format(h.nanos / 1e6 / starts)))

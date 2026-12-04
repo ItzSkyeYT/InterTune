@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
+import com.dd3boh.outertune.recs.embed.Closeness
 
 /**
  * The engine's view of the world: plain rows, no Android and no Room, so the JVM tests run the
@@ -136,6 +137,12 @@ data class EngineInput(
      * so a build given none still keeps to the rule, only without playlists.
      */
     val known: HeardSet = HeardSet.EMPTY,
+    /**
+     * How close songs are to the last ones heard, by song vectors (the 0.14 engine's track A, STEP-EMB.md); null, as
+     * everywhere in the app, when there are none. A build reads it only where [EngineParams.embNew],
+     * [EngineParams.embFamiliar] or [EngineParams.embCards] ask it to.
+     */
+    val closeness: Closeness? = null,
 )
 
 /**

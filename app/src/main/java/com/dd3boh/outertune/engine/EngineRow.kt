@@ -326,10 +326,16 @@ object EngineRow {
                 l.learn && Signals.engagement(l, input.songs[l.songId]?.likedAt?.takeIf { l.songId !in stats.bulkLikeSongIds }, p) >= p.justPlayedEngagement
             }.sortedByDescending { it.startedAt }.map { it.songId }
         )
+        // Track A (STEP-EMB.md), in trial arms only: how close each song is to the last songs heard, by song vectors, when
+        // the input has them and a parameter asks for it. Off, nothing is read and every score is as it was.
+        val closeness = input.closeness?.takeIf { p.embNew != 0.0 || p.embFamiliar != 0.0 || p.embCards > 0 }
         fun score(id: String, lane: Lane, f: DoubleArray): Double {
             val z = Scorer.z(f, weights)
-            if (p.newRecent == 0.0 || lane !in NEW_SONG_LANES || f[Features.NOVEL] < 0.5) return z
-            return z + p.newRecent * RecentReferrers.vote(referrersAll[id].orEmpty(), heardSince)
+            if (lane !in NEW_SONG_LANES || f[Features.NOVEL] < 0.5) return z
+            var s = z
+            if (p.newRecent != 0.0) s += p.newRecent * RecentReferrers.vote(referrersAll[id].orEmpty(), heardSince)
+            if (p.embNew != 0.0 && closeness != null) s += p.embNew * (closeness.of(id) ?: 0.0)
+            return s
         }
 
         fun candidate(id: String, lane: Lane): Candidate? {
@@ -350,7 +356,11 @@ object EngineRow {
         // Related: the seeds' candidates, distinct. Under Playing now only what the session under
         // way refers is related, since that is the promise.
         val relatedIds = if (lean == Lean.SIMILAR) referrers.filterValues { r -> r.any { it in nowSeeds } }.keys else referrers.keys
-        val related = relatedIds.mapNotNull { candidate(it, Lane.RELATED) }.sortedByDescending { it.z }
+        // Track A's source (trial arms only): the songs new to the listener closest to the last songs heard, beside the
+        // seeds' lists, after them in the order the lane sorts from.
+        val nearIds = if (closeness == null || p.embCards <= 0 || lean == Lean.SIMILAR) emptyList()
+            else closeness.nearest(p.embCards) { id -> id !in referrers && eligible(id) && groups.groupOf(id) !in ctx.heardWellGroups }
+        val related = (if (nearIds.isEmpty()) relatedIds else relatedIds + nearIds).mapNotNull { candidate(it, Lane.RELATED) }.sortedByDescending { it.z }
 
         // Artist: the strongest artists, sampled by the square root of their strength, then their
         // library, liked or cached songs not heard for a while. Under Your artists only artists
@@ -396,9 +406,13 @@ object EngineRow {
             // scrolled past held its place on every refresh; no replay can show that, having no
             // cards passed over in it.
             val passedOver = weights[Features.names[Features.IMP]]
+            // Track A (trial arms only): a familiar song gains embFamiliar times its closeness to the last songs heard; a song
+            // outside the ranker's pool keeps its place at the very end.
+            val near = closeness?.takeIf { p.embFamiliar != 0.0 }
+            fun lifted(id: String, z: Double): Double = if (near == null) z else z + p.embFamiliar * (near.of(id) ?: 0.0)
             stats.songs.entries
                 .filter { it.value.goodListens > 0 && it.value.lastGoodAt <= justPlayedCut && it.value.familiarScore > 0 }
-                .map { e -> e to (if (ranked != null) ranked[e.key] ?: -1e9 else ln(e.value.familiarScore)) }
+                .map { e -> e to (if (ranked != null) ranked[e.key]?.let { lifted(e.key, it) } ?: -1e9 else lifted(e.key, ln(e.value.familiarScore))) }
                 .sortedByDescending { it.second }.take(200)
                 .mapNotNull { (e, z) ->
                     candidate(e.key, Lane.AGAIN)?.let { c -> Candidate(c.songId, c.lane, c.x, z + passedOver * c.x[Features.IMP], c.seedId, c.artistId, c.group, c.sources) }
