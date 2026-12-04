@@ -1335,4 +1335,22 @@ object Unreleased {
      * its own entry (ScrollToTopManager). Held back for him to see; without it Home is built in the nav host as ever.
      */
     val HOME_KEPT = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * A pull to refresh shows its new Quick picks from the feed, without waiting for the songs related to the shelf
+     * (HomeViewModel.fetchRelatedToShelf), which are asked for once the row is on screen and join the pool the next pull
+     * draws from. Measured 4 Dec 2026 (experiments/features/speed-1203/LOADING.md): a pull's row came 5.0 s after the
+     * pull, the feed in at 1.7 to 1.9 s and the other 2.5 to 4.4 s six related lookups one after another. The same
+     * requests, none in front of the row. Held back for him to see.
+     */
+    val PULL_ROW_FIRST = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * An artist's page and a search, opened again while the app runs, show YouTube's last answer at once and are
+     * brought up to date by the request that follows, as an album in the database already is (utils/PageMemory.kt).
+     * Measured 4 Dec 2026: 0.9 to 1.1 s from the link to the content on every visit, nearly all of it YouTube's one
+     * answer. In memory only, under the language, country and account asked in; a failed update leaves the kept answer
+     * up. Held back for him to see.
+     */
+    val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
 }

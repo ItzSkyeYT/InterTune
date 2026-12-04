@@ -1262,10 +1262,17 @@ class HomeViewModel @Inject constructor(
     val keptQuickPicks = MutableStateFlow<KeptQuickPicks.Row?>(null)
     val keptQuickPicksRead = MutableStateFlow(!Unreleased.KEPT_QUICK_PICKS)
 
+    /**
+     * The last feed's mood chips (Podcasts, Energize...), drawn above Quick picks until this feed's come, in the same
+     * place, so the row does not drop when they do (KeptQuickPicks.Chips, Unreleased.KEPT_QUICK_PICKS).
+     */
+    val keptChips = MutableStateFlow<List<HomePage.Chip>?>(null)
+
     init {
         if (Unreleased.KEPT_QUICK_PICKS) viewModelScope.launch(Dispatchers.IO) {
             try {
                 val source = quickPicksSource()
+                keptChips.value = KeptQuickPicks.readChips(context.filesDir)?.takeIf { KeptQuickPicks.chipsUsable(it, accountNow(), languageNow()) }?.chips
                 val saved = KeptQuickPicks.read(context.filesDir)
                 if (KeptQuickPicks.usable(saved, source, accountNow())) keptQuickPicks.value = keptRowOf(saved!!)
                 LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${keptQuickPicks.value?.size}")
@@ -1274,6 +1281,19 @@ class HomeViewModel @Inject constructor(
             } finally {
                 keptQuickPicksRead.value = true
             }
+        }
+    }
+
+    /** The language and country YouTube answers in now, which the feed's chips are written in. */
+    private fun languageNow(): String = YouTube.locale.let { "${it.hl} ${it.gl}" }
+
+    /** The feed's chips, kept for the next start; a feed without them clears what was kept. */
+    private fun keepChips(chips: List<HomePage.Chip>?) {
+        viewModelScope.launch(keepWrites) {
+            runCatching {
+                if (chips.isNullOrEmpty()) KeptQuickPicks.clearChips(context.filesDir)
+                else KeptQuickPicks.writeChips(context.filesDir, KeptQuickPicks.Chips(accountNow(), languageNow(), chips))
+            }.onFailure { Log.w("HomeViewModel", "Could not keep the feed's chips", it) }
         }
     }
 
@@ -1548,6 +1568,7 @@ class HomeViewModel @Inject constructor(
                         "${merged.sections.sumOf { it.items.size }} items, $batches continuations"
             )
             homePagePool = merged
+            if (Unreleased.KEPT_QUICK_PICKS) keepChips(merged.chips)
             YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
         }.onFailure {
             reportException(it)
@@ -1559,8 +1580,13 @@ class HomeViewModel @Inject constructor(
             ytQuickPicksPool = null
             ytQuickPicks.value = null
         }
+        // A pull's related songs (fetchRelatedToShelf, six requests in a row) held its row for 2.5 to 4.4 s after the
+        // feed was in (Pixel 5, 4 Dec 2026). With Unreleased.PULL_ROW_FIRST the row is made from the feed and what
+        // earlier pulls brought, and the related songs are asked for once it is on screen, for the next pull: the
+        // same requests, none of them in front of the row.
+        val relatedAfter = Unreleased.PULL_ROW_FIRST && moreOnNextLoad
         if (foundQuickPicksThisLoad) {
-            if (moreOnNextLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
+            if (moreOnNextLoad && !relatedAfter && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
             ytQuickPicksPool = ytRowPool()
             rankPools(includeShelf = true)
         }
@@ -1602,6 +1628,9 @@ class HomeViewModel @Inject constructor(
         allYtItems.value = AiFilter.current.recommendations(ContentFilter.current.apply(
             similarPool?.flatMap { it.items }.orEmpty() + homePagePool?.sections?.flatMap { it.items }.orEmpty()
         ))
+
+        // Last of all, nothing waiting on them: into the pool the next pull draws from.
+        if (relatedAfter && foundQuickPicksThisLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
 
         isLoading.value = false
         LoadTiming.mark("home load end")

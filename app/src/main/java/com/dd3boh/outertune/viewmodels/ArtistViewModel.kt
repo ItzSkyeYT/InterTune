@@ -13,6 +13,8 @@ import com.dd3boh.outertune.db.ArtistPicture
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.ContentLocale
+import com.dd3boh.outertune.utils.PageMemory
+import com.dd3boh.outertune.constants.Unreleased
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.pages.ArtistPage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -64,12 +66,21 @@ class ArtistViewModel @Inject constructor(
         }
         viewModelScope.launch {
             isLoading.value = true
+            // Opened again while the app runs: the page as it came last time, at once, the request below bringing it up
+            // to date (Unreleased.PAGES_KEPT). Set before the request, in the same frame as the page's first.
+            val key = PageMemory.key(artistId)
+            val kept = if (Unreleased.PAGES_KEPT && artistPage == null) PageMemory.artists.get(key) else null
+            if (kept != null) {
+                artistPage = ContentFilter.current.artist(kept)
+                pageAsSent.value = kept
+            }
             YouTube.artist(artistId)
                 .onSuccess {
                     // Shown at once, not a turn later through the collector above, so that the
                     // loading shimmer never gives way to a page with nothing on it.
                     artistPage = ContentFilter.current.artist(it)
                     pageAsSent.value = it
+                    if (Unreleased.PAGES_KEPT) PageMemory.artists.put(key, it)
                     // A row with no picture, as one made from a song's credits, takes the page's: an artist
                     // liked before the heart gave it shows in Library > Artists from now on (ArtistPicture).
                     ArtistPicture.fromPage(it)?.let { picture -> database.query { fillArtistPicture(artistId, picture) } }

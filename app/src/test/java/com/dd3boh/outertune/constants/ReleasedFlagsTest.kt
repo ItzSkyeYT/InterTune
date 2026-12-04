@@ -150,6 +150,16 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `a pull's row before its related songs, and pages kept for a revisit, are held back for him to see`() {
+        // His priority of 2 Dec 2026 (a faster app), measured 4 Dec (LOADING.md), held back until he has seen them.
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flags["PULL_ROW_FIRST"])
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flags["PAGES_KEPT"])
+        assertFalse("PULL_ROW_FIRST" in inEveryBuild || "PAGES_KEPT" in inEveryBuild)
+        assertEquals(setOf("viewmodels/HomeViewModel.kt"), readers("PULL_ROW_FIRST"))
+        assertEquals(setOf("viewmodels/ArtistViewModel.kt", "viewmodels/OnlineSearchViewModel.kt"), readers("PAGES_KEPT"))
+    }
+
+    @Test
     fun `the developer's switch for the web client is not a flag to ship`() {
         // Its doc comment says never in a release. Named here so that shipping it takes more
         // than adding a name to the list above.

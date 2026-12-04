@@ -316,6 +316,7 @@ fun HomeScreen(
     // The row Quick picks showed last, until this load's is ready (Unreleased.KEPT_QUICK_PICKS).
     val keptQuickPicks by viewModel.keptQuickPicks.collectWhileShown()
     val keptQuickPicksRead by viewModel.keptQuickPicksRead.collectWhileShown()
+    val keptChips by viewModel.keptChips.collectWhileShown()
     val discover by viewModel.discover.collectWhileShown()
     val discoverReasons by viewModel.discoverReasons.collectWhileShown()
     val forgottenFavorites by viewModel.forgottenFavorites.collectWhileShown()
@@ -819,8 +820,9 @@ fun HomeScreen(
             }
 
             item(key = "chips", contentType = "chips") {
+                // With a kept row the last feed's chips stand in until this one's, so Quick picks below does not drop.
                 ChipsRow(
-                    chips = homePage?.chips?.mapNotNull { it to it.title } ?: emptyList(),
+                    chips = (homePage?.chips ?: if (Unreleased.KEPT_QUICK_PICKS) keptChips else null)?.mapNotNull { it to it.title } ?: emptyList(),
                     currentValue = selectedChip,
                     onValueUpdate = {
                         viewModel.toggleChip(it)

@@ -9,6 +9,8 @@ package com.dd3boh.outertune.viewmodels
 import com.dd3boh.outertune.constants.QuickPicksSource
 import com.zionhuang.innertube.models.Album
 import com.zionhuang.innertube.models.Artist
+import com.zionhuang.innertube.models.BrowseEndpoint
+import com.zionhuang.innertube.pages.HomePage
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.WatchEndpoint
 import org.junit.Assert.assertEquals
@@ -137,6 +139,35 @@ class KeptQuickPicksTest {
         assertNull(KeptQuickPicks.read(dir))
     }
 
+    private val moods = listOf(
+        HomePage.Chip("Podcasts", BrowseEndpoint("FEmusic_home", params = "ggMPOg1uX1BmNzc2V2p0YXJ5"), BrowseEndpoint("FEmusic_home")),
+        HomePage.Chip("Energize", BrowseEndpoint("FEmusic_home", params = "ggMPOg1uX1JOQWZFeDByc2Jm"), null),
+        HomePage.Chip("Relax", null, null),
+    )
+
+    @Test
+    fun `the feed's mood chips come back the same, with what a tap asks for`() {
+        val back = KeptQuickPicks.decodeChips(KeptQuickPicks.encodeChips(KeptQuickPicks.Chips(account = 42, language = "en GB", chips = moods)))
+        assertEquals(moods, back!!.chips)
+        assertTrue(KeptQuickPicks.chipsUsable(back, account = 42, language = "en GB"))
+        // Another account, another language or country (the chips' words and what they ask for are the feed's): not these.
+        assertFalse(KeptQuickPicks.chipsUsable(back, account = 0, language = "en GB"))
+        assertFalse(KeptQuickPicks.chipsUsable(back, account = 42, language = "fr FR"))
+        assertFalse(KeptQuickPicks.chipsUsable(back.copy(chips = emptyList()), account = 42, language = "en GB"))
+        assertNull(KeptQuickPicks.decodeChips("{\"v\":1}"))
+        assertNull(KeptQuickPicks.decodeChips("chips"))
+    }
+
+    @Test
+    fun `the chips are written whole beside the row, and read back`() {
+        val dir = folder.newFolder()
+        assertNull(KeptQuickPicks.readChips(dir))
+        KeptQuickPicks.writeChips(dir, KeptQuickPicks.Chips(account = 0, language = "en GB", chips = moods))
+        assertEquals(moods, KeptQuickPicks.readChips(dir)!!.chips)
+        KeptQuickPicks.clearChips(dir)
+        assertNull(KeptQuickPicks.readChips(dir))
+    }
+
     @Test
     fun `the grid takes a row at once when nothing is on screen or the cards are the same`() {
         val a = listOf("a", "b", "c")
@@ -179,6 +210,15 @@ class KeptQuickPicksScreenTest {
         assertTrue(screen.contains("modifier = if (Unreleased.KEPT_QUICK_PICKS) Modifier.fingerOn { fingerOnHome = it } else Modifier,"))
         // And the row goes back to its first column only when its cards change, not when the new row confirms the kept one.
         assertTrue(screen.contains("if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(fill?.ids) { if (fill != null) quickPicksLazyGridState.scrollToItem(0) }"))
+    }
+
+    @Test
+    fun `the mood chips are on screen from the first frame, the last feed's until this one's, so the row never drops`() {
+        // 4 Dec 2026: the feed's chips came in above Quick picks a second after the kept row and pushed it down 132 px.
+        assertTrue(screen.contains("chips = (homePage?.chips ?: if (Unreleased.KEPT_QUICK_PICKS) keptChips else null)?.mapNotNull { it to it.title } ?: emptyList(),"))
+        // Kept as the feed lands, read back with the kept row.
+        assertTrue(model.contains("if (Unreleased.KEPT_QUICK_PICKS) keepChips(merged.chips)"))
+        assertTrue(model.contains("keptChips.value = KeptQuickPicks.readChips(context.filesDir)?.takeIf { KeptQuickPicks.chipsUsable(it, accountNow(), languageNow()) }?.chips"))
     }
 
     @Test

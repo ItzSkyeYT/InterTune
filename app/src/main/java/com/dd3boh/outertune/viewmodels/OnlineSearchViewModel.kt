@@ -18,6 +18,7 @@ import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.ContentLocale
+import com.dd3boh.outertune.utils.PageMemory
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -61,6 +62,16 @@ class OnlineSearchViewModel @Inject constructor(
      */
     private var summaryAll: SearchSummaryPage? = null
     private val itemsAll = HashMap<String, ItemsPage>()
+
+    /**
+     * The summary, and the chips' pages, shown from YouTube's last answer for the same search while the app runs, and
+     * still to be asked again (Unreleased.PAGES_KEPT): the request brings them up to date, and a failed one leaves them.
+     */
+    private var summaryKept = false
+    private val itemsKept = HashSet<String>()
+
+    /** The same search under the same chip, in YouTube's language and account of now (PageMemory). */
+    private fun keyOf(chip: String): String = PageMemory.key("$query\n$chip")
 
     /** How many results the AI filter hides, by filter, SUMMARY for the summary. */
     val aiHidden = mutableStateMapOf<String, Int>()
@@ -160,38 +171,62 @@ class OnlineSearchViewModel @Inject constructor(
 
     private suspend fun load(filter: YouTube.SearchFilter?) {
         if (filter == null) {
-            if (summaryPage == null) {
+            // Made again while the app runs: YouTube's last answer at once, and asked again all the same.
+            if (Unreleased.PAGES_KEPT && summaryPage == null) PageMemory.searches.get(keyOf(SUMMARY))?.let {
+                summaryKept = true
+                summaryAsSent = it
+                summaryAll = ContentFilter.current.search(it)
+                showSummary()
+            }
+            if (summaryPage == null || summaryKept) {
                 failed.remove(SUMMARY)
                 YouTube.searchSummary(query)
                     .onSuccess {
                         YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
+                        summaryKept = false
                         summaryAsSent = it
                         summaryAll = ContentFilter.current.search(it)
                         showSummary()
+                        if (Unreleased.PAGES_KEPT) PageMemory.searches.put(keyOf(SUMMARY), it)
                     }
                     .onFailure {
                         reportException(it)
                         YouTubeTrouble.failed(it)
-                        failedKind[SUMMARY] = WhyStopped.kindOf(it)
-                        failed[SUMMARY] = true
+                        // A kept answer stays up: the failure is said only over an empty page.
+                        if (!summaryKept) {
+                            failedKind[SUMMARY] = WhyStopped.kindOf(it)
+                            failed[SUMMARY] = true
+                        }
+                        summaryKept = false
                     }
             }
         } else {
-            if (viewStateMap[filter.value] == null) {
+            if (Unreleased.PAGES_KEPT && viewStateMap[filter.value] == null) PageMemory.searchItems.get(keyOf(filter.value))?.let { sent ->
+                itemsKept += filter.value
+                pagesAsSent[filter.value] = sent
+                itemsAll[filter.value] = sent.copy(items = ContentFilter.current.apply(sent.items))
+                showItems(filter.value)
+            }
+            if (viewStateMap[filter.value] == null || filter.value in itemsKept) {
                 failed.remove(filter.value)
                 YouTube.search(query, filter)
                     .onSuccess { result ->
                         YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
+                        itemsKept -= filter.value
                         val sent = ItemsPage(result.items.distinctBy { it.id }, result.continuation)
                         pagesAsSent[filter.value] = sent
                         itemsAll[filter.value] = sent.copy(items = ContentFilter.current.apply(sent.items))
                         showItems(filter.value)
+                        if (Unreleased.PAGES_KEPT) PageMemory.searchItems.put(keyOf(filter.value), sent)
                     }
                     .onFailure {
                         reportException(it)
                         YouTubeTrouble.failed(it)
-                        failedKind[filter.value] = WhyStopped.kindOf(it)
-                        failed[filter.value] = true
+                        if (filter.value !in itemsKept) {
+                            failedKind[filter.value] = WhyStopped.kindOf(it)
+                            failed[filter.value] = true
+                        }
+                        itemsKept -= filter.value
                     }
             }
         }
