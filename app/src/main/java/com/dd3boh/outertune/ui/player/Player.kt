@@ -749,9 +749,15 @@ fun BottomSheetPlayer(
     // A text field left with the focus under the player kept its cursor's round handle drawn over
     // the player, the handle being a little window of its own (Ti-Die, #167). As soon as the player
     // comes up the focus leaves it; with the keys, the effect above moves it to play and pause.
+    // Only a sheet that has been at rest comes up: a state made anew for new bounds can read above
+    // its collapsed height for a moment with nobody moving it (SheetRise, #351).
     LaunchedEffect(state) {
+        val rise = SheetRise()
         snapshotFlow { state.progress > 0f }
-            .collect { up -> if (up && inputModeManager.inputMode != InputMode.Keyboard) focusManager.clearFocus() }
+            .collect { above ->
+                if (rise.up(above) && inputModeManager.inputMode != InputMode.Keyboard) focusManager.clearFocus()
+                else if (above) Log.d(TAG, "The sheet reads above its collapsed height before it has been at rest: the page keeps its focus")
+            }
     }
 
     // Nothing may move while the queue is on screen. The service does the re-planning on a
