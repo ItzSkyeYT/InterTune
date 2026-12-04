@@ -47,10 +47,12 @@ class RecapLargeTextTest {
 
     @Test
     fun `the slides that ran past their room at large text measure themselves and are drawn smaller to fit`() {
-        for (slide in listOf("internal fun HourSlide(", "internal fun StreakSlide(", "internal fun ArtistsSlide(", "internal fun CountdownSlide(")) {
+        for (slide in listOf("internal fun HourSlide(", "internal fun StreakSlide(", "internal fun ArtistsSlide(", "internal fun CountdownSlide(", "internal fun NumberOneSlide(")) {
             assertTrue(slide, body(slide).contains("SlideColumn(fitContent = true) { room ->"))
         }
         assertTrue(body("internal fun ThanksSlide(").contains("SlideColumn(fitContent = true, fewest = 1) { room ->"))
+        // The number one's confetti keeps each layout's own lines: one remembered outside would be the measured one's.
+        assertTrue(body("internal fun NumberOneSlide(").substringAfter("SlideColumn(fitContent = true) { room ->").contains("val foundLines = remember { TextLines() }"))
         // Only the tickets slide ends on a blank gap it may run into.
         assertTrue(body("internal fun SlideColumn(").contains("FittedSlide(zoom, maxWidth, maxHeight, fontScale, fewest, slack, content)"))
         assertTrue(code.contains("internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, slack: Dp = 0.dp,"))
@@ -76,7 +78,12 @@ class RecapLargeTextTest {
     fun `the hour's sun is measured at its least and drawn as large as the room the words leave it`() {
         val hour = body("internal fun HourSlide(")
         assertTrue(hour.contains("val most = minOf(320.dp, room.width, room.height * 0.42f)"))
-        assertTrue(hour.contains("Dial(s, if (room.measuring) least else minOf(most, least + maxOf(0.dp, room.spare)), Modifier.align(Alignment.CenterHorizontally))"))
+        assertTrue(hour.contains("Dial(s, if (room.measuring) least else minOf(most, least + maxOf(0.dp, room.spare)), room.width, Modifier.align(Alignment.CenterHorizontally))"))
+        // A smaller sun with large text: the minutes' tag moves left, its right end clear of the hour "18", never off the slide.
+        val dial = body("private fun Dial(")
+        assertTrue(dial.contains("val clear = (116f * k.value).dp.toPx() - leftHourHalf - 6.dp.toPx() - tag.width"))
+        assertTrue(dial.contains("tag.place(maxOf(edge, minOf(design, clear)).roundToInt(), y.roundToPx())"))
+        assertTrue(dial.contains("val design = -(37f * k.value).dp.toPx()"))
         assertTrue(code.contains("private val SUN_LEAST = 200.dp"))
         // The room left is what the measure at the size drawn leaves over, in the dp the slide is drawn in.
         val fitted = body("private fun FittedSlide(")

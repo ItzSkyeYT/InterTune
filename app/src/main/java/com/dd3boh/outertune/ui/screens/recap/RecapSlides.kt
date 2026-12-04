@@ -1121,7 +1121,7 @@ internal fun HourSlide(s: SlideScope) {
         // foot (4 Dec 2026).
         val most = minOf(320.dp, room.width, room.height * 0.42f)
         val least = minOf(most, SUN_LEAST)
-        Dial(s, if (room.measuring) least else minOf(most, least + maxOf(0.dp, room.spare)), Modifier.align(Alignment.CenterHorizontally))
+        Dial(s, if (room.measuring) least else minOf(most, least + maxOf(0.dp, room.spare)), room.width, Modifier.align(Alignment.CenterHorizontally))
         Grow(room)
         val peakMinutes = w.minutes(r.msByHour[r.peakHour])
         PaperNote(s, at = 3.8f, turn = -1.2f) {
@@ -1153,12 +1153,16 @@ private val SUN_LEAST = 200.dp
 
 /** The day as a sun: a ray for each hour, as long as its listening, the listening hour in full ink. */
 @Composable
-private fun Dial(s: SlideScope, side: Dp, modifier: Modifier) {
+private fun Dial(s: SlideScope, side: Dp, roomWidth: Dp, modifier: Modifier) {
     val r = s.shown.recap
     val w = s.words
     val measurer = rememberTextMeasurer()
     // The quarters of the day as a clock face marks them, in every language.
     val labels = listOf("00", "06", "12", "18")
+    val hourStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink)
+    val density = LocalDensity.current
+    // Half the width of the hour on the sun's left, "18", as the phone's text size draws it: the minutes' tag keeps clear of it.
+    val leftHourHalf = remember(measurer, density) { measurer.measure(labels[3], hourStyle).size.width / 2f }
     val most = (r.msByHour.maxOrNull() ?: 0L).coerceAtLeast(1L)
     if (s.still) s.arrives(2f, RecapMotion.CALM_FADE_MS) else s.arrives(RecapMotion.RAY_FROM, (23 * RecapMotion.RAY_GAP_MS).toInt() + RecapMotion.RAY_MS)
     s.arrives(1.6f, 500)
@@ -1182,9 +1186,8 @@ private fun Dial(s: SlideScope, side: Dp, modifier: Modifier) {
                 drawLine(RecapInk.Ink.copy(alpha = if (peak) 1f else 0.42f), start, end, (if (peak) 13f else 9f) * k, StrokeCap.Round, alpha = alpha)
             }
             val labelAlpha = RecapMotion.Ease.transform(((el - (if (s.still) 2f else 1.6f) * RecapMotion.STEP_MS) / 500f).coerceIn(0f, 1f))
-            val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink)
             listOf(0 to -1, 1 to 0, 0 to 1, -1 to 0).forEachIndexed { i, (dx, dy) ->
-                val layout = measurer.measure(labels[i], style)
+                val layout = measurer.measure(labels[i], hourStyle)
                 drawText(layout, topLeft = Offset(center.x + dx * 44f * k - layout.size.width / 2f, center.y + dy * 44f * k - layout.size.height / 2f), alpha = labelAlpha)
             }
         }
@@ -1192,9 +1195,22 @@ private fun Dial(s: SlideScope, side: Dp, modifier: Modifier) {
         val k = side / 320f
         val pa = r.peakHour / 24.0 * 2 * PI - PI / 2
         val reach = (72f + r.msByHour[r.peakHour].toFloat() / most * 58f)
+        val y = ((160f + sin(pa).toFloat() * reach - 76f) * k.value).dp
         Tag(
             stringResource(R.string.recap_minutes_only, w.number(w.minutes(r.msByHour[r.peakHour]))), s, at = 3.2f, turn = -6f,
-            modifier = Modifier.offset(x = -(37f * k.value).dp, y = ((160f + sin(pa).toFloat() * reach - 76f) * k.value).dp),
+            // 37 dp left of a 320 dp sun, as the design has it. Where large text makes it wider than a smaller sun leaves room
+            // for, further left: its right end 6 dp clear of the hour "18", never past the slide's side. At text size 2.0 it
+            // covered "18" (4 Dec 2026).
+            modifier = Modifier.layout { measurable, constraints ->
+                // On one line however small the sun: it stands out of the sun's box as it always did.
+                val tag = measurable.measure(Constraints())
+                val design = -(37f * k.value).dp.toPx()
+                val clear = (116f * k.value).dp.toPx() - leftHourHalf - 6.dp.toPx() - tag.width
+                val edge = -((roomWidth - side) / 2).toPx()
+                layout(minOf(tag.width, constraints.maxWidth), minOf(tag.height, constraints.maxHeight)) {
+                    tag.place(maxOf(edge, minOf(design, clear)).roundToInt(), y.roundToPx())
+                }
+            },
         )
     }
 }
@@ -2238,9 +2254,11 @@ internal fun NumberOneSlide(s: SlideScope, sharing: Boolean, onShare: () -> Unit
     val c = s.paper
     val w = s.words
     val song = s.shown.song(top.songId)
-    // Its confetti passes behind every line of its words (Modifier.overConfetti): falling over them, it made them hard to read.
-    val foundLines = remember { TextLines() }
-    SlideColumn { room ->
+    // Measured to fit: at text size 2.0 the line about the day it was found ran under the screen (4 Dec 2026).
+    SlideColumn(fitContent = true) { room ->
+        // Its confetti passes behind every line of its words (Modifier.overConfetti): falling over them, it made them hard to
+        // read. Each layout of the slide (measured, drawn) keeps its own.
+        val foundLines = remember { TextLines() }
         Kick(stringResource(R.string.recap_number_one_kick), s, at = 0.6f, modifier = Modifier.overConfetti(s, "kick", 0.6f))
         val side = minOf(260.dp, room.width * 0.72f, room.height * 0.36f)
         Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp).height(side + 28.dp), contentAlignment = Alignment.Center) {
