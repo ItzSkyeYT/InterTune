@@ -53,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -450,7 +451,7 @@ fun MediaMetadataListItem(
             // heart shows on the row at once. The queue's own copy of the song keeps the like it had
             // when the queue was made, and only stands in for a song with no row yet.
             val database = LocalDatabase.current
-            val storedLike by remember(mediaMetadata.id) { database.songLiked(mediaMetadata.id) }.collectWhileShown(null)
+            val storedLike by remember(mediaMetadata.id) { database.songLiked(mediaMetadata.id) }.collectAsState(initial = null)
             if (storedLike ?: mediaMetadata.liked) {
                 Icon.Favorite()
             }
@@ -464,7 +465,7 @@ fun MediaMetadataListItem(
             // Kept for the row. getDownload makes a new flow at each call, and with a new one each
             // time the row was composed, its watch on the download started over every time.
             val downloadUtil = LocalDownloadUtil.current
-            val download by remember(mediaMetadata.id) { downloadUtil.getDownload(mediaMetadata.id) }.collectWhileShown(null)
+            val download by remember(mediaMetadata.id) { downloadUtil.getDownload(mediaMetadata.id) }.collectAsState(initial = null)
             Icon.Download(download)
         }
     },

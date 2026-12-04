@@ -73,13 +73,27 @@ class KeptHomeTest {
 
     @Test
     fun `every collector on Home and on its cards waits while Home is out of sight`() {
-        // A plain collectAsState keeps collecting under the other tabs: a new collector on Home goes through
-        // collectWhileShown, which follows the screen's lifecycle with the flag.
-        val files = listOf("ui/screens/HomeScreen.kt") +
-            File(sources, "ui/component/items").listFiles()!!.filter { it.extension == "kt" }.map { "ui/component/items/${it.name}" }
-        val plain = files.filter { "collectAsState(" in code(it) }
-        assertTrue("collectAsState left in $plain", plain.isEmpty())
-        assertTrue(code("ui/screens/HomeScreen.kt").contains(".collectWhileShown()"))
+        // A plain collectAsState keeps collecting under the other tabs: a collector on Home, or on a card Home shows,
+        // goes through collectWhileShown, which follows the screen's lifecycle with the flag.
+        val home = code("ui/screens/HomeScreen.kt")
+        assertFalse("collectAsState left on Home", "collectAsState(" in home)
+        assertTrue(".collectWhileShown()" in home)
+        val cards = mapOf(
+            "ui/component/items/Items.kt" to listOf("YouTubeListItem", "YouTubeGridItem"),
+            "ui/component/items/SongItems.kt" to listOf("SongListItem", "SongGridItem"),
+            "ui/component/items/AlbumItems.kt" to listOf("AlbumGridItem"),
+            "ui/component/items/ArtistItems.kt" to listOf("ArtistGridItem"),
+        )
+        for ((path, names) in cards) {
+            val text = code(path)
+            for (name in names) {
+                assertTrue("$name is no longer in $path", "fun $name(" in text)
+                // The card's own body: up to the next top-level function of the file.
+                val body = text.substringAfter("fun $name(").substringBefore("\nfun ").substringBefore("\n@Composable\nfun ")
+                assertFalse("$name in $path collects with collectAsState", "collectAsState(" in body)
+                assertTrue("Home no longer shows $name: take it off this list", Regex("""\b$name\(""").containsMatchIn(home))
+            }
+        }
         val helper = code("ui/utils/CollectWhileShown.kt")
         assertTrue("if (Unreleased.HOME_KEPT) collectAsStateWithLifecycle() else collectAsState()" in helper)
         assertTrue("if (Unreleased.HOME_KEPT) collectAsStateWithLifecycle(initialValue = initial) else collectAsState(initial = initial)" in helper)

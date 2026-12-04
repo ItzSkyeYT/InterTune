@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,7 +42,7 @@ fun AlbumListItem(
         // The ids of its songs that can be downloaded, and nothing else about them: the songs
         // themselves were read for each tile, with their artists, album and the rest, and read
         // again at every change to any of those tables, for a mark drawn from their downloads.
-        val toDownload by remember(album.id) { database.albumSongsToDownload(album.id) }.collectWhileShown(emptyList())
+        val toDownload by remember(album.id) { database.albumSongsToDownload(album.id) }.collectAsState(initial = emptyList())
 
         var downloadState by remember {
             mutableIntStateOf(Download.STATE_STOPPED)
