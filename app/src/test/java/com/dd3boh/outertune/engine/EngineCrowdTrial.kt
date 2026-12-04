@@ -62,6 +62,9 @@ import kotlin.random.Random
  * what each candidate signal for new songs says of it against every other new song of the pool and of its lane
  * ([probeLine]). For choosing the one signal step 4 tries; nothing is judged by it.
  *
+ * Since step 7 (4 Dec 2026) the probe also says, for each lane that held the song inside its quota while the row left it
+ * out, which rule of the assembly kept it out ([StopReasons], from what the assembly tells [TargetTrace]).
+ *
  * `ENGINE_CROWD_HOP2=all,50,10` (step 5, 4 Dec 2026): two steps out. At every start the pool is built again with the
  * related lists of the related songs ([SecondHop]): of the songs the lists of every song heard name ("all"), or of the
  * last N songs heard; each such song not heard is one more list a phone would ask for. Its recall is printed beside the
@@ -195,12 +198,11 @@ class EngineCrowdTrial {
                 poolNanos += System.nanoTime() - p0
                 for (arm in arms) {
                     val tally = tallies.getValue(arm)
-                    var traced: Map<Lane, List<Candidate>>? = null
-                    val trace = if (probe != null && arm === arms[0] && ev.new && target in pool) EngineRow.LaneTrace { _, l -> traced = l } else null
+                    val trace = if (probe != null && arm === arms[0] && ev.new && target in pool) TargetTrace(target) else null
                     val t0 = System.nanoTime()
                     val row = EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
                     tally.nanos += System.nanoTime() - t0
-                    if (trace != null) probe!!.println(probeLine(ev, input, pool, row, traced.orEmpty(), arm.p, heard, song, ts, k, artistOf, named!!, firstSeen))
+                    if (trace != null) probe!!.println(probeLine(ev, input, pool, row, trace, arm.p, heard, song, ts, k, artistOf, named!!, firstSeen))
                     // Step 3: every card's origins, worked out by the build for its cards alone, are the pool's for its song.
                     for (c in row.cards + row.pool) { originCards++; if (c.origins != (pool[c.songId]?.origins ?: 0)) originsDiffer++ }
                     val ids = row.cards.map { it.songId }
@@ -298,9 +300,10 @@ class EngineCrowdTrial {
      * turn), the songs that beat the target and that tie it, among the pool's new songs and among the candidates of the
      * lane that held it.
      */
-    private fun probeLine(ev: Event, input: EngineInput, pool: CandidatePool, row: BuiltRow, lanes: Map<Lane, List<Candidate>>, p: EngineParams, heard: Set<Int>, song: IntArray, ts: LongArray, k: Int,
+    private fun probeLine(ev: Event, input: EngineInput, pool: CandidatePool, row: BuiltRow, trace: TargetTrace, p: EngineParams, heard: Set<Int>, song: IntArray, ts: LongArray, k: Int,
                           artistOf: IntArray, named: NewSongSignals.Named, firstSeen: LongArray): String {
         val target = "s${ev.target}"
+        val lanes = trace.lanes
         // Distinct songs played since each heard song's last play: 0 for the last song played; and when that play was.
         val since = HashMap<String, Int>()
         val lastAt = HashMap<String, Long>()
@@ -371,7 +374,51 @@ class EngineCrowdTrial {
         val newCards = row.cards.filter { isNew(it.songId) }.mapNotNull { all[it.songId] }
         cols += listOf("${all.size}", "${newCards.size}")
         for (s in t.indices) cols += if (newCards.isEmpty()) "nan" else f4(newCards.map { it[s] }.average())
+        // Step 7: for each lane that held it inside its quota while the row left it out, the rule that kept it out.
+        for (lane in listOf(Lane.RELATED, Lane.ARTIST, Lane.EXPLORE)) {
+            val at = lanes[lane].orEmpty().indexOfFirst { it.songId == target }
+            cols += if (rank >= 0 || at < 0 || at >= (row.quotas[lane] ?: 0)) "-" else StopReasons.of(trace.seen[lane].orEmpty(), at)
+        }
         return cols.joinToString("\t")
+    }
+
+    /**
+     * The probe's trace (steps 4 and 7): the lanes just before the assembly, and every pick of a lane that holds [target],
+     * seen from it ([StopReasons.Seen]), with the rule that kept it out named, and whether the cards it shared that rule
+     * with were familiar ones (Again and Rediscover) or other new ones.
+     */
+    private class TargetTrace(val target: String) : EngineRow.LaneTrace {
+        var lanes: Map<Lane, List<Candidate>> = emptyMap()
+        val seen = HashMap<Lane, MutableList<StopReasons.Seen>>()
+
+        override fun lanes(seeds: List<String>, lanes: Map<Lane, List<Candidate>>) {
+            this.lanes = lanes; seen.clear()
+        }
+
+        override fun pick(lane: Lane, slot: Int, open: List<Candidate>, chosen: Candidate?, sampled: Boolean, breadth: Int, placed: List<Candidate>, blockedBy: (Candidate) -> Assembly.Block?) {
+            val list = lanes[lane] ?: return
+            val pos = list.indexOfFirst { it.songId == target }
+            if (pos < 0) return
+            val me = list[pos]
+            val at = open.indexOfFirst { it === me }
+            val chosenPos = if (chosen == null) -1 else list.indexOfFirst { it === chosen }
+            val block = if (at >= 0) null else label(blockedBy(me), me, slot, placed)
+            seen.getOrPut(lane) { ArrayList() } += StopReasons.Seen(sampled, chosenPos, at >= 0, at in 0 until breadth, block)
+        }
+
+        private fun familiar(c: Candidate) = c.lane == Lane.AGAIN || c.lane == Lane.REDISCOVER
+
+        private fun label(b: Assembly.Block?, me: Candidate, slot: Int, placed: List<Candidate>): String = when (b) {
+            null -> "narrowed by the split"
+            Assembly.Block.GROUP -> "duplicate"
+            Assembly.Block.ARTIST_CAP -> if (placed.any { it.artistId == me.artistId && familiar(it) }) "artist cap, familiar cards among them" else "artist cap, new cards only"
+            Assembly.Block.COLUMN -> {
+                val columns = EngineParams.DEFAULT.columns
+                if (placed.withIndex().any { (i, c) -> i / columns == slot / columns && c.artistId == me.artistId && familiar(c) }) "one artist a column, a familiar card"
+                else "one artist a column, a new card"
+            }
+            Assembly.Block.SEED_CAP -> "seed cap, the related lane's own"
+        }
     }
 
     /** A number for the probe's file, with a point whatever the machine's language. */
@@ -407,7 +454,7 @@ class EngineCrowdTrial {
         val PROBE_HEADER = (listOf("user", "t", "rank", "hitLane", "origins") + SIGNALS + listOf("seedsNaming", "artistRank",
             "x_seed", "x_art", "x_novel", "x_co", "x_ctx", "x_over", "z") + VIEWS.flatMap { (v, _) -> listOf("pool_${v}_better", "pool_${v}_ties") } +
             listOf("related", "artist", "explore").flatMap { lane -> listOf("${lane}_at", "${lane}_size", "${lane}_quota") + VIEWS.flatMap { (v, _) -> listOf("${lane}_${v}_better", "${lane}_${v}_ties") } } +
-            listOf("poolNew", "rowNew") + SIGNALS.map { "rowNew_$it" }).joinToString("\t")
+            listOf("poolNew", "rowNew") + SIGNALS.map { "rowNew_$it" } + listOf("related_stop", "artist_stop", "explore_stop")).joinToString("\t")
         const val GAP_MS = 30 * 60_000L
         const val WEEK_MS = 7 * 86_400_000L
         /** A scrobble is a song heard well; its length is unknown, so every play is three minutes and twenty seconds, heard whole. */

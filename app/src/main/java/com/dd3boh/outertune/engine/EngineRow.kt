@@ -196,6 +196,14 @@ object EngineRow {
      */
     fun interface LaneTrace {
         fun lanes(seeds: List<String>, lanes: Map<Lane, List<Candidate>>)
+
+        /**
+         * One pick of the assembly that follows (the 0.14 engine's step 7): the candidates of [lane] it could take for
+         * [slot] ([open]), the one it took ([chosen], null when it could take none), whether that one was drawn at random
+         * among the first [breadth] of [open] ([sampled]) rather than taken best first, the cards placed before it, and,
+         * for any candidate, the rule that kept it out of [open] at that moment ([blockedBy]). Nothing by default.
+         */
+        fun pick(lane: Lane, slot: Int, open: List<Candidate>, chosen: Candidate?, sampled: Boolean, breadth: Int, placed: List<Candidate>, blockedBy: (Candidate) -> Assembly.Block?) {}
     }
 
     /**
@@ -484,7 +492,7 @@ object EngineRow {
         val split = lastFmShare?.takeIf { (lanes[Lane.RELATED].orEmpty() + lanes[Lane.EXPLORE].orEmpty()).any { it.sources and Provenance.SECOND != 0 } }
         // Under Playing now a seed may refer more than three, so twelve cards can come from a short session.
         val ap = if (lean == Lean.SIMILAR && lead != null) p.copy(maxPerSeed = maxOf(p.leanSimilarMaxPerSeed, ceil((quotasNow[Lane.RELATED] ?: 0).toDouble() / maxOf(1, nowSeeds.size)).toInt())) else p
-        val placed = Assembly(lanes, quotasNow, weights, ap, random, split, lead, leadArtistCap).run()
+        val placed = Assembly(lanes, quotasNow, weights, ap, random, split, lead, leadArtistCap, trace).run()
         val inRow = placed.mapTo(HashSet()) { it.first.songId }
         fun reasonsOf(c: Candidate, sampled: Boolean): List<String> {
             // A lead card says first why it is the lean's, in its own lane's words.

@@ -82,7 +82,21 @@ class Assembly(
     private val lead: Lane? = null,
     /** Cards one artist may hold in the lead lane; every other card keeps [EngineParams.maxPerArtist]. */
     private val leadArtistCap: Int = p.maxPerArtist,
+    /** Told every pick, for the judges' look at why a card was placed or not; null, as everywhere in the app, tells nobody. */
+    private val trace: EngineRow.LaneTrace? = null,
 ) {
+    /** The rules that keep a candidate out of a slot, in the order they are checked ([blockedBy]). */
+    enum class Block {
+        /** It, or another version of it, is in the row already. */
+        GROUP,
+        /** Its artist has the cards an artist may hold. */
+        ARTIST_CAP,
+        /** Its artist has a card in the slot's column. */
+        COLUMN,
+        /** A related card whose seed has referred the cards a seed may. */
+        SEED_CAP,
+    }
+
     private val takenGroups = HashSet<String>()
     private val perArtist = HashMap<String, Int>()
     private val perSeed = HashMap<String, Int>()
@@ -109,16 +123,19 @@ class Assembly(
     private fun artistsInColumn(col: Int): Set<String> =
         placed.withIndex().filter { columnOf(it.index) == col }.mapNotNull { it.value.first.artistId }.toSet()
 
-    private fun allowed(c: Candidate, slot: Int): Boolean {
-        if (c.group in takenGroups) return false
+    private fun allowed(c: Candidate, slot: Int): Boolean = blockedBy(c, slot) == null
+
+    /** The first rule that keeps [c] out of [slot], or null when it may go there. */
+    private fun blockedBy(c: Candidate, slot: Int): Block? {
+        if (c.group in takenGroups) return Block.GROUP
         val artist = c.artistId
         if (artist != null && !(p.againIgnoresArtistCap && c.lane == Lane.AGAIN)) {
             val cap = if (lead != null && c.lane == lead) leadArtistCap else p.maxPerArtist
-            if ((perArtist[artist] ?: 0) >= cap) return false
-            if (artist in artistsInColumn(columnOf(slot))) return false
+            if ((perArtist[artist] ?: 0) >= cap) return Block.ARTIST_CAP
+            if (artist in artistsInColumn(columnOf(slot))) return Block.COLUMN
         }
-        if (c.lane == Lane.RELATED && c.seedId != null && (perSeed[c.seedId] ?: 0) >= p.maxPerSeed) return false
-        return true
+        if (c.lane == Lane.RELATED && c.seedId != null && (perSeed[c.seedId] ?: 0) >= p.maxPerSeed) return Block.SEED_CAP
+        return null
     }
 
     private fun place(c: Candidate, sampled: Boolean) {
@@ -141,7 +158,7 @@ class Assembly(
     /** The lane's next card for [slot]: best by score for the first half of its quota, then sampled. */
     private fun pick(lane: Lane, slot: Int): Pair<Candidate, Boolean>? {
         var open = lanes[lane].orEmpty().filter { allowed(it, slot) }
-        if (open.isEmpty()) return null
+        if (open.isEmpty()) return told(lane, slot, open, null, 0)
         if (splits(lane)) {
             lastDue = due()
             // Cards no list proposed stay in, so the split never pushes a library song out, and
@@ -152,12 +169,18 @@ class Assembly(
         val quota = effectiveQuotas[lane] ?: 0
         val soFar = used[lane] ?: 0
         val bestFirst = ceil(quota / 2.0).toInt()
-        if (soFar < bestFirst) return open.first() to false
+        if (soFar < bestFirst) return told(lane, slot, open, open.first() to false, 0)
         val breadth = open.take(maxOf(1, p.sampleBreadth * quota))
         val scores = breadth.map { exp((it.z - breadth.first().z) / p.temperature) }
         var r = random.nextDouble() * scores.sum()
-        for (i in breadth.indices) { r -= scores[i]; if (r <= 0) return breadth[i] to true }
-        return breadth.last() to true
+        for (i in breadth.indices) { r -= scores[i]; if (r <= 0) return told(lane, slot, open, breadth[i] to true, breadth.size) }
+        return told(lane, slot, open, breadth.last() to true, breadth.size)
+    }
+
+    /** [chosen], as [pick] returns it, once the trace, if there is one, has been told what the pick saw. */
+    private fun told(lane: Lane, slot: Int, open: List<Candidate>, chosen: Pair<Candidate, Boolean>?, breadth: Int): Pair<Candidate, Boolean>? {
+        trace?.pick(lane, slot, open, chosen?.first, chosen?.second ?: false, breadth, placed.map { it.first }) { blockedBy(it, slot) }
+        return chosen
     }
 
     fun run(): List<Pair<Candidate, Boolean>> {
