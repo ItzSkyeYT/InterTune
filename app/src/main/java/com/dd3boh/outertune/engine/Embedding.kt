@@ -32,7 +32,7 @@ object Embedding {
     /**
      * The graph a listener's vectors are learned from: their sessions heard well (plays up to [window] apart linked, each
      * meeting once), and every related list the phone holds (each song of a list linked to the song it is of, [listWeight]
-     * a place). [heard] is [heardWell] when the caller has it already.
+     * a place; at 0 no list, the sessions alone). [heard] is [heardWell] when the caller has it already.
      */
     fun graph(input: EngineInput, p: EngineParams = EngineParams.DEFAULT, window: Int = 2, listWeight: Double = 1.0,
               heard: List<ListenRow> = heardWell(input, p)): CoListening {
@@ -45,9 +45,12 @@ object Embedding {
             at = l.sessionId
         }
         if (session.isNotEmpty()) b.session(session)
-        val lists = LinkedHashMap<String, MutableList<String>>()
-        for (e in input.edges) lists.getOrPut(e.seedId) { ArrayList() } += e.songId
-        for ((seed, songs) in lists) b.list(seed, songs)
+        // A list place worth nothing leaves the lists out: the listener's own sessions alone, the songs heard.
+        if (listWeight > 0) {
+            val lists = LinkedHashMap<String, MutableList<String>>()
+            for (e in input.edges) lists.getOrPut(e.seedId) { ArrayList() } += e.songId
+            for ((seed, songs) in lists) b.list(seed, songs)
+        }
         return b.build()
     }
 
