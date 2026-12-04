@@ -1,6 +1,11 @@
 package com.dd3boh.outertune.viewmodels
 
 import com.dd3boh.outertune.utils.AppLanguage
+import com.dd3boh.outertune.utils.ActivityLog
+import com.dd3boh.outertune.utils.TimeShown
+import com.dd3boh.outertune.utils.VisibleTime
+import com.dd3boh.outertune.engine.CardSignals
+import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.constants.ContentLanguageKey
 import com.dd3boh.outertune.constants.ContentCountryKey
 import com.dd3boh.outertune.models.AiFilter
@@ -120,6 +125,9 @@ import javax.inject.Inject
 private const val SESSION_GAP_MS = 30L * 60 * 1000
 /** How long the engine's input is kept before being read again. */
 private const val ENGINE_INPUT_TTL_MS = 5L * 60 * 1000
+
+/** The builds whose cards' signals are kept for impressions still to come (HomeViewModel.recordSignals). */
+private const val KEPT_SIGNAL_BUILDS = 4
 
 /** Discover something new's own team beside 1 to 3. Its row key is DISCOVER_ROW_KEY, with the others in RowKeys. */
 const val DISCOVER_TEAM = 4
@@ -501,6 +509,7 @@ class HomeViewModel @Inject constructor(
                 discoverBuildSongs = ids
                 discoverLogged.clear()
                 discoverImpressionIds.clear()
+                recordSignals(discoverBuildId, ids)
             }.onFailure { Log.w("HomeViewModel", "Could not record the Discover build", it) }
         }
     }
@@ -565,14 +574,23 @@ class HomeViewModel @Inject constructor(
     }
 
     fun excludeSong(song: Song, kind: Int, reason: Int) {
+        cardDismissed(song.id, kind, reason)
         if (kind == ExclusionsViewModel.KIND_SONG) exclude(kind, song.id, song.song.title, reason)
         else song.artists.firstOrNull()?.let { exclude(kind, it.id, it.name, reason) }
     }
 
     fun excludeYt(song: SongItem, kind: Int, reason: Int) {
+        cardDismissed(song.id, kind, reason)
         if (kind == ExclusionsViewModel.KIND_SONG) exclude(kind, song.id, song.title, reason)
         else song.artists.firstOrNull()?.let { a -> a.id?.let { exclude(kind, it, a.name, reason) } }
     }
+
+    /**
+     * A card on Home taken away from its menu: recorded for the 0.14 engine (0.13.5), the song with what was picked,
+     * kind times ten plus reason (SignalKind.CARD_DISMISSED).
+     */
+    private fun cardDismissed(songId: String, kind: Int, reason: Int) =
+        ActivityLog.note(context, database, songId, SignalKind.CARD_DISMISSED, (kind * 10 + reason).toFloat())
 
     private val engineInputLock = kotlinx.coroutines.sync.Mutex()
 
@@ -1075,6 +1093,7 @@ class HomeViewModel @Inject constructor(
                 currentTeam = rowKey
                 loggedSlots.clear()
                 impressionIds.clear()
+                recordSignals(currentBuildId, ids)
             }.onFailure { Log.w("HomeViewModel", "Could not record the Quick picks build", it) }
         }
     }
@@ -1100,7 +1119,64 @@ class HomeViewModel @Inject constructor(
         features = card?.features?.joinToString(",") { String.format(java.util.Locale.ROOT, "%.4f", it) },
         reasons = card?.reasons?.joinToString(","),
         sources = card?.sources ?: 0,
+        // What the 0.14 engine would have known of the card (0.13.5's recorder), when worked out in time; set later
+        // for a card seen before they were (recordSignals).
+        signals = buildSignals[buildId]?.get(songId),
     )
+
+    /**
+     * The signals of a recent build's cards (CardSignals), by build and song: for impressions written after they were
+     * worked out. Only the last few builds: a card is seen within seconds of its build.
+     */
+    private val buildSignals = java.util.concurrent.ConcurrentHashMap<Long, Map<String, String>>()
+
+    /**
+     * Works out, off the main thread, what the 0.14 engine would have known of each card of build [buildId] (0.13.5's
+     * recorder): from the engine's input Home holds for its own builds, never read for this alone, so a build made
+     * while none is at hand goes without. Kept for the impressions to come, and written into those already there.
+     * Nothing reads them on the 0.13 line.
+     */
+    private fun recordSignals(buildId: Long, ids: List<String>) {
+        if (buildId == 0L || ids.isEmpty()) return
+        if (context.dataStore.get(PauseListenHistoryKey, false) || !context.dataStore.get(LearnFromListeningKey, true)) return
+        viewModelScope.launch(Dispatchers.Default) {
+            runCatching {
+                val now = System.currentTimeMillis()
+                val input = engineInputLock.withLock { engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS }?.second } ?: return@launch
+                val signals = CardSignals.of(input, ids)
+                buildSignals[buildId] = signals
+                while (buildSignals.size > KEPT_SIGNAL_BUILDS) buildSignals.keys.minOrNull()?.let { buildSignals.remove(it) }
+                database.transaction {
+                    runCatching { signals.forEach { (id, s) -> setImpressionSignals(buildId, id, s) } }
+                        .onFailure { Log.w("HomeViewModel", "Could not keep a card's signals", it) }
+                }
+            }.onFailure { Log.w("HomeViewModel", "Could not work out the cards' signals", it) }
+        }
+    }
+
+    /** How long each Quick picks card and each Discover card stays on screen (0.13.5's recorder): see [VisibleTime]. */
+    private val quickPicksTime = VisibleTime()
+    private val discoverTime = VisibleTime()
+
+    /**
+     * The Quick picks cards in [slots] are in view since [at], as Home's settled row says them; none when Home goes out
+     * of sight. The time of every card that left goes onto its impression. On the transaction queue, as the impressions
+     * are written, so the build is the one they are written against and the time lands after the card's insert.
+     */
+    fun quickPicksInView(slots: Set<Int>, at: Long) {
+        database.transaction { addTimeShown(quickPicksTime.update(currentBuildId, slots, at)) }
+    }
+
+    /** The same for the Discover row's cards: see [quickPicksInView]. */
+    fun discoverInView(slots: Set<Int>, at: Long) {
+        database.transaction { addTimeShown(discoverTime.update(discoverBuildId, slots, at)) }
+    }
+
+    private fun MusicDatabase.addTimeShown(times: List<TimeShown>) {
+        if (times.isEmpty() || context.dataStore.get(PauseListenHistoryKey, false)) return
+        runCatching { times.forEach { addVisibleMs(it.buildId, it.slot, it.ms) } }
+            .onFailure { Log.w("HomeViewModel", "Could not keep how long a card was on screen", it) }
+    }
 
     /** A card has been at least half visible for long enough to count as seen. */
     fun quickPickSeen(slot: Int) {

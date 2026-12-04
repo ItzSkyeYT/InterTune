@@ -1096,8 +1096,9 @@ fun BoxScope.QueueContent(
                             // foreign key needs them there first.
                             songs.forEach { if (!songExists(it.id)) insert(it) }
                             insert(playlist)
+                            val at = System.currentTimeMillis()
                             QueueToPlaylist.positions(songs.map { it.id }).forEach { (songId, position) ->
-                                insert(PlaylistSongMap(playlistId = playlist.id, songId = songId, position = position))
+                                insert(PlaylistSongMap(playlistId = playlist.id, songId = songId, position = position, addedAt = at))
                             }
                         }
                     }.onFailure { Log.w("Queue.kt", "Could not save the queue as a playlist", it) }.isSuccess

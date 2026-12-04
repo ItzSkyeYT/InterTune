@@ -371,7 +371,8 @@ internal fun rememberPinActions(
                     downloadUtil.download(song)
                 }
                 PlayerPin.LIBRARY -> if (inLibrary) {
-                    database.query { toggleInLibrary(song.id, null) }
+                    // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                    database.query { ActivityLog.unlikeNow(context, this, song.id); toggleInLibrary(song.id, null) }
                 } else {
                     database.transaction {
                         insert(song)

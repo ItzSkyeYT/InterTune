@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.menu
 
+import com.dd3boh.outertune.utils.ActivityLog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.PaddingValues
@@ -189,6 +190,8 @@ fun AlbumMenu(
             ) {
                 database.transaction {
                     songs.forEach {
+                        // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                        ActivityLog.unlikeNow(context, this, it.id)
                         toggleInLibrary(it.id, null)
                     }
                 }

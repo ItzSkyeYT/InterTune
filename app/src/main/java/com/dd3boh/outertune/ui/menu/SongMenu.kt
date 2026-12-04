@@ -205,6 +205,8 @@ fun SongMenu(
                     // toggleLike sends the like to YouTube itself. A likeSong here sent it again.
                     val s = song.song.toggleLike()
                     database.query {
+                        // A like taken back, recorded for the 0.14 engine before the write (0.13.5).
+                        if (!s.liked) ActivityLog.unlikeNow(context, this, s.id)
                         update(s)
                     }
                     downloadUtil.autoDownloadOnLike(s)
@@ -398,6 +400,8 @@ fun SongMenu(
                     title = R.string.remove_from_library
                 ) {
                     database.query {
+                        // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                        ActivityLog.unlikeNow(context, this, song.id)
                         update(song.song.toggleLibrary())
                     }
                 }

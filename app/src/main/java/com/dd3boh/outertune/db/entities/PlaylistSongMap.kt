@@ -27,4 +27,11 @@ data class PlaylistSongMap(
     @ColumnInfo(index = true) val songId: String,
     val position: Int = 0,
     val setVideoId: String? = null,
+    /**
+     * When the song went into the playlist on this phone, in milliseconds since 1970 (UTC): put in by the listener, or
+     * brought by a later sync of a playlist this phone already held. Null where nobody can say: a playlist that came
+     * in whole (its first sync, a YouTube playlist saved to the library, an import) and every row from before 0.13.5,
+     * which started recording it for the 0.14 engine. Nothing reads it yet.
+     */
+    val addedAt: Long? = null,
 )

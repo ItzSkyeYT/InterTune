@@ -291,7 +291,9 @@ object MetrolistImport {
                 )
             }
         }
-        val songs = shared(theirs, ours, "playlist_song_map") - "id"
+        // Never addedAt: an import says nothing of when a song went into a playlist, and another app's column of that
+        // name, if one ever had it, could mean something else.
+        val songs = shared(theirs, ours, "playlist_song_map") - "id" - "addedAt"
         val (insertSong, songArgs) = insertIfParents("playlist_song_map", songs)
         for (playlist in made) theirs.query("SELECT ${list(songs)} FROM playlist_song_map WHERE playlistId = ? ORDER BY position, id", listOf(playlist)) { r ->
             ours.exec(insertSong, songArgs(r))

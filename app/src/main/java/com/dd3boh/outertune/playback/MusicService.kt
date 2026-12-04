@@ -209,6 +209,7 @@ import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.ListenSignal
 import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.constants.OutputKind
 import com.dd3boh.outertune.db.entities.Listen
 import com.dd3boh.outertune.constants.EndReason
 import com.dd3boh.outertune.constants.PlayOrigin
@@ -262,6 +263,7 @@ import com.dd3boh.outertune.ui.dialog.togetherRelays
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.PhoneState
 import com.dd3boh.outertune.utils.SoundRoute
+import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.SessionBitmapLoader
 import com.dd3boh.outertune.utils.ErrorText
 import com.dd3boh.outertune.utils.LoudnessRepair
@@ -1873,6 +1875,13 @@ class MusicService : MediaLibraryService(),
                 runCatching { LegacyBackfill(DatabaseBackfillIo(database)).run() }
                     .onFailure { Log.w(TAG, "Could not backfill the play log", it) }
             }
+            // What 0.13.5's recorder adds to Home's cards kept to the newest 90 days and a few megabytes
+            // (ListenDao.trimCardSignals), with the rest of the log's upkeep. The cards themselves stay.
+            offloadScope.launch {
+                runCatching { database.trimCardSignals(System.currentTimeMillis()) }
+                    .onSuccess { if (it > 0) Log.i(TAG, "Card log: the signals of $it cards past 90 days or the cap let go") }
+                    .onFailure { Log.w(TAG, "Could not trim the card log's signals", it) }
+            }
 
             // With AutoMix there is one more reason to work the volume out again: its stage joining
             // or leaving the chain, which moves normalisation off the volume and onto the samples.
@@ -2569,10 +2578,13 @@ class MusicService : MediaLibraryService(),
         /** The open listen row for this play: 0 until its insert has run, and completed for whoever waits. */
         @Volatile var rowId: Long = 0L
         val rowReady = kotlinx.coroutines.CompletableDeferred<Long>()
+        /** What its sound came out of, an OutputKind code, read when its row opened (0.13.5's recorder). */
+        @Volatile var output: Int = OutputKind.UNKNOWN
     }
     /** The plays being followed, by song, and how each one is being left. */
     private val plays = PlayBook<StartInfo>()
-    private fun currentStart(mediaId: String): StartInfo? = plays.current(mediaId)
+    private fun currentStart(mediaId: String): StartInfo? =
+        castPlay?.takeIf { isCasting && it.songId == mediaId }?.info ?: plays.current(mediaId)
 
     /** Set by anything that is the listener choosing a song, read and cleared by the next transition. */
     @Volatile var userChoicePending = false
@@ -2796,6 +2808,8 @@ class MusicService : MediaLibraryService(),
     fun toggleLibrary(shown: String? = null) {
         database.query {
             (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }?.let {
+                // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
                 update(it.toggleLibrary())
             }
         }
@@ -2804,7 +2818,7 @@ class MusicService : MediaLibraryService(),
     /** See [toggleLibrary] for [shown]. The widget's heart comes here too, naming the song it shows. */
     fun toggleLike(shown: String? = null) {
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil) }?.let { song ->
+            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
                 // A like is the clearest thing anyone says by pressing something, so the far end of
                 // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
                 // puts nothing in, even in the second a pass waits.
@@ -4565,9 +4579,14 @@ class MusicService : MediaLibraryService(),
         proximityVolume.stop()
         routed.routeTo(remote)
         remote.addListener(this)
+        // Where the phone's play stopped, for its row: the receiver's play carries it on from there (0.13.5).
+        exo.currentMediaItem?.mediaId?.let { lastKnownPosition[it] = exo.currentPosition }
         exo.stop()
         exo.clearMediaItems()
         remote.prepare()
+        // The song carries on on the receiver: its play there begins as a new queue's would (0.13.5's cast listens),
+        // and its row, opened at the receiver's first sound, carries on the one the phone just stopped.
+        castTransition(remote.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         return remote
     }
 
@@ -4582,6 +4601,8 @@ class MusicService : MediaLibraryService(),
         val items = List(remote.mediaItemCount) { remote.getMediaItemAt(it) }
         val index = remote.currentMediaItemIndex
         val position = remote.positionNow
+        // The play on the receiver ends where it was, as a stop: the phone's, which carries it on, links to it.
+        closeCastPlay(null, positionNow = position)
         remote.removeListener(this)
         // Loaded before anything is routed to it, so the screens and the session go straight from
         // the receiver's song to the same song here, never through an empty player.
@@ -6039,6 +6060,8 @@ class MusicService : MediaLibraryService(),
         // the one of the item the error names, the current one when it names none. Before
         // skipOnError below, which makes the next song current.
         plays.playerError(PlayBook.itemOf(error, player.currentTimeline), player.currentMediaItem?.mediaId)
+        // A song the receiver could not play ended in that error, however it is left (0.13.5's cast listens).
+        if (isCasting) castPlay?.takeIf { it.songId == player.currentMediaItem?.mediaId }?.info?.fail()
 
         // The stream address the song was being fetched from goes with the failure, so that the
         // next try asks for one afresh: Play, the retries of the wait below, the radio's answer
@@ -6448,8 +6471,9 @@ class MusicService : MediaLibraryService(),
             headTracking.stop(glideHome = true)
         }
         // The proximity scan follows onEvents instead; see ProximityVolume.shouldScan.
-        if (isPlaying && !isCasting) {
-            activePlayer.currentMediaItem?.mediaId?.let { id -> currentStart(id)?.takeIf { !it.opened }?.let { openListen(id, it) } }
+        if (isPlaying) {
+            // A cast play's row too, at the receiver's first sound (0.13.5): see castTransition.
+            activePlayer.currentMediaItem?.mediaId?.let { id -> currentStart(id)?.takeIf { !it.opened }?.let { openListen(id, it, cast = isCasting) } }
         }
         if (!isPlaying) {
             val pos = activePlayer.currentPosition
@@ -6457,7 +6481,7 @@ class MusicService : MediaLibraryService(),
             // learns the position at once rather than at the next minute mark.
             activePlayer.currentMediaItem?.mediaId?.let { id ->
                 lastKnownPosition[id] = pos
-                currentStart(id)?.let { checkpointListen(it, pos) }
+                currentStart(id)?.let { if (isCasting) { if (it.opened) castTick(it, pos, write = true) } else checkpointListen(it, pos) }
             }
             // Only while the player holds a song. Emptied while playing, it reports the stop once
             // the song has gone and reads 0:00, which is not where the queue stopped.
@@ -6492,10 +6516,10 @@ class MusicService : MediaLibraryService(),
             PlayHealth.thisRun.song(if (isCasting) "a cast receiver" else SoundRoute.read(this))
             Log.i(TAG, "health: ${PlayHealth.thisRun.describe(SystemClock.elapsedRealtime())}")
         }
-        // A cast play records nothing in the listening history for now. A row is closed by what the
-        // phone's own player reports, and it reports nothing while casting, so a row opened here
-        // would never be closed. Whether cast plays should count at all is still to be decided.
-        if (!isCasting) noteTransition(mediaItem, reason)
+        // A play on the phone is closed by what the phone's own player reports, and it reports nothing while casting:
+        // a cast play is followed and closed by the service itself (castTransition, 0.13.5). Before, a cast left no
+        // listen at all.
+        if (!isCasting) noteTransition(mediaItem, reason) else castTransition(mediaItem, reason)
         // Whatever the change, a queue just loaded included: see refreshAdaptiveTail.
         refreshAdaptiveTail()
         // The car's tabs each show what is playing across their top, and the car keeps what it
@@ -6862,6 +6886,7 @@ class MusicService : MediaLibraryService(),
             // Music is coming out of the speaker again, so whatever stopped it is history.
             if (player.playbackState == Player.STATE_READY) stoppedByError = false
             if (!isCasting) plays.playbackState(player.currentMediaItem?.mediaId, player.playbackState)
+            else if (player.playbackState == Player.STATE_READY) castPlay?.takeIf { it.songId == player.currentMediaItem?.mediaId }?.info?.recover()
             // Announced to the phone's equalizer apps at each play, and not taken back at a
             // pause, the end of the queue or a stop: their effects would leave with it and come
             // back a moment into the music at the next play (#133). See EffectsSession.
@@ -6976,42 +7001,7 @@ class MusicService : MediaLibraryService(),
      * played sixth in a radio queue is not weighed like one the listener chose.
      */
     private fun noteTransition(mediaItem: MediaItem?, reason: Int) {
-        // Depth resets when the listener chose this song (a new queue, or a tap in the queue sheet,
-        // both of which set the mark) and grows otherwise: a song reached by the next button was not
-        // chosen, it was the one after the one rejected. A repeat is the same choice again, and a
-        // playlist change with no mark is a queue restored at launch or switched to by hand.
-        val chosen = userChoicePending
-        userChoicePending = false
-        val tap = pendingTap.takeIf { chosen }
-        pendingTap = null
-        val origin = pendingOrigin
-        pendingOrigin = null
-        // Going back is a choice, and it used to be counted as the opposite of one. See
-        // AutoplayDepth, which holds the rule so a test can hold it to account.
-        val wentBack = AutoplayDepth.wentBack(reason, lastQueueIndex, activePlayer.currentMediaItemIndex)
-        transitionWentBack = wentBack
-        transitionChosen = chosen
-        autoplayRun = AutoplayDepth.next(autoplayRun, chosen, wentBack, reason)
-        lastQueueIndex = activePlayer.currentMediaItemIndex
-        checkpointJob?.cancel()
-        val q = queueBoard.getCurrentQueue()
-        val id = mediaItem?.mediaId ?: run { plays.transition(reason, null, null); return }
-        // In a listening room, a song someone else put in the queue is heard, and written to the history, Stats and the
-        // Recap as ever, but it teaches nothing (WhoAdded): his word of 23 Nov 2026.
-        val roomLearns = roomTeaches(id)
-        if (roomLearns != null) {
-            Log.i(TAG, if (roomLearns) "Room: $id was put in by this phone, learned from as ever" else "Room: $id was put in by someone else, heard but not learned from")
-        }
-        val info = StartInfo(
-            origin = origin?.code ?: q?.origin ?: PlayOrigin.UNKNOWN.code,
-            originSlot = q?.originSlot ?: -1,
-            queueId = q?.id ?: 0L,
-            learn = (q?.learn ?: true) && roomLearns != false,
-            autoplayDepth = autoplayRun,
-            runId = q?.runId ?: 0L,
-            tappedAt = tap,
-            someoneElses = roomLearns == false,
-        )
+        val (id, info) = startOf(mediaItem, reason) ?: run { plays.transition(reason, null, null); return }
         // The play in progress was left for this reason, and this one begins.
         plays.transition(reason, id, info)
         if (!volumeReceiverRegistered) registerVolumeReceiver()
@@ -7044,6 +7034,173 @@ class MusicService : MediaLibraryService(),
         }
     }
 
+    /**
+     * What a play beginning at [mediaItem] is, for the transition that brings it ([reason]): where it was started from,
+     * how far autoplay carried it, whether it teaches. Reads and clears the marks a choice left. Null with no item. The
+     * same for a play on the phone ([noteTransition]) and on a cast receiver ([castTransition]).
+     */
+    private fun startOf(mediaItem: MediaItem?, reason: Int): Pair<String, StartInfo>? {
+        // Depth resets when the listener chose this song (a new queue, or a tap in the queue sheet,
+        // both of which set the mark) and grows otherwise: a song reached by the next button was not
+        // chosen, it was the one after the one rejected. A repeat is the same choice again, and a
+        // playlist change with no mark is a queue restored at launch or switched to by hand.
+        val chosen = userChoicePending
+        userChoicePending = false
+        val tap = pendingTap.takeIf { chosen }
+        pendingTap = null
+        val origin = pendingOrigin
+        pendingOrigin = null
+        // Going back is a choice, and it used to be counted as the opposite of one. See
+        // AutoplayDepth, which holds the rule so a test can hold it to account.
+        val wentBack = AutoplayDepth.wentBack(reason, lastQueueIndex, activePlayer.currentMediaItemIndex)
+        transitionWentBack = wentBack
+        transitionChosen = chosen
+        autoplayRun = AutoplayDepth.next(autoplayRun, chosen, wentBack, reason)
+        lastQueueIndex = activePlayer.currentMediaItemIndex
+        checkpointJob?.cancel()
+        val q = queueBoard.getCurrentQueue()
+        val id = mediaItem?.mediaId ?: return null
+        // In a listening room, a song someone else put in the queue is heard, and written to the history, Stats and the
+        // Recap as ever, but it teaches nothing (WhoAdded): his word of 23 Nov 2026.
+        val roomLearns = roomTeaches(id)
+        if (roomLearns != null) {
+            Log.i(TAG, if (roomLearns) "Room: $id was put in by this phone, learned from as ever" else "Room: $id was put in by someone else, heard but not learned from")
+        }
+        return id to StartInfo(
+            origin = origin?.code ?: q?.origin ?: PlayOrigin.UNKNOWN.code,
+            originSlot = q?.originSlot ?: -1,
+            queueId = q?.id ?: 0L,
+            learn = (q?.learn ?: true) && roomLearns != false,
+            autoplayDepth = autoplayRun,
+            runId = q?.runId ?: 0L,
+            tappedAt = tap,
+            someoneElses = roomLearns == false,
+        )
+    }
+
+    /**
+     * The play on a cast receiver (0.13.5's recorder): a listen like a play on the phone, opened at its first sound by
+     * [openListen] and closed here ([closeCastPlay]), where a play on the phone is closed by the player's own stats,
+     * which say nothing while casting. Before 0.13.5 a cast left no listen at all, and those hours were missing from
+     * History, Stats and the Recap. Main thread.
+     */
+    private class CastPlay(val songId: String, val info: StartInfo) {
+        /** Where the receiver was in the song when the change that left it came, as that change said. */
+        var leftAtMs: Long? = null
+    }
+
+    private var castPlay: CastPlay? = null
+    private var castTicker: Job? = null
+
+    /**
+     * A change of song while casting: the play it left is closed as the change says ([CastPlays.endReason]), and the
+     * new song's begins. The row opens at its first sound, now if the receiver is playing, else in onIsPlayingChanged.
+     */
+    private fun castTransition(mediaItem: MediaItem?, reason: Int) {
+        closeCastPlay(reason)
+        val (id, info) = startOf(mediaItem, reason) ?: return
+        val play = CastPlay(id, info)
+        castPlay = play
+        if (activePlayer.isPlaying) openListen(id, info, cast = true)
+        castTicker = scope.launch {
+            var ticks = 0
+            while (true) {
+                delay(CastPlays.TICK_MS)
+                if (castPlay !== play) break
+                if (!info.opened || !activePlayer.isPlaying || activePlayer.currentMediaItem?.mediaId != id) continue
+                // Every few seconds in memory, so the time heard is close however the play ends; once a minute on the row.
+                castTick(info, activePlayer.currentPosition, write = ++ticks % CastPlays.TICKS_A_CHECKPOINT == 0)
+            }
+        }
+    }
+
+    /**
+     * The time a cast play has been heard, brought up to [positionMs]: forward only, as a play on the phone is checkpointed
+     * ([ListenProgress.accumulate]), and onto its row when [write].
+     */
+    private fun castTick(info: StartInfo, positionMs: Long, write: Boolean) {
+        info.accumulatedPlayedMs = ListenProgress.accumulate(info.accumulatedPlayedMs, info.lastCheckpointPositionMs, positionMs)
+        info.lastCheckpointPositionMs = positionMs
+        if (!write) return
+        val rowId = info.rowId.takeIf { it > 0 } ?: return
+        val playedMs = info.accumulatedPlayedMs
+        database.query {
+            runCatching { checkpoint(rowId, playedMs, positionMs) }
+                .onFailure { Log.w(TAG, "Could not checkpoint a cast listen", it) }
+        }
+    }
+
+    /**
+     * What the receiver's player says of a jump (0.13.5's cast listens): leaving the song, where it was then, for the
+     * close that follows; a seek inside it, the time heard up to where it left from and none of the jump. No signal is
+     * noted for a seek while casting, as before.
+     */
+    private fun castDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        val play = castPlay?.takeIf { it.songId == oldPosition.mediaItem?.mediaId } ?: return
+        val itemChanged = oldPosition.mediaItemIndex != newPosition.mediaItemIndex ||
+            oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId ||
+            reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+        if (itemChanged) {
+            play.leftAtMs = oldPosition.positionMs
+        } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            val info = play.info
+            info.accumulatedPlayedMs = ListenProgress.creditBeforeSeek(info.opened, info.accumulatedPlayedMs, info.lastCheckpointPositionMs, oldPosition.positionMs)
+            info.lastCheckpointPositionMs = newPosition.positionMs
+        }
+    }
+
+    /**
+     * The cast play in progress, closed: left by a change of song for [reason] (a Player transition reason), or with
+     * none when the cast ends or stops ([positionNow], where the receiver was then). A play that never sounded wrote
+     * nothing and is let go, as a song the phone only loaded is. Main thread; the row is written on the offload scope.
+     */
+    private fun closeCastPlay(reason: Int?, positionNow: Long? = null) {
+        val play = castPlay ?: return
+        castPlay = null
+        castTicker?.cancel()
+        castTicker = null
+        val info = play.info
+        if (!info.opened) return
+        val end = CastPlays.endPosition(play.leftAtMs, positionNow, info.lastCheckpointPositionMs)
+        castTick(info, end, write = false)
+        val endReason = CastPlays.endReason(reason, info.failed)
+        val playedMs = info.accumulatedPlayedMs
+        offloadScope.launch {
+            runCatching { logCastListen(play.songId, info, endReason, playedMs, end) }
+                .onFailure { Log.w(TAG, "Could not close a cast listen", it) }
+        }
+    }
+
+    /**
+     * Closes a cast play's row as [logListen] closes a play on the phone's, from what the cast side counted: and a play
+     * past Minimum playback duration counts, in the play counts and Most played, as one on the phone does. Nothing goes
+     * to Last.fm, ListenBrainz or YouTube's history: cast plays never did, and the recorder sends nothing anywhere.
+     */
+    private suspend fun logCastListen(songId: String, info: StartInfo, endReason: Int, playedMs: Long, endPositionMs: Long) {
+        val openId = kotlinx.coroutines.withTimeoutOrNull(2_000) { info.rowReady.await() } ?: 0L
+        // History paused, or the row never written: there is nothing to close, and nothing is written after the fact.
+        if (openId <= 0L) return
+        val endedAt = System.currentTimeMillis()
+        val durationMs = (database.songDurationSec(songId)?.takeIf { it > 0 } ?: -1).let { if (it > 0) it * 1000L else -1L }
+        val ratio = if (durationMs > 0) playedMs.toFloat() / durationMs else -1f
+        val counted = CastPlays.counted(ratio, dataStore.get(minPlaybackDurKey, 30))
+        val historyPaused = dataStore.get(PauseListenHistoryKey, false)
+        database.transaction {
+            runCatching {
+                val open = openListens().firstOrNull { it.id == openId } ?: return@transaction
+                update(open.copy(
+                    endedAt = endedAt, playedMs = playedMs, durationMs = durationMs, ratio = ratio,
+                    endReason = endReason, counted = counted, endPositionMs = endPositionMs,
+                ))
+                if (counted && !historyPaused) {
+                    incrementPlayCount(songId)
+                    val eventId = insert(Event(songId = songId, timestamp = LocalDateTime.now(), playTime = playedMs))
+                    if (eventId > 0L) setListenSource(openId, eventId)
+                }
+            }.onFailure { Log.w(TAG, "Could not close a cast listen", it) }
+        }
+    }
+
     /** One of the day's ten related refreshes, if any are left; the count starts over each day. */
     private suspend fun takeRelatedRefreshBudget(): Boolean {
         val today = System.currentTimeMillis() / 86_400_000L
@@ -7068,17 +7225,21 @@ class MusicService : MediaLibraryService(),
      * back to where they left off: same song, resumed within five seconds of where it stopped, in
      * the last day. A stop is not a verdict; the chain is graded once, as one listen.
      */
-    private fun openListen(mediaId: String, info: StartInfo) {
+    private fun openListen(mediaId: String, info: StartInfo, cast: Boolean = false) {
         info.opened = true
         info.startedAt = System.currentTimeMillis()
         info.startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
         info.lastCheckpointPositionMs = info.startPositionMs
+        // What the sound comes out of, by kind only (0.13.5's recorder): a cast receiver, a car, or the phone's own
+        // output as Android routes music now.
+        info.output = if (cast) OutputKind.CAST else OutputKind.of(SoundRoute.type(this), inCar, false)
         if (listenHistoryPaused) { info.rowReady.complete(0L); return }
         val metadata = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
         // "Playing now" on Last.fm and ListenBrainz, at the song's first sound. Not a scrobble, not
         // kept, and allowed to fail quietly. It went at every change of song, which also told them
-        // of the queue put back paused when the app opens.
-        metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }
+        // of the queue put back paused when the app opens. Not for a cast play: those were never
+        // told to anyone, and being written down now (0.13.5) sends nothing anywhere either.
+        if (!cast) metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }
         database.transaction {
             runCatching {
                 // The row points at the song table, and recoverSong may still be fetching the
@@ -7115,6 +7276,7 @@ class MusicService : MediaLibraryService(),
                         // on this same serial executor, so it is there to be found.
                         impressionId = info.tappedAt?.let { impressionIdByTap(it) },
                         tappedAt = info.tappedAt,
+                        output = info.output,
                     )
                 )
                 info.rowId = rowId
@@ -7199,7 +7361,7 @@ class MusicService : MediaLibraryService(),
      */
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
         super.onPositionDiscontinuity(oldPosition, newPosition, reason)
-        if (isCasting) return
+        if (isCasting) { castDiscontinuity(oldPosition, newPosition, reason); return }
         val itemChanged = oldPosition.mediaItemIndex != newPosition.mediaItemIndex ||
             oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId ||
             reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
@@ -7298,6 +7460,8 @@ class MusicService : MediaLibraryService(),
                     sessionId = sessionId,
                     counted = counted,
                     learn = info?.learn ?: true,
+                    // As read when the play opened, or now for a play that never did (0.13.5's recorder).
+                    output = info?.takeIf { it.opened }?.output ?: OutputKind.of(SoundRoute.type(this@MusicService), inCar, false),
                 )
             )
             written.complete(rowId)

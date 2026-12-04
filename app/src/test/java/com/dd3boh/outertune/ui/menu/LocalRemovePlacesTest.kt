@@ -135,7 +135,8 @@ class LocalRemovePlacesTest {
     fun `a song goes with its like, as a YouTube song's Remove from library has it, and a folder's songs keep theirs`() {
         val removal = code("utils/scanners/LocalRemoval.kt")
         val song = removal.substringAfter("suspend fun removeSong(").substringBefore("suspend fun excludeFolder(")
-        assertTrue(song, "database.transactionNow { toggleInLibrary(song.id, null) }" in song)
+        // The unlike it makes is recorded first, in the same transaction (0.13.5).
+        assertTrue(song, "database.transactionNow { ActivityLog.unlikeNow(context, this, song.id); toggleInLibrary(song.id, null) }" in song)
         assertTrue(song, "likes = true" in song)
         val folder = removal.substringAfter("suspend fun excludeFolder(").substringBefore("suspend fun undo(")
         assertTrue(folder, "database.transactionNow { rows.forEach { disableLocalSong(it.id) } }" in folder)

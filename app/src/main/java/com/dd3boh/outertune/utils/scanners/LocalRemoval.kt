@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils.scanners
 
+import com.dd3boh.outertune.utils.ActivityLog
 import android.content.Context
 import android.os.Build
 import android.os.Environment
@@ -168,7 +169,8 @@ object LocalRemoval {
         val added = addEntry(context, address)
         val row = Row(song.id, song.inLibrary, song.liked, song.likedDate)
         // As SongEntity.toggleLibrary, which a YouTube song's Remove from library writes: the like goes too.
-        undoingEntry(context, address, added) { database.transactionNow { toggleInLibrary(song.id, null) } }
+        // The like going with it is an unlike, recorded for the 0.14 engine before the write (0.13.5).
+        undoingEntry(context, address, added) { database.transactionNow { ActivityLog.unlikeNow(context, this, song.id); toggleInLibrary(song.id, null) } }
         announce()
         return Change(address.takeIf { added }, listOf(row), likes = true)
     }

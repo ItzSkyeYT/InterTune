@@ -45,6 +45,10 @@ data class Impression(
     val features: String? = null,
     val reasons: String? = null,
     val visibleAt: Long? = null,
+    /**
+     * How long the card stayed on screen, in milliseconds, added up over every time it sat settled in view
+     * ([com.dd3boh.outertune.utils.VisibleTime]). Written since 0.13.5; 0 on every row before.
+     */
     @ColumnInfo(defaultValue = "0") val visibleMs: Long = 0,
     val tappedAt: Long? = null,
     /**
@@ -64,4 +68,12 @@ data class Impression(
      * version 24.
      */
     @ColumnInfo(defaultValue = "0") val sources: Int = 0,
+    /**
+     * What the 0.14 engine would have known of the card when it was shown: the new Auto's ranker signals for a song of
+     * the ranker's pool, and step 4's vote of the songs heard lately that name it, as
+     * [com.dd3boh.outertune.engine.CardSignals] writes them. Null where the engine's input was not at hand, on every
+     * row from before 0.13.5, which started recording it, and once the card is past 90 days or the newest 20,000
+     * (ListenDao.trimCardSignals); nothing reads it yet.
+     */
+    val signals: String? = null,
 )
