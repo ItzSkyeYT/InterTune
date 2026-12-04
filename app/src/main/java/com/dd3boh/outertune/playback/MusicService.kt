@@ -1554,7 +1554,7 @@ class MusicService : MediaLibraryService(),
             .setAnalyticsCollector(UniqueQueueAnalytics())
             .setRenderersFactory(createRenderersFactory(isGaplessOffloadAllowed))
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setWakeMode(PlayerWakeMode.initial(mayHoldWakeLock))
             .setAudioAttributes(
                 musicAudioAttributes,
                 // handleAudioFocus. On, InterTune claims audio focus, which is what silences
@@ -6837,8 +6837,13 @@ class MusicService : MediaLibraryService(),
      * Wi-Fi is kept at full power only while the player loads: see PlayerWakeMode. The phone's
      * player is asked, not the one that called: while casting this hears the receiver's.
      */
+    /** Whether the app may hold a wake lock: granted at install, taken away on one phone by something else (#356). */
+    private val mayHoldWakeLock: Boolean by lazy {
+        checkSelfPermission(android.Manifest.permission.WAKE_LOCK) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
     override fun onIsLoadingChanged(isLoading: Boolean) {
-        exoPlayer.setWakeMode(PlayerWakeMode.forLoading(exoPlayer.isLoading))
+        exoPlayer.setWakeMode(PlayerWakeMode.forLoading(exoPlayer.isLoading, mayHoldWakeLock))
     }
 
     override fun onEvents(player: Player, events: Player.Events) {

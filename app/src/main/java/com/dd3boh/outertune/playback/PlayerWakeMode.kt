@@ -20,6 +20,17 @@ import androidx.media3.common.C
  * asks this at each change.
  */
 object PlayerWakeMode {
-    /** The processor and Wi-Fi while the player loads, the processor alone otherwise. */
-    fun forLoading(isLoading: Boolean): Int = if (isLoading) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL
+    /**
+     * The processor and Wi-Fi while the player loads, the processor alone otherwise; nothing when the app may not
+     * hold a wake lock ([mayLock] false): the permission is granted at install, but something on one phone had taken
+     * it away and the player's lock closed the app (#356). Music then plays, and Android may pause it while asleep.
+     */
+    fun forLoading(isLoading: Boolean, mayLock: Boolean = true): Int = when {
+        !mayLock -> C.WAKE_MODE_NONE
+        isLoading -> C.WAKE_MODE_NETWORK
+        else -> C.WAKE_MODE_LOCAL
+    }
+
+    /** What the player starts with. */
+    fun initial(mayLock: Boolean): Int = if (mayLock) C.WAKE_MODE_NETWORK else C.WAKE_MODE_NONE
 }
