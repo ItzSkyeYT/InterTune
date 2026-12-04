@@ -9,6 +9,7 @@
 
 package com.dd3boh.outertune.ui.screens.settings
 
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.BuiltInKeys
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.constants.Unreleased
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.WavingHand
@@ -193,10 +195,17 @@ fun AboutScreen(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier.padding(vertical = 16.dp)
         ) {
-            IconLabelButton(
+            // The code, where the address book says it is (AddressBook): GitHub's name and logo while it is there.
+            val code = AddressBook.current.code
+            if (AddressBook.onGitHub(code)) IconLabelButton(
                 text = "GitHub",
                 painter = painterResource(R.drawable.github),
-                onClick = { uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune") },
+                onClick = { uriHandler.openUri(code) },
+                modifier = Modifier.padding(horizontal = 8.dp)
+            ) else IconLabelButton(
+                text = AddressBook.siteName(code),
+                icon = Icons.Rounded.Code,
+                onClick = { uriHandler.openUri(code) },
                 modifier = Modifier.padding(horizontal = 8.dp)
             )
 
@@ -291,14 +300,18 @@ fun AboutScreen(
                             uriHandler.openUri(Links.DISCUSSIONS)
                         }
                     )
-                    PreferenceEntry(
-                        modifier = Modifier.settingRow(R.string.help_discord),
-                        title = { Text(stringResource(R.string.help_discord)) },
-                        icon = { Icon(Icons.Rounded.Forum, null) },
-                        onClick = {
-                            uriHandler.openUri(Links.DISCORD)
-                        }
-                    )
+                    // Where the community meets, as the address book says (AddressBook): the Discord server today,
+                    // in the app's own words; another place by its name.
+                    AddressBook.current.community.forEachIndexed { i, place ->
+                        PreferenceEntry(
+                            modifier = if (i == 0) Modifier.settingRow(R.string.help_discord) else Modifier,
+                            title = { Text(if (AddressBook.isNamed(place, AddressBook.DISCORD)) stringResource(R.string.help_discord) else place.name) },
+                            icon = { Icon(Icons.Rounded.Forum, null) },
+                            onClick = {
+                                uriHandler.openUri(place.url)
+                            }
+                        )
+                    }
                     PreferenceEntry(
                         modifier = Modifier.settingRow(R.string.help_translate),
                         title = { Text(stringResource(R.string.help_translate)) },

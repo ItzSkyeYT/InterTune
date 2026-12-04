@@ -952,6 +952,15 @@ val SignedNewsKey = stringPreferencesKey("signedNews")
 val SignedNewsSeqKey = longPreferencesKey("signedNewsSeq")
 val SignedDonorsSeqKey = longPreferencesKey("signedDonorsSeq")
 val SignedUpdateSeqKey = longPreferencesKey("signedUpdateSeq")
+val SignedAddressesSeqKey = longPreferencesKey("signedAddressesSeq")
+
+/**
+ * The last address book believed (AddressBook), its signed payload only, and the id of the key that signed it: the
+ * book stands from then on, at every start, until a newer one is taken, whatever its hosts do later. Dropped when
+ * that key is withdrawn.
+ */
+val SignedAddressesKey = stringPreferencesKey("signedAddresses")
+val SignedAddressesKeyIdKey = stringPreferencesKey("signedAddressesKeyId")
 
 /** Signing keys a document signed with the spare key withdrew: nothing they sign is believed again. */
 val RevokedSigningKeysKey = stringSetPreferencesKey("revokedSigningKeys")

@@ -23,12 +23,20 @@ class SupportTest {
         val about = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/AboutScreen.kt").readText()
         assertTrue(about.contains("R.string.support_title"))
         val dialog = File("src/main/java/com/dd3boh/outertune/ui/dialog/SupportDialog.kt").readText()
-        assertTrue(dialog.contains("uriHandler.openUri(Links.DISCORD)"))
-        assertTrue(dialog.contains("uriHandler.openUri(Links.KOFI)"))
-        // GitHub Sponsors beside Ko-fi (his ask of 21 Nov 2026), on his own account's page.
-        assertTrue(dialog.contains("uriHandler.openUri(Links.GITHUB_SPONSORS)"))
-        assertTrue(File("src/main/java/com/dd3boh/outertune/constants/Links.kt").readText().contains("const val GITHUB_SPONSORS = \"https://github.com/sponsors/ItzSkyeYT\""))
-        assertTrue(File("src/main/java/com/dd3boh/outertune/constants/Links.kt").readText().contains("const val KOFI = \"https://ko-fi.com/intertune\""))
+        // The ways to give and the community where the signed address book says (AddressBook), today's until one does.
+        assertTrue(dialog.contains("book.donate.forEachIndexed { i, way ->"))
+        assertTrue(dialog.contains("uriHandler.openUri(way.url)"))
+        assertTrue(dialog.contains("book.community.forEach { place ->"))
+        assertTrue(dialog.contains("uriHandler.openUri(place.url)"))
+        val today = com.dd3boh.outertune.utils.AddressBook.current
+        // Ko-fi first, the big button, then GitHub Sponsors beside it (his ask of 21 Nov 2026), on his own account's page.
+        assertEquals(listOf("https://ko-fi.com/intertune", "https://github.com/sponsors/ItzSkyeYT"), today.donate.map { it.url })
+        assertEquals(listOf("Ko-fi", "GitHub Sponsors"), today.donate.map { it.name })
+        assertEquals(listOf("https://discord.gg/68jmqhMjXk"), today.community.map { it.url })
+        // Each in the app's own words while it is the one it is today.
+        assertTrue(dialog.contains("AddressBook.isNamed(way, AddressBook.KO_FI) -> stringResource(R.string.support_kofi)"))
+        assertTrue(dialog.contains("AddressBook.isNamed(way, AddressBook.GITHUB_SPONSORS) -> stringResource(R.string.support_github)"))
+        assertTrue(dialog.contains("AddressBook.isNamed(place, AddressBook.DISCORD)) stringResource(R.string.support_discord)"))
         for (path in listOf("src/main/res/values/strings-ot.xml", "src/main/res/values-fr/strings-ot.xml")) {
             val strings = File(path).readText()
             for (name in listOf("support_title", "support_text", "support_discord", "support_kofi", "support_github", "support_thanks")) {
@@ -58,7 +66,9 @@ class SupportTest {
 
     @Test
     fun `no wallet address is written into the app`() {
-        val links = File("src/main/java/com/dd3boh/outertune/constants/Links.kt").readText()
-        assertFalse(Regex("""\bbc1[a-z0-9]{20,}|\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b""").containsMatchIn(links))
+        for (path in listOf("constants/Links.kt", "utils/AddressBook.kt")) {
+            val links = File("src/main/java/com/dd3boh/outertune/$path").readText()
+            assertFalse(path, Regex("""\bbc1[a-z0-9]{20,}|\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b""").containsMatchIn(links))
+        }
     }
 }

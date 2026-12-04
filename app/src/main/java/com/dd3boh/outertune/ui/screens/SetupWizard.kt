@@ -140,6 +140,7 @@ import com.dd3boh.outertune.constants.LocalLibraryEnableKey
 import com.dd3boh.outertune.constants.YtmSyncKey
 import com.dd3boh.outertune.constants.MaxSongCacheSizeKey
 import androidx.datastore.preferences.core.edit
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.viewmodels.BackupRestoreViewModel
 import com.dd3boh.outertune.constants.OOBE_VERSION
@@ -1001,10 +1002,12 @@ fun SetupWizard(
                                         horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier.padding(vertical = 16.dp)
                                     ) {
+                                        // The code, where the address book says it is (AddressBook).
+                                        val code = AddressBook.current.code
                                         IconLabelButton(
-                                            text = "GitHub",
+                                            text = if (AddressBook.onGitHub(code)) "GitHub" else AddressBook.siteName(code),
                                             icon = Icons.Rounded.Code,
-                                            onClick = { uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune") },
+                                            onClick = { uriHandler.openUri(code) },
                                             modifier = Modifier.padding(horizontal = 8.dp)
                                         )
 

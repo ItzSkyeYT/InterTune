@@ -93,14 +93,17 @@ class SignedFallbacksTest {
     @Test
     fun `GitHub and the signed copy are asked together every time, and the newer wins`() {
         val checker = source("utils/UpdateChecker.kt")
-        assertTrue(checker.contains("val site = async { signedLatest() }"))
+        // Every place the address book names, GitHub's API and the signed copies, at once (AddressBook).
+        assertTrue(checker.contains("val (bodies, fromSite) = askEveryHost(book.releasesApi, ::releaseFrom) { signedLatest(book.update) }"))
         assertTrue(checker.contains("val update = newerUpdate(fromGitHub, fromSite) ?: return@withContext null"))
-        assertTrue(checker.contains("""const val LATEST_URL = "https://intertune.app/news/latest.json""""))
-        assertTrue(checker.contains("SignedSources.one(context, LATEST_URL, SignedDocument.UPDATE, SignedUpdateSeqKey)"))
+        assertTrue(checker.contains("SignedSources.newest(context, hosts, SignedDocument.UPDATE, SignedUpdateSeqKey)"))
         val donors = source("utils/Donors.kt")
-        assertTrue(donors.contains("val site = async { SignedSources.one(context, SIGNED_URL, SignedDocument.DONORS, SignedDonorsSeqKey)?.let(::signedNames) }"))
+        assertTrue(donors.contains("val site = async { SignedSources.newest(context, book.donors, SignedDocument.DONORS, SignedDonorsSeqKey)?.let(::signedNames) }"))
         assertTrue(donors.contains("val names = newerNames(readme?.let(::parse), signed)"))
-        assertTrue(donors.contains("""const val SIGNED_URL = "https://intertune.app/news/donors.json""""))
+        // Where they are today, until a signed address book moves them.
+        val today = AddressBook.current
+        assertEquals(listOf("https://intertune.app/news/latest.json"), today.update)
+        assertEquals(listOf("https://intertune.app/news/donors.json"), today.donors)
     }
 
     @Test

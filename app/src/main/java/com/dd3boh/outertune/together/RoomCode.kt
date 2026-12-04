@@ -12,6 +12,7 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import com.dd3boh.outertune.utils.AddressBook
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 
@@ -63,7 +64,7 @@ class RoomCode private constructor(val raw: String) {
      * a #, so it never reaches the site's log or a chat app's link preview, which fetch the address without it (his pick
      * of 20 Nov 2026). The site reads it there, and in the path as links sent before then have it.
      */
-    val webLink: String get() = "$WEB_LINK#$raw"
+    val webLink: String get() = "${AddressBook.current.room}#$raw"
 
     override fun equals(other: Any?) = other is RoomCode && other.raw == raw
     override fun hashCode() = raw.hashCode()
@@ -76,24 +77,29 @@ class RoomCode private constructor(val raw: String) {
         private val random = SecureRandom()
 
         const val APP_LINK = "intertune://together/"
-        const val WEB_LINK = "https://intertune.app/together/"
 
-        /** Whether [link] is a room's invite, in the app's own form or the web one. */
-        fun isInviteLink(link: String): Boolean =
-            link.startsWith(APP_LINK, ignoreCase = true) || link.startsWith(WEB_LINK, ignoreCase = true)
+        /**
+         * The web forms of an invite: where the address book says rooms are (AddressBook), and where they were before
+         * it moved them, so an invite sent before a move still joins.
+         */
+        val WEB_LINKS: List<String> get() = AddressBook.roomPages
+
+        /** Whether [link] is a room's invite, in the app's own form or a web one ([webLinks]). */
+        fun isInviteLink(link: String, webLinks: List<String> = WEB_LINKS): Boolean =
+            (listOf(APP_LINK) + webLinks).any { link.startsWith(it, ignoreCase = true) }
 
         /** What follows the prefix of an invite link, after a # when it has one, up to a slash, a ? or a #. */
-        private fun afterPrefix(value: String): String? {
-            val prefix = listOf(APP_LINK, WEB_LINK).firstOrNull { value.startsWith(it, ignoreCase = true) } ?: return null
+        private fun afterPrefix(value: String, webLinks: List<String>): String? {
+            val prefix = (listOf(APP_LINK) + webLinks).firstOrNull { value.startsWith(it, ignoreCase = true) } ?: return null
             return value.substring(prefix.length).removePrefix("#").takeWhile { it != '/' && it != '?' && it != '#' }
         }
 
         fun generate() = RoomCode(String(CharArray(LENGTH) { ALPHABET[random.nextInt(ALPHABET.length)] }))
 
         /** A code typed or pasted in any form ("k7qx m2pa-9dte", or either invite link); null when it is not one. */
-        fun parse(text: String?): RoomCode? {
+        fun parse(text: String?, webLinks: List<String> = WEB_LINKS): RoomCode? {
             val value = text?.trim() ?: return null
-            val candidate = afterPrefix(value) ?: value
+            val candidate = afterPrefix(value, webLinks) ?: value
             if (!candidate.matches(Regex("[A-Za-z0-9\\s-]+"))) return null
             val cleaned = candidate.uppercase().filter { it.isLetterOrDigit() }
             return cleaned.takeIf { it.length == LENGTH && it.all { c -> c in ALPHABET } }?.let(::RoomCode)

@@ -2,11 +2,11 @@
   "note": "Public halves of a throwaway test key pair. The private halves were deleted once these fixtures were signed by tools/announce/announce.py (tools/announce/make_app_fixtures.py).",
   "now": 1794744000,
   "main": {
-    "id": "496524efb84df1b8",
-    "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbfjDdNx3P1LmvX0SJ6MxTdSRlD77BM8cLtG4vCJxf04XPk1muJs4ehLGRfiWCPhH95PwSkDInlK1hUtpGMXkQQ=="
+    "id": "66f3ad72a12aa8c6",
+    "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEH3cL8hmJ5o2nx1A4fTq2nKVzz9wfByLz0uy1KJw6qXT3GXWgd4i0pJn/pcS1rmRtx1UlcafIm1pich1G8ji9YQ=="
   },
   "spare": {
-    "id": "e5fad194389d1c87",
-    "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEUpPv88g4vPDhbvLwimhrzLmZFkE9Ji09MI4hGIq3abXddMtBoCbkI8OZhLbQrH+0pe5rrdOh8BkAmCtaAh8MTQ=="
+    "id": "cc37e34d95d299b8",
+    "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnNZlktSo/WEXyNgnSDB7ddAvwVYjFLUDxmmwKCqLVRg48CkP+1eL54t9EzSg/2Wfl06TZ3/dvMBFDdcG7xjvSg=="
   }
 }

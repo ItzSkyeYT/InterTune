@@ -156,25 +156,30 @@ object SignedSources {
      * any key it withdraws.
      */
     suspend fun remember(context: Context, accepted: SignedDocument.Accepted, seqKey: Preferences.Key<Long>) {
+        var revoked: Set<String>? = null
         context.dataStore.edit {
             it[seqKey] = maxOf(it[seqKey] ?: 0L, accepted.seq)
             if (accepted.revokes.isNotEmpty()) {
                 it[RevokedSigningKeysKey] = it[RevokedSigningKeysKey].orEmpty() + accepted.revokes
+                revoked = it[RevokedSigningKeysKey]
                 Log.w(TAG, "A document signed with the spare key withdrew ${accepted.revokes}")
             }
         }
+        // The address book the withdrawn key signed goes with it.
+        revoked?.let { AddressBook.withdrawn(context, it) }
     }
 
     /**
-     * The payload of the one [kind] document at [url] (the donors, the newest version), if it is one to
-     * believe, with its number kept under [seqKey]. Null for anything else, and the log says why.
+     * The payload of the newest [kind] document on [urls] (the donors, the newest version), every host asked at
+     * once, if there is one to believe, with its number kept under [seqKey]. Null for anything else, and the log
+     * says why.
      */
-    suspend fun one(context: Context, url: String, kind: String, seqKey: Preferences.Key<Long>): String? {
+    suspend fun newest(context: Context, urls: List<String>, kind: String, seqKey: Preferences.Key<Long>): String? {
         val store = context.dataStore
         val now = System.currentTimeMillis()
         val highest = store.get(seqKey, 0L)
         val revoked = store.get(RevokedSigningKeysKey, emptySet())
-        val walk = best(listOf(url), { fetch(it) }) {
+        val walk = best(urls, { fetch(it) }) {
             SignedDocument.open(it, kind, SigningKeys.BUILT_IN, highest, revoked, now)
         }
         walk.notes.forEach { Log.i(TAG, "$kind: $it") }
