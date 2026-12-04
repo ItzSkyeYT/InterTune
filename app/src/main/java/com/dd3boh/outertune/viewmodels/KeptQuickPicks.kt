@@ -10,8 +10,10 @@ import com.dd3boh.outertune.constants.QuickPicksSource
 import com.dd3boh.outertune.db.entities.Song
 import com.zionhuang.innertube.models.Album
 import com.zionhuang.innertube.models.Artist
+import com.zionhuang.innertube.models.BrowseEndpoint
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.WatchEndpoint
+import com.zionhuang.innertube.pages.HomePage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -160,5 +162,61 @@ object KeptQuickPicks {
 
     fun clear(dir: File) {
         File(dir, FILE).delete()
+    }
+
+    // ---- The feed's mood chips (Podcasts, Energize, Relax...), drawn above Quick picks. They came with the feed, a
+    // second after the kept row, and pushed it down (132 px on the Pixel 5, 4 Dec 2026); kept beside it, the last feed's
+    // are on screen from Home's first frame until this one's take their place, in the same height.
+
+    const val CHIPS_FILE = "home_chips_kept.json"
+
+    /** The chips as the last feed sent them, under the account and the language and country it was asked in. */
+    data class Chips(val account: Int, val language: String, val chips: List<HomePage.Chip>)
+
+    fun chipsUsable(kept: Chips?, account: Int, language: String): Boolean =
+        kept != null && kept.account == account && kept.language == language && kept.chips.isNotEmpty()
+
+    fun encodeChips(kept: Chips): String = buildJsonObject {
+        put("v", VERSION)
+        put("account", kept.account)
+        put("language", kept.language)
+        put("chips", buildJsonArray {
+            kept.chips.forEach { c ->
+                add(buildJsonObject {
+                    put("title", c.title)
+                    c.endpoint?.let { put("endpoint", json.encodeToJsonElement(BrowseEndpoint.serializer(), it)) }
+                    c.deselectEndPoint?.let { put("deselect", json.encodeToJsonElement(BrowseEndpoint.serializer(), it)) }
+                })
+            }
+        })
+    }.toString()
+
+    fun decodeChips(text: String): Chips? = runCatching {
+        val o = json.parseToJsonElement(text).jsonObject
+        if (o.int("v") != VERSION) return null
+        Chips(
+            account = o.int("account") ?: return null,
+            language = o.string("language") ?: return null,
+            chips = (o["chips"] as? JsonArray ?: return null).map {
+                val c = it.jsonObject
+                HomePage.Chip(
+                    title = c.string("title")!!,
+                    endpoint = (c["endpoint"] as? JsonObject)?.let { e -> json.decodeFromJsonElement(BrowseEndpoint.serializer(), e) },
+                    deselectEndPoint = (c["deselect"] as? JsonObject)?.let { e -> json.decodeFromJsonElement(BrowseEndpoint.serializer(), e) },
+                )
+            },
+        )
+    }.getOrNull()
+
+    fun readChips(dir: File): Chips? = runCatching { File(dir, CHIPS_FILE).takeIf { it.isFile }?.readText()?.let(::decodeChips) }.getOrNull()
+
+    fun writeChips(dir: File, kept: Chips) {
+        val tmp = File(dir, "$CHIPS_FILE.tmp")
+        tmp.writeText(encodeChips(kept))
+        if (!tmp.renameTo(File(dir, CHIPS_FILE))) tmp.delete()
+    }
+
+    fun clearChips(dir: File) {
+        File(dir, CHIPS_FILE).delete()
     }
 }

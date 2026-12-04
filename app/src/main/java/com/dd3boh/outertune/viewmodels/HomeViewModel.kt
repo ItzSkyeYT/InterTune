@@ -1186,10 +1186,17 @@ class HomeViewModel @Inject constructor(
     val keptQuickPicks = MutableStateFlow<KeptQuickPicks.Row?>(null)
     val keptQuickPicksRead = MutableStateFlow(!Unreleased.KEPT_QUICK_PICKS)
 
+    /**
+     * The last feed's mood chips (Podcasts, Energize...), drawn above Quick picks until this feed's come, in the same
+     * place, so the row does not drop when they do (KeptQuickPicks.Chips, Unreleased.KEPT_QUICK_PICKS).
+     */
+    val keptChips = MutableStateFlow<List<HomePage.Chip>?>(null)
+
     init {
         if (Unreleased.KEPT_QUICK_PICKS) viewModelScope.launch(Dispatchers.IO) {
             try {
                 val source = quickPicksSource()
+                keptChips.value = KeptQuickPicks.readChips(context.filesDir)?.takeIf { KeptQuickPicks.chipsUsable(it, accountNow(), languageNow()) }?.chips
                 val saved = KeptQuickPicks.read(context.filesDir)
                 if (KeptQuickPicks.usable(saved, source, accountNow())) keptQuickPicks.value = keptRowOf(saved!!)
                 LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${keptQuickPicks.value?.size}")
@@ -1198,6 +1205,19 @@ class HomeViewModel @Inject constructor(
             } finally {
                 keptQuickPicksRead.value = true
             }
+        }
+    }
+
+    /** The language and country YouTube answers in now, which the feed's chips are written in. */
+    private fun languageNow(): String = YouTube.locale.let { "${it.hl} ${it.gl}" }
+
+    /** The feed's chips, kept for the next start; a feed without them clears what was kept. */
+    private fun keepChips(chips: List<HomePage.Chip>?) {
+        viewModelScope.launch(keepWrites) {
+            runCatching {
+                if (chips.isNullOrEmpty()) KeptQuickPicks.clearChips(context.filesDir)
+                else KeptQuickPicks.writeChips(context.filesDir, KeptQuickPicks.Chips(accountNow(), languageNow(), chips))
+            }.onFailure { Log.w("HomeViewModel", "Could not keep the feed's chips", it) }
         }
     }
 
@@ -1472,6 +1492,7 @@ class HomeViewModel @Inject constructor(
                         "${merged.sections.sumOf { it.items.size }} items, $batches continuations"
             )
             homePagePool = merged
+            if (Unreleased.KEPT_QUICK_PICKS) keepChips(merged.chips)
             YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
         }.onFailure {
             reportException(it)
