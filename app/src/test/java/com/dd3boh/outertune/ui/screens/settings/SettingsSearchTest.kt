@@ -214,8 +214,9 @@ class SettingsSearchTest {
 
     @Test
     fun `a result says where it is, with the fold it is in`() {
+        // The old title's words still find it (renamed 4 Dec 2026: "Prevent system killing app").
         val keepAlive = inEnglish.search("prevent system killing").first()
-        assertEquals("Prevent system killing app", keepAlive.title)
+        assertEquals("Keep InterTune running in the background", keepAlive.title)
         assertEquals(listOf(english["player_and_audio"], english["advanced"]).joinToString(" › "), keepAlive.place)
         val forget = inEnglish.search("forget the last session").first()
         assertEquals(listOf(english["recommendations"], english["recommendations_data_title"]).joinToString(" › "), forget.place)
