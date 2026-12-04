@@ -83,16 +83,34 @@ internal class EmbedTrial(armNames: List<String>, private val artistOf: IntArray
 
     /** What one start's arms read. */
     inner class Start(private val input: EngineInput, private val phoneCloseness: Closeness?, private val global: GlobalStart?) {
-        /** The input the arm [name] builds its row from: [input] itself for an arm that reads no vectors. */
+        /**
+         * The input the arm [name] builds its row from: [input] itself for an arm that reads no vectors. A global arm's
+         * input holds the songs its own number of closest new songs (embCards) adds, and no more, so the other lanes see
+         * only what the arm's source fetched.
+         */
         fun input(name: String): EngineInput = when (TrialArm.vectors(name)) {
             "phone" -> input.copy(closeness = phoneCloseness)
-            "global" -> global?.let { g -> input.copy(songs = g.songs, closeness = g.closeness) } ?: input
+            "global" -> global?.let { g -> input.copy(songs = g.songs(TrialArm.params(name).embCards), closeness = g.closeness) } ?: input
             else -> input
         }
     }
 
-    /** The global table's part of a start: the songs it adds, and its closeness. */
-    class GlobalStart(val songs: Map<String, SongRow>, val closeness: Closeness)
+    /** The global table's part of a start: its closest new songs, closest first, and its closeness. */
+    inner class GlobalStart(private val input: EngineInput, private val near: List<Int>, val closeness: Closeness) {
+        /** The input's songs and the first [k] of the closest new songs, each a song row as the crowd's are. */
+        fun songs(k: Int): Map<String, SongRow> {
+            if (k <= 0) return input.songs
+            val out = HashMap(input.songs)
+            for (id in near.take(k)) {
+                val key = "s$id"
+                if (key !in out) {
+                    val artist = artistOf.getOrNull(id)?.takeIf { it >= 0 }?.let { "a$it" }
+                    out[key] = SongRow(key, key, artist, artist)
+                }
+            }
+            return out
+        }
+    }
 
     /**
      * One start: [input] as the judge built it, at [t], whose session began with [target] ([isNew] when never heard);
@@ -145,16 +163,8 @@ internal class EmbedTrial(armNames: List<String>, private val artistOf: IntArray
                 if (inKnn || target in pool) newInEither[i]++
             }
         }
-        val songs = HashMap(input.songs)
-        for (id in near) {
-            val key = "s$id"
-            if (key !in songs) {
-                val artist = artistOf.getOrNull(id)?.takeIf { it >= 0 }?.let { "a$it" }
-                songs[key] = SongRow(key, key, artist, artist)
-            }
-        }
         val nearIds = near.map { "s$it" }
-        return GlobalStart(songs, object : Closeness {
+        return GlobalStart(input, near, object : Closeness {
             override fun of(songId: String): Double? = ctx.of(songId)
             override fun nearest(k: Int, keep: (String) -> Boolean): List<String> = nearIds.asSequence().filter(keep).take(k).toList()
         })

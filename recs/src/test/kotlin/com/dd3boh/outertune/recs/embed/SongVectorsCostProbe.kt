@@ -23,7 +23,7 @@ class SongVectorsCostProbe {
         assumeTrue("SONG_VECTORS_COST not set", plays != null)
         for (n in listOf(plays!! / 8, plays / 2, plays)) {
             val random = Random(n.toLong())
-            val library = maxOf(100, n / 4)
+            val library = maxOf(100, n / 8)
             // Heavy-tailed: a few songs played a lot, many a few times.
             fun song() = "h${(library * random.nextDouble() * random.nextDouble()).toInt()}"
             val b = CoListening.Builder()
@@ -34,7 +34,7 @@ class SongVectorsCostProbe {
                 left -= len
             }
             val heard = (0 until library).map { "h$it" }
-            for (s in heard) b.list(s, List(20) { if (random.nextDouble() < 0.3) song() else "r${random.nextInt(library * 6)}" })
+            for (s in heard) b.list(s, List(20) { if (random.nextDouble() < 0.3) song() else "r${random.nextInt(library * 2)}" })
             val t0 = System.nanoTime()
             val g = b.build()
             val t1 = System.nanoTime()
