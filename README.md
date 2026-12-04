@@ -236,7 +236,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 <details>
 <summary><b>After 0.13</b></summary>
 
-`[~]` A faster app: going back to Home and opening the queue take about half the time, and it starts sooner\
+`[~]` A faster app: Quick picks show at once, going back to Home and opening the queue take about half the time, and it starts sooner\
 `[ ]` Downloaded songs offers to remove the extra copies an old bug left, once it can tell which files are complete\
 `[x]` Save your recap as a video to share, with its music\
 `[ ]` Premium accounts get the 256 kbps stream\
