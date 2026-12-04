@@ -139,12 +139,37 @@ object LtrArm {
     private class Cost { var builds = 0L; var songs = 0L; var scored = 0L; var poolNs = 0L; var featureNs = 0L; var treeNs = 0L; var rowNs = 0L }
     private val costs = LinkedHashMap<String, Cost>()
 
-    /** A line per arm for the judge's log: a build's time in its parts, and how many songs it worked out and scored. */
+    /**
+     * The judges build every arm of a start from one input and one pool, one arm after another: the candidates and their
+     * features are worked out once for them all (they do not depend on the arm), and their cost counted once, under
+     * [FEATURES].
+     */
+    private var lastInput: EngineInput? = null
+    private var lastPool: CandidatePool? = null
+    private var lastCandidates: Candidates? = null
+    private const val FEATURES = "(features, once a start)"
+
+    private fun shared(input: EngineInput, pool: CandidatePool): Candidates = synchronized(costs) {
+        lastCandidates?.takeIf { lastInput === input && lastPool === pool } ?: run {
+            val t0 = System.nanoTime()
+            val c = candidates(input, pool)
+            costs.getOrPut(FEATURES) { Cost() }.apply { builds++; songs += c.ids.size; featureNs += System.nanoTime() - t0 }
+            lastInput = input; lastPool = pool; lastCandidates = c
+            c
+        }
+    }
+
+    /**
+     * A line per arm for the judge's log, a build's time in its parts: the candidates and their features, worked out once
+     * a start for every arm ([FEATURES]), then each arm's prefilter and trees and its row. A build of one arm alone costs
+     * the features' line plus the arm's.
+     */
     fun report(): String? = synchronized(costs) {
         if (costs.isEmpty()) null else costs.entries.joinToString("\n") { (n, c) ->
             val b = maxOf(1L, c.builds).toDouble()
-            "  %s: %d builds; a build %.1f ms besides the pool (the pool %.1f ms where the arm built it): features of %.0f songs %.1f ms, the prefilter and %.0f songs through the trees %.1f ms, the row %.2f ms".format(
-                n, c.builds, (c.featureNs + c.treeNs + c.rowNs) / 1e6 / b, c.poolNs / 1e6 / b, c.songs / b, c.featureNs / 1e6 / b, c.scored / b, c.treeNs / 1e6 / b, c.rowNs / 1e6 / b)
+            if (n == FEATURES) "  %s: %d starts, %.0f candidate songs a start, %.1f ms".format(n, c.builds, c.songs / b, c.featureNs / 1e6 / b)
+            else "  %s: %d builds; the prefilter and %.0f songs through the trees %.1f ms, the row %.2f ms%s".format(
+                n, c.builds, c.scored / b, c.treeNs / 1e6 / b, c.rowNs / 1e6 / b, if (c.poolNs > 0) ", the pool it built %.1f ms".format(c.poolNs / 1e6 / b) else "")
         }
     }
 
@@ -155,7 +180,7 @@ object LtrArm {
         val t0 = System.nanoTime()
         val thePool = pool ?: PoolSources.pool(input, params)
         val t1 = System.nanoTime()
-        val c = candidates(input, thePool)
+        val c = shared(input, thePool)
         val t2 = System.nanoTime()
         val keep = prefilter(name).keep(c.rows, c.isNew)
         val ranked = ArrayList<Ranked>()
@@ -168,7 +193,7 @@ object LtrArm {
         val t4 = System.nanoTime()
         synchronized(costs) {
             costs.getOrPut(name) { Cost() }.apply {
-                builds++; songs += c.ids.size; scored += ranked.size; poolNs += t1 - t0; featureNs += t2 - t1; treeNs += t3 - t2; rowNs += t4 - t3
+                builds++; songs += c.ids.size; scored += ranked.size; poolNs += t1 - t0; treeNs += t3 - t2; rowNs += t4 - t3
             }
         }
         val cards = picks.map { (r, sampled) ->

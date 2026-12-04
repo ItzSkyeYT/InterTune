@@ -59,8 +59,12 @@ class LtrDump(dir: File, splitFile: File, private val every: Int) : Closeable {
     /** Whether start [j] of a listener's [n] is one of the ten the judge scores (ENGINE_CROWD_EVALS=10 picks them so). */
     private fun isEval(j: Int, n: Int): Boolean = n <= 10 || (0 until 10).any { (it.toLong() * n / 10).toInt() == j }
 
+    /** Listeners an earlier dump already holds whole (ENGINE_CROWD_LTR_SKIP, one id a line), to go on where it stopped. */
+    private val skip: Set<Int> = System.getenv("ENGINE_CROWD_LTR_SKIP")?.takeIf { it.isNotBlank() }?.let(::File)?.readLines()
+        ?.filter { it.isNotBlank() }?.map { it.trim().toInt() }?.toHashSet().orEmpty()
+
     /** Whether listener [user]'s start [j] of [n] is one this dump writes, so a run that only dumps can skip the others. */
-    fun wants(user: Int, j: Int, n: Int): Boolean = user in split && (isEval(j, n) || j % every == 0)
+    fun wants(user: Int, j: Int, n: Int): Boolean = user in split && user !in skip && (isEval(j, n) || j % every == 0)
 
     /**
      * One start: listener [user]'s [j]th of [n], at [t], whose first song was [target] ([isNew] when never heard before);
