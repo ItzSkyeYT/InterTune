@@ -30,6 +30,7 @@ import com.dd3boh.outertune.ui.component.ContributorInfo
 import com.dd3boh.outertune.ui.component.ContributorType.CUSTOM
 import com.dd3boh.outertune.ui.component.ContributorType.LEAD_DEVELOPER
 import com.dd3boh.outertune.ui.component.ContributorType.MAINTAINER
+import com.dd3boh.outertune.utils.AddressBook
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,7 +71,7 @@ fun AttributionScreen(
                 contributor = ContributorInfo (
                     name = stringResource(R.string.all_contributors),
                     type = listOf(CUSTOM),
-                    url = "https://github.com/OuterTune/OuterTune/graphs/contributors"
+                    url = contributorsPage(AddressBook.current.code)
                 )
             )
         }
@@ -130,3 +131,10 @@ val contributors = mutableListOf(
 
 //val translators = mutableListOf(
 //)
+
+/**
+ * Everyone who wrote InterTune's code, OuterTune's and InnerTune's people among them (the history is one): GitHub's
+ * contributors page while the code is on GitHub, else the code's own page.
+ */
+internal fun contributorsPage(code: String): String =
+    if (AddressBook.onGitHub(code)) "${code.trimEnd('/')}/graphs/contributors" else code
