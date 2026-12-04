@@ -152,7 +152,12 @@ internal class EmbedTrial(armNames: List<String>, private val artistOf: IntArray
         if (isNew) { newStarts++; if (target in pool) newInPool++ }
         val table = tables.at(t)
         val ctx = table?.context(recent, measure)
-        if (table == null || ctx == null) { globalNoContext++; return null }
+        if (table == null || ctx == null) {
+            // No closest songs at this start: the pool alone, for every K.
+            globalNoContext++
+            if (isNew && target in pool) for (i in ks.indices) newInEither[i]++
+            return null
+        }
         if (isNew && table.contains(target)) globalTargetKnown++
         val near = ctx.nearestNumbers(globalK) { it !in heardNumbers }
         if (isNew) {
