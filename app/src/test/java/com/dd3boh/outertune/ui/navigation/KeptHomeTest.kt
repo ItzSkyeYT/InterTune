@@ -67,7 +67,9 @@ class KeptHomeTest {
         // The entry as lifecycle, view model store and saved state, as the nav host gives a destination: started only
         // while Home can be seen, so BackHandler's callbacks, collectWhileShown and repeatOnLifecycle wait out of sight.
         assertTrue("entry.LocalOwnersProvider(holder)" in layer)
-        assertTrue("Home's entry is the start destination's, never popped", "backStack.firstOrNull { it.destination.route == Screens.Home.route }" in layer)
+        assertTrue("Home's entry is the start destination's, never popped", "navController.getBackStackEntry(Screens.Home.route)" in layer)
+        // Public API only: NavController.currentBackStack is the navigation library's own (lint's RestrictedApi).
+        assertFalse("navController.currentBackStack" in layer)
         assertTrue("shown is the nav host's own view of what it shows", "navController.visibleEntries.collectAsState()" in layer)
     }
 

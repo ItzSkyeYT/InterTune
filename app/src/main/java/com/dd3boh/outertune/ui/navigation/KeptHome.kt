@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.LocalOwnersProvider
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.component.LocalHiddenByPlayer
 import com.dd3boh.outertune.ui.component.TopBarGlassDestination
@@ -85,8 +86,10 @@ fun rememberKeptHome(startRoute: String?): KeptHome? =
  */
 @Composable
 fun KeptHomeLayer(kept: KeptHome, navController: NavHostController, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val backStack by navController.currentBackStack.collectAsState()
-    val entry = remember(backStack) { backStack.firstOrNull { it.destination.route == Screens.Home.route } } ?: return
+    // Home's entry, looked up again whenever the nav host moves (public API: the back stack's own flow is the library's).
+    // The start destination, never popped, so the same entry all along once the nav host has set its graph.
+    val current by navController.currentBackStackEntryAsState()
+    val entry = remember(current) { runCatching { navController.getBackStackEntry(Screens.Home.route) }.getOrNull() } ?: return
     val visible by navController.visibleEntries.collectAsState()
     val shown = homeShown(visible.map { it.destination.route })
     val shownNow by rememberUpdatedState(shown)
