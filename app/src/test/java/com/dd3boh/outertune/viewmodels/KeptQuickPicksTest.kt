@@ -182,6 +182,14 @@ class KeptQuickPicksScreenTest {
     }
 
     @Test
+    fun `an engine with nothing, YouTube's shelf standing in, leaves the kept row up until the feed is in`() {
+        // A new install's engine has no listening to build from and stands YouTube's shelf in; the row used to settle
+        // empty before the feed came, and the kept row gave way to the empty text for a second before the songs.
+        assertTrue(model.contains("val waitsOnFeed = Unreleased.KEPT_QUICK_PICKS && ytShelfWanted() && quickPicks.value.isNullOrEmpty()"))
+        assertTrue(model.contains("if (source != QuickPicksSource.YOUTUBE && !waitsOnFeed) quickPicksLoading.value = false"))
+    }
+
+    @Test
     fun `a kept row of the engine's or Try both's is shown but never recorded as a build, and only a settled row is kept`() {
         val shown = model.substringAfter("fun quickPicksShown(").substringBefore("shownBuildIds = ids")
         assertTrue(shown.contains("if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)"))

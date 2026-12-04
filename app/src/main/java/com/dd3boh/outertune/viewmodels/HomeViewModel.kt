@@ -1359,8 +1359,12 @@ class HomeViewModel @Inject constructor(
         snapshotJustPlayed()
         tidyRows()
         // The engine's row is in, or the library standing in for it; only YouTube's still has the
-        // network ahead of it.
-        if (source != QuickPicksSource.YOUTUBE) quickPicksLoading.value = false
+        // network ahead of it. So has YouTube's shelf standing in for an engine with nothing, as on
+        // a new install: with a kept row (Unreleased.KEPT_QUICK_PICKS) the row is not settled until
+        // the feed is in, so the kept row or the skeleton stays, not the empty text for a second
+        // before the songs (Pixel 5, 4 Dec 2026: 1.1 s of it on every cold start of a new install).
+        val waitsOnFeed = Unreleased.KEPT_QUICK_PICKS && ytShelfWanted() && quickPicks.value.isNullOrEmpty()
+        if (source != QuickPicksSource.YOUTUBE && !waitsOnFeed) quickPicksLoading.value = false
 
         allLocalItems.value =
             (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
