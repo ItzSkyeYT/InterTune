@@ -9,6 +9,7 @@ package com.dd3boh.outertune.engine.rank
 import com.dd3boh.outertune.engine.AutoRows
 import com.dd3boh.outertune.engine.ContextChip
 import com.dd3boh.outertune.engine.Lane
+import com.dd3boh.outertune.engine.LearnedOrder
 import com.dd3boh.outertune.engine.PoolSources
 import com.dd3boh.outertune.engine.Signals
 import com.dd3boh.outertune.engine.VersionGroups
@@ -42,12 +43,12 @@ class LtrArmTest {
         AutoRows.lines { input, _, _, _, neverPlayed, random, _ ->
             if (neverPlayed || input.chip != ContextChip.AUTO) return@lines com.dd3boh.outertune.engine.EngineRow.build(input, random = random)
             val pool = PoolSources.pool(input, LtrArm.params)
-            val c = LtrArm.candidates(input, pool)
+            val c = LearnedOrder.candidates(input, pool, LtrArm.params)
             for (name in listOf("LTR", "LTR+sample", "LTR+apart", "LTR+serve=30.10.5.5.5/30.10.10.5")) {
                 val row = LtrArm.build(name, input, pool, kotlin.random.Random(rows.toLong()), model = model)
                 rows++
                 val groups = VersionGroups(input.songs.values, input.versionLinks)
-                val heardWell = LtrArm.rankInput(input, pool).played.mapTo(HashSet()) { it.songId }
+                val heardWell = LearnedOrder.rankInput(input, pool, LtrArm.params).played.mapTo(HashSet()) { it.songId }
                 val heardGroups = heardWell.mapTo(HashSet()) { groups.groupOf(it) }
                 assertEquals("$name: never two versions of a song", row.cards.size, row.cards.map { groups.groupOf(it.songId) }.toSet().size)
                 // The big library has songs enough for a full row under every rule; the small one may not.
@@ -86,8 +87,8 @@ class LtrArmTest {
         AutoRows.lines { input, _, _, _, neverPlayed, random, _ ->
             if (!neverPlayed && input.chip == ContextChip.AUTO) {
                 val pool = PoolSources.pool(input, LtrArm.params)
-                val c = LtrArm.candidates(input, pool)
-                val f = RankFeatures(LtrArm.rankInput(input, pool))
+                val c = LearnedOrder.candidates(input, pool, LtrArm.params)
+                val f = RankFeatures(LearnedOrder.rankInput(input, pool, LtrArm.params))
                 for ((i, id) in c.ids.withIndex()) assertTrue(id, c.rows[i].contentEquals(f.of(pool[id]!!, c.isNew[i])))
                 assertTrue(c.ids.isNotEmpty() && c.isNew.any { it } && c.isNew.any { !it })
             }

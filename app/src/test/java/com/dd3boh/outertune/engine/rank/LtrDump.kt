@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.engine.rank
 
 import com.dd3boh.outertune.engine.EngineInput
+import com.dd3boh.outertune.engine.LearnedOrder
 import com.dd3boh.outertune.recs.CandidatePool
 import com.dd3boh.outertune.recs.rank.RankFeatures
 import com.dd3boh.outertune.recs.rank.RankPrefilter
@@ -75,7 +76,7 @@ class LtrDump(dir: File, splitFile: File, private val every: Int) : Closeable {
         val part = split.getValue(user)
         val eval = isEval(j, n)
         val t0 = System.nanoTime()
-        val c = LtrArm.candidates(input, pool)
+        val c = LearnedOrder.candidates(input, pool, LtrArm.params)
         val keep = RankPrefilter.DUMP.keep(c.rows, c.isNew)
         // What the listener went on to play: the week from the start, and this session (plays under half an hour apart).
         val week = HashSet<Int>()

@@ -16,6 +16,8 @@ import com.dd3boh.outertune.playback.batteryModeNow
 import com.dd3boh.outertune.constants.QuickPicksLeanKey
 import com.dd3boh.outertune.constants.MixShareKey
 import com.dd3boh.outertune.engine.NewAuto
+import com.dd3boh.outertune.engine.LearnedOrder
+import com.dd3boh.outertune.recs.rank.TreeEnsemble
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.db.Converters
 import com.dd3boh.outertune.engine.Lean
@@ -255,6 +257,19 @@ class HomeViewModel @Inject constructor(
     /** The similar-songs mode the cached input was read with; a different one reads it again. */
     private var engineInputMode: SimilarSource? = null
     private val learning by lazy { EngineLearning(context, database) }
+
+    /**
+     * The new Auto's learned order (LearnedOrder): its model, read from the app's assets the first time a build under
+     * Unreleased.NEW_ENGINE asks for it. Null where it cannot be read, and the new Auto is then EngineRow's own.
+     */
+    private val learnedModel: TreeEnsemble? by lazy {
+        runCatching { context.assets.open(LearnedOrder.ASSET).bufferedReader().use { it.readText() } }
+            .onFailure { Log.w("HomeViewModel", "learned order's model not read", it) }
+            .getOrNull()?.let(LearnedOrder::read)
+    }
+
+    /** The learned order's model for Auto's builds: only under the 0.14 engine, which alone sets the learned order. */
+    private fun learnedForAuto(): TreeEnsemble? = if (Unreleased.NEW_ENGINE) learnedModel else null
     /** The weights the last build or ranking used, for the build record. */
     private var weightsInUse: Weights = Weights.PRIORS
     /** Try both: which team each card of the drafted row came from (1 engine, 2 library, 3 YouTube). */
@@ -774,7 +789,7 @@ class HomeViewModel @Inject constructor(
                 val mode = similarMode()
                 val input = engineInput(now, mode)
                 val weights = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
-                val row = EngineRow.build(input, weights = weights, p = engineParams(), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = stored)
+                val row = EngineRow.build(input, weights = weights, p = engineParams(), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = stored, learned = learnedForAuto())
                 if (row.cards.isEmpty()) return@launch
                 database.transactionNow {
                     insert(RowBuild(
@@ -855,7 +870,7 @@ class HomeViewModel @Inject constructor(
         engineChipTagged.value = if (chip in ContextChip.MOODS) input.listens.count { it.contextChip == chip } else -1
         val row = if (standing != null && !force && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
-        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow).also {
+        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow, learned = learnedForAuto()).also {
             lastEngineRow = it; lastEngineBuildAt = now; lastEngineSession = session; lastEngineBucket = input.bucket; lastEngineFamiliarity = familiarity; lastEngineChip = chip
             // The share the row was given, for the Recommendations page's picture of the new Auto.
             it.mixShare?.let { share -> viewModelScope.launch(Dispatchers.IO) { context.dataStore.edit { prefs -> prefs[MixShareKey] = share.toFloat() } } }

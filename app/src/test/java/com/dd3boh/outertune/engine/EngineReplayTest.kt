@@ -348,7 +348,7 @@ class EngineReplayTest {
                         val b0 = System.nanoTime()
                         // Track B's learned ranker (rank/LtrArm, STEP-LTR.md) is built from the same input and pool.
                         val row = if (arm != null && LtrArm.handles(arm)) LtrArm.build(arm, input, pool, Random(i.toLong() + rep * 100_003L))
-                            else EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
+                            else EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean, learned = arm?.let(TrialArm::learned))
                         buildNanos += System.nanoTime() - b0; builds++
                         val o0 = System.nanoTime()
                         for (c in row.cards + row.pool) originsSeen = originsSeen or songOrigins.of(c.songId)

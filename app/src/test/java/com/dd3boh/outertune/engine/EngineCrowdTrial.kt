@@ -85,6 +85,7 @@ class EngineCrowdTrial {
     private class Arm(val name: String) {
         val lean: Lean = TrialArm.lean(name)
         val p: EngineParams = TrialArm.params(name)
+        val learned = TrialArm.learned(name)
     }
 
     /** One way of going two steps out (ENGINE_CROWD_HOP2): from every song heard, or from the last [recent] heard. */
@@ -213,7 +214,7 @@ class EngineCrowdTrial {
                     val trace = if (probe != null && arm === arms[0] && ev.new && target in pool) TargetTrace(target) else null
                     val t0 = System.nanoTime()
                     val row = if (LtrArm.handles(arm.name)) LtrArm.build(arm.name, input, pool, Random(ev.user * 1_000_003L + ev.t), "$user")
-                        else EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
+                        else EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace, learned = arm.learned)
                     tally.nanos += System.nanoTime() - t0
                     if (trace != null) probe!!.println(probeLine(ev, input, pool, row, trace, arm.p, heard, song, ts, k, artistOf, named!!, firstSeen))
                     // Step 3: every card's origins, worked out by the build for its cards alone, are the pool's for its song.

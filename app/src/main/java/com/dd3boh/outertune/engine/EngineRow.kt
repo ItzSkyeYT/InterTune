@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.recs.RecentReferrers
+import com.dd3boh.outertune.recs.rank.TreeEnsemble
 import kotlin.math.ln
 import kotlin.math.ceil
 import kotlin.random.Random
@@ -160,7 +161,16 @@ object EngineRow {
         stored: Lean = Lean.AUTO,
         /** Told what the lanes held before the assembly, for the judges; null, as everywhere in the app, tells nobody. */
         trace: LaneTrace? = null,
+        /**
+         * The learned ranker's model (LearnedOrder): with [EngineParams.learnedOrder] the new Auto's row is ordered by it
+         * where [LearnedOrder.applies]; null, as for every row but the new Auto's, or a learned row too short to show,
+         * builds the row below.
+         */
+        learned: TreeEnsemble? = null,
     ): BuiltRow {
+        if (learned != null && LearnedOrder.applies(input, p, Lean.applied(stored, input.chip, neverPlayed), neverPlayed)) {
+            LearnedOrder.build(input, weights, p, dial, random, learned)?.let { return it }
+        }
         val stats = LibraryStats(input, p)
         val groups = VersionGroups(input.songs.values, input.versionLinks)
         val heard = heardOf(input)

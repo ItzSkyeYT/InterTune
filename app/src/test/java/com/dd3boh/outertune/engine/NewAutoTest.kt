@@ -23,10 +23,12 @@ class NewAutoTest {
     private fun code(path: String) = File(main, path).readText()
 
     @Test
-    fun `under the flag Auto is the arm that was measured, MIX+ranker+cap3 with step 4's lift at weight 2 and step 7's apart`() {
-        assertEquals(TrialArm.lean("MIX+ranker+cap3+recent20+apart"), NewAuto.lean(Lean.AUTO, on = true))
-        // The slider in the middle nudges nothing, so the row is the measured arm exactly (STEP4.md, 3 Dec 2026; STEP7.md, 4 Dec 2026).
-        assertEquals(TrialArm.params("MIX+ranker+cap3+recent20+apart"), NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50))
+    fun `under the flag Auto is the arm that was measured, MIX+ranker+cap3 with step 4's lift at weight 2, step 7's apart and track B's learned order`() {
+        assertEquals(TrialArm.lean("MIX+ranker+cap3+recent20+apart+learned"), NewAuto.lean(Lean.AUTO, on = true))
+        // The slider in the middle nudges nothing, so the row is the measured arm exactly (STEP4.md, 3 Dec 2026; STEP7.md and
+        // STEP-LTR.md, 4 Dec 2026).
+        assertEquals(TrialArm.params("MIX+ranker+cap3+recent20+apart+learned"), NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50))
+        assertTrue(NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50).learnedOrder)
         assertEquals(2.0, NewAuto.NEW_RECENT, 0.0)
         // The judges' name for what the flag builds is that very row, so a judge of it judges the wiring, not a recipe.
         assertEquals(NewAuto.lean(Lean.AUTO, on = true), TrialArm.lean(TrialArm.NEW_AUTO))
@@ -48,13 +50,16 @@ class NewAutoTest {
             val on = NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = a)
             assertEquals(NewAuto.NEW_RECENT, on.newRecent, 0.0)
             assertTrue(on.newApart)
+            assertTrue(on.learnedOrder)
             val off = NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = false, adventurousness = a)
             assertEquals(0.0, off.newRecent, 0.0)
             assertFalse(off.newApart)
+            assertFalse(off.learnedOrder)
             for (lean in Lean.entries.filter { it != Lean.AUTO }) {
                 val picked = NewAuto.params(EngineParams.DEFAULT, lean, on = true, adventurousness = a)
                 assertEquals("$lean", 0.0, picked.newRecent, 0.0)
                 assertFalse("$lean", picked.newApart)
+                assertFalse("$lean", picked.learnedOrder)
             }
         }
     }
@@ -78,6 +83,10 @@ class NewAutoTest {
         assertTrue("storedLean reads NewAuto.lean under the flag", "NewAuto.lean(Lean.ofName(context.dataStore[QuickPicksLeanKey]), Unreleased.NEW_ENGINE)" in home)
         assertTrue("engineParams reads NewAuto.params under the flag", Regex("""NewAuto\.params\(it, Lean\.ofName\(context\.dataStore\[QuickPicksLeanKey]\), Unreleased\.NEW_ENGINE""").containsMatchIn(home))
         assertTrue("Settings asks NewAuto whether Auto is the new one", "val newAuto = NewAuto.applies(lean, Unreleased.NEW_ENGINE)" in code("ui/screens/settings/RecommendationsSettings.kt"))
+        // Track B: Auto's two builds (Quick picks and its shadow) hand the learned order its model, read only under the flag.
+        assertEquals("Auto's builds hand the learned model over", 2, Regex("""learned = learnedForAuto\(\)""").findAll(home).count())
+        assertTrue("the model is read only under the flag", "private fun learnedForAuto(): TreeEnsemble? = if (Unreleased.NEW_ENGINE) learnedModel else null" in home)
+        assertTrue("the model is the app's asset", "context.assets.open(LearnedOrder.ASSET)" in home)
         val left = main.walkTopDown().filter { it.extension == "kt" }
             .filter { f -> listOf("FamiliarFirstKey", "FamiliarMixKey", "R.string.familiar_first", "R.string.familiar_mix").any { it in f.readText() } }
             .map { it.name }.toList()

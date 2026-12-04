@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.engine.rank.LtrArm
+import com.dd3boh.outertune.recs.rank.TreeEnsemble
 
 /**
  * A row to build in a trial, by name: a lean, or MIX (Familiar first with the mix learned), then
@@ -21,7 +22,9 @@ import com.dd3boh.outertune.engine.rank.LtrArm
  * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20+apart (NewAutoTest).
  * apart (step 7): an artist's new cards counted apart from its familiar ones under the artist rules (newApart).
  * LTR and its changes (rank/LtrArm, track B's learned ranker) are not EngineRow's: the judges build them through LtrArm,
- * and here they have the new Auto's lean and parameters, which set the row's number of new cards.
+ * and here they have the new Auto's lean and parameters, which set the row's number of new cards. learned (track B wired,
+ * 4 Dec 2026): the learned order (EngineParams.learnedOrder), whose model [learned] gives every arm that sets it, NEWAUTO
+ * among them: MIX+ranker+cap3+recent20+apart+learned is the new Auto since then.
  */
 object TrialArm {
     const val NEW_AUTO = "NEWAUTO"
@@ -36,6 +39,7 @@ object TrialArm {
             if (change == "ranker") return@fold p.copy(familiarRanker = true)
             if (change == "newall") return@fold p.copy(mixNewFromAll = true)
             if (change == "apart") return@fold p.copy(newApart = true)
+            if (change == "learned") return@fold p.copy(learnedOrder = true)
             val n = change.dropWhile { it.isLetter() }.toInt()
             when (change.takeWhile { it.isLetter() }) {
                 "fresh" -> p.copy(engineFreshHours = n)
@@ -48,4 +52,10 @@ object TrialArm {
             }
         }
     }
+
+    /**
+     * The model an arm's build is handed (EngineRow.build's learned): the shipped one, the app's asset, for every arm whose
+     * parameters set the learned order (NEWAUTO, +learned); null for the others and for LTR arms, which LtrArm builds.
+     */
+    fun learned(name: String): TreeEnsemble? = if (!LtrArm.handles(name) && params(name).learnedOrder) LtrArm.shipped else null
 }
