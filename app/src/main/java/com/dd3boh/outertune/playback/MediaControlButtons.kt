@@ -210,7 +210,7 @@ data class CustomMediaControlButtons(
         else -> error("Invalid location")
     }
 
-    fun toJsonString() = Json.encodeToString<CustomMediaControlButtons>(this)
+    fun toJsonString() = Json.encodeToString(serializer(), this)
 }
 
 
@@ -231,8 +231,10 @@ enum class CustomCB(val icon: Int) {
 
     @Serializable
     Favorite(R.drawable.media3_icon_heart_filled),
+
     @Serializable
-        Radio(R.drawable.media3_icon_radio),
+    Radio(R.drawable.media3_icon_radio),
+
     @Serializable
     Library(R.drawable.media3_icon_check_circle_filled)
 }

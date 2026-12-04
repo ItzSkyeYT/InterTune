@@ -56,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSerializable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,9 @@ import kotlinx.serialization.json.Json
 @Serializable
 private data class Data(val str: String, val idx: Int)
 
+@Serializable
+private data class NullableCustomLayout(val value: CustomMediaControlButtons? = null)
+
 
 /* strings.xml to be.
  <string name="button_selection">Button Selection</string>
@@ -136,7 +140,7 @@ fun ColumnScope.MediaControlButtonsFrag() {
     val context = LocalContext.current
     val customMediaControlButtons by context.dataStore.data.map { preferences ->
         (preferences[CustomButtomLayout] ?: "").takeIf { str -> str.isNotBlank() }?.let {
-            Json.decodeFromString(CustomMediaControlButtons.serializer(), it)
+            CustomMediaControlButtons.fromJsonStringOrNull(it)
         }
     }.collectAsState(null)
     PreferenceEntry(
@@ -192,7 +196,7 @@ fun ColumnScope.MediaControlButtonsFrag() {
         )
     }
     if (showDialog) {
-        var customChosen by rememberSaveable { mutableStateOf(customMediaControlButtons != null) }
+        var customChosen by rememberSerializable { mutableStateOf(NullableCustomLayout(customMediaControlButtons)) }
         // Starts from what is saved every time it opens, and saves nothing until OK.
         var picked by remember { mutableStateOf(chosen) }
         ActionPromptDialog(
@@ -201,16 +205,17 @@ fun ColumnScope.MediaControlButtonsFrag() {
             onConfirm = {
                 showDialog = false
                 onSavedChange(MediaControlButtons.serialize(picked))
+                onPlayerButtonsChanged(customChosen.value)
             },
             onReset = {
                 picked = MediaControlButtons.DEFAULT
-                onPlayerButtonsChanged(null); customChosen = false
+                onPlayerButtonsChanged(null); customChosen = NullableCustomLayout()
             },
             onCancel = { showDialog = false },
             isInputValid = picked.size == MediaControlButtons.SLOTS,
         ) {
 
-            if (!customChosen) {
+            if (customChosen.value == null) {
                 Text(
                     text = stringResource(R.string.media_control_buttons_explain),
                     style = MaterialTheme.typography.bodyMedium,
@@ -252,260 +257,261 @@ fun ColumnScope.MediaControlButtonsFrag() {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .clickable {
-                        if (customChosen) onPlayerButtonsChanged(null)
-                        else onPlayerButtonsChanged(CustomMediaControlButtons())
-                        customChosen = !customChosen
+                        customChosen = if (customChosen.value != null) NullableCustomLayout()
+                        else NullableCustomLayout(CustomMediaControlButtons())
+
                     }
                     .padding(horizontal = 8.dp, vertical = 12.dp)
             ) {
                 Text(
-                   // text = stringResource(R.string.custom_selection),
+                    // text = stringResource(R.string.custom_selection),
                     text = "Custom selection",
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
             }
-            if (customChosen) {
-                customMediaControlButtons?.let { pc ->
-                    val list = pc.toList()
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.TopCenter
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            HorizontalDivider(
-                                modifier = Modifier.fillMaxWidth(.90f),
-                                thickness = 1.5.dp
-                            )
-                            Text(
-                                //text = stringResource(R.string.button_selection),
-                                text = "Button Selection",
-                                style = MaterialTheme.typography.titleLarge,
-                                textAlign = TextAlign.Center,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                lineHeight = 16.sp
-                            )
-                            HorizontalDivider(
-                                thickness = 1.0.dp, modifier = Modifier
-                                    .fillMaxWidth(.75f)
-                                    .padding(top = 2.dp, bottom = 8.dp)
-                            )
-                        }
-                        if (trashDragging) TrashBin(
-                            color = if (useDarkTheme) Color(183, 116, 201) else Color(73, 4, 119),
-                            onFinish = {
-                                trashDragging = false; onDragging(false, Int.MIN_VALUE)
-                            }) { str ->
-                            val idx = str.idx
-                            val new = pc.toNull(idx)
-                            onPlayerButtonsChanged(new)
-                            true
-                        }
-                    }
 
-                    val uiList: List<@Composable (Modifier) -> Unit> =
-                        remember(list, pcButtonDragging, pickedIdx) {
-                            list.mapIndexed { idx, button ->
-                                @Composable { modifier ->
-                                    key(idx to button, pcButtonDragging, pickedIdx) {
-                                        val text = when (idx) {
-                                            CustomMediaControlButtons.OVERFLOW_ONE ->"Overflow one" /*stringResource(
+            customChosen.value?.let { pc ->
+                val list = pc.toList()
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        HorizontalDivider(
+                            modifier = Modifier.fillMaxWidth(.90f),
+                            thickness = 1.5.dp
+                        )
+                        Text(
+                            //text = stringResource(R.string.button_selection),
+                            text = "Button Selection",
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            lineHeight = 16.sp
+                        )
+                        HorizontalDivider(
+                            thickness = 1.0.dp, modifier = Modifier
+                                .fillMaxWidth(.75f)
+                                .padding(top = 2.dp, bottom = 8.dp)
+                        )
+                    }
+                    if (trashDragging) TrashBin(
+                        color = if (useDarkTheme) Color(183, 116, 201) else Color(73, 4, 119),
+                        onFinish = {
+                            trashDragging = false; onDragging(false, Int.MIN_VALUE)
+                        }) { str ->
+                        val idx = str.idx
+                        val new = pc.toNull(idx)
+                        onPlayerButtonsChanged(new)
+                        true
+                    }
+                }
+
+                val uiList: List<@Composable (Modifier) -> Unit> =
+                    remember(list, pcButtonDragging, pickedIdx) {
+                        list.mapIndexed { idx, button ->
+                            @Composable { modifier ->
+                                key(idx to button, pcButtonDragging, pickedIdx) {
+                                    val text = when (idx) {
+                                        CustomMediaControlButtons.OVERFLOW_ONE -> "Overflow one" /*stringResource(
                                                 R.string.overflow_one
                                             )
                                             */
 
-                                            CustomMediaControlButtons.PREV -> //stringResource(R.string.backward)
-                                                "Previous button"
-                                            CustomMediaControlButtons.NEXT -> //stringResource(R.string.forward)
-                                                "Forward button"
-                                            CustomMediaControlButtons.OVERFLOW_TWO -> "Overflow two"/*stringResource(
+                                        CustomMediaControlButtons.PREV -> //stringResource(R.string.backward)
+                                            "Previous button"
+
+                                        CustomMediaControlButtons.NEXT -> //stringResource(R.string.forward)
+                                            "Forward button"
+
+                                        CustomMediaControlButtons.OVERFLOW_TWO -> "Overflow two"/*stringResource(
                                                 R.string.overflow_two
                                             )
                                             */
 
 
-                                            else -> null
-                                        }
-                                        val disabledColor =
-                                            if (useDarkTheme) Color(38, 38, 38, 204) else Color(
-                                                98,
-                                                98,
-                                                98,
-                                                204
+                                        else -> null
+                                    }
+                                    val disabledColor =
+                                        if (useDarkTheme) Color(38, 38, 38, 204) else Color(
+                                            98,
+                                            98,
+                                            98,
+                                            204
+                                        )
+                                    val borderColor =
+                                        if (!pcButtonDragging)
+                                            if (useDarkTheme) Color(143, 159, 253) else Color(
+                                                1,
+                                                13,
+                                                101
                                             )
-                                        val borderColor =
-                                            if (!pcButtonDragging)
-                                                if (useDarkTheme) Color(143, 159, 253) else Color(
-                                                    1,
-                                                    13,
-                                                    101
+                                        else if (pc.canChange(pickedIdx, idx))
+                                            if (useDarkTheme) Color(0, 70, 0) else Color(
+                                                0,
+                                                200,
+                                                0
+                                            )
+                                        else disabledColor
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = modifier
+                                    ) {
+                                        text?.let {
+                                            Text(
+                                                text = it, textAlign = TextAlign.Center,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontSize = 11.sp, lineHeight = 11.sp
+                                            )
+                                        }
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .background(
+                                                    color = if (useDarkTheme) Color.DarkGray
+                                                    else Color.LightGray,
+                                                    shape = RoundedCornerShape(6.dp)
                                                 )
-                                            else if (pc.canChange(pickedIdx, idx))
-                                                if (useDarkTheme) Color(0, 70, 0) else Color(
-                                                    0,
-                                                    200,
-                                                    0
+                                                .border(
+                                                    BorderStroke(1.5.dp, borderColor),
+                                                    RoundedCornerShape(6.dp)
                                                 )
-                                            else disabledColor
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
-                                            modifier = modifier
-                                        ) {
-                                            text?.let {
-                                                Text(
-                                                    text = it, textAlign = TextAlign.Center,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontSize = 11.sp, lineHeight = 11.sp
-                                                )
-                                            }
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .background(
-                                                        color = if (useDarkTheme) Color.DarkGray
-                                                        else Color.LightGray,
-                                                        shape = RoundedCornerShape(6.dp)
-                                                    )
-                                                    .border(
-                                                        BorderStroke(1.5.dp, borderColor),
-                                                        RoundedCornerShape(6.dp)
-                                                    )
-                                                    .padding(horizontal = 4.dp)
-                                                    .width(52.5.dp)
-                                                    .dragAndDropSource(transferData = { _: Offset ->
-                                                        if (pc.isInOverflow(idx))
-                                                            button?.name?.let { name ->
-                                                                onDragging(true, idx)
-                                                                trashDragging = true; data(
-                                                                Data(
-                                                                    name,
-                                                                    idx
-                                                                )
-                                                            )
-                                                            }
-                                                        else {
+                                                .padding(horizontal = 4.dp)
+                                                .width(52.5.dp)
+                                                .dragAndDropSource(transferData = { _: Offset ->
+                                                    if (pc.isInOverflow(idx))
+                                                        button?.name?.let { name ->
                                                             onDragging(true, idx)
-                                                            data(Data(button!!.name, idx))
+                                                            trashDragging = true; data(
+                                                            Data(
+                                                                name,
+                                                                idx
+                                                            )
+                                                        )
                                                         }
-
+                                                    else {
+                                                        onDragging(true, idx)
+                                                        data(Data(button!!.name, idx))
                                                     }
-                                                    )
-                                                    .dragAndDropTarget(
-                                                        shouldStartDragAndDrop = { event ->
-                                                            event.mimeTypes()
-                                                                .contains(ClipDescription.MIMETYPE_TEXT_PLAIN)
-                                                        },
-                                                        target = object : DragAndDropTarget {
-                                                            override fun onDrop(event: DragAndDropEvent): Boolean {
-                                                                val decodedData =
-                                                                    Json.decodeFromString<Data>(
-                                                                        event.toAndroidDragEvent().clipData
-                                                                            .getItemAt(0).text.toString()
-                                                                    )
-                                                                onDragging(false, Int.MIN_VALUE)
-                                                                val cb =
-                                                                    runCatching {
-                                                                        CustomCB.valueOf(decodedData.str)
-                                                                    }.getOrNull() ?: return false
-                                                                val canChange =
-                                                                    pc.canChange(cb, idx)
-                                                                if (!canChange) return false
-                                                                val (new, result) =
-                                                                    pc.onChange(cb, idx)
-                                                                if (!result) return false
-                                                                onPlayerButtonsChanged(new)
-                                                                return true
-                                                            }
 
-                                                            override fun onEnded(event: DragAndDropEvent) {
-                                                                onDragging(false, Int.MIN_VALUE)
-                                                                super.onEnded(event)
-                                                            }
+                                                }
+                                                )
+                                                .dragAndDropTarget(
+                                                    shouldStartDragAndDrop = { event ->
+                                                        event.mimeTypes()
+                                                            .contains(ClipDescription.MIMETYPE_TEXT_PLAIN)
+                                                    },
+                                                    target = object : DragAndDropTarget {
+                                                        override fun onDrop(event: DragAndDropEvent): Boolean {
+                                                            val decodedData =
+                                                                Json.decodeFromString<Data>(
+                                                                    event.toAndroidDragEvent().clipData
+                                                                        .getItemAt(0).text.toString()
+                                                                )
+                                                            onDragging(false, Int.MIN_VALUE)
+                                                            val cb =
+                                                                runCatching {
+                                                                    CustomCB.valueOf(decodedData.str)
+                                                                }.getOrNull() ?: return false
+                                                            val canChange =
+                                                                pc.canChange(cb, idx)
+                                                            if (!canChange) return false
+                                                            val (new, result) =
+                                                                pc.onChange(cb, idx)
+                                                            if (!result) return false
+                                                            customChosen = NullableCustomLayout(new)
+                                                            return true
                                                         }
-                                                    ),
-                                            ) {
-                                                button?.icon?.let {
-                                                    Icon(
-                                                        painter = painterResource(it), tint = null,
-                                                        contentDescription = null
-                                                    )
-                                                } ?: Icon(
-                                                    Icons.Default.Clear,
-                                                    tint = LocalContentColor.current,
+
+                                                        override fun onEnded(event: DragAndDropEvent) {
+                                                            onDragging(false, Int.MIN_VALUE)
+                                                            super.onEnded(event)
+                                                        }
+                                                    }
+                                                ),
+                                        ) {
+                                            button?.icon?.let {
+                                                Icon(
+                                                    painter = painterResource(it), tint = null,
                                                     contentDescription = null
                                                 )
-                                            }
+                                            } ?: Icon(
+                                                Icons.Default.Clear,
+                                                tint = LocalContentColor.current,
+                                                contentDescription = null
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            uiList[0](Modifier.weight(1f))  // buttonOne / OVERFLOW_ONE
-                            uiList[1](Modifier.weight(1f))  // prevButton / PREV
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            uiList[2](Modifier.weight(1f))  // nextButton / NEXT
-                            uiList[3](Modifier.weight(1f))  // buttonTwo / OVERFLOW_TWO
-                        }
                     }
-
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Row(
-                        modifier = Modifier
-                            .padding(vertical = 10.dp)
-                            .horizontalScroll(rememberScrollState())
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CustomCB.entries
-                            .filter { it !in list }
-                            .forEachIndexed { idx, cb ->
-                                key(list.size, (idx to cb)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(horizontal = 2.dp)
-                                            .background(
-                                                color = if (useDarkTheme) Color.DarkGray
-                                                else Color.LightGray,
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .padding(horizontal = 3.dp)
-                                            .width(40.dp)
-                                            .dragAndDropSource(transferData = { _: Offset ->
-                                                onDragging(true, -1); data(Data(cb.name, idx))
-                                            }
-                                            )
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(cb.icon),
-                                            contentDescription = null,
-                                            modifier = Modifier.align(Alignment.Center)
-                                        )
-                                    }
-                                }
-                            }
+                        uiList[0](Modifier.weight(1f))  // buttonOne / OVERFLOW_ONE
+                        uiList[1](Modifier.weight(1f))  // prevButton / PREV
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        uiList[2](Modifier.weight(1f))  // nextButton / NEXT
+                        uiList[3](Modifier.weight(1f))  // buttonTwo / OVERFLOW_TWO
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .padding(vertical = 10.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    CustomCB.entries
+                        .filter { it !in list }
+                        .forEachIndexed { idx, cb ->
+                            key(list.size, (idx to cb)) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 2.dp)
+                                        .background(
+                                            color = if (useDarkTheme) Color.DarkGray
+                                            else Color.LightGray,
+                                            shape = RoundedCornerShape(6.dp)
+                                        )
+                                        .padding(horizontal = 3.dp)
+                                        .width(40.dp)
+                                        .dragAndDropSource(transferData = { _: Offset ->
+                                            onDragging(true, -1); data(Data(cb.name, idx))
+                                        }
+                                        )
+                                ) {
+                                    Icon(
+                                        painter = painterResource(cb.icon),
+                                        contentDescription = null,
+                                        modifier = Modifier.align(Alignment.Center)
+                                    )
+                                }
+                            }
+                        }
+                }
             }
+            Spacer(Modifier.height(8.dp))
         }
     }
 }
