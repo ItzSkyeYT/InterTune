@@ -82,6 +82,9 @@ class EngineLearnTrial {
         require(mode == "sessions" || mode == "events") { "ENGINE_LEARN_MODE is sessions or events: $mode" }
         val from = System.getenv("ENGINE_LEARN_FROM")?.toIntOrNull() ?: FROM
         val maxStarts = System.getenv("ENGINE_LEARN_STARTS")?.toIntOrNull() ?: if (mode == "sessions") 200 else Int.MAX_VALUE
+        // ENGINE_LEARN_EVENTS=<n>+<k>: in events mode only every n-th of a listener's starts, from the k-th, and never one of
+        // the judges' ten: for measuring the priors on starts no judge scores.
+        val eventsEvery = System.getenv("ENGINE_LEARN_EVENTS")?.takeIf { it.isNotBlank() }?.split('+')?.let { (n, k) -> n.toInt() to k.toInt() }
         val threads = System.getenv("ENGINE_LEARN_THREADS")?.toIntOrNull() ?: 4
         val verifyEvery = System.getenv("ENGINE_LEARN_VERIFY")?.toIntOrNull() ?: 25
         val priors = System.getenv("ENGINE_LEARN_PRIOR")?.takeIf { it.isNotBlank() }?.let { LearnArm.priors(it) }
@@ -149,7 +152,7 @@ class EngineLearnTrial {
             }
             val mine = events[user].orEmpty()
             val stdTimes = (0 until minOf(STD_EVALS, mine.size)).map { mine[(it.toLong() * mine.size / minOf(STD_EVALS, mine.size)).toInt()].t }.toHashSet()
-            val starts: List<Start> = if (mode == "events") mine.mapNotNull { ev ->
+            val starts: List<Start> = if (mode == "events") mine.filterIndexed { i, ev -> eventsEvery?.let { (n, at) -> i % n == at && ev.t !in stdTimes } ?: true }.mapNotNull { ev ->
                 val k = lowerBound(ts, ev.t)
                 if (k == 0 || k >= count) null else Start(k, ev.t in stdTimes).also { check(song[k] == ev.target) { "listener $user at ${ev.t}: the target is not the first play" } }
             }.take(maxStarts) else sessionStarts.drop(from).take(maxStarts).map { Start(it, ts[it] in stdTimes) }
