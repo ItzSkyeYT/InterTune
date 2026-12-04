@@ -304,17 +304,7 @@ internal object MediaButtonStart {
      * finds it and keeps it.
      */
     fun placeholder(context: Context, channelId: String): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.getSystemService<NotificationManager>()?.let { manager ->
-                // Made each time: a channel that is there keeps what the listener set and takes the
-                // name in the app's language now (ChannelNames).
-                manager.createNotificationChannel(
-                    NotificationChannel(channelId, context.getString(R.string.music_player), NotificationManager.IMPORTANCE_LOW).apply {
-                        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) setShowBadge(false)
-                    }
-                )
-            }
-        }
+        channel(context, channelId)
         return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.small_icon)
             .setContentTitle(context.getString(R.string.media_button_resuming))
@@ -323,5 +313,22 @@ internal object MediaButtonStart {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .build()
+    }
+
+    /**
+     * The player's channel, made right before a notification goes on it, as media3 makes it when it
+     * is not there yet. Android posts a foreground service's notification a moment after
+     * startForeground, on its own thread, and closes the app when the channel is not there
+     * (ServiceRecord.postNotification, "invalid channel for service notification": #350). Made each
+     * time: a channel that is there keeps what the listener set and takes the name in the app's
+     * language now (ChannelNames).
+     */
+    fun channel(context: Context, channelId: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        context.getSystemService<NotificationManager>()?.createNotificationChannel(
+            NotificationChannel(channelId, context.getString(R.string.music_player), NotificationManager.IMPORTANCE_LOW).apply {
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) setShowBadge(false)
+            }
+        )
     }
 }

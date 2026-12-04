@@ -170,6 +170,10 @@ class ExoDownloadService : DownloadService(
         if (promotion.promoted) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         } else {
+            // The channel made again right before the foreground is asked, not only in onCreate: Android posts
+            // the notification a moment after startForeground and closes the app when its channel is not there
+            // (ServiceRecord.postNotification, #350).
+            NotificationUtil.createNotificationChannel(this, CHANNEL_ID, R.string.action_download, 0, NotificationUtil.IMPORTANCE_LOW)
             promotion.attempt {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

@@ -141,7 +141,7 @@ class ConvertHoldTest {
 
     @Test
     fun `it stops at once when Android ends its time in the foreground`() {
-        val timeout = service.substringAfter("override fun onTimeout").substringBefore("private fun shown")
+        val timeout = service.substringAfter("override fun onTimeout").substringBefore("private fun plain")
         assertTrue("stopForeground(STOP_FOREGROUND_REMOVE)" in timeout && "stopSelf()" in timeout)
     }
 

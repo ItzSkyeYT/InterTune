@@ -62,7 +62,7 @@ internal class MoveNotice(
      * move once they stop playing, and the result says so rather than that the move is done.
      */
     fun finish(moved: Int, held: Int = 0) {
-        manager.cancel(ConvertNotice.ONGOING_ID)
+        ConvertNotice.takeDown(manager)
         val left = stayInside(total, moved)
         Log.i(TAG, "Moved $moved of $total downloads into the folder, $left stay inside the app, $held move once they stop playing")
         val builder = NotificationCompat.Builder(context, ExoDownloadService.CHANNEL_ID)

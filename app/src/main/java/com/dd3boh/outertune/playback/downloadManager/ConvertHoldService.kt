@@ -7,7 +7,6 @@
 package com.dd3boh.outertune.playback.downloadManager
 
 import android.app.Notification
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -29,8 +28,8 @@ import com.dd3boh.outertune.playback.ExoDownloadService
  * starts and stops it. It does no work itself; the conversion runs where it always did.
  *
  * Its notification is the one ConvertNotice shows ("Converting to MP3", "3 of 12"), under the same
- * id: the one that is up is taken as it is, and ConvertNotice goes on updating it. Android removes
- * it when this service stops.
+ * id: the one it last put up is taken as it is (ConvertNotice.ongoing), and ConvertNotice goes on
+ * updating it. Android removes it when this service stops.
  *
  * Started with a plain startService, never startForegroundService, which closes the app when the
  * promotion does not follow. Android refuses the promotion to an app in the background (a download
@@ -49,7 +48,12 @@ class ConvertHoldService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = shown() ?: plain(intent?.getStringExtra(LABEL))
+        // The channel made again right before the foreground is asked: Android posts the notification a moment
+        // after startForeground and closes the app when its channel is not there (ServiceRecord.postNotification,
+        // #350). And the notice as the app put it up (ConvertNotice.ongoing), never Android's copy of it
+        // (activeNotifications), which carries whatever the phone's system put in it.
+        ConvertNotice.makeChannel(this)
+        val notification = ConvertNotice.ongoing ?: plain(intent?.getStringExtra(LABEL))
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(ConvertNotice.ONGOING_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -68,12 +72,6 @@ class ConvertHoldService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
-
-    /** ConvertNotice's notification as it is up now, or null when none is. */
-    private fun shown(): Notification? = runCatching {
-        getSystemService(NotificationManager::class.java).activeNotifications
-            .firstOrNull { it.id == ConvertNotice.ONGOING_ID }?.notification
-    }.getOrNull()
 
     /** "Converting to MP3", for a conversion whose notice is not up yet. */
     private fun plain(label: String?): Notification =

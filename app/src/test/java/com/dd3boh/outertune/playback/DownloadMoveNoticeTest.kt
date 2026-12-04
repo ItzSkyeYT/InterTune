@@ -39,7 +39,7 @@ class DownloadMoveNoticeTest {
         assertTrue(migrate.contains("FolderMove.MOVED -> movedCount++"))
         assertTrue(migrate.substringAfter("} finally {").contains("moveNotice?.finish(movedCount + removedCount, held)"))
         val finish = notice.substringAfter("fun finish(moved: Int, held: Int = 0) {").substringBefore("\n    }\n")
-        assertTrue(finish.contains("manager.cancel(ConvertNotice.ONGOING_ID)"))
+        assertTrue(finish.contains("ConvertNotice.takeDown(manager)"))
         assertTrue(finish.contains("val left = stayInside(total, moved)"))
         assertTrue(finish.contains("R.string.dl_move_notice_done"))
         assertTrue(finish.contains("getQuantityString(R.plurals.dl_move_notice_failed, left, left)"))

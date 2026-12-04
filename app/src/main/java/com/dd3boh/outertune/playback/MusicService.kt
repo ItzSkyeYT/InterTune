@@ -21,8 +21,6 @@ import com.dd3boh.outertune.constants.RelatedRefreshCountKey
 import com.dd3boh.outertune.constants.RelatedRefreshDayKey
 import com.dd3boh.outertune.engine.DatabaseBackfillIo
 import com.dd3boh.outertune.engine.LegacyBackfill
-import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -7632,35 +7630,32 @@ class MusicService : MediaLibraryService(),
     /**
      * A play press that plays nothing (a queue at its end that the press paused, a song whose sound Android refused):
      * what Android waits for is met now and let go at once, so a stop that comes after, Android's own for an idle app
-     * included, is an ordinary stop. The player's own notification takes the foreground and leaves it again, shown as
-     * it was, as media3 leaves it after a pause; with none showing, the plain one, up and away at once.
+     * included, is an ordinary stop. The plain notification takes the foreground under an id of its own and leaves it
+     * at once, as after a restart ([settleAfterRestart]): the player's notification, if one shows, stays as media3 left
+     * it. That one took the foreground itself until 4 Dec 2026, posted again as Android handed it back
+     * (activeNotifications), which is Android's copy with whatever the phone's system put in it and not a notification
+     * the app built: every startForeground now gets one the app made, on a channel made just before (#350).
      */
     private fun meetPressThatPlaysNothing() {
         mediaButtonPending = false
         widgetSongOwed = null
         mediaButtonHandler.removeCallbacks(mediaButtonGuard)
         ReportTrail.thisRun.owedStart(ReportTrail.Owed.NOTHING_PLAYS, owedFor())
-        val shown = playerNotification()
-        if (shown == null) {
-            Log.i(TAG, "Media button start: the press plays nothing, and no player notification shows: the plain one, up and away")
-            if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            holdingForMediaButton = false
-            return
-        }
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            Log.i(TAG, "Media button start: the press plays nothing, so the player's notification took the foreground and let it go")
+            ServiceCompat.startForeground(
+                this,
+                RESTART_NOTIFICATION_ID,
+                MediaButtonStart.placeholder(this, CHANNEL_ID),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            Log.i(TAG, "Media button start: the press plays nothing, so the plain notification took the foreground for an instant and let it go")
         } catch (e: Exception) {
             // Asking is enough: Android drops its demand before it decides whether to refuse (settleAfterRestart).
             Log.i(TAG, "Media button start: the press plays nothing; the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
         }
+        holdingForMediaButton = false
     }
-
-    /** The player's notification as it shows now, media3's under [NOTIFICATION_ID]; null when none shows. */
-    private fun playerNotification(): Notification? = runCatching {
-        getSystemService<NotificationManager>()?.activeNotifications?.firstOrNull { it.id == NOTIFICATION_ID }?.notification
-    }.getOrNull()
 
     /**
      * The service is about to stop while a media button's start may still be owed: Android closes
