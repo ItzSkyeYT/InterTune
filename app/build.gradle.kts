@@ -16,6 +16,7 @@ plugins {
     alias(libs.plugins.aboutlibraries)
     // The app's baseline profile: what Android compiles ahead of time. See the baselineProfile block below.
     id("androidx.baselineprofile")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")

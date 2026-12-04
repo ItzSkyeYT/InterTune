@@ -33,6 +33,7 @@ import android.media.audiofx.AudioEffect
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -348,7 +349,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -361,6 +361,10 @@ import java.time.ZonedDateTime
 import javax.inject.Inject
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
+import androidx.media3.session.SessionCommand
+import com.dd3boh.outertune.constants.CustomButtomLayout
+import com.dd3boh.outertune.constants.MediaSessionConstants.ACTION_NEXT
+import com.dd3boh.outertune.constants.MediaSessionConstants.ACTION_PREVIOUS
 import com.dd3boh.outertune.utils.Toaster
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -1117,6 +1121,7 @@ class MusicService : MediaLibraryService(),
         private set
     /** The two buttons picked for the phone's media controls. Read and written on the main thread. */
     private var mediaControlButtons = MediaControlButtons.DEFAULT
+    private var customMediaControlButtons : CustomMediaControlButtons? = null
     private val isNetworkConnected = MutableStateFlow(true)
 
     lateinit var sleepTimer: SleepTimer
@@ -1839,7 +1844,13 @@ class MusicService : MediaLibraryService(),
                 mediaControlButtons = buttons
                 updateNotification()
             }
-
+        customMediaControlButtons = dataStore[CustomButtomLayout]?.let { CustomMediaControlButtons.fromJsonStringOrNull(it) }
+        dataStore.data.map { it[CustomButtomLayout]?.let { str ->
+            CustomMediaControlButtons.fromJsonStringOrNull(str)
+            }
+        }.distinctUntilChanged().collect(scope) { layout ->
+            customMediaControlButtons = layout;  updateNotification()
+        }
         currentSong.collect(scope) {
             updateNotification()
         }
@@ -5606,11 +5617,22 @@ class MusicService : MediaLibraryService(),
      * show more. See [MediaControlButtons].
      */
     fun updateNotification() {
+        // A layout of the listener's own (Media control buttons, CustomMediaControlButtons), outside a car: its four
+        // places as set, play and pause in the middle. Without one, today's layout below, sent exactly as before.
+        val custom = customMediaControlButtons?.takeUnless { inCar }
+        if (custom != null) {
+            val layout = RoomSessionCommands.customButtons(custom.toListOfNotNull(), roomLocksSession)
+                .map { (button, slot) -> customLayoutButton(button, slot) }
+            if (layout == sentLayout) return
+            sentLayout = layout
+            mediaSession.setMediaButtonPreferences(layout)
+            return
+        }
         // Shuffle and repeat are the room's while this phone only listens in one (RoomSessionCommands).
         val buttons = RoomSessionCommands.buttons(
             if (inCar) MediaControlButtons.CAR else MediaControlButtons.layout(mediaControlButtons), roomLocksSession,
         )
-        val layout = buttons.map(::mediaControlButton)
+        val layout = buttons.map { mediaControlButton(it) }
         // Each send has media3 post the notification anew and the system draw it again, and this
         // runs on every change to the playing song's row (a play counted, its format found), most
         // of which change no button. A realme on Android 11 closed the app when its system failed
@@ -5663,7 +5685,30 @@ class MusicService : MediaLibraryService(),
     /** The buttons last sent to the session by [updateNotification]. */
     private var sentLayout: List<CommandButton>? = null
 
-    private fun mediaControlButton(button: MediaControlButton): CommandButton {
+    /**
+     * One place of a layout of the listener's own. Previous and next there are the session's own commands
+     * (MediaSessionConstants.ACTION_PREVIOUS, ACTION_NEXT), so they can sit in any place; the toggles are today's
+     * buttons ([mediaControlButton]) put in the place asked.
+     */
+    private fun customLayoutButton(button: CustomCB, slot: Int): CommandButton = when (button) {
+        CustomCB.Next -> CommandButton.Builder(CommandButton.ICON_NEXT)
+            .setDisplayName("Next")
+            .setSessionCommand(SessionCommand(ACTION_NEXT, Bundle.EMPTY))
+            .setSlots(slot)
+            .build()
+        CustomCB.Previous -> CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+            .setDisplayName("Previous")
+            .setSessionCommand(SessionCommand(ACTION_PREVIOUS, Bundle.EMPTY))
+            .setSlots(slot)
+            .build()
+        CustomCB.Repeat -> mediaControlButton(MediaControlButton.REPEAT, slot)
+        CustomCB.Shuffle -> mediaControlButton(MediaControlButton.SHUFFLE, slot)
+        CustomCB.Favorite -> mediaControlButton(MediaControlButton.LIKE, slot)
+        CustomCB.Radio -> mediaControlButton(MediaControlButton.RADIO, slot)
+        CustomCB.Library -> mediaControlButton(MediaControlButton.LIBRARY, slot)
+    }
+
+    private fun mediaControlButton(button: MediaControlButton, slot: Int? = null): CommandButton {
         val song = currentSong.value
         // Semantic icons rather than our own drawables, for every one of these.
         //
@@ -5676,7 +5721,7 @@ class MusicService : MediaLibraryService(),
         //
         // A button that is not enabled is left out of the system controls altogether, and the one
         // after it moves up into its place.
-        return when (button) {
+        val builder = when (button) {
             // The label reads the same thing the icon does. It used to read the queue's shuffled
             // flag while the icon read the player's, and this button calls toggleShuffleMode,
             // which sets player.shuffleModeEnabled and never touches the queue. So pressing it
@@ -5685,7 +5730,6 @@ class MusicService : MediaLibraryService(),
                 CommandButton.Builder(if (activePlayer.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
                     .setDisplayName(getString(if (activePlayer.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setSessionCommand(CommandToggleShuffle)
-                    .build()
 
             MediaControlButton.REPEAT ->
                 CommandButton.Builder(
@@ -5718,21 +5762,18 @@ class MusicService : MediaLibraryService(),
                         )
                     )
                     .setSessionCommand(CommandToggleRepeatMode)
-                    .build()
 
             MediaControlButton.LIKE ->
                 CommandButton.Builder(if (song?.song?.liked == true) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
                     .setDisplayName(getString(if (song?.song?.liked == true) R.string.action_remove_like else R.string.action_like))
                     .setSessionCommand(CommandToggleLike)
                     .setEnabled(song != null)
-                    .build()
 
             MediaControlButton.RADIO ->
                 CommandButton.Builder(CommandButton.ICON_RADIO)
                     .setDisplayName(getString(R.string.start_radio))
                     .setSessionCommand(CommandToggleStartRadio)
                     .setEnabled(song != null)
-                    .build()
 
             // A plus that turns into a tick, as the add button does in other players. Off for a
             // local file: it is in the library because it is on the phone, and the player's own
@@ -5744,7 +5785,6 @@ class MusicService : MediaLibraryService(),
                     .setDisplayName(getString(if (song?.song?.inLibrary != null) R.string.remove_from_library else R.string.add_to_library))
                     .setSessionCommand(CommandToggleLibrary)
                     .setEnabled(song != null && !song.song.isLocal)
-                    .build()
 
             // YouTube Music's thumbs down (Unreleased.DISLIKE): filled for a song kept from playing that
             // was picked anyway, where a tap lifts it. Off for a local file, which YouTube cannot hear;
@@ -5755,9 +5795,11 @@ class MusicService : MediaLibraryService(),
                     .setDisplayName(getString(if (held) R.string.menu_dislike_lift else R.string.menu_dislike))
                     .setSessionCommand(CommandToggleDislike)
                     .setEnabled(Unreleased.DISLIKE && song != null && !song.song.isLocal)
-                    .build()
             }
         }
+        // A place in a layout of the listener's own (customLayoutButton); none for today's, which media3 places.
+        if (slot != null) builder.setSlots(slot)
+        return builder.build()
     }
 
     /**
@@ -8420,6 +8462,7 @@ class MusicService : MediaLibraryService(),
         /** How long initQueue waits for [queueSaveUnderWay]: a database that never answers is not waited on for ever, and the read after would not answer either. */
         private const val LAST_QUEUE_SAVE_WAIT_MS = 10_000L
 
+        const val COMMAND_CHANGE_LAYOUT = "Change_Button_Layout"
         /**
          * Skip silence that only skips silence. media3's defaults count anything under level 1024 (about
          * -30 dBFS) for 100 ms as silence and play it faster, so the quiet start of a piano piece or a fade

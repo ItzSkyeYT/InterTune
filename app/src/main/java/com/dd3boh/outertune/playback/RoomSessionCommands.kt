@@ -30,4 +30,10 @@ internal object RoomSessionCommands {
     /** The notification's own buttons ([buttons]) without shuffle and repeat while a room [locked] them. */
     fun buttons(buttons: List<MediaControlButton>, locked: Boolean): List<MediaControlButton> =
         if (!locked) buttons else buttons.filter { it != MediaControlButton.SHUFFLE && it != MediaControlButton.REPEAT }
+
+    /** A layout of the listener's own ([buttons], each with its place) without previous, next, shuffle and repeat while a room [locked] them. */
+    fun customButtons(buttons: List<Pair<CustomCB, Int>>, locked: Boolean): List<Pair<CustomCB, Int>> =
+        if (!locked) buttons else buttons.filter { it.first !in CUSTOM_LOCKED }
+
+    private val CUSTOM_LOCKED = setOf(CustomCB.Previous, CustomCB.Next, CustomCB.Shuffle, CustomCB.Repeat)
 }
