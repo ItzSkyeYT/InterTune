@@ -84,6 +84,12 @@ data class EngineParams(
      * was. TrialArm's recent<N> tries other weights.
      */
     val newRecent: Double = 0.0,
+    /**
+     * The 0.14 engine's step 7, a test only a trial arm turns on (TrialArm's apart): the assembly counts an artist's new
+     * cards apart from its familiar ones (Again and Rediscover) under the cap of cards an artist and the rule of one
+     * artist a column, so a familiar card never takes a new card's place. Off, as everywhere in the app, they share them.
+     */
+    val newApart: Boolean = false,
     /** Where the share starts on a new install, and how many listens that start counts as. */
     val mixPrior: Double = 0.25,
     val mixPriorListens: Double = 30.0,

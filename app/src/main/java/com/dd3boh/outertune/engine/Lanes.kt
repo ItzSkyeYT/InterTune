@@ -99,6 +99,9 @@ class Assembly(
 
     private val takenGroups = HashSet<String>()
     private val perArtist = HashMap<String, Int>()
+    /** Each artist's cards placed, familiar (Again, Rediscover) and new apart: what [EngineParams.newApart] counts. */
+    private val perArtistApart = HashMap<String, IntArray>()
+    private fun kind(c: Candidate) = if (c.lane == Lane.AGAIN || c.lane == Lane.REDISCOVER) 0 else 1
     private val perSeed = HashMap<String, Int>()
     private val placed = ArrayList<Pair<Candidate, Boolean>>()   // candidate, sampled
     private val used = HashMap<Lane, Int>()
@@ -123,6 +126,10 @@ class Assembly(
     private fun artistsInColumn(col: Int): Set<String> =
         placed.withIndex().filter { columnOf(it.index) == col }.mapNotNull { it.value.first.artistId }.toSet()
 
+    /** Whether [artist] has a card of [c]'s kind (familiar or new) in column [col]: the column rule under newApart. */
+    private fun inColumnApart(artist: String, col: Int, c: Candidate): Boolean =
+        placed.withIndex().any { (i, e) -> columnOf(i) == col && e.first.artistId == artist && kind(e.first) == kind(c) }
+
     private fun allowed(c: Candidate, slot: Int): Boolean = blockedBy(c, slot) == null
 
     /** The first rule that keeps [c] out of [slot], or null when it may go there. */
@@ -131,8 +138,13 @@ class Assembly(
         val artist = c.artistId
         if (artist != null && !(p.againIgnoresArtistCap && c.lane == Lane.AGAIN)) {
             val cap = if (lead != null && c.lane == lead) leadArtistCap else p.maxPerArtist
-            if ((perArtist[artist] ?: 0) >= cap) return Block.ARTIST_CAP
-            if (artist in artistsInColumn(columnOf(slot))) return Block.COLUMN
+            if (p.newApart) {
+                if ((perArtistApart[artist]?.get(kind(c)) ?: 0) >= cap) return Block.ARTIST_CAP
+                if (inColumnApart(artist, columnOf(slot), c)) return Block.COLUMN
+            } else {
+                if ((perArtist[artist] ?: 0) >= cap) return Block.ARTIST_CAP
+                if (artist in artistsInColumn(columnOf(slot))) return Block.COLUMN
+            }
         }
         if (c.lane == Lane.RELATED && c.seedId != null && (perSeed[c.seedId] ?: 0) >= p.maxPerSeed) return Block.SEED_CAP
         return null
@@ -141,7 +153,7 @@ class Assembly(
     private fun place(c: Candidate, sampled: Boolean) {
         placed += c to sampled
         takenGroups += c.group
-        c.artistId?.let { perArtist[it] = (perArtist[it] ?: 0) + 1 }
+        c.artistId?.let { perArtist[it] = (perArtist[it] ?: 0) + 1; perArtistApart.getOrPut(it) { IntArray(2) }[kind(c)]++ }
         if (c.lane == Lane.RELATED && c.seedId != null) perSeed[c.seedId] = (perSeed[c.seedId] ?: 0) + 1
         used[c.lane] = (used[c.lane] ?: 0) + 1
         val bits = c.sources and Provenance.LISTS

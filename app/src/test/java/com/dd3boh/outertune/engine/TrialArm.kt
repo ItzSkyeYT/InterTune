@@ -17,6 +17,7 @@ package com.dd3boh.outertune.engine
  * with both; MIX+ranker+cap3+recent10 the 21 Oct Auto with step 4's signal at weight one.
  * [NEW_AUTO] is the row the app builds as Auto under Unreleased.NEW_ENGINE, through NewAuto itself,
  * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20 (NewAutoTest).
+ * apart (step 7): an artist's new cards counted apart from its familiar ones under the artist rules (newApart).
  */
 object TrialArm {
     const val NEW_AUTO = "NEWAUTO"
@@ -30,6 +31,7 @@ object TrialArm {
         return parts.drop(1).fold(if (parts[0] == "MIX") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT) { p, change ->
             if (change == "ranker") return@fold p.copy(familiarRanker = true)
             if (change == "newall") return@fold p.copy(mixNewFromAll = true)
+            if (change == "apart") return@fold p.copy(newApart = true)
             val n = change.dropWhile { it.isLetter() }.toInt()
             when (change.takeWhile { it.isLetter() }) {
                 "fresh" -> p.copy(engineFreshHours = n)
