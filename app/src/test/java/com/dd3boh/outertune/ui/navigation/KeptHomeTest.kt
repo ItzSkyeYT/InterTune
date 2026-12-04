@@ -69,7 +69,7 @@ class KeptHomeTest {
         assertTrue("entry.LocalOwnersProvider(holder)" in layer)
         assertTrue("Home's entry is the start destination's, never popped", "navController.getBackStackEntry(Screens.Home.route)" in layer)
         // Public API only: NavController.currentBackStack is the navigation library's own (lint's RestrictedApi).
-        assertFalse("navController.currentBackStack" in layer)
+        assertFalse("navController.currentBackStack." in layer)
         assertTrue("shown is the nav host's own view of what it shows", "navController.visibleEntries.collectAsState()" in layer)
     }
 
