@@ -299,6 +299,13 @@ class EngineReplayTest {
                 // and what working them out costs a build on this library, beside the build itself.
                 var originCards = 0L; var originsDiffer = 0L
                 var builds = 0L; var buildNanos = 0L; var originNanos = 0L; var originsSeen = 0
+                // Track C (STEP-LEARN.md): ENGINE_REPLAY_LEARN=<a LearnArm>, with ENGINE_REPLAY_ARM=NEWAUTO, adds one learner a
+                // draw, its own row each session from the new Auto's lanes, learning a day later from his plays.
+                val learn = LearnReplay.of(System.getenv("ENGINE_REPLAY_LEARN"), System.getenv("ENGINE_REPLAY_LEARN_PRIOR"), System.getenv("ENGINE_REPLAY_SEEDS")?.toIntOrNull() ?: 1)
+                val learned = Score()
+                // When each version group was heard well, for whether a card was played within a day of its row.
+                val wellByGroup = if (learn == null) emptyMap() else all.filter { Signals.engagement(toListen(it), null) >= 0.5 }
+                    .groupBy({ groups.groupOf(it.songId) }, { it.startedAt })
                 for ((i, session) in sessions.withIndex()) {
                     if (i < 5) continue
                     val t = session.first().startedAt
@@ -345,8 +352,15 @@ class EngineReplayTest {
                         val rp = arm?.let(TrialArm::params) ?: if (System.getenv("ENGINE_REPLAY_MIXLEARNED") == "1") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT
                         val lean = arm?.let(TrialArm::lean) ?: Lean.ofName(System.getenv("ENGINE_REPLAY_LEAN"))
                         val b0 = System.nanoTime()
-                        val row = EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
+                        val snap = if (learn == null) null else LaneSnapshot.build(input, rp, lean, i.toLong() + rep * 100_003L)
+                        val row = snap?.row ?: EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
                         buildNanos += System.nanoTime() - b0; builds++
+                        if (learn != null) {
+                            // What this draw's learner may know by now, then its own row from the same lanes and dice.
+                            learn.catchUp(rep, t) { id, from, to -> wellByGroup[groups.groupOf(id)]?.any { it >= from && it < to } == true }
+                            val mine = learn.row(rep, rp, snap!!, t, i)
+                            score(learned, mine)
+                        }
                         val o0 = System.nanoTime()
                         for (c in row.cards + row.pool) originsSeen = originsSeen or songOrigins.of(c.songId)
                         originNanos += System.nanoTime() - o0
@@ -369,6 +383,7 @@ class EngineReplayTest {
                     name, s.hits.toDouble() / maxOf(1, s.picks), s.repeatHits, s.newHits, s.picks, s.engaged, s.artists.toDouble() / maxOf(1, s.sessions), s.collisions))
                 println("quick replay [$label]: ${sessions.size} sessions, $scored scored, ${all.size} listens, $edgeCount edges known at the last session, every row cut at its session's start")
                 line("engine", seeded); line("classic", qClassic); line("recent", qRecent); line("frequent", qFrequent)
+                if (learn != null) { line("learned", learned); println("  learner ${learn.name}: ${learn.report()}") }
                 print(recall.report("  pool, every list the phone held, built in %.1f ms a session".format(poolNanos / 1e6 / maxOf(1, scored))))
                 println("  cards and pool cards: $originCards, of them $originsDiffer with origins other than the pool's for their song")
                 println("  a build %.1f ms; its cards' origins, worked out as it does, %.1f µs of it; origins on the cards: %s".format(
