@@ -247,16 +247,25 @@ class UpdateChecker @Inject constructor(
     private suspend fun signedLatest(hosts: List<String>): Update? =
         SignedSources.newest(context, hosts, SignedDocument.UPDATE, SignedUpdateSeqKey)?.let(::latestUpdate)
 
-    /** What GitHub's API (or one shaped like it) at [url] says of the latest release, or null for no answer. */
-    private fun releaseFrom(url: String): String? =
+    /**
+     * What GitHub's API (or one shaped like it) at [url] says of the latest release, or null for no answer. Each
+     * host's answer goes in the log by its name, as the signed copies' do (SignedSources), so a report shows every
+     * place the check asked (the address book's smoke, 4 Dec 2026: only the signed copy showed).
+     */
+    private fun releaseFrom(url: String): String? = try {
         client.newCall(
             Request.Builder()
                 .url(url)
                 .header("Accept", "application/vnd.github+json")
                 .build()
         ).execute().use { response ->
+            Log.i(TAG, "releases: ${SignedSources.host(url)}: HTTP ${response.code}")
             if (!response.isSuccessful) null else response.body?.string()
         }
+    } catch (e: java.io.IOException) {
+        Log.i(TAG, "releases: ${SignedSources.host(url)}: ${e.javaClass.simpleName}")
+        throw e
+    }
 
     /** Forgets the pending update entirely, for when it has been installed. */
     suspend fun clearFound() = clearAvailable()
