@@ -23,9 +23,10 @@ package com.dd3boh.outertune.engine
  *
  * Since track B (4 Dec 2026, STEP-LTR.md) the order inside that shape is a learned ranker's (EngineParams.learnedOrder,
  * LearnedOrder), trained on the crowd: on 140 listeners it never saw, hit@20 0.231 against 0.164, 21 new songs found
- * against 16; cross-fitted over all 467, 0.231 against 0.172 and 49 new songs against 29; on his history 0.286 against
- * 0.267, though 55 new songs against 62. The model is the app's asset LearnedOrder.ASSET; without it the row is the one
- * above.
+ * against 16; cross-fitted over all 467, 0.231 against 0.172 and 49 new songs against 29. On his history the wired row
+ * (the model trained on all 467, a card passed over and a like on top) holds 0.286 of his picks against 0.267, with
+ * fewer new songs among them, 45 against 62. The model is the app's asset LearnedOrder.ASSET; without it the row is the
+ * one above.
  *
  * It stands in for Auto and nothing else: a lean the listener picks is built as it always was, Discover keeps its own
  * settings, and with the flag off Auto is today's blend, the fallback. Plain functions, so the JVM tests cover them.
