@@ -6,6 +6,10 @@
 
 package com.dd3boh.outertune.utils
 
+import com.zionhuang.innertube.models.Artist
+import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.SongItem
+import com.zionhuang.innertube.models.WatchEndpoint
 import com.zionhuang.innertube.models.YouTubeLocale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +66,33 @@ class PageMemoryTest {
         assertNotEquals(PageMemory.key("daft punk", en, 0), PageMemory.key("daft punk|songs", en, 0))
     }
 
+    private fun song(n: Int) = SongItem(id = "v$n", title = "Song $n", artists = listOf(Artist("Artist", "UCa")), thumbnail = "t$n")
+    private fun list(title: String) = PlaylistItem(
+        id = "PLx", title = title, author = null, songCountText = null, thumbnail = "cover",
+        playEndpoint = WatchEndpoint(playlistId = "PLx"), shuffleEndpoint = WatchEndpoint(playlistId = "PLx"), radioEndpoint = null,
+    )
+
+    @Test
+    fun `a playlist opened again keeps the songs it had loaded when its first page comes back the same`() {
+        // Its first page and two more loaded by scrolling, kept with the token to go on from.
+        val kept = PageMemory.KeptPlaylist(list("Mix"), (1..300).map(::song), continuation = "after300", firstPage = 100)
+        // The update brings the first page again, the same songs: the loaded ones stay, the header and the first
+        // page as they came now.
+        val same = PageMemory.updated(kept, list("Mix, renamed"), (1..100).map(::song), continuation = "after100")
+        assertEquals(300, same.songs.size)
+        assertEquals("after300", same.continuation)
+        assertEquals("Mix, renamed", same.playlist.title)
+        assertEquals(100, same.firstPage)
+        // A first page that changed is a playlist that changed: the new first page, and on from it.
+        val changed = PageMemory.updated(kept, list("Mix"), (2..101).map(::song), continuation = "after101")
+        assertEquals((2..101).map { "v$it" }, changed.songs.map { it.id })
+        assertEquals("after101", changed.continuation)
+        // Nothing kept yet: the first page as it came.
+        val first = PageMemory.updated(null, list("Mix"), (1..100).map(::song), continuation = "after100")
+        assertEquals(100, first.songs.size)
+        assertEquals(100, first.firstPage)
+    }
+
     @Test
     fun `the shelves hold a bounded number of pages, in memory only`() {
         assertTrue(PageMemory.ARTISTS in 10..50)
@@ -95,6 +126,21 @@ class PagesKeptSourceTest {
         assertTrue(vm.contains("if (Unreleased.PAGES_KEPT) PageMemory.searches.put(keyOf(SUMMARY), it)"))
         assertTrue(vm.contains("if (!summaryKept) {"))
         assertTrue(vm.contains("if (viewStateMap[filter.value] == null || filter.value in itemsKept) {"))
+    }
+
+    @Test
+    fun `a YouTube playlist opened again shows its kept copy at once, keeps what was scrolled in, and survives a failed update`() {
+        val vm = code("viewmodels/OnlinePlaylistViewModel.kt")
+        // Looked up on the main thread as the page opens, before the request goes out, so the page's first frame has it.
+        val load = vm.substringAfter("private fun load() {")
+        assertTrue(load.contains("val kept = if (Unreleased.PAGES_KEPT && playlist.value == null) PageMemory.playlists.get(keptKey()) else null"))
+        assertTrue(load.indexOf("songsAsSent.value = kept.songs") in 0 until load.indexOf("viewModelScope.launch(Dispatchers.IO)"))
+        assertTrue(load.contains("val now = PageMemory.updated(keptNow, playlistPage.playlist, playlistPage.songs, playlistPage.songsContinuation)"))
+        assertTrue(load.contains("if (kept == null) failedKind.value = WhyStopped.kindOf(it)"))
+        // Each page scrolled or loaded in is kept with the token to go on from.
+        assertEquals(2, Regex("""keepNow\(\)""").findAll(vm.substringAfter("fun loadMoreSongs()")).count())
+        // The database's own playlists are not touched.
+        assertFalse(code("viewmodels/LocalPlaylistViewModel.kt").contains("PageMemory"))
     }
 
     @Test

@@ -8,6 +8,8 @@ package com.dd3boh.outertune.utils
 
 import com.dd3boh.outertune.models.ItemsPage
 import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YouTubeLocale
 import com.zionhuang.innertube.pages.ArtistPage
 import com.zionhuang.innertube.pages.SearchSummaryPage
@@ -40,6 +42,23 @@ object PageMemory {
     val artists = Shelf<ArtistPage>(ARTISTS)
     val searches = Shelf<SearchSummaryPage>(SEARCHES)
     val searchItems = Shelf<ItemsPage>(SEARCHES)
+    val playlists = Shelf<KeptPlaylist>(ARTISTS)
+
+    /**
+     * A YouTube playlist as its page had it: its header, its songs as sent (its first page and every page scrolled or
+     * loaded in after it), the token to go on from, and how many of the songs were its first page.
+     */
+    data class KeptPlaylist(val playlist: PlaylistItem, val songs: List<SongItem>, val continuation: String?, val firstPage: Int)
+
+    /**
+     * The playlist after the request that brings a kept copy up to date: the songs already loaded stay, after the first
+     * page as it came now, when that first page came back with the same songs; a first page that changed is a playlist
+     * that changed, and the page starts again from it.
+     */
+    fun updated(kept: KeptPlaylist?, playlist: PlaylistItem, firstPage: List<SongItem>, continuation: String?): KeptPlaylist =
+        if (kept != null && kept.songs.take(kept.firstPage).map { it.id } == firstPage.map { it.id })
+            kept.copy(playlist = playlist, songs = firstPage + kept.songs.drop(kept.firstPage))
+        else KeptPlaylist(playlist, firstPage, continuation, firstPage.size)
 
     /** What the page is and what it was asked in: [what] (an id, or a search's words and chip), the language and country, the account (0 signed out). */
     fun key(what: String, locale: YouTubeLocale, account: Int): String = "$what\n${locale.hl}\n${locale.gl}\n$account"

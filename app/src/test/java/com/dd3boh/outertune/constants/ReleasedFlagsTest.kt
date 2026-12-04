@@ -156,7 +156,7 @@ class ReleasedFlagsTest {
         assertEquals("BuildConfig.PREVIEW_FEATURES", flags["PAGES_KEPT"])
         assertFalse("PULL_ROW_FIRST" in inEveryBuild || "PAGES_KEPT" in inEveryBuild)
         assertEquals(setOf("viewmodels/HomeViewModel.kt"), readers("PULL_ROW_FIRST"))
-        assertEquals(setOf("viewmodels/ArtistViewModel.kt", "viewmodels/OnlineSearchViewModel.kt"), readers("PAGES_KEPT"))
+        assertEquals(setOf("viewmodels/ArtistViewModel.kt", "viewmodels/OnlineSearchViewModel.kt", "viewmodels/OnlinePlaylistViewModel.kt"), readers("PAGES_KEPT"))
     }
 
     @Test

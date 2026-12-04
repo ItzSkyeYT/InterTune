@@ -10,6 +10,8 @@ import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.ContentLocale
+import com.dd3boh.outertune.utils.PageMemory
+import com.dd3boh.outertune.constants.Unreleased
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
@@ -101,6 +103,20 @@ class OnlinePlaylistViewModel @Inject constructor(
     // second fetch.
     private var loadJob: Job? = null
 
+    /**
+     * The page as it was kept (Unreleased.PAGES_KEPT, PageMemory): opened again while the app runs, it shows at once,
+     * with the songs scrolled or loaded in, and the request below brings it up to date. Kept again after each page.
+     */
+    private fun keptKey(): String = PageMemory.key("playlist\n$playlistId")
+    private var firstPage = 0
+
+    /** What the page holds now, kept for the next visit. */
+    private fun keepNow() {
+        if (!Unreleased.PAGES_KEPT) return
+        val list = playlist.value ?: return
+        PageMemory.playlists.put(keptKey(), PageMemory.KeptPlaylist(list, songsAsSent.value, continuation, firstPage))
+    }
+
     init {
         load()
         // Another language for YouTube (the app's, or the YouTube Music rows): the page loads again in it.
@@ -116,19 +132,34 @@ class OnlinePlaylistViewModel @Inject constructor(
         // A "load all" still walking the pages would add the old ones after the new first page and
         // put its old continuation back at its end, so a reload (a new language) lost songs: it stops.
         loadJob?.cancel()
+        // Opened again while the app runs: the kept copy, set here on the main thread before the request, so the
+        // page's first frame has it. The block of blocked artists is applied to it as shown (playlistSongs).
+        val kept = if (Unreleased.PAGES_KEPT && playlist.value == null) PageMemory.playlists.get(keptKey()) else null
+        if (kept != null) {
+            playlist.value = kept.playlist
+            songsAsSent.value = kept.songs
+            continuation = kept.continuation
+            firstPage = kept.firstPage
+        }
         viewModelScope.launch(Dispatchers.IO) {
             isLoading.value = true
             failedKind.value = null
             YouTube.playlist(playlistId)
                 .onSuccess { playlistPage ->
                     YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
-                    playlist.value = playlistPage.playlist
-                    songsAsSent.value = playlistPage.songs
-                    continuation = playlistPage.songsContinuation
+                    // The songs already loaded stay when its first page came back the same (PageMemory.updated).
+                    val keptNow = if (Unreleased.PAGES_KEPT && kept != null) PageMemory.KeptPlaylist(kept.playlist, songsAsSent.value, continuation, firstPage) else null
+                    val now = PageMemory.updated(keptNow, playlistPage.playlist, playlistPage.songs, playlistPage.songsContinuation)
+                    playlist.value = now.playlist
+                    songsAsSent.value = now.songs
+                    continuation = now.continuation
+                    firstPage = now.firstPage
+                    keepNow()
                 }.onFailure {
                     reportException(it)
                     YouTubeTrouble.failed(it)
-                    failedKind.value = WhyStopped.kindOf(it)
+                    // A kept copy stays up: the failure is said only over an empty page.
+                    if (kept == null) failedKind.value = WhyStopped.kindOf(it)
                 }
             isLoading.value = false
         }
@@ -146,6 +177,7 @@ class OnlinePlaylistViewModel @Inject constructor(
                 continuation = followContinuations(token, ::fetchContinuation, maxPages = 1) { songs ->
                     songsAsSent.value = songsAsSent.value + songs
                 }
+                keepNow()
             } finally {
                 isLoading.value = false
             }
@@ -160,6 +192,7 @@ class OnlinePlaylistViewModel @Inject constructor(
                 continuation = followContinuations(continuation, ::fetchContinuation) { songs ->
                     songsAsSent.value = songsAsSent.value + songs
                 }
+                keepNow()
             } finally {
                 isLoading.value = false
             }
