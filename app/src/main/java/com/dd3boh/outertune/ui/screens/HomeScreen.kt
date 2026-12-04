@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import com.dd3boh.outertune.viewmodels.CardReason
 import com.dd3boh.outertune.viewmodels.ytRowOnScreenFor
+import com.dd3boh.outertune.viewmodels.KeptQuickPicks
 import com.dd3boh.outertune.constants.ShowReasonsKey
 import com.dd3boh.outertune.utils.seenSlots
 import com.dd3boh.outertune.utils.CardBox
@@ -93,6 +94,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -197,6 +202,36 @@ import com.dd3boh.outertune.ui.dialog.togetherAvailable
 internal enum class QuickPicksLabelKind { NONE, TRY_BOTH, LIBRARY, YOUTUBE, LEAN }
 
 /**
+ * What fills Quick picks' grid: YouTube's songs, else the library's, with the source it records them under and the
+ * engine's fallback it was built with. [kept] is the row shown from before this start (Unreleased.KEPT_QUICK_PICKS).
+ */
+internal data class QuickPicksFill(
+    val yt: List<SongItem>?,
+    val local: List<Song>,
+    val shownSource: Int,
+    val engineFallback: Int,
+    val kept: Boolean,
+) {
+    val ids: List<String> get() = yt?.map { it.id } ?: local.map { it.id }
+    val isEmpty: Boolean get() = yt.isNullOrEmpty() && local.isEmpty()
+}
+
+/** Whether a finger is on what this modifies, watched before its children see the touch and never taken from them. */
+private fun Modifier.fingerOn(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onChange(true)
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onChange(false)
+        }
+    }
+}
+
+/**
  * Which label belongs over Quick picks, named after what the row actually draws: YouTube's
  * songs, else the library's, else nothing. engineFallback == 2 alone is not enough, because
  * YouTube's shelf is not always there when the engine has fallen back that far (the opening load
@@ -278,6 +313,9 @@ fun HomeScreen(
     val recapYear = rememberRecapOnHome()
     val ytQuickPicks by viewModel.ytQuickPicks.collectAsState()
     val quickPicksLoading by viewModel.quickPicksLoading.collectAsState()
+    // The row Quick picks showed last, until this load's is ready (Unreleased.KEPT_QUICK_PICKS).
+    val keptQuickPicks by viewModel.keptQuickPicks.collectAsState()
+    val keptQuickPicksRead by viewModel.keptQuickPicksRead.collectAsState()
     val discover by viewModel.discover.collectAsState()
     val discoverReasons by viewModel.discoverReasons.collectAsState()
     val forgottenFavorites by viewModel.forgottenFavorites.collectAsState()
@@ -484,8 +522,9 @@ fun HomeScreen(
     }
 
     // Back to the first column whichever list fills the row, or a refresh of the YouTube row
-    // left the reader looking at the middle of the new songs.
-    LaunchedEffect(quickPicks, ytQuickPicks) {
+    // left the reader looking at the middle of the new songs. With a kept row, when the cards on
+    // screen change, and not when the new row only confirms the kept one.
+    if (!Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(quickPicks, ytQuickPicks) {
         quickPicksLazyGridState.scrollToItem(0)
     }
 
@@ -500,27 +539,61 @@ fun HomeScreen(
     // YouTube's shelf is the row when it is the source, or when it stands in for the engine. The
     // view model tidies and logs by the same rule, so the row it tidies is the row drawn here.
     val ytShelfShown = ytRowOnScreenFor(quickPicksSource, engineFallback, ytQuickPicks?.isNotEmpty() == true)
-    val shownPicks: List<MediaMetadata> = remember(ytQuickPicks, quickPicks, quickPicksSource, engineFallback) {
-        ytQuickPicks?.takeIf { ytShelfShown }?.map { it.toMediaMetadata() }
-            ?: quickPicks.orEmpty().map { it.toMediaMetadata() }
-    }
-    val shownSource = when {
+    val liveShownSource = when {
         ytShelfShown -> 1
         quickPicksSource == QuickPicksSource.COMPARE && engineFallback == 0 -> 3
         quickPicksSource == QuickPicksSource.ENGINE && engineFallback == 0 -> 2
         else -> 0
     }
-    LaunchedEffect(shownPicks) { if (quickPicksSource != QuickPicksSource.OFF) viewModel.quickPicksShown(shownSource, shownPicks) }
+    // What fills the grid, null for the skeleton: the row this load has settled, or until then, with
+    // Unreleased.KEPT_QUICK_PICKS, the one kept from before this start. A different row takes the kept
+    // one's place, or any other's, only with no finger on Home and no list moving, so a tap never lands
+    // on a song that was not under it; the same cards take it at once, and nothing moves.
+    val liveFill: QuickPicksFill? = when {
+        quickPicksSource == QuickPicksSource.OFF -> null
+        !(quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null) -> ytQuickPicks?.takeIf { ytShelfShown }.let { yt ->
+            QuickPicksFill(yt, if (yt == null) quickPicks.orEmpty() else emptyList(), liveShownSource, engineFallback, kept = false)
+        }
+        Unreleased.KEPT_QUICK_PICKS -> keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }
+        else -> null
+    }
+    var fingerOnHome by remember { mutableStateOf(false) }
+    var heldFill by remember { mutableStateOf(liveFill) }
+    if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(liveFill) {
+        val next = liveFill
+        if (LoadTiming.on && next != null && !next.kept) LoadTiming.mark("quick picks live ready n=${next.ids.size} same=${next.ids == heldFill?.ids} kept=${heldFill?.kept}")
+        if (!KeptQuickPicks.swapsNow(heldFill?.ids, next?.ids, held = true)) {
+            snapshotFlow { fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress }.first { !it }
+            LoadTiming.mark("quick picks swapped n=${next?.ids?.size}")
+        }
+        heldFill = next
+    }
+    // In this very frame when it may be: a row on an empty place, or the same cards.
+    val fill = if (!Unreleased.KEPT_QUICK_PICKS || KeptQuickPicks.swapsNow(heldFill?.ids, liveFill?.ids, held = true)) liveFill else heldFill
+    if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(fill?.ids) { if (fill != null) quickPicksLazyGridState.scrollToItem(0) }
+    val shownPicks: List<MediaMetadata> = if (Unreleased.KEPT_QUICK_PICKS) {
+        remember(fill) { fill?.let { f -> f.yt?.map { it.toMediaMetadata() } ?: f.local.map { it.toMediaMetadata() } }.orEmpty() }
+    } else remember(ytQuickPicks, quickPicks, quickPicksSource, engineFallback) {
+        ytQuickPicks?.takeIf { ytShelfShown }?.map { it.toMediaMetadata() }
+            ?: quickPicks.orEmpty().map { it.toMediaMetadata() }
+    }
+    val shownSource = if (Unreleased.KEPT_QUICK_PICKS) fill?.shownSource ?: liveShownSource else liveShownSource
+    if (Unreleased.KEPT_QUICK_PICKS) {
+        // Only a row on screen, the empty text's included; never the skeleton.
+        LaunchedEffect(fill) { if (fill != null) viewModel.quickPicksShown(fill.shownSource, shownPicks, kept = fill.kept, ytSongs = fill.yt) }
+    } else {
+        LaunchedEffect(shownPicks) { if (quickPicksSource != QuickPicksSource.OFF) viewModel.quickPicksShown(shownSource, shownPicks) }
+    }
     // For the load timing on a test phone (LoadTiming): the frame Home is first drawn in, and the frames Quick picks'
     // skeleton and its cards first show in, as the list below decides them.
-    val quickPicksCardsShown = quickPicksSource != QuickPicksSource.OFF &&
+    val quickPicksCardsShown = if (Unreleased.KEPT_QUICK_PICKS) fill?.isEmpty == false else quickPicksSource != QuickPicksSource.OFF &&
         !(quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null) &&
         (ytQuickPicks?.takeIf { ytShelfShown } != null || quickPicks.orEmpty().isNotEmpty())
     LaunchedEffect(Unit) { if (LoadTiming.on) { withFrameNanos { }; LoadTiming.mark("home first frame") } }
-    LaunchedEffect(quickPicksCardsShown, quickPicksLoading) {
+    LaunchedEffect(quickPicksCardsShown, quickPicksLoading, fill?.kept) {
         if (LoadTiming.on) {
             withFrameNanos { }
-            LoadTiming.mark(if (quickPicksCardsShown) "quick picks shown n=${shownPicks.size} first=${shownPicks.firstOrNull()?.id}" else "quick picks not shown, skeleton=$quickPicksLoading")
+            LoadTiming.mark(if (quickPicksCardsShown) "quick picks shown n=${shownPicks.size} first=${shownPicks.firstOrNull()?.id} kept=${fill?.kept}" else "quick picks not shown, skeleton=$quickPicksLoading kept read=$keptQuickPicksRead")
         }
     }
     var showWhyThese by remember { mutableStateOf(false) }
@@ -659,7 +732,8 @@ fun HomeScreen(
         val tilesBeside = LocalLandscape.current.active
         LazyColumn(
             state = lazylistState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            modifier = if (Unreleased.KEPT_QUICK_PICKS) Modifier.fingerOn { fingerOnHome = it } else Modifier,
         ) {
             item(key = "tiles", contentType = "tiles") {
                 Row(
@@ -840,16 +914,15 @@ fun HomeScreen(
             //
             // The YouTube source does fall back to the local list, because YouTube sends no shelf
             // at all while signed out.
-            val ytPicks = ytQuickPicks
-                ?.takeIf { ytShelfShown }
-            val localPicks = quickPicks.orEmpty()
+            val ytPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.yt else ytQuickPicks?.takeIf { ytShelfShown }
+            val localPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.local.orEmpty() else quickPicks.orEmpty()
 
             // Skeleton while the answer is still being worked out, including during a pull to
             // refresh, so the row visibly reloads rather than sitting on the previous songs. The
             // same grid, filled with placeholders, so nothing shifts size when the songs arrive.
             if (quickPicksSource == QuickPicksSource.OFF) {
                 // Nothing: the listener turned the row off.
-            } else if (quickPicksLoading && ytPicks == null) {
+            } else if (if (Unreleased.KEPT_QUICK_PICKS) fill == null else quickPicksLoading && ytPicks == null) {
                 item(key = "quick_picks_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.quick_picks),
@@ -866,7 +939,11 @@ fun HomeScreen(
                         )
                     }
                 }
-                item(key = "quick_picks_loading", contentType = "quick_picks_loading") {
+                // While the kept row is read, a few milliseconds as Home opens, the grid's place stays
+                // empty rather than shimmer for a frame or two before the songs.
+                if (Unreleased.KEPT_QUICK_PICKS && !keptQuickPicksRead) item(key = "quick_picks_loading", contentType = "quick_picks_reading") {
+                    Box(modifier = Modifier.fillMaxWidth().height(ListItemHeight * 4).animateItem())
+                } else item(key = "quick_picks_loading", contentType = "quick_picks_loading") {
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(4),
                         userScrollEnabled = false,
@@ -895,7 +972,7 @@ fun HomeScreen(
                     NavigationTitle(
                         title = stringResource(R.string.quick_picks),
                         onClick = if ((quickPicksSource == QuickPicksSource.ENGINE || quickPicksSource == QuickPicksSource.COMPARE) && engineFallback == 0) ({ showWhyThese = true }) else null,
-                        label = when (quickPicksLabelKind(quickPicksSource, engineFallback, ytPicksShown = ytPicks != null, localPicksNonEmpty = localPicks.isNotEmpty(), leaning = leanState?.heading != null)) {
+                        label = when (quickPicksLabelKind(quickPicksSource, if (Unreleased.KEPT_QUICK_PICKS) fill?.engineFallback ?: engineFallback else engineFallback, ytPicksShown = ytPicks != null, localPicksNonEmpty = localPicks.isNotEmpty(), leaning = leanState?.heading != null)) {
                             QuickPicksLabelKind.TRY_BOTH -> stringResource(R.string.quick_picks_try_both_label)
                             QuickPicksLabelKind.LIBRARY -> stringResource(R.string.quick_picks_showing_library)
                             QuickPicksLabelKind.YOUTUBE -> stringResource(R.string.quick_picks_showing_youtube)

@@ -1,0 +1,192 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ */
+
+package com.dd3boh.outertune.viewmodels
+
+import com.dd3boh.outertune.constants.QuickPicksSource
+import com.zionhuang.innertube.models.Album
+import com.zionhuang.innertube.models.Artist
+import com.zionhuang.innertube.models.SongItem
+import com.zionhuang.innertube.models.WatchEndpoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * Quick picks shown at once from the row it showed last (KeptQuickPicks, Unreleased.KEPT_QUICK_PICKS, his word of
+ * 4 Dec 2026: "the quick picks loading is painfully slow and just shows the shadow layout"). The same cards in the same
+ * order, only under the source and the account they were built for, and the new row swapped in under no finger.
+ */
+class KeptQuickPicksTest {
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private fun song(n: Int) = SongItem(
+        id = "video$n",
+        title = "Song $n",
+        artists = listOf(Artist(name = "Artist $n", id = "UCartist$n"), Artist(name = "Guest", id = null)),
+        album = if (n % 2 == 0) Album(name = "Album $n", id = "MPREb_$n") else null,
+        duration = 180 + n,
+        thumbnail = "https://lh3.googleusercontent.com/cover$n=w120-h120-l90-rj",
+        explicit = n == 3,
+        endpoint = WatchEndpoint(
+            videoId = "video$n", playlistId = "RDAMVMvideo$n", params = "wAEB",
+            watchEndpointMusicSupportedConfigs = WatchEndpoint.WatchEndpointMusicSupportedConfigs(
+                WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig(if (n == 2) "MUSIC_VIDEO_TYPE_OMV" else "MUSIC_VIDEO_TYPE_ATV")
+            ),
+        ),
+        setVideoId = if (n == 5) "set5" else null,
+        musicVideoType = if (n == 2) "MUSIC_VIDEO_TYPE_OMV" else "MUSIC_VIDEO_TYPE_ATV",
+    )
+
+    private val youtubeRow = (1..20).map(::song)
+
+    private fun kept(yt: List<SongItem>? = youtubeRow, local: List<String>? = null, source: QuickPicksSource = QuickPicksSource.YOUTUBE, account: Int = 0) =
+        KeptQuickPicks.Saved(
+            source = source.name, account = account, shownSource = if (yt != null) 1 else 0, engineFallback = 0,
+            savedAt = 1_764_844_800_000L, yt = yt, localIds = local,
+        )
+
+    @Test
+    fun `YouTube's row comes back the same cards in the same order`() {
+        val back = KeptQuickPicks.decode(KeptQuickPicks.encode(kept()))
+        assertNotNull(back)
+        // What a card draws and what a tap or its menu plays from: the id, the title, the artists with their ids, the
+        // album, the length, the cover, the explicit mark, whether it is a video, and the way YouTube said to play it.
+        assertEquals(youtubeRow, back!!.yt)
+        assertEquals(QuickPicksSource.YOUTUBE.name, back.source)
+        assertEquals(1, back.shownSource)
+        assertEquals(1_764_844_800_000L, back.savedAt)
+        assertNull(back.localIds)
+    }
+
+    @Test
+    fun `a row of the library's songs is kept as its ids, in order, and read back from the database`() {
+        // A library row can hold songs on the phone: their covers and their paths are the database's, never copied.
+        val ids = listOf("local:/storage/emulated/0/Music/a.flac", "video7", "video3")
+        val back = KeptQuickPicks.decode(KeptQuickPicks.encode(kept(yt = null, local = ids, source = QuickPicksSource.LIBRARY)))
+        assertEquals(ids, back!!.localIds)
+        assertNull(back.yt)
+        assertEquals(0, back.shownSource)
+    }
+
+    @Test
+    fun `a row is shown again only under the source and the account it was built for, and only with songs`() {
+        val saved = kept(account = 42)
+        assertTrue(KeptQuickPicks.usable(saved, QuickPicksSource.YOUTUBE, account = 42))
+        assertFalse("another source", KeptQuickPicks.usable(saved, QuickPicksSource.LIBRARY, account = 42))
+        assertFalse("signed out since", KeptQuickPicks.usable(saved, QuickPicksSource.YOUTUBE, account = 0))
+        assertFalse("another account", KeptQuickPicks.usable(saved, QuickPicksSource.YOUTUBE, account = 7))
+        assertFalse("the row turned off", KeptQuickPicks.usable(kept(source = QuickPicksSource.OFF), QuickPicksSource.OFF, account = 0))
+        // The library's own row comes from the phone in a moment, drawn afresh each load: nothing stands in for it.
+        assertFalse("the library's own source", KeptQuickPicks.usable(kept(yt = null, local = listOf("a"), source = QuickPicksSource.LIBRARY), QuickPicksSource.LIBRARY, account = 0))
+        // The engine's row and Try both's wait on a build or on YouTube, as YouTube's own does.
+        assertTrue(KeptQuickPicks.usable(kept(yt = null, local = listOf("a"), source = QuickPicksSource.ENGINE), QuickPicksSource.ENGINE, account = 0))
+        assertTrue(KeptQuickPicks.usable(kept(source = QuickPicksSource.COMPARE), QuickPicksSource.COMPARE, account = 0))
+        assertFalse("nothing in it", KeptQuickPicks.usable(kept(yt = emptyList()), QuickPicksSource.YOUTUBE, account = 0))
+        assertFalse("no file", KeptQuickPicks.usable(null, QuickPicksSource.YOUTUBE, account = 0))
+    }
+
+    @Test
+    fun `the account is a number made from the sign-in, never the address itself`() {
+        assertEquals(0, KeptQuickPicks.accountOf(cookie = "", dataSyncId = "", email = ""))
+        // A cookie without the sign-in's part is a visitor's: signed out.
+        assertEquals(0, KeptQuickPicks.accountOf(cookie = "YSC=abc; VISITOR_INFO1_LIVE=xyz", dataSyncId = "", email = ""))
+        val one = KeptQuickPicks.accountOf(cookie = "SAPISID=a/b; HSID=c", dataSyncId = "117||", email = "someone@example.com")
+        val two = KeptQuickPicks.accountOf(cookie = "SAPISID=a/b; HSID=c", dataSyncId = "118||", email = "someone@example.com")
+        assertTrue(one != 0 && two != 0 && one != two)
+        assertEquals(one, KeptQuickPicks.accountOf(cookie = "SAPISID=new; HSID=d", dataSyncId = "117||", email = "someone@example.com"))
+        val text = KeptQuickPicks.encode(kept(account = one))
+        assertFalse(text.contains("someone@example.com"))
+        assertFalse(text.contains("117||"))
+    }
+
+    @Test
+    fun `a damaged file or one of another version is no row, never a crash`() {
+        assertNull(KeptQuickPicks.decode(""))
+        assertNull(KeptQuickPicks.decode("{"))
+        assertNull(KeptQuickPicks.decode("[]"))
+        assertNull(KeptQuickPicks.decode("""{"v":1,"source":"YOUTUBE"}"""))
+        val text = KeptQuickPicks.encode(kept())
+        assertNull(KeptQuickPicks.decode(text.replace("\"v\":${KeptQuickPicks.VERSION}", "\"v\":${KeptQuickPicks.VERSION + 1}")))
+        assertNull(KeptQuickPicks.decode(text.take(text.length / 2)))
+    }
+
+    @Test
+    fun `written whole or not at all, and cleared when the row settles empty`() {
+        val dir = folder.newFolder()
+        assertNull(KeptQuickPicks.read(dir))
+        KeptQuickPicks.write(dir, kept())
+        assertEquals(youtubeRow.map { it.id }, KeptQuickPicks.read(dir)!!.yt!!.map { it.id })
+        // A write cut short leaves its temporary file, never a half file under the real name.
+        File(dir, KeptQuickPicks.FILE + ".tmp").writeText("{\"v\":1,")
+        assertEquals(youtubeRow.map { it.id }, KeptQuickPicks.read(dir)!!.yt!!.map { it.id })
+        KeptQuickPicks.write(dir, kept(yt = youtubeRow.take(3)))
+        assertEquals(3, KeptQuickPicks.read(dir)!!.yt!!.size)
+        KeptQuickPicks.clear(dir)
+        assertNull(KeptQuickPicks.read(dir))
+    }
+
+    @Test
+    fun `the grid takes a row at once when nothing is on screen or the cards are the same`() {
+        val a = listOf("a", "b", "c")
+        assertTrue(KeptQuickPicks.swapsNow(shown = null, next = a, held = true))
+        assertTrue(KeptQuickPicks.swapsNow(shown = a, next = listOf("a", "b", "c"), held = true))
+        // The skeleton again (another source chosen in Settings): nothing to keep in place.
+        assertTrue(KeptQuickPicks.swapsNow(shown = a, next = null, held = true))
+    }
+
+    @Test
+    fun `a different row waits while a finger is on Home or a list moves`() {
+        val a = listOf("a", "b", "c")
+        assertFalse(KeptQuickPicks.swapsNow(shown = a, next = listOf("c", "b", "a"), held = true))
+        assertFalse(KeptQuickPicks.swapsNow(shown = a, next = emptyList(), held = true))
+        assertTrue(KeptQuickPicks.swapsNow(shown = a, next = listOf("c", "b", "a"), held = false))
+    }
+}
+
+/** Where the screen and the view model hold to it, read from their sources as written. */
+class KeptQuickPicksScreenTest {
+    private fun code(path: String) = File("src/main/java/com/dd3boh/outertune/$path").readText()
+        .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+        .lines().joinToString("\n") { it.substringBefore("//").trim() }
+
+    private val screen = code("ui/screens/HomeScreen.kt")
+    private val model = code("viewmodels/HomeViewModel.kt")
+
+    @Test
+    fun `the skeleton is drawn only when there is no row to show, and not while the kept one is read`() {
+        assertTrue(screen.contains("} else if (if (Unreleased.KEPT_QUICK_PICKS) fill == null else quickPicksLoading && ytPicks == null) {"))
+        assertTrue(screen.contains("if (Unreleased.KEPT_QUICK_PICKS && !keptQuickPicksRead) item(key = \"quick_picks_loading\", contentType = \"quick_picks_reading\") {"))
+        // Until this load's row is ready, the kept one fills the grid.
+        assertTrue(screen.contains("Unreleased.KEPT_QUICK_PICKS -> keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }"))
+    }
+
+    @Test
+    fun `a different row waits for no finger on Home and no list moving`() {
+        assertTrue(screen.contains("val fill = if (!Unreleased.KEPT_QUICK_PICKS || KeptQuickPicks.swapsNow(heldFill?.ids, liveFill?.ids, held = true)) liveFill else heldFill"))
+        assertTrue(screen.contains("snapshotFlow { fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress }.first { !it }"))
+        assertTrue(screen.contains("modifier = if (Unreleased.KEPT_QUICK_PICKS) Modifier.fingerOn { fingerOnHome = it } else Modifier,"))
+        // And the row goes back to its first column only when its cards change, not when the new row confirms the kept one.
+        assertTrue(screen.contains("if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(fill?.ids) { if (fill != null) quickPicksLazyGridState.scrollToItem(0) }"))
+    }
+
+    @Test
+    fun `a kept row of the engine's or Try both's is shown but never recorded as a build, and only a settled row is kept`() {
+        val shown = model.substringAfter("fun quickPicksShown(").substringBefore("shownBuildIds = ids")
+        assertTrue(shown.contains("if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)"))
+        assertTrue(shown.contains("if (kept && (source == 2 || source == 3)) return"))
+        // The screen tells it only of a row on screen, never of the skeleton.
+        assertTrue(screen.contains("LaunchedEffect(fill) { if (fill != null) viewModel.quickPicksShown(fill.shownSource, shownPicks, kept = fill.kept, ytSongs = fill.yt) }"))
+    }
+}

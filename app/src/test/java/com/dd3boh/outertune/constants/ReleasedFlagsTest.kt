@@ -128,6 +128,15 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `Quick picks kept from the last start is held back for him to see, and read where it was written`() {
+        // His word of 4 Dec 2026 on a slow Home (KeptQuickPicks.kt), held back until he has seen it. Named here so that
+        // shipping it takes more than adding a name to the list above.
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flags["KEPT_QUICK_PICKS"])
+        assertFalse("KEPT_QUICK_PICKS" in inEveryBuild)
+        assertEquals(setOf("ui/screens/HomeScreen.kt", "viewmodels/HomeViewModel.kt"), readers("KEPT_QUICK_PICKS"))
+    }
+
+    @Test
     fun `the developer's switch for the web client is not a flag to ship`() {
         // Its doc comment says never in a release. Named here so that shipping it takes more
         // than adding a name to the list above.

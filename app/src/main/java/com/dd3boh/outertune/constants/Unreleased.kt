@@ -1306,4 +1306,18 @@ object Unreleased {
      */
     // On for everyone in 0.13, Strong by default: his pick of 20 Nov 2026 after feeling it ("vibration is fine").
     val HAPTICS_FEEL = true
+
+    /**
+     * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
+     * "the quick picks loading is painfully slow and just shows the shadow layout". On YouTube's source the row waited
+     * for YouTube's home feed and its continuations, the shelf being in the second answer, and every start showed the
+     * skeleton meanwhile, the feed living only in memory (experiments/features/speed-1203/LOADING.md). The row on screen
+     * is kept in a small file, under its source and its account; the next start shows it at once, the same cards in the
+     * same order, while the new one is built underneath as before, and takes its place only if its cards differ, with
+     * no finger on Home and nothing scrolling. The skeleton is left for a phone that has never shown a row.
+     *
+     * A kept row is recorded as shown like any other, except the engine's and Try both's, whose cards' lanes and scores
+     * are their build's. Held back for him to see; without the flag nothing is kept or read and the row is today's.
+     */
+    val KEPT_QUICK_PICKS = BuildConfig.PREVIEW_FEATURES
 }

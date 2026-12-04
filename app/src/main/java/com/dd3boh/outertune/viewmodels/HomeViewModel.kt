@@ -63,6 +63,8 @@ import com.dd3boh.outertune.db.entities.LocalItem
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.SimilarRecommendation
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
+import com.dd3boh.outertune.constants.DataSyncIdKey
+import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.constants.QuickPicksSourceKey
@@ -1019,9 +1021,18 @@ class HomeViewModel @Inject constructor(
     private val loggedSlots = HashSet<Int>()
     private val impressionIds = HashMap<Int, Long>()
 
-    /** A new set of songs is on screen. Called whenever the shown list changes, including on refresh. */
-    fun quickPicksShown(source: Int, songs: List<MediaMetadata>) {
+    /**
+     * A new set of songs is on screen. Called whenever the shown list changes, including on refresh.
+     *
+     * With Unreleased.KEPT_QUICK_PICKS the row this load settled is also kept for the next start ([keepShown]), YouTube's
+     * from [ytSongs], and a [kept] row, shown from before this start until the new one is ready, is recorded like any
+     * other, except the engine's own and Try both's: their cards' lanes and scores belong to the build they came from,
+     * read back with it when it stands, and a build recorded without them would teach the engine nothing.
+     */
+    fun quickPicksShown(source: Int, songs: List<MediaMetadata>, kept: Boolean = false, ytSongs: List<SongItem>? = null) {
         val ids = songs.map { it.id }
+        if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)
+        if (kept && (source == 2 || source == 3)) return
         if (ids.isEmpty() || ids == shownBuildIds) return
         shownBuildIds = ids
         // The home screen widget shows the row the app is showing, so it is filled from the same
@@ -1165,6 +1176,74 @@ class HomeViewModel @Inject constructor(
      * read the source showed the empty text for a frame on every cold start.
      */
     val quickPicksLoading = MutableStateFlow(true)
+
+    /**
+     * The row Quick picks showed last, from before this start (KeptQuickPicks, Unreleased.KEPT_QUICK_PICKS): what the
+     * screen shows in place of the skeleton until this load's row is ready. Its songs as the row had them, YouTube's
+     * whole and the library's read back from the database, in their order, minus what has been hidden since.
+     * [keptQuickPicksRead] is false only while the file is being read, a few milliseconds after Home opens.
+     */
+    val keptQuickPicks = MutableStateFlow<KeptQuickPicks.Row?>(null)
+    val keptQuickPicksRead = MutableStateFlow(!Unreleased.KEPT_QUICK_PICKS)
+
+    init {
+        if (Unreleased.KEPT_QUICK_PICKS) viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val source = quickPicksSource()
+                val saved = KeptQuickPicks.read(context.filesDir)
+                if (KeptQuickPicks.usable(saved, source, accountNow())) keptQuickPicks.value = keptRowOf(saved!!)
+                LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${keptQuickPicks.value?.size}")
+            } catch (e: Exception) {
+                Log.w("HomeViewModel", "Could not read the kept Quick picks", e)
+            } finally {
+                keptQuickPicksRead.value = true
+            }
+        }
+    }
+
+    /** The account the rows are built for now, as KeptQuickPicks tells them apart: 0 signed out. */
+    private fun accountNow(): Int = KeptQuickPicks.accountOf(
+        cookie = context.dataStore.get(InnerTubeCookieKey, ""),
+        dataSyncId = context.dataStore.get(DataSyncIdKey, ""),
+        email = context.dataStore.get(AccountEmailKey, ""),
+    )
+
+    private suspend fun keptRowOf(saved: KeptQuickPicks.Saved): KeptQuickPicks.Row? {
+        val hidden = ContentFilter.current
+        val ai = AiFilter.current
+        val yt = saved.yt?.let { hidden.apply(it) }?.let(ai::recommendations)
+        val local = saved.localIds?.let { ids ->
+            val byId = database.songsByIds(ids).first().associateBy { it.id }
+            ai.recommendedSongs(hidden.blocked.library(ids.mapNotNull(byId::get)))
+        }.orEmpty()
+        if (yt.isNullOrEmpty() && local.isEmpty()) return null
+        return KeptQuickPicks.Row(yt = yt?.takeIf { it.isNotEmpty() }, local = if (yt.isNullOrEmpty()) local else emptyList(), shownSource = saved.shownSource, engineFallback = saved.engineFallback)
+    }
+
+    /** One write at a time, in the order the rows were shown. */
+    private val keepWrites = Dispatchers.IO.limitedParallelism(1)
+
+    /**
+     * The row on screen, kept for the next start: YouTube's songs whole, the library's by id. A row that settled with
+     * nothing in it clears what was kept, so the next start shows the skeleton rather than a row that is gone, and so
+     * does the library's own source, which keeps nothing (KeptQuickPicks.keeps).
+     */
+    private fun keepShown(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
+        val source = quickPicksSource()
+        val fallback = engineFallback.value
+        viewModelScope.launch(keepWrites) {
+            runCatching {
+                if (ids.isEmpty() || !KeptQuickPicks.keeps(source)) KeptQuickPicks.clear(context.filesDir)
+                else KeptQuickPicks.write(
+                    context.filesDir,
+                    KeptQuickPicks.Saved(
+                        source = source.name, account = accountNow(), shownSource = shownSource, engineFallback = fallback,
+                        savedAt = System.currentTimeMillis(), yt = ytSongs, localIds = if (ytSongs == null) ids else null,
+                    ),
+                )
+            }.onFailure { Log.w("HomeViewModel", "Could not keep the Quick picks row", it) }
+        }
+    }
     val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
     val keepListening = MutableStateFlow<List<LocalItem>?>(null)
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
