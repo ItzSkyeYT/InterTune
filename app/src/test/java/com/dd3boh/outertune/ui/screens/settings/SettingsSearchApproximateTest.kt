@@ -91,7 +91,7 @@ class SettingsSearchApproximateTest {
         "last fm" to listOf("Connect a Last.fm account", "Scrobble what I play"),
         "3d audio" to listOf("Spatial audio"),
         "surround" to listOf("Spatial audio"),
-        "battery optimization" to listOf("Prevent system killing app", "Battery use"),
+        "battery optimization" to listOf("Keep InterTune running in the background", "Battery use"),
         "crash" to listOf("Report a problem"),
         "report a bug" to listOf("Report a problem"),
         "donate" to listOf("Support InterTune"),
@@ -106,7 +106,7 @@ class SettingsSearchApproximateTest {
         "make the lyrics bigger" to listOf("Font size"),
         "clear the cache" to listOf("Clear song cache", "Clear image cache", "Clear cached artwork"),
         "stop history" to listOf("Pause listen history", "Pause search history"),
-        "keep app alive" to listOf("Prevent system killing app"),
+        "keep app alive" to listOf("Keep InterTune running in the background"),
     )
 
     @Test
