@@ -214,22 +214,21 @@ class MediaButtonStartTest {
         assertTrue(early, "MediaButtonStart.EarlyLook.AGAIN -> mediaButtonHandler.postDelayed(this, MediaButtonStart.EARLY_LOOK_MS)" in early)
         assertTrue(early, "MediaButtonStart.EarlyLook.MEET -> meetPressThatPlaysNothing()" in early)
 
-        // Met and let go: the player's own notification into the foreground and out again as media3 leaves it after a
-        // pause (DETACH, the notification stays); the plain one, up and away, when none shows. The service is not
-        // stopped here: Android may stop it now, which is an ordinary stop.
+        // Met and let go: the plain notification into the foreground under an id of its own and out again at once, as
+        // after a restart, so the player's notification, if one shows, stays as media3 left it. Never Android's copy of
+        // the player's notification posted again (#350, ForegroundNotificationsTest). The service is not stopped here:
+        // Android may stop it now, which is an ordinary stop.
         val met = body(service, "private fun meetPressThatPlaysNothing()")
         val settled = met.indexOf("mediaButtonPending = false")
         assertTrue(met, settled >= 0 && settled < met.indexOf("ServiceCompat.startForeground("))
         assertTrue(met, "mediaButtonHandler.removeCallbacks(mediaButtonGuard)" in met)
         assertTrue(met, "ReportTrail.thisRun.owedStart(ReportTrail.Owed.NOTHING_PLAYS, owedFor())" in met)
-        val up = met.indexOf("ServiceCompat.startForeground(this, NOTIFICATION_ID, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)")
-        val away = met.indexOf("ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)")
+        val up = met.indexOf("RESTART_NOTIFICATION_ID,\n                MediaButtonStart.placeholder(this, CHANNEL_ID),\n                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,")
+        val away = met.indexOf("ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)")
         assertTrue(met, up >= 0 && away > up)
-        assertTrue(met, "if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)" in met)
         assertTrue("a refusal is caught: Android drops its demand before it decides", "} catch (e: Exception) {" in met)
         assertFalse(met, "stopSelf()" in met)
-        val shown = service.substringAfter("private fun playerNotification(): Notification? = runCatching {").substringBefore("}.getOrNull()")
-        assertTrue(shown, "activeNotifications?.firstOrNull { it.id == NOTIFICATION_ID }?.notification" in shown)
+        assertFalse("Android's copies of the notifications are not read", ".activeNotifications" in service)
     }
 
     @Test

@@ -61,7 +61,7 @@ internal class ConvertNotice(
 
     /** The run is over: the ongoing notice goes, and a line stays when some songs were not converted. */
     fun finish() {
-        manager.cancel(ONGOING_ID)
+        takeDown(manager)
         if (fellBack > 0) {
             val builder = NotificationCompat.Builder(context, ExoDownloadService.CHANNEL_ID)
                 .setSmallIcon(R.drawable.download)
@@ -89,10 +89,26 @@ internal class ConvertNotice(
             NotificationUtil.createNotificationChannel(context, ExoDownloadService.CHANNEL_ID, R.string.action_download, 0, NotificationUtil.IMPORTANCE_LOW)
         }
 
+        /**
+         * The ongoing line as the app last put it up, a conversion's or a move's, for the service that keeps the app
+         * up while it converts: it asks for the foreground with this very notification (ConvertHoldService), never
+         * with Android's copy of it (#350). Null once the line is taken down, or when it could not go up.
+         */
+        @Volatile
+        var ongoing: android.app.Notification? = null
+            private set
+
         @SuppressLint("MissingPermission")
         fun post(manager: NotificationManagerCompat, id: Int, notification: android.app.Notification) {
             // Refused on Android 13 and later without the permission: no notice, and no reason to fail a conversion or a move.
-            runCatching { manager.notify(id, notification) }
+            val shown = runCatching { manager.notify(id, notification) }.isSuccess
+            if (id == ONGOING_ID) ongoing = notification.takeIf { shown }
+        }
+
+        /** The ongoing line goes: the conversion or the move is over. */
+        fun takeDown(manager: NotificationManagerCompat) {
+            ongoing = null
+            manager.cancel(ONGOING_ID)
         }
 
         /** The format as a person says it. */
@@ -106,6 +122,7 @@ internal class ConvertNotice(
          * app starts, so any ongoing one is stale.
          */
         fun clearStale(context: Context) {
+            ongoing = null
             runCatching { context.getSystemService(NotificationManager::class.java).cancel(ONGOING_ID) }
         }
     }

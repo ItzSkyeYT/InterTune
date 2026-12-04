@@ -208,6 +208,11 @@ class RecognitionService : Service() {
         phoneListen = consent != null
         if (consent == null) headless = false
         val notification = build()
+        // Its channels made again right before the foreground is asked, not only in onCreate: Android
+        // posts the notification a moment after startForeground and closes the app when its channel is
+        // not there (ServiceRecord.postNotification, #350). Making a channel that is there changes nothing
+        // the listener set.
+        createChannel()
         // The microphone type exists from Android 11. On 10 the two-argument call already takes the
         // types declared in the manifest, so nothing changes there.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
