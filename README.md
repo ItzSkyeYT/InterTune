@@ -222,7 +222,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[ ]` One engine for Quick picks, the queue and radios, Home's shelves and Discover, rebuilt from the ground up *(in progress)*\
 `[ ]` New signals: the songs you just played, when you skip, what you replay and what you find again yourself\
-`[ ]` Learning on your phone that's fair to new songs, starting from what works for many listeners\
+`[~]` Learning on your phone that's fair to new songs, starting from what works for many listeners\
 `[ ]` The reason for each pick, on a long press\
 `[ ]` Testers first, then everyone once it beats today's picks\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
