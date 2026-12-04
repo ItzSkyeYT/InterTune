@@ -61,6 +61,13 @@ import kotlin.random.Random
  * line on the first arm's row: whether it placed the song, which of its lanes held it at what place, its features, and
  * what each candidate signal for new songs says of it against every other new song of the pool and of its lane
  * ([probeLine]). For choosing the one signal step 4 tries; nothing is judged by it.
+ *
+ * `ENGINE_CROWD_HOP2=all,50,10` (step 5, 4 Dec 2026): two steps out. At every start the pool is built again with the
+ * related lists of the related songs ([SecondHop]): of the songs the lists of every song heard name ("all"), or of the
+ * last N songs heard; each such song not heard is one more list a phone would ask for. Its recall is printed beside the
+ * pool's own, with its size, the time it takes, and how many of the songs asked about have a list in the crowd's data at
+ * all (the rest bring nothing here, so the gain is a floor). `ENGINE_CROWD_ARMS=none` builds no row, for a run that only
+ * measures pools.
  */
 class EngineCrowdTrial {
     private class Event(val user: Int, val t: Long, val target: Int, val new: Boolean)
@@ -69,6 +76,14 @@ class EngineCrowdTrial {
     private class Arm(val name: String) {
         val lean: Lean = TrialArm.lean(name)
         val p: EngineParams = TrialArm.params(name)
+    }
+
+    /** One way of going two steps out (ENGINE_CROWD_HOP2): from every song heard, or from the last [recent] heard. */
+    private class Hop(name: String) {
+        val recent: Int? = if (name == "all") null else name.toInt()
+        val label = if (recent == null) "every song heard" else "the last $recent songs heard"
+        val recall = PoolRecall()
+        var nanos = 0L; var asked = 0L; var withList = 0L; var lifted = 0; var liftedPlayedArtist = 0
     }
 
     private class Tally {
@@ -84,7 +99,8 @@ class EngineCrowdTrial {
         val dir = System.getenv("ENGINE_CROWD")?.takeIf { it.isNotBlank() }?.let(::File)
         assumeTrue("ENGINE_CROWD not set", dir != null && dir.isDirectory)
         dir!!
-        val arms = (System.getenv("ENGINE_CROWD_ARMS")?.takeIf { it.isNotBlank() } ?: "AUTO,FAMILIAR").split(',').map { Arm(it.trim()) }
+        val arms = (System.getenv("ENGINE_CROWD_ARMS")?.takeIf { it.isNotBlank() } ?: "AUTO,FAMILIAR").takeIf { it != "none" }?.split(',')?.map { Arm(it.trim()) }.orEmpty()
+        val hops = System.getenv("ENGINE_CROWD_HOP2")?.takeIf { it.isNotBlank() }?.split(',')?.map { Hop(it.trim()) }.orEmpty()
         val userLimit = System.getenv("ENGINE_CROWD_USERS")?.toIntOrNull()
         val evalLimit = System.getenv("ENGINE_CROWD_EVALS")?.toIntOrNull()
         val out = System.getenv("ENGINE_CROWD_OUT")?.takeIf { it.isNotBlank() }?.let { File(it).printWriter() }
@@ -146,7 +162,8 @@ class EngineCrowdTrial {
                 for (i in 0 until k) heard += song[i]
                 val songs = HashMap<String, SongRow>(heard.size * 3)
                 val edges = ArrayList<Edge>()
-                fun songRow(id: Int) = songs.getOrPut("s$id") { SongRow("s$id", "s$id", artistOf.getOrNull(id)?.takeIf { it >= 0 }?.let { "a$it" }, artistOf.getOrNull(id)?.takeIf { it >= 0 }?.let { "a$it" }) }
+                fun rowOf(id: Int) = SongRow("s$id", "s$id", artistOf.getOrNull(id)?.takeIf { it >= 0 }?.let { "a$it" }, artistOf.getOrNull(id)?.takeIf { it >= 0 }?.let { "a$it" })
+                fun songRow(id: Int) = songs.getOrPut("s$id") { rowOf(id) }
                 for (id in heard) {
                     songRow(id)
                     val xFrom = xFirst[id]
@@ -199,6 +216,45 @@ class EngineCrowdTrial {
                     }
                     out?.println("$user\t${ev.t}\t${if (ev.new) 1 else 0}\t${arm.name}\t$rank\t${if (rank >= 0) row.cards[rank].lane.name else "-"}\t$newCards\t${ids.size}\t$newWeek\t$famWeek")
                 }
+                // Step 5: the pool again with the related lists of the related songs, a song's list taken as the heard
+                // songs' are (the second source's in place of the crowd's own, or beside it), known at the start.
+                if (hops.isNotEmpty()) {
+                    val heardIds = heard.mapTo(HashSet(heard.size * 2)) { "s$it" }
+                    for (h in hops) {
+                        val asked = SecondHop.firstHop(input.edges, h.recent?.let { SecondHop.lastHeard(input.listens, it) } ?: heardIds, heardIds)
+                        val songs2 = HashMap(songs)
+                        val edges2 = ArrayList<Edge>(input.edges.size + asked.size * 5)
+                        edges2 += input.edges
+                        var withList = 0
+                        for (a in asked) {
+                            val id = a.substring(1).toInt()
+                            val before = edges2.size
+                            val xFrom = xFirst[id]
+                            if (xFrom != null) {
+                                var j = xFrom
+                                while (j < nExtra && xSeed[j] == id) { songs2.getOrPut("s${xRel[j]}") { rowOf(xRel[j]) }; edges2 += Edge(a, "s${xRel[j]}", Provenance.LASTFM); j++ }
+                            }
+                            val from = seedFirst[id]
+                            if (from != null && (xFrom == null || mergeExtra)) {
+                                var j = from
+                                while (j < nEdges && eSeed[j] == id) {
+                                    if (eKnown[j] <= ev.t) { songs2.getOrPut("s${eRel[j]}") { rowOf(eRel[j]) }; edges2 += Edge(a, "s${eRel[j]}") }
+                                    j++
+                                }
+                            }
+                            if (edges2.size > before) withList++
+                        }
+                        val h0 = System.nanoTime()
+                        val pool2 = PoolSources.pool(input.copy(songs = songs2, edges = edges2))
+                        h.nanos += System.nanoTime() - h0
+                        h.recall.add(pool2, target, ev.new)
+                        h.asked += asked.size; h.withList += withList
+                        if (ev.new && target !in pool && target in pool2) {
+                            h.lifted++
+                            if (pool2[target]!!.from(Origin.ARTIST_SONGS)) h.liftedPlayedArtist++
+                        }
+                    }
+                }
             }
         }
         out?.close()
@@ -214,6 +270,12 @@ class EngineCrowdTrial {
             println("    by lane: " + Lane.entries.joinToString(", ") { "${it.name.lowercase()} ${t.laneHits[it.ordinal]} hits of ${t.laneCards[it.ordinal]} cards" })
         }
         print(recall.report("  pool, every list the phone would hold, built in %.1f ms a start".format(poolNanos / 1e6 / maxOf(1, recall.starts))))
+        for (h in hops) {
+            val starts = maxOf(1, h.recall.starts)
+            print(h.recall.report("  two steps out, with the related lists of the songs the lists of ${h.label} name, built in %.1f ms a start".format(h.nanos / 1e6 / starts)))
+            println("    asked about: %.1f songs a start (each one list a phone would fetch), %.1f%% of them with a list in the crowd's data; new songs brought in only by the second hop: %d (%d of them by an artist the listener plays)".format(
+                h.asked.toDouble() / starts, 100.0 * h.withList / maxOf(1L, h.asked), h.lifted, h.liftedPlayedArtist))
+        }
         println("  cards and pool cards of every arm: $originCards, of them $originsDiffer with origins other than the pool's for their song")
         assertEquals("cards whose origins are not the pool's", 0L, originsDiffer)
     }
