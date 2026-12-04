@@ -140,6 +140,10 @@ internal object Choreography {
      */
     fun under(paper: Paper, size: Float, id: ActorId): Float = PaperShapes.reach(paper) * size + RecapMotion.Rest.drift.getValue(id).ay
 
+    /** The thank-you page's play triangle, high on the left (C): its middle 98 down of the design's 736, 78 across. Its title starts under it. */
+    const val THANKS_TRI_Y = 98f
+    const val THANKS_TRI_SIZE = 78f
+
     /**
      * Where a shape of [reach] stands down the page, all in px: at [y], its place, unless the words of what stands beside it
      * ([top] to [bottom], its words ending at [wordsRight]) would come within [air] of it, its drift ([driftX], [driftY])
@@ -475,7 +479,7 @@ internal object Choreography {
                 0f, mapOf(
                     A to pose(Paper.BLOB2, 350f, 2f, 296f, -20f, listOf(Pink, Orange, Lemon), listOf(1f, 0.72f, 0.44f)),
                     B to pose(Paper.BURST, 352f, 506f, 92f, c = listOf(Lemon), spin = 60f),
-                    C to pose(Paper.TRI, 42f, 98f, 78f, 16f, listOf(Cream, Ink), listOf(1f, 0.44f)),
+                    C to pose(Paper.TRI, 42f, THANKS_TRI_Y, THANKS_TRI_SIZE, 16f, listOf(Cream, Ink), listOf(1f, 0.44f)),
                     D to hide,
                     F to pose(Paper.PILL, 400f, 690f, 140f, -20f, listOf(Blue)),
                     R to hide,

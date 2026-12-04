@@ -390,7 +390,7 @@ internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, slack: Dp
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(top = 62.dp, bottom = 76.dp),
+            .padding(top = SLIDE_TOP, bottom = 76.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
         val fontScale = LocalDensity.current.fontScale
@@ -416,6 +416,9 @@ internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, slack: Dp
         }
     }
 }
+
+/** Where a slide's column starts under the top of the story's room (the bars and the buttons over it). */
+internal val SLIDE_TOP = 62.dp
 
 /** What a slide measured itself to need, for the room it was measured in. */
 private class Measured {
@@ -958,7 +961,9 @@ internal fun SinceSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     val song = s.shown.song(r.firstSong.songId)
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): at text size 2.0 a first song with a four-line title ran the last line under
+    // the screen (4 Dec 2026).
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(if (r.firstYear) R.string.recap_first_kick else R.string.recap_year_kick), s)
         val (before, after) = around(stringResource(if (r.firstYear) R.string.recap_first_title else R.string.recap_year_title, MARK))
         Words(before, s, at = 1f, style = RecapType.h1, colour = c.ink, strip = if (r.firstYear) w.dayOnLines(r.sinceDay) else r.year.toString(), after = after, stripAt = 1.9f)
@@ -998,7 +1003,8 @@ internal fun MinutesSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     val minutes = w.minutes(r.playedMs)
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): a long title or line at large text ran its last words under the screen.
+    SlideColumn(fitContent = true) { room ->
         Kick(if (r.firstYear) stringResource(R.string.recap_minutes_kick_since, w.day(r.sinceDay)) else stringResource(R.string.recap_minutes_kick_year, r.year.toString()), s)
         Counted(minutes, s, at = 1f, land = 4f, style = RecapType.giant, colour = c.ink, format = { w.number(it) }, fit = true, spot = Spot.NUMBER, modifier = Modifier.offset(x = (-3).dp))
         Text(
@@ -2345,7 +2351,16 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
     // under it (4 Dec 2026). Where even the floor leaves them under it (French at 2.0 on a phone 360 dp wide), a step fewer:
     // the title at the size of every slide's heading, and the thank-you words at most THANKS_MOST times their usual size.
     SlideColumn(fitContent = true, fewest = 1) { room ->
-        Grow(room)
+        // The title starts under the play triangle the shapes hang high on the left (Choreography, THANKS: C), 8 dp clear of
+        // its lowest point at any size the slide is drawn: drawn smaller to fit at text size 2.0, the title rose under it and
+        // the triangle covered its first letter (4 Dec 2026).
+        val drawn = LocalDensity.current.density / density.density
+        val stage = s.stage
+        val clear = with(density) {
+            (stage.pieceY(Choreography.THANKS_TRI_Y) + Choreography.under(Paper.TRI, Choreography.THANKS_TRI_SIZE, ActorId.C) * stage.unit - stage.top).toDp()
+        } - SLIDE_TOP + 8.dp
+        Spacer(Modifier.height(maxOf(if (room.tall) 8.dp else 18.dp, clear / drawn)))
+        Spacer(Modifier.weight(1f))
         // The design's 84 sp, on one line: a little smaller where the words and the gap Words puts
         // between them are wider than the slide. Wrapped on a 393 dp phone, "Thank you" took two
         // lines and pushed the signed words down onto the squiggle under "Mel" (notes of 25 Oct 2026).

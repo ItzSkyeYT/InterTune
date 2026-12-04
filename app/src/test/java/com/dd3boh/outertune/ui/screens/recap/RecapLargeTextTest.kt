@@ -47,8 +47,16 @@ class RecapLargeTextTest {
 
     @Test
     fun `the slides that ran past their room at large text measure themselves and are drawn smaller to fit`() {
-        for (slide in listOf("internal fun HourSlide(", "internal fun StreakSlide(", "internal fun ArtistsSlide(", "internal fun CountdownSlide(", "internal fun NumberOneSlide(")) {
+        for (slide in listOf(
+            "internal fun SinceSlide(", "internal fun MinutesSlide(", "internal fun HourSlide(", "internal fun StreakSlide(",
+            "internal fun ArtistsSlide(", "internal fun CountdownSlide(", "internal fun NumberOneSlide(",
+        )) {
             assertTrue(slide, body(slide).contains("SlideColumn(fitContent = true) { room ->"))
+        }
+        // The moments' slides too: a long title or line at large text ran past them as well.
+        val moments = File("$dir/RecapMomentSlides.kt").readText()
+        for (slide in listOf("internal fun SeasonsSlide(", "internal fun NightSlide(", "internal fun WeekSlide(", "internal fun CameBackSlide(")) {
+            assertTrue(slide, moments.substringAfter(slide).substringBefore("\n}\n").contains("SlideColumn(fitContent = true) { room ->"))
         }
         assertTrue(body("internal fun ThanksSlide(").contains("SlideColumn(fitContent = true, fewest = 1) { room ->"))
         // The number one's confetti keeps each layout's own lines: one remembered outside would be the measured one's.
@@ -121,5 +129,18 @@ class RecapLargeTextTest {
         assertTrue(thanks.contains("fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = 1.45.em"))
         assertTrue(thanks.contains("RecapType.h1.copy(fontSize = if (room.fewer > 0) RecapType.h1.fontSize else 84.sp,"))
         assertTrue("drawn at the floor, the words are still at least their usual size", RecapFit.LEAST * THANKS_MOST >= 1f)
+    }
+
+    @Test
+    fun `the thank-you title starts under the play triangle however small the page is drawn`() {
+        // Drawn smaller to fit at text size 2.0, the title rose under the triangle the shapes hang high on the left (4 Dec 2026).
+        val thanks = body("internal fun ThanksSlide(")
+        assertTrue(thanks.contains("(stage.pieceY(Choreography.THANKS_TRI_Y) + Choreography.under(Paper.TRI, Choreography.THANKS_TRI_SIZE, ActorId.C) * stage.unit - stage.top).toDp()"))
+        assertTrue(thanks.contains("} - SLIDE_TOP + 8.dp"))
+        assertTrue(thanks.contains("Spacer(Modifier.height(maxOf(if (room.tall) 8.dp else 18.dp, clear / drawn)))"))
+        assertTrue(thanks.indexOf("clear / drawn") < thanks.indexOf("Words("))
+        val choreography = File("$dir/RecapChoreography.kt").readText()
+        assertTrue(choreography.contains("C to pose(Paper.TRI, 42f, THANKS_TRI_Y, THANKS_TRI_SIZE, 16f,"))
+        assertTrue(body("internal fun SlideColumn(").contains(".padding(top = SLIDE_TOP, bottom = 76.dp)"))
     }
 }
