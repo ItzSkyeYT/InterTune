@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.engine
 
+import com.dd3boh.outertune.engine.rank.LtrArm
+
 /**
  * A row to build in a trial, by name: a lean, or MIX (Familiar first with the mix learned), then
  * any changes joined by +: fresh<N> the fresh hours, cap<N> the cards one artist may hold,
@@ -18,15 +20,17 @@ package com.dd3boh.outertune.engine
  * [NEW_AUTO] is the row the app builds as Auto under Unreleased.NEW_ENGINE, through NewAuto itself,
  * the slider in the middle: since 4 Dec 2026 the same as MIX+ranker+cap3+recent20+apart (NewAutoTest).
  * apart (step 7): an artist's new cards counted apart from its familiar ones under the artist rules (newApart).
+ * LTR and its changes (rank/LtrArm, track B's learned ranker) are not EngineRow's: the judges build them through LtrArm,
+ * and here they have the new Auto's lean and parameters, which set the row's number of new cards.
  */
 object TrialArm {
     const val NEW_AUTO = "NEWAUTO"
 
-    fun lean(name: String): Lean = if (name == NEW_AUTO) NewAuto.lean(Lean.AUTO, on = true)
+    fun lean(name: String): Lean = if (name == NEW_AUTO || LtrArm.handles(name)) NewAuto.lean(Lean.AUTO, on = true)
         else name.substringBefore('+').let { if (it == "MIX") Lean.FAMILIAR else Lean.valueOf(it) }
 
     fun params(name: String): EngineParams {
-        if (name == NEW_AUTO) return NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50)
+        if (name == NEW_AUTO || LtrArm.handles(name)) return NewAuto.params(EngineParams.DEFAULT, Lean.AUTO, on = true, adventurousness = 50)
         val parts = name.split('+')
         return parts.drop(1).fold(if (parts[0] == "MIX") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT) { p, change ->
             if (change == "ranker") return@fold p.copy(familiarRanker = true)
