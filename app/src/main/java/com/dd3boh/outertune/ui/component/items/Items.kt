@@ -122,6 +122,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.flowOf
+import com.dd3boh.outertune.ui.utils.collectWhileShown
 
 const val ActiveBoxAlpha = 0.6f
 
@@ -521,8 +522,8 @@ fun YouTubeListItem(
         // Each kind of item asks its own table and no other: a song its song, an album its album.
         // Every item asked both, whatever it was, so a list of artists or playlists kept two
         // queries open for each row, run again at every change to either table.
-        val song by remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectAsState(initial = null)
-        val album by remember(item.id) { if (item is AlbumItem) database.album(item.id) else flowOf(null) }.collectAsState(initial = null)
+        val song by remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectWhileShown(null)
+        val album by remember(item.id) { if (item is AlbumItem) database.album(item.id) else flowOf(null) }.collectWhileShown(null)
 
         if (item is SongItem && song?.song?.liked == true ||
             item is AlbumItem && album?.album?.bookmarkedAt != null
@@ -536,7 +537,7 @@ fun YouTubeListItem(
             Icon.Library()
         }
         if (item is SongItem) {
-            val downloads by LocalDownloadUtil.current.downloads.collectAsState()
+            val downloads by LocalDownloadUtil.current.downloads.collectWhileShown()
             Icon.Download(downloads[item.id])
         }
     },
@@ -590,8 +591,8 @@ fun YouTubeGridItem(
     badges: @Composable RowScope.() -> Unit = {
         val database = LocalDatabase.current
         // Each kind of item asks its own table and no other, as YouTubeListItem's do.
-        val song by remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectAsState(initial = null)
-        val album by remember(item.id) { if (item is AlbumItem) database.album(item.id) else flowOf(null) }.collectAsState(initial = null)
+        val song by remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectWhileShown(null)
+        val album by remember(item.id) { if (item is AlbumItem) database.album(item.id) else flowOf(null) }.collectWhileShown(null)
 
         if (item is SongItem && song?.song?.liked == true ||
             item is AlbumItem && album?.album?.bookmarkedAt != null
@@ -605,7 +606,7 @@ fun YouTubeGridItem(
             Icon.Library()
         }
         if (item is SongItem) {
-            val downloads by LocalDownloadUtil.current.downloads.collectAsState()
+            val downloads by LocalDownloadUtil.current.downloads.collectWhileShown()
             Icon.Download(downloads[item.id])
         }
     },

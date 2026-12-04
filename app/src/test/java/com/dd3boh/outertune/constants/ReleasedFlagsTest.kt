@@ -137,6 +137,19 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `Home kept built is held back for him to see, and read where it was written`() {
+        // His priority of 2 Dec 2026 (a faster app), held back until he has seen it (KeptHome.kt). Named here so that
+        // shipping it takes more than adding a name to the list above. The tabs' rules, Back and the back stack do not
+        // read it: KeptHomeTest.
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flags["HOME_KEPT"])
+        assertFalse("HOME_KEPT" in inEveryBuild)
+        assertEquals(
+            setOf("ui/navigation/KeptHome.kt", "ui/utils/CollectWhileShown.kt", "ui/component/ScrollToTopManager.kt"),
+            readers("HOME_KEPT"),
+        )
+    }
+
+    @Test
     fun `the developer's switch for the web client is not a flag to ship`() {
         // Its doc comment says never in a release. Named here so that shipping it takes more
         // than adding a name to the list above.

@@ -1320,4 +1320,19 @@ object Unreleased {
      * are their build's. Held back for him to see; without the flag nothing is kept or read and the row is today's.
      */
     val KEPT_QUICK_PICKS = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Home kept built while another tab shows (ui/navigation/KeptHome.kt), his priority of 2 Dec 2026, a faster app.
+     * Going back to Home from another tab built Home again from nothing: traced on the Pixel 5 on 4 Dec 2026, one frame
+     * of 119 to 162 ms as installed and 42 to 51 compiled, nearly all of it Compose composing and measuring Home's
+     * visible rows again (experiments/features/speed-1203/BASELINE.md, "Back to Home, traced 4 Dec"). Kept, Home only
+     * shows again, as it does when the player closes over it. Only while Home is the tab the app opens on.
+     *
+     * Out of sight, Home is neither measured, placed, drawn nor read by TalkBack; its Backs, what it records as seen
+     * and what it collects, its own rows and its cards' (collectWhileShown), wait for it to show again; the playing
+     * bars hold still. The tabs' rules, Back and the back stack are the nav host's, untouched. With the flag the
+     * screens' collectors also wait while the app is in the background, and a screen tapped again scrolls itself by
+     * its own entry (ScrollToTopManager). Held back for him to see; without it Home is built in the nav host as ever.
+     */
+    val HOME_KEPT = BuildConfig.PREVIEW_FEATURES
 }
