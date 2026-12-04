@@ -7,6 +7,8 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
+import com.dd3boh.outertune.engine.rank.LtrArm
+import com.dd3boh.outertune.engine.rank.LtrDump
 import com.dd3boh.outertune.recs.CandidatePool
 import com.dd3boh.outertune.recs.Origin
 import com.dd3boh.outertune.recs.PoolRecall
@@ -68,6 +70,10 @@ import kotlin.random.Random
  * pool's own, with its size, the time it takes, and how many of the songs asked about have a list in the crowd's data at
  * all (the rest bring nothing here, so the gain is a floor). `ENGINE_CROWD_ARMS=none` builds no row, for a run that only
  * measures pools.
+ *
+ * Track B, the learned ranker (STEP-LTR.md, 4 Dec 2026): an arm LTR... is built by rank/LtrArm from the same input and pool,
+ * and `ENGINE_CROWD_LTR_DUMP=<dir>` with `ENGINE_CROWD_LTR_SPLIT=<split.tsv>` writes the trainer's data at the starts
+ * rank/LtrDump picks (run it with ENGINE_CROWD_EVALS unset and ENGINE_CROWD_ARMS=none).
  */
 class EngineCrowdTrial {
     private class Event(val user: Int, val t: Long, val target: Int, val new: Boolean)
@@ -106,6 +112,9 @@ class EngineCrowdTrial {
         val out = System.getenv("ENGINE_CROWD_OUT")?.takeIf { it.isNotBlank() }?.let { File(it).printWriter() }
         val probe = System.getenv("ENGINE_CROWD_PROBE")?.takeIf { it.isNotBlank() }?.let { File(it).printWriter() }
         probe?.println(PROBE_HEADER)
+        val ltrDump = System.getenv("ENGINE_CROWD_LTR_DUMP")?.takeIf { it.isNotBlank() }?.let {
+            LtrDump(File(it), File(System.getenv("ENGINE_CROWD_LTR_SPLIT")), System.getenv("ENGINE_CROWD_LTR_EVERY")?.toIntOrNull() ?: 3)
+        }
         val started = System.nanoTime()
 
         val artistOf = readInts(File(dir, "artist.bin"))
@@ -161,7 +170,9 @@ class EngineCrowdTrial {
                 return k < times.size && times[k] < to
             }
             val mine = events[user].orEmpty().let { all -> if (evalLimit != null && evalLimit < all.size) (0 until evalLimit).map { all[(it.toLong() * all.size / evalLimit).toInt()] } else all }
-            for (ev in mine) {
+            for ((j, ev) in mine.withIndex()) {
+                // A run that only writes the learned ranker's data skips the starts it does not write.
+                if (arms.isEmpty() && hops.isEmpty() && ltrDump != null && !ltrDump.wants(user, j, mine.size)) continue
                 val k = lowerBound(ts, ev.t)
                 if (k == 0) continue
                 val heard = HashSet<Int>()
@@ -193,12 +204,14 @@ class EngineCrowdTrial {
                 val pool = PoolSources.pool(input)
                 recall.add(pool, target, ev.new)
                 poolNanos += System.nanoTime() - p0
+                ltrDump?.add(user, j, mine.size, ev.t, ev.target, ev.new, input, pool, song, ts, k)
                 for (arm in arms) {
                     val tally = tallies.getValue(arm)
                     var traced: Map<Lane, List<Candidate>>? = null
                     val trace = if (probe != null && arm === arms[0] && ev.new && target in pool) EngineRow.LaneTrace { _, l -> traced = l } else null
                     val t0 = System.nanoTime()
-                    val row = EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
+                    val row = if (LtrArm.handles(arm.name)) LtrArm.build(arm.name, input, pool, Random(ev.user * 1_000_003L + ev.t), "$user")
+                        else EngineRow.build(input, p = arm.p, random = Random(ev.user * 1_000_003L + ev.t), stored = arm.lean, trace = trace)
                     tally.nanos += System.nanoTime() - t0
                     if (trace != null) probe!!.println(probeLine(ev, input, pool, row, traced.orEmpty(), arm.p, heard, song, ts, k, artistOf, named!!, firstSeen))
                     // Step 3: every card's origins, worked out by the build for its cards alone, are the pool's for its song.
@@ -265,8 +278,10 @@ class EngineCrowdTrial {
         }
         out?.close()
         probe?.close()
+        ltrDump?.close()
         val secs = (System.nanoTime() - started) / 1e9
         println("crowd: ${listeners.size} listeners, ${"%.0f".format(secs)} s, ${nEdges} related rows; hit = the session's first song in the row of twenty")
+        ltrDump?.let { println("  learned ranker's data: ${it.dumped} starts written, %.1f ms a start".format(it.nanos / 1e6 / maxOf(1, it.dumped))) }
         if (extraFile != null) println("  second source: ${extraFile.name}, $nExtra rows for ${xFirst.size} songs, ${if (mergeExtra) "beside" else "in place of"} the crowd's own; it gave the list of %.1f%% of the seeds with one".format(100.0 * seedsFromExtra / maxOf(1L, seedsWithList)))
         for ((arm, t) in tallies) {
             val perUser = t.perUser.values.map { it[1].toDouble() / it[0] }
@@ -275,6 +290,7 @@ class EngineCrowdTrial {
             println("    within a week: %.1f%% of new cards played, %.1f%% of familiar cards played again".format(100.0 * t.newWeek / maxOf(1L, t.newCards), 100.0 * t.famWeek / maxOf(1L, t.famCards)))
             println("    by lane: " + Lane.entries.joinToString(", ") { "${it.name.lowercase()} ${t.laneHits[it.ordinal]} hits of ${t.laneCards[it.ordinal]} cards" })
         }
+        LtrArm.report()?.let(::println)
         print(recall.report("  pool, every list the phone would hold, built in %.1f ms a start".format(poolNanos / 1e6 / maxOf(1, recall.starts))))
         for (h in hops) {
             val starts = maxOf(1, h.recall.starts)

@@ -8,6 +8,7 @@ package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.RelatedSql
+import com.dd3boh.outertune.engine.rank.LtrArm
 import com.dd3boh.outertune.recs.PoolRecall
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -345,7 +346,9 @@ class EngineReplayTest {
                         val rp = arm?.let(TrialArm::params) ?: if (System.getenv("ENGINE_REPLAY_MIXLEARNED") == "1") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT
                         val lean = arm?.let(TrialArm::lean) ?: Lean.ofName(System.getenv("ENGINE_REPLAY_LEAN"))
                         val b0 = System.nanoTime()
-                        val row = EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
+                        // Track B's learned ranker (rank/LtrArm, STEP-LTR.md) is built from the same input and pool.
+                        val row = if (arm != null && LtrArm.handles(arm)) LtrArm.build(arm, input, pool, Random(i.toLong() + rep * 100_003L))
+                            else EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
                         buildNanos += System.nanoTime() - b0; builds++
                         val o0 = System.nanoTime()
                         for (c in row.cards + row.pool) originsSeen = originsSeen or songOrigins.of(c.songId)
