@@ -191,9 +191,18 @@ internal class SlideScope(
 /**
  * The room a slide has, in the dp it is drawn in (RecapFit): a short one is a phone on its side or large text. [tallFrom] grows
  * with the text size. [fewer]: how many steps fewer a slide that measures itself shows, as it would not fit even at the floor
- * (RecapFit.fitFewer): 0 where all of it fits.
+ * (RecapFit.fitFewer): 0 where all of it fits. [measuring]: laid out only to find how tall it is at least, nothing spread out
+ * (what grows into the room left, as the hour's sun, stands at its least). [spare]: the room that measure left over at the size
+ * the slide is drawn, which what grows into it may take; 0 where it is not measured, below 0 where it runs past its room.
  */
-internal class SlideRoom(val width: Dp, val height: Dp, private val tallFrom: Dp = 540.dp, val fewer: Int = 0) {
+internal class SlideRoom(
+    val width: Dp,
+    val height: Dp,
+    private val tallFrom: Dp = 540.dp,
+    val fewer: Int = 0,
+    val measuring: Boolean = false,
+    val spare: Dp = 0.dp,
+) {
     val tall: Boolean get() = height >= tallFrom
 }
 
@@ -288,7 +297,8 @@ internal object RecapFit {
         for (fewer in 0..last) {
             val tall = need(fewer, zoom)
             val drawn = fit(zoom, upright, room, tall, fontScale)
-            if (!upright || fewer == last) return fewer to drawn
+            if (!upright) return fewer to drawn
+            if (fewer == last) return fewer to settle(drawn, zoom, room, fontScale, slack) { need(fewer, it) }
             // What may go out of sight: the slide's last gap, blank, at the size it is drawn; and a pixel of rounding.
             val past = room + slack * drawn + 1f
             // Drawn at [drawn] it is about [drawn] / [zoom] as tall as measured.
@@ -299,6 +309,18 @@ internal object RecapFit {
             if (need(fewer, drawn) <= past) return fewer to drawn
         }
         return 0 to zoom // not reached: the last step returns
+    }
+
+    /**
+     * [drawn], made smaller from [zoom] to fit, measured once more at that size ([need]) and made smaller again where it
+     * still runs past its room, never below the floor. Drawn smaller, a slide is laid out in a taller room, where what is
+     * sized from the room grows (the hour's sun, the countdown's number): at text size 2.0 on a phone 360 dp wide, the
+     * measure at [zoom] fell short of what the slide needed at [drawn].
+     */
+    private fun settle(drawn: Float, zoom: Float, room: Float, fontScale: Float, slack: Float, need: (at: Float) -> Float): Float {
+        if (drawn >= zoom) return drawn
+        val tall = need(drawn)
+        return if (tall <= room + slack * drawn + 1f) drawn else fit(drawn, true, room, tall, fontScale)
     }
 
     /** How far a slide may run past its room and nothing seen be cut: its last gap, Grow's least (8 dp, a tall room's). */
@@ -359,10 +381,11 @@ internal fun Modifier.wrapCentre(): Modifier = wrapContentHeight(Alignment.Cente
  * upright with less room than [RecapFit.ROOM], drawn smaller to fit (RecapFit). It fills its room
  * when it fits, its gaps ([Grow]) sharing out what is spare, and scrolls where it does not. A slide
  * that measures itself ([fitContent]) may show up to [fewest] steps fewer (SlideRoom.fewer) where
- * even the floor would leave it scrolling.
+ * even the floor would leave it scrolling; [slack]: how far past its room it may run with nothing
+ * seen cut (a last gap left blank, RecapFit.SLACK).
  */
 @Composable
-internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, slack: Dp = 0.dp, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -373,7 +396,7 @@ internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, content: 
         val fontScale = LocalDensity.current.fontScale
         val zoom = RecapFit.zoom(maxWidth, maxHeight, RecapFit.ROOM, fontScale)
         if (fitContent) {
-            FittedSlide(zoom, maxWidth, maxHeight, fontScale, fewest, content)
+            FittedSlide(zoom, maxWidth, maxHeight, fontScale, fewest, slack, content)
             return@BoxWithConstraints
         }
         val width = maxWidth / zoom
@@ -399,6 +422,7 @@ private class Measured {
     var room: Pair<Int, Int>? = null
     var zoom = 1f
     var fewer = 0
+    var spare = 0.dp
 }
 
 /**
@@ -408,20 +432,27 @@ private class Measured {
  * either, it scrolls, as every slide does.
  */
 @Composable
-private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, fewest: Int, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, fewest: Int, slack: Dp, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     val measured = remember { Measured() }
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
         val room = constraints.maxWidth to constraints.maxHeight
         if (measured.room != room) {
-            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest, RecapFit.SLACK.toPx()) { step, at ->
-                subcompose("need$step@$at") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content) }
-                    .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height }?.toFloat() ?: 0f
+            // Each step and size measured once: a slot is composed once in a pass.
+            val heights = HashMap<String, Float>()
+            val need = { step: Int, at: Float ->
+                heights.getOrPut("$step@$at") {
+                    subcompose("need$step@$at") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, 0.dp, content) }
+                        .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height }?.toFloat() ?: 0f
+                }
             }
+            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest, slack.toPx(), need)
             measured.zoom = drawn
             measured.fewer = fewer
+            // What is left of the room with all of it there, in the dp it is drawn in.
+            measured.spare = ((constraints.maxHeight - need(fewer, drawn)) / drawn).toDp()
             measured.room = room
         }
-        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, content) }
+        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, measured.spare, content) }
             .map { it.measure(constraints) }
         layout(constraints.maxWidth, constraints.maxHeight) { body.forEach { it.place(0, 0) } }
     }
@@ -429,14 +460,15 @@ private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Flo
 
 /**
  * A slide's column drawn [zoom] times its size in a room of [maxWidth] by [maxHeight], showing [fewer] steps fewer
- * (SlideRoom.fewer); [measuring], only to find its height: nothing spread out, nothing scrolls.
+ * (SlideRoom.fewer), with [spare] left over (SlideRoom.spare); [measuring], only to find its height: nothing spread out,
+ * nothing scrolls.
  */
 @Composable
-private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, fewer: Int, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, fewer: Int, spare: Dp, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     val width = maxWidth / zoom
     val height = maxHeight / zoom
     Zoomed(zoom) {
-        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer)
+        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer, measuring, spare)
         val scroll = rememberScrollState()
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -929,7 +961,7 @@ internal fun SinceSlide(s: SlideScope) {
     SlideColumn { room ->
         Kick(stringResource(if (r.firstYear) R.string.recap_first_kick else R.string.recap_year_kick), s)
         val (before, after) = around(stringResource(if (r.firstYear) R.string.recap_first_title else R.string.recap_year_title, MARK))
-        Words(before, s, at = 1f, style = RecapType.h1, colour = c.ink, strip = if (r.firstYear) w.day(r.sinceDay) else r.year.toString(), after = after, stripAt = 1.9f)
+        Words(before, s, at = 1f, style = RecapType.h1, colour = c.ink, strip = if (r.firstYear) w.dayOnLines(r.sinceDay) else r.year.toString(), after = after, stripAt = 1.9f)
         val side = minOf(236.dp, room.width * 0.64f, room.height * 0.34f)
         val badge = side * 0.415f
         Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(side + 26.dp)) {
@@ -938,7 +970,7 @@ internal fun SinceSlide(s: SlideScope) {
                 at = 2.3f, turn = -5f, fx = 240f, fy = 320f, fr = 40f, toss = Toss(-320f, 120f, -40f),
             )
             Badge(
-                if (r.firstYear) w.time(r.firstSong.minute) else w.dayShort(r.firstSong.day), s, at = 3.4f, turn = 11f, side = badge,
+                if (r.firstYear) w.timeOnLines(r.firstSong.minute) else w.dayShort(r.firstSong.day), s, at = 3.4f, turn = 11f, side = badge,
                 modifier = Modifier.offset(x = 22.dp + side - badge * 0.37f, y = (-2).dp), small = stringResource(R.string.recap_badge_first_play),
                 // Its time on two lines and "first play" under them, inside its circle at any size.
                 size = (badge.value * 0.3f).coerceIn(18f, 30f),
@@ -1078,14 +1110,18 @@ internal fun HourSlide(s: SlideScope) {
     val r = s.shown.recap
     val c = s.paper
     val w = s.words
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_hour_kick), s)
         Counted(r.peakHour.toLong(), s, at = 1f, land = 3f, style = RecapType.giant, colour = c.ink, format = { w.hour(it.toInt()) }, fit = true, modifier = Modifier.offset(x = (-3).dp))
         Grow(room)
         // The design's 320, or what the room allows: the sun the shapes put in its middle, and the
-        // ring round it, are sized from it (Choreography, Pose.fit).
-        val side = minOf(320.dp, room.width, room.height * 0.42f)
-        Dial(s, side, Modifier.align(Alignment.CenterHorizontally))
+        // ring round it, are sized from it (Choreography, Pose.fit). The slide measures itself with
+        // the sun at its least and draws it as large as the room the words leave allows: at text
+        // size 2.0 on a phone 360 dp wide, the sun at its share of the room left the note cut at the
+        // foot (4 Dec 2026).
+        val most = minOf(320.dp, room.width, room.height * 0.42f)
+        val least = minOf(most, SUN_LEAST)
+        Dial(s, if (room.measuring) least else minOf(most, least + maxOf(0.dp, room.spare)), Modifier.align(Alignment.CenterHorizontally))
         Grow(room)
         val peakMinutes = w.minutes(r.msByHour[r.peakHour])
         PaperNote(s, at = 3.8f, turn = -1.2f) {
@@ -1111,6 +1147,9 @@ internal fun HourSlide(s: SlideScope) {
         }
     }
 }
+
+/** The hour's sun at its least: at text size 2.0 its hours (12 sp, 24 dp there) keep clear of each other and of its rays. */
+private val SUN_LEAST = 200.dp
 
 /** The day as a sun: a ray for each hour, as long as its listening, the listening hour in full ink. */
 @Composable
@@ -1183,7 +1222,7 @@ internal fun StreakSlide(s: SlideScope) {
     val streak = r.streak ?: return
     val c = s.paper
     val w = s.words
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_streak_kick), s)
         Counted(streak.days.toLong(), s, at = 1f, land = 3f, style = RecapType.giant, colour = c.ink, format = { w.number(it) }, fit = true, modifier = Modifier.offset(x = (-3).dp))
         Text(pluralStringResource(R.plurals.recap_streak_unit, streak.days), style = RecapType.unit, color = c.ink, modifier = Modifier.padding(top = 2.dp).enter(s, Entrance.UP, 2f))
@@ -1217,6 +1256,12 @@ internal object StreakTags {
         val left = (a - missing / 2).coerceIn(0, width - both)
         return left to left + first + gap
     }
+
+    /**
+     * Where the squares start under the months' names, [names] tall as the phone's text size draws them: 16 dp down, as the
+     * design has them, or lower where the names are taller, 1.5 dp clear of their feet.
+     */
+    fun gridTop(names: Dp): Dp = maxOf(16.dp, names + 1.5.dp)
 }
 
 /** Every day of the Recap as a square, a column a week from Monday: the streak in violet, laid in one after another, other days with music in faint ink. */
@@ -1237,21 +1282,28 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
     val firstCol = ((streak.firstDay - monday) / 7).toInt()
     val lastCol = ((streak.lastDay - monday) / 7).toInt()
     val gridHeight = cell * 7 + gap * 6
+    // The months' names over the squares, as tall as the phone's text size draws them: the squares start under them. At
+    // text size 2.0 the first row of squares covered them, under a fixed 16 dp (4 Dec 2026).
+    val labelStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
+    val density = LocalDensity.current
+    val top = remember(monthWords, labelStyle, density) {
+        val tallest = monthWords.maxOfOrNull { measurer.measure(it, labelStyle).size.height } ?: 0
+        StreakTags.gridTop(with(density) { tallest.toDp() })
+    }
     s.arrives(2f, RecapMotion.FADE_MS)
     if (s.still) s.arrives(2f, RecapMotion.CALM_FADE_MS) else s.arrives(RecapMotion.TILE_FROM, (max(0, streak.days - 1) * spread).toInt() + RecapMotion.TILE_MS)
-    Box(Modifier.fillMaxWidth().height(16.dp + gridHeight + 44.dp)) {
+    Box(Modifier.fillMaxWidth().height(top + gridHeight + 44.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val el = s.elapsed()
             val px = cell.toPx()
             val g = gap.toPx()
-            val top = 16.dp.toPx()
+            val gridTop = top.toPx()
             val fade = RecapMotion.Ease.transform(((el - 2 * RecapMotion.STEP_MS) / RecapMotion.FADE_MS).coerceIn(0f, 1f))
-            val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
             var lastEnd = -1f
             months.forEachIndexed { i, d ->
                 val x = ((d - monday) / 7) * (px + g)
                 if (x < lastEnd) return@forEachIndexed
-                val layout = measurer.measure(monthWords[i], style)
+                val layout = measurer.measure(monthWords[i], labelStyle)
                 if (x + layout.size.width > size.width) return@forEachIndexed
                 drawText(layout, topLeft = Offset(x, 0f), alpha = fade)
                 lastEnd = x + layout.size.width + 6.dp.toPx()
@@ -1262,7 +1314,7 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
                 if (d < r.sinceDay || d > r.lastDay) continue
                 val col = ((d - monday) / 7).toInt()
                 val row = Math.floorMod(d + 3, 7L).toInt()
-                val at = Offset(col * (px + g), top + row * (px + g))
+                val at = Offset(col * (px + g), gridTop + row * (px + g))
                 val ms = r.msByDay[(d - r.sinceDay).toInt()]
                 val inStreak = d in streak.firstDay..streak.lastDay
                 when {
@@ -1287,7 +1339,7 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
             }
         }
         // "Day 1" under the streak's first week, "Day 64" under its last.
-        val pinTop = 16.dp + gridHeight + 8.dp
+        val pinTop = top + gridHeight + 8.dp
         Layout(
             content = {
                 Tag(stringResource(R.string.recap_streak_day_first), s, at = 3.2f, turn = -6f)
@@ -1330,7 +1382,7 @@ internal fun ArtistsSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     fun picture(id: String, songId: String) = s.shown.artists[id]?.picture ?: s.shown.song(songId)?.cover
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_artists_kick), s)
         val face = minOf(150.dp, room.width * 0.4f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)) {
@@ -1419,7 +1471,7 @@ internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
     val r = s.shown.recap
     // Measured to fit: a full year on a small phone has more to show than its room (RecapFit.fit). Where three tickets don't
     // fit even at the floor, the two newest stand alone (RecapFit.fitFewer); their numbers stay their places in the year.
-    SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0) { room ->
+    SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0, slack = RecapFit.SLACK) { room ->
         Kick(stringResource(R.string.recap_only_kick), s)
         val heard = r.recognition
         val auto = r.auto
@@ -2052,11 +2104,9 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
     val c = s.paper
     val w = s.words
     val rank = r.topSongs.size - step
-    val top = r.topSongs[rank - 1]
-    val song = s.shown.song(top.songId)
-    val line = remember(r) { RecapStory.countdown(r.topSongs) }.getOrNull(step)
+    val song = s.shown.song(r.topSongs[rank - 1].songId)
     val density = LocalDensity.current
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_top_songs_kick), s, at = 0.6f)
         val stage = minOf(200.dp, room.height * 0.28f)
         val side = minOf(190.dp, room.width * 0.52f, stage - 10.dp)
@@ -2086,13 +2136,10 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Words(song?.title.orEmpty(), s, at = 2.1f, step = 0.18f, style = RecapType.h1.copy(fontSize = 31.sp, lineHeight = 1.em), colour = c.ink)
-        Text(song?.artists.orEmpty(), fontSize = 15.5.sp, lineHeight = 1.3.em, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, bottom = 8.dp).enter(s, Entrance.UP, 2.9f))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp).enter(s, Entrance.UP, 3.1f)) {
-            Counted(top.plays.toLong(), s, at = 3.1f, land = 4f, style = RecapType.giant.copy(fontSize = 38.sp), colour = c.ink, format = { w.number(it) })
-            Text(pluralStringResource(R.plurals.recap_plays_unit, top.plays), style = RecapType.tag.copy(fontSize = 26.sp), color = c.ink, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        line?.let { Text(countdownWords(it, w), style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 3.6f)) }
+        // Measured, every step's song stands here at once and the tallest decides: each step is drawn at the same size, so
+        // that the list under them stays where it is from one step to the next (steadyCountdown), at any text size.
+        if (room.measuring) Box { for (k in 0 until r.topSongs.size - 1) Column { CountdownSong(s, k) } }
+        else CountdownSong(s, step)
         Grow(room)
         // The list comes in once, at its first step; after that it stays where it is and only the row revealed
         // now pops in (steadyCountdown). The step going hides its copy, so no fading, growing one shows behind.
@@ -2116,9 +2163,11 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                             }
                         )
                         .fillMaxWidth()
-                        .height(32.dp)
+                        // 32 dp, or as tall as larger text needs: at text size 2.0 a fixed 32 cut the feet off its letters
+                        // ("plays" read "plavs", 4 Dec 2026). Its lines are set in em, as the phone's text size draws them.
+                        .heightIn(min = 32.dp)
                         .then(if (now) Modifier.background(RecapInk.Ink, RoundedCornerShape(8.dp)) else Modifier)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     val ink = if (now) RecapInk.Cream else c.ink
                     Text("$place", style = RecapType.tag.copy(fontSize = 18.sp), color = ink, modifier = Modifier.width(16.dp))
@@ -2133,17 +2182,38 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                         Box(Modifier.fillMaxWidth(listOf(0.44f, 0.56f, 0.36f, 0.5f)[(place - 1) % 4]).height(9.dp).background(RecapInk.Ink.copy(alpha = 0.2f), RoundedCornerShape(5.dp)))
                     } else {
                         AsyncImage(s.shown.song(other.songId)?.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFDDDAD3)))
-                        Text(s.shown.song(other.songId)?.title.orEmpty(), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(w.plays(other.plays), fontSize = 12.5.sp, color = if (now) RecapInk.Cream.copy(alpha = 0.75f) else c.ink2)
+                        Text(s.shown.song(other.songId)?.title.orEmpty(), fontSize = 14.5.sp, lineHeight = 1.25.em, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(w.plays(other.plays), fontSize = 12.5.sp, lineHeight = 1.25.em, color = if (now) RecapInk.Cream.copy(alpha = 0.75f) else c.ink2, maxLines = 1)
                     }
                 }
             }
         }
-        Text(
+        @Composable
+        fun TapFor(rank: Int) = Text(
             if (rank > 2) stringResource(R.string.recap_tap_for_number, w.number(rank - 1)) else stringResource(R.string.recap_tap_for_one),
             fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.ink2, modifier = Modifier.padding(top = 10.dp).enter(s, Entrance.FADE, 5.2f),
         )
+        // Measured, the taller of what it says at each step, as the songs above.
+        if (room.measuring) Box { TapFor(3); TapFor(2) } else TapFor(rank)
     }
+}
+
+/** A step's song under its number: its title, its artists, its plays and the line about it. */
+@Composable
+private fun CountdownSong(s: SlideScope, step: Int) {
+    val r = s.shown.recap
+    val c = s.paper
+    val w = s.words
+    val top = r.topSongs[r.topSongs.size - step - 1]
+    val song = s.shown.song(top.songId)
+    val line = remember(r) { RecapStory.countdown(r.topSongs) }.getOrNull(step)
+    Words(song?.title.orEmpty(), s, at = 2.1f, step = 0.18f, style = RecapType.h1.copy(fontSize = 31.sp, lineHeight = 1.em), colour = c.ink)
+    Text(song?.artists.orEmpty(), fontSize = 15.5.sp, lineHeight = 1.3.em, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, bottom = 8.dp).enter(s, Entrance.UP, 2.9f))
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp).enter(s, Entrance.UP, 3.1f)) {
+        Counted(top.plays.toLong(), s, at = 3.1f, land = 4f, style = RecapType.giant.copy(fontSize = 38.sp), colour = c.ink, format = { w.number(it) })
+        Text(pluralStringResource(R.plurals.recap_plays_unit, top.plays), style = RecapType.tag.copy(fontSize = 26.sp), color = c.ink, modifier = Modifier.padding(bottom = 4.dp))
+    }
+    line?.let { Text(countdownWords(it, w), style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 3.6f)) }
 }
 
 @Composable
@@ -2240,6 +2310,12 @@ internal fun CardSlide(s: SlideScope, card: Bitmap?, sharing: Boolean, onShare: 
 
 // ---- 10: thank you
 
+/**
+ * The thank-you words at most this many times their usual size, at the step the Thanks slide takes where the floor is not
+ * enough: drawn at the floor (RecapFit.LEAST), still a little larger than usual.
+ */
+internal const val THANKS_MOST = 1.45f
+
 @Composable
 internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit) {
     val r = s.shown.recap
@@ -2247,14 +2323,17 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val title = stringResource(R.string.recap_thanks_title)
-    SlideColumn { room ->
+    // Measured to fit, so that "See you next December", Watch again and Done are on the screen: at text size 2.0 they were
+    // under it (4 Dec 2026). Where even the floor leaves them under it (French at 2.0 on a phone 360 dp wide), a step fewer:
+    // the title at the size of every slide's heading, and the thank-you words at most THANKS_MOST times their usual size.
+    SlideColumn(fitContent = true, fewest = 1) { room ->
         Grow(room)
         // The design's 84 sp, on one line: a little smaller where the words and the gap Words puts
         // between them are wider than the slide. Wrapped on a 393 dp phone, "Thank you" took two
         // lines and pushed the signed words down onto the squiggle under "Mel" (notes of 25 Oct 2026).
-        val big = RecapType.h1.copy(fontSize = 84.sp, lineHeight = 0.92.em, shadow = Shadow(RecapInk.Ink, Offset(with(density) { 5.dp.toPx() }, with(density) { 6.dp.toPx() }), 0f))
+        val big = RecapType.h1.copy(fontSize = if (room.fewer > 0) RecapType.h1.fontSize else 84.sp, lineHeight = 0.92.em, shadow = Shadow(RecapInk.Ink, Offset(with(density) { 5.dp.toPx() }, with(density) { 6.dp.toPx() }), 0f))
         val roomPx = with(density) { room.width.toPx() }
-        val wide = remember(title, roomPx, density) {
+        val wide = remember(title, roomPx, density, room.fewer) {
             val words = title.split(' ').filter { it.isNotEmpty() }
             val gap = with(density) { (big.fontSize * 0.24f).toPx() }
             words.sumOf { measurer.measure(it, big, maxLines = 1, softWrap = false).size.width } + gap * (words.size - 1).coerceAtLeast(0)
@@ -2280,7 +2359,7 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
                 .background(RecapInk.Cream.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
                 .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 18.dp)
         ) {
-            Text(stringResource(R.string.recap_thanks_words), fontSize = 18.sp, lineHeight = 1.45.em, color = RecapInk.Ink)
+            Text(stringResource(R.string.recap_thanks_words), fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = 1.45.em, color = RecapInk.Ink)
             Text(stringResource(R.string.recap_thanks_signature), style = RecapType.tag.copy(fontSize = 24.sp), color = RecapInk.Ink, modifier = Modifier.padding(top = 10.dp))
         }
         Grow(room)

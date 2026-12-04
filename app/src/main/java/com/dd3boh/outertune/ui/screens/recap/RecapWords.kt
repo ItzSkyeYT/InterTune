@@ -42,8 +42,15 @@ class RecapWords(private val context: Context, private val year: Int) {
 
     fun number(n: Number): String = numbers.format(n)
 
-    /** "14 June", with its year when that is not the Recap's. */
-    fun day(epochDay: Long): String {
+    /**
+     * "14 June", with its year when that is not the Recap's, held together: a sentence breaks its line before it or after
+     * it, never inside it. At text size 1.3 the streak's line read "Music every day from June 2 to December" with "3." alone
+     * under it (4 Dec 2026).
+     */
+    fun day(epochDay: Long): String = together(dayOnLines(epochDay))
+
+    /** [day] with its spaces as they are, for a place that may set it on two lines: the first slide's strip, the card. */
+    fun dayOnLines(epochDay: Long): String {
         val date = LocalDate.ofEpochDay(epochDay)
         return if (date.year == year) dayMonth.format(date) else dayMonthYear.format(date)
     }
@@ -57,8 +64,14 @@ class RecapWords(private val context: Context, private val year: Int) {
     /** "August", as it reads inside a sentence. */
     fun month(month: Int): String = monthLong.format(YearMonth.of(year, month).atDay(1))
 
-    /** "11:31", or "11:31 AM" where the phone keeps twelve hours (its own setting, not its language). */
-    fun time(minuteOfDay: Int): String = clock.format(LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60))
+    /**
+     * "11:31", or "11:31 AM" where the phone keeps twelve hours (its own setting, not its language), held together as
+     * [day] is: at text size 2.0 the hour slide's note read "Your busiest hour was 6:00" with "PM" on the next line.
+     */
+    fun time(minuteOfDay: Int): String = together(timeOnLines(minuteOfDay))
+
+    /** [time] with its space as it is, for the first song's badge, which sets "7:00" and "AM" on two lines. */
+    fun timeOnLines(minuteOfDay: Int): String = clock.format(LocalTime.of(minuteOfDay / 60 % 24, minuteOfDay % 60))
 
     fun hour(hour: Int): String = time(hour * 60)
 
@@ -105,7 +118,10 @@ class RecapWords(private val context: Context, private val year: Int) {
         append(template.substring(at).replace("%%", "%"))
     }
 
-    private companion object {
-        val PLACE = Regex("""%(\d)\$[sd]""")
+    companion object {
+        private val PLACE = Regex("""%(\d)\$[sd]""")
+
+        /** [text] with its spaces made ones a line never breaks at (no-break spaces): one word, as a line sees it. */
+        fun together(text: String): String = text.replace(' ', ' ')
     }
 }
