@@ -40,7 +40,7 @@ import java.io.File
  * the engine, Try both) as its ids, read back from the database, whose songs they are, covers and files included. The
  * account is a number made from the sign-in, never the address, so a row is never shown to another account.
  */
-internal object KeptQuickPicks {
+object KeptQuickPicks {
     const val FILE = "quick_picks_kept.json"
     const val VERSION = 1
 
