@@ -66,12 +66,12 @@ class PlayerWakesWhenNeededTest {
     @Test
     fun `the service follows the phone's player as it starts and stops loading`() {
         // Built with the network's mode, so the first load has its lock before the first change is heard.
-        assertTrue(".setWakeMode(C.WAKE_MODE_NETWORK)" in builder())
+        assertTrue(".setWakeMode(PlayerWakeMode.initial(mayHoldWakeLock))" in builder())
         val hook = service.indexOf("override fun onIsLoadingChanged(isLoading: Boolean)")
         assertTrue("MusicService does not hear the player start and stop loading", hook >= 0)
         val body = service.substring(hook, service.indexOf('}', hook))
         // The phone's player, whichever player called: while casting the service hears the receiver's.
-        assertTrue(body.contains("exoPlayer.setWakeMode(PlayerWakeMode.forLoading(exoPlayer.isLoading))"))
+        assertTrue(body.contains("exoPlayer.setWakeMode(PlayerWakeMode.forLoading(exoPlayer.isLoading, mayHoldWakeLock))"))
         assertEquals("the wake mode is set in two places only", 2, Regex("""setWakeMode\(""").findAll(service).count())
     }
 
