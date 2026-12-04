@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.artist
 
+import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import com.dd3boh.outertune.ui.menu.rememberArtistBlock
 import com.dd3boh.outertune.ui.menu.BlockedNote
 import com.dd3boh.outertune.ui.menu.BlockArtistIcon
@@ -340,6 +341,7 @@ fun ArtistScreen(
         }
     }
 
+    LoadTimingShown("artist", ready = !(isLoading && artistPage == null && !showLocal))
     Box(
         modifier = Modifier.fillMaxSize()
     ) {

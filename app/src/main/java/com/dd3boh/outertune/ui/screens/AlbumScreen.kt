@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens
 
+import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import com.dd3boh.outertune.ui.menu.rememberArtistBlock
@@ -466,6 +467,7 @@ fun AlbumScreen(
         }
     }
     val twoPanes = rememberHeaderBeside()
+    LoadTimingShown("album", ready = albumWithSongs?.songs?.isNotEmpty() == true)
 
     val listContent: LazyListScope.() -> Unit = {
         val albumWithSongsLocal = albumWithSongs

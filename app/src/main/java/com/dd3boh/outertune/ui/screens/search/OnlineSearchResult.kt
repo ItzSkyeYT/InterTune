@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.search
 
+import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import com.dd3boh.outertune.ui.utils.dpadOverlay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -229,6 +230,7 @@ fun OnlineSearchResult(
     RetryWhenSignInChanges(failed = viewModel.failed[searchFilter?.value ?: OnlineSearchViewModel.SUMMARY] == true, retry = viewModel::retry)
     // Results the AI filter hid from what this filter shows, with Block everywhere. Said, never silent.
     val aiHidden = viewModel.aiHidden[searchFilter?.value ?: OnlineSearchViewModel.SUMMARY] ?: 0
+    LoadTimingShown("search", ready = blockedNamed != null || !(searchFilter == null && searchSummary == null || searchFilter != null && itemsPage == null))
     LazyColumn(
         state = lazyListState,
         contentPadding = LocalPlayerAwareWindowInsets.current
