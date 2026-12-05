@@ -136,11 +136,7 @@ fun ColumnScope.PlayerButtonsFrag() {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The row is the control; the radio only shows the state.
-                    RadioButton(
-                        selected = selected,
-                        onClick = null,
-                        modifier = Modifier.padding(8.dp)
-                    )
+                    RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(8.dp))
                     Text(
                         text = stringResource(
                             when (style) {
@@ -206,10 +202,7 @@ fun ColumnScope.PlayerButtonsFrag() {
     // Off keeps Back from the queue going to the song first, as it always has. On, Back from the
     // queue closes the whole player and leaves the queue open in it, so the player opens on the
     // queue next time, after a restart too (issue #30).
-    val (backClosesPlayer, onBackClosesPlayerChange) = rememberPreference(
-        QueueBackClosesPlayerKey,
-        defaultValue = false
-    )
+    val (backClosesPlayer, onBackClosesPlayerChange) = rememberPreference(QueueBackClosesPlayerKey, defaultValue = false)
     SwitchPreference(
         modifier = Modifier.settingRow(R.string.queue_back_closes_player),
         title = { Text(stringResource(R.string.queue_back_closes_player)) },
