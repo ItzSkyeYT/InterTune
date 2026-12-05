@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -285,43 +286,54 @@ internal object RecapFit {
 
     /**
      * How many steps fewer a slide shows, [fewest] at most, and how much smaller it is drawn (fit), for all of it to fit
-     * [room] px: the first step whose height, measured by [need] at a zoom, fits once drawn as small as fit allows. Each
-     * step costs something the slide shows, so it is taken only where the floor would leave the slide scrolling. Never on
-     * its side, where the slide scrolls whatever it leaves out. In French at text size 2.0 on a phone 360 dp wide, a full
-     * year's Only on InterTune ran half a line under the song's bar with three tickets; with two, all of it shows (his
-     * answer of 3 Dec 2026: "one ticket fewer", never a lower floor). [slack], px at zoom 1: how far a slide may run past
-     * its room with nothing seen cut, its last gap ([SLACK]).
+     * [room] px: the first step that fits, measured by [need] at the size it is drawn (settle), once drawn as small as fit
+     * allows. Each step costs something the slide shows, so it is taken only where the floor would leave the slide
+     * scrolling. Never on its side, where the slide scrolls whatever it leaves out. In French at text size 2.0 on a phone
+     * 360 dp wide, a full year's Only on InterTune ran half a line under the song's bar with three tickets; with two, all of
+     * it shows (his answer of 3 Dec 2026: "one ticket fewer", never a lower floor). [slack], px at zoom 1: how far a slide
+     * may run past its room with nothing seen cut, its last gap ([SLACK]).
      */
     fun fitFewer(zoom: Float, upright: Boolean, room: Float, fontScale: Float, fewest: Int, slack: Float, need: (fewer: Int, at: Float) -> Float): Pair<Int, Float> {
         val last = maxOf(0, fewest)
         for (fewer in 0..last) {
-            val tall = need(fewer, zoom)
-            val drawn = fit(zoom, upright, room, tall, fontScale)
+            val drawn = fit(zoom, upright, room, need(fewer, zoom), fontScale)
             if (!upright) return fewer to drawn
-            if (fewer == last) return fewer to settle(drawn, zoom, room, fontScale, slack) { need(fewer, it) }
-            // What may go out of sight: the slide's last gap, blank, at the size it is drawn; and a pixel of rounding.
-            val past = room + slack * drawn + 1f
-            // Drawn at [drawn] it is about [drawn] / [zoom] as tall as measured.
-            if (tall * drawn / zoom <= past) return fewer to drawn
             // Drawn smaller, a slide is wider in its own dp and its words wrap less than measured at [zoom]: measured at the
-            // floor itself, all of it may fit after all. English at 2.0 on a 360 dp phone did, with three tickets, ran past
-            // its room only by its last gap, and lost one where the measure said it would not fit (3 Dec 2026).
-            if (need(fewer, drawn) <= past) return fewer to drawn
+            // size it is drawn, all of it may fit after all. English at 2.0 on a 360 dp phone did, with three tickets, ran
+            // past its room only by its last gap, and lost one where the measure said it would not fit (3 Dec 2026).
+            val settled = settle(drawn, zoom, room, fontScale, slack) { need(fewer, it) }
+            if (fewer == last || need(fewer, settled) <= room + slack * settled) return fewer to settled
         }
         return 0 to zoom // not reached: the last step returns
     }
 
     /**
-     * [drawn], made smaller from [zoom] to fit, measured once more at that size ([need]) and made smaller again where it
-     * still runs past its room, never below the floor. Drawn smaller, a slide is laid out in a taller room, where what is
-     * sized from the room grows (the hour's sun, the countdown's number): at text size 2.0 on a phone 360 dp wide, the
-     * measure at [zoom] fell short of what the slide needed at [drawn].
+     * [drawn], made smaller from [zoom] to fit, measured again at that size ([need]) and made smaller again while it still
+     * runs past its room (its last gap, [slack] px at zoom 1, aside), up to [SETTLE_ROUNDS] times, never below the floor.
+     * Drawn smaller, a slide is laid out in a taller and wider room, where what is sized from the room grows (the first
+     * song's cover, the minutes' chart, the week's bars, the number one's cover), so one measure more fell short: at text
+     * size 1.0 to 2.0 on a phone 360 dp wide, five slides drawn after one ran a few dp past the screen, a last line cut at
+     * its foot (4 Dec 2026).
      */
     private fun settle(drawn: Float, zoom: Float, room: Float, fontScale: Float, slack: Float, need: (at: Float) -> Float): Float {
         if (drawn >= zoom) return drawn
-        val tall = need(drawn)
-        return if (tall <= room + slack * drawn + 1f) drawn else fit(drawn, true, room, tall, fontScale)
+        var at = drawn
+        repeat(SETTLE_ROUNDS) {
+            val tall = need(at)
+            val most = room + slack * at
+            if (tall <= most) return at
+            // Aimed as far under its room as it ran past it, a hundredth of the room at most: what grows as the slide is drawn
+            // smaller takes back part of each round, and aimed at the room itself it came a few px short round after round.
+            val smaller = fit(at, true, most - minOf(tall - most, most * SETTLE_UNDER), tall, fontScale)
+            if (smaller >= at) return at // at the floor: it scrolls
+            at = smaller
+        }
+        return at
     }
+
+    /** How many times at most a slide drawn smaller is measured again (settle), and how far under its room each round aims at most. */
+    const val SETTLE_ROUNDS = 4
+    const val SETTLE_UNDER = 0.01f
 
     /** How far a slide may run past its room and nothing seen be cut: its last gap, Grow's least (8 dp, a tall room's). */
     val SLACK = 8.dp
@@ -2335,8 +2347,8 @@ internal fun CardSlide(s: SlideScope, card: Bitmap?, sharing: Boolean, onShare: 
 // ---- 10: thank you
 
 /**
- * The thank-you words at most this many times their usual size, at the step the Thanks slide takes where the floor is not
- * enough: drawn at the floor (RecapFit.LEAST), still a little larger than usual.
+ * The thank-you words and the see-you line at most this many times their usual size, at the steps the Thanks slide takes
+ * where the floor is not enough: drawn at the floor (RecapFit.LEAST), still a little larger than usual.
  */
 internal const val THANKS_MOST = 1.45f
 
@@ -2347,10 +2359,15 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val title = stringResource(R.string.recap_thanks_title)
+    // Real px: the burst and the squiggle keep 4 dp clear on a slide drawn smaller to fit too.
+    val air = 4f * LocalContext.current.resources.displayMetrics.density
     // Measured to fit, so that "See you next December", Watch again and Done are on the screen: at text size 2.0 they were
     // under it (4 Dec 2026). Where even the floor leaves them under it (French at 2.0 on a phone 360 dp wide), a step fewer:
-    // the title at the size of every slide's heading, and the thank-you words at most THANKS_MOST times their usual size.
-    SlideColumn(fitContent = true, fewest = 1) { room ->
+    // the title at the size of every slide's heading, and the thank-you words and the see-you line at most THANKS_MOST times
+    // their usual size. Where a first song's long title makes the see-you line four lines even so, a second (tight): the
+    // card's gaps and the lines of its words closer, the gaps round the see-you line at their least (5 Dec 2026).
+    SlideColumn(fitContent = true, fewest = 2) { room ->
+        val tight = room.fewer > 1
         // The title starts under the play triangle the shapes hang high on the left (Choreography, THANKS: C), 8 dp clear of
         // its lowest point at any size the slide is drawn: drawn smaller to fit at text size 2.0, the title rose under it and
         // the triangle covered its first letter (4 Dec 2026).
@@ -2376,10 +2393,26 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
             style = if (wide <= roomPx) big else big.copy(fontSize = big.fontSize * (roomPx / wide * 0.98f)),
             colour = RecapInk.Cream,
         )
+        // Where the card and the see-you line rest, for the burst and the squiggle to sit by them (ThanksPieces), on the
+        // layout drawn only (one measured is never placed).
+        val spots = remember { ThanksSpots() }
+        val zoomed = LocalDensity.current
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val inside = with(zoomed) { ThanksInside(18.dp.toPx(), (if (tight) 12.dp else 18.dp).toPx(), (if (tight) 6.dp else 10.dp).toPx()) }
+        fun place() {
+            val card = spots.card ?: return
+            if (spots.seeYouTop.isNaN() || spots.mel.height == 0) return
+            val mel = ThanksPieces.mel(card, spots.mel.width.toFloat(), spots.mel.height.toFloat(), inside, rtl)
+            val burst = ThanksPieces.burst(card, mel.top - inside.gap, spots.seeYouTop, stage.unit, drawn, air, rtl)
+            s.stage.anchors.put(s.visit, Spot.THANKS_BURST, burst)
+            s.stage.anchors.put(s.visit, Spot.THANKS_SQUIGGLE, ThanksPieces.squiggle(card, mel, burst, spots.seeYouTop, stage.unit, drawn, air, rtl))
+        }
         // The thank-you words, signed, in the design's box.
         Column(
             Modifier
-                .padding(top = 22.dp, bottom = 14.dp)
+                .padding(top = if (tight) 16.dp else 22.dp, bottom = if (tight) 8.dp else 14.dp)
+                // Where it rests, before it flies in.
+                .onGloballyPositioned { spots.card = it.boundsInRoot(); place() }
                 .enter(s, Entrance.FLY, 2f, -1.2f, fy = 300f, fr = 8f)
                 .fillMaxWidth()
                 .drawBehind {
@@ -2390,15 +2423,31 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
                     )
                 }
                 .background(RecapInk.Cream.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
-                .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 18.dp)
+                .padding(start = 18.dp, end = 18.dp, top = if (tight) 14.dp else 20.dp, bottom = if (tight) 12.dp else 18.dp)
         ) {
-            Text(stringResource(R.string.recap_thanks_words), fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = 1.45.em, color = RecapInk.Ink)
-            Text(stringResource(R.string.recap_thanks_signature), style = RecapType.tag.copy(fontSize = 24.sp), color = RecapInk.Ink, modifier = Modifier.padding(top = 10.dp))
+            Text(stringResource(R.string.recap_thanks_words), fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = if (tight) 1.3.em else 1.45.em, color = RecapInk.Ink)
+            Text(
+                stringResource(R.string.recap_thanks_signature), style = RecapType.tag.copy(fontSize = 24.sp), color = RecapInk.Ink,
+                modifier = Modifier.padding(top = if (tight) 6.dp else 10.dp).onGloballyPositioned { spots.mel = it.size; place() },
+            )
         }
-        Grow(room)
+        if (tight) {
+            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.weight(1f))
+        } else {
+            Grow(room)
+        }
         Text(
             stringResource(if (r.firstYear) R.string.recap_see_you_first else R.string.recap_see_you_year, first),
-            style = RecapType.quiet, color = s.paper.ink2, modifier = Modifier.enter(s, Entrance.UP, 3.4f),
+            style = when {
+                tight -> RecapType.quiet.copy(fontSize = fitted(14.5f, THANKS_MOST), lineHeight = 1.3.em)
+                room.fewer > 0 -> RecapType.quiet.copy(fontSize = fitted(14.5f, THANKS_MOST))
+                else -> RecapType.quiet
+            },
+            color = s.paper.ink2,
+            modifier = Modifier
+                .onGloballyPositioned { spots.seeYouTop = it.boundsInRoot().top; place() }
+                .enter(s, Entrance.UP, 3.4f),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp).enter(s, Entrance.UP, 3.8f)) {
             Text(
@@ -2425,4 +2474,90 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+/** Where the thank-you page's card, its signature and its see-you line were laid out, in px (ThanksSlide). */
+private class ThanksSpots {
+    var card: Rect? = null
+    var mel = IntSize.Zero
+    var seeYouTop = Float.NaN
+}
+
+/** The card's padding at its side and its foot, and the gap over the signature, in px as the card is drawn. */
+internal class ThanksInside(val side: Float, val foot: Float, val gap: Float)
+
+/**
+ * Where the thank-you page's burst (B) and squiggle (Q) go, by its card, as the design has them (Choreography's THANKS): on a
+ * phone of the design's size the burst's middle [BURST_IN] in from the card's right edge and [BURST_DOWN] under its foot, the
+ * squiggle's [SQUIGGLE_IN] in from its left edge and [SQUIGGLE_DOWN] under it (the design's pixels), drawn as much smaller as
+ * the slide is. Where the room under the card is short (large text, a small phone), the burst rises onto the card's corner,
+ * smaller where the room between the words and the see-you line needs it, and the squiggle goes beside the signature: placed
+ * on the design's 736, the burst covered the see-you line and the squiggle the words' last line (360 dp, text size 2.0,
+ * 4 Dec 2026). Each a box in px, whose middle is the piece's and whose width its size (Pose.fit). On a page that reads from
+ * the right, the other way round.
+ */
+internal object ThanksPieces {
+    const val BURST = 92f
+    const val BURST_IN = 38f
+    const val BURST_DOWN = 33f
+    const val SQUIGGLE = 90f
+    const val SQUIGGLE_IN = 86f
+    const val SQUIGGLE_DOWN = 25f
+
+    /** How far the squiggle reaches up or down from its middle, for each px of its width: its curve and its stroke, turned -8 degrees and 4 more at rest. */
+    const val SQUIGGLE_HALF = 0.16f
+
+    /** How far it reaches to either side, for each px of its width. */
+    const val SQUIGGLE_SIDE = 0.49f
+
+    /** The burst and the squiggle never smaller than these shares of their size: below them, they would read as specks. */
+    const val BURST_LEAST = 0.5f
+    const val SQUIGGLE_LEAST = 0.4f
+
+    /** The signature's box: at the foot of the card, on the side the page starts from, [width] by [height] px. */
+    fun mel(card: Rect, width: Float, height: Float, inside: ThanksInside, rtl: Boolean): Rect {
+        val bottom = card.bottom - inside.foot
+        val left = if (rtl) card.right - inside.side - width else card.left + inside.side
+        return Rect(left, bottom - height, left + width, bottom)
+    }
+
+    /**
+     * The burst's box: [card] the card, [wordsFoot] the foot of the thank-you words, [seeYouTop] the top of the see-you line,
+     * [unit] px for one of the design's, [drawn] how much smaller the slide is drawn, [air] px kept clear; all in px.
+     */
+    fun burst(card: Rect, wordsFoot: Float, seeYouTop: Float, unit: Float, drawn: Float, air: Float, rtl: Boolean): Rect {
+        val reach = PaperShapes.reach(Paper.BURST)
+        val drift = RecapMotion.Rest.drift.getValue(ActorId.B).ay * unit
+        val most = BURST * unit * drawn
+        val top = wordsFoot + air + drift
+        val bottom = seeYouTop - air - drift
+        val side = minOf(most, (bottom - top) / (2f * reach)).coerceAtLeast(most * BURST_LEAST)
+        val x = if (rtl) card.left + BURST_IN * unit * drawn else card.right - BURST_IN * unit * drawn
+        val y = minOf(card.bottom + BURST_DOWN * unit * drawn, bottom - reach * side)
+        return Rect(x - side / 2f, y - side / 2f, x + side / 2f, y + side / 2f)
+    }
+
+    /**
+     * The squiggle's box: under the card where the room above the see-you line ([seeYouTop]) holds it, as the design has
+     * it; else beside the signature ([mel]), on its line, never as far as the [burst]. All in px, as for [burst].
+     */
+    fun squiggle(card: Rect, mel: Rect, burst: Rect, seeYouTop: Float, unit: Float, drawn: Float, air: Float, rtl: Boolean): Rect {
+        val most = SQUIGGLE * unit * drawn
+        val d = RecapMotion.Rest.drift.getValue(ActorId.Q)
+        val half = SQUIGGLE_HALF * most + d.ay * unit
+        val under = card.bottom + SQUIGGLE_DOWN * unit * drawn
+        if (under + half <= seeYouTop - air) {
+            val x = if (rtl) card.right - SQUIGGLE_IN * unit * drawn else card.left + SQUIGGLE_IN * unit * drawn
+            return box(x, under, most)
+        }
+        // Beside the signature: from its end, as far as the burst leaves room for, the drift of both counted.
+        val way = if (rtl) -1f else 1f
+        val burstReach = PaperShapes.reach(Paper.BURST) * burst.width + RecapMotion.Rest.drift.getValue(ActorId.B).ax * unit
+        val start = (if (rtl) mel.left else mel.right) + way * (air + d.ax * unit)
+        val end = burst.center.x - way * (burstReach + air + d.ax * unit)
+        val width = minOf(most, way * (end - start) / (2f * SQUIGGLE_SIDE)).coerceAtLeast(most * SQUIGGLE_LEAST)
+        return box(start + way * SQUIGGLE_SIDE * width, mel.center.y, width)
+    }
+
+    private fun box(x: Float, y: Float, width: Float) = Rect(x - width / 2f, y - width * 22f / 150f, x + width / 2f, y + width * 22f / 150f)
 }
