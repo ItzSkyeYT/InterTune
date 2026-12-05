@@ -1471,6 +1471,8 @@ class MusicService : MediaLibraryService(),
         // (MediaButtonStart.sinceStart). The app's own starts carry the moment they were handed on.
         processStartedAt = android.os.Process.getStartUptimeMillis()
         createdAt = SystemClock.uptimeMillis()
+        // A fault set from the shell, debug builds only: see FaultInjection.modeFromFile.
+        FaultInjection.modeFromFile(this)
         // The developer's songs set aside as gone, debug builds only: see FaultInjection.setAside.
         FaultInjection.setAside(this).forEach { id ->
             StandInMemory.set(StandInMemory.remember(StandInMemory.current, id, null, System.currentTimeMillis()))
