@@ -15,9 +15,10 @@ import java.io.File
 /**
  * Where 0.13.5's recorder writes, read in the code that writes it, so no path the listener takes can quietly stop
  * recording, and none starts sending anything: Play next and Add to queue, unlikes, the date a song goes into a
- * playlist, what each play came out of, cast plays as listens, and Home's cards (their signals, time on screen and
- * dismissal). The rules themselves are tested on their own (CastPlaysTest, OutputKindTest, VisibleTimeTest,
- * PlaylistAddedAtTest, CardSignalsTest, RecorderSqlTest, RecorderMigrationTest).
+ * playlist, what each play came out of, cast plays as listens, and Home's cards (their place, source and outcome as
+ * before, their time on screen and dismissal, and no ranking signals: schema 27's column for them stays empty). The
+ * rules themselves are tested on their own (CastPlaysTest, OutputKindTest, VisibleTimeTest, PlaylistAddedAtTest,
+ * RecorderSqlTest, RecorderMigrationTest).
  */
 class RecorderWiringTest {
     private val root = File("src/main/java/com/dd3boh/outertune")
@@ -26,6 +27,28 @@ class RecorderWiringTest {
         val at = text.indexOf(head)
         assertTrue("found: $head", at >= 0)
         return text.substring(at).substringBefore("\n    }\n")
+    }
+
+    /**
+     * Each call in [text] of [head] (a name and its opening parenthesis, not the end of a longer name), to its closing
+     * parenthesis.
+     */
+    private fun calls(text: String, head: String): List<String> {
+        val out = ArrayList<String>()
+        var at = text.indexOf(head)
+        while (at >= 0) {
+            var end = at + head.length - 1
+            if (at == 0 || !Character.isJavaIdentifierPart(text[at - 1])) {
+                var depth = 0
+                while (end < text.length) {
+                    if (text[end] == '(') depth++ else if (text[end] == ')' && --depth == 0) break
+                    end++
+                }
+                out += text.substring(at, minOf(end + 1, text.length))
+            }
+            at = text.indexOf(head, end + 1)
+        }
+        return out
     }
 
     private val service = code("playback/MusicService.kt")
@@ -142,14 +165,17 @@ class RecorderWiringTest {
     }
 
     @Test
-    fun `Home's cards keep their signals, their time on screen and their dismissal`() {
+    fun `Home's cards keep their place, their source, what came of them, their time on screen and their dismissal`() {
         val home = code("viewmodels/HomeViewModel.kt")
-        assertTrue("signals = buildSignals[buildId]?.get(songId)," in body(home, "private fun impressionOf("))
-        assertEquals(2, Regex("recordSignals\\((currentBuildId|discoverBuildId), ids\\)").findAll(home).count())
-        // Never a read of the engine's input of its own: only what Home holds for its builds.
-        val record = body(home, "private fun recordSignals(")
-        assertTrue("engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS }?.second } ?: return@launch" in record)
-        assertFalse("EngineLoader.load" in record)
+        // Each card as 0.13 wrote it: its build and slot, whose card it was, where it came from, when it was seen.
+        val made = calls(home, "Impression(").single()
+        for (field in listOf("buildId = buildId", "songId = songId", "slot = slot", "team = team", "visibleAt = at", "sources = card?.sources ?: 0")) {
+            assertTrue(field, field in made)
+        }
+        // Written when Quick picks' or Discover's card is seen, marked when it is tapped, graded against the plays.
+        assertEquals(2, Regex("insertImpressions\\(listOf\\((impression|discoverImpression)\\(songId, slot, now\\)\\)\\)").findAll(home).count())
+        assertEquals(2, Regex("markImpressionTapped\\(id, tappedAt\\)").findAll(home).count())
+        assertTrue("markGraded(g.impressionId, g.outcome, g.y.toFloat(), u.toFloat(), now, g.listenId)" in code("engine/EngineLearning.kt"))
         assertTrue("cardDismissed(song.id, kind, reason)" in body(home, "fun excludeSong("))
         assertTrue("cardDismissed(song.id, kind, reason)" in body(home, "fun excludeYt("))
         val screen = code("ui/screens/HomeScreen.kt")
@@ -159,13 +185,21 @@ class RecorderWiringTest {
     }
 
     @Test
-    fun `the card log's signals are trimmed with the rest of the log's upkeep, and never a card`() {
-        val start = service.substringAfter("Log.i(TAG, \"Launching MusicService offloadScope tasks\")").substringBefore("combine(")
-        assertTrue("database.trimCardSignals(System.currentTimeMillis())" in start)
-        // How it's doing counts every card ever seen, and Rebuild and the two Forgets replay every card learned from:
-        // the recorder lets go of what it added, never of a card.
-        val sql = code("db/ListenSql.kt")
-        assertFalse("DELETE FROM impression" in sql)
-        assertTrue("UPDATE impression SET signals = NULL" in sql)
+    fun `no card keeps ranking signals, and schema 27 keeps their column, empty`() {
+        // Since 5 Dec 2026 a card keeps neither the 18 ranking signals nor the vote: the 0.14 engine's learned order
+        // works its own features out from the listen log, and nothing read these. Nothing works them out, writes them
+        // or trims them any more.
+        val files = root.walkTopDown().filter { it.extension == "kt" }.associate { it.relativeTo(root).path to it.readText() }
+        val intoImpression = Regex("(?is)(UPDATE\\s+impression\\s+SET|INSERT\\s+(OR\\s+\\w+\\s+)?INTO\\s+impression)[^\"]*\\bsignals\\b")
+        for ((file, text) in files) {
+            for (word in listOf("CardSignals", "recordSignals", "setImpressionSignals", "trimCardSignals")) assertFalse("$file: $word", word in text)
+            if (file != "db/entities/Impression.kt") for (call in calls(text, "Impression(")) assertFalse("$file: $call", "signals" in call)
+            assertFalse(file, intoImpression.containsMatchIn(text))
+        }
+        // The column stays as schema 27 has it, null on every card, so a database at 27 opens as it did.
+        assertTrue("val signals: String? = null," in files.getValue("db/entities/Impression.kt"))
+        // And never a card goes: How it's doing counts every card ever seen, Rebuild and the two Forgets replay every
+        // card learned from.
+        assertFalse("DELETE FROM impression" in files.getValue("db/ListenSql.kt"))
     }
 }

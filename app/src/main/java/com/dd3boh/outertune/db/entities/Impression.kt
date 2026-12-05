@@ -69,11 +69,9 @@ data class Impression(
      */
     @ColumnInfo(defaultValue = "0") val sources: Int = 0,
     /**
-     * What the 0.14 engine would have known of the card when it was shown: the new Auto's ranker signals for a song of
-     * the ranker's pool, and step 4's vote of the songs heard lately that name it, as
-     * [com.dd3boh.outertune.engine.CardSignals] writes them. Null where the engine's input was not at hand, on every
-     * row from before 0.13.5, which started recording it, and once the card is past 90 days or the newest 20,000
-     * (ListenDao.trimCardSignals); nothing reads it yet.
+     * Schema 27's column for the ranking signals 0.13.5's first builds kept with each card for the 0.14 engine. Nothing
+     * writes it since 5 Dec 2026, and nothing ever read it: the 0.14 engine's learned order works its own features out
+     * from the listen log. It stays, null on every new card, so a database at 27 opens as it did.
      */
     val signals: String? = null,
 )

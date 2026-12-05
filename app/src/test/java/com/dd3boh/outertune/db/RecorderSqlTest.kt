@@ -14,7 +14,7 @@ import java.sql.Connection
 
 /**
  * 0.13.5's recorder's SQL (ListenSql), the same text the DAO runs, over the schema Room exported for this version:
- * time on screen, a card's signals, an unlike's like, and the impression log kept to 90 days and its cap.
+ * time on screen and an unlike's like.
  */
 class RecorderSqlTest {
     private lateinit var db: Connection
@@ -44,9 +44,8 @@ class RecorderSqlTest {
         st.executeQuery(sql).use { rs -> buildList { while (rs.next()) add((1..rs.metaData.columnCount).map { rs.getString(it) }) } }
     }
 
-    private fun impression(id: Long, build: Long, song: String, slot: Int, visibleAt: Long?, signals: String? = null) =
-        exec("INSERT INTO impression(id, buildId, songId, slot, visibleAt, signals) VALUES ($id, $build, '$song', $slot, ${visibleAt ?: "NULL"}, " +
-            "${signals?.let { "'$it'" } ?: "NULL"})")
+    private fun impression(id: Long, build: Long, song: String, slot: Int, visibleAt: Long?) =
+        exec("INSERT INTO impression(id, buildId, songId, slot, visibleAt) VALUES ($id, $build, '$song', $slot, ${visibleAt ?: "NULL"})")
 
     @Test
     fun `time on screen adds up on the card of that build and slot, and nothing else`() {
@@ -61,15 +60,6 @@ class RecorderSqlTest {
     }
 
     @Test
-    fun `a card's signals land once, on the card of that build, never over ones already there`() {
-        impression(1, 1, "a", 0, now)
-        impression(2, 2, "a", 0, now)
-        run(ListenSql.SET_SIGNALS, "signals" to "1||0.5000", "buildId" to 1, "songId" to "a")
-        run(ListenSql.SET_SIGNALS, "signals" to "1||0.9999", "buildId" to 1, "songId" to "a")
-        assertEquals(listOf(listOf("1", "1||0.5000"), listOf("2", null)), rows("SELECT id, signals FROM impression ORDER BY id"))
-    }
-
-    @Test
     fun `an unlike's row knows whether the song is liked and since when`() {
         assertEquals(listOf(listOf("1", "${now - 10 * day}")), rows(ListenSql.LIKE_OF.replace(":songId", "'a'")))
         assertEquals(listOf(listOf("0", null)), rows(ListenSql.LIKE_OF.replace(":songId", "'b'")))
@@ -79,38 +69,5 @@ class RecorderSqlTest {
         assertEquals(-1f, ListenSql.daysLiked(null, now), 0f)
         // A like dated after now (a clock moved back) stood for no time, never for less.
         assertEquals(0f, ListenSql.daysLiked(now + day, now), 0f)
-    }
-
-    @Test
-    fun `a card keeps its signals for the newest 90 days, and the card itself for ever`() {
-        impression(1, 1, "a", 0, now - 120 * day, "1||0.1000")
-        impression(2, 1, "b", 1, now - 91 * day, "1||0.2000")
-        impression(3, 1, "c", 2, now - 89 * day, "1||0.3000")
-        impression(4, 2, "a", 0, now, "1||0.4000")
-        impression(5, 2, "b", 1, null, "1||0.5000")
-        exec("UPDATE impression SET visibleMs = 2500, gradedAt = 1, outcome = 1, appliedAt = 2, u = 1 WHERE id = 1")
-        run(ListenSql.TRIM_OLD_SIGNALS, "before" to now - ListenSql.IMPRESSION_DAYS * day)
-        assertEquals(listOf(listOf("1", null), listOf("2", null), listOf("3", "1||0.3000"), listOf("4", "1||0.4000"), listOf("5", "1||0.5000")),
-            rows("SELECT id, signals FROM impression ORDER BY id"))
-        // The old card is as How it's doing and Rebuild knew it: graded, applied, its time on screen.
-        assertEquals(listOf(listOf("2500", "1", "1", "2")), rows("SELECT visibleMs, gradedAt, outcome, appliedAt FROM impression WHERE id = 1"))
-    }
-
-    @Test
-    fun `and at most the cap of the newest cards keep them`() {
-        for (i in 1..12) impression(i.toLong(), 1, "a", i, now, "1||0.${i}000")
-        run(ListenSql.TRIM_SIGNALS_OVER_CAP, "cap" to 5)
-        assertEquals((1..12).map { listOf("$it", if (it >= 8) "1||0.${it}000" else null) }, rows("SELECT id, signals FROM impression ORDER BY id"))
-        // Under the cap, nothing changes; and every card is still there.
-        run(ListenSql.TRIM_SIGNALS_OVER_CAP, "cap" to 50)
-        assertEquals(5, rows("SELECT id FROM impression WHERE signals IS NOT NULL").size)
-        assertEquals(12, rows("SELECT id FROM impression").size)
-    }
-
-    @Test
-    fun `the cap holds the signals to a few megabytes`() {
-        // About 110 bytes of signals a card (RecorderSizeTest): some 2.2 MB at the cap.
-        assertEquals(20_000, ListenSql.IMPRESSION_CAP)
-        assertEquals(90, ListenSql.IMPRESSION_DAYS)
     }
 }

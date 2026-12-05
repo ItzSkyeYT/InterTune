@@ -65,32 +65,6 @@ object ListenSql {
      */
     const val ADD_VISIBLE_MS = "UPDATE impression SET visibleMs = visibleMs + :ms WHERE buildId = :buildId AND slot = :slot AND :ms > 0"
 
-    /** The signals of a card of build [buildId] whose impression was written before they were worked out. */
-    const val SET_SIGNALS = "UPDATE impression SET signals = :signals WHERE buildId = :buildId AND songId = :songId AND signals IS NULL"
-
-    /**
-     * How long a card keeps what the recorder adds to it, its signals: the newest 90 days (the plan for 0.13.5: "the
-     * newest 90 days, a few megabytes at most"). The card itself stays, as it always has: How it's doing counts every
-     * card ever seen, and Rebuild, Forget this session and Forget today replay every card the learning took in, so a
-     * card let go would take those numbers and that learning with it.
-     */
-    const val IMPRESSION_DAYS = 90
-
-    /**
-     * And at most this many cards keep their signals, whatever their age, so a phone that shows hundreds of cards a day
-     * stays at a few megabytes: about 110 bytes of signals a card (RecorderSizeTest), some 2.2 MB at the cap.
-     */
-    const val IMPRESSION_CAP = 20_000
-
-    /** The signals of the cards shown before :before. A pool pick is dated by its build, as it is written. */
-    const val TRIM_OLD_SIGNALS = "UPDATE impression SET signals = NULL WHERE signals IS NOT NULL AND visibleAt IS NOT NULL AND visibleAt < :before"
-
-    /** The signals of the cards beyond the newest :cap, by id (ids only grow). With fewer, the inner select is empty. */
-    const val TRIM_SIGNALS_OVER_CAP = """
-        UPDATE impression SET signals = NULL
-        WHERE signals IS NOT NULL AND id <= (SELECT id FROM impression ORDER BY id DESC LIMIT 1 OFFSET :cap)
-    """
-
     /** How many days a like stored at [likedDate] had stood at [nowStored], both as Converters stores them; -1 with no date. */
     fun daysLiked(likedDate: Long?, nowStored: Long): Float =
         if (likedDate == null) -1f else ((nowStored - likedDate).coerceAtLeast(0L) / 86_400_000.0).toFloat()

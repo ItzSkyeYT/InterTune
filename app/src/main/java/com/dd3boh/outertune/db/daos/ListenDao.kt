@@ -112,24 +112,6 @@ interface ListenDao {
     @Query(ListenSql.ADD_VISIBLE_MS)
     fun addVisibleMs(buildId: Long, slot: Int, ms: Long)
 
-    @Query(ListenSql.SET_SIGNALS)
-    fun setImpressionSignals(buildId: Long, songId: String, signals: String)
-
-    @Query(ListenSql.TRIM_OLD_SIGNALS)
-    fun trimOldSignals(before: Long): Int
-
-    @Query(ListenSql.TRIM_SIGNALS_OVER_CAP)
-    fun trimSignalsOverCap(cap: Int): Int
-
-    /**
-     * The recorder's signals kept on the cards of the newest [ListenSql.IMPRESSION_DAYS] days, at most
-     * [ListenSql.IMPRESSION_CAP] of them; every card itself stays, as before 0.13.5 (ListenSql.IMPRESSION_DAYS says why):
-     * how many went. On the service's start, with the other upkeep of the log.
-     */
-    @Transaction
-    fun trimCardSignals(now: Long): Int =
-        trimOldSignals(now - ListenSql.IMPRESSION_DAYS * 86_400_000L) + trimSignalsOverCap(ListenSql.IMPRESSION_CAP)
-
     @Query("UPDATE impression SET tappedAt = :at WHERE id = :id")
     fun markImpressionTapped(id: Long, at: Long)
 
