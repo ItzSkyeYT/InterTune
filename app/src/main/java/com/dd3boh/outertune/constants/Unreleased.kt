@@ -930,6 +930,23 @@ object Unreleased {
     val CAST_PCM = true
 
     /**
+     * Casting to a DLNA speaker adapts to it (his word of 5 Nov 2026: "the casting thing should try
+     * to work on as many speakers as possible, as well as adapt to the speaker"): a song goes down
+     * CastLadder's rungs until one plays, the song as it is, AAC, raw audio at each rate the speaker
+     * lists, WAV, each labelled first as DLNA has it and then plainly. A rung is given up on a
+     * fault, an error the speaker reports, no fetch within 9 s, or a fetch dropped at once
+     * (RungJudge), and the next is tried without the listener doing anything; the rung that played
+     * is remembered for the speaker on the phone only (CastRungMemory) and tried first next time.
+     * The listener hears of a failure only when every rung failed, in words that say what to do
+     * (casting_refused_every_form, casting_never_asked). Raw rungs only with [CAST_PCM].
+     *
+     * Without it a DLNA speaker gets CastFormats' single choice, as before. Its two texts are held
+     * from translators, their French beside them in values-fr. When it is agreed: set this to true,
+     * add its name to ReleasedFlagsTest, and make its texts translatable.
+     */
+    val CAST_LADDER = BuildConfig.PREVIEW_FEATURES
+
+    /**
      * A radio YouTube Music refuses still plays (his word of 4 Nov 2026, after Val's radio of one
      * song and his own try through Orbot: "we need to find a good method to let the users be able to
      * listen to music"). When YouTube Music's own answer is refused or holds nothing but the song,
@@ -1287,6 +1304,21 @@ object Unreleased {
      */
     // On for everyone in 0.13, his yes of 20 Nov 2026: Last.fm stops scrobbling on 1 December.
     val LISTENBRAINZ = true
+
+    /**
+     * ListenBrainz's similar songs in the place Last.fm's had (his question of 23 Nov 2026: barely a week left to
+     * test them before Last.fm's key stops on 1 December). Where the app asked Last.fm for a played song's similar
+     * songs it asks ListenBrainz's open labs API (ListenBrainzSimilar, through ListenBrainzLabs): the song named by
+     * its title and artist, then the recordings people play near it, matched to songs on the phone (SimilarMatch)
+     * and kept as a source of their own (RelatedSongMap.SOURCE_LISTENBRAINZ). A song it has nothing for keeps
+     * YouTube's list, as a song Last.fm did not know did. No account, no token. The same choice as Last.fm's
+     * (Similar songs from, the setup question, the card), its words saying ListenBrainz; those texts are held from
+     * translators, French beside them. Measured on 18 Nov 2026 (experiments/recs-trial-1118/REPORT.md): far ahead
+     * of YouTube's list where it answers, which is about a third of today's songs. Without the flag everything is
+     * as before: Last.fm in that place until 1 December, YouTube alone after. To ship: set this to true and add it
+     * to ReleasedFlagsTest.
+     */
+    val LB_SIMILAR = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his

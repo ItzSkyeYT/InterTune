@@ -212,8 +212,8 @@ object ProblemLog {
     }
 
     /**
-     * What is copied: the build, the phone and where the app came from ([installedFrom]), the
-     * [settings] that bear on the problem, then the [trail] of what was done before it, then the
+     * What is copied: the build, the phone and where the app came from ([installedFrom]), the tester's number where there is one,
+     * the [settings] that bear on the problem, then the [trail] of what was done before it, then the
      * lines, then the last times the music stopped with nobody asking
      * ([com.dd3boh.outertune.playback.StopReasons]). Those come last because [fitted] keeps the
      * end, and they outlive the process the lines above belong to. The settings and the steps are
@@ -230,6 +230,11 @@ object ProblemLog {
         phoneNow: String? = null,
         /** How playback has gone this run, for this run's report only (PlayHealth); an earlier run's is in its lines. */
         playback: String? = null,
+        /**
+         * Who sent it, when it comes from a build for testers: the tester's number, which names them to the staff and opens
+         * nothing. Never their code, which opens builds, and a report can end up public.
+         */
+        testerNumber: Int? = null,
         /** The settings that matter for what went wrong ([ReportSettings.lines]), changed from the default first. */
         settings: List<String> = emptyList(),
         /** The steps before the problem ([ReportTrail.View.text]): this run's only, they are not kept past it. */
@@ -238,6 +243,7 @@ object ProblemLog {
         appendLine("InterTune $build")
         appendLine(device)
         appendLine("Installed from: $installedFrom")
+        testerNumber?.let { appendLine("Tester number: $it") }
         phoneNow?.let { appendLine("Phone now: $it") }
         playback?.let { appendLine("Playback this run: $it") }
         settings.forEach { appendLine(it) }

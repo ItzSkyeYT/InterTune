@@ -78,6 +78,7 @@ import com.dd3boh.outertune.constants.ReportWayKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.playback.PlayHealth
 import com.dd3boh.outertune.playback.StopReasons
+import com.dd3boh.outertune.testerlock.TesterLock
 import com.dd3boh.outertune.utils.PhoneState
 import com.dd3boh.outertune.utils.ProblemLog
 import com.dd3boh.outertune.utils.ReportExtras
@@ -120,6 +121,13 @@ private const val FIRST_SHOWN = 4
  * are dated, and they outlive the run they ended. Where the app came from is asked once for all
  * of them: Android keeps only the latest install's.
  */
+/** The forms in .github/ISSUE_TEMPLATE the report opens: everyone's, and the testers' own. */
+private const val BUG_FORM = "bug_report.yml"
+private const val TESTER_FORM = "tester_report.yml"
+// The ids of the "What happened" box in each form: .github/ISSUE_TEMPLATE/*.yml.
+private const val BUG_WHAT_KEY = "what-happens"
+private const val TESTER_WHAT_KEY = "what"
+
 private class LogChoice(
     val run: RunLogs.Run?,
     val excerpt: ProblemLog.Excerpt,
@@ -127,6 +135,8 @@ private class LogChoice(
     val installedFrom: String,
     val phoneNow: String,
     val playback: String? = null,
+    /** A build for testers names the tester who sends the report: their number, never their code. Null in every other build. */
+    val testerNumber: Int? = null,
     /** The settings that bear on the problem and the steps before it ([ReportExtras]): empty and null without Unreleased.REPORT_PLUS. */
     val settings: List<String> = emptyList(),
     val trail: String? = null,
@@ -143,6 +153,7 @@ private class LogChoice(
     val hasExtras: Boolean get() = settings.isNotEmpty() || trail != null
     fun report(): String = ProblemLog.report(
         excerpt, build = build, installedFrom = installedFrom, phoneNow = phoneNow, playback = playback, stops = stops, started = run?.started,
+        testerNumber = testerNumber,
         settings = settings, trail = trail,
     )
 }
@@ -184,6 +195,8 @@ fun ProblemReportDialog(
             val phoneNow = PhoneState.read(context).describe()
             // How playback has gone since the app started: this run's only, see PlayHealth.
             val playback = PlayHealth.thisRun.describe(SystemClock.elapsedRealtime())
+            // Whoever sends a report from a build for testers: their number, for every run listed, since it is the sender's.
+            val tester = TesterLock.testerNumber(context)
             // The settings that bear on the problem and the steps before it: this run's steps only, an earlier run's are gone.
             val plus = Unreleased.REPORT_PLUS
             val prefs = context.dataStore.current
@@ -193,14 +206,14 @@ fun ProblemReportDialog(
             val extrasNow = if (plus) ReportExtras.forLog(lines, excerptNow, prefs, ReportTrail.thisRun, at, facts) else null
             val now = LogChoice(
                 null, excerptNow, StopReasons.read(context), installedFrom, phoneNow, playback,
-                settings = extrasNow?.settings.orEmpty(), trail = extrasNow?.steps,
+                testerNumber = tester, settings = extrasNow?.settings.orEmpty(), trail = extrasNow?.steps,
             )
             val earlier = if (Unreleased.PREVIOUS_LOGS) {
                 RunLogs.earlier(context).map {
                     val run = RunLogs.read(it)
                     val excerpt = ProblemLog.excerpt(run)
                     val extras = if (plus) ReportExtras.forLog(run, excerpt, prefs, null, at, facts) else null
-                    LogChoice(it, excerpt, emptyList(), installedFrom, phoneNow, settings = extras?.settings.orEmpty())
+                    LogChoice(it, excerpt, emptyList(), installedFrom, phoneNow, testerNumber = tester, settings = extras?.settings.orEmpty())
                 }
             } else emptyList()
             // The newest run in which something went wrong comes first and is the one picked: a
@@ -243,13 +256,17 @@ fun ProblemReportDialog(
     }
 
     val openForm: () -> Unit = {
-        // The form's own boxes, by their ids in .github/ISSUE_TEMPLATE/bug_report.yml.
+        // The form's own boxes, by their ids in .github/ISSUE_TEMPLATE: a tester's report goes to
+        // the testers' short form with their number in it, every other one to the bug form.
+        val tester = choice?.testerNumber
         val form = "${Links.ISSUES}/new".toUri().buildUpon()
-            .appendQueryParameter("template", "bug_report.yml")
+            .appendQueryParameter("template", if (tester != null) TESTER_FORM else BUG_FORM)
             .appendQueryParameter("build", choice?.build ?: ProblemLog.build())
+            .apply { if (tester != null) appendQueryParameter("tester", tester.toString()) }
             .appendQueryParameter("device", ProblemLog.device())
-            // What they typed above, into the form's own box for it (id what-happens).
-            .apply { if (relay && words.what.isNotBlank()) appendQueryParameter("what-happens", words.what.trim().take(FORM_WHAT_LIMIT)) }
+            // What they typed above, into the form's own box for it: the testers' form names it what,
+            // the bug form what-happens (ReportWayTest reads both files).
+            .apply { if (relay && words.what.isNotBlank()) appendQueryParameter(if (tester != null) TESTER_WHAT_KEY else BUG_WHAT_KEY, words.what.trim().take(FORM_WHAT_LIMIT)) }
             .build()
         // The log as much as the link holds: see FORM_LINK_LIMIT.
         val room = FORM_LINK_LIMIT - form.toString().length - "&logs=".length
@@ -489,8 +506,11 @@ internal fun HeldDialog(onDismiss: () -> Unit) {
 }
 
 /** [this], marked as the newest run in which something went wrong, or, [older], as one from an older version. */
-private fun LogChoice.marked(older: Boolean) =
-    LogChoice(run, excerpt, stops, installedFrom, phoneNow, playback, settings, trail, latestProblem = !older, olderProblem = older)
+private fun LogChoice.marked(older: Boolean) = LogChoice(
+    run, excerpt, stops, installedFrom, phoneNow,
+    playback = playback, testerNumber = testerNumber, settings = settings, trail = trail,
+    latestProblem = !older, olderProblem = older,
+)
 
 /**
  * [items], newest first, with the newest that [hasProblem] moved to the front, and its place there

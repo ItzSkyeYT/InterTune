@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.engine
 
+import kotlin.math.ln
 import kotlin.math.ceil
 import kotlin.random.Random
 
@@ -107,6 +108,8 @@ object EngineRow {
         neverPlayed: Boolean = false,
         chip: Int = ContextChip.AUTO,
         stored: Lean = Lean.AUTO,
+        /** Familiar first with the mix learned: the row's new cards (MixShare), the rest the lead lane's. */
+        mixNewCards: Int? = null,
     ): Shape {
         val lean = Lean.applied(stored, chip, neverPlayed)
         // Discover is songs never heard, every card: the Discover something new row's rule.
@@ -118,8 +121,16 @@ object EngineRow {
         }
         val autoQuotas = quotas(p.rowSize, dial, onlyNew, chipParams)
         val lead = lean.lane
-        // A mood keeps the dial, as under Auto.
-        val now = if (lead == null) autoQuotas else quotas(p.rowSize, dial.coerceIn(0.0, 1.0), false, p, lean)
+        // A mood keeps the dial, as under Auto. With the mix learned the places left are the new
+        // songs', so none of them go to Rediscover, which has nothing new to give: an empty lane
+        // hands its place back to the familiar lead.
+        val mix = lean == Lean.FAMILIAR && mixNewCards != null
+        val now = if (lead == null) autoQuotas
+            else quotas(p.rowSize, dial.coerceIn(0.0, 1.0), false, when {
+                mix && p.mixNewFromAll -> p.copy(rediscoverShare = 0.0, artistShare = 0.0, exploreBase = 0.0, exploreSpan = 0.0)
+                mix -> p.copy(rediscoverShare = 0.0)
+                else -> p
+            }, lean, leadCards = if (mix) p.rowSize - mixNewCards!! else p.leanCards)
         return Shape(lean, lead, now, autoQuotas, onlyNew, p.rowSize)
     }
 
@@ -149,8 +160,10 @@ object EngineRow {
     ): BuiltRow {
         val stats = LibraryStats(input, p)
         val groups = VersionGroups(input.songs.values, input.versionLinks)
+        val share = if (p.mixLearned && stored == Lean.FAMILIAR) MixShare.of(input, groups, p) else null
+        val mixNew = share?.let { MixShare.newCards(it, p) }
         val heard = heardOf(input)
-        val shape = shape(p, dial, neverPlayed, input.chip, stored)
+        val shape = shape(p, dial, neverPlayed, input.chip, stored, mixNew)
         // No lean to follow: the ordinary row, from the caller's dice as they come.
         if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, weights, p, shape, random, lastFmShare))
 
@@ -161,7 +174,7 @@ object EngineRow {
         // A leaned row long enough to show stands, even where Auto's would have been longer.
         val dice = RememberedDice(random)
         val leaned = row(input, stats, groups, heard, weights, p, shape, dice, lastFmShare)
-        if (leaned != null && leaned.cards.size >= p.minCards) return leaned
+        if (leaned != null && leaned.cards.size >= p.minCards) return if (share != null && leaned.lean == Lean.FAMILIAR) leaned.copy(mixShare = share) else leaned
         val auto = checkNotNull(row(input, stats, groups, heard, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare))
         return when {
             leaned == null -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = true))
@@ -256,7 +269,9 @@ object EngineRow {
         // heard well in the last few hours. Beyond those hours a song heard well is what the
         // Again lane is for: what the listener comes back to, with satiation as the brake.
         val excludedGroups = HashSet<String>()
-        seeds.forEach { excludedGroups += groups.groupOf(it) }
+        // Seeds are a listener's strongest songs, and under Familiar first they are what the row
+        // is for: barred, they were the picks no row could hold (11% of next picks on one history).
+        if (lean != Lean.FAMILIAR) seeds.forEach { excludedGroups += groups.groupOf(it) }
         val justPlayedCut = input.now - p.engineFreshHours * 3_600_000.0
         val session = currentSessionId(input.listens)
         for (l in input.listens) {
@@ -353,11 +368,13 @@ object EngineRow {
         }
         val artistRank = sampledArtists.withIndex().associate { it.value to it.index }
         val quietCut = input.now - p.artistLaneQuietDays * day
-        // Under Your artists the source is every song of theirs the table holds, heard or not,
-        // since "more from" is the promise. It is written out as a clause of its own so that
-        // tightening the clause after it can never empty the lean.
+        // Every song the table holds by the lane's artists, heard or not, under every lean. A clause
+        // stood here that kept other leans to library and liked songs, followed by "|| true", which
+        // had already set it aside; the code now says what the lane does. Unplayed songs of these
+        // artists were played from their cards about twice as often as the explore lane's on one
+        // real history (16 Oct 2026), so the wider source is kept.
         val artistLane = input.songs.values
-            .filter { it.artistId != null && it.artistId in artistRank && (lean == Lean.ARTIST || it.inLibrary || it.liked || true) }
+            .filter { it.artistId != null && it.artistId in artistRank }
             .filter { (stats.songs[it.id]?.lastStartedAt ?: 0L) < quietCut }
             .mapNotNull { candidate(it.id, Lane.ARTIST) }
             .sortedWith(compareByDescending<Candidate> { it.z }.thenBy { artistRank[it.artistId] ?: Int.MAX_VALUE })
@@ -366,8 +383,27 @@ object EngineRow {
         val leadArtistCap = if (lean != Lean.ARTIST || shape.lead == null) p.maxPerArtist else leadArtistCap(artistLane.mapNotNullTo(HashSet()) { it.artistId }.size, p)
 
         // Again: heard well inside the window but not inside the fresh hours, strongest first.
+        // Under Familiar first: every song heard well, at any age, outside the fresh hours, in the
+        // order of the steeper recency score, which also stands in for the score the assembly
+        // samples the lane's second half by (its log, as ACT-R's activation is a log).
         val againCut = input.now - p.againWindowDays * day
-        val again = stats.songs.entries
+        val again = if (lean == Lean.FAMILIAR) {
+            // With the ranker on, its score orders the lane and stands in for the sampling score too.
+            val ranked = if (p.familiarRanker) FamiliarRanker.scores(input, p) else null
+            // A card shown and passed over comes back lower, as everywhere else in the engine: the
+            // penalty at its learned weight joins the order's own score. Without it a favourite
+            // scrolled past held its place on every refresh; no replay can show that, having no
+            // cards passed over in it.
+            val passedOver = weights[Features.names[Features.IMP]]
+            stats.songs.entries
+                .filter { it.value.goodListens > 0 && it.value.lastGoodAt <= justPlayedCut && it.value.familiarScore > 0 }
+                .map { e -> e to (if (ranked != null) ranked[e.key] ?: -1e9 else ln(e.value.familiarScore)) }
+                .sortedByDescending { it.second }.take(200)
+                .mapNotNull { (e, z) ->
+                    candidate(e.key, Lane.AGAIN)?.let { c -> Candidate(c.songId, c.lane, c.x, z + passedOver * c.x[Features.IMP], c.seedId, c.artistId, c.group, c.sources) }
+                }
+                .sortedByDescending { it.z }
+        } else stats.songs.entries
             .filter { it.value.lastGoodAt in againCut.toLong()..(justPlayedCut.toLong()) }
             .sortedByDescending { it.value.activation }.take(200)
             .mapNotNull { candidate(it.key, Lane.AGAIN) }
@@ -404,10 +440,39 @@ object EngineRow {
             explore = (explore + exploreAll.filter { it.x[Features.NOVEL] == 0.5 && fits(it) }.sortedByDescending { it.z })
         }
 
-        // Never Again, Your artists or Rediscover there, whose songs are known by what they are:
-        // related songs never heard fill in where the new-to-you lane runs short, and nothing else.
+        // With the mix learned and its new songs from one list: every new song a related list
+        // points to, scored by the summed Familiar first score of the songs whose lists name it, so
+        // a song related to much of what someone loves lately comes first. Its seed, for the
+        // caption and the three-a-seed rule, is the strongest of those songs.
+        fun newFromAll(): List<Candidate> {
+            val score = HashMap<String, Double>()
+            val bestSeed = HashMap<String, Pair<String, Double>>()
+            val bits = HashMap<String, Int>()
+            for (e in input.edges) {
+                val f = stats.songs[e.seedId]?.familiarScore ?: continue
+                if (f <= 0) continue
+                score.merge(e.songId, f, Double::plus)
+                bits[e.songId] = (bits[e.songId] ?: 0) or (e.sources and Provenance.SOURCES)
+                if ((bestSeed[e.songId]?.second ?: 0.0) < f) bestSeed[e.songId] = e.seedId to f
+            }
+            // New by version group, as x_novel counts it, checked before any features are worked out.
+            return score.entries.sortedByDescending { it.value }.asSequence()
+                .filter { groups.groupOf(it.key) !in ctx.heardWellGroups }
+                .mapNotNull { (id, s) ->
+                    candidate(id, Lane.RELATED)?.let { c -> Candidate(c.songId, c.lane, c.x, ln(s), bestSeed[id]?.first, c.artistId, c.group, bits[id] ?: 0) }
+                }.take(p.leanLaneTrim).toList()
+        }
+
+        // Discover's rows take no Again, Your artists or Rediscover, whose songs are known by what
+        // they are: related songs never heard fill in where the new-to-you lane runs short.
         val lanes = when {
             shape.onlyNew -> mapOf(Lane.EXPLORE to explore, Lane.RELATED to related.filter { neverHeard(it.songId) })
+            // Familiar first with the mix learned: the songs heard well are the lead lane's, so the
+            // other lanes give only what is new, and the row's new cards are the share it was given.
+            lean == Lean.FAMILIAR && p.mixLearned && p.mixNewFromAll -> mapOf(Lane.AGAIN to again, Lane.RELATED to newFromAll(),
+                Lane.ARTIST to emptyList(), Lane.REDISCOVER to emptyList(), Lane.EXPLORE to emptyList())
+            lean == Lean.FAMILIAR && p.mixLearned -> mapOf(Lane.AGAIN to again, Lane.RELATED to related.filter { it.x[Features.NOVEL] >= 0.5 },
+                Lane.ARTIST to artistLane.filter { it.x[Features.NOVEL] >= 0.5 }, Lane.REDISCOVER to emptyList(), Lane.EXPLORE to explore)
             else -> mapOf(Lane.RELATED to related, Lane.AGAIN to again, Lane.ARTIST to artistLane, Lane.REDISCOVER to rediscover, Lane.EXPLORE to explore)
         }.let { m -> if (lead == null) m else m + (lead to m[lead].orEmpty().take(p.leanLaneTrim)) }
         // The lean has nothing to give: the caller builds Auto's row instead.

@@ -137,6 +137,7 @@ import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.TogetherNameKey
 import com.dd3boh.outertune.constants.TogetherRelaysKey
+import com.dd3boh.outertune.constants.TogetherShowTimingKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.PlayerConnection
@@ -152,6 +153,7 @@ import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.shrinkToFit
 import com.dd3boh.outertune.utils.NotificationAsk
 import com.dd3boh.outertune.utils.dataStore
+import com.dd3boh.outertune.utils.rememberPreference
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.shareSheet
@@ -450,6 +452,7 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
     val status by room.status.collectAsState()
+    val showTiming by rememberPreference(TogetherShowTimingKey, defaultValue = false)
     val copied = stringResource(R.string.together_copied)
     // One short line and the link, the code inside it (Ti-Die, #testers 21 Nov 2026: chat apps show the link's preview;
     // his pick of the same day).
@@ -651,7 +654,8 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 status.songUnavailable -> SongUnavailable()
                 // A line too slow to keep up: said plainly, in place of "Catching up" for good (DataWait).
                 status.tooSlow -> RoomTooSlow()
-                else -> SyncMeter(status.driftMs, status.locked, status.toleranceMs)
+                // How close this phone follows is for those who want to see it (Settings > Listen together).
+                else -> if (showTiming) SyncMeter(status.driftMs, status.locked, status.toleranceMs)
             }
         }
         if (status.leading) status.lastSuggestion?.let {

@@ -40,6 +40,46 @@ data class EngineParams(
     // ---- Activation and its neighbours
     /** ACT-R's relistening decay. */
     val activationDecay: Double = 0.5,
+    /**
+     * The decay Familiar first ranks by (Lean.FAMILIAR): recent listens weigh more than in
+     * [activationDecay]. 1.0 held the session's first song best across 467 Last.fm listeners, the
+     * value chosen on 474 others (experiments/features/recs-bakeoff, 16 Oct 2026).
+     */
+    val familiarDecay: Double = 1.0,
+    /**
+     * Familiar first with the mix learned (a test, see MixShare): the row's new cards follow the
+     * listener's own share of new songs, from [mixNewMin] to [mixNewMax] of the twenty, and every
+     * other card is a familiar one. Off, Familiar first keeps its fixed [leanCards].
+     */
+    val mixLearned: Boolean = false,
+    /** Familiar first orders its songs by FamiliarRanker's eighteen signals instead of [familiarDecay] alone (a test). */
+    val familiarRanker: Boolean = false,
+    /**
+     * With the mix learned, every new card comes from one list: the new songs most related to all
+     * the listener has heard well, each related list weighed by its song's [familiarDecay] score,
+     * instead of the related, artist and explore lanes from a few sampled seeds (a test). Across
+     * 467 Last.fm listeners such a list's songs were played within the week 4.0 times in 100, the
+     * engine's new cards 2.4 (experiments/features/recs-crowd/new_sources.py, 16 Oct 2026).
+     */
+    val mixNewFromAll: Boolean = false,
+    /**
+     * Four, not two: across 467 Last.fm listeners a floor of four held the session's first song as
+     * often as two (14.7 against 14.6 in 100) and offered half a card more of new songs, two more
+     * to someone who mostly replays (experiments/features/recs-crowd/runs/mix-467x10, 16 Oct 2026).
+     */
+    val mixNewMin: Int = 4,
+    val mixNewMax: Int = 10,
+    /**
+     * New cards added to or taken from the learned number by the Adventurousness slider under the
+     * new Auto (MixShare.nudge), up to [MixShare.NUDGE] either way. Nudged, the row may hold from
+     * one new card to [MixShare.NUDGED_MAX]; never none, or it could not learn that more are wanted.
+     */
+    val mixNudge: Int = 0,
+    /** The share is read over this many of the latest listens heard well, those started from the engine's own rows left out. */
+    val mixWindowListens: Int = 300,
+    /** Where the share starts on a new install, and how many listens that start counts as. */
+    val mixPrior: Double = 0.25,
+    val mixPriorListens: Double = 30.0,
     /** A song counts at most this many listens per session in its activation, so a loop is not a thousand votes. */
     val activationPerSession: Int = 3,
     /** A usable like is a pseudo-listen worth this at its instant. */

@@ -102,7 +102,9 @@ import com.dd3boh.outertune.constants.FollowPhoneSaverKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.cast.CastFormats
 import com.dd3boh.outertune.cast.CastNetwork
+import com.dd3boh.outertune.cast.CastRungMemory
 import com.dd3boh.outertune.cast.CastServer
+import com.dd3boh.outertune.cast.CastWords
 import com.dd3boh.outertune.cast.ReceiverLink
 import com.dd3boh.outertune.cast.ReceiverStatus
 import com.dd3boh.outertune.constants.AutoLoadMoreKey
@@ -122,6 +124,8 @@ import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleShuffle
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleStartRadio
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
 import com.dd3boh.outertune.constants.LastFmCaughtUpAtKey
+import com.dd3boh.outertune.constants.ListenBrainzCaughtUpAtKey
+import com.dd3boh.outertune.constants.ListenBrainzSimilarSinceKey
 import com.dd3boh.outertune.constants.SimilarSource
 import com.dd3boh.outertune.constants.PauseRemoteListenHistoryKey
 import com.dd3boh.outertune.constants.HeadTracking3dKey
@@ -253,6 +257,7 @@ import com.dd3boh.outertune.together.orderHeldLine
 import com.dd3boh.outertune.together.RoomTap
 import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.together.RoomCode
+import com.dd3boh.outertune.together.RoomOnTv
 import com.dd3boh.outertune.together.RoomMemory
 import com.dd3boh.outertune.together.RoomWay
 import com.dd3boh.outertune.together.WhoAdded
@@ -270,6 +275,7 @@ import com.dd3boh.outertune.utils.LoudnessRepair
 import com.dd3boh.outertune.utils.NetworkConnectivityObserver
 import com.dd3boh.outertune.utils.Scrobbler
 import com.dd3boh.outertune.utils.LastFmSimilar
+import com.dd3boh.outertune.utils.ListenBrainzSimilar
 import com.dd3boh.outertune.utils.similarSourceOf
 import com.dd3boh.outertune.utils.SyncUtils
 import com.dd3boh.outertune.utils.FailureMemo
@@ -805,6 +811,10 @@ class MusicService : MediaLibraryService(),
 
     @Inject
     lateinit var lastFmSimilar: LastFmSimilar
+
+    /** In Last.fm's place for similar songs with Unreleased.LB_SIMILAR, asked where lastFmSimilar was. */
+    @Inject
+    lateinit var listenBrainzSimilar: ListenBrainzSimilar
 
     lateinit var connectivityObserver: NetworkConnectivityObserver
     val waitingForNetworkConnection = MutableStateFlow(false)
@@ -1484,6 +1494,10 @@ class MusicService : MediaLibraryService(),
                 StopReasons.keep(this@MusicService, StopReasons.NOT_IN_FOREGROUND)
             }
         })
+        // The listening room on InterTune's own TV receiver while casting: its name, who is in it and its QR code.
+        if (Unreleased.LISTEN_TOGETHER && Unreleased.CASTING) {
+            RoomOnTv.follow(scope, together) { owner -> if (owner == null) getString(R.string.together_tv_room_plain) else getString(R.string.together_tv_room, owner) }
+        }
         // The app's own language changing: the buttons of the media notification were named in the
         // old one when their layout was last sent, which is not until the next song or press.
         scope.launch {
@@ -1981,7 +1995,9 @@ class MusicService : MediaLibraryService(),
             // launch can settle before this first read. Switched to Both or Last.fm only while
             // running, it also catches up on the songs rows are built around, and it does so once
             // for a listener who said yes but has never caught up. Switched back to YouTube only,
-            // the catch-up stops.
+            // the catch-up stops. With ListenBrainz in Last.fm's place (Unreleased.LB_SIMILAR) all of
+            // it is ListenBrainz's, its catch-up owed once on its own key, and the moment it first
+            // stands beside YouTube is written down, for the split under Both to learn from then on.
             var similarRead = false
             dataStore.data.map { similarSourceOf(it) }.distinctUntilChanged()
                 .collectLatest(scope) { mode ->
@@ -1991,13 +2007,17 @@ class MusicService : MediaLibraryService(),
                     similarRead = true
                     asksLastFm = on
                     if (on) withContext(Dispatchers.IO) {
+                        val listenBrainz = Unreleased.LB_SIMILAR
                         try {
-                            val never = dataStore.data.first()[LastFmCaughtUpAtKey] == null
-                            if ((switchedOn || never) && lastFmSimilar.catchUp())
-                                dataStore.edit { it[LastFmCaughtUpAtKey] = System.currentTimeMillis() }
+                            if (listenBrainz && dataStore.data.first()[ListenBrainzSimilarSinceKey] == null)
+                                dataStore.edit { if (it[ListenBrainzSimilarSinceKey] == null) it[ListenBrainzSimilarSinceKey] = System.currentTimeMillis() }
+                            val caughtUpKey = if (listenBrainz) ListenBrainzCaughtUpAtKey else LastFmCaughtUpAtKey
+                            val never = dataStore.data.first()[caughtUpKey] == null
+                            if ((switchedOn || never) && (if (listenBrainz) listenBrainzSimilar.catchUp() else lastFmSimilar.catchUp()))
+                                dataStore.edit { it[caughtUpKey] = System.currentTimeMillis() }
                         } catch (e: Exception) {
                             if (e is kotlinx.coroutines.CancellationException) throw e
-                            Log.w(TAG, "Last.fm catch-up failed", e)
+                            Log.w(TAG, "${if (listenBrainz) "ListenBrainz" else "Last.fm"} catch-up failed", e)
                         }
                     }
                 }
@@ -2740,12 +2760,13 @@ class MusicService : MediaLibraryService(),
         // Last.fm's similar tracks, when similar songs come from Both or Last.fm only. Asked first
         // because YouTube's lookup below returns early when it fails, and the two do not depend on
         // each other. YouTube's is still fetched either way: Quick picks and the version links
-        // come from it whichever source the engine reads.
-        val similarDone = !asksLastFm || lastFmSimilar.ensure(
-            mediaId,
-            song?.song?.title ?: mediaMetadata.title,
-            mediaMetadata.artists.firstOrNull()?.name,
-        )
+        // come from it whichever source the engine reads. ListenBrainz's in their place with
+        // Unreleased.LB_SIMILAR, asked about the same song by the same names.
+        val similarTitle = song?.song?.title ?: mediaMetadata.title
+        val similarArtist = mediaMetadata.artists.firstOrNull()?.name
+        val similarDone = !asksLastFm ||
+            if (Unreleased.LB_SIMILAR) listenBrainzSimilar.ensure(mediaId, similarTitle, similarArtist)
+            else lastFmSimilar.ensure(mediaId, similarTitle, similarArtist)
         // A list is fetched once, and fetched again after 90 days for at most ten seeds a day,
         // never while YouTube is throttling us. A legacy list of unknown age (fetchedAt 0) stays.
         val fetchedAt = database.relatedFetchedAt(mediaId)
@@ -3238,7 +3259,10 @@ class MusicService : MediaLibraryService(),
                 fun read(block: MusicDatabase.() -> List<Song>): List<MediaMetadata> =
                     filter.blocked.library(database.readOrNull(block).orEmpty()).map { it.toMediaMetadata() }.filterNot(filter.dontPlay::covers)
                 val sources = LocalRadio.Sources(
-                    lastFm = read { radioListedFor(id, RelatedSongMap.SOURCE_LASTFM, n) },
+                    // With ListenBrainz in Last.fm's place (Unreleased.LB_SIMILAR) its list, and Last.fm's
+                    // kept from before for a song it has none for.
+                    lastFm = (if (Unreleased.LB_SIMILAR) read { radioListedFor(id, RelatedSongMap.SOURCE_LISTENBRAINZ, n) } else emptyList())
+                        .ifEmpty { read { radioListedFor(id, RelatedSongMap.SOURCE_LASTFM, n) } },
                     youtube = read { radioListedFor(id, RelatedSongMap.SOURCE_YOUTUBE, n) },
                     heardWith = read { radioHeardWith(id, n) },
                     listing = read { radioListing(id, n) },
@@ -3872,6 +3896,7 @@ class MusicService : MediaLibraryService(),
      * is the one it has.
      */
     private fun applyOffload() {
+        // AutoMix's stage is on the app's own path as well.
         val needsAppPath = spatialUpmixProcessor.enabled || binauralProcessor.enabled || transitionFade.enabled ||
             !equalizerProcessor.settings.isFlat || exoPlayer.skipSilenceEnabled ||
             exoPlayer.playbackParameters != PlaybackParameters.DEFAULT || sleepTimer.isActive ||
@@ -4550,6 +4575,15 @@ class MusicService : MediaLibraryService(),
      * stands, through the analytics listener that stays on it; with no transition behind it, it is
      * recorded as a stop.
      */
+    /** The rung that played on each DLNA speaker (CastLadder), on this phone only. */
+    private val castRungMemory by lazy { CastRungMemory(File(noBackupFilesDir, CastRungMemory.FILE)) }
+
+    /** The listener's words for a song no rung could play on a speaker. */
+    private val castWords = object : CastWords {
+        override fun refusedEveryForm() = getString(R.string.casting_refused_every_form)
+        override fun neverAsked() = getString(R.string.casting_never_asked)
+    }
+
     internal fun handOverTo(link: ReceiverLink, server: CastServer, play: Boolean?, onLost: (ReceiverStatus) -> Unit): RemotePlayer? {
         val routed = routedPlayer ?: return null
         val exo = exoPlayer
@@ -4568,6 +4602,9 @@ class MusicService : MediaLibraryService(),
             repeatMode = exo.repeatMode,
             shuffle = exo.shuffleModeEnabled,
             onLost = onLost,
+            // A DLNA speaker gets the song in the first form that plays there, remembered for it.
+            rungMemory = if (Unreleased.CAST_LADDER) castRungMemory else null,
+            words = castWords,
         )
         exo.removeListener(this)
         isCasting = true
@@ -6074,7 +6111,12 @@ class MusicService : MediaLibraryService(),
         val failedId = PlayBook.itemOf(error, player.currentTimeline) ?: player.currentMediaItem?.mediaId
         // The route the song failed on, read before its address is forgotten: see SongRoutes.
         val failedRoute = streamAddresses.clientOf(failedId)
-        val goOn = badCachedCopy.playerFailed(failedId, error)
+        // While casting with the ladder, a failure is the speaker's: a DLNA speaker has been sent
+        // every form it takes, and the remote player has made its own retry for other receivers.
+        // The song's copy on the phone stays. Throwing it out sent the song again and the ladder
+        // walked once more, half a minute of silence before the message (5 Nov 2026).
+        val speakerGaveUp = isCasting && Unreleased.CAST_LADDER && error.errorCode == PlaybackException.ERROR_CODE_REMOTE_ERROR
+        val goOn = !speakerGaveUp && badCachedCopy.playerFailed(failedId, error)
         if (streamAddresses.playerFailedOn(failedId)) {
             Log.d(TAG, "PLAYING: the player failed on $failedId, its stream address will be asked for again")
         }
@@ -6168,6 +6210,9 @@ class MusicService : MediaLibraryService(),
             if (gaveUp) getString(R.string.error_youtube_not_answering)
             else if (turnedAway) getString(R.string.error_connection_turned_away)
             else if (gone) getString(R.string.err_song_unavailable)
+            // While casting the receiver's own failure is a sentence already (RemotePlayer): it says
+            // which speaker and what to do, and the player's code and a "plr:" only hid it.
+            else if (isCasting && error.errorCode == PlaybackException.ERROR_CODE_REMOTE_ERROR && !error.message.isNullOrBlank()) error.message!!
             else if (signInWanted) getString(if (WhyStopped.signedIn(YouTube.cookie)) R.string.error_connection_turned_away else R.string.error_sign_in_wanted)
             else ErrorText.withoutAddresses("plr: ${error.message} (${error.errorCode}): ${error.cause?.message ?: ""} "),
             Toast.LENGTH_LONG

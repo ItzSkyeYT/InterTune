@@ -222,6 +222,7 @@ import com.dd3boh.outertune.ui.dialog.TogetherProposalCard
 import com.dd3boh.outertune.ui.dialog.RoomTourOnFirstRoom
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.together.RoomCode
+import com.dd3boh.outertune.testerlock.TesterLock
 import com.dd3boh.outertune.utils.urlEncode
 import com.dd3boh.outertune.ui.component.rememberFeltHaptics
 import com.dd3boh.outertune.ui.component.LocalHiddenByPlayer
@@ -888,6 +889,9 @@ class MainActivity : ComponentActivity() {
 
         // The window's compositions keep the app's pace: none with animations off (Animations).
         setContent(parent = Animations.recomposer(this)) {
+            // A tester build opens on the tester's code (src/preview, testerlock), and nothing of the
+            // app is drawn or started before the code passes. No other build has a lock: there it is false.
+            if (TesterLock.holds(this@MainActivity)) return@setContent
             Log.v(MAIN_TAG, "RC-1")
             val coroutineScope = rememberCoroutineScope()
             // The window's haptics as the Vibration setting has them (Unreleased.HAPTICS_FEEL, FeltHaptics), handed down

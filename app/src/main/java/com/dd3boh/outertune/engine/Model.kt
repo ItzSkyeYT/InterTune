@@ -223,6 +223,8 @@ data class BuiltRow(
      * graded as the Auto row it is; this only tells the heading what to say.
      */
     val gaveWay: LeanGaveWay? = null,
+    /** With the mix learned, the share of new songs the row was given (MixShare), for the settings page's picture; null otherwise. */
+    val mixShare: Double? = null,
 ) {
     /** The lean the build was for: the one it followed, or the one it gave way on. */
     val asked: Lean get() = gaveWay?.lean ?: lean
@@ -252,7 +254,17 @@ enum class Lean(val code: Int, val lane: Lane?) {
     AUTO(0, null),
     ARTIST(2, Lane.ARTIST),
     FORGOTTEN(3, Lane.REDISCOVER),
-    SIMILAR(4, Lane.RELATED);
+    SIMILAR(4, Lane.RELATED),
+
+    /**
+     * Familiar first, a test (16 Oct 2026), never among the choices (LeanChoice.options): the
+     * Again lane leads with every song heard well, ranked by a steeper recency
+     * ([EngineParams.familiarDecay]), seeds allowed. Across 467 Last.fm listeners, none of them
+     * used to set anything, ranking the familiar this way held the session's first song more often
+     * than any other row tried, for re-listeners and explorers alike
+     * (experiments/features/recs-bakeoff). Reached only by the developer's switch and the replay.
+     */
+    FAMILIAR(5, Lane.AGAIN);
 
     companion object {
         /** Never heard's code, kept on the builds made under it. */

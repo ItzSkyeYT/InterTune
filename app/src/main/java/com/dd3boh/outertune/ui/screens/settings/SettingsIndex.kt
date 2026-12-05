@@ -20,6 +20,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ENABLE_FFMETADATAEX
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.playback.downloadManager.DownloadsSimpleLook
+import com.dd3boh.outertune.testerlock.TesterLock
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.TourTargets
@@ -221,6 +222,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // Listen together, where rooms are offered
     SettingEntry("settings/together", R.string.together_everyone_controls, R.string.together_everyone_controls_explain, there = togetherAvailable),
     SettingEntry("settings/together", R.string.together_name_setting, there = togetherAvailable),
+    SettingEntry("settings/together", R.string.together_show_timing, R.string.together_show_timing_description, there = togetherAvailable),
     SettingEntry("settings/together", R.string.together_tour_entry, there = togetherAvailable),
 
     // Storage and downloads
@@ -289,7 +291,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.show_reasons, R.string.show_reasons_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.adventurousness),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.familiarity),
-    SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.similar_source, words = listOf(R.string.similar_source_youtube, R.string.similar_source_lastfm)),
+    SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.similar_source, words = listOf(R.string.similar_source_youtube, if (Unreleased.LB_SIMILAR) R.string.similar_source_listenbrainz else R.string.similar_source_lastfm)),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.learn_from_listening, R.string.learn_from_listening_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rest_songs_i_skip, R.string.rest_songs_i_skip_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rests_everywhere, R.string.rests_everywhere_description, under = R.string.rest_songs_i_skip),
@@ -634,6 +636,7 @@ internal class SettingsSearchIndex(
     companion object {
         /** In the app's language now, under [appName] where a title names the app. */
         fun of(text: (Int) -> String, engine: Boolean = Unreleased.ENGINE, appName: String = "InterTune") =
-            SettingsSearchIndex(SETTINGS_INDEX, settingsGroups(engine).flatten(), text, appName)
+            // A build for testers adds the Testers page's rows to the written list (TesterLock.testers); the others add none.
+            SettingsSearchIndex(SETTINGS_INDEX + TesterLock.testers?.entries.orEmpty(), settingsGroups(engine).flatten(), text, appName)
     }
 }

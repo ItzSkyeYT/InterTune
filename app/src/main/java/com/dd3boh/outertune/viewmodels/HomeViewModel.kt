@@ -15,10 +15,16 @@ import com.dd3boh.outertune.constants.EngineOverridesKey
 import com.dd3boh.outertune.engine.EngineTuning
 import com.dd3boh.outertune.engine.ContextChip
 import com.dd3boh.outertune.constants.ContextChipKey
+import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.constants.BatteryMode
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.playback.batteryModeNow
 import com.dd3boh.outertune.constants.QuickPicksLeanKey
+import com.dd3boh.outertune.constants.FamiliarFirstKey
+import com.dd3boh.outertune.constants.FamiliarMixKey
+import com.dd3boh.outertune.constants.MixShareKey
+import com.dd3boh.outertune.engine.MixShare
+import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.db.Converters
 import com.dd3boh.outertune.engine.Lean
 import com.dd3boh.outertune.engine.LeanGaveWay
@@ -80,6 +86,9 @@ import com.dd3boh.outertune.engine.SHADOW_ROW_KEY
 import com.dd3boh.outertune.engine.quickPicksRowKey
 import com.dd3boh.outertune.utils.similarSourceOf
 import com.dd3boh.outertune.utils.LastFmSimilar
+import com.dd3boh.outertune.utils.LbSimilar
+import com.dd3boh.outertune.utils.ListenBrainzSimilar
+import com.dd3boh.outertune.constants.ListenBrainzSimilarSinceKey
 import com.dd3boh.outertune.constants.orOffered
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.db.entities.RowBuild
@@ -116,6 +125,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -164,6 +174,7 @@ class HomeViewModel @Inject constructor(
     val database: MusicDatabase,
     val syncUtils: SyncUtils,
     private val lastFmSimilar: LastFmSimilar,
+    private val listenBrainzSimilar: ListenBrainzSimilar,
 ) : ViewModel() {
 
     // ---- Impressions: what Quick picks showed, so the engine can learn from what was passed over.
@@ -333,7 +344,11 @@ class HomeViewModel @Inject constructor(
     private var lastEngineSimilarLastAt: Long? = null
 
     /** What Best recommendations leans toward, as chosen: Auto unless the listener picked one. */
-    private fun storedLean(): Lean = Lean.ofName(context.dataStore[QuickPicksLeanKey])
+    private fun storedLean(): Lean =
+        // The developer's Familiar first, a test of a row that leads with the familiar; never read
+        // in a release, where a restored backup could otherwise bring it.
+        if (BuildConfig.PREVIEW_FEATURES && context.dataStore[FamiliarFirstKey] == true) Lean.FAMILIAR
+        else Lean.ofName(context.dataStore[QuickPicksLeanKey])
 
     /** The choice as it stands, for the first chip's label (and the settings line under it). */
     val quickPicksLean: StateFlow<Lean> = context.dataStore.data
@@ -351,6 +366,14 @@ class HomeViewModel @Inject constructor(
     /** The engine's parameters as the developer page and Familiarity leave them. */
     private fun engineParams(familiarity: Int = context.dataStore.get(FamiliarityKey, 25)): EngineParams =
         EngineTuning.params(EngineTuning.parse(context.dataStore.get(EngineOverridesKey, ""))).withFamiliarity(familiarity / 100.0)
+            // The new Auto as measured on 467 Last.fm listeners: the mix learned, the familiar songs
+            // in the ranker's order, three cards an artist (his choice of 16 Oct 2026).
+            .let {
+                if (BuildConfig.PREVIEW_FEATURES && context.dataStore.get(FamiliarMixKey, false)) it.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3,
+                    // The slider nudges the learned mix there, fewer new songs to the left, more to the right.
+                    mixNudge = MixShare.nudge(context.dataStore.get(AdventurousnessKey, DefaultAdventurousness)))
+                else it
+            }
     /** How many listens carry the current mood chip; below the threshold the row says it is still learning. */
     val engineChipTagged = MutableStateFlow(-1)
 
@@ -614,7 +637,7 @@ class HomeViewModel @Inject constructor(
     private fun lastFmShare(mode: SimilarSource, now: Long): Double? =
         if (mode != SimilarSource.BOTH) null
         else runCatching {
-            SourceMix.share(database.sourceEvidence(now - SourceMix.WINDOW_MS), java.util.TimeZone.getDefault().getOffset(now) / 60_000).share
+            SourceMix.share(database.sourceEvidence(LbSimilar.evidenceSince(now, context.dataStore[ListenBrainzSimilarSinceKey])), java.util.TimeZone.getDefault().getOffset(now) / 60_000).share
         }.onFailure { Log.w("HomeViewModel", "Could not work out the Last.fm share", it) }.getOrDefault(0.5)
 
     init {
@@ -827,6 +850,8 @@ class HomeViewModel @Inject constructor(
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
         else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow).also {
             lastEngineRow = it; lastEngineBuildAt = now; lastEngineSession = session; lastEngineBucket = input.bucket; lastEngineFamiliarity = familiarity; lastEngineChip = chip
+            // The share the row was given, for the Recommendations page's picture of the new Auto.
+            it.mixShare?.let { share -> viewModelScope.launch(Dispatchers.IO) { context.dataStore.edit { prefs -> prefs[MixShareKey] = share.toFloat() } } }
             lastEngineLean = leanNow
             lastEngineSimilarLastAt = if (it.asked == Lean.SIMILAR && session == -1L) runCatching { database.lastListen()?.endedAt }.getOrNull() else null
             Log.d("HomeViewModel", "engine row: ${it.cards.size} cards, ${it.pool.size} in the pool, ${it.seeds.size} seeds, lean ${it.lean} (${it.leanPlaced} of ${it.lean.lane?.let { l -> it.quotas[l] } ?: 0})${it.gaveWay?.let { g -> ", ${g.lean} gave way" }.orEmpty()}, from ${input.songs.size} songs, ${input.listens.size} listens, ${input.edges.size} edges in ${System.currentTimeMillis() - now} ms")
@@ -2000,7 +2025,8 @@ class HomeViewModel @Inject constructor(
             AiFilter.changes.map { Triple(it.mode, it.markedAi, it.notAi) }.distinctUntilChanged().drop(1).collect { tidyRows() }
         }
         viewModelScope.launch {
-            lastFmSimilar.caughtUpAt.drop(1).collect {
+            // ListenBrainz's in Last.fm's place with Unreleased.LB_SIMILAR, whichever has just caught up.
+            merge(lastFmSimilar.caughtUpAt.drop(1), listenBrainzSimilar.caughtUpAt.drop(1)).collect {
                 engineInputCache = null
                 lastEngineBuildAt = 0L
                 // Discover walks the same graph, and without this it kept the old source's row for

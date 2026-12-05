@@ -321,7 +321,14 @@ class EngineReplayTest {
                     val pickGroups = sessionPicks.associateBy { groups.groupOf(it.songId) }
                     val engineBefore = seeded.hits; val relatedBefore = byLane[Lane.RELATED]?.get(1) ?: 0; val classicBefore = qClassic.hits
                     for (rep in 0 until (System.getenv("ENGINE_REPLAY_SEEDS")?.toIntOrNull() ?: 1)) {
-                        val row = EngineRow.build(input, random = Random(i.toLong() + rep * 100_003L))
+                        // ENGINE_REPLAY_LEAN names a lean to build under (FAMILIAR for Familiar first);
+                        // unset, Auto, the row as the app builds it with no lean chosen.
+                        // ENGINE_REPLAY_ARM names the row as the crowd trial does (TrialArm: MIX+newall, FAMILIAR+ranker);
+                        // without it, ENGINE_REPLAY_LEAN and ENGINE_REPLAY_MIXLEARNED=1 as before.
+                        val arm = System.getenv("ENGINE_REPLAY_ARM")?.takeIf { it.isNotBlank() }
+                        val rp = arm?.let(TrialArm::params) ?: if (System.getenv("ENGINE_REPLAY_MIXLEARNED") == "1") EngineParams.DEFAULT.copy(mixLearned = true) else EngineParams.DEFAULT
+                        val lean = arm?.let(TrialArm::lean) ?: Lean.ofName(System.getenv("ENGINE_REPLAY_LEAN"))
+                        val row = EngineRow.build(input, p = rp, random = Random(i.toLong() + rep * 100_003L), stored = lean)
                         score(seeded, row.cards.map { it.songId })
                         for (c in row.cards) {
                             val tally = byLane.getOrPut(c.lane) { IntArray(3) }

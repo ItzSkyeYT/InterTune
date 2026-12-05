@@ -32,7 +32,12 @@ enum class Vibration(
     /** The gentlest step, the app's own at a quarter of Strong's strength. */
     FAINT(1, 0.25f),
 
-    /** Step 2, and what "Light" always was: the view's own feedback, which Android's Touch feedback setting turns off, as for every app. */
+    /**
+     * Step 2, and what "Light" is on the preview line since his pick of 21 Nov 2026 (on phones whose own touch feedback
+     * is firm, the view's feedback that Light was felt as strong as Strong, to dvd and Ti-Die): the app's own feel per
+     * action, softer than Strong, here at 0.4 of its strength. Where the app cannot play its own (before Android 11, no
+     * vibrator), the view's own feedback, as before. Android's Touch feedback setting turns both off, as for every app.
+     */
     LIGHT(2, 0.4f),
 
     /** Step 3, the app's own at half of Strong's strength. */
@@ -139,22 +144,20 @@ fun predefinedFor(feel: Feel): List<Int> = when (feel) {
 /**
  * What [feel] plays under [vibration] on a phone that can do [caps].
  *
- * Off is nothing, Light today's, the steps between it and Strong gentler than Strong (see [scaled] and [gentler]). Strong is the brief's feel per action (experiments/features/haptics-feel/BRIEF.md),
- * played with the best the vibrator has: its primitives where it plays the ones needed, else its predefined effect
- * (unless it says it has none: one that cannot say gets it, and Android plays its own stand-in where the hardware has
- * none), else plain pulses of 20 ms. Below Android 11, where there are no primitives and no answer about effects, and
- * on a phone without a vibrator, Strong is Light's way.
+ * Off is nothing. Strong is the brief's feel per action (experiments/features/haptics-feel/BRIEF.md), played with the
+ * best the vibrator has: its primitives where it plays the ones needed, else its predefined effect (unless it says it
+ * has none: one that cannot say gets it, and Android plays its own stand-in where the hardware has none), else plain
+ * pulses of 20 ms. The steps under it, Light among them (the preview line's softer Light, his pick of 21 Nov 2026), are
+ * the same feel gentler (see [scaled] and [gentler]). Below Android 11, where there are no primitives and no answer
+ * about effects, and on a phone without a vibrator, every step is the view's own feedback ([Buzz.Light]).
  */
 fun buzzFor(feel: Feel, vibration: Vibration, caps: VibratorCaps): Buzz {
-    when (vibration) {
-        Vibration.OFF -> return Buzz.None
-        Vibration.LIGHT -> return Buzz.Light
-        else -> Unit
-    }
+    if (vibration == Vibration.OFF) return Buzz.None
     if (caps.sdk < 30 || !caps.hasVibrator) return Buzz.Light
     val strong = strongBuzz(feel, caps)
     if (vibration == Vibration.STRONG) return strong
-    // The steps under Strong: scaled where the vibrator has amplitude control, else gentler effects one rung down each.
+    // The steps under Strong, Light among them: scaled where the vibrator has amplitude control, else gentler effects
+    // one rung down each.
     return if (caps.amplitudeControl) scaled(strong, feel, vibration.strength) else gentler(feel, vibration, caps)
 }
 

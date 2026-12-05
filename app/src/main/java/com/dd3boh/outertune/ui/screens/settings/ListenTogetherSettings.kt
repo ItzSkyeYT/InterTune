@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.FastForward
@@ -50,6 +51,8 @@ import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.constants.TogetherEveryoneSeeksKey
 import com.dd3boh.outertune.constants.TogetherDelayKey
+import com.dd3boh.outertune.constants.TogetherShowTimingKey
+import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.constants.TogetherNameKey
 import com.dd3boh.outertune.constants.TogetherToleranceKey
 import com.dd3boh.outertune.together.SyncLock
@@ -88,6 +91,7 @@ fun ListenTogetherSettings(
     }
     val (everyoneControls, onEveryoneControlsChange) = rememberPreference(TogetherEveryoneControlsKey, defaultValue = controlsBefore)
     val (delay, onDelayChange) = rememberPreference(TogetherDelayKey, defaultValue = 0)
+    val (showTiming, onShowTimingChange) = rememberPreference(TogetherShowTimingKey, defaultValue = false)
 
     ColumnWithContentPadding(
         modifier = Modifier.fillMaxHeight(),
@@ -163,6 +167,15 @@ fun ListenTogetherSettings(
                 range = 0..TogetherTuning.MAX_DELAY_MS.toInt(),
                 step = 10,
                 onDone = onDelayChange,
+            )
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            SwitchPreference(
+                modifier = Modifier.settingRow(R.string.together_show_timing),
+                title = { Text(stringResource(R.string.together_show_timing)) },
+                description = stringResource(R.string.together_show_timing_description),
+                icon = { Icon(Icons.Rounded.Timer, null) },
+                checked = showTiming,
+                onCheckedChange = onShowTimingChange,
             )
         }
         Spacer(Modifier.height(16.dp))

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The gate of a tester build (testerlock): the Preview and the Tester build have these, no release does.
+    They live in res-lock because both build types take the folder (app/build.gradle.kts). Kept out of
+    strings-ot.xml, so they never go to Weblate; the French is beside them in values-fr.
+-->
+<resources>
+    <string name="tester_lock_title">Tester build</string>
+    <string name="tester_lock_text">This build is for InterTune\'s testers. Enter the code the bot gave you with the download.</string>
+    <string name="tester_lock_field">Tester code</string>
+    <string name="tester_lock_open">Open</string>
+    <string name="tester_lock_unknown">That code doesn\'t work. Check it, or get it again from the bot in #testers.</string>
+    <string name="tester_lock_revoked">This code stopped working because the Tester role was taken off. You can sign up again in Channels &amp; Roles on Discord.</string>
+    <string name="tester_lock_in_use">This code is already in use on another device. To move it here, use /code in #testers on Discord.</string>
+    <string name="tester_lock_outdated">This test build is out of date. Download the newest one in #testers on Discord.</string>
+    <string name="tester_lock_not_checked">The code could not be checked. Connect to the internet and try again.</string>
+    <string name="tester_lock_help">No code? Use /code in #testers on Discord.</string>
+    <string name="tester_lock_paste">Paste</string>
+    <string name="tester_lock_open_testers">Open #testers</string>
+    <string name="tester_lock_code_fine">Your code is fine: only the build needs updating.</string>
+    <string name="tester_lock_other_code">Use another code</string>
+
+    <!--
+        The Testers page of Settings (TestersPage.kt), same home and same rule as the gate's words above: kept out of
+        strings-ot.xml, so they never go to Weblate, with the French beside them in values-fr. The names start with
+        testers_page_, and a test reads them from here alone.
+    -->
+    <string name="testers_page_title">Testers</string>
+    <string name="testers_page_entry">This build, what to try, and your tester code.</string>
+    <string name="testers_page_build">This build</string>
+    <string name="testers_page_version">Version</string>
+    <string name="testers_page_built">Built</string>
+    <string name="testers_page_status">Status</string>
+    <string name="testers_page_status_opens">It opens with your code.</string>
+    <string name="testers_page_status_outdated">Out of date. Download the newest one in #testers.</string>
+    <string name="testers_page_status_not_reached">It could not be checked. It tries again when you open the app.</string>
+    <string name="testers_page_status_not_yet">Not checked yet.</string>
+    <string name="testers_page_try">What to try</string>
+    <string name="testers_page_switches">Test switches</string>
+    <string name="testers_page_report_description">The report names this build and your tester number, never your code.</string>
+    <string name="testers_page_code">Your tester code</string>
+    <string name="testers_page_code_used">Used on this device</string>
+    <string name="testers_page_code_ends">Code ending in %1$s</string>
+    <string name="testers_page_no_code">No code on this device</string>
+    <string name="testers_page_last_check">Last check</string>
+    <string name="testers_page_never">Not yet</string>
+    <string name="testers_page_next_check">Next check</string>
+    <string name="testers_page_next_after">The first time you open the app after %1$s.</string>
+    <string name="testers_page_next_now">The next time you open the app.</string>
+    <string name="testers_page_check_now">Check now</string>
+    <string name="testers_page_checking">Checking your code</string>
+    <string name="testers_page_channel">#testers</string>
+    <string name="testers_page_channel_description">Where new builds are posted and testers talk.</string>
+    <string name="testers_page_rules">Rules</string>
+    <string name="testers_page_rules_text">Try the builds and report what breaks. Keep builds and codes to yourself.</string>
+    <string name="testers_rules_full">• Try each new build and report what breaks: Report a problem, on this page.\n\n• Keep builds and your code to yourself. A code works on one phone; the button under /code in #testers moves it.\n\n• A build stops opening a day after a newer one is out, so take the new one when it is posted.\n\n• Go a while without trying a build and the bot reminds you once; after that the spot goes to someone waiting.</string>
+    <string name="testers_page_give_back">Give my spot back</string>
+    <string name="testers_page_give_back_text">Take the Tester role off in Channels &amp; Roles on Discord. Your spot goes to the next person waiting.</string>
+</resources>

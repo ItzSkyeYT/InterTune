@@ -755,6 +755,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="setup_lastfm_question">Use Last.fm for similar songs too?</string>
     <string name="setup_lastfm_line">Sends Last.fm the title and artist of each song you play, to find more like it.</string>
     <string name="setup_lastfm_short">Last.fm</string>
+    <!-- Setup's question with ListenBrainz in Last.fm's place for similar songs (Unreleased.LB_SIMILAR), held from translators until it ships. -->
+    <string name="listenbrainz_similar_question" translatable="false">Use ListenBrainz for similar songs too?</string>
+    <string name="listenbrainz_similar_line" translatable="false">Sends ListenBrainz the title and artist of each song you play, to find more like it. No account needed.</string>
+    <string name="listenbrainz_similar_short" translatable="false">ListenBrainz</string>
     <string name="setup_no_thanks">No thanks</string>
     <string name="setup_yes">Yes</string>
     <string name="setup_no">No</string>
@@ -1356,12 +1360,19 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lastfm_opt_in_yes">Yes, use both</string>
     <string name="lastfm_opt_in_enabled">Similar songs from Last.fm too</string>
     <string name="oobe_lastfm_answered">You can change this any time in Settings, under Recommendations.</string>
+    <!-- The same card in ListenBrainz's words (Unreleased.LB_SIMILAR). Its yes and the line under its switch are Last.fm's, which name no service. -->
+    <string name="listenbrainz_similar_opt_in_title" translatable="false">Similar songs from ListenBrainz too?</string>
+    <string name="listenbrainz_similar_opt_in_body" translatable="false">Best recommendations can ask ListenBrainz as well as YouTube for songs like yours, and lean toward the one that finds songs you keep. It only gets the title and artist of each song you play, plus once the ones you played last month or liked. No account needed, and you can change this in Settings, under Recommendations.</string>
+    <string name="listenbrainz_similar_opt_in_enabled" translatable="false">Similar songs from ListenBrainz too</string>
     <string name="similar_source_both">Both, learning which you prefer</string>
     <string name="similar_source_youtube">YouTube only</string>
     <string name="similar_source_lastfm">Last.fm only</string>
+    <string name="similar_source_listenbrainz" translatable="false">ListenBrainz only</string>
     <string name="similar_mix">How similar songs are split</string>
     <string name="similar_mix_share">Last.fm %1$s, YouTube %2$s</string>
+    <string name="similar_mix_share_listenbrainz" translatable="false">ListenBrainz %1$s, YouTube %2$s</string>
     <string name="similar_mix_lastfm_line">Last.fm: %1$.1f heard per 100 of %2$d cards</string>
+    <string name="similar_mix_listenbrainz_line" translatable="false">ListenBrainz: %1$.1f heard per 100 of %2$d cards</string>
     <string name="similar_mix_youtube_line">YouTube: %1$.1f heard per 100 of %2$d cards</string>
     <plurals name="similar_mix_days">
         <item quantity="one">From %1$d day of listening</item>
@@ -1713,6 +1724,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="rank_with_listening_info">Puts \"Quick picks\" in an order that suits you: songs you play often, lately or liked come first. Nothing is added or removed.</string>
     <string name="recommendations_engine_title_info">Songs like what you play, favourites old and new, more from your artists and a few surprises. They show when \"Quick picks source\" is \"Best recommendations\" or \"Try both\", so pull down on Home to see a change.</string>
     <string name="similar_source_info">Where \"Best recommendations\" and \"Discover something new\" look for songs like yours. With \"Both\" or \"Last.fm only\", the title and artist of songs you play or like go to Last.fm, with no account. \"YouTube only\" sends Last.fm nothing.</string>
+    <string name="similar_source_listenbrainz_info" translatable="false">Where \"Best recommendations\" and \"Discover something new\" look for songs like yours. With \"Both\" or \"ListenBrainz only\", the title and artist of songs you play or like go to ListenBrainz, no account needed. \"YouTube only\" sends ListenBrainz nothing.</string>
     <string name="show_reasons_info">Each card says why it\'s there: a song it goes with, an artist you play, a like, or that it\'s new to you. A wildcard is picked at random to keep things fresh.</string>
     <string name="exclusions_info">Long-press a card in \"Quick picks\" for \"Not this song\", \"Less of this artist\" or \"Never this artist\". This only affects recommendations, never search, your library or playlists. Lift one here to undo it.</string>
     <string name="rest_songs_i_skip_info">Skip a favourite early and it sits out of \"Best recommendations\" for a week. You can bring it back early from \"Exclusions\".</string>
@@ -3025,9 +3037,6 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">Removed %1$d song</item>
         <item quantity="other">Removed %1$d songs</item>
     </plurals>
-    <!-- Over the queue's songs on a guest that follows a listening room (QueueRoomLine), where songs are not moved or removed: whose queue it is, by the name of the person in control, or the host until their name is known. Play next is the song menu's item. -->
-    <string name="together_queue_theirs">%1$s chooses the music. Add a song with Play next.</string>
-    <string name="together_queue_host">The host chooses the music. Add a song with Play next.</string>
     <!-- InterTune Recap, behind Unreleased.RECAP: held back from translators until the words are agreed. -->
     <string name="recap_name" translatable="false">InterTune Recap</string>
     <string name="recap_short" translatable="false">Recap</string>
@@ -3401,6 +3410,9 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">On YouTube Music: %1$s of %2$s song</item>
         <item quantity="other">On YouTube Music: %1$s of %2$s songs</item>
     </plurals>
+    <!-- Over the queue's songs on a guest that follows a listening room (QueueRoomLine), where songs are not moved or removed: whose queue it is, by the name of the person in control, or the host until their name is known. Play next is the song menu's item. -->
+    <string name="together_queue_theirs">%1$s chooses the music. Add a song with Play next.</string>
+    <string name="together_queue_host">The host chooses the music. Add a song with Play next.</string>
     <!-- A download folder saved that does not open (DownloadFolderState): under its row on Settings > Storage, and said once, in a toast (so 70 characters at most, ToastLengthTest), when a download cannot be moved into it. Then the question after a folder is chosen while downloads are still inside the app. -->
     <string name="dl_folder_cannot_open">InterTune can\'t open this folder any more. New downloads stay inside the app until you choose it again.</string>
     <string name="dl_folder_cannot_open_notice">InterTune can\'t open your download folder. Downloads stay in the app.</string>
@@ -3531,6 +3543,24 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="listenbrainz_account_refused">ListenBrainz isn\'t taking your listens</string>
     <string name="listenbrainz_account_refused_description">Your token works, but ListenBrainz won\'t take listens from your account right now. Listens waiting here go out once it does.</string>
     <string name="search_words_listenbrainz">listenbrainz, scrobble, scrobbling</string>
+    <!-- The preview line's own texts (testers' builds), kept when the 0.13 line is merged in. -->
+    <!-- A DLNA speaker that played a song in none of the forms it takes (CastLadder, Unreleased.CAST_LADDER), and one that never fetched it at all. Toasts: two lines at most, so no speaker name. Held from translators until his go, their French beside them in values-fr. -->
+    <string name="casting_refused_every_form" translatable="false">The speaker cannot play this song. Play it on this phone.</string>
+    <string name="casting_never_asked" translatable="false">The speaker cannot reach this phone. Put both on the same Wi-Fi.</string>
+    <!-- Familiar first, a test of Quick picks in debug builds: not for translators -->
+    <string name="familiar_first" translatable="false">Familiar first (test)</string>
+    <string name="familiar_mix" translatable="false">Familiar first learns the mix (test)</string>
+    <string name="familiar_mix_description" translatable="false">Under Familiar first, as many new songs as you usually play (4 to 10 of 20), your songs in the order of a ranker learned on other listeners, up to 3 songs an artist.</string>
+    <string name="new_auto_new_songs" translatable="false">New songs (test)</string>
+    <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <string name="familiar_first_description" translatable="false">Quick picks leads with songs you have heard well, recent plays counting most, the rest of the row as usual. Overrides the lean chosen in Recommendations.</string>
+    <string name="together_show_timing">Show how close you follow</string>
+    <string name="together_show_timing_description">A meter under the room\'s song says how far behind or ahead this phone plays.</string>
+    <string name="together_tv_room">%1$s\'s room</string>
+    <string name="together_tv_room_plain">Listening room</string>
+    <!-- Pinned buttons on the player (0.13, issue #27): held from translators until he says yes to the words. -->
+    <string name="player_pins_add" translatable="false">Add</string>
+    <string name="player_pins_take_off" translatable="false">Take off %1$s</string>
     <!-- Vibration under Look and feel: how strong the app's taps and ticks feel. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Off</string>

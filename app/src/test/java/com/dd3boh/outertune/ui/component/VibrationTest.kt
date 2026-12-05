@@ -57,11 +57,47 @@ class VibrationTest {
     // ---- the three choices ----
 
     @Test
-    fun `Off plays nothing and Light plays today's, whatever the phone and the action`() {
+    fun `Off plays nothing, and Light is the view's own only where the app cannot play its own`() {
         for (caps in listOf(s25u, effectsOnly, s25u.copy(sdk = 26), s25u.copy(hasVibrator = false))) {
+            for (feel in Feel.entries) assertEquals(Buzz.None, buzzFor(feel, Vibration.OFF, caps))
+        }
+        for (caps in listOf(s25u.copy(sdk = 26), s25u.copy(sdk = 29), s25u.copy(hasVibrator = false))) {
+            for (feel in Feel.entries) assertEquals("$feel on $caps", Buzz.Light, buzzFor(feel, Vibration.LIGHT, caps))
+        }
+    }
+
+    @Test
+    fun `Light is Strong at its step's strength, so the two differ on every phone`() {
+        // His pick of 21 Nov 2026 on the preview line: dvd and Ti-Die felt Light, then the phone's own touch feedback, as
+        // strong as Strong. Since the slider (26 Nov 2026) Light is its step 2, the app's own feel at 0.4 of Strong's.
+        fun light(feel: Feel, caps: VibratorCaps = s25u) = buzzFor(feel, Vibration.LIGHT, caps)
+        val share = Vibration.LIGHT.strength
+        assertEquals(0.4f, share, 0f)
+        // His S25U: the same primitives, each at the step's share of its scale.
+        assertEquals(steps(Step(click, share)), light(Feel.FIRM))
+        assertEquals(steps(Step(click, share)), light(Feel.CLICK))
+        assertEquals(steps(Step(tick, share)), light(Feel.TICK))
+        assertEquals(steps(Step(lowTick, 0.35f * share)), light(Feel.LOW_TICK))
+        assertEquals(steps(Step(click, 0.7f * share), Step(click, share, delay = 60)), light(Feel.DOUBLE))
+        for (feel in Feel.entries) {
+            val strong = strong(feel) as Buzz.Primitives
+            val soft = light(feel) as Buzz.Primitives
+            assertEquals(feel.toString(), strong.steps.map { it.primitive }, soft.steps.map { it.primitive })
+            assertTrue(feel.toString(), soft.steps.zip(strong.steps).all { (l, st) -> l.scale < st.scale })
+        }
+        // Effects only: a pulse at the step's amplitude where the vibrator plays softly, a gentler rung where it cannot.
+        assertEquals(Buzz.Pulses(count = 1, length = 22, amplitude = 102), light(Feel.FIRM, effectsOnly))
+        assertEquals(Buzz.Pulses(count = 2, length = 20, gap = 60, amplitude = 102), light(Feel.DOUBLE, effectsOnly))
+        assertEquals(Buzz.Pulses(count = 1, length = 15), light(Feel.FIRM, effectsOnly.copy(amplitudeControl = false)))
+        // Nothing but plain pulses: softer where the vibrator can, shorter where it cannot.
+        val bare = s25u.copy(primitives = emptySet(), effects = Feel.entries.flatMap(::predefinedFor).associateWith { no })
+        assertEquals(Buzz.Pulses(count = 1, length = 20, amplitude = 102), light(Feel.TICK, bare))
+        assertEquals(Buzz.Pulses(count = 1, length = 5), light(Feel.TICK, bare.copy(amplitudeControl = false)))
+        // Never Strong's own, nor the view's, on a phone where the app plays its own.
+        for (caps in listOf(s25u, effectsOnly, bare, s25u.copy(amplitudeControl = false), effectsOnly.copy(amplitudeControl = false))) {
             for (feel in Feel.entries) {
-                assertEquals(Buzz.None, buzzFor(feel, Vibration.OFF, caps))
-                assertEquals(Buzz.Light, buzzFor(feel, Vibration.LIGHT, caps))
+                val buzz = light(feel, caps)
+                assertTrue("$feel on $caps: $buzz", buzz != strong(feel, caps) && buzz != Buzz.Light)
             }
         }
     }
@@ -258,13 +294,14 @@ class VibrationTest {
     @Test
     fun `on for everyone since 0_13, his pick of 20 Nov 2026, and without the flag every haptic is today's`() {
         assertTrue("val HAPTICS_FEEL = true" in source("constants/Unreleased.kt"))
-        // The setting is Light where the flag is off, and Light runs today's call unchanged.
+        // The setting is Light where the flag is off, and Light without the flag runs today's call unchanged.
         val vibration = haptics.substringAfter("fun vibration(): Vibration {").substringBefore("\n    }")
         assertTrue(vibration, "if (!Unreleased.HAPTICS_FEEL) return Vibration.LIGHT" in vibration)
         assertTrue("context.dataStore[VibrationKey].toEnum(Vibration.DEFAULT)" in vibration)
         val play = haptics.substringAfter("inline fun play(").substringBefore("\n    }")
-        assertTrue(play, "Vibration.OFF -> Unit" in play && "Vibration.LIGHT -> light()" in play)
-        assertTrue(play, "else -> if (!strong(feel, choice)) light()" in play)
+        assertTrue(play, "Vibration.OFF -> Unit" in play)
+        assertTrue(play, "Vibration.LIGHT -> if (!Unreleased.HAPTICS_FEEL || !own(feel, choice)) light()" in play)
+        assertTrue(play, "else -> if (!own(feel, choice)) light()" in play)
         // And the window keeps Compose's own haptic feedback where the flag is off.
         assertTrue("if (Unreleased.HAPTICS_FEEL) FeltHaptics(platform) else platform" in haptics)
     }
@@ -410,14 +447,16 @@ class VibrationTest {
     // ---- the five steps (Ti-Die and Niko, #testers 24 and 26 Nov 2026) ----
 
     @Test
-    fun `an old Light or Strong reads as the same feel, and the stored names are kept`() {
+    fun `an old Light is still the app's own feel, softer, an old Strong the same feel, and the stored names are kept`() {
         // The setting is stored by name: what an update finds on a phone from before the slider.
         assertEquals(Vibration.LIGHT, Vibration.valueOf("LIGHT"))
         assertEquals(Vibration.STRONG, Vibration.valueOf("STRONG"))
         assertEquals(Vibration.OFF, Vibration.valueOf("OFF"))
         for (caps in listOf(s25u, effectsOnly, s25u.copy(amplitudeControl = false), s25u.copy(sdk = 30), s25u.copy(sdk = 26))) {
             for (feel in Feel.entries) {
-                assertEquals(Buzz.Light, buzzFor(feel, Vibration.LIGHT, caps))
+                // The preview line's Light (his pick of 21 Nov 2026): the app's own, the view's only before Android 11.
+                val light = buzzFor(feel, Vibration.LIGHT, caps)
+                if (caps.sdk < 30) assertEquals(Buzz.Light, light) else assertTrue("$feel on $caps: $light", light != Buzz.Light && light != Buzz.None)
                 // Step 5 is exactly Strong's, on every phone, amplitude control or not.
                 assertEquals(strong(feel, caps), buzzFor(feel, Vibration.STRONG, caps))
             }
@@ -430,7 +469,7 @@ class VibrationTest {
 
     @Test
     fun `with amplitude control each step plays the same feel at more of its strength`() {
-        val s = listOf(Vibration.FAINT, Vibration.MEDIUM, Vibration.FIRM, Vibration.STRONG)
+        val s = listOf(Vibration.FAINT, Vibration.LIGHT, Vibration.MEDIUM, Vibration.FIRM, Vibration.STRONG)
         for (feel in Feel.entries) {
             val scales = s.map { v ->
                 val b = buzzFor(feel, v, s25u) as Buzz.Primitives
@@ -449,11 +488,11 @@ class VibrationTest {
 
     @Test
     fun `an effect with amplitude control but no primitives is a pulse at the step's amplitude`() {
-        val a = listOf(Vibration.FAINT, Vibration.MEDIUM, Vibration.FIRM).map {
+        val a = listOf(Vibration.FAINT, Vibration.LIGHT, Vibration.MEDIUM, Vibration.FIRM).map {
             (buzzFor(Feel.TICK, it, effectsOnly) as Buzz.Pulses).amplitude
         }
         assertEquals(a.sorted(), a)
-        assertTrue(a.all { it in 1..255 } && a.distinct().size == 3)
+        assertTrue(a.all { it in 1..255 } && a.distinct().size == 4)
     }
 
     @Test

@@ -406,6 +406,14 @@ val SimilarSourceKey = stringPreferencesKey("similarSource")
 val FavouritesStrictKey = booleanPreferencesKey("favouritesStrict")
 /** When the Last.fm catch-up last finished, so it runs once even for a listener who never changes the setting. */
 val LastFmCaughtUpAtKey = longPreferencesKey("lastFmCaughtUpAt")
+/** The same for ListenBrainz's similar songs (Unreleased.LB_SIMILAR): a catch-up with Last.fm does not count for it. */
+val ListenBrainzCaughtUpAtKey = longPreferencesKey("listenBrainzCaughtUpAt")
+/**
+ * When ListenBrainz first stood beside YouTube for similar songs on this install (Unreleased.LB_SIMILAR). How
+ * similar songs are split, under Both, learns from the cards after it only, so cards Last.fm proposed before are
+ * not counted as ListenBrainz's.
+ */
+val ListenBrainzSimilarSinceKey = longPreferencesKey("listenBrainzSimilarSince")
 /** Build the engine row in the background while another source is showing, to compare a day later. */
 val ShadowComparisonKey = booleanPreferencesKey("shadowComparison")
 /** A skip before the middle of a liked or often-played song rests it from the engine row for a week. */
@@ -421,6 +429,13 @@ val ContextChipKey = intPreferencesKey("contextChip")
  * ([NeverHeardToDiscover]).
  */
 val QuickPicksLeanKey = stringPreferencesKey("quickPicksLean")
+
+/** The developer's switch that builds Quick picks under Familiar first (Lean.FAMILIAR), a test: debug builds only. */
+val FamiliarFirstKey = booleanPreferencesKey("familiarFirst")
+/** With [FamiliarFirstKey]: the new Auto under test (EngineParams.mixLearned, familiarRanker, three an artist): debug builds only. */
+val FamiliarMixKey = booleanPreferencesKey("familiarMix")
+/** The share of new songs the last build under the new Auto was given (BuiltRow.mixShare), for the Recommendations page's picture; debug builds only. */
+val MixShareKey = floatPreferencesKey("mixShare")
 /** Developer overrides of EngineParams, as one JSON object of name to value. */
 val EngineOverridesKey = stringPreferencesKey("engineOverrides")
 /** Off freezes the engine's weights and stops impressions; the listen log continues. */
@@ -843,6 +858,9 @@ val TogetherCatchUpKey = intPreferencesKey("togetherCatchUpPercent")
 
 /** How late this phone's sound comes out (Bluetooth), in ms: the room's timing makes up for it. */
 val TogetherDelayKey = intPreferencesKey("togetherDelayMs")
+
+/** Whether a guest sees how close it follows the host: the meter under the room's song. Off unless switched on. */
+val TogetherShowTimingKey = booleanPreferencesKey("togetherShowTiming")
 
 /** Before 26 Nov 2026, a host's room settings: everyone may move in the song. Read only while [TogetherEveryoneControlsKey] is unset. */
 val TogetherEveryoneSeeksKey = booleanPreferencesKey("togetherEveryoneSeeks")

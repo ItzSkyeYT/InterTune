@@ -261,6 +261,110 @@ class EngineRowTest {
     }
 
     @Test
+    fun `another version of a song heard well is not new to you`() {
+        // The live takes of the songs heard well were offered as new, since novelty was counted by
+        // song id: on one real history (16 Oct 2026) 36 of 533 explore cards were another version
+        // of a song the listener had heard well. A row of new songs only, Discover's now, would show
+        // them most readily.
+        val w = bigWorld()
+        // YouTube lists the live takes as related, as it does: each favourite points at the next
+        // artist's live version of a song already heard well.
+        for (a in 0 until 7) w.edge("a${a}s1", "a${a + 1}live")
+        val groups = VersionGroups(w.songs.values)
+        val heardWell = w.listens.filter { it.playedMs >= it.durationMs / 2 }.mapTo(HashSet()) { groups.groupOf(it.songId) }
+        assertTrue("the live takes are versions of songs heard well", (1..7).all { groups.groupOf("a${it}live") in heardWell })
+        repeat(10) { attempt ->
+            for (discover in listOf(false, true)) {
+                val row = EngineRow.build(if (discover) w.input().copy(chip = ContextChip.DISCOVER) else w.input(), random = Random(attempt.toLong()))
+                (row.cards + row.pool).forEach { c ->
+                    if (groups.groupOf(c.songId) in heardWell) {
+                        assertEquals("${c.songId} is a version of a song heard well", 0.0, c.features[Features.NOVEL], 0.0)
+                    }
+                }
+                row.cards.filter { it.lane == Lane.EXPLORE }.forEach { c ->
+                    assertTrue("${c.songId}: an explore card that is a version of a song heard well", groups.groupOf(c.songId) !in heardWell)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `familiar first leads with songs heard well, the strongest first, seeds allowed`() {
+        val w = bigWorld()
+        val stats = LibraryStats(w.input())
+        var seedCards = 0
+        repeat(10) { attempt ->
+            val row = EngineRow.build(w.input(), random = Random(attempt.toLong()), stored = Lean.FAMILIAR)
+            assertEquals(Lean.FAMILIAR, row.lean)
+            // Twelve of twenty, the first column among them.
+            assertEquals(12, row.cards.count { it.lane == Lane.AGAIN })
+            assertTrue("the first column is the familiar lane's", row.cards.take(4).all { it.lane == Lane.AGAIN })
+            row.cards.filter { it.lane == Lane.AGAIN }.forEach { c ->
+                assertTrue("${c.songId} was heard well", (stats.songs[c.songId]?.goodListens ?: 0) > 0)
+                assertTrue("${c.songId} is from the session under way", c.songId !in setOf("a0s1", "a0s2"))
+            }
+            // The first card is the strongest of all by the steeper score, outside the fresh hours.
+            val strongest = stats.songs.entries.filter { it.key !in setOf("a0s1", "a0s2") && it.value.goodListens > 0 }.maxBy { it.value.familiarScore }.key
+            assertEquals(strongest, row.cards.first().songId)
+            seedCards += row.cards.count { it.songId in row.seeds }
+        }
+        assertTrue("seeds can be cards under familiar first", seedCards > 0)
+        // Auto still bars them.
+        repeat(10) { attempt ->
+            val auto = EngineRow.build(w.input(), random = Random(attempt.toLong()))
+            assertTrue(auto.cards.none { it.songId in auto.seeds })
+        }
+    }
+
+    @Test
+    fun `under familiar first a card passed over again and again comes back lower`() {
+        val w = bigWorld()
+        for (p in listOf(EngineParams.DEFAULT, EngineParams.DEFAULT.copy(familiarRanker = true))) {
+            val before = EngineRow.build(w.input(), p = p, random = Random(1), stored = Lean.FAMILIAR).cards
+            val first = before.first()
+            val seen = (1..8).map { SeenCard(first.songId, now - it * 3 * hour) }
+            val after = EngineRow.build(w.input(seen = seen), p = p, random = Random(1), stored = Lean.FAMILIAR).cards
+            val again = after.firstOrNull { it.songId == first.songId }
+            // Its odds about halve (the prior weight on x_imp), whatever orders the lane.
+            if (again != null) assertTrue("${first.songId}: ${first.z} then ${again.z} (ranker ${p.familiarRanker})", again.z < first.z - 0.5)
+            if (!p.familiarRanker) assertTrue("${first.songId}, passed over eight times, still leads", after.first().songId != first.songId)
+        }
+    }
+
+    @Test
+    fun `familiar first with the mix learned holds as many new songs as the listener plays`() {
+        val input = bigWorld().input()
+        val p = EngineParams.DEFAULT.copy(mixLearned = true)
+        val want = MixShare.newCards(MixShare.of(input, VersionGroups(input.songs.values, input.versionLinks), p), p)
+        assertTrue("this history has a share to learn from, not the prior's five", want != 5)
+        repeat(10) { attempt ->
+            val row = EngineRow.build(input, p = p, random = Random(attempt.toLong()), stored = Lean.FAMILIAR)
+            assertEquals(Lean.FAMILIAR, row.lean)
+            assertEquals(20, row.cards.size)
+            assertEquals(20 - want, row.cards.count { it.lane == Lane.AGAIN })
+            row.cards.filter { it.lane != Lane.AGAIN }.forEach { c -> assertTrue("${c.songId} is new to the listener", c.features[Features.NOVEL] >= 0.5) }
+        }
+        // With the new songs from one list, every new card is a related one, new, and named after a seed.
+        val one = p.copy(mixNewFromAll = true)
+        repeat(5) { attempt ->
+            val row = EngineRow.build(input, p = one, random = Random(attempt.toLong()), stored = Lean.FAMILIAR)
+            assertEquals(20, row.cards.size)
+            assertEquals(20 - want, row.cards.count { it.lane == Lane.AGAIN })
+            row.cards.filter { it.lane != Lane.AGAIN }.forEach { c ->
+                assertEquals(Lane.RELATED, c.lane)
+                assertTrue("${c.songId} is new to the listener", c.features[Features.NOVEL] >= 0.5)
+                assertTrue("${c.songId} names the song it is related to", c.seedId != null)
+            }
+        }
+        // The same switch leaves Auto and Familiar first without it as they were.
+        repeat(3) { attempt ->
+            assertEquals(EngineRow.build(input, random = Random(attempt.toLong())).cards.map { it.songId },
+                EngineRow.build(input, p = p, random = Random(attempt.toLong())).cards.map { it.songId })
+            assertEquals(12, EngineRow.build(input, random = Random(attempt.toLong()), stored = Lean.FAMILIAR).cards.count { it.lane == Lane.AGAIN })
+        }
+    }
+
+    @Test
     fun `never played leaves out what the input bans, such as the cards already in Quick picks`() {
         val w = bigWorld()
         val quickPicks = EngineRow.build(w.input(), neverPlayed = true, random = Random(5)).cards.map { it.songId }.toSet()

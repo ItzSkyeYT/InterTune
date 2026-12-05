@@ -44,6 +44,10 @@ import com.dd3boh.outertune.constants.ContextChipKey
 import com.dd3boh.outertune.constants.DefaultAdventurousness
 import com.dd3boh.outertune.constants.DiscoverRowKey
 import com.dd3boh.outertune.constants.FamiliarityKey
+import com.dd3boh.outertune.constants.FamiliarFirstKey
+import com.dd3boh.outertune.constants.FamiliarMixKey
+import com.dd3boh.outertune.constants.MixShareKey
+import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.constants.LearnFromListeningKey
 import com.dd3boh.outertune.constants.QuickPicksLeanKey
 import com.dd3boh.outertune.constants.QuickPicksSource
@@ -105,6 +109,13 @@ fun RecommendationsSettings(
     val (adventurousness, onAdventurousnessChange) = rememberPreference(AdventurousnessKey, defaultValue = DefaultAdventurousness)
     val (discoverRow, onDiscoverRowChange) = rememberPreference(DiscoverRowKey, defaultValue = true)
     val (familiarity, onFamiliarityChange) = rememberPreference(FamiliarityKey, defaultValue = 25)
+    // The new Auto under test (two Developer switches, debug builds): the mix is learned, so the
+    // slider nudges it, Familiarity has nothing left to set, and the picture shows the learned split.
+    val (familiarFirst, _) = rememberPreference(FamiliarFirstKey, defaultValue = false)
+    val (familiarMix, _) = rememberPreference(FamiliarMixKey, defaultValue = false)
+    val (learnedShare, _) = rememberPreference(MixShareKey, defaultValue = -1f)
+    val newAuto = BuildConfig.PREVIEW_FEATURES && familiarFirst && familiarMix
+    val share = learnedShare.takeIf { it >= 0f }?.toDouble()
     // Kept by name and read as Home reads it; unset, or a name this version does not know, is Auto.
     val (leanName, onLeanNameChange) = rememberPreference(QuickPicksLeanKey, defaultValue = "")
     val lean = LeanChoice.selected(leanName)
@@ -168,7 +179,10 @@ fun RecommendationsSettings(
             val rowFoot = remember { mutableFloatStateOf(Float.MAX_VALUE) }
             if (Unreleased.EXPLAIN_PICTURES) {
                 PinnedPicture(foot = { rowFoot.floatValue }, held = true, ground = MaterialTheme.colorScheme.surface) {
-                    RowPicturePanel(LeanChoice.mix(lean, adventurousness / 100.0, familiarity / 100.0, chip))
+                    RowPicturePanel(
+                        if (newAuto) LeanChoice.learnedMix(share, adventurousness, chip)
+                        else LeanChoice.mix(lean, adventurousness / 100.0, familiarity / 100.0, chip)
+                    )
                 }
             }
             // First in the group: it decides what most of the row is, and the sliders below
@@ -202,11 +216,14 @@ fun RecommendationsSettings(
                 // No "i" on the two sliders: the line under each counts the cards as it is dragged.
                 PreferenceEntry(
                     modifier = Modifier.tourTarget(Tour.SETTING_ADVENTUROUSNESS).settingRow(R.string.adventurousness),
-                    title = { Text(stringResource(R.string.adventurousness)) },
-                    description = stringResource(
-                        R.string.adventurousness_description,
-                        LeanChoice.newCards(lean, adventurousness / 100.0, familiarity / 100.0, chip),
-                    ),
+                    title = { Text(stringResource(if (newAuto) R.string.new_auto_new_songs else R.string.adventurousness)) },
+                    description = when {
+                        newAuto -> stringResource(R.string.new_auto_new_songs_description, LeanChoice.learnedNewCards(share, adventurousness))
+                        else -> stringResource(
+                            R.string.adventurousness_description,
+                            LeanChoice.newCards(lean, adventurousness / 100.0, familiarity / 100.0, chip),
+                        )
+                    },
                     onClick = null,
                 )
                 Slider(
@@ -215,27 +232,32 @@ fun RecommendationsSettings(
                     valueRange = 0f..100f,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                PreferenceEntry(
-                    modifier = Modifier.tourTarget(SettingJumps.FAMILIARITY).settingRow(R.string.familiarity),
-                    title = { Text(stringResource(R.string.familiarity)) },
-                    description = stringResource(R.string.familiarity_description, LeanChoice.againCards(lean, adventurousness / 100.0, familiarity / 100.0, chip)),
-                    onClick = null,
-                )
-                Slider(
-                    value = familiarity.toFloat(),
-                    onValueChange = { onFamiliarityChange(it.toInt()) },
-                    valueRange = 0f..60f,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                // Under the new Auto the familiar cards are whatever the new ones leave: nothing to set.
+                if (!newAuto) {
+                    PreferenceEntry(
+                        modifier = Modifier.tourTarget(SettingJumps.FAMILIARITY).settingRow(R.string.familiarity),
+                        title = { Text(stringResource(R.string.familiarity)) },
+                        description = stringResource(R.string.familiarity_description, LeanChoice.againCards(lean, adventurousness / 100.0, familiarity / 100.0, chip)),
+                        onClick = null,
+                    )
+                    Slider(
+                        value = familiarity.toFloat(),
+                        onValueChange = { onFamiliarityChange(it.toInt()) },
+                        valueRange = 0f..60f,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
             }
             // Needs the Last.fm key built into the app, and the days before 1 December 2026, when
             // Last.fm's similar songs start to need Last.fm Pro (LastFmEnd). A build without a key,
             // a copy not signed with the release key, or any build from that day has nothing to ask
             // with, so the choice is not shown rather than shown doing nothing, and the app acts as
-            // YouTube only.
-            if (lastFmSimilarReachable()) {
+            // YouTube only. ListenBrainz in Last.fm's place (Unreleased.LB_SIMILAR) needs no key and
+            // no date, and the choice and its words are its own.
+            val listenBrainz = Unreleased.LB_SIMILAR
+            if (listenBrainz || lastFmSimilarReachable()) {
                 val similarTitle = stringResource(R.string.similar_source)
-                val similarInfo = stringResource(R.string.similar_source_info)
+                val similarInfo = stringResource(if (listenBrainz) R.string.similar_source_listenbrainz_info else R.string.similar_source_info)
                 EnumListPreference(
                     modifier = Modifier.tourTarget(SettingJumps.SIMILAR_SOURCE).settingRow(R.string.similar_source),
                     title = { Text(similarTitle) },
@@ -246,7 +268,7 @@ fun RecommendationsSettings(
                         when (it) {
                             SimilarSource.BOTH -> stringResource(R.string.similar_source_both)
                             SimilarSource.YOUTUBE -> stringResource(R.string.similar_source_youtube)
-                            SimilarSource.LASTFM -> stringResource(R.string.similar_source_lastfm)
+                            SimilarSource.LASTFM -> stringResource(if (listenBrainz) R.string.similar_source_listenbrainz else R.string.similar_source_lastfm)
                         }
                     },
                     onValueSelected = onSimilarSourceChange,
@@ -262,8 +284,8 @@ fun RecommendationsSettings(
                         } else {
                             val lastFm = (mix.share * 100).roundToInt()
                             listOf(
-                                stringResource(R.string.similar_mix_share, percentText(lastFm, Locale.getDefault()), percentText(100 - lastFm, Locale.getDefault())),
-                                stringResource(R.string.similar_mix_lastfm_line, mix.lastFm.per100, mix.lastFm.cards.roundToInt()),
+                                stringResource(if (listenBrainz) R.string.similar_mix_share_listenbrainz else R.string.similar_mix_share, percentText(lastFm, Locale.getDefault()), percentText(100 - lastFm, Locale.getDefault())),
+                                stringResource(if (listenBrainz) R.string.similar_mix_listenbrainz_line else R.string.similar_mix_lastfm_line, mix.lastFm.per100, mix.lastFm.cards.roundToInt()),
                                 stringResource(R.string.similar_mix_youtube_line, mix.youTube.per100, mix.youTube.cards.roundToInt()),
                                 pluralStringResource(R.plurals.similar_mix_days, mix.days, mix.days),
                             ).joinToString("\n")

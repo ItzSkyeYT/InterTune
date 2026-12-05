@@ -467,7 +467,8 @@ fun ColumnScope.SwipeGesturesFrag() {
 /**
  * "Vibration" (Unreleased.HAPTICS_FEEL, Haptics), how the app's haptics feel: a slider of six places, Off and then five
  * steps, from faint to Strong (Ti-Die and Niko, #testers 24 Nov 2026: a five-step slider instead of none, light, strong).
- * Step 2 is what Light always was and step 5 what Strong was, so nobody's old choice changes. Dragging it plays one buzz
+ * Step 2 is Light (on the preview line the app's own feel, softer than Strong) and step 5 what Strong was, so nobody's
+ * old choice is lost. Dragging it plays one buzz
  * of each place as it is reached, so the choice is felt as it is made: play and pause's firm click, nothing for Off.
  */
 @Composable

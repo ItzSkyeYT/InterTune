@@ -2480,7 +2480,6 @@ class TogetherSession(
 
         /** The follower's look every two seconds: in the phone's log, not in a report. */
         private const val SYNC_TAG = "TogetherSync"
-        private const val SYNC_TICK_MS = 250L
         /** After a seek, time for the player to land before the next look. */
         private const val SETTLE_MS = 500L
         private const val MEMBER_TIMEOUT_MS = 45_000L
