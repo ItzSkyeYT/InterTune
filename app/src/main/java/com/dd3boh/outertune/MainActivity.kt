@@ -320,6 +320,7 @@ import com.dd3boh.outertune.utils.SyncUtils
 import com.dd3boh.outertune.utils.AutoBackup
 import com.dd3boh.outertune.utils.BackgroundCheckWorker
 import com.dd3boh.outertune.utils.ActiveCount
+import com.dd3boh.outertune.utils.SettingsCountSender
 import com.dd3boh.outertune.utils.NotificationAsk
 import com.dd3boh.outertune.utils.askForNotificationsOnce
 import com.dd3boh.outertune.utils.PollChecker
@@ -1007,6 +1008,10 @@ class MainActivity : ComponentActivity() {
                 // another interval than the settings say, as after a Restore, because replacing
                 // made every launch a backup (AutoBackup.schedule says why).
                 AutoBackup.schedule(this@MainActivity)
+                // The weekly settings count's looks, in step with its switch: the one planned is kept,
+                // and none while it is off. Never a report from here: those go at a moment of their own,
+                // away from the daily count above (SettingsCountTiming).
+                if (Unreleased.SETTINGS_COUNT) SettingsCountSender.apply(this@MainActivity)
 
                 // A notification about a question opens the question. handleOpenPoll is called for
                 // the intent that started this, and again from onNewIntent when the app was already

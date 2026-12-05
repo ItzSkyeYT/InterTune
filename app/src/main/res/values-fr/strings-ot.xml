@@ -624,6 +624,18 @@
     <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
     <string name="usage_count_recap">La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l\'application.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
+    <string name="settings_count_question">Envoyer un comptage des réglages chaque semaine ?</string>
+    <string name="settings_count_line">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_short">Comptage des réglages</string>
+    <string name="settings_count_see">Voir ce qui est envoyé</string>
+    <string name="settings_count_see_description">Exactement ce qui part, mot pour mot.</string>
+    <string name="settings_count_enabled">Comptage hebdomadaire des réglages</string>
+    <string name="settings_count_enabled_description">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_enabled_info">Envoyé une fois par semaine :\n• les réglages que vous avez changés et leur valeur, comme le thème ou la qualité audio\n• la version de l\'application\nPas de nom, pas d\'identifiant, et jamais votre compte, vos fichiers ni ce que vous écoutez.</string>
+    <string name="settings_count_page_title">Ce qui est envoyé</string>
+    <string name="settings_count_sent_on">Envoyé le %1$s, mot pour mot :</string>
+    <string name="settings_count_not_sent">Rien n\'a encore été envoyé. Pour l\'instant, ce serait ceci, mot pour mot :</string>
+    <string name="settings_count_page_note">Le compteur n\'y ajoute que la semaine de son arrivée et votre pays. Jamais votre adresse, ni rien qui le relie à « Compter cette installation ».</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
     <string name="update_fdroid_source">Les mises à jour viennent de F-Droid</string>
@@ -2475,6 +2487,9 @@
     <string name="widgets_all_options_shelf">Arrière-plan, boutons, lignes</string>
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
+    <string name="new_settings_count_body">Nouveau, et désactivé tant que vous ne l\'activez pas : un comptage hebdomadaire des réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="new_settings_count_way">Ce qu\'InterTune garde de votre historique, et les comptages anonymes qu\'elle peut envoyer, se règlent ici.</string>
+    <string name="new_settings_count_here">Activez-le pour envoyer, une fois par semaine, les réglages que vous avez changés et la version de l\'application, sans nom ni identifiant. Voir ce qui est envoyé le montre mot pour mot.</string>
     <string name="new_block_artist_title">Bloquer un artiste</string>
     <string name="new_block_artist_body">Bloquer l\'artiste, dans le menu d\'un titre ou sur sa page, retire ses titres, ses albums et son visage d\'InterTune.</string>
     <string name="new_block_artist_way">Les artistes que vous avez bloqués sont listés ici.</string>
