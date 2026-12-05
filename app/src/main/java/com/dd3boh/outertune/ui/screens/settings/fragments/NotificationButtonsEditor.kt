@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -114,8 +115,20 @@ private object RowBox
 /** The row's spots in the notification's own order, play and pause in the middle as null: it never moves. */
 private val spots: List<RowPlace?> = listOf(RowPlace.BACK, null, RowPlace.FORWARD, RowPlace.END_1, RowPlace.END_2)
 
-/** How many buttons Not shown puts in a row: three, so the dialog leaves room for a name of one long word. */
-private const val TILES_PER_ROW = 3
+/**
+ * How many buttons Not shown puts in a row: four, as the player buttons editor does, unless a word of their names would
+ * not fit a tile's width, which breaks it inside the word ("Titre précéden/t" in French at font 1.3 in the dialog, 5 Dec
+ * 2026): then three, two, or one. A name still breaks between its words.
+ */
+internal object TileRows {
+    const val MOST = 4
+
+    /** As many as [MOST] in a row [width] wide, [gap] apart, while the widest word of the names fits one. */
+    fun perRow(width: Dp, gap: Dp, widestWord: Dp): Int = (MOST downTo 2).firstOrNull { widestWord <= cell(width, it, gap) } ?: 1
+
+    /** The width of each of [perRow] tiles side by side in [width], [gap] apart. */
+    fun cell(width: Dp, perRow: Int, gap: Dp): Dp = (width - gap * (perRow - 1)) / perRow.coerceAtLeast(1)
+}
 
 /**
  * The notification's row in Media control buttons (pull request #366), worked as the player buttons editor is
@@ -280,7 +293,8 @@ fun NotificationButtonsEditor(
                 // so a drop anywhere on the line finds one.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val cell = maxWidth / spots.size
-                    val face = min(cell - 4.dp, 48.dp)
+                    // At least the room Classic's circles have between them in the player buttons editor.
+                    val face = min(cell - spotGap(circles = true), 44.dp)
                     Row(Modifier.fillMaxWidth()) {
                         spots.forEach { place ->
                             Box(
@@ -324,7 +338,19 @@ fun NotificationButtonsEditor(
             ) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val gap = spotGap(circles = true)
-                    val cell = spotWidth(maxWidth, TILES_PER_ROW, gap)
+                    // Drawn as the row stands, not as a drop would leave it: the box keeps its height while a button is
+                    // held, so the dialog, centred on the screen, never moves under the finger and the places taken at
+                    // the lift stay where they are. The held one shows where it was, faded.
+                    val rest = NotificationLayouts.notShown(layout, offered)
+                    val names = rest.map { name(it) }
+                    val style = MaterialTheme.typography.labelMedium
+                    val measurer = rememberTextMeasurer()
+                    val density = LocalDensity.current
+                    val widest = remember(names, style, density) {
+                        with(density) { names.flatMap { it.split(' ') }.maxOfOrNull { measurer.measure(it, style).size.width.toDp() } ?: 0.dp }
+                    }
+                    val perRow = TileRows.perRow(maxWidth, gap, widest)
+                    val cell = TileRows.cell(maxWidth, perRow, gap)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -332,10 +358,10 @@ fun NotificationButtonsEditor(
                             .fillMaxWidth()
                             .heightIn(min = 72.dp)
                     ) {
-                        NotificationLayouts.notShown(shown, offered).chunked(TILES_PER_ROW).forEach { row ->
+                        rest.chunked(perRow).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { button -> key(button) { Movable(button) { Tile(cell, name(button), icon(button), ghost = button == lifted) } } }
-                                repeat(TILES_PER_ROW - row.size) { Spacer(Modifier.width(cell)) }
+                                repeat(perRow - row.size) { Spacer(Modifier.width(cell)) }
                             }
                         }
                     }

@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
+import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.playback.MediaControlButton.LIKE
 import com.dd3boh.outertune.playback.MediaControlButton.RADIO
 import com.dd3boh.outertune.playback.MediaControlButton.REPEAT
@@ -114,6 +115,23 @@ class NotificationButtonsEditorTest {
         assertEquals(3, Regex("""semantics \{ contentDescription = label \}""").findAll(editor).count())
         // Not shown's tiles say their names under them.
         assertTrue("Tile(cell, name(button), icon(button), ghost = button == lifted)" in editor)
+    }
+
+    @Test
+    fun `Not shown puts four in a row unless a word of their names would break, and keeps its height while one is held`() {
+        // The dialog on a 448 dp wide phone (about 270 dp in the box), and on a 393 dp one (about 226 dp).
+        assertEquals(4, TileRows.perRow(270.dp, 8.dp, 52.dp))
+        // French at font 1.3 (5 Dec 2026): "précédent" and "bibliothèque" broke inside the word, four or three to a row.
+        assertEquals(2, TileRows.perRow(270.dp, 8.dp, 96.dp))
+        assertEquals(2, TileRows.perRow(226.dp, 8.dp, 74.dp))
+        assertEquals(3, TileRows.perRow(270.dp, 8.dp, 74.dp))
+        assertEquals("a word wider than half the box: one to a row", 1, TileRows.perRow(226.dp, 8.dp, 150.dp))
+        assertEquals(270f, (TileRows.cell(270.dp, 4, 8.dp) * 4 + 8.dp * 3).value, 0.01f)
+        assertTrue("names.flatMap { it.split(' ') }.maxOfOrNull { measurer.measure(it, style).size.width.toDp() }" in editor)
+        assertTrue("rest.chunked(perRow).forEach { row ->" in editor)
+        // From the row as it stands, never the drop's preview: the dialog is centred and would move under the finger.
+        assertTrue("val rest = NotificationLayouts.notShown(layout, offered)" in editor)
+        assertFalse("notShown(shown" in editor)
     }
 
     @Test
