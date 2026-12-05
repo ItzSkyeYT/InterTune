@@ -71,6 +71,8 @@ class ListenBrainzLabsTest {
     fun `the requests carry the app's name and nothing about the listener`() {
         assertEquals("InterTune/0.14 ( https://github.com/ItzSkyeYT/InterTune )", LbLabs.userAgent("0.14"))
         val code = File("src/main/java/com/dd3boh/outertune/utils/ListenBrainzLabs.kt").readText()
+        // Where to find the app is the address book's (AddressGuardTest), so a move off GitHub reaches this name too.
+        assertTrue("the address from the address book", "( \${Links.REPO} )" in code)
         assertFalse("no token", "Authorization" in code)
         assertTrue("one way out, through the gate", Regex("""client\.newCall\(""").findAll(code).count() == 1)
     }
