@@ -117,8 +117,9 @@ class SettingsCountQuestionTest {
     }
 
     @Test
-    fun `the whole of it is held back, and read where its doc comment says`() {
-        assertTrue("val SETTINGS_COUNT = BuildConfig.PREVIEW_FEATURES" in source("constants/Unreleased.kt"))
+    fun `it is in every build from 0_13_5, and read where its doc comment says`() {
+        // His "good" on its texts for 0.13.5 (5 Dec 2026): on for everyone, still off on each phone until it is turned on.
+        assertTrue("val SETTINGS_COUNT = true" in source("constants/Unreleased.kt"))
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" && "Unreleased.SETTINGS_COUNT" in code(it.readText()) }
             .map { it.relativeTo(sources).path }.toSet()
@@ -175,7 +176,7 @@ class SettingsCountQuestionTest {
     }
 
     @Test
-    fun `its texts are held from translators, in English and French`() {
+    fun `its texts are open to translators now that it ships, in English and French`() {
         val english = File("src/main/res/values/strings-ot.xml").readText()
         val french = File("src/main/res/values-fr/strings-ot.xml").readText()
         val names = Regex("""<string name="(settings_count_[a-z_]+)"""").findAll(english).map { it.groupValues[1] }.toSet()
@@ -183,9 +184,10 @@ class SettingsCountQuestionTest {
         // Found in Settings' search by the daily count's own words, which translators have: no held words of its own.
         assertFalse("search_words_settings_count" in english)
         for (name in names) {
-            assertTrue("$name is open to translators", "<string name=\"$name\" translatable=\"false\">" in english)
-            assertTrue("$name has no French", "<string name=\"$name\" translatable=\"false\">" in french)
+            assertTrue("$name is held from translators", "<string name=\"$name\">" in english)
+            assertTrue("$name has no French", "<string name=\"$name\">" in french)
         }
+        assertFalse("a text of the count is still held", Regex("""<string name="settings_count_[a-z_]+" translatable""").containsMatchIn(english + french))
         for (text in listOf(english, french)) {
             val ours = Regex("""<string name="settings_count_[a-z_]+"[^>]*>(.*?)</string>""").findAll(text).map { it.groupValues[1] }
             for (line in ours) assertFalse(line, '—' in line || '–' in line)

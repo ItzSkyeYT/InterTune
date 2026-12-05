@@ -424,22 +424,22 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="usage_count_opt_in_body">Once a day InterTune can send a short message saying it\'s still in use: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives no download figures, so this is the only way to know how many people use InterTune. You can turn it off any time.</string>
     <string name="usage_count_recap">The first time you open each year\'s Recap is counted too, with only its year and the app version.</string>
     <string name="usage_count_opt_in_yes">Yes, count me</string>
-    <!-- The weekly settings count (Unreleased.SETTINGS_COUNT), held from translators until it ships. The setup question, after "Count this install?": -->
-    <string name="settings_count_question" translatable="false">Send a weekly settings count?</string>
-    <string name="settings_count_line" translatable="false">Just the settings you changed, with no name or ID.</string>
-    <string name="settings_count_short" translatable="false">Settings count</string>
+    <!-- The weekly settings count (Unreleased.SETTINGS_COUNT), from 0.13.5. The setup question, after "Count this install?": -->
+    <string name="settings_count_question">Send a weekly settings count?</string>
+    <string name="settings_count_line">Just the settings you changed, with no name or ID.</string>
+    <string name="settings_count_short">Settings count</string>
     <!-- Under that question and in Settings: opens the page that shows the report word for word. -->
-    <string name="settings_count_see" translatable="false">See what\'s sent</string>
-    <string name="settings_count_see_description" translatable="false">Exactly what goes out, word for word.</string>
+    <string name="settings_count_see">See what\'s sent</string>
+    <string name="settings_count_see_description">Exactly what goes out, word for word.</string>
     <!-- The switch under Privacy and history > Anonymous count, and its (i): what is sent, in full. -->
-    <string name="settings_count_enabled" translatable="false">Weekly settings count</string>
-    <string name="settings_count_enabled_description" translatable="false">Just the settings you changed, with no name or ID.</string>
-    <string name="settings_count_enabled_info" translatable="false">Sent once a week:\n• the settings you changed and what they\'re set to, like the theme or audio quality\n• the app version\nNo name, no ID, and never your account, your files or what you play.</string>
+    <string name="settings_count_enabled">Weekly settings count</string>
+    <string name="settings_count_enabled_description">Just the settings you changed, with no name or ID.</string>
+    <string name="settings_count_enabled_info">Sent once a week:\n• the settings you changed and what they\'re set to, like the theme or audio quality\n• the app version\nNo name, no ID, and never your account, your files or what you play.</string>
     <!-- See what's sent. %1$s is a day, as the phone writes it: "Thursday, December 3". -->
-    <string name="settings_count_page_title" translatable="false">What\'s sent</string>
-    <string name="settings_count_sent_on" translatable="false">Sent on %1$s, word for word:</string>
-    <string name="settings_count_not_sent" translatable="false">Nothing\'s been sent yet. Right now it would send this, word for word:</string>
-    <string name="settings_count_page_note" translatable="false">The counter adds only the week it arrived and your country. Never your address, and nothing that ties it to \"Count this install\".</string>
+    <string name="settings_count_page_title">What\'s sent</string>
+    <string name="settings_count_sent_on">Sent on %1$s, word for word:</string>
+    <string name="settings_count_not_sent">Nothing\'s been sent yet. Right now it would send this, word for word:</string>
+    <string name="settings_count_page_note">The counter adds only the week it arrived and your country. Never your address, and nothing that ties it to \"Count this install\".</string>
     <string name="grp_updates">Updates</string>
     <string name="update_available_title">Available</string>
     <string name="update_available_description">Opens the release page to read what changed and download it yourself.</string>

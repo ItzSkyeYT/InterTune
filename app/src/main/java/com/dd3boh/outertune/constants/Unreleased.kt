@@ -1355,16 +1355,17 @@ object Unreleased {
     val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
 
     /**
-     * The weekly settings count, for 0.14 (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes
-     * 53%, "only if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after
-     * "Count this install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count,
-     * with See what's sent beside it, the last report word for word or the next one before any has gone
-     * (WhatsSentScreen). A report is the settings of a short list that are not at their default, and the app version
-     * (SettingsCount); no id of any kind, at a random moment of the week and never near the daily count
-     * (SettingsCountTiming), to the counter's own table (POST /api/settings), which adds the week and the country.
+     * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
+     * if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after "Count this
+     * install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count, with See
+     * what's sent beside it, the last report word for word or the next one before any has gone (WhatsSentScreen). A
+     * report is the settings of a short list that are not at their default, and the app version (SettingsCount); no id
+     * of any kind, at a random moment of the week and never near the daily count (SettingsCountTiming), to the counter's
+     * own table (POST /api/settings), which adds the week and the country.
      *
-     * Held back: the counter's side is not deployed until his go. Its texts are held from translators, French beside
-     * them. Without the flag there is no question, no switch, no page, and no look is ever planned.
+     * On for everyone from 0.13.5 (his "good" on its texts, 5 Dec 2026), its texts open to translators. The counter's
+     * side is deployed at the release's steps; until then a report is turned away (404) and the app tries again the next
+     * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
      */
-    val SETTINGS_COUNT = BuildConfig.PREVIEW_FEATURES
+    val SETTINGS_COUNT = true
 }
