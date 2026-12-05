@@ -17,7 +17,8 @@ import java.sql.Connection
  * some 7,000 cards for 15,000 plays from September to November), once with the recorder's fields as an older version
  * leaves them and once filled; each file vacuumed, and the difference per thousand plays. A card keeps no ranking signals
  * (their column stays empty, as an older version leaves it), only its time on screen. The rows besides the cards are
- * guesses, written below: no phone has recorded them yet. Prints its numbers (RECORDER.md has them).
+ * guesses, written below: no phone has recorded them yet. And what the recorder's own rows come to in the 180 days it
+ * keeps them, and at their cap (ListenSql.RECORDED_DAYS, RECORDED_CAP). Prints its numbers (RECORDER.md has them).
  */
 class RecorderSizeTest {
     private val plays = 10_000
@@ -120,5 +121,31 @@ class RecorderSizeTest {
         assertTrue("a card takes $perCard bytes", perCard in 50..600)
         assertTrue("the recorder adds $added bytes a card", added in 0..16)
         assertTrue("the recorder takes $perThousand bytes a thousand plays", perThousand in 2_000..40_000)
+    }
+
+    @Test
+    fun `the recorder's own rows come to a few hundred kilobytes in 180 days, and a few megabytes at their cap`() {
+        // A row of the recorder's own (Play next, Add to queue, an unlike, a card taken away) with its three indices.
+        val rows = 20_000
+        val empty = bytes("no-rows") { }
+        val filled = bytes("recorded-rows") { db ->
+            db.prepareStatement("INSERT INTO listen_signal(listenId, songId, kind, positionMs, value, at) VALUES (NULL, ?, ?, -1, ?, ?)").use { st ->
+                for (i in 0 until rows) {
+                    st.setString(1, song(i)); st.setInt(2, listOf(15, 16, 17, 13)[i % 4]); st.setFloat(3, (i % 7).toFloat())
+                    st.setLong(4, t0 + i * 60_000L); st.addBatch()
+                }
+                st.executeBatch()
+            }
+        }
+        val perRow = (filled - empty) / rows
+        // 180 days at the notes' rate on one phone: some 15,000 plays from September to November, about 167 a day.
+        val playsIn180Days = 167 * ListenSql.RECORDED_DAYS
+        val rowsIn180Days = (queueRows + unlikes + dismissals) * playsIn180Days / 1_000
+        val atCap = perRow * ListenSql.RECORDED_CAP
+        println("RECORDER SIZE: a row of the recorder's own, with its indices: $perRow bytes; in ${ListenSql.RECORDED_DAYS} days " +
+            "at about $playsIn180Days plays, $rowsIn180Days rows, %.0f KB; at the cap of ${ListenSql.RECORDED_CAP} rows, %.1f MB"
+                .format(rowsIn180Days * perRow / 1e3, atCap / 1e6))
+        assertTrue("a row takes $perRow bytes", perRow in 20..200)
+        assertTrue("the cap comes to $atCap bytes", atCap in 1_000_000..6_000_000)
     }
 }

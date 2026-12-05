@@ -112,6 +112,21 @@ interface ListenDao {
     @Query(ListenSql.ADD_VISIBLE_MS)
     fun addVisibleMs(buildId: Long, slot: Int, ms: Long)
 
+    @Query(ListenSql.TRIM_OLD_RECORDED)
+    fun trimOldRecorded(before: Long): Int
+
+    @Query(ListenSql.TRIM_RECORDED_OVER_CAP)
+    fun trimRecordedOverCap(cap: Int): Int
+
+    /**
+     * The rows of the recorder's own kinds ([ListenSql.RECORDED_KINDS]) kept to the newest [ListenSql.RECORDED_DAYS]
+     * days and at most [ListenSql.RECORDED_CAP] of them; nothing else of the log goes, and never a card
+     * (ListenSql.RECORDED_DAYS says why): how many went. On the service's start, with the other upkeep of the log.
+     */
+    @Transaction
+    fun trimRecorded(now: Long): Int =
+        trimOldRecorded(now - ListenSql.RECORDED_DAYS * 86_400_000L) + trimRecordedOverCap(ListenSql.RECORDED_CAP)
+
     @Query("UPDATE impression SET tappedAt = :at WHERE id = :id")
     fun markImpressionTapped(id: Long, at: Long)
 

@@ -16,9 +16,9 @@ import java.io.File
  * Where 0.13.5's recorder writes, read in the code that writes it, so no path the listener takes can quietly stop
  * recording, and none starts sending anything: Play next and Add to queue, unlikes, the date a song goes into a
  * playlist, what each play came out of, cast plays as listens, and Home's cards (their place, source and outcome as
- * before, their time on screen and dismissal, and no ranking signals: schema 27's column for them stays empty). The
- * rules themselves are tested on their own (CastPlaysTest, OutputKindTest, VisibleTimeTest, PlaylistAddedAtTest,
- * RecorderSqlTest, RecorderMigrationTest).
+ * before, their time on screen and dismissal, and no ranking signals: schema 27's column for them stays empty), and the
+ * upkeep that keeps the recorder's own rows to the newest 180 days. The rules themselves are tested on their own
+ * (CastPlaysTest, OutputKindTest, VisibleTimeTest, PlaylistAddedAtTest, RecorderSqlTest, RecorderMigrationTest).
  */
 class RecorderWiringTest {
     private val root = File("src/main/java/com/dd3boh/outertune")
@@ -201,5 +201,27 @@ class RecorderWiringTest {
         // And never a card goes: How it's doing counts every card ever seen, Rebuild and the two Forgets replay every
         // card learned from.
         assertFalse("DELETE FROM impression" in files.getValue("db/ListenSql.kt"))
+    }
+
+    @Test
+    fun `what the recorder notes is kept to 180 days and its cap, with the rest of the log's upkeep, and nothing else goes`() {
+        // At each start of the service, beside the log's other upkeep, off the main thread.
+        val start = service.substringAfter("Log.i(TAG, \"Launching MusicService offloadScope tasks\")").substringBefore("combine(")
+        assertTrue("database.trimRecorded(System.currentTimeMillis())" in start)
+        val dao = code("db/daos/ListenDao.kt")
+        assertTrue("trimOldRecorded(now - ListenSql.RECORDED_DAYS * 86_400_000L) + trimRecordedOverCap(ListenSql.RECORDED_CAP)" in body(dao, "fun trimRecorded("))
+        // Only the recorder's own kinds go, by both of its deletes: the rows the log kept before 0.13.5 stay as long as
+        // they always have, and so does every card (How it's doing counts every card ever seen, Rebuild and the two
+        // Forgets replay every card learned from).
+        val sql = code("db/ListenSql.kt")
+        val deletes = Regex("DELETE FROM (\\w+)([^\"]*)").findAll(sql).toList()
+        assertEquals(listOf("listen_signal", "listen_signal", "listen_signal"), deletes.map { it.groupValues[1] })
+        val recorded = deletes.filter { "RECORDED_KINDS" in it.value }
+        assertEquals(2, recorded.size)
+        val onlyTheirs = Regex("^DELETE FROM listen_signal\\s+WHERE kind IN \\(\\\$RECORDED_KINDS\\)")
+        for (d in recorded) assertTrue(d.value, onlyTheirs.containsMatchIn(d.value))
+        // The third is Undo's, one row of the kind it names.
+        assertTrue("DELETE FROM listen_signal WHERE id = (" in sql)
+        assertFalse("DELETE FROM impression" in sql)
     }
 }

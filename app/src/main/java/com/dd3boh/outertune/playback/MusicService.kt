@@ -1875,6 +1875,13 @@ class MusicService : MediaLibraryService(),
                 runCatching { LegacyBackfill(DatabaseBackfillIo(database)).run() }
                     .onFailure { Log.w(TAG, "Could not backfill the play log", it) }
             }
+            // What 0.13.5's recorder notes of its own (Play next, Add to queue, unlikes, cards taken away) kept to the
+            // newest 180 days and a few megabytes (ListenDao.trimRecorded), with the rest of the log's upkeep.
+            offloadScope.launch {
+                runCatching { database.trimRecorded(System.currentTimeMillis()) }
+                    .onSuccess { if (it > 0) Log.i(TAG, "Recorder: $it rows past 180 days or the cap let go") }
+                    .onFailure { Log.w(TAG, "Could not trim the recorder's rows", it) }
+            }
 
             // With AutoMix there is one more reason to work the volume out again: its stage joining
             // or leaving the chain, which moves normalisation off the volume and onto the samples.
