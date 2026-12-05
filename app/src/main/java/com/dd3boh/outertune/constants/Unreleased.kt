@@ -1363,7 +1363,8 @@ object Unreleased {
      * of any kind, at a random moment of the week and never near the daily count (SettingsCountTiming), to the counter's
      * own table (POST /api/settings), which adds the week and the country.
      *
-     * On for everyone from 0.13.5 (his "good" on its texts, 5 Dec 2026), its texts open to translators. The counter's
+     * On for everyone from 0.13.5 (his "good" on its texts, 5 Dec 2026), its texts open to translators, with a card on the
+     * welcome back page that leads an update to the switch (Walkthrough.kt, "settings_count"). The counter's
      * side is deployed at the release's steps; until then a report is turned away (404) and the app tries again the next
      * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
      */

@@ -2487,6 +2487,9 @@
     <string name="widgets_all_options_shelf">Arrière-plan, boutons, lignes</string>
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
+    <string name="new_settings_count_body">Nouveau, et désactivé tant que vous ne l\'activez pas : un comptage hebdomadaire des réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="new_settings_count_way">Ce qu\'InterTune garde de votre historique, et les comptages anonymes qu\'elle peut envoyer, se règlent ici.</string>
+    <string name="new_settings_count_here">Activez-le pour envoyer, une fois par semaine, les réglages que vous avez changés et la version de l\'application, sans nom ni identifiant. Voir ce qui est envoyé le montre mot pour mot.</string>
     <string name="new_block_artist_title">Bloquer un artiste</string>
     <string name="new_block_artist_body">Bloquer l\'artiste, dans le menu d\'un titre ou sur sa page, retire ses titres, ses albums et son visage d\'InterTune.</string>
     <string name="new_block_artist_way">Les artistes que vous avez bloqués sont listés ici.</string>

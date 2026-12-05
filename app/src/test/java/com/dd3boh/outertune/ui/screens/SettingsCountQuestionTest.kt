@@ -128,6 +128,8 @@ class SettingsCountQuestionTest {
                 "MainActivity.kt", "ui/navigation/AppNavGraph.kt", "ui/screens/settings/PrivacySettings.kt",
                 "ui/screens/settings/SettingsTwoPane.kt", "ui/screens/settings/SettingsIndex.kt",
                 "utils/ActiveCount.kt", "utils/SettingsCountSender.kt",
+                // 0.13.5's card on the welcome back page, for whoever updates and so never sees setup's question.
+                "ui/screens/walkthrough/Walkthrough.kt",
             ),
             readers,
         )

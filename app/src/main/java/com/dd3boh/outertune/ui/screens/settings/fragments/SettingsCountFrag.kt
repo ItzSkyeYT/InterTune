@@ -24,6 +24,8 @@ import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.screens.settings.WHATS_SENT_ROUTE
 import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.settings.toSettings
+import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.utils.SettingsCountSender
 import com.dd3boh.outertune.utils.rememberPreference
 
@@ -43,8 +45,9 @@ fun ColumnScope.SettingsCountFrag(navController: NavController) {
     val context = LocalContext.current
     val (enabled, onEnabledChange) = rememberPreference(SettingsCountEnabledKey, defaultValue = false)
 
+    // Where 0.13.5's card on the welcome back page leads, for whoever updates and never sees setup's question.
     ExplainedSwitchPreference(
-        modifier = Modifier.settingRow(R.string.settings_count_enabled),
+        modifier = Modifier.tourTarget(Tour.SETTING_SETTINGS_COUNT).settingRow(R.string.settings_count_enabled),
         title = stringResource(R.string.settings_count_enabled),
         explanation = stringResource(R.string.settings_count_enabled_info),
         description = stringResource(R.string.settings_count_enabled_description),

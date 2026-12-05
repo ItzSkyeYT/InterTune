@@ -2654,6 +2654,10 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">%1$d could not be converted</item>
         <item quantity="other">%1$d could not be converted</item>
     </plurals>
+    <!-- What's new in 0.13.5 (Walkthrough.kt, V0_13_5): the weekly settings count's card, titled with its switch's label, and its two bubbles, on Settings' row of Privacy and history and on the switch. -->
+    <string name="new_settings_count_body">New, and off until you turn it on: a weekly count of the settings you changed, with no name or ID.</string>
+    <string name="new_settings_count_way">What InterTune keeps of your history, and the anonymous counts it can send, are set in here.</string>
+    <string name="new_settings_count_here">Turn it on to send, once a week, the settings you changed and the app version, with no name or ID. See what\'s sent shows it word for word.</string>
     <!-- What's new in 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_block_artist_title">Block an artist</string>
     <string name="new_block_artist_body">Block artist, in a song\'s menu or on their page, takes their songs, albums and picture out of InterTune.</string>

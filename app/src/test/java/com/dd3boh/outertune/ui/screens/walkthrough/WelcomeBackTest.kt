@@ -38,6 +38,8 @@ class WelcomeBackTest {
     private val v01210 = 102        // 0.12.10, fixes only: it took the number 0.13 was to have
     private val v01211 = 103        // 0.12.11, fixes only: it took the next one
     private val v013 = 104          // the build 0.13 ships as (its version commit, 27 Nov 2026)
+    private val v0131 = 105         // 0.13.1, fixes only: it took the number after 0.13's
+    private val v0135 = 106         // the build 0.13.5 ships as
 
     private fun ids(things: List<NewThing>) = things.map { it.id }
 
@@ -254,7 +256,7 @@ class WelcomeBackTest {
     @Test
     fun `a setting is reached the way somebody would go there, through the row it is under`() {
         val insideSettings = NEW_THINGS.filter { thing -> thing.stops.isNotEmpty() && thing.stops.all { it.route?.startsWith(Tour.ROUTE_SETTINGS) == true } }
-        assertEquals(listOf("listenbrainz", "file_format", "block_artist", "varispeed", "vibration", "metrolist_import", "liked_sync", "album_goes_on", "animations", "downloads_move", "report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
+        assertEquals(listOf("settings_count", "listenbrainz", "file_format", "block_artist", "varispeed", "vibration", "metrolist_import", "liked_sync", "album_goes_on", "animations", "downloads_move", "report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
         // What is on the list of settings itself is pointed at there, and there is nothing to go
         // into: the search over the list, and Battery use, a row of its own on it.
         val onTheList = listOf("settings_search", "battery_use")
@@ -475,5 +477,28 @@ class WelcomeBackTest {
         assertEquals(NewThingAction.NONE, cast.action)
         val everythingElse = NEW_THINGS.filter { it.action != NewThingAction.NONE }.map { it.id }.toSet()
         assertNull(welcomeCardFor(seenVersionCode = 94, buildVersionCode = 95, enabled = true, lookedAt = everythingElse))
+    }
+
+    @Test
+    fun `0_13_5's settings count waits for 0_13_5, and whoever is on 0_13 or 0_13_1 is shown it, the way to its switch`() {
+        // 0.13.1, fixes only, took 105: built before 0.13.5's version commit, it claims nothing of it.
+        assertTrue(newThingsFor(v013, buildVersionCode = v0131).none { it.release == "0.13.5" })
+        assertEquals(listOf("settings_count"), ids(newThingsFor(v013, buildVersionCode = v0135)))
+        assertEquals(listOf("settings_count"), ids(newThingsFor(v0131, buildVersionCode = v0135)))
+        assertEquals("0.13.5", releaseAt(v0135))
+        assertEquals("0.13", releaseAt(v0131))
+        // Somebody coming from before 0.13 is shown it first, above 0.13's nine.
+        val fromOlder = newThingsFor(v01211, buildVersionCode = v0135)
+        assertEquals("settings_count", fromOlder.first().id)
+        assertEquals(listOf("0.13.5", "0.13"), fromOlder.map { it.release }.distinct())
+        assertEquals(WelcomeCard(count = 1, since = "0.13"), welcomeCardFor(seenVersionCode = v0131, buildVersionCode = v0135, enabled = true))
+        // On an update nobody sees setup's question: the card is how somebody finds it, and its Show me goes the
+        // way they would, through Privacy and history's row on the list of settings to the switch itself.
+        val count = NEW_THINGS.first { it.id == "settings_count" }
+        assertEquals(NewThingAction.SHOW, count.action)
+        assertEquals(listOf(Tour.ROW_PRIVACY, Tour.SETTING_SETTINGS_COUNT), count.stops.map { it.targetId })
+        assertEquals(listOf(Tour.ROUTE_SETTINGS, Tour.ROUTE_PRIVACY), count.stops.map { it.route })
+        assertEquals(v0135, count.sinceVersionCode)
+        assertTrue(count.stops.all { it.sinceVersionCode == v0135 })
     }
 }
