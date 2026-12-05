@@ -214,7 +214,7 @@ object RecapCards {
         val baseline = 1560f - big.ascent() * 0.86f
         canvas.drawText(count, 86f, baseline, big)
         // "plays since" over the day, as the design breaks it.
-        val since = if (recap.firstYear) context.getString(R.string.recap_card_plays_since, "\n" + words.day(recap.sinceDay))
+        val since = if (recap.firstYear) context.getString(R.string.recap_card_plays_since, "\n" + words.dayOnLines(recap.sinceDay))
         else context.getString(R.string.recap_card_plays_in, "\n" + recap.year.toString())
         val label = context.resources.getQuantityString(R.plurals.recap_card_plays, top.plays, since).replace(" \n", "\n")
         val left = 86f + big.measureText(count) + 28f
@@ -308,7 +308,7 @@ object RecapCards {
             }
             left += tileW + gap
         }
-        val since = if (recap.firstYear) context.getString(R.string.recap_card_since, words.day(recap.sinceDay)) else recap.year.toString()
+        val since = if (recap.firstYear) context.getString(R.string.recap_card_since, words.dayOnLines(recap.sinceDay)) else recap.year.toString()
         foot(canvas, context.getString(R.string.recap_card_site), since)
         return card
     }

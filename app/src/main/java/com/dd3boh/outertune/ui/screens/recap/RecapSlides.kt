@@ -122,6 +122,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -191,9 +192,18 @@ internal class SlideScope(
 /**
  * The room a slide has, in the dp it is drawn in (RecapFit): a short one is a phone on its side or large text. [tallFrom] grows
  * with the text size. [fewer]: how many steps fewer a slide that measures itself shows, as it would not fit even at the floor
- * (RecapFit.fitFewer): 0 where all of it fits.
+ * (RecapFit.fitFewer): 0 where all of it fits. [measuring]: laid out only to find how tall it is at least, nothing spread out
+ * (what grows into the room left, as the hour's sun, stands at its least). [spare]: the room that measure left over at the size
+ * the slide is drawn, which what grows into it may take; 0 where it is not measured, below 0 where it runs past its room.
  */
-internal class SlideRoom(val width: Dp, val height: Dp, private val tallFrom: Dp = 540.dp, val fewer: Int = 0) {
+internal class SlideRoom(
+    val width: Dp,
+    val height: Dp,
+    private val tallFrom: Dp = 540.dp,
+    val fewer: Int = 0,
+    val measuring: Boolean = false,
+    val spare: Dp = 0.dp,
+) {
     val tall: Boolean get() = height >= tallFrom
 }
 
@@ -276,30 +286,54 @@ internal object RecapFit {
 
     /**
      * How many steps fewer a slide shows, [fewest] at most, and how much smaller it is drawn (fit), for all of it to fit
-     * [room] px: the first step whose height, measured by [need] at a zoom, fits once drawn as small as fit allows. Each
-     * step costs something the slide shows, so it is taken only where the floor would leave the slide scrolling. Never on
-     * its side, where the slide scrolls whatever it leaves out. In French at text size 2.0 on a phone 360 dp wide, a full
-     * year's Only on InterTune ran half a line under the song's bar with three tickets; with two, all of it shows (his
-     * answer of 3 Dec 2026: "one ticket fewer", never a lower floor). [slack], px at zoom 1: how far a slide may run past
-     * its room with nothing seen cut, its last gap ([SLACK]).
+     * [room] px: the first step that fits, measured by [need] at the size it is drawn (settle), once drawn as small as fit
+     * allows. Each step costs something the slide shows, so it is taken only where the floor would leave the slide
+     * scrolling. Never on its side, where the slide scrolls whatever it leaves out. In French at text size 2.0 on a phone
+     * 360 dp wide, a full year's Only on InterTune ran half a line under the song's bar with three tickets; with two, all of
+     * it shows (his answer of 3 Dec 2026: "one ticket fewer", never a lower floor). [slack], px at zoom 1: how far a slide
+     * may run past its room with nothing seen cut, its last gap ([SLACK]).
      */
     fun fitFewer(zoom: Float, upright: Boolean, room: Float, fontScale: Float, fewest: Int, slack: Float, need: (fewer: Int, at: Float) -> Float): Pair<Int, Float> {
         val last = maxOf(0, fewest)
         for (fewer in 0..last) {
-            val tall = need(fewer, zoom)
-            val drawn = fit(zoom, upright, room, tall, fontScale)
-            if (!upright || fewer == last) return fewer to drawn
-            // What may go out of sight: the slide's last gap, blank, at the size it is drawn; and a pixel of rounding.
-            val past = room + slack * drawn + 1f
-            // Drawn at [drawn] it is about [drawn] / [zoom] as tall as measured.
-            if (tall * drawn / zoom <= past) return fewer to drawn
+            val drawn = fit(zoom, upright, room, need(fewer, zoom), fontScale)
+            if (!upright) return fewer to drawn
             // Drawn smaller, a slide is wider in its own dp and its words wrap less than measured at [zoom]: measured at the
-            // floor itself, all of it may fit after all. English at 2.0 on a 360 dp phone did, with three tickets, ran past
-            // its room only by its last gap, and lost one where the measure said it would not fit (3 Dec 2026).
-            if (need(fewer, drawn) <= past) return fewer to drawn
+            // size it is drawn, all of it may fit after all. English at 2.0 on a 360 dp phone did, with three tickets, ran
+            // past its room only by its last gap, and lost one where the measure said it would not fit (3 Dec 2026).
+            val settled = settle(drawn, zoom, room, fontScale, slack) { need(fewer, it) }
+            if (fewer == last || need(fewer, settled) <= room + slack * settled) return fewer to settled
         }
         return 0 to zoom // not reached: the last step returns
     }
+
+    /**
+     * [drawn], made smaller from [zoom] to fit, measured again at that size ([need]) and made smaller again while it still
+     * runs past its room (its last gap, [slack] px at zoom 1, aside), up to [SETTLE_ROUNDS] times, never below the floor.
+     * Drawn smaller, a slide is laid out in a taller and wider room, where what is sized from the room grows (the first
+     * song's cover, the minutes' chart, the week's bars, the number one's cover), so one measure more fell short: at text
+     * size 1.0 to 2.0 on a phone 360 dp wide, five slides drawn after one ran a few dp past the screen, a last line cut at
+     * its foot (4 Dec 2026).
+     */
+    private fun settle(drawn: Float, zoom: Float, room: Float, fontScale: Float, slack: Float, need: (at: Float) -> Float): Float {
+        if (drawn >= zoom) return drawn
+        var at = drawn
+        repeat(SETTLE_ROUNDS) {
+            val tall = need(at)
+            val most = room + slack * at
+            if (tall <= most) return at
+            // Aimed as far under its room as it ran past it, a hundredth of the room at most: what grows as the slide is drawn
+            // smaller takes back part of each round, and aimed at the room itself it came a few px short round after round.
+            val smaller = fit(at, true, most - minOf(tall - most, most * SETTLE_UNDER), tall, fontScale)
+            if (smaller >= at) return at // at the floor: it scrolls
+            at = smaller
+        }
+        return at
+    }
+
+    /** How many times at most a slide drawn smaller is measured again (settle), and how far under its room each round aims at most. */
+    const val SETTLE_ROUNDS = 4
+    const val SETTLE_UNDER = 0.01f
 
     /** How far a slide may run past its room and nothing seen be cut: its last gap, Grow's least (8 dp, a tall room's). */
     val SLACK = 8.dp
@@ -359,21 +393,22 @@ internal fun Modifier.wrapCentre(): Modifier = wrapContentHeight(Alignment.Cente
  * upright with less room than [RecapFit.ROOM], drawn smaller to fit (RecapFit). It fills its room
  * when it fits, its gaps ([Grow]) sharing out what is spare, and scrolls where it does not. A slide
  * that measures itself ([fitContent]) may show up to [fewest] steps fewer (SlideRoom.fewer) where
- * even the floor would leave it scrolling.
+ * even the floor would leave it scrolling; [slack]: how far past its room it may run with nothing
+ * seen cut (a last gap left blank, RecapFit.SLACK).
  */
 @Composable
-internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, slack: Dp = 0.dp, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(top = 62.dp, bottom = 76.dp),
+            .padding(top = SLIDE_TOP, bottom = 76.dp),
         contentAlignment = Alignment.TopCenter,
     ) {
         val fontScale = LocalDensity.current.fontScale
         val zoom = RecapFit.zoom(maxWidth, maxHeight, RecapFit.ROOM, fontScale)
         if (fitContent) {
-            FittedSlide(zoom, maxWidth, maxHeight, fontScale, fewest, content)
+            FittedSlide(zoom, maxWidth, maxHeight, fontScale, fewest, slack, content)
             return@BoxWithConstraints
         }
         val width = maxWidth / zoom
@@ -394,11 +429,15 @@ internal fun SlideColumn(fitContent: Boolean = false, fewest: Int = 0, content: 
     }
 }
 
+/** Where a slide's column starts under the top of the story's room (the bars and the buttons over it). */
+internal val SLIDE_TOP = 62.dp
+
 /** What a slide measured itself to need, for the room it was measured in. */
 private class Measured {
     var room: Pair<Int, Int>? = null
     var zoom = 1f
     var fewer = 0
+    var spare = 0.dp
 }
 
 /**
@@ -408,20 +447,27 @@ private class Measured {
  * either, it scrolls, as every slide does.
  */
 @Composable
-private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, fewest: Int, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, fewest: Int, slack: Dp, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     val measured = remember { Measured() }
     SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
         val room = constraints.maxWidth to constraints.maxHeight
         if (measured.room != room) {
-            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest, RecapFit.SLACK.toPx()) { step, at ->
-                subcompose("need$step@$at") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content) }
-                    .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height }?.toFloat() ?: 0f
+            // Each step and size measured once: a slot is composed once in a pass.
+            val heights = HashMap<String, Float>()
+            val need = { step: Int, at: Float ->
+                heights.getOrPut("$step@$at") {
+                    subcompose("need$step@$at") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, 0.dp, content) }
+                        .maxOfOrNull { it.measure(Constraints(maxWidth = constraints.maxWidth)).height }?.toFloat() ?: 0f
+                }
             }
+            val (fewer, drawn) = RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest, slack.toPx(), need)
             measured.zoom = drawn
             measured.fewer = fewer
+            // What is left of the room with all of it there, in the dp it is drawn in.
+            measured.spare = ((constraints.maxHeight - need(fewer, drawn)) / drawn).toDp()
             measured.room = room
         }
-        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, content) }
+        val body = subcompose("body") { SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, measured.spare, content) }
             .map { it.measure(constraints) }
         layout(constraints.maxWidth, constraints.maxHeight) { body.forEach { it.place(0, 0) } }
     }
@@ -429,14 +475,15 @@ private fun FittedSlide(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Flo
 
 /**
  * A slide's column drawn [zoom] times its size in a room of [maxWidth] by [maxHeight], showing [fewer] steps fewer
- * (SlideRoom.fewer); [measuring], only to find its height: nothing spread out, nothing scrolls.
+ * (SlideRoom.fewer), with [spare] left over (SlideRoom.spare); [measuring], only to find its height: nothing spread out,
+ * nothing scrolls.
  */
 @Composable
-private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, fewer: Int, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
+private fun SlideBody(zoom: Float, maxWidth: Dp, maxHeight: Dp, fontScale: Float, measuring: Boolean, fewer: Int, spare: Dp, content: @Composable ColumnScope.(SlideRoom) -> Unit) {
     val width = maxWidth / zoom
     val height = maxHeight / zoom
     Zoomed(zoom) {
-        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer)
+        val room = SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer, measuring, spare)
         val scroll = rememberScrollState()
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(
@@ -931,10 +978,12 @@ internal fun SinceSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     val song = s.shown.song(r.firstSong.songId)
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): at text size 2.0 a first song with a four-line title ran the last line under
+    // the screen (4 Dec 2026).
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(if (r.firstYear) R.string.recap_first_kick else R.string.recap_year_kick), s)
         val (before, after) = around(stringResource(if (r.firstYear) R.string.recap_first_title else R.string.recap_year_title, MARK))
-        Words(before, s, at = 1f, style = RecapType.h1, colour = c.ink, strip = if (r.firstYear) w.day(r.sinceDay) else r.year.toString(), after = after, stripAt = 1.9f)
+        Words(before, s, at = 1f, style = RecapType.h1, colour = c.ink, strip = if (r.firstYear) w.dayOnLines(r.sinceDay) else r.year.toString(), after = after, stripAt = 1.9f)
         val side = minOf(236.dp, room.width * 0.64f, room.height * 0.34f)
         val badge = side * 0.415f
         Box(Modifier.padding(top = 18.dp).fillMaxWidth().height(side + 26.dp)) {
@@ -943,7 +992,7 @@ internal fun SinceSlide(s: SlideScope) {
                 at = 2.3f, turn = -5f, fx = 240f, fy = 320f, fr = 40f, toss = Toss(-320f, 120f, -40f),
             )
             Badge(
-                if (r.firstYear) w.time(r.firstSong.minute) else w.dayShort(r.firstSong.day), s, at = 3.4f, turn = 11f, side = badge,
+                if (r.firstYear) w.timeOnLines(r.firstSong.minute) else w.dayShort(r.firstSong.day), s, at = 3.4f, turn = 11f, side = badge,
                 modifier = Modifier.offset(x = 22.dp + side - badge * 0.37f, y = (-2).dp), small = stringResource(R.string.recap_badge_first_play),
                 // Its time on two lines and "first play" under them, inside its circle at any size.
                 size = (badge.value * 0.3f).coerceIn(18f, 30f),
@@ -971,7 +1020,8 @@ internal fun MinutesSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     val minutes = w.minutes(r.playedMs)
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): a long title or line at large text ran its last words under the screen.
+    SlideColumn(fitContent = true) { room ->
         Kick(if (r.firstYear) stringResource(R.string.recap_minutes_kick_since, w.day(r.sinceDay)) else stringResource(R.string.recap_minutes_kick_year, r.year.toString()), s)
         Counted(minutes, s, at = 1f, land = 4f, style = RecapType.giant, colour = c.ink, format = { w.number(it) }, fit = true, spot = Spot.NUMBER, modifier = Modifier.offset(x = (-3).dp))
         Text(
@@ -1083,14 +1133,18 @@ internal fun HourSlide(s: SlideScope) {
     val r = s.shown.recap
     val c = s.paper
     val w = s.words
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_hour_kick), s)
         Counted(r.peakHour.toLong(), s, at = 1f, land = 3f, style = RecapType.giant, colour = c.ink, format = { w.hour(it.toInt()) }, fit = true, modifier = Modifier.offset(x = (-3).dp))
         Grow(room)
         // The design's 320, or what the room allows: the sun the shapes put in its middle, and the
-        // ring round it, are sized from it (Choreography, Pose.fit).
-        val side = minOf(320.dp, room.width, room.height * 0.42f)
-        Dial(s, side, Modifier.align(Alignment.CenterHorizontally))
+        // ring round it, are sized from it (Choreography, Pose.fit). The slide measures itself with
+        // the sun at its least and draws it as large as the room the words leave allows: at text
+        // size 2.0 on a phone 360 dp wide, the sun at its share of the room left the note cut at the
+        // foot (4 Dec 2026).
+        val most = minOf(320.dp, room.width, room.height * 0.42f)
+        val least = minOf(most, SUN_LEAST)
+        Dial(s, if (room.measuring) least else minOf(most, least + maxOf(0.dp, room.spare)), room.width, Modifier.align(Alignment.CenterHorizontally))
         Grow(room)
         val peakMinutes = w.minutes(r.msByHour[r.peakHour])
         PaperNote(s, at = 3.8f, turn = -1.2f) {
@@ -1117,14 +1171,21 @@ internal fun HourSlide(s: SlideScope) {
     }
 }
 
+/** The hour's sun at its least: at text size 2.0 its hours (12 sp, 24 dp there) keep clear of each other and of its rays. */
+private val SUN_LEAST = 200.dp
+
 /** The day as a sun: a ray for each hour, as long as its listening, the listening hour in full ink. */
 @Composable
-private fun Dial(s: SlideScope, side: Dp, modifier: Modifier) {
+private fun Dial(s: SlideScope, side: Dp, roomWidth: Dp, modifier: Modifier) {
     val r = s.shown.recap
     val w = s.words
     val measurer = rememberTextMeasurer()
     // The quarters of the day as a clock face marks them, in every language.
     val labels = listOf("00", "06", "12", "18")
+    val hourStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink)
+    val density = LocalDensity.current
+    // Half the width of the hour on the sun's left, "18", as the phone's text size draws it: the minutes' tag keeps clear of it.
+    val leftHourHalf = remember(measurer, density) { measurer.measure(labels[3], hourStyle).size.width / 2f }
     val most = (r.msByHour.maxOrNull() ?: 0L).coerceAtLeast(1L)
     if (s.still) s.arrives(2f, RecapMotion.CALM_FADE_MS) else s.arrives(RecapMotion.RAY_FROM, (23 * RecapMotion.RAY_GAP_MS).toInt() + RecapMotion.RAY_MS)
     s.arrives(1.6f, 500)
@@ -1148,9 +1209,8 @@ private fun Dial(s: SlideScope, side: Dp, modifier: Modifier) {
                 drawLine(RecapInk.Ink.copy(alpha = if (peak) 1f else 0.42f), start, end, (if (peak) 13f else 9f) * k, StrokeCap.Round, alpha = alpha)
             }
             val labelAlpha = RecapMotion.Ease.transform(((el - (if (s.still) 2f else 1.6f) * RecapMotion.STEP_MS) / 500f).coerceIn(0f, 1f))
-            val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RecapInk.Ink)
             listOf(0 to -1, 1 to 0, 0 to 1, -1 to 0).forEachIndexed { i, (dx, dy) ->
-                val layout = measurer.measure(labels[i], style)
+                val layout = measurer.measure(labels[i], hourStyle)
                 drawText(layout, topLeft = Offset(center.x + dx * 44f * k - layout.size.width / 2f, center.y + dy * 44f * k - layout.size.height / 2f), alpha = labelAlpha)
             }
         }
@@ -1158,9 +1218,22 @@ private fun Dial(s: SlideScope, side: Dp, modifier: Modifier) {
         val k = side / 320f
         val pa = r.peakHour / 24.0 * 2 * PI - PI / 2
         val reach = (72f + r.msByHour[r.peakHour].toFloat() / most * 58f)
+        val y = ((160f + sin(pa).toFloat() * reach - 76f) * k.value).dp
         Tag(
             stringResource(R.string.recap_minutes_only, w.number(w.minutes(r.msByHour[r.peakHour]))), s, at = 3.2f, turn = -6f,
-            modifier = Modifier.offset(x = -(37f * k.value).dp, y = ((160f + sin(pa).toFloat() * reach - 76f) * k.value).dp),
+            // 37 dp left of a 320 dp sun, as the design has it. Where large text makes it wider than a smaller sun leaves room
+            // for, further left: its right end 6 dp clear of the hour "18", never past the slide's side. At text size 2.0 it
+            // covered "18" (4 Dec 2026).
+            modifier = Modifier.layout { measurable, constraints ->
+                // On one line however small the sun: it stands out of the sun's box as it always did.
+                val tag = measurable.measure(Constraints())
+                val design = -(37f * k.value).dp.toPx()
+                val clear = (116f * k.value).dp.toPx() - leftHourHalf - 6.dp.toPx() - tag.width
+                val edge = -((roomWidth - side) / 2).toPx()
+                layout(minOf(tag.width, constraints.maxWidth), minOf(tag.height, constraints.maxHeight)) {
+                    tag.place(maxOf(edge, minOf(design, clear)).roundToInt(), y.roundToPx())
+                }
+            },
         )
     }
 }
@@ -1188,7 +1261,7 @@ internal fun StreakSlide(s: SlideScope) {
     val streak = r.streak ?: return
     val c = s.paper
     val w = s.words
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_streak_kick), s)
         Counted(streak.days.toLong(), s, at = 1f, land = 3f, style = RecapType.giant, colour = c.ink, format = { w.number(it) }, fit = true, modifier = Modifier.offset(x = (-3).dp))
         Text(pluralStringResource(R.plurals.recap_streak_unit, streak.days), style = RecapType.unit, color = c.ink, modifier = Modifier.padding(top = 2.dp).enter(s, Entrance.UP, 2f))
@@ -1222,6 +1295,12 @@ internal object StreakTags {
         val left = (a - missing / 2).coerceIn(0, width - both)
         return left to left + first + gap
     }
+
+    /**
+     * Where the squares start under the months' names, [names] tall as the phone's text size draws them: 16 dp down, as the
+     * design has them, or lower where the names are taller, 1.5 dp clear of their feet.
+     */
+    fun gridTop(names: Dp): Dp = maxOf(16.dp, names + 1.5.dp)
 }
 
 /** Every day of the Recap as a square, a column a week from Monday: the streak in violet, laid in one after another, other days with music in faint ink. */
@@ -1242,21 +1321,28 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
     val firstCol = ((streak.firstDay - monday) / 7).toInt()
     val lastCol = ((streak.lastDay - monday) / 7).toInt()
     val gridHeight = cell * 7 + gap * 6
+    // The months' names over the squares, as tall as the phone's text size draws them: the squares start under them. At
+    // text size 2.0 the first row of squares covered them, under a fixed 16 dp (4 Dec 2026).
+    val labelStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
+    val density = LocalDensity.current
+    val top = remember(monthWords, labelStyle, density) {
+        val tallest = monthWords.maxOfOrNull { measurer.measure(it, labelStyle).size.height } ?: 0
+        StreakTags.gridTop(with(density) { tallest.toDp() })
+    }
     s.arrives(2f, RecapMotion.FADE_MS)
     if (s.still) s.arrives(2f, RecapMotion.CALM_FADE_MS) else s.arrives(RecapMotion.TILE_FROM, (max(0, streak.days - 1) * spread).toInt() + RecapMotion.TILE_MS)
-    Box(Modifier.fillMaxWidth().height(16.dp + gridHeight + 44.dp)) {
+    Box(Modifier.fillMaxWidth().height(top + gridHeight + 44.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val el = s.elapsed()
             val px = cell.toPx()
             val g = gap.toPx()
-            val top = 16.dp.toPx()
+            val gridTop = top.toPx()
             val fade = RecapMotion.Ease.transform(((el - 2 * RecapMotion.STEP_MS) / RecapMotion.FADE_MS).coerceIn(0f, 1f))
-            val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c.ink2)
             var lastEnd = -1f
             months.forEachIndexed { i, d ->
                 val x = ((d - monday) / 7) * (px + g)
                 if (x < lastEnd) return@forEachIndexed
-                val layout = measurer.measure(monthWords[i], style)
+                val layout = measurer.measure(monthWords[i], labelStyle)
                 if (x + layout.size.width > size.width) return@forEachIndexed
                 drawText(layout, topLeft = Offset(x, 0f), alpha = fade)
                 lastEnd = x + layout.size.width + 6.dp.toPx()
@@ -1267,7 +1353,7 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
                 if (d < r.sinceDay || d > r.lastDay) continue
                 val col = ((d - monday) / 7).toInt()
                 val row = Math.floorMod(d + 3, 7L).toInt()
-                val at = Offset(col * (px + g), top + row * (px + g))
+                val at = Offset(col * (px + g), gridTop + row * (px + g))
                 val ms = r.msByDay[(d - r.sinceDay).toInt()]
                 val inStreak = d in streak.firstDay..streak.lastDay
                 when {
@@ -1292,7 +1378,7 @@ private fun Calendar(s: SlideScope, room: SlideRoom) {
             }
         }
         // "Day 1" under the streak's first week, "Day 64" under its last.
-        val pinTop = 16.dp + gridHeight + 8.dp
+        val pinTop = top + gridHeight + 8.dp
         Layout(
             content = {
                 Tag(stringResource(R.string.recap_streak_day_first), s, at = 3.2f, turn = -6f)
@@ -1335,7 +1421,7 @@ internal fun ArtistsSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     fun picture(id: String, songId: String) = s.shown.artists[id]?.picture ?: s.shown.song(songId)?.cover
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_artists_kick), s)
         val face = minOf(150.dp, room.width * 0.4f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)) {
@@ -1424,7 +1510,7 @@ internal fun OnlySlide(s: SlideScope, plan: OnlyPlan) {
     val r = s.shown.recap
     // Measured to fit: a full year on a small phone has more to show than its room (RecapFit.fit). Where three tickets don't
     // fit even at the floor, the two newest stand alone (RecapFit.fitFewer); their numbers stay their places in the year.
-    SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0) { room ->
+    SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0, slack = RecapFit.SLACK) { room ->
         Kick(stringResource(R.string.recap_only_kick), s)
         val heard = r.recognition
         val auto = r.auto
@@ -2057,11 +2143,9 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
     val c = s.paper
     val w = s.words
     val rank = r.topSongs.size - step
-    val top = r.topSongs[rank - 1]
-    val song = s.shown.song(top.songId)
-    val line = remember(r) { RecapStory.countdown(r.topSongs) }.getOrNull(step)
+    val song = s.shown.song(r.topSongs[rank - 1].songId)
     val density = LocalDensity.current
-    SlideColumn { room ->
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_top_songs_kick), s, at = 0.6f)
         val stage = minOf(200.dp, room.height * 0.28f)
         val side = minOf(190.dp, room.width * 0.52f, stage - 10.dp)
@@ -2091,13 +2175,10 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Words(song?.title.orEmpty(), s, at = 2.1f, step = 0.18f, style = RecapType.h1.copy(fontSize = 31.sp, lineHeight = 1.em), colour = c.ink)
-        Text(song?.artists.orEmpty(), fontSize = 15.5.sp, lineHeight = 1.3.em, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, bottom = 8.dp).enter(s, Entrance.UP, 2.9f))
-        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp).enter(s, Entrance.UP, 3.1f)) {
-            Counted(top.plays.toLong(), s, at = 3.1f, land = 4f, style = RecapType.giant.copy(fontSize = 38.sp), colour = c.ink, format = { w.number(it) })
-            Text(pluralStringResource(R.plurals.recap_plays_unit, top.plays), style = RecapType.tag.copy(fontSize = 26.sp), color = c.ink, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        line?.let { Text(countdownWords(it, w), style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 3.6f)) }
+        // Measured, every step's song stands here at once and the tallest decides: each step is drawn at the same size, so
+        // that the list under them stays where it is from one step to the next (steadyCountdown), at any text size.
+        if (room.measuring) Box { for (k in 0 until r.topSongs.size - 1) Column { CountdownSong(s, k) } }
+        else CountdownSong(s, step)
         Grow(room)
         // The list comes in once, at its first step; after that it stays where it is and only the row revealed
         // now pops in (steadyCountdown). The step going hides its copy, so no fading, growing one shows behind.
@@ -2121,9 +2202,11 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                             }
                         )
                         .fillMaxWidth()
-                        .height(32.dp)
+                        // 32 dp, or as tall as larger text needs: at text size 2.0 a fixed 32 cut the feet off its letters
+                        // ("plays" read "plavs", 4 Dec 2026). Its lines are set in em, as the phone's text size draws them.
+                        .heightIn(min = 32.dp)
                         .then(if (now) Modifier.background(RecapInk.Ink, RoundedCornerShape(8.dp)) else Modifier)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                 ) {
                     val ink = if (now) RecapInk.Cream else c.ink
                     Text("$place", style = RecapType.tag.copy(fontSize = 18.sp), color = ink, modifier = Modifier.width(16.dp))
@@ -2138,17 +2221,38 @@ internal fun CountdownSlide(s: SlideScope, step: Int) {
                         Box(Modifier.fillMaxWidth(listOf(0.44f, 0.56f, 0.36f, 0.5f)[(place - 1) % 4]).height(9.dp).background(RecapInk.Ink.copy(alpha = 0.2f), RoundedCornerShape(5.dp)))
                     } else {
                         AsyncImage(s.shown.song(other.songId)?.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.size(26.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFFDDDAD3)))
-                        Text(s.shown.song(other.songId)?.title.orEmpty(), fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(w.plays(other.plays), fontSize = 12.5.sp, color = if (now) RecapInk.Cream.copy(alpha = 0.75f) else c.ink2)
+                        Text(s.shown.song(other.songId)?.title.orEmpty(), fontSize = 14.5.sp, lineHeight = 1.25.em, fontWeight = FontWeight.Medium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(w.plays(other.plays), fontSize = 12.5.sp, lineHeight = 1.25.em, color = if (now) RecapInk.Cream.copy(alpha = 0.75f) else c.ink2, maxLines = 1)
                     }
                 }
             }
         }
-        Text(
+        @Composable
+        fun TapFor(rank: Int) = Text(
             if (rank > 2) stringResource(R.string.recap_tap_for_number, w.number(rank - 1)) else stringResource(R.string.recap_tap_for_one),
             fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.ink2, modifier = Modifier.padding(top = 10.dp).enter(s, Entrance.FADE, 5.2f),
         )
+        // Measured, the taller of what it says at each step, as the songs above.
+        if (room.measuring) Box { TapFor(3); TapFor(2) } else TapFor(rank)
     }
+}
+
+/** A step's song under its number: its title, its artists, its plays and the line about it. */
+@Composable
+private fun CountdownSong(s: SlideScope, step: Int) {
+    val r = s.shown.recap
+    val c = s.paper
+    val w = s.words
+    val top = r.topSongs[r.topSongs.size - step - 1]
+    val song = s.shown.song(top.songId)
+    val line = remember(r) { RecapStory.countdown(r.topSongs) }.getOrNull(step)
+    Words(song?.title.orEmpty(), s, at = 2.1f, step = 0.18f, style = RecapType.h1.copy(fontSize = 31.sp, lineHeight = 1.em), colour = c.ink)
+    Text(song?.artists.orEmpty(), fontSize = 15.5.sp, lineHeight = 1.3.em, color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp, bottom = 8.dp).enter(s, Entrance.UP, 2.9f))
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp).enter(s, Entrance.UP, 3.1f)) {
+        Counted(top.plays.toLong(), s, at = 3.1f, land = 4f, style = RecapType.giant.copy(fontSize = 38.sp), colour = c.ink, format = { w.number(it) })
+        Text(pluralStringResource(R.plurals.recap_plays_unit, top.plays), style = RecapType.tag.copy(fontSize = 26.sp), color = c.ink, modifier = Modifier.padding(bottom = 4.dp))
+    }
+    line?.let { Text(countdownWords(it, w), style = RecapType.line, color = c.ink, modifier = Modifier.enter(s, Entrance.UP, 3.6f)) }
 }
 
 @Composable
@@ -2173,9 +2277,11 @@ internal fun NumberOneSlide(s: SlideScope, sharing: Boolean, onShare: () -> Unit
     val c = s.paper
     val w = s.words
     val song = s.shown.song(top.songId)
-    // Its confetti passes behind every line of its words (Modifier.overConfetti): falling over them, it made them hard to read.
-    val foundLines = remember { TextLines() }
-    SlideColumn { room ->
+    // Measured to fit: at text size 2.0 the line about the day it was found ran under the screen (4 Dec 2026).
+    SlideColumn(fitContent = true) { room ->
+        // Its confetti passes behind every line of its words (Modifier.overConfetti): falling over them, it made them hard to
+        // read. Each layout of the slide (measured, drawn) keeps its own.
+        val foundLines = remember { TextLines() }
         Kick(stringResource(R.string.recap_number_one_kick), s, at = 0.6f, modifier = Modifier.overConfetti(s, "kick", 0.6f))
         val side = minOf(260.dp, room.width * 0.72f, room.height * 0.36f)
         Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp).height(side + 28.dp), contentAlignment = Alignment.Center) {
@@ -2245,6 +2351,12 @@ internal fun CardSlide(s: SlideScope, card: Bitmap?, sharing: Boolean, onShare: 
 
 // ---- 10: thank you
 
+/**
+ * The thank-you words and the see-you line at most this many times their usual size, at the steps the Thanks slide takes
+ * where the floor is not enough: drawn at the floor (RecapFit.LEAST), still a little larger than usual.
+ */
+internal const val THANKS_MOST = 1.45f
+
 @Composable
 internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit) {
     val r = s.shown.recap
@@ -2252,14 +2364,31 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val title = stringResource(R.string.recap_thanks_title)
-    SlideColumn { room ->
-        Grow(room)
+    // Real px: the burst and the squiggle keep 4 dp clear on a slide drawn smaller to fit too.
+    val air = 4f * LocalContext.current.resources.displayMetrics.density
+    // Measured to fit, so that "See you next December", Watch again and Done are on the screen: at text size 2.0 they were
+    // under it (4 Dec 2026). Where even the floor leaves them under it (French at 2.0 on a phone 360 dp wide), a step fewer:
+    // the title at the size of every slide's heading, and the thank-you words and the see-you line at most THANKS_MOST times
+    // their usual size. Where a first song's long title makes the see-you line four lines even so, a second (tight): the
+    // card's gaps and the lines of its words closer, the gaps round the see-you line at their least (5 Dec 2026).
+    SlideColumn(fitContent = true, fewest = 2) { room ->
+        val tight = room.fewer > 1
+        // The title starts under the play triangle the shapes hang high on the left (Choreography, THANKS: C), 8 dp clear of
+        // its lowest point at any size the slide is drawn: drawn smaller to fit at text size 2.0, the title rose under it and
+        // the triangle covered its first letter (4 Dec 2026).
+        val drawn = LocalDensity.current.density / density.density
+        val stage = s.stage
+        val clear = with(density) {
+            (stage.pieceY(Choreography.THANKS_TRI_Y) + Choreography.under(Paper.TRI, Choreography.THANKS_TRI_SIZE, ActorId.C) * stage.unit - stage.top).toDp()
+        } - SLIDE_TOP + 8.dp
+        Spacer(Modifier.height(maxOf(if (room.tall) 8.dp else 18.dp, clear / drawn)))
+        Spacer(Modifier.weight(1f))
         // The design's 84 sp, on one line: a little smaller where the words and the gap Words puts
         // between them are wider than the slide. Wrapped on a 393 dp phone, "Thank you" took two
         // lines and pushed the signed words down onto the squiggle under "Mel" (notes of 25 Oct 2026).
-        val big = RecapType.h1.copy(fontSize = 84.sp, lineHeight = 0.92.em, shadow = Shadow(RecapInk.Ink, Offset(with(density) { 5.dp.toPx() }, with(density) { 6.dp.toPx() }), 0f))
+        val big = RecapType.h1.copy(fontSize = if (room.fewer > 0) RecapType.h1.fontSize else 84.sp, lineHeight = 0.92.em, shadow = Shadow(RecapInk.Ink, Offset(with(density) { 5.dp.toPx() }, with(density) { 6.dp.toPx() }), 0f))
         val roomPx = with(density) { room.width.toPx() }
-        val wide = remember(title, roomPx, density) {
+        val wide = remember(title, roomPx, density, room.fewer) {
             val words = title.split(' ').filter { it.isNotEmpty() }
             val gap = with(density) { wordGap(big).toPx() }
             words.sumOf { measurer.measure(it, big, maxLines = 1, softWrap = false).size.width } + gap * (words.size - 1).coerceAtLeast(0)
@@ -2269,10 +2398,26 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
             style = if (wide <= roomPx) big else big.copy(fontSize = big.fontSize * (roomPx / wide * 0.98f)),
             colour = RecapInk.Cream,
         )
+        // Where the card and the see-you line rest, for the burst and the squiggle to sit by them (ThanksPieces), on the
+        // layout drawn only (one measured is never placed).
+        val spots = remember { ThanksSpots() }
+        val zoomed = LocalDensity.current
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val inside = with(zoomed) { ThanksInside(18.dp.toPx(), (if (tight) 12.dp else 18.dp).toPx(), (if (tight) 6.dp else 10.dp).toPx()) }
+        fun place() {
+            val card = spots.card ?: return
+            if (spots.seeYouTop.isNaN() || spots.mel.height == 0) return
+            val mel = ThanksPieces.mel(card, spots.mel.width.toFloat(), spots.mel.height.toFloat(), inside, rtl)
+            val burst = ThanksPieces.burst(card, mel.top - inside.gap, spots.seeYouTop, stage.unit, drawn, air, rtl)
+            s.stage.anchors.put(s.visit, Spot.THANKS_BURST, burst)
+            s.stage.anchors.put(s.visit, Spot.THANKS_SQUIGGLE, ThanksPieces.squiggle(card, mel, burst, spots.seeYouTop, stage.unit, drawn, air, rtl))
+        }
         // The thank-you words, signed, in the design's box.
         Column(
             Modifier
-                .padding(top = 22.dp, bottom = 14.dp)
+                .padding(top = if (tight) 16.dp else 22.dp, bottom = if (tight) 8.dp else 14.dp)
+                // Where it rests, before it flies in.
+                .onGloballyPositioned { spots.card = it.boundsInRoot(); place() }
                 .enter(s, Entrance.FLY, 2f, -1.2f, fy = 300f, fr = 8f)
                 .fillMaxWidth()
                 .drawBehind {
@@ -2283,15 +2428,31 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
                     )
                 }
                 .background(RecapInk.Cream.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
-                .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 18.dp)
+                .padding(start = 18.dp, end = 18.dp, top = if (tight) 14.dp else 20.dp, bottom = if (tight) 12.dp else 18.dp)
         ) {
-            Text(stringResource(R.string.recap_thanks_words), fontSize = 18.sp, lineHeight = 1.45.em, color = RecapInk.Ink)
-            Text(stringResource(R.string.recap_thanks_signature), style = RecapType.tag.copy(fontSize = 24.sp), color = RecapInk.Ink, modifier = Modifier.padding(top = 10.dp))
+            Text(stringResource(R.string.recap_thanks_words), fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = if (tight) 1.3.em else 1.45.em, color = RecapInk.Ink)
+            Text(
+                stringResource(R.string.recap_thanks_signature), style = RecapType.tag.copy(fontSize = 24.sp), color = RecapInk.Ink,
+                modifier = Modifier.padding(top = if (tight) 6.dp else 10.dp).onGloballyPositioned { spots.mel = it.size; place() },
+            )
         }
-        Grow(room)
+        if (tight) {
+            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.weight(1f))
+        } else {
+            Grow(room)
+        }
         Text(
             stringResource(if (r.firstYear) R.string.recap_see_you_first else R.string.recap_see_you_year, first),
-            style = RecapType.quiet, color = s.paper.ink2, modifier = Modifier.enter(s, Entrance.UP, 3.4f),
+            style = when {
+                tight -> RecapType.quiet.copy(fontSize = fitted(14.5f, THANKS_MOST), lineHeight = 1.3.em)
+                room.fewer > 0 -> RecapType.quiet.copy(fontSize = fitted(14.5f, THANKS_MOST))
+                else -> RecapType.quiet
+            },
+            color = s.paper.ink2,
+            modifier = Modifier
+                .onGloballyPositioned { spots.seeYouTop = it.boundsInRoot().top; place() }
+                .enter(s, Entrance.UP, 3.4f),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 14.dp).enter(s, Entrance.UP, 3.8f)) {
             Text(
@@ -2318,4 +2479,90 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
         }
         Spacer(Modifier.height(4.dp))
     }
+}
+
+/** Where the thank-you page's card, its signature and its see-you line were laid out, in px (ThanksSlide). */
+private class ThanksSpots {
+    var card: Rect? = null
+    var mel = IntSize.Zero
+    var seeYouTop = Float.NaN
+}
+
+/** The card's padding at its side and its foot, and the gap over the signature, in px as the card is drawn. */
+internal class ThanksInside(val side: Float, val foot: Float, val gap: Float)
+
+/**
+ * Where the thank-you page's burst (B) and squiggle (Q) go, by its card, as the design has them (Choreography's THANKS): on a
+ * phone of the design's size the burst's middle [BURST_IN] in from the card's right edge and [BURST_DOWN] under its foot, the
+ * squiggle's [SQUIGGLE_IN] in from its left edge and [SQUIGGLE_DOWN] under it (the design's pixels), drawn as much smaller as
+ * the slide is. Where the room under the card is short (large text, a small phone), the burst rises onto the card's corner,
+ * smaller where the room between the words and the see-you line needs it, and the squiggle goes beside the signature: placed
+ * on the design's 736, the burst covered the see-you line and the squiggle the words' last line (360 dp, text size 2.0,
+ * 4 Dec 2026). Each a box in px, whose middle is the piece's and whose width its size (Pose.fit). On a page that reads from
+ * the right, the other way round.
+ */
+internal object ThanksPieces {
+    const val BURST = 92f
+    const val BURST_IN = 38f
+    const val BURST_DOWN = 33f
+    const val SQUIGGLE = 90f
+    const val SQUIGGLE_IN = 86f
+    const val SQUIGGLE_DOWN = 25f
+
+    /** How far the squiggle reaches up or down from its middle, for each px of its width: its curve and its stroke, turned -8 degrees and 4 more at rest. */
+    const val SQUIGGLE_HALF = 0.16f
+
+    /** How far it reaches to either side, for each px of its width. */
+    const val SQUIGGLE_SIDE = 0.49f
+
+    /** The burst and the squiggle never smaller than these shares of their size: below them, they would read as specks. */
+    const val BURST_LEAST = 0.5f
+    const val SQUIGGLE_LEAST = 0.4f
+
+    /** The signature's box: at the foot of the card, on the side the page starts from, [width] by [height] px. */
+    fun mel(card: Rect, width: Float, height: Float, inside: ThanksInside, rtl: Boolean): Rect {
+        val bottom = card.bottom - inside.foot
+        val left = if (rtl) card.right - inside.side - width else card.left + inside.side
+        return Rect(left, bottom - height, left + width, bottom)
+    }
+
+    /**
+     * The burst's box: [card] the card, [wordsFoot] the foot of the thank-you words, [seeYouTop] the top of the see-you line,
+     * [unit] px for one of the design's, [drawn] how much smaller the slide is drawn, [air] px kept clear; all in px.
+     */
+    fun burst(card: Rect, wordsFoot: Float, seeYouTop: Float, unit: Float, drawn: Float, air: Float, rtl: Boolean): Rect {
+        val reach = PaperShapes.reach(Paper.BURST)
+        val drift = RecapMotion.Rest.drift.getValue(ActorId.B).ay * unit
+        val most = BURST * unit * drawn
+        val top = wordsFoot + air + drift
+        val bottom = seeYouTop - air - drift
+        val side = minOf(most, (bottom - top) / (2f * reach)).coerceAtLeast(most * BURST_LEAST)
+        val x = if (rtl) card.left + BURST_IN * unit * drawn else card.right - BURST_IN * unit * drawn
+        val y = minOf(card.bottom + BURST_DOWN * unit * drawn, bottom - reach * side)
+        return Rect(x - side / 2f, y - side / 2f, x + side / 2f, y + side / 2f)
+    }
+
+    /**
+     * The squiggle's box: under the card where the room above the see-you line ([seeYouTop]) holds it, as the design has
+     * it; else beside the signature ([mel]), on its line, never as far as the [burst]. All in px, as for [burst].
+     */
+    fun squiggle(card: Rect, mel: Rect, burst: Rect, seeYouTop: Float, unit: Float, drawn: Float, air: Float, rtl: Boolean): Rect {
+        val most = SQUIGGLE * unit * drawn
+        val d = RecapMotion.Rest.drift.getValue(ActorId.Q)
+        val half = SQUIGGLE_HALF * most + d.ay * unit
+        val under = card.bottom + SQUIGGLE_DOWN * unit * drawn
+        if (under + half <= seeYouTop - air) {
+            val x = if (rtl) card.right - SQUIGGLE_IN * unit * drawn else card.left + SQUIGGLE_IN * unit * drawn
+            return box(x, under, most)
+        }
+        // Beside the signature: from its end, as far as the burst leaves room for, the drift of both counted.
+        val way = if (rtl) -1f else 1f
+        val burstReach = PaperShapes.reach(Paper.BURST) * burst.width + RecapMotion.Rest.drift.getValue(ActorId.B).ax * unit
+        val start = (if (rtl) mel.left else mel.right) + way * (air + d.ax * unit)
+        val end = burst.center.x - way * (burstReach + air + d.ax * unit)
+        val width = minOf(most, way * (end - start) / (2f * SQUIGGLE_SIDE)).coerceAtLeast(most * SQUIGGLE_LEAST)
+        return box(start + way * SQUIGGLE_SIDE * width, mel.center.y, width)
+    }
+
+    private fun box(x: Float, y: Float, width: Float) = Rect(x - width / 2f, y - width * 22f / 150f, x + width / 2f, y + width * 22f / 150f)
 }
