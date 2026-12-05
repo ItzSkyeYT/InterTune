@@ -151,7 +151,8 @@ class RecapLargeTextTest {
     fun `at its step the thank-you page sets its title at a heading's size and its words never smaller than usual at the floor`() {
         val thanks = body("internal fun ThanksSlide(")
         assertTrue(thanks.contains("fontSize = if (room.fewer > 0) fitted(18f, THANKS_MOST) else 18.sp, lineHeight = if (tight) 1.3.em else 1.45.em"))
-        assertTrue(thanks.contains("RecapType.h1.copy(fontSize = if (room.fewer > 0) RecapType.h1.fontSize else 84.sp,"))
+        assertTrue(thanks.contains("val big = titled(if (room.fewer > 0) RecapType.h1.fontSize else THANKS_TITLE_SIZE)"))
+        assertEquals(84f, THANKS_TITLE_SIZE.value)
         assertTrue("drawn at the floor, the words are still at least their usual size", RecapFit.LEAST * THANKS_MOST >= 1f)
         // The see-you line too: French at 2.0 on a phone 360 dp wide lost Watch again and Done under the screen where the first
         // song's title made it four lines (4 Dec 2026).
