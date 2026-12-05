@@ -1684,4 +1684,32 @@
     <string name="living_tune_cover">Portada</string>
     <string name="living_tune_strength">Intensidad</string>
     <string name="living_tune_smoothing">Suavidad</string>
+    <string name="auto_more_shuffle_library">Mezclar mi biblioteca</string>
+    <string name="auto_level_line">Normalizar el volumen</string>
+    <string name="auto_radios_line">Basado en tus \"me gusta\" y omitidas</string>
+    <plurals name="adaptive_note_habits">
+        <item quantity="one">%1$d nueva recomendación en lugar de una canción que normalmente omites</item>
+        <item quantity="many">%1$d nuevas recomendaciones en lugar de canciones que normalmente omites</item>
+        <item quantity="other">%1$d nuevas recomendaciones en lugar de canciones que normalmente omites</item>
+    </plurals>
+    <plurals name="playlist_add_skipped">
+        <item quantity="one">%1$d canción no pudo ser añadida a la playlist.</item>
+        <item quantity="many">%1$d canciones no pudieron ser añadidas a la playlist.</item>
+        <item quantity="other">%1$d canciones no pudieron ser añadidas a la playlist.</item>
+    </plurals>
+    <string name="player_background_living">Desenfoque dinámico</string>
+    <string name="player_living_strength">Intensidad del desenfoque dinámico</string>
+    <string name="player_living_smoothing">Suavidad del desenfoque dinámico</string>
+    <string name="player_living_colours">Colores del desenfoque dinámico</string>
+    <string name="player_living_colours_main">Colores de la portada: uno para graves, medios y agudos</string>
+    <string name="player_living_colours_cover">Portada difuminada</string>
+    <string name="player_living_sample_playing">Mueve los controles mientras suena.</string>
+    <string name="player_living_sample_queue">Ajustar el desenfoque dinámico</string>
+    <string name="player_living_sample_nothing">No hay canción reproduciéndose para el ejemplo.</string>
+    <string name="living_tune_open">Ajustar en pantalla completa</string>
+    <string name="living_tune_hide">Ocultar los controles</string>
+    <string name="living_tune_show">Mostrar los controles</string>
+    <string name="sync_mode_off">Apagado</string>
+    <string name="poll_other_hint">Tu respuesta</string>
+    <string name="poll_other_notice">Lo que escribes se envía tal cual, así que evita incluir información personal.</string>
 </resources>
