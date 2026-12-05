@@ -299,7 +299,10 @@ class RecapOnlyTicketsTest {
         // The gap is the one Words leaves between its words (one function for both), rounded as FlowRow rounds it; the
         // strip's padding is Strip's.
         assertTrue(code.contains("val gap = with(LocalDensity.current) { wordGap(style) }"))
-        assertTrue(code.contains("internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize * 0.24f).toDp()"))
+        // A quarter of the type as drawn: from its size in sp, Android 14's larger text made it about twice as wide at text
+        // size 2.0 while the type grew about 1.2 times ("named  by  ear", 3 Dec 2026). The Thanks slide measures with it.
+        assertTrue(code.contains("internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize.toPx() * 0.24f).toDp()"))
+        assertTrue(code.contains("val gap = with(density) { wordGap(big).toPx() }"))
         assertTrue(body("internal fun wordsAcross(").contains(
             "words.sumOf { measurer.measure(it, style, softWrap = false).size.width } + wordGap(style).roundToPx() * (words.size - 1).coerceAtLeast(0)"
         ))

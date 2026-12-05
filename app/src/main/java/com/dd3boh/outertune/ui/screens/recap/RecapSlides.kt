@@ -529,8 +529,13 @@ internal fun Words(
     }
 }
 
-/** The gap Words leaves between its words: about a quarter of the type. Whatever measures Words' lines takes it from here. */
-internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize * 0.24f).toDp()
+/**
+ * The gap Words leaves between its words: about a quarter of the type as it is drawn. Whatever measures Words' lines takes
+ * it from here. Converted from its size in sp, it grew as small text grows with the phone's text size since Android 14:
+ * twice as wide at 2.0, while the type itself grew about 1.2 times, "named  by  ear" (3 Dec 2026; his answer: "fix,
+ * pictures first").
+ */
+internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize.toPx() * 0.24f).toDp()
 
 /**
  * How wide [words] are on one line in [style] as Words lays them out, in px: each word as its Text measures it, and between
@@ -2256,7 +2261,7 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
         val roomPx = with(density) { room.width.toPx() }
         val wide = remember(title, roomPx, density) {
             val words = title.split(' ').filter { it.isNotEmpty() }
-            val gap = with(density) { (big.fontSize * 0.24f).toPx() }
+            val gap = with(density) { wordGap(big).toPx() }
             words.sumOf { measurer.measure(it, big, maxLines = 1, softWrap = false).size.width } + gap * (words.size - 1).coerceAtLeast(0)
         }
         Words(
