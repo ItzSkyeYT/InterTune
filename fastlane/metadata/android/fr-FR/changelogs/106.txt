@@ -1,0 +1,11 @@
+Version 0.13.5
+
+- Plantages corrigés : appli balayée, certaines ROM Android 15.
+- Connecté, des titres limités par l'âge se lisent à nouveau.
+- Lecture même si le premier serveur de YouTube ne répond pas.
+- Supprimer un téléchargement n'efface plus vos fichiers.
+- Corrections : autoradios, montres, écouteurs filaires, DLNA.
+- Plus rapide après une mise à jour.
+- Nouveau, désactivé par défaut : un comptage hebdomadaire des réglages.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.5
