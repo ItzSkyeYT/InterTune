@@ -92,6 +92,7 @@ import com.dd3boh.outertune.playback.downloadManager.SongFiles
 import com.dd3boh.outertune.playback.downloadManager.SongTags
 import com.dd3boh.outertune.playback.downloadManager.knownPaths
 import com.dd3boh.outertune.utils.StreamFamily
+import com.dd3boh.outertune.utils.StreamNodes
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.dd3boh.outertune.utils.codecsOrEmpty
 import com.dd3boh.outertune.utils.contentLengthOrZero
@@ -227,6 +228,8 @@ class DownloadUtil @Inject constructor(
                             StreamFamily.Calls(
                                 OkHttpClient.Builder()
                                     .proxy(YouTube.proxy)
+                                    // A server that gives no answer: the address's second server instead (StreamNodes, #353).
+                                    .addInterceptor(StreamNodes.interceptor)
                                     .build()
                             )
                         )

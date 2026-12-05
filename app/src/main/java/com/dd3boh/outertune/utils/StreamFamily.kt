@@ -87,6 +87,8 @@ object StreamFamily {
         .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
         .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
         .connectionPool(okhttp3.ConnectionPool(4, 5, java.util.concurrent.TimeUnit.SECONDS))
+        // A server that gives no answer: the address's second server instead (StreamNodes, #353).
+        .addInterceptor(StreamNodes.interceptor)
         // A song's bytes are always asked for with a range: see StreamRange.
         .addInterceptor(StreamRange.interceptor)
         // A stream made to stop or be refused on purpose, in a debug build only: see FaultInjection.

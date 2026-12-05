@@ -66,6 +66,9 @@ object YTPlayerUtils {
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .connectionPool(okhttp3.ConnectionPool(4, RouteTimes.IDLE_MS, TimeUnit.MILLISECONDS))
+        // A stream server that gives no answer: the address's second server instead (StreamNodes,
+        // #353). First, so that a fault made on purpose below it is met as a real one would be.
+        .addInterceptor(StreamNodes.interceptor)
         .build()
 
     /**

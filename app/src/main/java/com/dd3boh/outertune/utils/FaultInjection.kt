@@ -41,6 +41,8 @@ object FaultInjection {
         STREAM_403("The stream gets 403 after 1 MB"),
         SONG_GONE("The next song fetched is gone from YouTube"),
         NOT_AUDIO("The stream answers with a page, not audio"),
+        FIRST_NODE_SILENT("The stream's own server gives no answer"),
+        EVERY_NODE_SILENT("No server of the stream gives an answer"),
     }
 
     /** Where an interceptor sits. */
@@ -177,6 +179,12 @@ object FaultInjection {
                 hang(chain)
                 throw SocketTimeoutException("fault injection: the check hung")
             }
+            // A server that never takes the connection (#353): an address's own, which its second
+            // server stands in for (StreamNodes), or every one. On the check and on the player alike.
+            (now == Mode.FIRST_NODE_SILENT || now == Mode.EVERY_NODE_SILENT) && silent(request, now) -> {
+                Log.w(TAG, "fault injection: no answer from the stream's server")
+                throw SocketTimeoutException("fault injection: failed to connect to a stream host")
+            }
             target == Target.STREAM && now == Mode.STREAM_403 && request.url.toString() == refused ->
                 Response.Builder()
                     .request(request)
@@ -203,6 +211,29 @@ object FaultInjection {
             }
             else -> chain.proceed(request)
         }
+    }
+
+    /** Whether [request] goes to a server [mode] makes silent: the address's own, or any stream server. */
+    internal fun silent(request: okhttp3.Request, mode: Mode): Boolean {
+        if (request.method != "GET" && request.method != "HEAD") return false
+        return when (mode) {
+            Mode.FIRST_NODE_SILENT -> StreamNodes.second(request.url) != null
+            Mode.EVERY_NODE_SILENT -> request.url.host.endsWith(".googlevideo.com", ignoreCase = true)
+            else -> false
+        }
+    }
+
+    /**
+     * A mode of the row above set from the shell, for a run with nobody at the screen: the mode's
+     * name in files/fault-mode, written while the app is closed:
+     * `adb shell run-as <debug package> sh -c 'echo FIRST_NODE_SILENT > files/fault-mode'`. Read as
+     * the player's service starts, and kept until removed (`rm files/fault-mode`). Read only by a
+     * debug build.
+     */
+    fun modeFromFile(context: Context) {
+        if (!enabled) return
+        val text = runCatching { File(context.filesDir, "fault-mode").takeIf { it.isFile }?.readText()?.trim() }.getOrNull() ?: return
+        Mode.entries.firstOrNull { it.name == text }?.let(::set)
     }
 
     private fun hang(chain: Interceptor.Chain) {
