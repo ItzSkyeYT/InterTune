@@ -124,8 +124,6 @@ class MediaLibrarySessionCallback @Inject constructor(
         .add(MediaSessionConstants.CommandToggleRepeatMode)
         .add(MediaSessionConstants.CommandToggleDislike)
         .add(SessionCommand(MusicService.COMMAND_GET_BINDER, Bundle.EMPTY))
-        .add(MediaSessionConstants.CommandActionNext)
-        .add(MediaSessionConstants.CommandActionPrevious)
         .build()
 
     override fun onCustomCommand(
@@ -142,10 +140,6 @@ class MediaLibrarySessionCallback @Inject constructor(
             MediaSessionConstants.ACTION_TOGGLE_SHUFFLE -> if (!service.roomShuffleAsked()) session.player.toggleShuffleMode()
             MediaSessionConstants.ACTION_TOGGLE_REPEAT_MODE -> if (!service.roomRepeatAsked()) session.player.toggleRepeatMode()
             MediaSessionConstants.ACTION_TOGGLE_DISLIKE -> toggleDislike()
-            // The notification's own previous and next when a custom layout puts them there (CustomMediaControlButtons);
-            // nothing while a room locks skipping (RoomSessionCommands), as the player's own previous and next.
-            MediaSessionConstants.ACTION_NEXT -> if (!service.roomLocksSession) session.player.seekToNextMediaItem()
-            MediaSessionConstants.ACTION_PREVIOUS -> if (!service.roomLocksSession) session.player.seekToPrevious()
             MusicService.COMMAND_GET_BINDER -> return Futures.immediateFuture(
                 SessionResult(SessionResult.RESULT_SUCCESS).apply {
                     extras.putBinder("music_binder", service.MusicBinder())

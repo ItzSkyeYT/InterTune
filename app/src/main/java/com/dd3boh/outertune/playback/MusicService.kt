@@ -33,7 +33,6 @@ import android.media.audiofx.AudioEffect
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -114,6 +113,7 @@ import com.dd3boh.outertune.constants.RELATED_RETRY_COOLDOWN_MS
 import com.dd3boh.outertune.constants.MaxQueuesKey
 import com.dd3boh.outertune.constants.MaxSongCacheSizeKey
 import com.dd3boh.outertune.constants.MediaControlButtonsKey
+import com.dd3boh.outertune.constants.MediaControlLayoutKey
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleLibrary
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleLike
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleDislike
@@ -349,6 +349,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -361,10 +362,6 @@ import java.time.ZonedDateTime
 import javax.inject.Inject
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
-import androidx.media3.session.SessionCommand
-import com.dd3boh.outertune.constants.CustomButtomLayout
-import com.dd3boh.outertune.constants.MediaSessionConstants.ACTION_NEXT
-import com.dd3boh.outertune.constants.MediaSessionConstants.ACTION_PREVIOUS
 import com.dd3boh.outertune.utils.Toaster
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -1121,7 +1118,8 @@ class MusicService : MediaLibraryService(),
         private set
     /** The two buttons picked for the phone's media controls. Read and written on the main thread. */
     private var mediaControlButtons = MediaControlButtons.DEFAULT
-    private var customMediaControlButtons : CustomMediaControlButtons? = null
+    /** The notification's row as the listener laid it out, or null for the two picked. Read and written on the main thread. */
+    private var notificationLayout: NotificationLayout? = null
     private val isNetworkConnected = MutableStateFlow(true)
 
     lateinit var sleepTimer: SleepTimer
@@ -1844,13 +1842,13 @@ class MusicService : MediaLibraryService(),
                 mediaControlButtons = buttons
                 updateNotification()
             }
-        customMediaControlButtons = dataStore[CustomButtomLayout]?.let { CustomMediaControlButtons.fromJsonStringOrNull(it) }
-        dataStore.data.map { it[CustomButtomLayout]?.let { str ->
-            CustomMediaControlButtons.fromJsonStringOrNull(str)
+        notificationLayout = NotificationLayouts.read(dataStore[MediaControlLayoutKey])
+        dataStore.data.map { NotificationLayouts.read(it[MediaControlLayoutKey]) }.distinctUntilChanged()
+            .collect(scope) { layout ->
+                if (layout == notificationLayout) return@collect
+                notificationLayout = layout
+                updateNotification()
             }
-        }.distinctUntilChanged().collect(scope) { layout ->
-            customMediaControlButtons = layout;  updateNotification()
-        }
         currentSong.collect(scope) {
             updateNotification()
         }
@@ -5617,12 +5615,11 @@ class MusicService : MediaLibraryService(),
      * show more. See [MediaControlButtons].
      */
     fun updateNotification() {
-        // A layout of the listener's own (Media control buttons, CustomMediaControlButtons), outside a car: its four
-        // places as set, play and pause in the middle. Without one, today's layout below, sent exactly as before.
-        val custom = customMediaControlButtons?.takeUnless { inCar }
-        if (custom != null) {
-            val layout = RoomSessionCommands.customButtons(custom.toListOfNotNull(), roomLocksSession)
-                .map { (button, slot) -> customLayoutButton(button, slot) }
+        // A row the listener laid out (NotificationLayout), outside a car: each button in its place, as button
+        // preferences. Without one, today's buttons below, sent exactly as before.
+        val row = notificationLayout?.takeUnless { inCar }
+        if (row != null) {
+            val layout = notificationRow(row)
             if (layout == sentLayout) return
             sentLayout = layout
             mediaSession.setMediaButtonPreferences(layout)
@@ -5633,7 +5630,7 @@ class MusicService : MediaLibraryService(),
         val buttons = RoomSessionCommands.buttons(
             if (inCar) MediaControlButtons.CAR else MediaControlButtons.layout(mediaControlButtons), roomLocksSession,
         )
-        val layout = buttons.map { mediaControlButton(it) }
+        val layout = buttons.map(::mediaControlButton)
         // Each send has media3 post the notification anew and the system draw it again, and this
         // runs on every change to the playing song's row (a play counted, its format found), most
         // of which change no button. A realme on Android 11 closed the app when its system failed
@@ -5692,31 +5689,34 @@ class MusicService : MediaLibraryService(),
     /** The buttons last sent to the session by [updateNotification]. */
     private var sentLayout: List<CommandButton>? = null
 
-    /** Whether [updateNotification] last sent a layout of one's own, as button preferences. */
+    /** Whether [updateNotification] last sent a row the listener laid out, as button preferences. */
     private var sentPreferences = false
 
     /**
-     * One place of a layout of the listener's own. Previous and next there are the session's own commands
-     * (MediaSessionConstants.ACTION_PREVIOUS, ACTION_NEXT), so they can sit in any place; the toggles are today's
-     * buttons ([mediaControlButton]) put in the place asked.
+     * A row the listener laid out, each button in its place. Previous and next are the player's own commands
+     * (setPlayerCommand), never a command of ours: media3 then keeps them out of the system session's own buttons, so the
+     * session still says it can skip (to a watch, another app's controls, a car), the system draws its own previous and
+     * next, and a listening room's lock takes them away as it takes every player command (RoomSessionCommands). A button
+     * put in their place takes it, which is what the row is for; shuffle and repeat are the room's there too.
      */
-    private fun customLayoutButton(button: CustomCB, slot: Int): CommandButton = when (button) {
-        CustomCB.Next -> CommandButton.Builder(CommandButton.ICON_NEXT)
-            .setDisplayName("Next")
-            .setSessionCommand(SessionCommand(ACTION_NEXT, Bundle.EMPTY))
-            .setSlots(slot)
-            .build()
-        CustomCB.Previous -> CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-            .setDisplayName("Previous")
-            .setSessionCommand(SessionCommand(ACTION_PREVIOUS, Bundle.EMPTY))
-            .setSlots(slot)
-            .build()
-        CustomCB.Repeat -> mediaControlButton(MediaControlButton.REPEAT, slot)
-        CustomCB.Shuffle -> mediaControlButton(MediaControlButton.SHUFFLE, slot)
-        CustomCB.Favorite -> mediaControlButton(MediaControlButton.LIKE, slot)
-        CustomCB.Radio -> mediaControlButton(MediaControlButton.RADIO, slot)
-        CustomCB.Library -> mediaControlButton(MediaControlButton.LIBRARY, slot)
+    private fun notificationRow(row: NotificationLayout): List<CommandButton> {
+        val shown = RoomSessionCommands.buttons(listOfNotNull(row.back, row.forward) + row.end, roomLocksSession)
+        return buildList {
+            if (row.back == null) add(skipButton(previous = true))
+            else if (row.back in shown) add(mediaControlButton(row.back, CommandButton.SLOT_BACK))
+            if (row.forward == null) add(skipButton(previous = false))
+            else if (row.forward in shown) add(mediaControlButton(row.forward, CommandButton.SLOT_FORWARD))
+            row.end.filter { it in shown }.forEach { add(mediaControlButton(it, CommandButton.SLOT_OVERFLOW)) }
+        }
     }
+
+    /** Previous or next in their own place of a row the listener laid out: the player's command, named as the player names it. */
+    private fun skipButton(previous: Boolean): CommandButton =
+        CommandButton.Builder(if (previous) CommandButton.ICON_PREVIOUS else CommandButton.ICON_NEXT)
+            .setPlayerCommand(if (previous) Player.COMMAND_SEEK_TO_PREVIOUS else Player.COMMAND_SEEK_TO_NEXT)
+            .setDisplayName(getString(if (previous) R.string.widget_previous else R.string.widget_next))
+            .setSlots(if (previous) CommandButton.SLOT_BACK else CommandButton.SLOT_FORWARD)
+            .build()
 
     private fun mediaControlButton(button: MediaControlButton, slot: Int? = null): CommandButton {
         val song = currentSong.value
@@ -5807,7 +5807,7 @@ class MusicService : MediaLibraryService(),
                     .setEnabled(Unreleased.DISLIKE && song != null && !song.song.isLocal)
             }
         }
-        // A place in a layout of the listener's own (customLayoutButton); none for today's, which media3 places.
+        // A place in a row the listener laid out (notificationRow); none for today's, which media3 places.
         if (slot != null) builder.setSlots(slot)
         return builder.build()
     }
@@ -8472,7 +8472,6 @@ class MusicService : MediaLibraryService(),
         /** How long initQueue waits for [queueSaveUnderWay]: a database that never answers is not waited on for ever, and the read after would not answer either. */
         private const val LAST_QUEUE_SAVE_WAIT_MS = 10_000L
 
-        const val COMMAND_CHANGE_LAYOUT = "Change_Button_Layout"
         /**
          * Skip silence that only skips silence. media3's defaults count anything under level 1024 (about
          * -30 dBFS) for 100 ms as silence and play it faster, so the quiet start of a piano piece or a fade

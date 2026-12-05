@@ -558,8 +558,6 @@ val ReportWayKey = stringPreferencesKey("reportWay")
 /** Which set of buttons the player shows. See [PlayerButtonsStyle]. */
 val PlayerButtonsStyleKey = stringPreferencesKey("playerButtonsStyle")
 
-val CustomButtomLayout = stringPreferencesKey("player_button_layout")
-
 /** The buttons the player keeps outside its menu, per place, as [com.dd3boh.outertune.ui.player.PlayerPins] writes them; today's until chosen. */
 val PlayerPinsKey = stringPreferencesKey("playerPins")
 
@@ -609,6 +607,13 @@ val OutputPillKey = booleanPreferencesKey("outputPill")
  * See [com.dd3boh.outertune.playback.MediaControlButtons].
  */
 val MediaControlButtonsKey = stringPreferencesKey("mediaControlButtons")
+
+/**
+ * The notification's row laid out by the listener (previous's place, next's, then the two after next), as
+ * [com.dd3boh.outertune.playback.NotificationLayouts] writes it. Only there when the two picked above cannot say it:
+ * missing means the row they give, sent as it always was.
+ */
+val MediaControlLayoutKey = stringPreferencesKey("mediaControlLayout")
 
 
 /**
