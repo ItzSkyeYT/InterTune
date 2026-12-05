@@ -2357,6 +2357,19 @@ internal fun CardSlide(s: SlideScope, card: Bitmap?, sharing: Boolean, onShare: 
  */
 internal const val THANKS_MOST = 1.45f
 
+/** The size the design draws the thank-you title at, on one line. */
+internal val THANKS_TITLE_SIZE = 84.sp
+
+/**
+ * The thank-you title's hard shadow, as much smaller as the title is drawn than the design's [THANKS_TITLE_SIZE]: 5 dp
+ * across and 6 down at that size. Where the slide draws the title at a heading's size to fit, the full offset left the
+ * words looking printed twice ("Merci" in French at text size 1.3 on a 360 dp phone, 5 Dec 2026).
+ */
+internal fun thanksTitleShadow(size: TextUnit, density: Density): Shadow {
+    val scale = size.value / THANKS_TITLE_SIZE.value
+    return Shadow(RecapInk.Ink, with(density) { Offset(5.dp.toPx() * scale, 6.dp.toPx() * scale) }, 0f)
+}
+
 @Composable
 internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit) {
     val r = s.shown.recap
@@ -2386,7 +2399,8 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
         // The design's 84 sp, on one line: a little smaller where the words and the gap Words puts
         // between them are wider than the slide. Wrapped on a 393 dp phone, "Thank you" took two
         // lines and pushed the signed words down onto the squiggle under "Mel" (notes of 25 Oct 2026).
-        val big = RecapType.h1.copy(fontSize = if (room.fewer > 0) RecapType.h1.fontSize else 84.sp, lineHeight = 0.92.em, shadow = Shadow(RecapInk.Ink, Offset(with(density) { 5.dp.toPx() }, with(density) { 6.dp.toPx() }), 0f))
+        fun titled(size: TextUnit) = RecapType.h1.copy(fontSize = size, lineHeight = 0.92.em, shadow = thanksTitleShadow(size, density))
+        val big = titled(if (room.fewer > 0) RecapType.h1.fontSize else THANKS_TITLE_SIZE)
         val roomPx = with(density) { room.width.toPx() }
         val wide = remember(title, roomPx, density, room.fewer) {
             val words = title.split(' ').filter { it.isNotEmpty() }
@@ -2395,7 +2409,7 @@ internal fun ThanksSlide(s: SlideScope, onAgain: () -> Unit, onDone: () -> Unit)
         }
         Words(
             title, s, at = 1f, step = 0.35f,
-            style = if (wide <= roomPx) big else big.copy(fontSize = big.fontSize * (roomPx / wide * 0.98f)),
+            style = if (wide <= roomPx) big else titled(big.fontSize * (roomPx / wide * 0.98f)),
             colour = RecapInk.Cream,
         )
         // Where the card and the see-you line rest, for the burst and the squiggle to sit by them (ThanksPieces), on the
