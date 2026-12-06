@@ -259,7 +259,8 @@ internal class WatchNowPlaying(
             val screen = when (device.protocol) {
                 CastProtocol.FCAST -> true
                 CastProtocol.DLNA -> false
-                CastProtocol.CHROMECAST -> !device.audioOnly
+                // As the cast picker draws them: a screen unless the device says it only plays sound.
+                CastProtocol.CHROMECAST, CastProtocol.AIRPLAY -> !device.audioOnly
             }
             return (if (screen) OutputKind.CAST_SCREEN else OutputKind.CAST_SPEAKER) to device.name
         }

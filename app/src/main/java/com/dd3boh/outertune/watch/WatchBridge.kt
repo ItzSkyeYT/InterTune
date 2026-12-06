@@ -213,7 +213,9 @@ internal class WatchBridge(
                 Item(Ref(Ref.Kind.PLAYLIST, it.playlist.id), it.playlist.name, songCount = it.songCount, artId = WatchArt.id(WatchArt.PLAYLIST, it.playlist.id))
             }
             // Only artists YouTube knows by a channel id have a radio to start.
-            val artists = database.mostPlayedArtistsSince(System.currentTimeMillis() - 30L * 86_400_000L, limit = 8).first()
+            // The Stats page's read since 12 Nov 2026 (its plays and time beside each artist, not needed here).
+            val artists = database.statsMostPlayedArtists(System.currentTimeMillis() - 30L * 86_400_000L, limit = 8).first()
+                .map { it.artist }
                 .filter { it.artist.id.startsWith("UC") && !it.artist.isLocal }
                 .take(2)
                 .map { Item(Ref(Ref.Kind.ARTIST, it.artist.id), it.artist.name, artId = WatchArt.id(WatchArt.ARTIST, it.artist.id)) }
