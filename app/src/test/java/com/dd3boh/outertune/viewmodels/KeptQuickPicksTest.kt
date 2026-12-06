@@ -200,7 +200,8 @@ class KeptQuickPicksScreenTest {
         assertTrue(screen.contains("} else if (if (Unreleased.KEPT_QUICK_PICKS) fill == null else quickPicksLoading && ytPicks == null) {"))
         assertTrue(screen.contains("if (Unreleased.KEPT_QUICK_PICKS && !keptQuickPicksRead) item(key = \"quick_picks_loading\", contentType = \"quick_picks_reading\") {"))
         // Until this load's row is ready, the kept one fills the grid.
-        assertTrue(screen.contains("Unreleased.KEPT_QUICK_PICKS -> keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }"))
+        assertTrue(screen.contains("else keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }"))
+        assertTrue(screen.contains("settledFill != null -> settledFill\nelse -> keptFill"))
     }
 
     @Test
@@ -236,5 +237,25 @@ class KeptQuickPicksScreenTest {
         assertTrue(shown.contains("if (kept && (source == 2 || source == 3)) return"))
         // The screen tells it only of a row on screen, never of the skeleton.
         assertTrue(screen.contains("LaunchedEffect(fill) { if (fill != null) viewModel.quickPicksShown(fill.shownSource, shownPicks, kept = fill.kept, ytSongs = fill.yt) }"))
+    }
+
+    @Test
+    fun `the kept row stays for the whole visit and lets go only for a row the listener asked for`() {
+        // His pick of 4 Dec 2026: nothing moves during a visit; the new row waits for the next start or a pull.
+        val model = code("viewmodels/HomeViewModel.kt")
+        val screen = code("ui/screens/HomeScreen.kt")
+        // Held once the kept row is on screen, and never held again in a visit once let go.
+        assertTrue(model.contains("if (kept) holdKeptRow()"))
+        assertTrue(model.contains("if (Unreleased.KEPT_QUICK_PICKS && !keptRowLetGo) keptRowHeld.value = true"))
+        // A forced load (a pull, a chip, a setting) and a song excluded let it go; an automatic rebuild does not.
+        assertTrue(model.contains("fun refresh(force: Boolean = false, localOnly: Boolean = false) {\nif (force) letKeptRowGo()"))
+        assertTrue(model.contains("tidyRows()\nletKeptRowGo()\nrefresh()"))
+        assertTrue(model.contains("{ lastEngineBuildAt = 0L; refresh(localOnly = quickPicksSource() == QuickPicksSource.ENGINE) }"))
+        // It goes only when that load has finished, so the new row comes in one step.
+        assertTrue(model.contains("if (keptRowGoesAfterLoad) {"))
+        // While held, the screen shows the kept row, and the row the load settled is kept for the next start.
+        assertTrue(screen.contains("keptRowHeld && keptFill != null -> keptFill\nsettledFill != null -> settledFill"))
+        assertTrue(screen.contains("viewModel.keepForNextStart(settled.shownSource, settled.ids, settled.yt)"))
+        assertTrue(model.contains("if (Unreleased.KEPT_QUICK_PICKS) keepShown(shownSource, ids, ytSongs)"))
     }
 }
