@@ -51,7 +51,8 @@ class TurnedAwayFaultTest {
     @Test
     fun `on, a client's answer is the song gone in YouTube's words of that day, and off it is the answer itself`() {
         val served = Result.success(answer("OK", null))
-        assertSame("off, nothing is faked", served, FaultInjection.turnedAway(served, askedForReal = false))
+        // Result is an inline class: each Result passed as Any is boxed anew, so assertSame compares what is inside.
+        assertSame("off, nothing is faked", served.getOrNull(), FaultInjection.turnedAway(served, askedForReal = false).getOrNull())
 
         FaultInjection.enabled = true
         FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
@@ -67,9 +68,9 @@ class TurnedAwayFaultTest {
         FaultInjection.enabled = true
         FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
         val served = Result.success(answer("OK", null))
-        assertSame("asked for real", served, FaultInjection.turnedAway(served, askedForReal = true))
+        assertSame("asked for real", served.getOrNull(), FaultInjection.turnedAway(served, askedForReal = true).getOrNull())
         val noAnswer = Result.failure<PlayerResponse>(SocketTimeoutException("timed out"))
-        assertSame("a timeout is the connection's, not the fault's", noAnswer, FaultInjection.turnedAway(noAnswer, askedForReal = false))
+        assertSame("a timeout is the connection's, not the fault's", noAnswer.exceptionOrNull(), FaultInjection.turnedAway(noAnswer, askedForReal = false).exceptionOrNull())
     }
 
     @Test
@@ -78,7 +79,7 @@ class TurnedAwayFaultTest {
         FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
         assertEquals(FaultInjection.Mode.NONE, FaultInjection.mode)
         val served = Result.success(answer("OK", null))
-        assertSame(served, FaultInjection.turnedAway(served, askedForReal = false))
+        assertSame(served.getOrNull(), FaultInjection.turnedAway(served, askedForReal = false).getOrNull())
     }
 
     @Test
