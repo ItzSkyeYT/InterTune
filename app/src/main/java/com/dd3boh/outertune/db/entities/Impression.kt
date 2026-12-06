@@ -45,6 +45,10 @@ data class Impression(
     val features: String? = null,
     val reasons: String? = null,
     val visibleAt: Long? = null,
+    /**
+     * How long the card stayed on screen, in milliseconds, added up over every time it sat settled in view
+     * ([com.dd3boh.outertune.utils.VisibleTime]). Written since 0.13.5; 0 on every row before.
+     */
     @ColumnInfo(defaultValue = "0") val visibleMs: Long = 0,
     val tappedAt: Long? = null,
     /**
@@ -64,4 +68,10 @@ data class Impression(
      * version 24.
      */
     @ColumnInfo(defaultValue = "0") val sources: Int = 0,
+    /**
+     * Schema 27's column for the ranking signals 0.13.5's first builds kept with each card for the 0.14 engine. Nothing
+     * writes it since 5 Dec 2026, and nothing ever read it: the 0.14 engine's learned order works its own features out
+     * from the listen log. It stays, null on every new card, so a database at 27 opens as it did.
+     */
+    val signals: String? = null,
 )

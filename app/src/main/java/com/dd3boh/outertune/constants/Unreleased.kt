@@ -27,10 +27,23 @@ import com.dd3boh.outertune.BuildConfig
  * build was installed was a gate that had outgrown its job. The release is what 0.10.8 is about,
  * and `assembleCoreRelease` is what proves the gate still holds.
  *
+ * What is held back reads [BuildConfig.PREVIEW_FEATURES]: on in the debug app, the Preview and the
+ * Tester app, off in a release. Not BuildConfig.DEBUG: the Tester app is not debuggable (it is shrunk
+ * and optimized like a release, so that it runs as smooth as one), and DEBUG is off in it. DEBUG is
+ * for developer tooling only (logs, files that make the app pretend, fault injection), which testers
+ * are not given. ReleasedFlagsTest fails, with the flag's name, for a held-back flag that reads DEBUG.
+ *
  * For 0.11: the widget is on already (both components enabled in AndroidManifest.xml), and [ENGINE]
  * is on in releases too, decided on 27 Sep 2026. The file stays for what is still held back.
  */
 object Unreleased {
+    /**
+     * Listening rooms (together/): a room that follows its host, through Nostr relays, step 1 of
+     * the three he said yes to for 0.13 (17 Oct 2026). On for everyone in 0.13, his word of 14 Nov
+     * 2026 ("listen together goes to 0.13"); before that debug and Preview builds only.
+     */
+    val LISTEN_TOGETHER = true
+
     /**
      * The engine as a Quick picks source: Best recommendations, Try both, the context chips that
      * only appear above its row, and the settings that only steer it.
@@ -59,24 +72,43 @@ object Unreleased {
 
     /**
      * "Links you share" under Library and content: a song or an album can go out as a link to the share
-     * page (ShareLinks.PAGE), where whoever opens it picks their own music app. Everything is in
-     * place but the page itself is not public yet. When it is: set this to true, or delete it
-     * along with the two checks that read it, in LibrarySettings and rememberShareLink.
+     * page (ShareLinks.PAGE), where whoever opens it picks their own music app.
+     *
+     * On in every build from 0.12.5 (decided on 23 Oct 2026, with the page live at
+     * intertune.app/s/). Everybody starts with nothing chosen: the first share that has a
+     * page asks which link to send, and the pick is the setting from then on (ShareLinks.START,
+     * rememberShareLink). Its six new or redrafted texts (the What's new entry's four, the line
+     * under the question and the row's value before a pick) are English only and not for
+     * translators yet. Left to tidy: the flag and the three checks that read it, in
+     * LibrarySettings, rememberShareLink and the What's new entry in Walkthrough,
+     * and its row's entry in SETTINGS_INDEX.
      */
-    val SHARE_PAGE = BuildConfig.DEBUG
+    val SHARE_PAGE = true
 
     /**
-     * Keep the queue up to date learns from what the listener does, not only from the words in
-     * titles: an artist skipped twice in a queue loses their other songs from its far end, a
-     * skipped song takes its other versions with it, a run of plain recordings sheds the slowed,
-     * sped up and nightcore versions ahead, and a like reaches as far as a skip
-     * (AdaptiveQueue.TurnedDown, AdaptiveQueue.plainRun). The limits stay: the next four songs are
-     * never touched, and at most 40% of the far end goes at once, 75% after a skip or a like.
+     * Keep radios up to date the whole way (AdaptivePass, QueuePlanner, QueueBoard.applyAdaptive):
+     * a song further down a radio that stops fitting makes way, in its own place, for a fresh pick
+     * like the songs the listener kept or liked, from their related lists stored on the phone, or
+     * from the radio page of the newest of them when those give too few or explicit songs are
+     * hidden; a like puts two picks like it after the next two songs; what the listener keeps
+     * skipping across days counts against a song (SkipHabits); the queue sheet says what changed
+     * and marks the new songs. The limits stay: the next four songs never change (two after a skip
+     * or a like), nothing moves while the queue is on screen, and a pass changes at most two fifths
+     * of what is ahead (three quarters after a skip or a like) and never all of it.
      *
-     * Unit tests only (AdaptiveLearnsTest), not yet run on a device. For 0.12. To ship: set this
-     * to true, or delete it with the three checks that read it, all in MusicService.
+     * Without it a release runs the pass that only takes songs out (AdaptiveQueue.plan), now with
+     * what it learns from skips, likes and plain runs, which the branch had as ADAPTIVE_LEARNS. What
+     * is not behind this flag: only radios and mixes change, the memory of what a radio played
+     * across a force close, the fold that follows a switch of queue, and the note's place under the
+     * songs on show.
+     *
+     * On in every build from 0.12 (19 Oct 2026), after a run on the Pixel 5: a like put two picks
+     * right after the locked songs, a skip swapped a song by its artist close ahead, the sheet said
+     * so and marked them, a force close brought it all back, and a playlist was left alone. To tidy
+     * in 0.13: delete it with the one check that reads it, in MusicService.replanQueueTail, and
+     * AdaptiveQueue.plan with the part of replanQueueTail that calls it.
      */
-    val ADAPTIVE_LEARNS = BuildConfig.DEBUG
+    val ADAPTIVE_PASS = true
 
     /**
      * Lyrics sources under Lyrics: the four sources in one list, each with a tick to switch it off
@@ -86,19 +118,19 @@ object Unreleased {
      *
      * Unit tests only (LyricsSourcesTest), not yet seen on a screen. For 0.12. Its nine texts are
      * English only and held back. To ship: set this to true, or delete it with the one check that
-     * reads it, in LyricFrag.
+     * reads it, in LyricFrag, and the three entries of SETTINGS_INDEX that say which rows it shows.
      */
-    val LYRICS_SOURCES = BuildConfig.DEBUG
+    val LYRICS_SOURCES = true
 
     /**
      * The equalizer in the app (EqualizerAudioProcessor): ten bands from 31 Hz to 16 kHz, presets,
      * under Player and audio. The processor is in every build's chain and passes everything through
      * untouched unless this is on and the curve is not flat. Measured band by band in
-     * EqualizerAudioProcessorTest; not yet heard on a phone. For 0.12. To ship: set this to true,
-     * or delete it with the two checks that read it, in MusicService and PlayerSettings, and the
-     * one that registers its screen in AppNavGraph.
+     * EqualizerAudioProcessorTest. On in every build from 0.12 (19 Oct 2026). To tidy in 0.13:
+     * delete it with the two checks that read it, in MusicService and PlayerSettings, the one that
+     * registers its screen in AppNavGraph, and the tour stop's condition in Walkthrough.
      */
-    val EQUALIZER = BuildConfig.DEBUG
+    val EQUALIZER = true
 
     /**
      * "Living blur" among the player background styles: the cover reduced to patches of colour
@@ -107,6 +139,16 @@ object Unreleased {
      * the flag and the checks that read it, in Player.kt, LyricsCard, ThemeFrag and Walkthrough.kt.
      */
     val LIVING_BACKGROUND = true
+
+    /**
+     * Living blur tuned on the whole screen (his ask of 20 Nov 2026, a mockup first): the player's picture over
+     * the whole screen and the three settings in one glass bar (LivingBlurTune), opened from the sample in Look
+     * and feel. In the debug app, the Preview and the Tester app since his pick of 20 Nov 2026 ("Into the Preview"),
+     * and on for everyone in 0.13 on his yes of the same evening ("i like the fullscreen thing you made for today").
+     * Without it there is no button under the sample to open it, and since Living blur's rows in Look and feel went
+     * (27 Nov 2026) nothing would set the three: tidy the flag away, never turn it off.
+     */
+    val LIVING_TUNE = true
 
     /**
      * The welcome back page: after an update, what is new since the version somebody came from,
@@ -131,7 +173,7 @@ object Unreleased {
      * or delete it with the check that reads it and move the three window settings into
      * Theme.InterTune.WidgetConfig.
      */
-    val WIDGET_ON_WALLPAPER = BuildConfig.DEBUG
+    val WIDGET_ON_WALLPAPER = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Similar artists in the Favourite artists mix, and the "Favourites only" switch on that page
@@ -141,7 +183,7 @@ object Unreleased {
      * before. When it is agreed: set this to true or delete it with the two checks that read it,
      * in AutoPlaylistViewModel and AutoPlaylistScreen, and make its strings translatable.
      */
-    val FAVOURITES_GUESTS = BuildConfig.DEBUG
+    val FAVOURITES_GUESTS = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A layout for a phone on its side (Landscape.kt): the navigation rail whenever the window is
@@ -226,7 +268,7 @@ object Unreleased {
      * plain text, as before. When it is agreed: set this to true, or delete it with the one check
      * that reads it, in Explain.kt.
      */
-    val EXPLANATION_LINKS = BuildConfig.DEBUG
+    val EXPLANATION_LINKS = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A small moving picture at the head of an explanation, in the manner of the ones Android's
@@ -261,7 +303,49 @@ object Unreleased {
      * Nor does the fetching of a web client's address, which used to ask this switch whether to
      * send the page's headers and now reads that off the address alone (WebStreamHeaders).
      */
-    val WEB_CLIENT_FIRST = BuildConfig.DEBUG
+    val WEB_CLIENT_FIRST = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * SABR's two developer switches, test tools read in a debug or preview build only: "Stream
+     * over SABR only", which plays each song over SABR from the VISIONOS answer the walk already
+     * has (playback/sabr/SabrOver), and "Take every direct address for refused", which has the
+     * walk end on SABR's rung ([SABR_RUNG]). SABR itself is the way YouTube's own apps stream,
+     * built from InnerTubeX (the sabr module, see experiments/features/sabr/PLAN.md).
+     *
+     * Stays held back in 0.12.5: SABR itself reaches everyone through [SABR_RUNG] and [SABR_AHEAD],
+     * and a switch of these restored from a debug build's backup would have no row in a release.
+     */
+    val SABR = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * SABR as the last rung of the walk: when YouTube turned every direct address down, the song
+     * plays over SABR from a VISIONOS answer of that walk instead of failing
+     * (YTPlayerUtils.sabrRung). Reached only where a song would otherwise fail, so an ordinary day
+     * never touches it, and the maintainer can turn it off without an update (RemoteRoutes.sabr).
+     * The clock that paces it runs whenever a SABR read is open, whatever this says (SabrClock).
+     *
+     * On in every build from 0.12.5.
+     */
+    val SABR_RUNG = true
+
+    /**
+     * A song played over SABR read ahead of the player (SabrFile.Ahead, SabrAhead): the rest of it
+     * on a stream four times faster than it plays, held on the phone, and once it is held to its
+     * end the next song in the queue as well. A connection lost mid-song or at the change of song
+     * then stops nothing while what is held lasts. Without it SABR has about 15 s of music ahead,
+     * YouTube's readahead, where a direct address has ExoPlayer's 50 s. Never for a download, which
+     * has its own fast clock, nor while casting, and not with Data Saver on. Held in memory, at
+     * most 16 MB a song, and at each change of the queue only the song playing and the next one
+     * keep theirs, so the song cache and its size are left as they are: a song reaches the cache
+     * as it plays, as before.
+     *
+     * JVM tests (SabrFileAheadTest, SabrAheadTest) and the read-only emulator only (23 Oct 2026,
+     * experiments/features/sabr/prefetch). To ship: set this to true, or delete it with the checks
+     * that read it, in SabrOver and MusicService.
+     *
+     * On in every build from 0.12.5, picked on 26 Oct 2026.
+     */
+    val SABR_AHEAD = true
 
     /**
      * YouTube Music's web client as one of the stream chain's own, written after VISIONOS
@@ -331,7 +415,7 @@ object Unreleased {
      * window. Without it the list is the cards. When it is agreed: set this to true, or delete it
      * with the one check that reads it, in SettingsScreen.
      */
-    val SETTINGS_TWO_PANE = BuildConfig.DEBUG
+    val SETTINGS_TWO_PANE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A recording in 5.1 or 7.1 goes through the spatial renderer as its own loudspeakers, each
@@ -344,7 +428,7 @@ object Unreleased {
      * it, and YouTube Music has none: this is for local files. When it is agreed: set this to
      * true, or delete it with the one check that reads it, in BinauralAudioProcessor.onConfigure.
      */
-    val SURROUND_IN = BuildConfig.DEBUG
+    val SURROUND_IN = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Three more controls under Spatial audio on Headphones, for a stereo recording: "Strength",
@@ -356,10 +440,10 @@ object Unreleased {
      *
      * Tested as arithmetic and not yet judged by ear, which is the whole of what they are for.
      * Without it the three rows are not shown and the renderer is as it was. When it is agreed:
-     * set this to true, or delete it with the checks that read it, in PlayerFrag and
-     * MusicService, and make its six strings translatable.
+     * set this to true, or delete it with the checks that read it, in PlayerFrag, MusicService
+     * and the entries of its rows in SETTINGS_INDEX, and make its six strings translatable.
      */
-    val SPATIAL_TUNING = BuildConfig.DEBUG
+    val SPATIAL_TUNING = BuildConfig.PREVIEW_FEATURES
 
     /**
      * An experiment for a stereo recording under Spatial audio on Headphones: "Ambience". The
@@ -373,10 +457,11 @@ object Unreleased {
      * Measured and not yet heard: the one controlled listening test there is found no gain from
      * this kind of thing, so it is here to be judged by ear and dropped if it does not convince.
      * Its row is the last under the three of SPATIAL_TUNING and is shown only with them. To
-     * drop it: this flag, the row in PlayerFrag, the collector in MusicService, the key, two
-     * strings, DirectAmbientSplit and everything named "air" in BinauralAudioProcessor.
+     * drop it: this flag, the row in PlayerFrag and its entry in SETTINGS_INDEX, the collector in
+     * MusicService, the key, two strings, DirectAmbientSplit and everything named "air" in
+     * BinauralAudioProcessor.
      */
-    val DIRECT_AMBIENT = BuildConfig.DEBUG
+    val DIRECT_AMBIENT = BuildConfig.PREVIEW_FEATURES
 
     /**
      * What Android Auto is shown, reworked for somebody who is driving (AutoBrowse): a first
@@ -398,7 +483,7 @@ object Unreleased {
      * MediaLibrarySessionCallback and MusicService, the four kinds of request it added to
      * PlayRequest, three drawables and nine strings.
      */
-    val AUTO_REWORK = BuildConfig.DEBUG
+    val AUTO_REWORK = BuildConfig.PREVIEW_FEATURES
 
     /**
      * "Bluetooth signal log", the row under "Quieter as you walk away" (ProximityProbe): the
@@ -412,7 +497,7 @@ object Unreleased {
      * (ProximityProbe.forgetOldLogs). To drop it: this flag, the row in PlayerFrag,
      * ProximityProbe but for forgetOldLogs, and eleven strings.
      */
-    val SIGNAL_LOG = BuildConfig.DEBUG
+    val SIGNAL_LOG = BuildConfig.PREVIEW_FEATURES
 
     /**
      * "Submit a bug report" in About opens a page of the app's own instead of the browser: the
@@ -426,6 +511,17 @@ object Unreleased {
      * reads it in AboutScreen.
      */
     val PROBLEM_REPORT = true
+
+    /**
+     * Report a problem keeps a log of each time the app runs and lists them, the newest first and
+     * picked, so a fault from before an update can still be sent (RunLogs, and the list in
+     * ProblemReportDialog). Asked for on 13 Oct 2026 and again on 20 Oct, after 0.12.
+     *
+     * On in every build from 0.12.1, his word of 20 Oct 2026 ("include it 0.12.1"). It writes up
+     * to [com.dd3boh.outertune.utils.RunLogs.KEEP] files of about a megabyte at most, kept out of
+     * backups. Its seven strings wait for his yes before translators.
+     */
+    val PREVIOUS_LOGS = true
 
     /**
      * Casting to Chromecasts, FCast receivers and DLNA renderers, with the phone serving the audio
@@ -458,4 +554,836 @@ object Unreleased {
      * and :wearlink in app/build.gradle.kts.
      */
     val WATCH_LINK = BuildConfig.DEBUG
+
+    /**
+     * AutoMix, under Player and audio: a song that ends by itself blends into the next one, as a DJ
+     * set runs. The next song's opening is read and analysed ahead of time, the last stage of the
+     * audio chain holds the end of the song going out, and the two are played into each other: on
+     * the beat when both have a steady one, as a plain blend when less is known, and as the change
+     * of today whenever anything is unsure or not ready in time (the playback/automix package and
+     * the :mix module). Never for a song chosen by hand, a seek, repeat one or casting.
+     *
+     * For 0.13. Its analysis and its mixes were checked on the PC (AutomixTrial, 38 songs, through
+     * a model of media3's audio sink), not yet heard on a phone. The setting starts off, and with
+     * it off, or this off, playback is what it was. To ship: set this to true, or delete it with
+     * the checks that read it, in MusicService, PlayerSettings, PlayerFrag and DeveloperFrag.
+     *
+     * Debug builds only since 26 Oct 2026: kept out of the previews that testers get.
+     */
+    val AUTOMIX = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Mix, the next step of AutoMix: a Mix switch on each playlist, a line between two songs that
+     * says how one goes into the next, and a page to shape that change by hand and hear it as it
+     * will play, on lows, mids and highs (experiments/features/automix/DESIGN.md, 21 Oct 2026).
+     * A change saved by hand belongs to its two songs, wherever they meet, and is kept in a file of
+     * its own under the app's files (TransitionStore in :mix), not in the database.
+     *
+     * Not in any release. With this off, playlists, the queue and the player are what they were,
+     * and nothing reads or writes those files. It plays only with AUTOMIX on. To ship: set this to
+     * true, or delete it with the checks that read it.
+     *
+     * Debug builds only, as AutoMix is: kept out of the previews that testers get.
+     */
+    val AUTOMIX_EDITOR = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Crossfade, under Player and audio beside Fade between tracks and AutoMix: a song that ends by
+     * itself fades out while the next one fades in, an equal-power blend of the length chosen (2 to
+     * 12 s) that ends where the outgoing song's music does (Planner.crossfade). Asked for on 5 Nov
+     * 2026: "make a plain crossfade and name it crossfade".
+     *
+     * It plays on AutoMix's stage, under the same guards (never for a song chosen by hand, nor
+     * between two songs of one album), and side by side with it: with both on, Auto plans first and
+     * a change it would leave gapless is crossfaded. A queue that plays as a mix gets no crossfade
+     * at all: one from a playlist whose Mix switch is on, one where two songs side by side have a
+     * change saved for them, and one where Auto has already mixed two songs (Crossfade.whyOff).
+     * While it is on, Fade between tracks is not used.
+     *
+     * Not heard on a phone yet. Its texts are held from translators, their French beside them. It
+     * plays only with AUTOMIX on, whose stage it uses, so it ships with AUTOMIX or after it. With it
+     * off the setting is never read, and playback is what it was. To ship: set this to true, or
+     * delete it with the checks that read it, in MusicService, PlayerSettings, PlayerFrag and
+     * SettingsIndex, and make its texts translatable.
+     *
+     * Debug builds only, as AutoMix is, whose stage it plays on (his word of 5 Nov 2026: into 0.13
+     * behind its debug switch).
+     */
+    val CROSSFADE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Casting to a Chromecast opens InterTune's own receiver first (Chromecast.INTERTUNE_RECEIVER:
+     * our screen on the TV, and Google Home's buttons passed back to the phone), and Google's
+     * Default Media Receiver when the device refuses it or leaves it unopened. Ours is unpublished
+     * while it is tried, so only the devices registered in the Cast console can open it, and a
+     * release that asked every device first would wait for a refusal at each cast. App ID
+     * 0EF3B3F0 since 3 Nov 2026, the day it first played on a Chromecast Ultra (with Google
+     * Home's Next passed on to the phone). To ship: publish the receiver in the Cast console,
+     * with its page on intertune.app, then set this to true.
+     */
+    val OWN_CAST_RECEIVER = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Casting to AirPlay speakers the classic way (AirPlay 1, RAOP), his ask of 5 Nov 2026 after a
+     * Zeppelin Wireless refused every DLNA form: the picker lists what answers `_raop._tcp` on the
+     * Wi-Fi (AirPlayDevices), and AirPlayLink plays there. Unlike DLNA and Chromecast, AirPlay is
+     * pushed: the phone decodes each song (the cast server's raw audio, so it needs [CAST_PCM]) and
+     * sends it in real time over RTP, two seconds ahead of the speaker, as uncompressed Apple
+     * Lossless or L16. Unencrypted only, the way most AirPlay 2 speakers still take it, with the
+     * auth-setup step for those that ask it; speakers that need a password or a pairing code are
+     * refused with the picker's words for a receiver it cannot cast to.
+     *
+     * Without it nothing looks for AirPlay speakers, and nothing else changes. No new texts. When
+     * it is agreed: set this to true and add its name to ReleasedFlagsTest.
+     */
+    val CAST_AIRPLAY = true
+
+    /**
+     * InterTune Recap, the year told as a story (recap/Recaps.kt, ui/screens/recap): worked out on
+     * the phone from the listen log, which is not uploaded. From the reveal day (RecapCalendar) it opens
+     * once by itself, full screen and easy to close, and after that a banner at the top of Settings
+     * opens it whenever wanted. Its first opening each year is counted as a banner's is, only with
+     * Count this install on (PollChecker.recapOpened). The builds that have it (the debug app, the Preview,
+     * the Tester app) have two rows in the developer options, one that opens it at once and one that
+     * makes today the reveal day; the debug app alone has a made-up year to write from adb
+     * (RecapSample).
+     *
+     * For the December release: the numbers, the slides, the share cards and the way in, and the
+     * sound under the slides (RecapSound): each slide's song from its Most replayed peak, the
+     * listener's music paused while it plays, the last song slid into their queue at the end. Its
+     * texts are held back from translators for now. When it ships: set this to true and add its
+     * name to ReleasedFlagsTest, or delete it with the checks that read it, in RecapEntry (twice),
+     * SettingsScreen, SettingsTwoPane, DeveloperFrag and RecapSample.
+     *
+     * On for everyone from 0.13 (his "Show it" of 27 Nov 2026: the Recap leads 0.13's cover and
+     * notes); RecapCalendar keeps it shut until 2 December.
+     */
+    val RECAP = true
+
+    /**
+     * Four more of the Recap's slides, each from the phone's own play history (his "Yeah can we do all
+     * the recap things", 24 Nov 2026; recap/RecapMoments.kt, ui/screens/recap/RecapMomentSlides.kt):
+     * your seasons, a song each, after the minutes; your 2 AM songs and the morning's, after the hour;
+     * the week you couldn't stop, after the streak; the one you came back to, just before the countdown.
+     * Each is left out where the year has too little for it. Without it the story is the one it was. Its
+     * texts are held from translators with the Recap's. Seen on the emulator only, with the made-up year
+     * (RecapSample). His yes of 24 Nov 2026 for 0.13, for everyone: on wherever the Recap is (RECAP), and
+     * turned on for the release together with it.
+     */
+    val RECAP_MOMENTS = true
+
+    /**
+     * Songs put in with Play next stay next when a song is picked out of a list: they play right
+     * after the picked song, in the order they stood, then the list (PlayNextWaiting), as Spotify's
+     * "Next in queue" does. Asked for in issue #42 (23 Oct 2026). Without it a pick leaves them in
+     * the queue it replaces, or wipes them with it when the list is that queue's own.
+     *
+     * Only a pick takes them, not a list's Play or Shuffle button, nor a radio. Kept in memory, so
+     * a restart forgets which songs they were (they stay in the saved queue). Seen on the emulator
+     * only. To drop it: this flag, PlayNextWaiting, its two reads in MusicService (enqueueNext and
+     * the queue start's Target) and QueueBoard.putInAfterStart and takeOut.
+     *
+     * On in every build from 0.12.5, picked on 26 Oct 2026.
+     */
+    val PLAY_NEXT_STAYS = true
+
+    /**
+     * A search field at the top of Settings (SettingsSearch.kt): what is typed finds settings on
+     * every screen by their names, the lines under them and a few other words, in the app's
+     * language, and a result opens the screen it is on, scrolled to its row and lit for a moment.
+     * Asked for in issue #36. What it searches is SETTINGS_INDEX, which SettingsIndexTest holds
+     * to the screens.
+     *
+     * A first cut, seen on an emulator only. Its texts (search_settings*, search_words_*) are
+     * held from translators, their French already beside them in values-fr. Without it Settings
+     * is the list it was. When it is agreed: set this to true, or delete it with the checks that
+     * read it, in SettingsScreen and SettingsTwoPane, and make its texts translatable.
+     *
+     * On in every build from 0.12.5, picked on 26 Oct 2026.
+     */
+    val SETTINGS_SEARCH = true
+
+    /**
+     * Battery use (BatteryUse), one row under Audio quality with three choices: Full, Balanced and
+     * Saver. Asked for on 23 Oct 2026 ("Different battery usage preferences"), his answers on 24
+     * Oct: Balanced is everyone's default, Saver turns the sound effects off and streams at Low
+     * quality on mobile data. Balanced syncs the library every two hours instead of every half
+     * hour, reads the radios' taste every half hour instead of every five minutes and steps the
+     * playing bars thirty times a second; Saver goes further and plays through the phone's
+     * low-power audio path.
+     *
+     * Without it the row is not there and every build runs as Full, the app as it was. Its texts
+     * (battery_use*, battery_saver_*) are held from translators, their French beside them in
+     * values-fr. When it is agreed: set this to true, make its texts translatable, and give it a
+     * card among the new things of the release it ships in.
+     *
+     * On in every build from 0.12.5, picked on 26 Oct 2026.
+     */
+    val BATTERY_MODES = true
+
+    /**
+     * A small dialog, twice at most, when the phone's battery saver puts the app on Saver: what
+     * pauses and the way to Battery use (SaverNote). His ask of 18 Nov 2026, on for everyone in 0.13
+     * (his yes the same evening, after 9 of 9 on the emulator).
+     */
+    val SAVER_NOTE = true
+
+    /**
+     * Saved twice (issue #47, for 0.13): a round button with a count beside Play and Shuffle in
+     * Liked songs, in the library's songs list and in a playlist the app lets you change, shown
+     * only when a song is in there more than once; it opens a screen that lists each song's copies
+     * with one picked to keep, and takes the others out the way the heart, Remove from library and
+     * Remove from playlist do, with Undo after (SavedTwice, SavedTwiceShelf, SavedTwiceScreen).
+     * The look is the mockup he approved on 29 Oct 2026.
+     *
+     * Without it there is no button and nothing is counted. Its texts (saved_twice*) are held from
+     * translators, their French beside them in values-fr. When it is agreed: set this to true and
+     * make its texts translatable.
+     */
+    val SAVED_TWICE = true
+
+    /**
+     * An album carries on after its last song when Auto load more songs is on, as YouTube Music
+     * does: five songs from the end the radio of the last song that has a YouTube id is asked for
+     * and joins the queue (EndlessQueue, MusicService.onMediaItemTransition). The queue is a radio
+     * from then on, so the radio's own top-up keeps it going, and the album's songs stay as they
+     * were chosen. Until now only a radio or a mix went on, and an album stopped at its end. A
+     * listener asked on 2 Nov 2026 how to turn that on.
+     *
+     * Albums and radios only, by his word of 2 Nov 2026: a playlist, the liked songs, a search, the
+     * history, files on the phone and a queue made by hand end where they end. Not with repeat on,
+     * offline, or for an album of files on the phone, which have no radio. Without it an album
+     * stops at its end, as before. When it is agreed: set this to true, or delete it with the one
+     * check that reads it, in MusicService.onMediaItemTransition.
+     */
+    val ENDLESS_QUEUE = true
+
+    /**
+     * Report a problem and the crash page say more (ReportSettings, ReportTrail, ReportExtras): the settings
+     * that bear on what went wrong, mostly those changed from their default, and a short trail of what was
+     * done in the last few minutes (screens opened, settings changed, songs started, skipped or sought,
+     * playback errors, the network lost and back, the app sent to the background). His idea of 2 Nov 2026,
+     * "to make logs better, shouldn't it show the concerned settings active, as well as the actions leading
+     * up to it?", with his guards: only the settings of the problem's area; no song title or id, search words,
+     * account name or email in the trail; and everything shown before it is sent.
+     *
+     * Without it the report is as it was, nothing is kept in memory, and the crash file is the same. Its text
+     * (the line under the report's first paragraph) is held from translators, its French beside it in
+     * values-fr. When it is agreed: set this to true, add its name to ReleasedFlagsTest, and make its text
+     * translatable.
+     */
+    val REPORT_PLUS = true
+
+    /**
+     * Send to InterTune in Report a problem (his idea, mock and plan of 27 Oct 2026,
+     * experiments/features/report-relay/PLAN.md): the report goes to intertune.app, which files it
+     * as an issue on InterTune's GitHub and gives back its link, so nobody needs an account. A way to
+     * reach the sender is optional and stays on the site. Only InterTune's own builds send (ReportRelay).
+     *
+     * Without it Report a problem is as it was: Open the form, Copy and Close. Its texts
+     * (problem_report_send and the rest) are held from translators, their French beside them in
+     * values-fr. When it is agreed and the site files for real: set this to true and make its texts
+     * translatable.
+     */
+    // On in every build from 0.12.8, picked on 4 Nov 2026.
+    val REPORT_RELAY = true
+
+    /**
+     * What's playing with no connection (issue #48, planned for 0.13 on 26 Oct 2026): a listen
+     * whose request finds no connection keeps the fingerprint the phone made of it, never the
+     * sound, and the song is named once the phone is back online (RecogniseLater,
+     * RecogniseLaterWorker), into What you have heard at the time it was heard, with one quiet
+     * notification. Listen once stops there and says so; Keep listening keeps one about every two
+     * minutes and goes on. What waits shows in What you have heard.
+     *
+     * A first cut, debug and preview builds only. Its texts (recognise_later_*) are held from
+     * translators until their words are agreed, the French beside them in values-fr. Without it a
+     * listen with no connection fails as before. To ship: set this to true, or delete it with the
+     * checks that read it, in RecognitionEngine.keepForLater, RecogniseLaterWorker and
+     * RecognitionHistoryScreen.
+     */
+    val RECOGNISE_OFFLINE = true
+
+    /**
+     * Liked songs kept in sync with their downloads (issue #64, on the 0.13 roadmap): under "Liked
+     * songs can download themselves", a switch that makes taking back a like remove the download the
+     * setting made for that song, and never one downloaded by hand (LikedDownloads). Its words are held
+     * from translators until he says.
+     */
+    val LIKED_SYNC = true
+
+    /**
+     * Change a playlist's cover (PlaylistCovers, PlaylistCoverSheet), asked for in #general on 31 Oct
+     * 2026: a playlist of one's own wears its first song's picture, often a frame from a music video,
+     * and now the listener picks it. Edit playlist shows the cover with "Change cover" under it, a
+     * tap on the cover in the playlist's header opens the same sheet, and the sheet offers Automatic
+     * (the first song's cover, as it was), a photo from the phone (Android's photo picker, which asks
+     * for no permission) or the cover of one of the playlist's songs. A pick applies at once.
+     *
+     * The choice is kept in the playlist's own picture field, so it shows wherever a playlist is
+     * drawn, and a photo is copied into the app's own storage at 1024 px at most, so it stays when
+     * the photo is deleted from the phone. Local playlists only: a playlist from YouTube keeps
+     * YouTube's picture, which its sync writes into the same field.
+     *
+     * Its texts (playlist_cover_*) are held from translators, their French beside them in
+     * values-fr. Seen on an emulator only. Without it Edit playlist keeps its pencil and the
+     * header's cover is a picture and nothing more. When it is agreed: set this to true, make its
+     * texts translatable.
+     */
+    val PLAYLIST_COVER = true
+
+    /**
+     * Block artist (ArtistBlock), asked for by Dennis on Discord on 1 Nov 2026: an artist blocked
+     * is gone from InterTune, from what YouTube offers (Home, search, artist pages, radios) and
+     * from what the listener has (the library, playlists, downloads, local files), and a song of
+     * theirs that still comes up is skipped. "Block artist" is the last item of the song menus,
+     * an artist's page has it at the start of the pill of its heart and share, and Settings >
+     * Library and content > Blocked artists lists them, with Unblock and a field to add one by
+     * name. A search for a blocked artist's name shows one quiet line and Unblock. "Never this
+     * artist" stays as it was, for the recommendation rows only.
+     *
+     * Its song half, Don't play this song (DontPlay, #78), stands beside Block artist in the song
+     * menus and after the player menu's items that are always there: radios and autoplay never
+     * bring the song nor another upload of it, the player passes over it where it comes to it by
+     * itself (DontPlaySkip), and it still plays when the listener picks it. Kept as a row of
+     * Exclusions of its own reason, where Lift takes it back, as does the same menu item; "Not this
+     * song" stays as it was, for the recommendation rows only.
+     *
+     * Kept in one setting (BlockedArtistsKey), read only with this on, so a release that restores
+     * a backup from a debug build hides nothing. Its texts, Don't play this song's with them, are
+     * open to translators, their French beside them in values-fr. Seen on an emulator only.
+     * Without it no menu or page has any of it.
+     *
+     * On in every build from 0.13, Don't play this song with it, picked on 8 Nov 2026.
+     */
+    val ARTIST_BLOCK = true
+
+    /**
+     * The Animations switch in Look and feel (Animations, ThemeFrag): off, screens and controls
+     * change at once and Living blur and the glass stand still, as with Android's own Remove
+     * animations. A tester's wish in the 0.13 poll, for older and smaller phones; his yes of 4 Nov
+     * 2026. Without it there is no row and the switch counts as on, so only Android's setting
+     * decides, as before. Its texts (animations_*, living_blur_still_switch) are held from
+     * translators, their French beside them in values-fr. When it is agreed: set this to true and
+     * make its texts translatable.
+     */
+    val ANIMATIONS_SWITCH = true
+
+    /**
+     * Share as a file under a report's text, in Report a problem and the crash page (ReportFile,
+     * ShareReportFile): the report as InterTune-report-<day>-<time>.txt to any app. Discord takes a
+     * file from anyone, where a message past 2,000 characters wants Nitro and a log pasted in pieces
+     * came out garbled; his yes of 2 Nov 2026, with the day and time in the name.
+     *
+     * Without it the report has Copy and its way to send, as before. Its text is held from
+     * translators, its French beside it in values-fr. When it is agreed: set this to true, add its
+     * name to ReleasedFlagsTest, and make its text translatable.
+     */
+    // On in every build from 0.12.8, picked on 4 Nov 2026.
+    val REPORT_FILE = true
+
+    /**
+     * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song
+     * downloaded into a folder set under Storage and downloads is saved as a file every player and
+     * car opens, "Artist - Title.opus" for YouTube's Opus and "Artist - Title.m4a" for its AAC, the
+     * same audio rewrapped and never encoded again (SongFiles, OggOpusWriter, M4aWriter), with the
+     * title, artists, album, year, track number when known and the cover inside (SongTags). The
+     * song's link is in the file's comment, which is how the app knows the file again (SongFileIds),
+     * along with the path the database keeps. A stream that cannot be rewrapped is saved as before.
+     * Seen on an emulator only: Opus and AAC from YouTube, packet for packet the cached stream.
+     *
+     * Without it a download is saved as the raw stream, "Title [id].mka", as before. In every build,
+     * so files saved with it on keep working after an update without it: a song file is known by
+     * its path in the database, and played past the song cache (downloadedKey). Reading a file's
+     * tags to know it is with this on only. Old .mka downloads stay as they are and still play. Its
+     * text (dl_song_files_note, under the folder's warning) is held from translators, its French
+     * beside it in values-fr. When it is agreed: set this to true, add its name to
+     * ReleasedFlagsTest, make its texts translatable.
+     */
+    val DOWNLOAD_FILES = true
+
+    /**
+     * Settings > Widgets, under Look and feel (WidgetsSettings), his ask of 3 Nov 2026 for "a easy
+     * settings menu for widgets", built as the mockup he approved
+     * (experiments/features/widget-settings-mock): a card for each widget on the home screen with
+     * its live preview, its style, the two choices most changed and All options, which opens that
+     * widget's own setup sheet; and at the foot the two widgets, each with Add, which asks the
+     * launcher for its own box. A change on a card is the sheet's own write
+     * (WidgetStore.saveSettings) and redraws that widget at once.
+     *
+     * Without it Settings has no such row, and a widget is set up from the home screen only, as
+     * before. Its texts (widgets_*) are held from translators, their French beside them in
+     * values-fr. When it is agreed: set this to true, add its name to ReleasedFlagsTest, make its
+     * texts translatable.
+     */
+    val WIDGETS_PAGE = true
+
+    /**
+     * Follow-up questions in polls (PollFollowUps, PollDialog), his ask of 4 Nov 2026: an option of a
+     * poll may carry "then", a question of its own that comes right after the first one in the same
+     * card, for whoever picked that option ("Keep it, but polish the details", then "Which details?").
+     * Its picks go in the same single answer as "<optionId>/<followUpOptionId>" (docs/announcements.md).
+     *
+     * Without it the app ignores "then", as every older build does, and sends the first answer alone,
+     * so one poll works for every version. No new texts: Next and Back are the app's own. When it is
+     * agreed: set this to true and add its name to ReleasedFlagsTest.
+     */
+    val POLL_FOLLOW_UPS = true
+
+    /**
+     * Casting to a DLNA speaker that takes only raw audio (Geogos's Zeppelin Wireless, 4 Nov 2026:
+     * "does not play audio/webm (it lists audio/l16, audio/l8)"): when the speaker takes neither
+     * the song as it is nor AAC, the phone decodes the song itself (MediaCodecPcmDecoder) and the
+     * cast server sends it as audio/L16, big-endian 16-bit at a rate the speaker lists, or as WAV
+     * to one that lists WAV and not L16 (CastFormats.choose, PcmFormats, PcmCastSong). Never L8.
+     * About 1.5 Mbit/s on the Wi-Fi, no loss beyond the decode the phone does anyway, and a
+     * windowed-sinc resampler only when the speaker lists no rate the song decodes at. His "we do
+     * that" of 4 Nov 2026, for 0.13.
+     *
+     * Without it such a speaker is refused every song with the message naming what it lists, as
+     * before. No new texts. When it is agreed: set this to true and add its name to
+     * ReleasedFlagsTest.
+     */
+    val CAST_PCM = true
+
+    /**
+     * A radio YouTube Music refuses still plays (his word of 4 Nov 2026, after Val's radio of one
+     * song and his own try through Orbot: "we need to find a good method to let the users be able to
+     * listen to music"). When YouTube Music's own answer is refused or holds nothing but the song,
+     * the radio asks again as a visitor with a visitorData issued now, then for YouTube's own mix of
+     * the song through its web client and its VR client (RadioLadder, RadioAnswers); and when none
+     * of them gives anything, it is made from what the phone knows: Last.fm's and YouTube's lists
+     * of similar songs, the listener's own history and the song's artists (LocalRadio), with a line
+     * in the queue that says so. For a radio's start, its top-ups and the adaptive queue's pages.
+     *
+     * Without it a refused radio is the song alone, as before. Its texts (radio_from_intertune_*)
+     * are held from translators, their French beside them in values-fr. When it is agreed: set this
+     * to true, add its name to ReleasedFlagsTest, make its texts translatable.
+     */
+    val RADIO_FALLBACK = true
+
+    /**
+     * Lyrics videos lit word by word (his idea, 4 Nov 2026), as the lyrics view lights them, where
+     * the lyrics have word times and word by word is on in the lyrics settings: the line being sung
+     * at LyricsVideoPlan.UNSUNG, and each word lit across as it is sung. Without it, or without word
+     * times, a video lights whole lines as before. No new texts. When it is agreed: set this to true
+     * and add its name to ReleasedFlagsTest.
+     */
+    val LYRICS_VIDEO_WORDS = true
+
+    /**
+     * The AI filter (AiFilter, TODO section 17, upstream #1173): a row under Settings > Library and
+     * content with three states, Off, Hide from recommendations and Block everywhere, going by a
+     * hand-made list of AI artists bundled as assets/ai_artists.txt (tools/ai-filter/build_list.py:
+     * CevvalKoala's blocklist and a few known AI acts). Mark as AI and Not AI in an artist's
+     * long-press menu, and a line over search results saying how many were hidden, with a tap to
+     * show them.
+     *
+     * A first cut, seen on an emulator only, its texts held from translators (ai_filter_*), their
+     * French beside them. Without the flag the setting reads as Off whatever is stored (a restored
+     * backup can bring it), the menus have no row, and the list is never read. Built for 0.12.5 if
+     * it is solid in time (his word, 25 Oct 2026), Off by default: every path is a release's, with
+     * the bundled list and no fetch, so shipping it is this flag set to true and its name added to
+     * ReleasedFlagsTest. AiFilterFlagTest holds its reads: App, AiFilter.modeOf, LibrarySettings,
+     * SettingsIndex, AiArtistMark (the artist menus' row), OnlineSearchResult and MusicService (the
+     * queue's skip). To drop it instead: this flag and those reads, then AiFilter and its calls.
+     */
+    val AI_FILTER = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Playlists in an order of your own (a listener's ask, relayed 8 Nov 2026: to reorganise the
+     * playlists in the library exactly like songs in a playlist). Custom order in Library >
+     * Playlists' sort, then each playlist is dragged by its handle as a playlist's songs are, with
+     * the same lock. The order is one preference of ids (PlaylistOrder); playlists made or saved
+     * since come first, newest first. Add to playlist lists them in the same order. Its words are
+     * the playlist's own, already translated. Without the flag Custom order is not offered and a
+     * stored one reads as Date added. To ship: set this to true and add it to ReleasedFlagsTest.
+     */
+    val PLAYLIST_ORDER = true
+
+    /**
+     * Downloads in their own quality (third in the 0.13 poll, "Downloads in their own quality"):
+     * Download quality under Settings > Storage and downloads, with Same as playback, Highest, High
+     * and Low (DownloadQuality). A download is fetched at the choice, or at Audio quality for Same as
+     * playback, which is what every download was fetched at before. Auto is not among the choices:
+     * it follows the connection, and a download may run on Wi-Fi hours after it was asked for.
+     *
+     * The download resolver (DownloadUtil, qualityForDownload) reads it once for each song and judges
+     * the song cache's copy by it, picks the stream by it and records the copy at it: a copy fetched
+     * below it is fetched again, one above it is taken as it is, since fetching to make a download
+     * worse would spend data and lose quality. Songs already downloaded are never fetched again.
+     *
+     * Without the flag the setting reads as Same as playback whatever is stored (a restored backup
+     * can bring it), and the row has no place in Settings or its search. Its three texts
+     * (download_quality*) are held from translators, their French beside them in values-fr. When it is
+     * agreed: set this to true, add its name to ReleasedFlagsTest, make its texts translatable, give
+     * Download quality a place in ReportSettings' downloads and an entry among what is new.
+     */
+    val DOWNLOAD_QUALITY = true
+
+    /**
+     * Downloads in the file format of your choice, and Export to folder (9 Nov 2026, the MP3 that
+     * DOWNLOAD_FILES left out): File format under the download folder in Settings > Storage
+     * and downloads, with Original (the Opus or M4A YouTube sent, rewrapped and never encoded again, as
+     * DOWNLOAD_FILES makes them), MP3, M4A (AAC), FLAC and WAV (DownloadFormat), and, for MP3 and M4A
+     * only, a Bitrate row of Auto, 128, 192, 256 and 320 kbps (DownloadBitrate). Auto follows the
+     * stream the song was downloaded as (AudioBitrate.auto), since a file cannot be better than what
+     * YouTube sent, and a fixed rate above it is honoured with a plain note that it only makes the
+     * file bigger.
+     *
+     * The phone converts after the bytes have landed, in the download's own work (SongConverter, from
+     * DownloadUtil.saveSongFile): it decodes with MediaExtractor and MediaCodec (MediaCodecPcmDecoder,
+     * the cast server's decoder) and encodes with LAME's Java port jump3r (MP3), MediaCodec's AAC
+     * encoder (M4A), and writers of its own (FLAC, WAV). A song YouTube sent as AAC is never encoded to
+     * AAC again: its .m4a is Original's. The title, artists, album, year, track, cover and the song's
+     * link are written by the writers themselves, as DOWNLOAD_FILES does (ID3v2.3 in an MP3 and in a
+     * WAV, Vorbis comments and a picture block in a FLAC, iTunes atoms in an M4A), and read back from
+     * the file's first bytes (SongFileIds). Everything is written to a temporary file in the app's
+     * own work folder (files/convert, not the cache, which Android empties when storage runs low)
+     * first and put in the folder only when whole; a conversion that fails or is cancelled leaves
+     * nothing in the folder and the song is saved as Original instead, with the reason in the log.
+     * It builds on DOWNLOAD_FILES: nothing is converted without it.
+     *
+     * Export to folder, in the songs' selection menu and a song's own menu, converts songs that are
+     * downloaded or cached whole to a format and a folder picked in a sheet, and says how many were
+     * exported and why some were not; songs not on the phone are named, never fetched.
+     *
+     * Without the flag the setting reads as Original whatever is stored (a restored backup can bring
+     * it), the rows and the menu entry are not there, and the files are made as they were. Its texts
+     * (download_format*, download_bitrate*, export_*) are held from translators, their French beside
+     * them in values-fr. When it is agreed: set this to true, add its name to ReleasedFlagsTest, make
+     * its texts translatable.
+     */
+    val DOWNLOAD_FORMATS = true
+
+    /**
+     * The extra copies of downloads a bug left in the download folder, found and removed on the
+     * person's tap (DownloadCopies, DownloadCopiesCleanup, DownloadCopiesNote). 0.12.11 wrote
+     * "<title> [<id>].mka (1)" beside a song's file whenever its scan had lost track of it, and a phone
+     * whose folder lists as empty got one more copy of every liked song at each liked catch up (dvd,
+     * 23 Nov 2026: five of each of his 397 songs). A card at the top of Library > Downloaded songs says
+     * how many there are and the room they take, with Remove and Not now; nothing is deleted before
+     * Remove, and each song keeps one file. Without the flag nothing is looked for and the card never
+     * shows. It was to be on for everyone in 0.13 (his word of 27 Nov 2026: "only if it works well and is
+     * robust enough"). It isn't: on 30 Nov 2026 a tester's Remove kept a copy cut short, which the scan had
+     * recorded as the song's file, and deleted the two whole ones. The largest isn't always the whole one
+     * either (a copy from Wi-Fi is about twice a whole download from mobile data, cut or not), so it needs
+     * to know which files are whole before it removes one. Debug builds only until then, so not for
+     * testers; its texts stay open to translators.
+     */
+    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * The adaptive queue reads a skip by what the skipped song is like (an idea of 9 Nov 2026). A song
+     * skipped early and not gone back to has its related list asked for when the phone has none (one radio
+     * page of it, online only, never while YouTube refuses us, once a song in a run and one every
+     * SKIP_PAGE_EVERY_MS at most), and the songs ahead that stand closer to it than to any song kept or
+     * liked in the run make way (SkipSimilar), where before every song on a stored list did and a song with
+     * no stored list changed nothing. A song like two of the run's skipped songs goes wherever it is in the
+     * tail. Without the flag the pass reads the stored list of the song just skipped, as before. To ship:
+     * set this to true and add it to ReleasedFlagsTest.
+     */
+    val ADAPTIVE_SIMILAR = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Choose what's in the three-dot menus (0.13 roadmap): hold any entry of a menu and the menu is
+     * edited the way Android's Quick Settings are, a minus on each entry, the hidden ones under Hidden
+     * with a plus, Done. Kept per kind of menu (MenuKind: a song's menus share one, the player's is
+     * its own) in MenuHiddenEntriesKey, by each entry's text resource name, so a version or a language
+     * changes nothing. A trimmed menu says under it how many it hides, with Edit. Its texts are held
+     * from translators (menu_hidden, menu_hidden_hint, menu_hidden_count, menu_edit_*), French beside
+     * them. Without the flag GridMenu draws every entry whatever is stored, and holding does nothing.
+     * To ship: set this to true and add it to ReleasedFlagsTest.
+     */
+    val MENU_CHOICES = true
+
+    /**
+     * Progressive blur on the lyrics (his wish of 11 Nov 2026, seen in another player, as Apple
+     * Music has it): the line being sung is sharp and each line further from it is a little more
+     * out of focus, dimmed as before; scrolled by hand every line is sharp, and the blur comes back
+     * when the view follows the song again (LyricsBlur). Never for lyrics with no times, nor with
+     * "Follow the song" off.
+     *
+     * A trial to look at, in pictures first: off until it is turned on in the developer options
+     * ("DEBUG: Lyrics blur", which starts on Medium, the strength he chose from the first pictures;
+     * Soft and Strong are in the row under it), and it has no text of its own. Without the flag the choice
+     * is never read and the lines are drawn as they were.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_BLUR = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Downloading songs, simpler (12 Nov 2026, his words after 360 downloads never reached the
+     * folder he chose: "make the songs downloading more accessible and simple"). Three ways the
+     * Downloaded songs card of Settings > Storage and the Download action could be were drawn
+     * beside today's (experiments/features/downloads-simple/), and he chose C the same evening:
+     * one row says where downloads go and how many, choosing is two plain choices with the
+     * phone's folder picker at once and the move asked right after, and Download says where the
+     * songs went (DownloadsSimpleLook.C). Its texts (dl_simple_*) are held from translators,
+     * French beside them. With this off the page and the action are what they were. Still to do:
+     * take out A and B with what only they draw.
+     *
+     * Held back as the line's held features are: the debug app, the Preview and the Tester app
+     * have it; a release only on his word.
+     */
+    val DOWNLOADS_SIMPLE = true
+
+    /**
+     * Import from Metrolist, under Restore in Backup and restore (migration/MetrolistImport): a Metrolist backup,
+     * from its Android app or its new one, brings its songs, likes, library, playlists, plays and lyrics in, merged
+     * into ours, nothing replaced. His word of 14 Nov 2026: "in 0.13, and also support KMP?". Seen bringing a real
+     * Metrolist 14.0 backup over on the emulator (15 Nov 2026), so on for everyone in 0.13 (his yes of 14 Nov 2026).
+     */
+    val METROLIST_IMPORT = true
+
+    /**
+     * Better word by word lyrics (his line on the Roadmap for 0.13; #94, #145), as looks of the
+     * line being sung to choose from (LyricsWordsLook): A lights each word where it stands, with a
+     * soft edge; B lifts each word as it is sung and lets a held one swell and glow; C carries the
+     * lines along one after the other, the sung one at full size, each word nodding by as much as
+     * the music is strong. Only with word by word on in the lyrics settings, and only for lyrics
+     * that have word times.
+     *
+     * Looks to judge on a screen, none of them chosen: the app's own way stays until one is picked
+     * in the developer options ("DEBUG: Word by word look"), and they have no text of their own.
+     * Without the flag the choice is never read and the line is lit the app's own way: each word
+     * where it stands, with a hard edge (#165). To be removed, with the looks not kept, once he has
+     * chosen.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_WORDS_LOOKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
+     * "allow swiping away an entire selection, the same way you'd do with one song"). The picked rows on screen move
+     * under the finger as one, each with the bin behind it, and go only when the finger lets go past the line, as one
+     * song does; the bar after it offers Undo for all of them, as the selection menu's Remove from queue does. While
+     * songs are picked, a row not picked does not swipe. Without the flag no row swipes while songs are picked, as
+     * before. Held back as the line's held features are; to ship: set this to true and add it to ReleasedFlagsTest.
+     */
+    val QUEUE_SWIPE_PICKED = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * More haptics (Ti-Die's #176; his pick of 14 Nov 2026: "buttons and a light seek bar rumble, not the
+     * snapping queue"). A tap's tick where the player had none (MoreHaptics.tapTick): the song's title and its
+     * artists, the buttons beside the title and in the row under it, the lyrics' buttons (and the bar that
+     * shares picked lines), every entry of a three-dot menu and the buttons in them (the heart in a menu's
+     * header, the Advanced dialog's tempo and pitch steps, the lyrics search's expand). And a faint rumble on
+     * the seek bar while it is dragged, one light tick each fortieth of the bar the finger travels (SeekRumble),
+     * the way the Pixel's own volume slider ticks. And the volume bar in the player's menu rests on the line where
+     * boost begins when a drag comes within 3% of the bar above it, with one tick as it lands, and follows the
+     * finger below it (VolumeSnap; asked in #general, 18 Nov 2026, coming back down from boost). The player
+     * sheet's drag and the snapping queue are not part of it. Android's Touch feedback setting turns the ticks
+     * off, as it does for every app. It has no text.
+     *
+     * On for everyone in 0.13, his pick of 19 Nov 2026, after its walk on the emulator that day. Without it the app gives the haptics it always gave,
+     * the queue's button its own, and the volume bar goes where the finger puts it.
+     */
+    val HAPTICS_MORE = true
+
+    /**
+     * Dislike (#171, the half #78 left; his pick of 14 Nov 2026: "Dislike in the menu blocks here and tells
+     * YouTube, then a notification button"). In a song's menus, a song from YouTube Music has Dislike where Don't
+     * play this song was, the same entry for the menu's choices: it keeps the song from playing as Don't play
+     * this song does, and, signed in with sync on read and write, gives it YouTube Music's own thumbs down,
+     * which takes the place of a like there as the button does; a like here goes once YouTube Music has taken
+     * it (signed out at once, never with sync on read only, whose next sync would bring it back), and the toast
+     * says whether YouTube Music got it. Remove dislike lifts both, and never takes away a like YouTube Music
+     * holds for a song still liked here. A local file keeps Don't play this song, which YouTube cannot hear.
+     * The phone's media controls can have Dislike as one of their two buttons (MediaControlButton.DISLIKE),
+     * doing the same to the song playing, which is then passed over (DislikePlan, toggleDontPlay).
+     *
+     * Held back as the line's held features are: the debug app, the Preview and the Tester app have it; a
+     * release only on his word. Its texts are held from translators, French beside them. Without it the menus
+     * have Don't play this song as before, and the media controls never offer Dislike, a saved choice of it
+     * read as a gap and filled from the default.
+     */
+    val DISLIKE = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Varispeed (#225, asked on Discord as Metrolist has it): the pitch follows the speed, as on a record player.
+     * Named and placed as Metrolist does it, the app the ask copies: a switch in the player's settings (here in
+     * Settings > Player and audio, beside Skip silence), and with it on, Tempo and Pitch shows the speed alone
+     * and every speed it sets carries the same pitch (playback/Varispeed). Turned on, the song playing is linked
+     * at once; turned off, a pitch that followed the speed goes back to the song's own key, as a DJ app's key lock
+     * does. Its texts (varispeed, varispeed_description, search_words_varispeed) are held from translators, French
+     * beside them. Without the flag the switch is not drawn, nothing reads it, and the dialog is as it was.
+     *
+     * On for everyone in 0.13, his pick of 19 Nov 2026, after its walk on the emulator that day.
+     */
+    val VARISPEED = true
+
+    /**
+     * Remove a file of the phone's from the library, or a whole folder (his pick of 15 Nov 2026 for 0.13,
+     * experiments/mocks-1115/1-local-songs, A): Remove from library in a local song's menu, where a YouTube song has
+     * it and with its words, and Exclude folder last in the menu of a folder's row on the Folders tab. Both put the
+     * path on Excluded scan paths, so no scan brings it back, and take the songs out of the library at once; the
+     * files stay. A snackbar says so, with Undo. One comes back by taking its line off that list, under Settings >
+     * Local media > Configure scan locations, and scanning (LocalRemoval).
+     *
+     * Its three texts (local_exclude_folder, local_removed, local_folder_excluded) are held from translators, French
+     * beside them. Without the flag the menus are as they were. On for everyone in 0.13, his pick of 19 Nov 2026, after its walk on the emulator that day.
+     */
+    val LOCAL_REMOVE = true
+
+    /**
+     * A playlist's search looks on YouTube Music too (his pick of 15 Nov 2026 for 0.13,
+     * experiments/mocks-1115/2-playlist-search, A: "same as the library search, you can toggle between the playlist
+     * search and ytm search"): a switch at the end of the search pill, the playlist's own icon or YouTube Music's
+     * globe, as the library search has it, and remembered as it is (PlaylistSearchSourceKey). On YouTube Music each
+     * song found has the add button the search of an empty playlist has, a tick once the song is in the playlist,
+     * beside its three dots (PlaylistYouTubeSearch). Only on a playlist that can be changed, never while it is the
+     * search of an empty playlist, which looks on YouTube Music already.
+     *
+     * No new texts: the pill says "Search YouTube Music…" there, as the library search does. Without the flag the
+     * search is the playlist's alone, as it was. On for everyone in 0.13, his pick of 19 Nov 2026, after its walk on the emulator that day.
+     */
+    val PLAYLIST_YT_SEARCH = true
+
+    /**
+     * The repeat button's look of his pick 3B, 15 Nov 2026 (#182: the grey of off read as a button that does not
+     * work): off is the plain repeat icon at full strength, all is that icon on a lit box in the play button's
+     * colours, one is the repeat-one icon on the same box, in the player in every mode and in the queue's own
+     * buttons (RepeatButton). Same place and size as before. With this off, off is the greyed icon of 5 Nov.
+     *
+     * On for everyone in 0.13, his pick of 19 Nov 2026, after its walk on the emulator that day.
+     */
+    val REPEAT_LIT_BOX = true
+
+    /**
+     * Where the player says it plays, his pick of 15 Nov 2026 ("C with B's badges", "yes thats it"): the cast
+     * button at the player's top right and nothing under the controls; the pill that names where music plays
+     * (this phone, the headphones, a TV) a switch in Look and feel, off by default ("the pill should be
+     * toggleable", OutputPillKey); and elsewhere in the app a small badge on the mini player's cover while a room
+     * or a cast is on (MiniPlayerBadge). With this off the player is as it was: the pill under the controls, or in
+     * a corner on its side, and no badge.
+     *
+     * On for everyone in 0.13, his pick of 19 Nov 2026, after its walk on the emulator that day. Its two texts (output_pill, output_pill_description) stay held from
+     * translators until 0.13's texts go to them, French beside them.
+     */
+    val CAST_AT_TOP = true
+
+    /**
+     * In a listening room, the room's button at the free end of the player's row, so that starting or leaving a
+     * room moves no other button (his rule of 15 Nov 2026): first in Classic's circles, on top of a side column
+     * beside a small player's cover, and first in a small player's Connected row. With this off the room's button is
+     * where next-013 has it: right before the menu (his places of 17 Oct 2026), the row centred with it in. Connected's
+     * normal player has it by the title in every build since 19 Nov 2026 (his pick: the row under the controls never
+     * takes it), so its row no longer hangs it off centre, the look he turned down for the queue button on 11 Nov.
+     *
+     * On for everyone in 0.13, his pick of 20 Nov 2026 (the calls page: "the Preview's way for everyone in 0.13").
+     */
+    val ROOM_AT_FREE_END = true
+
+    /**
+     * A host can leave its listening room without closing it (his find of 23 Nov 2026, hosting three testers: "there's
+     * no way to leave the room without closing it"): its Leave offers handing the room on, to whoever is in control or
+     * else whoever has been there longest, who hosts it from then on, or closing it for everyone as before
+     * (RoomLeaveDialog, together/RoomHandOn). This switch is the offer: the host's button and the walk's line on it.
+     * Every build understands a room handed to it and says so, so that a phone on any build can be handed one. Its
+     * texts go to translators with 0.13's, French beside them. Without the flag the host's button closes the room,
+     * asked first, as it did.
+     *
+     * On for everyone in 0.13, his word of 23 Nov 2026 ("0.13"), after the emulator walk of 24 Nov; before that debug
+     * builds only.
+     */
+    val ROOM_HAND_ON = true
+
+    /**
+     * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
+     * 2026 (his decision of 18 Nov 2026: no Pro, ListenBrainz). A card under Last.fm's in Account
+     * and sync takes the user token pasted from listenbrainz.org/settings (ListenBrainzFrag); the
+     * songs that count for Last.fm count here too (ListenRules), each kept in an outbox before it
+     * is sent (ListenOutbox), what could not go sent later in batches (ListenBrainzWorker); playing
+     * now goes at a song's first sound. The plan: experiments/features/listenbrainz/PLAN.md. Its
+     * texts are held from translators, French beside them. Without the flag nothing is sent and
+     * nothing is kept. To ship: set this to true and add it to ReleasedFlagsTest, after a run on
+     * a phone with a real token.
+     */
+    // On for everyone in 0.13, his yes of 20 Nov 2026: Last.fm stops scrobbling on 1 December.
+    val LISTENBRAINZ = true
+
+    /**
+     * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
+     * S25U: "the haptics aren't really noticeable... how custom can we make them?"): Off, Light or Strong, with one buzz
+     * of the pick as it is made. Light is today's haptics, exactly: the view's own feedback, which Android's Touch
+     * feedback setting turns off. Strong is the app's own, played through the vibrator as touch feedback, so the phone's
+     * vibration switches and its touch strength still apply: a firm click for play and pause, two clicks for a like, a
+     * tick for skip and every tap, low ticks along the seek bar, a click as the volume lands on 100% (Vibration.kt,
+     * Haptics). Each with the best the phone's vibrator has: its primitives, else its own effects, else plain pulses;
+     * below Android 11 Light's way. Off is none at all. Strong by default for the trial. The shape is Essentials', his
+     * design reference: one setting, and Compose's own haptics through it (FeltHaptics, the main window's).
+     *
+     * Held back as the line's held features are, for him to feel on his Preview and pick. Its texts are held from
+     * translators, French beside them. It needs android.permission.VIBRATE, which the main manifest asks for and
+     * src/release's takes out again while this is held back, so a release asks for nothing new. Without the flag there is
+     * no row, the setting is never read, and every haptic is today's.
+     */
+    // On for everyone in 0.13, Strong by default: his pick of 20 Nov 2026 after feeling it ("vibration is fine").
+    val HAPTICS_FEEL = true
+
+    /**
+     * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
+     * "the quick picks loading is painfully slow and just shows the shadow layout". On YouTube's source the row waited
+     * for YouTube's home feed and its continuations, the shelf being in the second answer, and every start showed the
+     * skeleton meanwhile, the feed living only in memory (experiments/features/speed-1203/LOADING.md). The row on screen
+     * is kept in a small file, under its source and its account; the next start shows it at once, the same cards in the
+     * same order, while the new one is built underneath as before, and takes its place only if its cards differ, with
+     * no finger on Home and nothing scrolling. The skeleton is left for a phone that has never shown a row.
+     *
+     * A kept row is recorded as shown like any other, except the engine's and Try both's, whose cards' lanes and scores
+     * are their build's. Held back for him to see; without the flag nothing is kept or read and the row is today's.
+     */
+    val KEPT_QUICK_PICKS = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Home kept built while another tab shows (ui/navigation/KeptHome.kt), his priority of 2 Dec 2026, a faster app.
+     * Going back to Home from another tab built Home again from nothing: traced on the Pixel 5 on 4 Dec 2026, one frame
+     * of 119 to 162 ms as installed and 42 to 51 compiled, nearly all of it Compose composing and measuring Home's
+     * visible rows again (experiments/features/speed-1203/BASELINE.md, "Back to Home, traced 4 Dec"). Kept, Home only
+     * shows again, as it does when the player closes over it. Only while Home is the tab the app opens on.
+     *
+     * Out of sight, Home is neither measured, placed, drawn nor read by TalkBack; its Backs, what it records as seen
+     * and what it collects, its own rows and its cards' (collectWhileShown), wait for it to show again; the playing
+     * bars hold still. The tabs' rules, Back and the back stack are the nav host's, untouched. With the flag the
+     * screens' collectors also wait while the app is in the background, and a screen tapped again scrolls itself by
+     * its own entry (ScrollToTopManager). Held back for him to see; without it Home is built in the nav host as ever.
+     */
+    val HOME_KEPT = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * A pull to refresh shows its new Quick picks from the feed, without waiting for the songs related to the shelf
+     * (HomeViewModel.fetchRelatedToShelf), which are asked for once the row is on screen and join the pool the next pull
+     * draws from. Measured 4 Dec 2026 (experiments/features/speed-1203/LOADING.md): a pull's row came 5.0 s after the
+     * pull, the feed in at 1.7 to 1.9 s and the other 2.5 to 4.4 s six related lookups one after another. The same
+     * requests, none in front of the row. Held back for him to see.
+     */
+    val PULL_ROW_FIRST = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * An artist's page and a search, opened again while the app runs, show YouTube's last answer at once and are
+     * brought up to date by the request that follows, as an album in the database already is (utils/PageMemory.kt).
+     * Measured 4 Dec 2026: 0.9 to 1.1 s from the link to the content on every visit, nearly all of it YouTube's one
+     * answer. In memory only, under the language, country and account asked in; a failed update leaves the kept answer
+     * up. Held back for him to see.
+     */
+    val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
+     * if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after "Count this
+     * install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count, with See
+     * what's sent beside it, the last report word for word or the next one before any has gone (WhatsSentScreen). A
+     * report is the settings of a short list that are not at their default, and the app version (SettingsCount); no id
+     * of any kind, at a random moment of the week and never near the daily count (SettingsCountTiming), to the counter's
+     * own table (POST /api/settings), which adds the week and the country.
+     *
+     * On for everyone from 0.13.5 (his "good" on its texts, 5 Dec 2026), its texts open to translators, with a card on the
+     * welcome back page that leads an update to the switch (Walkthrough.kt, "settings_count"). The counter's
+     * side is deployed at the release's steps; until then a report is turned away (404) and the app tries again the next
+     * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
+     */
+    val SETTINGS_COUNT = true
 }

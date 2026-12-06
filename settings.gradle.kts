@@ -12,15 +12,21 @@ dependencyResolutionManagement {
 rootProject.name = "OuterTune"
 include(":app")
 include(":innertube")
+include(":sabr")
 include(":kugou")
 include(":lrclib")
 include(":lastfm")
+include(":listenbrainz")
 include(":fingerprint")
+include(":mix")
 include(":material-color-utilities")
 include(":ffMetadataEx")
 include(":taglib")
 include(":wearlink")
 include(":wear")
+// The baseline profile's generator: a test that walks the app on a device and writes
+// app/src/main/generated/baselineProfiles. A normal build only reads that file and never builds this.
+include(":baselineprofile")
 
 // Use a local copy of NewPipe Extractor by uncommenting the lines below.
 // We assume, that OuterTune and NewPipe Extractor have the same parent directory.

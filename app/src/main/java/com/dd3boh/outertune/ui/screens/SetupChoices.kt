@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import com.dd3boh.outertune.constants.AnnouncementsEnabledKey
 import com.dd3boh.outertune.constants.PollsEnabledKey
+import com.dd3boh.outertune.constants.SettingsCountEnabledKey
 import com.dd3boh.outertune.constants.SimilarFromLastFmKey
 import com.dd3boh.outertune.constants.SimilarSource
 import com.dd3boh.outertune.constants.SimilarSourceKey
@@ -34,6 +35,8 @@ import com.dd3boh.outertune.engine.SimilarSources
  * @param lastFm null where the question is not put, in a build with no Last.fm key
  *   (lastFmQuestionAskable), and where it was put and not answered. Either way it stays
  *   unanswered.
+ * @param settingsCount the weekly settings count, null where its question is not put (a build
+ *   without it, the catch-up screen): it then stays as it is, never asked being off.
  */
 data class SetupChoices(
     val updates: Boolean,
@@ -41,6 +44,7 @@ data class SetupChoices(
     val news: Boolean,
     val count: Boolean,
     val lastFm: Boolean?,
+    val settingsCount: Boolean? = null,
 ) {
     /** What Done writes. */
     fun store(prefs: MutablePreferences) {
@@ -48,6 +52,7 @@ data class SetupChoices(
         prefs[PollsEnabledKey] = questions
         prefs[AnnouncementsEnabledKey] = news
         prefs[UsageCountEnabledKey] = count
+        if (settingsCount != null) prefs[SettingsCountEnabledKey] = settingsCount
         if (lastFm != null) {
             // A yes is Both for somebody who was never asked, and whatever was stored for somebody
             // who had chosen Last.fm alone: a yes cannot tell the two apart, see

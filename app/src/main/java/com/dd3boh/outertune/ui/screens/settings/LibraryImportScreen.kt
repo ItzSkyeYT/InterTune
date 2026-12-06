@@ -6,7 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens.settings
 
-import androidx.activity.compose.BackHandler
+import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -161,7 +161,7 @@ fun LibraryImportScreen(
         source = null
         visited = false
     }
-    BackHandler(enabled = steps != null, onBack = backToSources)
+    ScreenBackHandler(enabled = steps != null, onBack = backToSources)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -620,6 +620,7 @@ private fun Problem(state: LibraryImport.State) {
             stringResource(R.string.import_library_error_no_title, state.detail.orEmpty())
         ImportParse.Problem.NO_TRACKS -> stringResource(R.string.import_library_error_no_tracks)
         ImportParse.Problem.NOT_SONGS -> stringResource(R.string.import_library_error_not_songs)
+        ImportParse.Problem.BACKUP -> stringResource(R.string.import_library_error_backup)
     }
     ElevatedCard(modifier = Modifier
         .fillMaxWidth()

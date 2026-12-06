@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.recognition
 
 import com.zionhuang.innertube.models.SongItem
+import com.zionhuang.innertube.models.YTItem
 
 /**
  * Whether a YouTube hit is plainly the thing Shazam named.
@@ -21,16 +22,28 @@ import com.zionhuang.innertube.models.SongItem
  * not merely overlap, and the artist has to appear as well, because a cover carries the
  * right title and the wrong name.
  */
-internal fun corresponds(track: Recognised, candidate: SongItem): Boolean {
-    val title = normalise(track.title)
-    val candidateTitle = normalise(candidate.title)
+internal fun corresponds(track: Recognised, candidate: SongItem): Boolean =
+    corresponds(track.title, track.artist, candidate.title, candidate.artists.map { it.name })
+
+/**
+ * The same rule on names alone, for a song known only by its title and artists: the library's row
+ * of one, say, against what Shazam called it.
+ */
+internal fun corresponds(
+    trackTitle: String,
+    trackArtist: String?,
+    songTitle: String,
+    songArtists: List<String>,
+): Boolean {
+    val title = normalise(trackTitle)
+    val candidateTitle = normalise(songTitle)
     if (title.isEmpty() || candidateTitle.isEmpty()) return false
 
     // The artist is the discriminator, so it is required outright. A cover carries the right title
     // and the wrong name, and that is the case this exists to catch.
-    val artist = normalise(track.artist.orEmpty())
+    val artist = normalise(trackArtist.orEmpty())
     if (artist.isEmpty()) return false
-    val candidateArtists = normalise(candidate.artists.joinToString(" ") { it.name })
+    val candidateArtists = normalise(songArtists.joinToString(" "))
     // A candidate with no artists, or with an artist made only of symbols such as a star,
     // normalises to "", and String.contains("") is always true: any Shazam artist would pass.
     if (candidateArtists.isEmpty()) return false
@@ -47,6 +60,40 @@ internal fun corresponds(track: Recognised, candidate: SongItem): Boolean {
     return title == candidateTitle ||
             candidateTitle.startsWithWord(title) ||
             title.startsWithWord(candidateTitle)
+}
+
+/**
+ * What to search for to find the song itself, when the search for Shazam's whole name found only
+ * other people's uploads: the name without its version, which YouTube Music may not list as a song,
+ * and the artist. "Lush Life (Riot Remix)" by Zara Larsson is "Lush Life Zara Larsson". Null when
+ * the name has no version to leave out, so a second search would only ask the first again, or when
+ * there is no artist, without which nothing found can be told to be the song ([corresponds]).
+ */
+internal fun songItselfQuery(track: Recognised): String? {
+    val artist = track.artist?.trim().orEmpty()
+    val bare = MixSearch.bareTitle(track.title)
+    if (artist.isEmpty() || bare.isEmpty() || bare == track.title.trim()) return null
+    return "$bare $artist"
+}
+
+/**
+ * The first [most] songs a search found, each once. YouTube's song search sometimes lists one song
+ * twice ("Explosions In The Sky Time Stops" had the same video first and third), and the screen
+ * keys the candidates by their id, where a key used twice closes the app (as #105 did on the
+ * playlist's quick search).
+ */
+internal fun firstSongs(items: List<YTItem>?, most: Int = 4): List<SongItem> =
+    items.orEmpty().filterIsInstance<SongItem>().distinctBy { it.id }.take(most)
+
+/**
+ * The candidates once the song itself has been searched for ([songItselfQuery]): whatever in
+ * [second] is the song by its artist ([corresponds]), in front of what the first search found,
+ * [first], at most [most] in all. Null when [second] holds nothing that is the song: [first] stands.
+ */
+internal fun withSongItself(track: Recognised, first: List<SongItem>, second: List<SongItem>, most: Int = 4): List<SongItem>? {
+    val itself = second.filter { corresponds(track, it) }
+    if (itself.isEmpty()) return null
+    return (itself + first).distinctBy { it.id }.take(most)
 }
 
 private val DJ_MIX = Regex(

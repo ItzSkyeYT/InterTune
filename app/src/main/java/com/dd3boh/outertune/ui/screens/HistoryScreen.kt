@@ -1,8 +1,9 @@
 package com.dd3boh.outertune.ui.screens
 
+import com.dd3boh.outertune.ui.component.KeptSelection
+import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import android.text.format.DateFormat
 import android.util.Log
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -41,11 +42,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -137,7 +136,7 @@ fun HistoryScreen(
         }
     }
     if (isSearching) {
-        BackHandler {
+        ScreenBackHandler {
             isSearching = false
             query = TextFieldValue()
         }
@@ -150,18 +149,15 @@ fun HistoryScreen(
     }
 
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
-    val selection = rememberSaveable(
-        saver = listSaver<MutableList<Long>, Long>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf() }
+    val selection = rememberSaveable(saver = KeptSelection.saver<Long>()) { mutableStateListOf() }
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
     }
+    // A selection too large to keep (KeptSelection) comes back empty, and select mode goes with it.
+    LaunchedEffect(Unit) { if (inSelectMode && selection.isEmpty()) inSelectMode = false }
     if (inSelectMode) {
-        BackHandler(onBack = onExitSelectionMode)
+        ScreenBackHandler(onBack = onExitSelectionMode)
     }
 
     // no multiselect for remote hisory (yet)
@@ -290,7 +286,7 @@ fun HistoryScreen(
             }
 
             if (historySource == HistorySource.REMOTE && isLoggedIn) {
-                historyPage?.sections?.forEach { section ->
+                historyPage?.sections?.forEachIndexed { sectionIndex, section ->
                     stickyHeader {
                         NavigationTitle(
                             title = section.title,
@@ -303,7 +299,8 @@ fun HistoryScreen(
                     itemsInColumns(
                         items = section.songs,
                         columns = columns,
-                        key = { _, song -> song.id }
+                        // Keys are the whole list's: a song in two days would have had one key twice.
+                        key = { _, song -> "$sectionIndex:${song.id}" }
                     ) { index, song ->
                         val content: @Composable () -> Unit = {
                             YouTubeListItem(
@@ -339,7 +336,8 @@ fun HistoryScreen(
                                                     ListQueue(
                                                         title = context.getString(R.string.queue_remote_history),
                                                         items = section.songs.map { it.toMediaMetadata() },
-                                                        startIndex = index
+                                                        startIndex = index,
+                                                        songPicked = true,
                                                     ),
                                                     origin = PlayOrigin.HISTORY,
                                                 )
@@ -419,7 +417,8 @@ fun HistoryScreen(
                                         ListQueue(
                                             title = "${context.getString(R.string.queue_local_history)}: ${format.day(group.day)}",
                                             items = group.plays.map { it.song.toMediaMetadata() },
-                                            startIndex = index
+                                            startIndex = index,
+                                            songPicked = true,
                                         ),
                                         origin = PlayOrigin.HISTORY,
                                     )

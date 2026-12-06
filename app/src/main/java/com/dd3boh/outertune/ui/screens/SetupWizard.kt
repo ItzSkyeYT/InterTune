@@ -140,6 +140,7 @@ import com.dd3boh.outertune.constants.LocalLibraryEnableKey
 import com.dd3boh.outertune.constants.YtmSyncKey
 import com.dd3boh.outertune.constants.MaxSongCacheSizeKey
 import androidx.datastore.preferences.core.edit
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.viewmodels.BackupRestoreViewModel
 import com.dd3boh.outertune.constants.OOBE_VERSION
@@ -160,10 +161,12 @@ import com.dd3boh.outertune.ui.screens.Screens.LibraryFilter
 import com.dd3boh.outertune.ui.screens.settings.fragments.AccountFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LocalScannerFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LocalizationFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.MetrolistImportDialogs
 import com.dd3boh.outertune.ui.screens.settings.fragments.ThemeAppFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.ThemePlayerFrag
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
+import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.rememberGlassSpec
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
 import com.dd3boh.outertune.utils.dlCoroutine
@@ -195,6 +198,8 @@ fun SetupWizard(
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) backupRestoreViewModel.restore(uri)
     }
+    // A Metrolist backup picked here is said to be one, with Import from Metrolist offered for that same file.
+    MetrolistImportDialogs(backupRestoreViewModel, restore = { backupRestoreViewModel.restore(it) })
     // Restoring runs in the background (BackupRestoreViewModel.restore) and takes a while on a
     // real library, and this button is setup's only way in to it. So it shows its own spinner and
     // stays disabled until the restore is over, instead of looking idle next to Skip.
@@ -313,7 +318,7 @@ fun SetupWizard(
         val canGoBack = oobeStatus > 0 && !finishing
         // The intensity is the one the slider on the look page writes, so the buttons change while
         // it is being dragged, not once the page is left.
-        val glass = rememberGlassSpec()?.let { GlassSpec(pageBackdrop, it.intensity) }
+        val glass = rememberGlassSpec()?.copy(backdrop = pageBackdrop)
 
         // Back, progress, forward: one row, one centre line, the two buttons the same shape at
         // either end of the content column rather than at the screen's edges.
@@ -471,7 +476,8 @@ fun SetupWizard(
                 // The page in a layer of its own under the recorder, as a destination's screen is,
                 // so a change inside it re-records that layer once rather than running the
                 // recorder's passes over the whole page.
-                .then(if (glassOn) Modifier.layerBackdrop(pageBackdrop).graphicsLayer() else Modifier)
+                // Not while the glass is still (Battery use on Saver), when the buttons do not read it.
+                .then(if (glassOn && !LocalGlassStill.current) Modifier.layerBackdrop(pageBackdrop).graphicsLayer() else Modifier)
         ) {
             // Keyed on the step. One shared ScrollState only clamps to the new step's maximum
             // rather than resetting, so advancing from a scrolled page landed you part way down a
@@ -632,7 +638,7 @@ fun SetupWizard(
                                 ) {
                                     TextButton(
                                         onClick = {
-                                            restoreLauncher.launch(arrayOf("application/octet-stream"))
+                                            restoreLauncher.launch(BackupRestoreViewModel.PICK_BACKUP)
                                         },
                                         enabled = !restoringFromSetup
                                     ) {
@@ -826,7 +832,7 @@ fun SetupWizard(
                                             when (it) {
                                                 0 -> stringResource(androidx.compose.ui.R.string.state_off)
                                                 -1 -> stringResource(R.string.unlimited)
-                                                else -> formatFileSize(it * 1024 * 1024L)
+                                                else -> formatFileSize(context, it * 1024 * 1024L)
                                             }
                                         },
                                         onValueSelected = onMaxSongCacheSizeChange
@@ -996,17 +1002,19 @@ fun SetupWizard(
                                         horizontalArrangement = Arrangement.Center,
                                         modifier = Modifier.padding(vertical = 16.dp)
                                     ) {
+                                        // The code, where the address book says it is (AddressBook).
+                                        val code = AddressBook.current.code
                                         IconLabelButton(
-                                            text = "GitHub",
+                                            text = if (AddressBook.onGitHub(code)) "GitHub" else AddressBook.siteName(code),
                                             icon = Icons.Rounded.Code,
-                                            onClick = { uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune") },
+                                            onClick = { uriHandler.openUri(code) },
                                             modifier = Modifier.padding(horizontal = 8.dp)
                                         )
 
                                         IconLabelButton(
                                             text = "Wiki",
                                             icon = Icons.Outlined.Info,
-                                            onClick = { uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune/wiki") },
+                                            onClick = { uriHandler.openUri(com.dd3boh.outertune.constants.WikiLinks.HOME) },
                                             modifier = Modifier.padding(horizontal = 8.dp)
                                         )
                                     }

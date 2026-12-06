@@ -27,7 +27,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.dd3boh.outertune.ui.utils.collectWhileShown
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -113,6 +113,7 @@ fun SongListItem(
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val dontPlay = rememberIsDontPlay(song.id, song.song.title, song.artists.firstOrNull()?.name)
 
     val listItem: @Composable () -> Unit = {
         ListItem(
@@ -131,7 +132,10 @@ fun SongListItem(
                     Icon.Library()
                 }
                 if (showDownloadIcon && !song.song.isLocal) {
-                    val download by LocalDownloadUtil.current.getDownload(song.id).collectAsState(initial = null)
+                    // Kept for the row, as in MediaMetadataListItem: with a new flow each time the
+                    // row was composed, its watch on the download started over every time.
+                    val downloadUtil = LocalDownloadUtil.current
+                    val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectWhileShown(null)
                     Icon.Download(download)
                 }
             },
@@ -201,6 +205,7 @@ fun SongListItem(
             },
             isSelected = inSelectMode == true && isSelected,
             isActive = isActive,
+            isDontPlay = dontPlay,
             modifier = modifier.combinedClickable(
                 onClick = {
                     if (inSelectMode == true) {
@@ -238,18 +243,36 @@ fun SongListItem(
     )
 }
 
+/**
+ * A folder's picture in its row: the folder in the accent colour on a square tinted with the same
+ * accent. The square is as big and as round as the cover in a song's row ([ListThumbnailSize],
+ * [ThumbnailCornerRadius]), so a folder and the songs under it line up, as they did not with a
+ * folder drawn bare.
+ */
+@Composable
+fun FolderThumbnail(modifier: Modifier = Modifier) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(ListThumbnailSize)
+            .clip(RoundedCornerShape(ThumbnailCornerRadius))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+    ) {
+        Icon(
+            Icons.Rounded.Folder,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(ListThumbnailSize / 2 + 4.dp)
+        )
+    }
+}
+
 @Composable
 fun SongFolderItem(
     folderTitle: String,
     modifier: Modifier = Modifier,
 ) = ListItem(
-    title = folderTitle, thumbnailContent = {
-        Icon(
-            Icons.Rounded.Folder,
-            contentDescription = null,
-            modifier = modifier.size(48.dp)
-        )
-    },
+    title = folderTitle, thumbnailContent = { FolderThumbnail() },
     modifier = modifier
 )
 
@@ -261,13 +284,7 @@ fun SongFolderItem(
 ) = ListItem(
     title = folderTitle,
     subtitle = subtitle,
-    thumbnailContent = {
-        Icon(
-            Icons.Rounded.Folder,
-            contentDescription = null,
-            modifier = modifier.size(48.dp)
-        )
-    },
+    thumbnailContent = { FolderThumbnail() },
     modifier = modifier
 )
 
@@ -297,13 +314,7 @@ fun SongFolderItem(
     ListItem(
         title = folderTitle ?: folder.currentDir,
         subtitle = subtitle ?: pluralStringResource(R.plurals.n_song, subDirSongCount, subDirSongCount),
-        thumbnailContent = {
-            Icon(
-                Icons.Rounded.Folder,
-                contentDescription = null,
-                modifier = modifier.size(48.dp)
-            )
-        },
+        thumbnailContent = { FolderThumbnail() },
         trailingContent = {
             val haptic = LocalHapticFeedback.current
             IconButton(
@@ -313,7 +324,9 @@ fun SongFolderItem(
                             folder = folder,
                             coroutineScope = coroutineScope,
                             navController = navController,
-                            onDismiss = menuState::dismiss
+                            onDismiss = menuState::dismiss,
+                            // A folder's own row: its menu can exclude it (LocalRemoval).
+                            excludable = true,
                         )
                     }
                     haptic.performHapticFeedback(HapticFeedbackType.Companion.ContextClick)
@@ -357,7 +370,8 @@ fun SongGridItem(
             )
         }
         if (showDownloadIcon) {
-            val download by LocalDownloadUtil.current.getDownload(song.id).collectAsState(initial = null)
+            val downloadUtil = LocalDownloadUtil.current
+            val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectWhileShown(null)
             Icon.Download(download)
         }
     },
@@ -399,5 +413,6 @@ fun SongGridItem(
         }
     },
     fillMaxWidth = fillMaxWidth,
+    isDontPlay = !isActive && rememberIsDontPlay(song.id, song.song.title, song.artists.firstOrNull()?.name),
     modifier = modifier
 )

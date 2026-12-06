@@ -34,7 +34,7 @@ object SystemSearch {
     const val ALBUMS = 2
     const val PLAYLISTS = 2
 
-    /** The scheme of the one link of the app's own: a playlist of the library, which has no YouTube page. */
+    /** The app's own scheme: a playlist of the library, which has no YouTube page, and a song to play now (songLink). */
     const val APP_SCHEME = "intertune"
 
     /** One result as the phone shows it, under [kind] and [id] as AutoArt draws its cover. */
@@ -49,7 +49,8 @@ object SystemSearch {
         return (fromPath ?: selectionArgs?.firstOrNull()).orEmpty().trim()
     }
 
-    fun songLink(id: String) = "https://music.youtube.com/watch?v=$id"
+    /** A tapped song plays, where a song link from elsewhere only opens it (YouTubeLink.Video.playNow). */
+    fun songLink(id: String) = "$APP_SCHEME://play?v=$id"
     fun artistLink(id: String) = "https://music.youtube.com/channel/$id"
     fun albumLink(id: String) = "https://music.youtube.com/browse/$id"
     fun playlistLink(id: String) = "$APP_SCHEME://playlist/$id"
@@ -71,6 +72,15 @@ object SystemSearch {
     /** The link for an intent, when it is the phone's search handing words over, or null. */
     fun searchLinkFor(action: String?, words: String?): String? =
         if (action == ACTION_SEARCH && !words.isNullOrBlank()) searchLink(words) else null
+
+    /**
+     * What you have heard, the list of every song recognition named: where the notification about
+     * songs named once the phone was back online opens (RecogniseLaterWorker).
+     */
+    const val HEARD_LINK = "$APP_SCHEME://heard"
+
+    /** Whether [link] is the [HEARD_LINK]. */
+    fun isHeard(link: String): Boolean = link.trim() == HEARD_LINK
 
     /** The words a [searchLink] carries, or null for any other link. */
     fun searchOf(link: String): String? {
@@ -151,5 +161,7 @@ object SystemSearch {
     const val GROUP_COLUMN = "suggest_group"
 
     private const val SUGGEST_PATH = "search_suggest_query"
-    private val ID = Regex("[A-Za-z0-9_-]+")
+
+    /** Not the word null, which Navigation reads in a route as no value: local_playlist/null would close the app (#244). */
+    private val ID = Regex("(?!null$)[A-Za-z0-9_-]+")
 }

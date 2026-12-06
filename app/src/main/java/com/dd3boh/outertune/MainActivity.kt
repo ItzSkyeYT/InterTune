@@ -9,21 +9,29 @@
 
 package com.dd3boh.outertune
 
+import com.dd3boh.outertune.utils.AppLanguage
+import com.dd3boh.outertune.utils.ArtistCreditRepair
+import android.content.Context
+import com.dd3boh.outertune.utils.BuiltInKeys
 import com.dd3boh.outertune.recognition.RecognitionShortcut
 import com.dd3boh.outertune.ui.navigation.appDestinations
 import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.StatusBarManager
 import android.app.SearchManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import android.widget.Toast
 import androidx.media3.common.MediaItem
+import androidx.media3.session.LibraryResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.guava.await
 import androidx.activity.ComponentActivity
@@ -59,6 +67,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,8 +82,13 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.datastore.preferences.core.edit
+import com.dd3boh.outertune.constants.BatteryMode
+import com.dd3boh.outertune.constants.SaverNoteShownKey
+import com.dd3boh.outertune.constants.SaverNoteWaitingKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.UpdateCheckEnabledKey
 import com.dd3boh.outertune.constants.UsageCountEnabledKey
+import com.dd3boh.outertune.utils.FailureLog
 import com.dd3boh.outertune.utils.dataStore
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -83,9 +97,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import com.dd3boh.outertune.constants.PlayOrigin
+import com.dd3boh.outertune.models.DontPlay
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.toMediaMetadata
-import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import androidx.lifecycle.lifecycleScope
 import com.dd3boh.outertune.constants.SongSortDescendingKey
 import com.dd3boh.outertune.constants.SongSortType
@@ -94,6 +108,8 @@ import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.playback.queues.ListQueue
 import kotlinx.coroutines.flow.filterNotNull
 import com.dd3boh.outertune.widget.WidgetCommands
+import com.dd3boh.outertune.widget.WidgetSong
+import com.dd3boh.outertune.widget.WidgetSongStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -101,7 +117,11 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -112,6 +132,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -120,6 +141,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -130,6 +152,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -140,6 +163,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.compose.NavHost
@@ -161,6 +185,9 @@ import com.dd3boh.outertune.constants.DynamicThemeKey
 import com.dd3boh.outertune.constants.EnabledTabsKey
 import com.dd3boh.outertune.constants.HighContrastKey
 import com.dd3boh.outertune.constants.LibraryFilterKey
+import com.dd3boh.outertune.constants.LyricKaraokeEnable
+import com.dd3boh.outertune.constants.LyricsBlurKey
+import com.dd3boh.outertune.constants.LyricsWordsLookKey
 import com.dd3boh.outertune.constants.MinMiniPlayerHeight
 import com.dd3boh.outertune.constants.MiniPlayerHeight
 import com.dd3boh.outertune.constants.NavigationBarAnimationSpec
@@ -170,6 +197,7 @@ import com.dd3boh.outertune.constants.InnerTubeCookieKey
 import com.dd3boh.outertune.constants.OOBE_VERSION
 import com.dd3boh.outertune.constants.OobeStatusKey
 import com.dd3boh.outertune.constants.AnnouncementsEnabledKey
+import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.PollsEnabledKey
 import com.dd3boh.outertune.constants.PureBlackKey
 import com.dd3boh.outertune.constants.QuickPicksSource
@@ -178,20 +206,39 @@ import com.dd3boh.outertune.constants.hasChips
 import com.dd3boh.outertune.constants.orOffered
 import com.dd3boh.outertune.constants.SlimNavBarKey
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.playback.DownloadUtil
+import com.dd3boh.outertune.playback.DownloadsShortcut
 import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.search.SystemSearch
+import com.dd3boh.outertune.utils.YouTubeLink
+import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
+import com.dd3boh.outertune.ui.dialog.TogetherInviteDialog
+import com.dd3boh.outertune.ui.dialog.TogetherSheet
+import com.dd3boh.outertune.together.InviteAnswer
+import com.dd3boh.outertune.ui.dialog.TogetherProposalCard
+import com.dd3boh.outertune.ui.dialog.RoomTourOnFirstRoom
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
+import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.utils.urlEncode
+import com.dd3boh.outertune.ui.component.rememberFeltHaptics
 import com.dd3boh.outertune.ui.component.LocalHiddenByPlayer
 import com.dd3boh.outertune.ui.component.LocalPlayerSheet
+import com.dd3boh.outertune.ui.component.LyricsBlur
+import com.dd3boh.outertune.ui.component.LyricsWordsLook
 import com.dd3boh.outertune.ui.component.rememberBottomSheetState
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerTheme
 import com.dd3boh.outertune.ui.menu.BottomSheetMenu
 import com.dd3boh.outertune.ui.menu.MenuState
+import com.dd3boh.outertune.ui.menu.rememberDontPlay
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
+import com.dd3boh.outertune.ui.screens.settings.SettingsFollowTheTurn
+import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneDoor
+import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneHost
+import com.dd3boh.outertune.ui.screens.settings.fragments.LocalLivingTune
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.ui.screens.walkthrough.TourOverlay
@@ -205,8 +252,13 @@ import com.dd3boh.outertune.ui.screens.walkthrough.SETTINGS_WALK
 import com.dd3boh.outertune.ui.screens.walkthrough.TourStop
 import com.dd3boh.outertune.ui.screens.walkthrough.TourTargets
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeBack
+import com.dd3boh.outertune.ui.screens.recap.RecapEntry
+import com.dd3boh.outertune.recap.RecapDoor
+import com.dd3boh.outertune.recap.RecapAlert
+import com.dd3boh.outertune.recap.RecapSample
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeShow
 import com.dd3boh.outertune.ui.screens.walkthrough.newThingsFor
+import com.dd3boh.outertune.ui.screens.walkthrough.owedThingsFor
 import com.dd3boh.outertune.ui.screens.walkthrough.welcomeCardFor
 import com.dd3boh.outertune.widget.MusicWidgetReceiver
 import com.dd3boh.outertune.widget.RecognitionWidgetReceiver
@@ -219,14 +271,20 @@ import com.dd3boh.outertune.engine.SimilarSources
 import com.dd3boh.outertune.utils.lastFmQuestionAskable
 import com.dd3boh.outertune.ui.screens.AccountNoticeDialog
 import com.dd3boh.outertune.ui.screens.OptInCatchUp
+import com.dd3boh.outertune.ui.screens.SaverNote
+import com.dd3boh.outertune.ui.screens.SaverNoteDialog
 import com.dd3boh.outertune.ui.screens.accountNoticeOwed
 import com.dd3boh.outertune.ui.screens.isAccountCookie
 import com.dd3boh.outertune.ui.screens.catchUpOwed
 import com.dd3boh.outertune.ui.screens.Screens
 import com.dd3boh.outertune.ui.screens.search.SearchBarContainer
+import com.dd3boh.outertune.ui.screens.search.KEPT_SEARCH
 import com.dd3boh.outertune.ui.theme.ColorSaver
 import com.dd3boh.outertune.ui.theme.DefaultThemeColor
+import com.dd3boh.outertune.ui.theme.PlayerTheme
+import com.dd3boh.outertune.ui.theme.ThemeSeed
 import com.dd3boh.outertune.ui.theme.OuterTuneTheme
+import com.dd3boh.outertune.ui.theme.WindowTheme
 import com.dd3boh.outertune.ui.theme.extractThemeSource
 import com.dd3boh.outertune.ui.utils.appBarScrollBehavior
 import com.dd3boh.outertune.ui.utils.blockFocusWhen
@@ -240,6 +298,8 @@ import com.dd3boh.outertune.ui.utils.dpadOverlay
 import com.dd3boh.outertune.ui.utils.dpadOverlayEscape
 import com.dd3boh.outertune.ui.utils.dpadTabBar
 import com.dd3boh.outertune.ui.utils.dpadBringIntoView
+import com.dd3boh.outertune.ui.utils.closeTabPages
+import com.dd3boh.outertune.ui.utils.leaveSettings
 import com.dd3boh.outertune.ui.utils.resetHeightOffset
 import com.dd3boh.outertune.ui.utils.SameTextSize
 import com.dd3boh.outertune.ui.utils.shrinkToFit
@@ -249,18 +309,39 @@ import com.dd3boh.outertune.utils.installSource
 import com.dd3boh.outertune.utils.NetworkConnectivityObserver
 import com.dd3boh.outertune.utils.LoudnessRepair
 import com.dd3boh.outertune.utils.Scrobbler
+import com.dd3boh.outertune.utils.SavedStateSize
+import com.dd3boh.outertune.ui.navigation.KeptHistory
+import com.dd3boh.outertune.ui.navigation.KeptHomeLayer
+import com.dd3boh.outertune.ui.navigation.rememberKeptHome
+import com.dd3boh.outertune.ui.screens.HomeScreen
+import com.dd3boh.outertune.ui.navigation.LocalBackAnimations
+import com.dd3boh.outertune.ui.navigation.PagesBack
 import com.dd3boh.outertune.utils.SyncUtils
 import com.dd3boh.outertune.utils.AutoBackup
 import com.dd3boh.outertune.utils.BackgroundCheckWorker
 import com.dd3boh.outertune.utils.ActiveCount
+import com.dd3boh.outertune.utils.SettingsCountSender
+import com.dd3boh.outertune.utils.NotificationAsk
+import com.dd3boh.outertune.utils.askForNotificationsOnce
 import com.dd3boh.outertune.utils.PollChecker
 import com.dd3boh.outertune.utils.UpdateChecker
 import com.dd3boh.outertune.utils.UpdateInstaller
+import com.dd3boh.outertune.utils.AutoBlocker
+import com.dd3boh.outertune.utils.AlbumAnswerPretend
+import com.dd3boh.outertune.utils.YouTubeRegion
+import com.dd3boh.outertune.utils.AutoBlockerReturn
+import com.dd3boh.outertune.utils.ReportTrail
+import com.dd3boh.outertune.utils.ReturnVerdict
+import com.dd3boh.outertune.utils.reminderOwed
+import com.dd3boh.outertune.constants.AutoBlockerBlockedByKey
+import com.dd3boh.outertune.constants.AutoBlockerReturnAtKey
+import com.dd3boh.outertune.ui.component.updateTrouble
 import com.dd3boh.outertune.utils.coilCoroutine
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.rememberNullablePreference
+import com.dd3boh.outertune.utils.scanners.TrackTagReread
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
@@ -269,9 +350,18 @@ import javax.inject.Inject
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.NavigationBarDefaults
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
+import com.dd3boh.outertune.constants.BatteryModeKey
+import com.dd3boh.outertune.constants.FollowPhoneSaverKey
+import com.dd3boh.outertune.playback.PhoneBatterySaver
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
+import com.dd3boh.outertune.ui.utils.ScreenRate
+import com.dd3boh.outertune.ui.utils.LocalGlassStill
+import com.dd3boh.outertune.ui.utils.Animations
+import com.dd3boh.outertune.ui.utils.OpensOnScreen
+import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.ui.utils.LocalAppBackdropAvailable
+import com.dd3boh.outertune.ui.utils.LocalPlainDock
 import com.dd3boh.outertune.ui.utils.Landscape
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -294,12 +384,18 @@ import com.dd3boh.outertune.constants.AutoInstallUpdatesKey
 import com.dd3boh.outertune.constants.UpdateSnoozeUntilKey
 import com.dd3boh.outertune.constants.UPDATE_SNOOZE_MS
 import com.dd3boh.outertune.ui.component.UpdatePrompt
+import com.dd3boh.outertune.ui.component.UpdateWaitPhase
+import com.dd3boh.outertune.ui.component.updateWaitPhase
+import com.dd3boh.outertune.ui.component.UPDATE_SETTLE_MS
+import com.dd3boh.outertune.utils.INSTALL_RECHECK_MS
 import kotlinx.coroutines.delay
 import android.provider.Settings
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.dd3boh.outertune.utils.Toaster
 
 /**
  * How long a back takes when it is not being dragged.
@@ -355,6 +451,14 @@ internal class PendingRecognition : ViewModel() {
 }
 
 /**
+ * A tap on a download notification, waiting for the first destination and for setup to be done.
+ * Kept the way [PendingWidgetTap] keeps a tap, so a rotation does not open the downloads again.
+ */
+internal class PendingDownloads : ViewModel() {
+    var asked by mutableStateOf(false)
+}
+
+/**
  * Whether a widget-tapped song plays on its own or keeps the radio.
  *
  * A local song's id is not a YouTube video id (SongEntity.generateSongId makes local ids "LS" plus
@@ -395,60 +499,65 @@ private fun playFromWidget(
     val duration = intent.getIntExtra(WidgetCommands.EXTRA_SONG_DURATION, 0)
     scope.launch {
         val known = runCatching { withContext(Dispatchers.IO) { database.song(id).first() } }.getOrNull()
-        val metadata = known?.toMediaMetadata() ?: MediaMetadata(
-            id = id,
-            title = title,
-            artists = listOf(MediaMetadata.Artist(null, artist)),
-            duration = duration,
-            thumbnailUrl = thumbnail,
-            genre = null,
-        )
-        when (widgetPlaybackKind(metadata)) {
-            WidgetPlaybackKind.LOCAL -> connection.playQueue(
-                ListQueue(title = metadata.title, items = listOf(metadata)),
-                origin = PlayOrigin.WIDGET,
-            )
-            WidgetPlaybackKind.RADIO -> connection.playQueue(
-                YouTubeQueue.radio(metadata),
-                isRadio = true,
-                origin = PlayOrigin.WIDGET,
-            )
-        }
+        // The same song and queue the player gives the tap when it plays it without the app (WidgetSongStart).
+        val song = WidgetSong(id = id, title = title, artist = artist, thumbnailUrl = thumbnail, durationSec = duration)
+        val play = WidgetSongStart.play(WidgetSongStart.metadata(known?.toMediaMetadata(), song))
+        connection.playQueue(play.queue, isRadio = play.isRadio, origin = PlayOrigin.WIDGET)
     }
 }
+
+/** How long the theme keeps its colour while the song shown is awaited, before it is called empty (ThemeSeed). */
+private const val NO_SONG_GRACE_MS = 2500L
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
 
+    /** Before Android 13 the app's language is ours to apply (AppLanguage); later the platform has done it. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     @Inject
     lateinit var database: MusicDatabase
 
+    // The rest are each built the first time something asks for it. Injected as themselves, they
+    // were all built before setContent, the song caches with them, whether a screen needed them
+    // or not. The providers in setContent hand them on the same way (providesComputed).
     @Inject
-    lateinit var downloadUtil: DownloadUtil
+    lateinit var lazyDownloadUtil: dagger.Lazy<DownloadUtil>
+    val downloadUtil: DownloadUtil get() = lazyDownloadUtil.get()
 
     @Inject
-    lateinit var syncUtils: SyncUtils
+    lateinit var lazySyncUtils: dagger.Lazy<SyncUtils>
+    val syncUtils: SyncUtils get() = lazySyncUtils.get()
 
     @Inject
-    lateinit var scrobbler: Scrobbler
+    lateinit var lazyScrobbler: dagger.Lazy<Scrobbler>
+    val scrobbler: Scrobbler get() = lazyScrobbler.get()
 
     @Inject
-    lateinit var loudnessRepair: LoudnessRepair
+    lateinit var lazyLoudnessRepair: dagger.Lazy<LoudnessRepair>
+    val loudnessRepair: LoudnessRepair get() = lazyLoudnessRepair.get()
 
     @Inject
-    lateinit var updateChecker: UpdateChecker
+    lateinit var lazyUpdateChecker: dagger.Lazy<UpdateChecker>
+    val updateChecker: UpdateChecker get() = lazyUpdateChecker.get()
 
     @Inject
-    lateinit var updateInstaller: UpdateInstaller
+    lateinit var lazyUpdateInstaller: dagger.Lazy<UpdateInstaller>
+    val updateInstaller: UpdateInstaller get() = lazyUpdateInstaller.get()
 
     @Inject
-    lateinit var pollChecker: PollChecker
+    lateinit var lazyPollChecker: dagger.Lazy<PollChecker>
+    val pollChecker: PollChecker get() = lazyPollChecker.get()
 
     @Inject
-    lateinit var activeCount: ActiveCount
+    lateinit var lazyActiveCount: dagger.Lazy<ActiveCount>
+    val activeCount: ActiveCount get() = lazyActiveCount.get()
 
     lateinit var activityLauncher: ActivityLauncherHelper
+    private var recapSample: BroadcastReceiver? = null
     lateinit var connectivityObserver: NetworkConnectivityObserver
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
@@ -457,6 +566,7 @@ class MainActivity : ComponentActivity() {
 
     private val pendingLink: PendingLink by viewModels()
     private val pendingRecognition: PendingRecognition by viewModels()
+    private val pendingDownloads: PendingDownloads by viewModels()
 
     val controllerViewModel: MediaControllerViewModel by viewModels()
 
@@ -464,11 +574,27 @@ class MainActivity : ComponentActivity() {
     val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
             if (isGranted) {
-//                Toast.makeText(this, "Granted", Toast.LENGTH_SHORT).show()
+//                Toaster.show(this, "Granted", Toast.LENGTH_SHORT)
             } else {
-                Toast.makeText(this, getString(R.string.scanner_missing_storage_perm), Toast.LENGTH_SHORT).show()
+                Toaster.show(this, getString(R.string.scanner_missing_storage_perm), Toast.LENGTH_SHORT)
             }
         }
+
+    // Android's question about notifications, put once (NotificationAsk). What was used goes ahead
+    // whatever the answer. On a yes a running sleep timer is posted again: it posts only as it
+    // changes, and its first post came while the question was up.
+    val notificationLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) playerConnection?.service?.sleepTimer?.postAgain()
+        }
+
+    /** A tap on "Your 2026 Recap is here" (RecapAlert): that year's Recap opens. */
+    private fun handleOpenRecap(intent: Intent?) {
+        val year = intent?.getIntExtra(RecapAlert.EXTRA_OPEN_RECAP, 0) ?: 0
+        if (year <= 0) return
+        intent?.removeExtra(RecapAlert.EXTRA_OPEN_RECAP)
+        RecapDoor.open(year)
+    }
 
     private fun handleOpenPoll(intent: Intent?) {
         if (intent?.getBooleanExtra(BackgroundCheckWorker.EXTRA_OPEN_POLL, false) != true) return
@@ -481,6 +607,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOpenPoll(intent)
+        handleOpenRecap(intent)
         // Every later widget tap comes through here, sometimes before the first composition (a
         // tap on a task whose process died), so it is held until the player is connected.
         // onNewIntent never replays an old intent, so nothing is gated here.
@@ -495,7 +622,41 @@ class MainActivity : ComponentActivity() {
             ?.let { pendingLink.link = it }
         if (intent.action == ACTION_PLAY_LIKED) playLikedWhenReady()
         if (intent.action == RecognitionShortcut.ACTION) pendingRecognition.asked = true
+        if (intent.action == DownloadsShortcut.ACTION) pendingDownloads.asked = true
         handlePlayFromSearch(intent)
+        if (Unreleased.LYRICS_BLUR) setLyricsBlurTrial(intent)
+        if (Unreleased.LYRICS_WORDS_LOOKS) setLyricsWordsTrial(intent)
+    }
+
+    /**
+     * The debug app's look of the line sung word by word set from a command line
+     * (LyricsWordsLook.trial), for pictures and recordings of each with the lyrics left open:
+     * `am start -n <app>/.MainActivity --es lyricswords b,words`.
+     */
+    private fun setLyricsWordsTrial(intent: Intent) {
+        val trial = LyricsWordsLook.trial(intent.getStringExtra(LyricsWordsLook.TRIAL)) ?: return
+        Log.i(MAIN_TAG, "Lyrics words trial: $trial")
+        lifecycleScope.launch {
+            dataStore.edit { settings ->
+                trial.look?.let { settings[LyricsWordsLookKey] = it }
+                trial.wordByWord?.let { settings[LyricKaraokeEnable] = it }
+            }
+        }
+    }
+
+    /**
+     * The debug app's lyrics blur set from a command line (LyricsBlur.trial), for pictures of each
+     * strength with the lyrics left open: `am start -n <app>/.MainActivity --es lyricsblur medium`.
+     */
+    private fun setLyricsBlurTrial(intent: Intent) {
+        val trial = LyricsBlur.trial(intent.getStringExtra(LyricsBlur.TRIAL)) ?: return
+        Log.i(MAIN_TAG, "Lyrics blur trial: $trial")
+        lifecycleScope.launch {
+            dataStore.edit { settings ->
+                trial.strength?.let { settings[LyricsBlurKey] = it }
+                trial.wordByWord?.let { settings[LyricKaraokeEnable] = it }
+            }
+        }
     }
 
     private fun handlePlayFromSearch(intent: Intent) {
@@ -520,17 +681,28 @@ class MainActivity : ComponentActivity() {
             dispose()
             lifecycleScope.launch {
                 if (query.isNotEmpty()) {
+                    // How many the session found, or null when it could not be asked or answered
+                    // with an error: that was "No results found" too.
                     val found = try {
-                        browser.getSearchResult(query, 0, 1, null).await().value
+                        val result = browser.getSearchResult(query, 0, 1, null).await()
+                        if (result.resultCode == LibraryResult.RESULT_SUCCESS) result.value?.size ?: 0 else null
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         Log.w(MAIN_TAG, "Could not search for a play from search", e)
+                        FailureLog.record("Playing from a search", e)
                         null
                     }
-                    if (found.isNullOrEmpty()) {
-                        Toast.makeText(this@MainActivity, R.string.no_results_found, Toast.LENGTH_SHORT).show()
-                        return@launch
+                    when (playSearchOutcome(found)) {
+                        PlaySearch.FAILED -> {
+                            Toaster.show(this@MainActivity, R.string.play_search_failed, Toast.LENGTH_LONG)
+                            return@launch
+                        }
+                        PlaySearch.NOTHING -> {
+                            Toaster.show(this@MainActivity, R.string.no_results_found, Toast.LENGTH_SHORT)
+                            return@launch
+                        }
+                        PlaySearch.PLAY -> Unit
                     }
                 }
                 browser.setMediaItems(listOf(searchPlayRequest(query)))
@@ -547,14 +719,15 @@ class MainActivity : ComponentActivity() {
      */
     private fun playLikedWhenReady() {
         lifecycleScope.launch {
-            val connection = snapshotFlow { playerConnection }.filterNotNull().first()
+            // A live one, as for the widget's songs: see PlayerConnection.isAlive.
+            val connection = snapshotFlow { playerConnection?.takeIf { it.isAlive } }.filterNotNull().first()
             val prefs = dataStore.data.first()
             val songs = database.likedSongs(
                 prefs[SongSortTypeKey].toEnum(SongSortType.CREATE_DATE),
                 prefs[SongSortDescendingKey] ?: true,
             ).first()
             if (songs.isEmpty()) {
-                Toast.makeText(this@MainActivity, R.string.shortcut_no_liked_songs, Toast.LENGTH_SHORT).show()
+                Toaster.show(this@MainActivity, R.string.shortcut_no_liked_songs, Toast.LENGTH_SHORT)
                 return@launch
             }
             connection.playQueue(
@@ -562,6 +735,59 @@ class MainActivity : ComponentActivity() {
                 origin = PlayOrigin.PLAYLIST,
             )
         }
+    }
+
+    // The phone's battery saver can turn Battery use's Saver on (PhoneBatterySaver). Its broadcast
+    // can be missed while the app is in the background, so it is read again whenever the app is seen.
+    override fun onStart() {
+        super.onStart()
+        PhoneBatterySaver.read(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PhoneBatterySaver.read(this)
+        // A resume of the downloads that Android refused while the app was in the background (the
+        // scan ends with one) goes out now that it is in front. The class is asked, not the
+        // injected instance, which would be built at every launch (DownloadServiceSends).
+        if (DownloadUtil.resumeOwed) downloadUtil.resumeDownloadsOnStart()
+    }
+
+    // What Android keeps of the app when it is left: the navigation's history cut to its newest
+    // pages (#107, see KeptHistory), and in debug builds its size in the log when it is large.
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        KeptHistory.cut(outState)
+        if (BuildConfig.DEBUG) SavedStateSize.log(outState)
+    }
+
+    // The person has left: coming back is what a tap on Open Auto Blocker waits for.
+    override fun onStop() {
+        AutoBlockerReturn.left()
+        super.onStop()
+    }
+
+    /**
+     * InterTune is in front again. If the person tapped Open Auto Blocker and has been away since,
+     * within half an hour, the install they were blocked on starts again by itself, so Android's
+     * prompt comes at once (AutoBlockerReturn). The tap is forgotten as it is used: if Auto Blocker
+     * stops the install once more, the message is back and the next tap asks again.
+     *
+     * Called at every resume, so a resume with nothing asked for costs one look. The release is
+     * the one the checks found, or else the one they stored: the app may have been ended in
+     * Settings, and the checks are opt in. Android's own screen for "install unknown apps" is not
+     * opened by itself; the offer says what is missing, as it always did.
+     */
+    private suspend fun installAgainAfterAutoBlocker() {
+        val store = dataStore
+        if (store.current[AutoBlockerReturnAtKey] == null) return
+        val found = updateChecker.found()
+        val verdict = AutoBlockerReturn.take(store, System.currentTimeMillis(), AutoBlockerReturn.away)
+        Log.i(MAIN_TAG, "Back from Auto Blocker's page: $verdict")
+        if (verdict != ReturnVerdict.INSTALL_AGAIN || found == null) return
+        if (installSource() == InstallSource.F_DROID || !updateInstaller.canRequestInstall()) return
+        updateInstaller.acknowledge()
+        updateInstaller.installOrDownload(found.downloadUrl, found.sizeBytes)
     }
 
     override fun onDestroy() {
@@ -577,15 +803,47 @@ class MainActivity : ComponentActivity() {
             nm.cancel(MusicService.NOTIFICATION_ID)
         }
         lifecycle.removeObserver(controllerViewModel)
+        playerConnection?.dispose()
         playerConnection = null
+        RecapSample.stop(this, recapSample)
+        recapSample = null
 
         super.onDestroy()
     }
 
+    /**
+     * Every picker the app opens goes through here: a file, a folder, a picture. Some devices have
+     * no app to pick with (a projector, a stripped-down Android 10), and asking for one crashed the
+     * app (#120, #121). It now says so, and the screen that asked takes it as cancelled.
+     */
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        try {
+            super.startActivityForResult(intent, requestCode, options)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(MAIN_TAG, "Nothing on this device answers ${intent.action}", e)
+            Toaster.show(this, R.string.no_app_to_pick, Toast.LENGTH_LONG)
+            activityResultRegistry.dispatchResult(requestCode, RESULT_CANCELED, null)
+        }
+    }
+
     @SuppressLint("UnusedBoxWithConstraintsScope")
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalCoroutinesApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The window in the app's picked theme from the start (#213).
+        WindowTheme.startTheme(this)?.let { setTheme(it) }
         super.onCreate(savedInstanceState)
+        // Debug builds only: a file that makes this phone count as a Samsung, so Auto Blocker's
+        // message and way out can be seen on an emulator. Nothing in a release.
+        AutoBlocker.pretendFrom(this)
+        // Debug builds only, the same way: a file that makes YouTube count as seeing this connection
+        // in another country, so the note for Korea (#68) can be seen from anywhere.
+        YouTubeRegion.pretendFrom(this)
+        // And a file that makes album pages fail as YouTube's NOT_FOUND does, to see what they do then.
+        AlbumAnswerPretend.pretendFrom(this)
+        // The language this screen was made in: YouTube is asked in it and Home is loaded again when it
+        // is not the one of a moment ago, however it was picked (AppLanguage.follow).
+        AppLanguage.follow(this)
         // Not again after a rotation or a restored process: the shortcut was tapped once. Nor when
         // the task is reopened from recents, which starts it again with the shortcut's intent and
         // replayed the liked songs over whatever was playing (Android 11 and older, where Back
@@ -598,8 +856,15 @@ class MainActivity : ComponentActivity() {
         if (RecognitionShortcut.owed(intent?.action, savedInstanceState != null, intent?.flags ?: 0)) {
             pendingRecognition.asked = true
         }
+        // The same for a tap on a download notification: the downloads open for the tap.
+        if (DownloadsShortcut.owed(intent?.action, savedInstanceState != null, intent?.flags ?: 0)) {
+            pendingDownloads.asked = true
+        }
         lifecycle.addObserver(controllerViewModel)
         controllerViewModel.addControllerCallback(lifecycle) { controller, _ ->
+            // A controller comes again with every unlock: the connection made for the last one stops
+            // listening first, or each lock and unlock left one more listener rebuilding the queue.
+            playerConnection?.dispose()
             playerConnection = PlayerConnection(controllerViewModel, database)
         }
         // A play-from-search request, once: not after a rotation or a restored process, and not
@@ -609,23 +874,54 @@ class MainActivity : ComponentActivity() {
             intent?.let(::handlePlayFromSearch)
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // A made-up year to look at the Recap with, from adb, in a debug build only: see RecapSample.
+        recapSample = RecapSample.listen(this, database)
 
         activityLauncher = ActivityLauncherHelper(this)
 
-        setContent {
+        // Android's question about notifications, at the first use of something that needs them
+        // (NotificationAsk), and only while the app is on screen.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                NotificationAsk.used.collect { askForNotificationsOnce() }
+            }
+        }
+
+        // The window's compositions keep the app's pace: none with animations off (Animations).
+        setContent(parent = Animations.recomposer(this)) {
             Log.v(MAIN_TAG, "RC-1")
             val coroutineScope = rememberCoroutineScope()
-            val haptic = LocalHapticFeedback.current
+            // The window's haptics as the Vibration setting has them (Unreleased.HAPTICS_FEEL, FeltHaptics), handed down
+            // below so that what every screen asks of LocalHapticFeedback plays as the setting says. Compose's own
+            // where the flag is off.
+            val haptic = rememberFeltHaptics()
             val snackbarHostState = remember { SnackbarHostState() }
 
             val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
             val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
             val highContrastCompat by rememberPreference(HighContrastKey, defaultValue = false)
-            val pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
+            val chosenPureBlack by rememberPreference(PureBlackKey, defaultValue = false)
             val isSystemInDarkTheme = isSystemInDarkTheme()
-            val useDarkTheme = remember(darkTheme, isSystemInDarkTheme) {
-                if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
+            // Battery use in force, read here once for the whole app (LocalBatteryMode): the mode
+            // picked, and Saver while the phone's battery saver is on and the switch under it lets
+            // it in. The theme, the glass, the frame rate, the playing bars, the player's background
+            // and the rows of Settings that Saver holds all follow it.
+            val chosenBatteryMode by rememberEnumPreference(BatteryModeKey, defaultValue = BatteryUse.DEFAULT)
+            val followPhoneSaver by rememberPreference(FollowPhoneSaverKey, defaultValue = BatteryUse.FOLLOW_PHONE_DEFAULT)
+            val phoneSaverOn by PhoneBatterySaver.on.collectAsState()
+            val batteryMode = BatteryUse.inForce(chosenBatteryMode, followPhoneSaver, phoneSaverOn)
+            // Saver is dark with pure black, as Android's own battery saver is, whatever was picked;
+            // nothing is written, so leaving Saver gives the theme back (BatteryUse.darkTheme).
+            val useDarkTheme = remember(darkTheme, isSystemInDarkTheme, batteryMode) {
+                BatteryUse.darkTheme(if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON, batteryMode)
             }
+            val pureBlack = BatteryUse.pureBlack(chosenPureBlack, batteryMode)
+            // Saver holds the window to a slower frame rate (ScreenRate), undone at once when the mode changes.
+            val lowFrameRate = BatteryUse.lowFrameRate(batteryMode)
+            LaunchedEffect(lowFrameRate) { ScreenRate.apply(this@MainActivity, lowFrameRate) }
+            // The songs the listener chose not to play, followed once here for every row that lists a
+            // song (LocalDontPlay): each asks a set already in hand, no query per row.
+            val dontPlay = rememberDontPlay()
 
             val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
             // The window, measured once for everything that is laid out differently when a phone
@@ -712,6 +1008,10 @@ class MainActivity : ComponentActivity() {
                 // another interval than the settings say, as after a Restore, because replacing
                 // made every launch a backup (AutoBackup.schedule says why).
                 AutoBackup.schedule(this@MainActivity)
+                // The weekly settings count's looks, in step with its switch: the one planned is kept,
+                // and none while it is off. Never a report from here: those go at a moment of their own,
+                // away from the daily count above (SettingsCountTiming).
+                if (Unreleased.SETTINGS_COUNT) SettingsCountSender.apply(this@MainActivity)
 
                 // A notification about a question opens the question. handleOpenPoll is called for
                 // the intent that started this, and again from onNewIntent when the app was already
@@ -721,6 +1021,7 @@ class MainActivity : ComponentActivity() {
                 // removeExtra only changed the old process's copy.
                 if (freshLaunch(savedInstanceState != null, intent?.flags ?: 0)) {
                     handleOpenPoll(intent)
+                    handleOpenRecap(intent)
                 }
 
                 // Receives the outcome of an in-app install. Registered here rather than in the
@@ -730,12 +1031,25 @@ class MainActivity : ComponentActivity() {
                 // there prompting forever if the process happened to survive.
                 updateInstaller.onInstalled = { coroutineScope.launch { updateChecker.clearFound() } }
 
-                // local media & download folders auto scan
+                // local media & download folders auto scan. The downloads are had here, on the
+                // main thread, so that when nothing has built them yet they are built there, as
+                // they always were: building them sets up their download manager, which is used
+                // from the main thread only.
+                val downloads = downloadUtil
                 coroutineScope.launch(lmScannerCoroutine) {
                     scanInit(
-                        this@MainActivity, database, downloadUtil, coroutineScope, playerConnection,
+                        this@MainActivity, database, downloads, coroutineScope, playerConnection,
                         snackbarHostState
                     )
+                    // Once, and quietly: the track and disc numbers of local songs scanned before 0.12.5.
+                    TrackTagReread.runOnce(this@MainActivity, database)
+                    // Once too: songs stored with their credit as one name get their artists back, and the
+                    // queues are read again so that the player shows them (ArtistCreditRepair).
+                    if (ArtistCreditRepair.runOnce(this@MainActivity, database) > 0) {
+                        playerConnection?.service?.refreshQueuesAfterScan()
+                        // The song shown before Play is the saved queue's, read at the start: shown again.
+                        withContext(Dispatchers.Main) { playerConnection?.storedQueueEdited() }
+                    }
                 }
             }
 
@@ -743,8 +1057,28 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(useDarkTheme) {
                 setSystemBarAppearance(useDarkTheme)
             }
+            // The next cold start's splash in the theme picked here, or the phone's when it follows
+            // the phone (#213): the splash is drawn before any of the app runs.
+            LaunchedEffect(darkTheme, chosenBatteryMode) {
+                val start = WindowTheme.start(darkTheme, alwaysDark = chosenBatteryMode == BatteryMode.SAVER)
+                withContext(Dispatchers.IO) { WindowTheme.startWith(this@MainActivity, start) }
+            }
+            // The colour the theme was last made from, read at once: a new process (an update, the app
+            // swiped away) has no song in the player before Play, and its cover takes a moment to load,
+            // so the app opened in the default colour with a blue line on the mini player (24 Nov 2026).
+            // Not with Persistent queue off: no song is shown before Play then, and the kept colour went
+            // 2.5 s after the app opened, the whole app with it.
+            val themeSeed = remember { ThemeSeed.of(this@MainActivity) }
             var themeColor by rememberSaveable(stateSaver = ColorSaver) {
-                mutableStateOf(DefaultThemeColor)
+                val songBeforePlay = dataStore.current[PersistentQueueKey] ?: true
+                mutableStateOf((if (enableDynamicTheme && songBeforePlay) themeSeed.atStart() else null) ?: DefaultThemeColor)
+            }
+            // The pages' colours: the song's, held while the open player covers them. A new theme makes
+            // everything under it again, the pages under the player too: one frame of about 0.7 s on the
+            // Pixel 5's debug app at each song change. The player takes the song's colours at once
+            // (PlayerTheme), the pages once the player is down again.
+            var pagesThemeColor by rememberSaveable(stateSaver = ColorSaver) {
+                mutableStateOf(themeColor)
             }
 
             // One observer for the activity, not one per recomposition of this scope. This scope
@@ -756,12 +1090,24 @@ class MainActivity : ComponentActivity() {
             val isNetworkConnected by connectivityObserver.networkStatus.collectAsState(true)
 
             LaunchedEffect(playerConnection, enableDynamicTheme, isSystemInDarkTheme) {
-                val playerConnection = playerConnection
-                if (!enableDynamicTheme || playerConnection == null) {
+                if (!enableDynamicTheme) {
                     themeColor = DefaultThemeColor
+                    withContext(Dispatchers.IO) { themeSeed.clear() }
                     return@LaunchedEffect
                 }
-                playerConnection.service.currentMediaMetadata.collectLatest { song ->
+                // No connection yet: the colour kept from last time stays until there is one.
+                val playerConnection = playerConnection ?: return@LaunchedEffect
+                // The song the mini player shows, which before Play is the stored queue's (it is filled in a
+                // moment after the connection), not the player's own, which is empty until then.
+                playerConnection.mediaMetadata.collectLatest { song ->
+                    if (song == null) {
+                        // The stored queue's song arrives a moment after the connection: the colour kept stays
+                        // while it is awaited, and goes only once nothing is shown.
+                        delay(NO_SONG_GRACE_MS)
+                        themeColor = DefaultThemeColor
+                        withContext(Dispatchers.IO) { themeSeed.clear() }
+                        return@collectLatest
+                    }
                     // Done inside collectLatest rather than launched from it. Launching made the
                     // lambda return the moment the job was handed off, so collectLatest had
                     // nothing left to cancel when the next song arrived: every skip added another
@@ -769,7 +1115,8 @@ class MainActivity : ComponentActivity() {
                     // and the winner was whichever finished last, not whichever song was playing.
                     // Skipping quickly could therefore settle the theme on a song two back.
                     themeColor = withContext(coilCoroutine) {
-                        var ret = DefaultThemeColor
+                        // The colour kept for this very song (a restart on it): no cover to load.
+                        themeSeed.forSong(song.id)?.let { return@withContext it }
                         // A 100px thumbnail, the same one Player.kt asks for when it extracts the
                         // gradient. Local files were already capped at 100px here, but a remote
                         // song passed its bare thumbnailUrl with no size, so Coil fetched and
@@ -779,18 +1126,18 @@ class MainActivity : ComponentActivity() {
                         // roughly 112px square before it looks at it anyway, so the colour comes
                         // out near enough the same. It is also the url the player's gradient and
                         // blur backgrounds ask for, so they share one cached copy of it.
-                        val model = song?.getThumbnailModel(100, 100)
-                        if (model != null) {
-                            val result = applicationContext.imageLoader.execute(
-                                ImageRequest.Builder(applicationContext)
-                                    .data(model)
-                                    .allowHardware(false)
-                                    .build()
-                            )
-
-                            ret = result.image?.toBitmap()?.extractThemeSource() ?: DefaultThemeColor
-                        }
-                        ret
+                        val model = song.getThumbnailModel(100, 100)
+                        val extracted = if (model == null) null else applicationContext.imageLoader.execute(
+                            ImageRequest.Builder(applicationContext)
+                                .data(model)
+                                .allowHardware(false)
+                                .build()
+                        ).image?.toBitmap()?.extractThemeSource()
+                        // Kept for the next start. A song whose cover gives no colour (one that failed to load)
+                        // leaves none: kept, the colour of the song before came back at every start, and went a
+                        // moment later.
+                        if (extracted != null) themeSeed.write(song.id, extracted) else themeSeed.clear()
+                        extracted ?: DefaultThemeColor
                     }
                 }
             }
@@ -801,9 +1148,17 @@ class MainActivity : ComponentActivity() {
                 darkTheme = useDarkTheme,
                 pureBlack = pureBlack,
                 highContrastCompat = highContrastCompat,
-                themeColor = themeColor
+                themeColor = pagesThemeColor
             ) {
                 Log.v(MAIN_TAG, "RC-2.1")
+
+                // The window behind the pages, and the colour the launcher paints round the app as it
+                // opens from a widget or closes into one, in the pages' own colour (#213: a white
+                // border round the widget in the dark theme). Once per change of the theme's colour.
+                val pagesSurface = MaterialTheme.colorScheme.surface
+                LaunchedEffect(pagesSurface) {
+                    WindowTheme.paint(this@MainActivity, pagesSurface.toArgb())
+                }
 
                 /**
                  * Offer the update, and let the answer stick.
@@ -825,11 +1180,23 @@ class MainActivity : ComponentActivity() {
                 // re-checks live so it always behaves correctly; this is what makes it also say
                 // the right thing.
                 var canInstall by remember { mutableStateOf(updateInstaller.canRequestInstall()) }
+                // When the app last came to the front, for the update dialog's moment of quiet
+                // after Android's window: see UPDATE_SETTLE_MS.
+                var frontSince by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+                // The wait for Android's window, put aside with Back or a tap outside. Until the app
+                // next comes to the front: the window still waits, and the dialog says so again.
+                var waitPutAway by remember { mutableStateOf(false) }
                 val lifecycleOwner = LocalLifecycleOwner.current
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             canInstall = updateInstaller.canRequestInstall()
+                            frontSince = SystemClock.elapsedRealtime()
+                            waitPutAway = false
+                            updateInstaller.onShown()
+                            coroutineScope.launch { installAgainAfterAutoBlocker() }
+                        } else if (event == Lifecycle.Event.ON_PAUSE) {
+                            updateInstaller.onHidden()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -869,19 +1236,103 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // From the tap on Install until Android has installed it, the prompt turns into a
+                // dialog that says what is happening, with nothing to tap twice. Shown whatever the
+                // snooze, since the tap may have come from Settings > Updates, and never for a
+                // download nobody tapped: that one never gets as far as Android.
+                var settleTick by remember { mutableLongStateOf(0L) }
+                val windowShownAt = (installState as? UpdateInstaller.State.AwaitingConfirmation)?.shownAt ?: 0L
+                val settleFrom = maxOf(windowShownAt, frontSince)
+                val busyPhase = if (fromFdroid) null else updateWaitPhase(
+                    installState,
+                    sinceWindowMs = settleTick.coerceAtLeast(SystemClock.elapsedRealtime()) - settleFrom,
+                )
+                LaunchedEffect(installState, settleFrom) {
+                    // Wakes the dialog when the quiet moment after Android's window is over. A
+                    // plain clock reading would not recompose on its own.
+                    val left = UPDATE_SETTLE_MS - (SystemClock.elapsedRealtime() - settleFrom)
+                    if (installState is UpdateInstaller.State.AwaitingConfirmation && left > 0) {
+                        delay(left)
+                        settleTick = SystemClock.elapsedRealtime()
+                    }
+                }
+                LaunchedEffect(installState) {
+                    // While Android has the install, its session is looked at now and then, so an
+                    // install that ends without a word, or that Android goes quiet about, lets the
+                    // dialog go instead of keeping someone behind it. Only while the app can be
+                    // seen: nobody is behind a dialog in an app that is away, and onShown looks
+                    // again when it is back.
+                    if (installState is UpdateInstaller.State.AwaitingConfirmation ||
+                        installState is UpdateInstaller.State.Installing
+                    ) {
+                        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            while (true) {
+                                delay(INSTALL_RECHECK_MS)
+                                updateInstaller.recheck()
+                            }
+                        }
+                    }
+                }
+
                 // Hoisted so the walkthrough can stand aside for it. Two full screen prompts on
                 // one launch is one too many, and an update is the more urgent of the two.
-                val updatePromptVisible = pendingUpdate != null &&
-                        snoozeUntil <= snoozeTick.coerceAtLeast(System.currentTimeMillis()) &&
-                        installState !is UpdateInstaller.State.AwaitingConfirmation
+                val snoozed = snoozeUntil > snoozeTick.coerceAtLeast(System.currentTimeMillis())
+                val updatePromptVisible = pendingUpdate != null && if (busyPhase != null) {
+                    !(busyPhase == UpdateWaitPhase.WAITING && waitPutAway)
+                } else {
+                    !snoozed
+                }
 
+                // It comes by itself, when a check answers or the hour of Later is up, and the app may be
+                // away by then: its window waits for the app to be on screen (OpensOnScreen, #197).
                 pendingUpdate?.let { found ->
-                    val snoozed = snoozeUntil > snoozeTick.coerceAtLeast(System.currentTimeMillis())
-                    if (!snoozed && installState !is UpdateInstaller.State.AwaitingConfirmation) {
+                    if (updatePromptVisible) OpensOnScreen {
                         UpdatePrompt(
                             update = found,
                             ready = updateInstaller.isDownloaded(found.sizeBytes),
                             needsPermission = !canInstall,
+                            trouble = updateTrouble(
+                                fromFdroid = fromFdroid,
+                                blocked = installState is UpdateInstaller.State.Blocked,
+                                failed = installState is UpdateInstaller.State.Failed,
+                                samsung = AutoBlocker.likely(),
+                            ),
+                            failedReason = (installState as? UpdateInstaller.State.Failed)?.reason,
+                            downloadPercent = (installState as? UpdateInstaller.State.Downloading)
+                                ?.takeIf { updateInstaller.isBusy }
+                                ?.let { if (it.total > 0) ((it.downloaded * 100) / it.total).toInt() else -1 },
+                            busy = busyPhase,
+                            onShowWindowAgain = { updateInstaller.showWindowAgain() },
+                            onStop = {
+                                // Stop is "not now": asked again in an hour, as for later. Put off
+                                // first, so the offer does not flash up between the two.
+                                coroutineScope.launch {
+                                    dataStore.edit {
+                                        it[UpdateSnoozeUntilKey] =
+                                            System.currentTimeMillis() + UPDATE_SNOOZE_MS
+                                    }
+                                    updateInstaller.stop()
+                                }
+                            },
+                            onPutAway = { waitPutAway = true },
+                            onOpenAutoBlocker = {
+                                updateInstaller.acknowledge()
+                                // The install starts again by itself when they are back.
+                                AutoBlocker.openForUpdate(this@MainActivity)
+                            },
+                            onTryAgain = {
+                                updateInstaller.acknowledge()
+                                if (!updateInstaller.canRequestInstall()) {
+                                    startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            "package:$packageName".toUri()
+                                        )
+                                    )
+                                } else {
+                                    updateInstaller.installOrDownload(found.downloadUrl, found.sizeBytes)
+                                }
+                            },
                             onInstall = {
                                 // Android refuses to show its install prompt until this app is
                                 // allowed to install apps, and refuses silently, so send the user
@@ -900,6 +1351,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onRemindLater = {
+                                // A download under way is stopped: left running, it would open
+                                // Android's install prompt for an update put off until later.
+                                if (updateInstaller.isBusy) updateInstaller.cancel()
                                 coroutineScope.launch {
                                     dataStore.edit {
                                         it[UpdateSnoozeUntilKey] =
@@ -908,6 +1362,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onCancel = {
+                                if (updateInstaller.isBusy) updateInstaller.cancel()
                                 coroutineScope.launch { updateChecker.dismiss(found.versionCode) }
                             },
                         )
@@ -927,8 +1382,8 @@ class MainActivity : ComponentActivity() {
 
                 val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
                 val glassIntensity by rememberPreference(PlayerGlassIntensityKey, defaultValue = 1f)
-                // TIRAMISU because lens() needs a RuntimeShader and the settings toggle is only
-                // offered at 33+. !useNavRail because playerAwareWindowInsets reserves left = 80dp
+                // TIRAMISU because lens() needs a RuntimeShader; below it the switch still gives the
+                // richer colours and the plain dock (plainDock). !useNavRail because playerAwareWindowInsets reserves left = 80dp
                 // on tablets, so nothing ever scrolls behind the rail and a glass rail would be a
                 // full offscreen pass refracting the flat surface fill. A phone on its side has
                 // the rail too, and still has the page scrolling behind its search pill and its
@@ -936,10 +1391,23 @@ class MainActivity : ComponentActivity() {
                 val backdropAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         (!useNavRail || landscape.active)
                 val navGlass = liquidGlass && backdropAvailable
+                // Below Android 13 there is no glass to draw, but the floating dock is only a shape:
+                // with Liquid glass on there, the bar keeps the dock's shape and margins with a plain
+                // fill (Mesh Raj's ask of 7 Nov 2026, on a Galaxy M30s with Android 11).
+                val plainDock = liquidGlass && !navGlass && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !useNavRail
+                // Saver keeps the glass where it is and draws it still: no layer is recorded for it
+                // and no panel blurs or bends one (BatteryUse.glassStill, LocalGlassStill).
+                val glassStill = BatteryUse.glassStill(batteryMode)
                 val appBackdrop = rememberLayerBackdrop()
 
                 val navController = rememberNavController()
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
+                // The screens opened, for Report a problem's trail: by the route's pattern, never what fills it in.
+                DisposableEffect(navController) {
+                    val listener = NavController.OnDestinationChangedListener { _, destination, _ -> ReportTrail.thisRun.screen(destination.route) }
+                    navController.addOnDestinationChangedListener(listener)
+                    onDispose { navController.removeOnDestinationChangedListener(listener) }
+                }
 
                 /**
                  * Hoisted out of [SearchBarContainer] so the navigation bar can close the search
@@ -950,6 +1418,23 @@ class MainActivity : ComponentActivity() {
                  * like the tap did nothing.
                  */
                 var searchActive by rememberSaveable { mutableStateOf(false) }
+                // What is typed in the search bar, held here beside searchActive so that the tabs can act on
+                // it (#166, after #143's rule: the same tab closes, another keeps). A tap on the tab that is
+                // showing clears it, as closing the search there does; a tap on another tab takes it away
+                // with the page it was typed over (searchGoesWithPage).
+                val searchQuery = rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+
+                /**
+                 * A tap on another tab: the words go with the page they were typed over (#166, Ti-Die). A
+                 * search open over the page ([wasOpen]) is kept on it, which its tab keeps while another is
+                 * shown, and comes back open, with its words and what they found, when the page is back
+                 * (SearchBarContainer). The bar over the other tab starts clear.
+                 */
+                fun searchGoesWithPage(wasOpen: Boolean) {
+                    val words = searchQuery.value.text
+                    if (wasOpen && words.isNotEmpty()) navBackStackEntry?.savedStateHandle?.set(KEPT_SEARCH, words)
+                    searchQuery.value = TextFieldValue()
+                }
 
                 BoxWithConstraints(
                     modifier = Modifier
@@ -972,6 +1457,13 @@ class MainActivity : ComponentActivity() {
                         collapsedBound = bottomInset + MiniPlayerHeight + getNavPadding(),
                         expandedBound = maxHeight,
                     )
+
+                    // The pages take the song's colours once the player is down (pagesThemeColor): at once
+                    // while it is, and after it settles when it was open, so nothing moves as they turn.
+                    LaunchedEffect(playerBottomSheetState) {
+                        snapshotFlow { themeColor to (playerBottomSheetState.isCollapsed || playerBottomSheetState.isDismissed) }
+                            .collect { (colour, down) -> if (down && pagesThemeColor != colour) pagesThemeColor = colour }
+                    }
 
                     // Keyed on the rail too: a turn no longer makes a new screen, so without it the
                     // pages kept the left edge they had upright and ran under the rail on their side.
@@ -1028,12 +1520,26 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                     }
+                    // A tab tapped again is scrolled to its top by the screen itself, in code, which the scroll
+                    // behaviour above never feels (it follows fingers and flings): the bar that had slid away with
+                    // the list stayed away over the top of it, an empty band. It comes back with the list.
+                    LaunchedEffect(Unit) {
+                        snapshotFlow { navBackStackEntry }
+                            .flatMapLatest { entry -> entry?.savedStateHandle?.getStateFlow("scrollToTop", false) ?: flowOf(false) }
+                            // Only the asking: the screen sets it back to false when it has scrolled, which must not
+                            // cut the bar's own way back short.
+                            .filter { it }
+                            .collectLatest {
+                                appBarState.contentOffset = 0f
+                                appBarState.resetHeightOffset()
+                            }
+                    }
 
                     // The Search shortcut. Search is the overlay over the current destination, not
                     // a destination, so it is opened the way tapping the bar opens it, and not over
-                    // setup, which comes first. It waits for the first destination and then a frame:
-                    // the overlay shuts itself whenever the destination under it changes, and at
-                    // launch that includes the first one arriving.
+                    // setup, which comes first. It waits for the first destination and then a frame,
+                    // so that it opens over the page it belongs to: the overlay shuts itself whenever
+                    // the destination under it changes.
                     var searchFromShortcut by rememberSaveable {
                         mutableStateOf(intent?.action == ACTION_SEARCH && oobeStatus >= OOBE_VERSION)
                     }
@@ -1045,13 +1551,38 @@ class MainActivity : ComponentActivity() {
                         searchFromShortcut = false
                     }
 
+                    // A page opened from outside the app goes in front of whatever was left open: the
+                    // player, on its queue or not, and the search overlay are put away first, as a
+                    // tab's tap puts them away, or the page opens behind them. A song found on the
+                    // phone opened its results under the queue he had left open (his note of 30 Oct
+                    // 2026), and the recognition tile listened under it.
+                    fun putAwayForPage() {
+                        if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
+                        searchActive = false
+                    }
+
                     // The recognition tile and widget: the recognition screen, listening, over
                     // whatever is open, once the first destination is there and setup is done.
                     LaunchedEffect(pendingRecognition.asked, oobeStatus) {
                         if (!pendingRecognition.asked || oobeStatus < OOBE_VERSION) return@LaunchedEffect
                         snapshotFlow { navBackStackEntry }.first { it != null }
                         pendingRecognition.asked = false
+                        putAwayForPage()
                         navController.navigate(RecognitionShortcut.ROUTE)
+                    }
+
+                    // A tap on a download notification: Downloaded songs, over whatever is open,
+                    // once the first destination is there and setup is done. Put in front like any
+                    // page from outside, and not opened a second time over itself.
+                    LaunchedEffect(pendingDownloads.asked, oobeStatus) {
+                        if (!pendingDownloads.asked || oobeStatus < OOBE_VERSION) return@LaunchedEffect
+                        snapshotFlow { navBackStackEntry }.first { it != null }
+                        pendingDownloads.asked = false
+                        putAwayForPage()
+                        val entry = navController.currentBackStackEntry
+                        val there = entry?.destination?.route == "auto_playlist/{playlistId}" &&
+                                entry?.arguments?.getString("playlistId") == DownloadsShortcut.PLAYLIST
+                        if (!there) navController.navigate(DownloadsShortcut.ROUTE)
                     }
 
                     // The Songs, Albums and Playlists shortcuts, handled the same way: their tab,
@@ -1087,13 +1618,17 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     LaunchedEffect(playerConnection, widgetSongPending, pendingWidgetTap.intent) {
+                        // Only a connection whose service is still there: one left from before the
+                        // service stopped took the tap and played nothing. The tap waits for the
+                        // next connection instead, which restarts this effect.
+                        val live = playerConnection?.takeIf { it.isAlive }
                         if (widgetSongPending) {
-                            playFromWidget(intent, database, playerConnection, coroutineScope)
-                            if (playerConnection != null) widgetSongPending = false
+                            playFromWidget(intent, database, live, coroutineScope)
+                            if (live != null) widgetSongPending = false
                         }
                         pendingWidgetTap.intent?.let { pending ->
-                            playFromWidget(pending, database, playerConnection, coroutineScope)
-                            if (playerConnection != null) pendingWidgetTap.intent = null
+                            playFromWidget(pending, database, live, coroutineScope)
+                            if (live != null) pendingWidgetTap.intent = null
                         }
                     }
 
@@ -1105,6 +1640,13 @@ class MainActivity : ComponentActivity() {
                     // which arrives before this composition runs. Each is held until the player is
                     // connected, which on a cold start comes a moment later, and until setup is
                     // finished, then cleared, so a rotation does not open it again.
+                    // Made before the links are opened below: a song link with no album opens its menu.
+                    // One for as long as this is on screen. It was made anew here whenever this
+                    // was composed again, and the colours above follow the cover of the song
+                    // playing: so every change of song handed the whole app a new menu, closed
+                    // and empty, in place of the one somebody had open.
+                    val menuSheetState = rememberModalBottomSheetState()
+                    val menuState = remember(menuSheetState) { MenuState(menuSheetState) }
                     var pendingLaunchLink by rememberSaveable {
                         mutableStateOf(
                             launchLink(
@@ -1116,56 +1658,93 @@ class MainActivity : ComponentActivity() {
                             )
                         )
                     }
+                    // A listening room's invite, opened from a link: asked before joining. Both come up by
+                    // themselves once the player is there, so only while the app is on screen (OpensOnScreen).
+                    var togetherInvite by remember { mutableStateOf<RoomCode?>(null) }
+                    togetherInvite?.let { code -> OpensOnScreen { TogetherInviteDialog(code, playerConnection, onDone = { togetherInvite = null }) } }
+                    // An invite to the room this phone is in already opens that room's screen.
+                    var roomScreen by remember { mutableStateOf(false) }
+                    if (roomScreen && playerConnection != null) OpensOnScreen {
+                        CompositionLocalProvider(LocalPlayerConnection provides playerConnection) {
+                            TogetherSheet(onDismiss = { roomScreen = false })
+                        }
+                    }
+                    // How rooms work, by itself the first time this phone is in a room, however it got there.
+                    RoomTourOnFirstRoom(playerConnection)
+                    // A song started on a phone that only listens in a room: leave to play it, or not (RoomLeaveToPlay).
+                    RoomLeaveToPlay(playerConnection)
                     LaunchedEffect(pendingLaunchLink, pendingLink.link, playerConnection, oobeStatus) {
                         val link = pendingLaunchLink ?: pendingLink.link ?: return@LaunchedEffect
-                        val connection = playerConnection ?: return@LaunchedEffect
+                        // A live one, as for the widget's songs: see PlayerConnection.isAlive.
+                        val connection = playerConnection?.takeIf { it.isAlive } ?: return@LaunchedEffect
                         if (oobeStatus < OOBE_VERSION) return@LaunchedEffect
                         snapshotFlow { navBackStackEntry }.first { it != null }
                         if (pendingLaunchLink != null) pendingLaunchLink = null else pendingLink.link = null
+                        if (linkOpensPage(link)) putAwayForPage()
                         // A playlist of the library, tapped in the phone's own search (SystemSearch),
                         // has no YouTube page: it opens here.
                         val libraryPlaylist = SystemSearch.playlistOf(link)
                         val searchWords = SystemSearch.searchOf(link)
-                        if (libraryPlaylist != null) {
+                        val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null
+                        if (invite != null) {
+                            if (InviteAnswer.forInvite(invite, connection.service.together.value?.code) == InviteAnswer.Answer.OPEN_ROOM) {
+                                roomScreen = true
+                            } else {
+                                togetherInvite = invite
+                            }
+                        } else if (libraryPlaylist != null) {
                             navController.navigate("local_playlist/$libraryPlaylist")
+                        } else if (SystemSearch.isHeard(link)) {
+                            // Songs named once the phone was back online (RecogniseLaterWorker).
+                            navController.navigate("recognition/history")
                         } else if (searchWords != null) {
-                            // Words handed over by the phone's search: InterTune's own search for them.
+                            // Words handed over by the phone's search, or by the song found on this
+                            // phone's notification: InterTune's own search for them.
                             navController.navigate("search/${searchWords.urlEncode()}")
                         } else {
                             youtubeNavigator(
-                                this@MainActivity, navController, coroutineScope, connection, snackbarHostState, link.toUri()
+                                this@MainActivity, navController, coroutineScope, connection, snackbarHostState, link.toUri(), menuState
                             )
                         }
                     }
 
-                    // One for as long as this is on screen. It was made anew here whenever this
-                    // was composed again, and the colours above follow the cover of the song
-                    // playing: so every change of song handed the whole app a new menu, closed
-                    // and empty, in place of the one somebody had open.
-                    val menuSheetState = rememberModalBottomSheetState()
-                    val menuState = remember(menuSheetState) { MenuState(menuSheetState) }
+                    // The whole-screen Living blur tuner, open or not (LivingTuneDoor): Look and feel opens it and it is drawn
+                    // below, over every screen, so that Settings changing panes as the phone turns does not close it.
+                    val livingTune = rememberSaveable(saver = LivingTuneDoor.Saver) { LivingTuneDoor() }
+
                     CompositionLocalProvider(
+                        LocalHapticFeedback provides haptic,
                         LocalDatabase provides database,
                         LocalContentColor provides contentColorFor(MaterialTheme.colorScheme.surface),
                         LocalMenuState provides menuState,
                         LocalPlayerConnection provides playerConnection,
                         LocalPlayerAwareWindowInsets provides playerAwareWindowInsets,
                         LocalPlayerSheet provides playerBottomSheetState,
-                        LocalDownloadUtil provides downloadUtil,
+                        // Computed: each is built when a screen first asks for it (see the
+                        // fields). The lambdas keep their identity across recompositions, the
+                        // Compose compiler remembers them, which a static local needs: one
+                        // handed a new value recomposes everything under it.
+                        LocalDownloadUtil providesComputed { downloadUtil },
                         LocalShimmerTheme provides ShimmerTheme,
-                        LocalSyncUtils provides syncUtils,
-                        LocalScrobbler provides scrobbler,
-                        LocalLoudnessRepair provides loudnessRepair,
-                        LocalUpdateChecker provides updateChecker,
-                        LocalUpdateInstaller provides updateInstaller,
-                        LocalPollChecker provides pollChecker,
-                        LocalActiveCount provides activeCount,
+                        LocalSyncUtils providesComputed { syncUtils },
+                        LocalScrobbler providesComputed { scrobbler },
+                        LocalLoudnessRepair providesComputed { loudnessRepair },
+                        LocalUpdateChecker providesComputed { updateChecker },
+                        LocalUpdateInstaller providesComputed { updateInstaller },
+                        LocalPollChecker providesComputed { pollChecker },
+                        LocalActiveCount providesComputed { activeCount },
                         LocalNetworkConnected provides isNetworkConnected,
                         LocalSnackbarHostState provides snackbarHostState,
+                        LocalAppScope provides coroutineScope,
                         LocalAppBackdrop provides (if (navGlass) appBackdrop else null),
                         LocalAppBackdropAvailable provides backdropAvailable,
+                        LocalPlainDock provides plainDock,
                         LocalLandscape provides landscape,
                         LocalGlassIntensity provides glassIntensity,
+                        LocalBatteryMode provides batteryMode,
+                        LocalGlassStill provides glassStill,
+                        LocalDontPlay provides dontPlay,
+                        LocalLivingTune provides livingTune,
                         dpadBringIntoView(),
                     ) {
                         /**
@@ -1279,7 +1858,7 @@ class MainActivity : ComponentActivity() {
                         var tourFromWelcome by rememberSaveable { mutableStateOf(false) }
                         // Quick picks is only listed where it has chips to be shown: see Install.
                         val quickPicksSource by rememberEnumPreference(QuickPicksSourceKey, defaultValue = QuickPicksSource.YOUTUBE)
-                        val install = Install(quickPicksChips = quickPicksSource.orOffered().hasChips)
+                        val install = Install(quickPicksChips = quickPicksSource.orOffered().hasChips, rooms = togetherAvailable)
                         val newThings = remember(walkthroughSeen, welcomeEverything, quickPicksSource) {
                             newThingsFor(walkthroughSeen, everything = welcomeEverything, install = install)
                         }
@@ -1289,7 +1868,8 @@ class MainActivity : ComponentActivity() {
                         // Not of what has been looked at either: this holds the tour's new stops back
                         // until the build is marked as seen, and the last tick comes a moment before
                         // that mark.
-                        val welcomeOwed = welcomeCardFor(walkthroughSeen, install = install) != null
+                        // What is new in InterTune is not a fork's to tell (FORKS.md).
+                        val welcomeOwed = welcomeCardFor(walkthroughSeen, install = install, enabled = Unreleased.WELCOME_BACK && BuiltInKeys.official) != null
                         // The card as Home is to show it at this moment. A tour on its way from
                         // the page counts as one that is up: the card would otherwise show for
                         // the moment between the page closing and the first bubble.
@@ -1297,6 +1877,7 @@ class MainActivity : ComponentActivity() {
                             welcomeCardFor(
                                 walkthroughSeen,
                                 install = install,
+                                enabled = Unreleased.WELCOME_BACK && BuiltInKeys.official,
                                 setupDone = oobeStatus >= OOBE_VERSION,
                                 questionsOpen = catchUpOpen,
                                 tourUp = tourState.running || tourFromWelcome,
@@ -1326,8 +1907,9 @@ class MainActivity : ComponentActivity() {
                         // Every new thing looked at, and the page and its tours closed: the card's
                         // work is done. The build is marked as seen, as the cross does, and the
                         // ticks are let go. Not while the page is open, whose list would empty
-                        // under the finger, nor during a tour from it.
-                        val owedThings = remember(walkthroughSeen, quickPicksSource) { newThingsFor(walkthroughSeen, install = install) }
+                        // under the finger, nor during a tour from it. A thing with no button is
+                        // not waited for: nothing ever ticks it (owedThingsFor).
+                        val owedThings = remember(walkthroughSeen, quickPicksSource) { owedThingsFor(walkthroughSeen, install = install) }
                         LaunchedEffect(owedThings, welcomeLookedAt, welcomeOpen, tourState.running, tourFromWelcome) {
                             if (owedThings.isNotEmpty() && owedThings.all { it.id in welcomeLookedAt } &&
                                 !welcomeOpen && !tourState.running && !tourFromWelcome
@@ -1391,8 +1973,17 @@ class MainActivity : ComponentActivity() {
                         // a dozen piled up under the last by the end of the closer look. Going
                         // from the list into a screen this pops nothing, and neither does going
                         // into Settings from Home, where the list is not underneath yet.
+                        //
+                        // The player and the sheets are no screens: the player is opened over the
+                        // screen that is up (when a song is in it), and a sheet is opened by the
+                        // screen it belongs to, Home for Listen together's, once the tour is at its
+                        // stop (TourInSheet).
                         val tourGoTo: (String) -> Unit = { route ->
-                            if (navController.currentDestination?.route != route) {
+                            if (route == Tour.ROUTE_NOW_PLAYING) {
+                                if (!playerBottomSheetState.isDismissed && !playerBottomSheetState.isExpanded) playerBottomSheetState.expandSoft()
+                            } else if (route.startsWith("tour/")) {
+                                Unit
+                            } else if (navController.currentDestination?.route != route) {
                                 navController.navigate(route) { popUpTo(Tour.ROUTE_SETTINGS) }
                             }
                         }
@@ -1404,7 +1995,7 @@ class MainActivity : ComponentActivity() {
                         // card is not ticked.
                         val showFromWelcome: (String, List<TourStop>) -> Unit = { card, stops ->
                             if (stops.isEmpty()) {
-                                Toast.makeText(this@MainActivity, R.string.welcome_back_not_here, Toast.LENGTH_LONG).show()
+                                Toaster.show(this@MainActivity, R.string.welcome_back_not_here, Toast.LENGTH_LONG)
                             } else {
                                 welcomeOpen = false
                                 tourFromWelcome = true
@@ -1427,11 +2018,24 @@ class MainActivity : ComponentActivity() {
                             if (screensThere && first != null) {
                                 val route = first.route
                                 if (route == null) goHome()
+                                else if (route.startsWith("tour/")) {
+                                    tourGoTo(route)
+                                    // The player slides open: the hole goes where the button comes to rest.
+                                    if (route == Tour.ROUTE_NOW_PLAYING) withTimeoutOrNull(1500) {
+                                        while (!playerBottomSheetState.isDismissed && !playerBottomSheetState.isExpanded) delay(50)
+                                    }
+                                }
                                 else if (navController.currentDestination?.route != route) navController.navigate(route)
                                 val target = first.targetId
                                 if (target != null) withTimeoutOrNull(3000) { while (!TourTargets.known(target)) delay(50) }
                                 delay(150)
                                 tourState.start(stops)
+                                // The first stop was not there (Library is no tab on this phone): the
+                                // tour starts at the next, on a screen that is still to be gone to.
+                                val from = tourState.current
+                                if (tourState.running && from != null && from.route != route) {
+                                    from.route?.let(tourGoTo) ?: goHome()
+                                }
                             }
                             if (tourState.running) {
                                 welcomeShow.shown()
@@ -1439,7 +2043,7 @@ class MainActivity : ComponentActivity() {
                                 tourFromWelcome = false
                                 if (screensThere) navController.popBackStack(navController.graph.startDestinationId, inclusive = false)
                                 welcomeOpen = true
-                                Toast.makeText(this@MainActivity, R.string.welcome_back_not_here, Toast.LENGTH_LONG).show()
+                                Toaster.show(this@MainActivity, R.string.welcome_back_not_here, Toast.LENGTH_LONG)
                                 welcomeShow.notShown()
                             }
                         }
@@ -1459,7 +2063,7 @@ class MainActivity : ComponentActivity() {
                                             widgets.requestPinAppWidget(ComponentName(this@MainActivity, receiver), null, null)
                                             welcomeShow.looked(thing.id)
                                         } else {
-                                            Toast.makeText(this@MainActivity, R.string.welcome_back_no_widget_host, Toast.LENGTH_LONG).show()
+                                            Toaster.show(this@MainActivity, R.string.welcome_back_no_widget_host, Toast.LENGTH_LONG)
                                         }
                                     }
                                     when (thing.action) {
@@ -1483,6 +2087,7 @@ class MainActivity : ComponentActivity() {
                                                 pinWidget(RecognitionWidgetReceiver::class.java)
                                             }
                                         NewThingAction.SHOW -> showFromWelcome(thing.id, thing.stops)
+                                        NewThingAction.NONE -> Unit
                                     }
                                 },
                                 // The four groups and back to the page. The question the
@@ -1508,7 +2113,8 @@ class MainActivity : ComponentActivity() {
                             if (tourState.asking && !tourFromWelcome) setWalkthroughSeen(BuildConfig.VERSION_CODE)
                         }
 
-                        if (catchUpOpen) {
+                        // Opened by the answers loading, not by a tap: only while the app is on screen (OpensOnScreen).
+                        if (catchUpOpen) OpensOnScreen {
                             OptInCatchUp(appScope = coroutineScope, onDone = {
                                 catchUpOpen = false
                                 catchUpDone = true
@@ -1531,9 +2137,93 @@ class MainActivity : ComponentActivity() {
                         val signedIn = remember(accountCookie) { isAccountCookie(accountCookie) }
                         if (accountNoticeOwed(setupDone = oobeStatus >= OOBE_VERSION, signedIn = signedIn, seen = accountNoticeSeen) &&
                             !catchUpOpen && !welcomeOpen && !tourState.running && !tourFromWelcome && !updatePromptVisible
-                        ) {
+                        ) OpensOnScreen {
                             AccountNoticeDialog(onDone = { setAccountNoticeSeen(true) })
                         }
+
+                        // The InterTune Recap: from its reveal day it opens by itself once, after
+                        // whatever came up first; and whenever the banner in Settings asks.
+                        RecapEntry(
+                            setupDone = oobeStatus >= OOBE_VERSION,
+                            quiet = catchUpOpen || welcomeOpen || tourState.running || tourFromWelcome || updatePromptVisible ||
+                                accountNoticeOwed(setupDone = oobeStatus >= OOBE_VERSION, signedIn = signedIn, seen = accountNoticeSeen),
+                            // The playlist the year card saved, opened as a playlist of the library is (Playlist.navigationRoute).
+                            onOpenPlaylist = { id -> navController.navigate("local_playlist/$id") },
+                        )
+
+                        // The Living blur tuner Look and feel opened, over whatever is on screen.
+                        LivingTuneHost(livingTune)
+
+                        /*
+                         * A word when the phone's battery saver puts the app on Saver (SaverNote): what
+                         * pauses, and the way to Battery use. Twice at most, once each time the saver
+                         * comes on, and never over something else: it waits for what the account
+                         * notice waits for, and for the account notice itself.
+                         */
+                        if (Unreleased.SAVER_NOTE) {
+                            val (saverNoteShown, setSaverNoteShown) = rememberPreference(SaverNoteShownKey, defaultValue = 0)
+                            val (saverNoteWaiting, setSaverNoteWaiting) = rememberPreference(SaverNoteWaitingKey, defaultValue = false)
+                            var saverNoteUp by rememberSaveable { mutableStateOf(false) }
+                            // The saver seen off: the next time it comes on may be told.
+                            LaunchedEffect(phoneSaverOn, saverNoteWaiting) {
+                                if (!phoneSaverOn && saverNoteWaiting) setSaverNoteWaiting(false)
+                            }
+                            // Saver in force (where this build offers Battery use), and because of the phone.
+                            val saverFromPhone = batteryMode == BatteryMode.SAVER &&
+                                BatteryUse.saverFromPhone(chosenBatteryMode, followPhoneSaver, phoneSaverOn)
+                            val saverNoteClear = oobeStatus >= OOBE_VERSION && !catchUpOpen && !welcomeOpen &&
+                                !tourState.running && !tourFromWelcome && !updatePromptVisible &&
+                                !accountNoticeOwed(setupDone = oobeStatus >= OOBE_VERSION, signedIn = signedIn, seen = accountNoticeSeen)
+                            LaunchedEffect(saverFromPhone, saverNoteShown, saverNoteWaiting, saverNoteClear) {
+                                if (saverNoteClear && !saverNoteUp && SaverNote.owed(saverFromPhone, saverNoteShown, saverNoteWaiting)) {
+                                    saverNoteUp = true
+                                    // Waiting first: the count changing relaunches this, and must find it said.
+                                    setSaverNoteWaiting(true)
+                                    setSaverNoteShown(saverNoteShown + 1)
+                                }
+                            }
+                            // The saver mostly comes on while the app is away: the note waits for it (OpensOnScreen).
+                            if (saverNoteUp) OpensOnScreen {
+                                SaverNoteDialog(
+                                    onBatteryUse = {
+                                        saverNoteUp = false
+                                        navController.navigate("settings/battery")
+                                    },
+                                    onDone = { saverNoteUp = false },
+                                )
+                            }
+                        }
+
+                        /*
+                         * A word for somebody whose update Auto Blocker stopped and who has now
+                         * updated (AutoBlockerReturn): the build that saw it stop an install noted
+                         * its own version, and this one is newer, so Auto Blocker can go back on.
+                         * Shown as a card at the top of Home, where the app's other words after an
+                         * update are, and not over whatever the person is doing.
+                         *
+                         * Latched up once it is owed, and the note on the phone is forgotten when
+                         * Home first draws the card: said once. It stays up until Open Auto
+                         * Blocker or Done, and a rotation does not lose it. Only where Auto Blocker
+                         * exists: a backup restored on another phone brings the note along.
+                         */
+                        val blockedBy by rememberNullablePreference(AutoBlockerBlockedByKey)
+                        var autoBlockerNoteUp by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(blockedBy) {
+                            if (reminderOwed(blockedBy, BuildConfig.VERSION_CODE) && AutoBlocker.likely()) {
+                                autoBlockerNoteUp = true
+                            }
+                        }
+                        // Remembered, as the welcome card's are: the graph of destinations is built
+                        // again whenever what it is given changes.
+                        val autoBlockerNoteShown = remember { { AutoBlockerReturn.clearNote(applicationContext) } }
+                        val autoBlockerNoteOpen = remember {
+                            {
+                                autoBlockerNoteUp = false
+                                AutoBlocker.open(this@MainActivity)
+                                Unit
+                            }
+                        }
+                        val autoBlockerNoteDone = remember { { autoBlockerNoteUp = false } }
 
                         // Behind the expanded player or the walkthrough, the screen is still composed, and
                         // the arrow keys would wander into controls nobody can see.
@@ -1564,12 +2254,17 @@ class MainActivity : ComponentActivity() {
 
 
                             val (backAnimations) = rememberPreference(BackAnimationsKey, defaultValue = true)
-                            val navHost: @Composable() (() -> Unit) = @Composable {
+                            val startRoute = (Screens.getAllScreens()
+                                .find { it.route == defaultOpenTab })?.route
+                                ?: Screens.Home.route
+                            // Home kept built while another tab shows (Unreleased.HOME_KEPT, KeptHome): null without
+                            // the flag, or when the app opens on another tab, and Home is built in the nav host.
+                            val keptHome = rememberKeptHome(startRoute)
+                            // The pages. Their Back goes through PagesBack below (GitHub #210).
+                            val pages: @Composable () -> Unit = @Composable {
                                 NavHost(
                                     navController = navController,
-                                    startDestination = (Screens.getAllScreens()
-                                        .find { it.route == defaultOpenTab })?.route
-                                        ?: Screens.Home.route,
+                                    startDestination = startRoute,
                                     enterTransition = {
                                         val currentRouteIndex = navigationItems.indexOfFirst {
                                             it.route == targetState.destination.route
@@ -1654,9 +2349,22 @@ class MainActivity : ComponentActivity() {
                                         welcomeCard = { welcomeCard },
                                         onWelcomeSee = seeWelcome,
                                         onWelcomeDismiss = dismissWelcome,
+                                        autoBlockerNote = { autoBlockerNoteUp },
+                                        onAutoBlockerNoteShown = autoBlockerNoteShown,
+                                        onAutoBlockerNoteOpen = autoBlockerNoteOpen,
+                                        onAutoBlockerNoteDone = autoBlockerNoteDone,
                                         appScope = coroutineScope,
+                                        keptHome = keptHome,
                                     )
                                 }
+                            }
+                            val navHost: @Composable() (() -> Unit) = @Composable {
+                                // The nav host's own back handler behind one that keeps a gesture from
+                                // reaching it while the pages are changing, and gives a plain Back with
+                                // Back animations off.
+                                PagesBack(navController, backAnimations, pages)
+                                // A screen of settings open upright goes into the two panes as the phone turns.
+                                SettingsFollowTheTurn(navController, tourState.running)
                             }
 
                             val navbar: @Composable() (() -> Unit) = @Composable {
@@ -1725,7 +2433,9 @@ class MainActivity : ComponentActivity() {
                                                         end = 12.dp,
                                                         bottom = (bottomInset - 4.dp).coerceAtLeast(6.dp)
                                                     )
-                                                    .drawBackdrop(
+                                                    // Still on Saver: the same dock, a frosted pane
+                                                    // with nothing recorded behind it (GlassSpec.still).
+                                                    .then(if (dockGlass?.still == true) Modifier.stillGlass { dockShape }.background(dockGlass.stillFill(), dockShape) else Modifier.drawBackdrop(
                                                         backdrop = appBackdrop,
                                                         shape = { dockShape },
                                                         effects = {
@@ -1737,17 +2447,32 @@ class MainActivity : ComponentActivity() {
                                                                 depthEffect = true
                                                             )
                                                         }
-                                                    )
+                                                    ))
                                                     // Tint goes here, not in onDrawSurface: that
                                                     // callback runs on the node's own unclipped
                                                     // canvas, so it would paint a square patch.
                                                     .background(dockTint, dockShape)
+                                            } else if (plainDock) {
+                                                // The glass dock's shape and margins, with the bar's own
+                                                // fill and a shadow instead of the glass.
+                                                Modifier
+                                                    .windowInsetsPadding(
+                                                        windowsInsets.only(WindowInsetsSides.Horizontal)
+                                                            .add(cutoutInsets.only(WindowInsetsSides.Horizontal))
+                                                    )
+                                                    .padding(
+                                                        start = 12.dp,
+                                                        end = 12.dp,
+                                                        bottom = (bottomInset - 4.dp).coerceAtLeast(6.dp)
+                                                    )
+                                                    .shadow(6.dp, dockShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), dockShape)
                                             } else Modifier
                                         ),
-                                    containerColor = if (navGlass) Color.Transparent
+                                    containerColor = if (navGlass || plainDock) Color.Transparent
                                     else MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
-                                    windowInsets = if (navGlass) WindowInsets(0, 0, 0, 0)
+                                    windowInsets = if (navGlass || plainDock) WindowInsets(0, 0, 0, 0)
                                     else NavigationBarDefaults.windowInsets
                                 ) {
                                     navigationItems.fastForEach { screen ->
@@ -1779,9 +2504,9 @@ class MainActivity : ComponentActivity() {
                                                     contentDescription = null
                                                 )
                                             },
-                                            label = {
-                                                if (!slimNav) TabLabel(stringResource(screen.titleId), tabNames)
-                                            },
+                                            // No label at all when slim: an empty one still kept its room and
+                                            // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
+                                            label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
                                             onClick = {
                                                 if (playerBottomSheetState.isExpanded) {
                                                     playerBottomSheetState.collapseSoft()
@@ -1792,11 +2517,13 @@ class MainActivity : ComponentActivity() {
                                                 // one, so while it is open the checks below still
                                                 // see the destination underneath it and would just
                                                 // scroll that to top, leaving search on screen.
+                                                val searchWasOpen = searchActive
                                                 if (searchActive) {
                                                     searchActive = false
                                                 }
 
                                                 if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+                                                    searchQuery.value = TextFieldValue()
                                                     if (!searchActive) {
                                                         navBackStackEntry?.savedStateHandle?.set(
                                                             "scrollToTop",
@@ -1804,6 +2531,7 @@ class MainActivity : ComponentActivity() {
                                                         )
                                                     }
                                                 } else {
+                                                    searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
 
@@ -1883,9 +2611,9 @@ class MainActivity : ComponentActivity() {
                                                     contentDescription = null
                                                 )
                                             },
-                                            label = {
-                                                if (!slimNav) TabLabel(stringResource(screen.titleId), tabNames)
-                                            },
+                                            // No label at all when slim: an empty one still kept its room and
+                                            // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
+                                            label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
                                             onClick = {
                                                 if (playerBottomSheetState.isExpanded) {
                                                     playerBottomSheetState.collapseSoft()
@@ -1895,11 +2623,13 @@ class MainActivity : ComponentActivity() {
                                                 // one, so while it is open the checks below still
                                                 // see the destination underneath it and would just
                                                 // scroll that to top, leaving search on screen.
+                                                val searchWasOpen = searchActive
                                                 if (searchActive) {
                                                     searchActive = false
                                                 }
 
                                                 if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+                                                    searchQuery.value = TextFieldValue()
                                                     if (!searchActive) {
                                                         navBackStackEntry?.savedStateHandle?.set(
                                                             "scrollToTop",
@@ -1907,6 +2637,7 @@ class MainActivity : ComponentActivity() {
                                                         )
                                                     }
                                                 } else {
+                                                    searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
 
@@ -1918,10 +2649,14 @@ class MainActivity : ComponentActivity() {
                             }
 
                             val bottomSheetMenu: @Composable() (() -> Unit) = @Composable {
-                                BottomSheetMenu(
-                                    state = LocalMenuState.current,
-                                    modifier = Modifier.align(Alignment.BottomCenter)
-                                )
+                                // In the song's colours, as the player is: a menu opened from the open player
+                                // after a song change matches it, while the pages wait (pagesThemeColor).
+                                PlayerTheme(useDarkTheme, pureBlack, highContrastCompat, { themeColor }) {
+                                    BottomSheetMenu(
+                                        state = LocalMenuState.current,
+                                        modifier = Modifier.align(Alignment.BottomCenter)
+                                    )
+                                }
                             }
 
                             // Over the page colour, like the app backdrop, so the blur has something between rows.
@@ -1950,8 +2685,13 @@ class MainActivity : ComponentActivity() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    // Under the fully open player the pages cannot be seen, and the phone drew
+                                    // them again under each of the player's frames: not drawn then, decided
+                                    // as they are drawn, back as soon as the player moves.
+                                    .graphicsLayer { alpha = if (pagesHiddenByPlayer()) 0f else 1f }
                                     .then(
-                                        if (navGlass) {
+                                        // Not recorded while the glass is still (Saver): no panel reads it then.
+                                        if (navGlass && !glassStill) {
                                             Modifier
                                                 .layerBackdrop(appBackdrop)
                                                 .background(MaterialTheme.colorScheme.surface)
@@ -1966,21 +2706,46 @@ class MainActivity : ComponentActivity() {
                                 Box(
                                     Modifier
                                         .fillMaxSize()
-                                        .then(if (navGlass) Modifier.layerBackdrop(navHostBackdrop).graphicsLayer() else Modifier)
+                                        .then(if (navGlass && !glassStill) Modifier.layerBackdrop(navHostBackdrop).graphicsLayer() else Modifier)
                                 ) {
-                                    // Under the open player the pages cannot be seen, and what
-                                    // only moves for the eye holds still (PlayingIndicator).
-                                    CompositionLocalProvider(LocalHiddenByPlayer provides pagesHiddenByPlayer) {
-                                        navHost()
+                                    // The screens going away carry the page colour with them, with Back
+                                    // animations on (AppNavGraph, GitHub #134).
+                                    CompositionLocalProvider(LocalBackAnimations provides backAnimations) {
+                                        // Under the open player the pages cannot be seen, and what
+                                        // only moves for the eye holds still (PlayingIndicator).
+                                        CompositionLocalProvider(LocalHiddenByPlayer provides pagesHiddenByPlayer) {
+                                            navHost()
+                                            // After the nav host, which sets the graph Home's entry comes from, and
+                                            // drawn under it: Home kept built (KeptHome), shown through its destination.
+                                            if (keptHome != null) {
+                                                KeptHomeLayer(
+                                                    keptHome,
+                                                    navController,
+                                                    // The nav host's: Home's scrolling moves the top bar, as it did there.
+                                                    Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                                                ) {
+                                                    HomeScreen(
+                                                        navController,
+                                                        welcomeCard = welcomeCard,
+                                                        onWelcomeSee = seeWelcome,
+                                                        onWelcomeDismiss = dismissWelcome,
+                                                        autoBlockerNote = autoBlockerNoteUp,
+                                                        onAutoBlockerNoteShown = autoBlockerNoteShown,
+                                                        onAutoBlockerNoteOpen = autoBlockerNoteOpen,
+                                                        onAutoBlockerNoteDone = autoBlockerNoteDone,
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
                                 // Only this search bar gets the glass. The "search" destination composes another
                                 // one inside the nav host, and that one would be reading a layer it is part of.
                                 CompositionLocalProvider(
-                                    LocalSearchBarGlass provides if (navGlass) GlassSpec(navHostBackdrop, glassIntensity.coerceIn(0f, 1f)) else null
+                                    LocalSearchBarGlass provides if (navGlass) GlassSpec(navHostBackdrop, glassIntensity.coerceIn(0f, 1f), still = glassStill) else null
                                 ) {
-                                    SearchBarContainer(navController, scrollBehavior, searchActive) { searchActive = it }
+                                    SearchBarContainer(navController, scrollBehavior, searchActive, queryState = searchQuery, onActiveChange = { searchActive = it })
                                 }
                             }
 
@@ -1998,10 +2763,13 @@ class MainActivity : ComponentActivity() {
                                 derivedStateOf { navBackStackEntry?.destination?.route == "setup_wizard" }
                             }
                             if (oobeStatus >= OOBE_VERSION && !onSetupWizard) {
-                                BottomSheetPlayer(
-                                    state = playerBottomSheetState,
-                                    navController = navController
-                                )
+                                // In the song's colours at once, while the pages wait (pagesThemeColor).
+                                PlayerTheme(useDarkTheme, pureBlack, highContrastCompat, { themeColor }) {
+                                    BottomSheetPlayer(
+                                        state = playerBottomSheetState,
+                                        navController = navController
+                                    )
+                                }
 
                                 if (!useNavRail) {
                                     navbar()
@@ -2033,6 +2801,8 @@ class MainActivity : ComponentActivity() {
                                 onNavigateBack = { route ->
                                     if (route == null) {
                                         goHome()
+                                    } else if (route.startsWith("tour/")) {
+                                        tourGoTo(route)
                                     } else if (navController.currentDestination?.route != route && !navController.popBackStack(route, inclusive = false)) {
                                         tourGoTo(route)
                                     }
@@ -2064,12 +2834,29 @@ class MainActivity : ComponentActivity() {
                             // A setting named in an explanation, jumped to and flashed.
                             SettingJumpHost(navController)
 
+                            // Messages come at the bottom, over the mini player's place; with the full player open they come at
+                            // the top, under the status bar: at the bottom they sat on the player's own Play and Pause (his
+                            // screenshot of 24 Nov 2026, the queue's Undo over the controls for its ten seconds). There,
+                            // under a room's proposal card when one waits: drawn after them, it hid them, Undo and all.
+                            var proposalCardHeight by remember { mutableIntStateOf(0) }
                             SnackbarHost(
                                 hostState = snackbarHostState,
-                                modifier = Modifier
-                                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                                    .align(Alignment.BottomCenter)
+                                modifier = if (playerBottomSheetState.isExpanded) {
+                                    Modifier
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .padding(top = 8.dp)
+                                        .offset { IntOffset(0, proposalCardHeight) }
+                                        .align(Alignment.TopCenter)
+                                } else {
+                                    Modifier
+                                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                                        .align(Alignment.BottomCenter)
+                                },
                             )
+
+                            // A guest's song proposed to this phone while it is in control of a room: a card at the top
+                            // wherever the app is, over the player too, until Play it or Not now (TogetherProposalCard).
+                            TogetherProposalCard(playerConnection, Modifier.align(Alignment.TopCenter), onHeight = { proposalCardHeight = it })
 
                             // Only after setup, so a crash during the wizard is offered once it is done.
                             if (oobeStatus >= OOBE_VERSION) CrashReportDialog()
@@ -2141,19 +2928,33 @@ private fun TabLabel(text: String, names: SameTextSize) {
  *
  * The only subtlety is [restoreState]. The nav graph is flat, so every route is a sibling and
  * there are no per-tab back stacks; `popUpTo(start) { saveState = true }` saves whatever was
- * above the start destination, and `restoreState = true` puts it back.
+ * above the start destination, and `restoreState = true` puts it back. That is how a tab keeps
+ * the page it holds, and where it was scrolled to, while another tab is shown.
  *
- * That is what upstream #959 was: from a playlist, tapping Library saved the stack and then
+ * That is also what upstream #959 was: from a playlist, tapping Library saved the stack and then
  * immediately restored it, landing you back in the playlist. "Nothing happens."
  *
  * The fix there was a branch that called [NavHostController.navigateUp] whenever the current
  * destination was not itself a tab. That escapes the sub-page, but it ignores *which* tab was
  * tapped, so from History tapping Songs walked back to Home instead — upstream #1168.
  *
- * Restoring is only ever wanted when hopping between tab roots, where it preserves each tab's
- * scroll position. Coming from a sub-page there is nothing worth restoring and restoring is
- * precisely what breaks it. So: restore when leaving a tab, jump cleanly when leaving anything
- * else. One rule, both issues.
+ * The rule after that was to restore only when leaving a tab's own page. It got out of the
+ * playlist, but by making Library a second time over the parked one: the playlist was only
+ * hidden, and was back at the next change of tab (#143, "pressing the same tab should
+ * permanently close it"). A tab come to from another tab's page was made again too, and the
+ * page it held came back some other day.
+ *
+ * So the tab that holds the page showing is not navigated to at all: its pages are popped, as
+ * Back pops them, and none is parked ([closeTabPages]). Any other tab is navigated to and always
+ * restored, with the page it holds.
+ *
+ * Settings is no tab's page, and is left first (#135, "the only way to truly exit settings is to
+ * press those arrows"). What a tab parks comes back when the tab is tapped again, and Settings
+ * parked with it came back too: Settings over Library, then Home, and the next tap on Library
+ * put Settings over it again; Settings over Home, then Library and Home, and Home was Settings.
+ * A tap on a tab is a way out of it, so it is popped, with whatever was opened from it, as the
+ * arrow at its top pops it, before anything is parked. If the tab then showing is the one
+ * tapped, that is all there is to do.
  */
 private fun navigateToNavTab(
     navController: NavHostController,
@@ -2161,13 +2962,15 @@ private fun navigateToNavTab(
     navigationItems: List<Screens>,
     current: NavBackStackEntry?,
 ) {
-    val leavingATab = navigationItems.any { scr ->
-        current?.destination?.hierarchy?.any { it.route == scr.route } == true
-    }
+    val leftSettings = navController.leaveSettings()
+    val closed = navController.closeTabPages(route, navigationItems.mapTo(HashSet()) { it.route })
+    val left = leftSettings || closed
+    val here = if (left) navController.currentBackStackEntry else current
+    if (left && here?.destination?.hierarchy?.any { it.route == route } == true) return
     navController.navigate(route) {
         popUpTo(navController.graph.startDestinationId) { saveState = true }
         launchSingleTop = true
-        restoreState = leavingATab
+        restoreState = true
     }
 }
 
@@ -2198,6 +3001,22 @@ internal fun launchLink(action: String?, data: String?, text: String?, fromRecen
     if (fromRecents || action == WidgetCommands.ACTION_PLAY_SONG) null else data ?: text
 
 /**
+ * Whether a link handed to the app opens something the player, left open, would hide: a page of
+ * results (the song found on this phone's notification, the phone's own search), a library
+ * playlist, What you have heard (the notification of songs named once the phone was back online),
+ * a YouTube page, or a song's album or menu. Only a song to play at once is left to the player,
+ * which shows it whether it is open or not.
+ */
+internal fun linkOpensPage(link: String): Boolean {
+    if (SystemSearch.playlistOf(link) != null || SystemSearch.searchOf(link) != null || SystemSearch.isHeard(link)) return true
+    return when (val parsed = YouTubeLink.parse(link)) {
+        null -> false
+        is YouTubeLink.Video -> !parsed.playNow
+        else -> true
+    }
+}
+
+/**
  * What to open for an intent handed to onNewIntent: taken the way [launchLink] takes it, with no
  * recents check, because onNewIntent is only ever handed an intent that is arriving now.
  */
@@ -2206,11 +3025,24 @@ internal fun newIntentLink(action: String?, data: String?, text: String?): Strin
 
 /**
  * The words of a play-from-search intent, empty when it names nothing ("play some music"), or
- * null when the intent is not one. One that carries data came in through a YouTube link filter,
- * which names the action as well, and is left to the link handling.
+ * null when the intent is not one. One that carries data is no request for words, and is left to
+ * the link handling (the YouTube link filters used to name the action as well).
  */
 internal fun searchToPlay(action: String?, hasData: Boolean, query: String?): String? =
     if (action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH && !hasData) query?.trim().orEmpty() else null
+
+/** What a "play X" search came to: something to play, an answer with nothing in it, or no answer at all. */
+internal enum class PlaySearch { PLAY, NOTHING, FAILED }
+
+/**
+ * [found] songs, or null for a search the media session could not make (it failed, answered with
+ * an error, or was gone). Only an answer with nothing in it is "No results found".
+ */
+internal fun playSearchOutcome(found: Int?): PlaySearch = when {
+    found == null -> PlaySearch.FAILED
+    found == 0 -> PlaySearch.NOTHING
+    else -> PlaySearch.PLAY
+}
 
 /**
  * A search as the media session takes one: no id, and the words in the request metadata. This is
@@ -2249,3 +3081,23 @@ val LocalPollChecker = staticCompositionLocalOf<PollChecker> { error("No PollChe
 val LocalActiveCount = staticCompositionLocalOf<ActiveCount> { error("No ActiveCount provided") }
 val LocalNetworkConnected = staticCompositionLocalOf<Boolean> { error("No Network Status provided") }
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState> { error("No SnackbarHostState provided") }
+
+/**
+ * The activity's own scope, the one the nav graph gets as appScope: for what must outlive the sheet or screen
+ * that started it, as the queue's Undo message does (it went with the queue sheet when that was put down).
+ */
+val LocalAppScope = staticCompositionLocalOf<CoroutineScope> { error("No app scope provided") }
+
+/**
+ * The songs the listener chose not to play (DontPlay, Unreleased.ARTIST_BLOCK), for the rows of
+ * every list: a song so set is shown switched off wherever it is listed (DontPlayAlpha), and none
+ * outside the activity's content, or in a build without the feature.
+ */
+val LocalDontPlay = compositionLocalOf { DontPlay.NONE }
+
+/**
+ * Battery use in force (BatteryUse), for what is drawn: the playing bars, the player's background
+ * and the rows of Settings that Saver holds. Outside the activity's content, as a build without the
+ * choice runs, and otherwise the default.
+ */
+val LocalBatteryMode = compositionLocalOf { BatteryUse.modeOf(null, null, phoneSaver = false) }

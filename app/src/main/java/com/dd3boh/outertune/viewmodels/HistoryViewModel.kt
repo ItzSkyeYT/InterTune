@@ -1,5 +1,7 @@
 package com.dd3boh.outertune.viewmodels
 
+import kotlinx.coroutines.flow.combine
+import com.dd3boh.outertune.models.blockedArtists
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +11,7 @@ import com.dd3boh.outertune.history.HistoryDayGroup
 import com.dd3boh.outertune.history.HistoryDays
 import com.dd3boh.outertune.history.HistoryEntry
 import com.dd3boh.outertune.utils.reportException
+import com.dd3boh.outertune.utils.ContentLocale
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.pages.HistoryPage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +40,8 @@ class HistoryViewModel @Inject constructor(
      * Watched only while the screen is: the listen log is written to every minute of playback.
      */
     val days: StateFlow<List<HistoryDayGroup<HistoryEntry>>> = database.historyPlays()
+        // Without a blocked artist's plays (ArtistBlock).
+        .combine(blockedArtists) { rows, block -> if (block.isEmpty) rows else rows.filterNot { block.hides(it.song) } }
         .map { rows ->
             HistoryDays.group(rows.map { HistoryEntry.of(it) }, LocalDate.now(), { it.start }, { it.at })
         }
@@ -45,6 +50,8 @@ class HistoryViewModel @Inject constructor(
 
     init {
         fetchRemoteHistory()
+        // Another language for YouTube (the app's, or the YouTube Music rows): the page loads again in it.
+        viewModelScope.launch { ContentLocale.changes.collect { fetchRemoteHistory() } }
     }
 
     fun fetchRemoteHistory() {

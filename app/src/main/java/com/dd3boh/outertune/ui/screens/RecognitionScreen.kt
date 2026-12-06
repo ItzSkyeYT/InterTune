@@ -15,6 +15,7 @@ import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.TopBarActions
 
 import android.Manifest
+import android.os.Build
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -91,6 +92,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -114,12 +116,15 @@ import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.recognition.AudioRoute
+import com.dd3boh.outertune.recognition.MicrophoneSettings
 import com.dd3boh.outertune.recognition.RecognitionEngine
 import com.dd3boh.outertune.recognition.RecognitionViewModel
 import com.dd3boh.outertune.recognition.SheetRun
 import com.dd3boh.outertune.ui.component.AnimatedDots
+import com.dd3boh.outertune.ui.component.LocalPlayerSheet
 import com.dd3boh.outertune.ui.component.Elsewhere
 import com.dd3boh.outertune.ui.component.SwipeToQueueBox
+import com.dd3boh.outertune.ui.component.rememberMicrophoneRefused
 import com.dd3boh.outertune.ui.component.rememberRecognitionPhrase
 import com.dd3boh.outertune.ui.component.shazamWaitMessage
 import com.dd3boh.outertune.ui.component.button.IconButton
@@ -142,6 +147,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.dd3boh.outertune.utils.LocaleDateFormat
 import java.util.Locale
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import com.dd3boh.outertune.recognition.PhoneAudio
+
+/**
+ * Whether the song [now] says was found takes the screen from the player, open over it on its queue
+ * or not: a song the screen's own Listen once has just found, which is what somebody is waiting
+ * for. Not the answer that was on show when the screen came up ([onShow], the same object), not
+ * another run's, and never in Keep listening, which goes on finding songs while the player is used.
+ */
+internal fun answerTakesTheScreen(
+    now: RecognitionEngine.State,
+    onShow: RecognitionEngine.State.Found?,
+    own: Boolean,
+    continuous: Boolean,
+): Boolean = now is RecognitionEngine.State.Found && now !== onShow && own && !continuous
 
 /**
  * Naming what is playing, as a screen rather than a sheet.
@@ -179,6 +205,7 @@ fun RecognitionScreen(
     val following by viewModel.following.collectAsState()
     val mixChoices by viewModel.mixChoices.collectAsState()
     val retryAt by viewModel.retryAt.collectAsState()
+    val keepingOffline by viewModel.keepingOffline.collectAsState()
 
     // Whose run the engine is on, asked as the playlist sheet asks: see SheetRun. A playlist's run
     // left going, its sheet left by navigating away rather than closed, used to show here as the
@@ -216,12 +243,70 @@ fun RecognitionScreen(
     var addAllToPlaylist by remember { mutableStateOf(false) }
     var pendingContinuous by remember { mutableStateOf(false) }
 
+    // What is listened to: the room through the microphone, or the phone's own sound (PhoneAudio):
+    // the song in a video or another app. The second needs Android's "Start recording or casting?"
+    // before every listen, which the projection launcher asks.
+    var fromPhone by rememberSaveable { mutableStateOf(false) }
+    val projectionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            viewModel.setContinuous(pendingContinuous)
+            viewModel.startOnPhone(null, result.resultCode, data)
+        }
+    }
+    fun askForPhoneSound() {
+        val projections = context.getSystemService(MediaProjectionManager::class.java) ?: return
+        projectionLauncher.launch(PhoneAudio.consentIntent(projections))
+    }
+    // A listen of the phone's sound sends somebody to the video's app, and from there the listening
+    // and the song found are notifications: asked for first, the listen going ahead either way.
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { askForPhoneSound() }
+    fun listenToPhone() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            askForPhoneSound()
+        }
+    }
+
+    // The microphone refused, said under the button with the way to allow it in Android's settings.
+    // After two refusals Android answers no by itself, with nothing on screen, and that answer comes
+    // back to the launcher the same way, so a tap then still says why. Gone once it is allowed.
+    var micRefused by rememberMicrophoneRefused()
+
+    /**
+     * Only stop the music when the music is in the room, and only for a listen that starts. On
+     * headphones the microphone hears the room and our playback never reaches it, so interrupting
+     * somebody mid-song buys nothing. On the phone's own speaker they share the same air, and
+     * leaving it running would name the song already playing every single time. Paused before
+     * Android's question, the music stayed paused for a microphone that was then refused.
+     */
+    fun pauseForTheRoom() {
+        if (pauseOnSpeaker && !fromPhone && playerConnection?.player?.isPlaying == true &&
+            !AudioRoute.playbackIsPrivate(context)
+        ) {
+            playerConnection.player.pause()
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        micRefused = !granted
         if (granted) {
-            viewModel.setContinuous(pendingContinuous)
-            viewModel.start(null)
+            if (fromPhone && PhoneAudio.supported) {
+                listenToPhone()
+            } else {
+                pauseForTheRoom()
+                viewModel.setContinuous(pendingContinuous)
+                viewModel.start(null)
+            }
         }
     }
 
@@ -240,8 +325,8 @@ fun RecognitionScreen(
 
     // Music started while listening, from a row here, a song menu's radio or the mini player. If it
     // comes out of the speaker the microphone will only ever name our own song from here on, so
-    // the run stops, by the same rule listen() pauses the music by. Only a start counts, not the
-    // value on arrival, which can still be true for a moment after listen() paused it.
+    // the run stops, by the same rule pauseForTheRoom() pauses the music by. Only a start counts,
+    // not the value on arrival, which can still be true for a moment after a start paused it.
     LaunchedEffect(playerConnection, listening, pauseOnSpeaker) {
         if (!listening || !pauseOnSpeaker) return@LaunchedEffect
         val playing = playerConnection?.isPlaying ?: return@LaunchedEffect
@@ -250,6 +335,18 @@ fun RecognitionScreen(
             if (now && !was && !AudioRoute.playbackIsPrivate(context)) viewModel.stop()
             was = now
         }
+    }
+
+    // The song the screen's Listen once found comes in front of the player, open over the screen on
+    // its queue or not (his note of 30 Oct 2026). Only as it comes in: the answer the screen came up
+    // with, after a rotation or coming back to it, leaves the player where it is.
+    val playerSheet = LocalPlayerSheet.current
+    var answerOnShow by remember { mutableStateOf(state as? RecognitionEngine.State.Found) }
+    LaunchedEffect(state) {
+        if (playerSheet != null && playerSheet.isExpanded && answerTakesTheScreen(state, answerOnShow, own, continuous)) {
+            playerSheet.collapseSoft()
+        }
+        (state as? RecognitionEngine.State.Found)?.let { answerOnShow = it }
     }
 
     // Instead is from a playlist's run, which is stopped for the screen's own. Only from its own
@@ -261,29 +358,26 @@ fun RecognitionScreen(
             if (keepGoing == continuous) viewModel.stop() else viewModel.setContinuous(keepGoing)
             return
         }
-        // Only stop the music when the music is in the room. On headphones the microphone hears
-        // the room and our playback never reaches it, so interrupting somebody mid-song buys
-        // nothing. On the phone's own speaker they share the same air, and leaving it running
-        // would name the song already playing every single time.
-        if (pauseOnSpeaker && playerConnection?.player?.isPlaying == true &&
-            !AudioRoute.playbackIsPrivate(context)
-        ) {
-            playerConnection.player.pause()
-        }
 
         pendingContinuous = keepGoing
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             == PackageManager.PERMISSION_GRANTED
         ) {
+            micRefused = false
             // The mode goes with the switch, set once the playlist's run has stopped. Set first,
             // it was that run's mode that changed.
-            if (instead) {
+            if (fromPhone && PhoneAudio.supported && !instead) {
+                listenToPhone()
+            } else if (instead) {
+                pauseForTheRoom()
                 viewModel.listenInstead(null, keepGoing)
             } else {
+                pauseForTheRoom()
                 viewModel.setContinuous(keepGoing)
                 viewModel.start(null)
             }
         } else {
+            // Android's question first: the music plays on through it, and through a no.
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -301,6 +395,9 @@ fun RecognitionScreen(
         AddToPlaylistDialog(
             navController = navController,
             songIds = listOf(song.id),
+            // A candidate is a search result, in the song table only if it was played or heard
+            // before, and the playlist's map needs it there (#62).
+            onPreAdd = { viewModel.prepareSong(song) },
             onDismiss = { addToPlaylistFor = null },
         )
     }
@@ -386,8 +483,62 @@ fun RecognitionScreen(
                         state is RecognitionEngine.State.Found,
                 // The big button always stops a run, whichever mode it is in.
                 onClick = { if (listening) viewModel.stop() else listen(keepListeningDefault) },
-                message = shazamWaitMessage(retryAt?.takeIf { listening && continuous }),
+                // With no connection what it hears is kept for later (RecogniseLater): that is said in
+                // place of Shazam not answering, which is not what is wrong.
+                message = if (listening && continuous && keepingOffline) stringResource(R.string.recognise_later_keeping)
+                else shazamWaitMessage(retryAt?.takeIf { listening && continuous }),
             )
+        }
+
+        // A refused microphone says why, and the tap is the fix: InterTune's page in Android's
+        // settings, the one way left once Android stops asking. A refusal used to leave only "Tap
+        // to listen", and then a tap that did nothing at all.
+        if (micRefused && !listening) item(key = "mic_refused") {
+            Text(
+                text = stringResource(R.string.recognition_needs_microphone),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { MicrophoneSettings.open(context) }
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+        }
+
+        // Around you or on this phone: not over another run, and not while listening, since a run
+        // keeps the source it started with.
+        if (PhoneAudio.supported && run !is SheetRun.Other) item(key = "source") {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp),
+            ) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !fromPhone,
+                        onClick = { fromPhone = false },
+                        enabled = !listening,
+                        shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        icon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
+                    ) { Text(stringResource(R.string.recognition_source_room)) }
+                    SegmentedButton(
+                        selected = fromPhone,
+                        onClick = { fromPhone = true },
+                        enabled = !listening,
+                        shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        icon = { Icon(Icons.Rounded.PhoneAndroid, contentDescription = null) },
+                    ) { Text(stringResource(R.string.recognition_source_phone)) }
+                }
+                if (fromPhone) {
+                    Text(
+                        text = stringResource(R.string.recognition_phone_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
         }
 
         // Not over another run: the engine reads the mode on every window, so either card changed
@@ -399,7 +550,6 @@ fun RecognitionScreen(
             ) {
                 ModeCard(
                     title = stringResource(R.string.recognise_once),
-                    description = stringResource(R.string.recognise_once_desc),
                     icon = Icons.Rounded.GraphicEq,
                     selected = listening && !continuous,
                     onClick = { listen(false) },
@@ -407,7 +557,6 @@ fun RecognitionScreen(
                 )
                 ModeCard(
                     title = stringResource(R.string.recognise_keep_listening),
-                    description = stringResource(R.string.recognise_keep_listening_short),
                     icon = Icons.Rounded.AllInclusive,
                     selected = listening && continuous,
                     onClick = { listen(true) },
@@ -477,8 +626,9 @@ fun RecognitionScreen(
                 )
             }
             // Keys carry a prefix because a candidate can be a song already in the list below,
-            // heard on an earlier listen, and a key used twice in one LazyColumn is a crash.
-            if (!listed) items(found.candidates, key = { "candidate/${it.id}" }) { song ->
+            // heard on an earlier listen, and a key used twice in one LazyColumn is a crash. For
+            // the same reason no candidate is drawn twice, whatever the search listed.
+            if (!listed) items(found.candidates.distinctBy { it.id }, key = { "candidate/${it.id}" }) { song ->
                 CandidateRow(
                     song = song,
                     onPlay = {
@@ -502,11 +652,26 @@ fun RecognitionScreen(
                     // Shazam client. It stays in the logs. RecognitionSheet already picked
                     // between these two and this screen should not read differently.
                     text = stringResource(
-                        if (failed.heardNothing) R.string.recognition_heard_nothing
+                        if (failed.heardNothing && failed.fromPhone) R.string.recognition_phone_heard_nothing
+                        else if (failed.heardNothing) R.string.recognition_heard_nothing
                         else R.string.recognition_failed
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+            }
+        }
+
+        // No connection: not a failure, so not in the error's colour. The song comes later, into
+        // What you have heard, where the listen waits meanwhile.
+        if (state == RecognitionEngine.State.Kept) {
+            item(key = "kept") {
+                Text(
+                    text = stringResource(R.string.recognise_later_kept),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                 )
@@ -774,10 +939,13 @@ private fun ListenButton(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             ) {
+                // Weighted without filling: a line that fills the row, as a message does in French or
+                // at a larger text size, left the dots no room and drew one of them above the text.
                 Text(
                     text = message ?: phrase,
                     style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 AnimatedDots(style = MaterialTheme.typography.titleMedium)
             }
@@ -811,7 +979,6 @@ private fun ListenButton(
 @Composable
 private fun ModeCard(
     title: String,
-    description: String,
     icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
@@ -840,12 +1007,6 @@ private fun ModeCard(
             )
             Spacer(Modifier.height(8.dp))
             Text(text = title, style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

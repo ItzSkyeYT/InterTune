@@ -8,7 +8,6 @@ kotlin = "2.2.21"
 coil = "3.3.0"
 compose = "1.9.4"
 glance = "1.2.0"
-lazycolumnscrollbar = "2.2.0"
 lifecycle = "2.9.4"
 material3 = "1.4.0"
 media3 = "1.8.0"
@@ -19,18 +18,35 @@ ksp = "2.3.1"
 # Compose for Wear OS, for the watch app alone. 1.5 builds on this AGP and compileSdk 36; 1.7 needs
 # AGP 9.1 and compileSdk 37, and 1.6 has not been tried here.
 wear-compose = "1.5.6"
+# The baseline profile: its Gradle plugin and the library its generator (the :baselineprofile module) runs on.
+benchmark = "1.5.0"
 
 [libraries]
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyant-backdrop" }
 annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 error-prone-core = { module = "com.google.errorprone:error_prone_core", version = "2.42.0" }
 guava = { group = "com.google.guava", name = "guava", version = "33.5.0-android" }
+# A room's QR code (TogetherDialog, RoomScanDialog): ZXing draws and reads it, CameraX shows the camera. No Play services.
+zxing-core = { group = "com.google.zxing", name = "core", version = "3.5.3" }
+camerax-core = { group = "androidx.camera", name = "camera-core", version = "1.5.1" }
+camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version = "1.5.1" }
+camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version = "1.5.1" }
+camerax-view = { group = "androidx.camera", name = "camera-view", version = "1.5.1" }
 coroutines-guava = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-guava", version = "1.10.2" }
 concurrent-futures = { group = "androidx.concurrent", name = "concurrent-futures-ktx", version = "1.3.0" }
 
 gradle = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
+baselineprofile-gradle-plugin = { group = "androidx.benchmark", name = "benchmark-baseline-profile-gradle-plugin", version.ref = "benchmark" }
+# Puts the app's baseline profile where Android compiles it from, on the app's first start after an install or an
+# update from anywhere but Play (GitHub, F-Droid, Obtainium). Compose brings it too; named here so it stays.
+profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version = "1.4.1" }
+# The generator only (:baselineprofile), never the app.
+benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
+uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version = "2.3.0" }
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version = "1.3.0" }
 activity = { group = "androidx.activity", name = "activity-compose", version = "1.11.0" }
 hilt-navigation = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.3.0" }
+navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version = "2.9.8" }
 datastore = { group = "androidx.datastore", name = "datastore-preferences", version = "1.1.7" }
 
 # compose
@@ -47,7 +63,6 @@ compose-icons-extended = { group = "androidx.compose.material", name = "material
 # ui
 coil = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = 'coil-network-okhttp', version.ref = "coil" }
-lazycolumnscrollbar = { group = "com.github.nanihadesuka", name = "LazyColumnScrollbar", version.ref = "lazycolumnscrollbar" }
 shimmer = { group = "com.valentinilk.shimmer", name = "compose-shimmer", version = "1.3.3" }
 
 # the watch app (wear/): its Material 3, and the lists, curved text and swipe back under it
@@ -89,10 +104,17 @@ hilt = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt
 hilt-compiler = { group = "com.google.dagger", name = "hilt-android-compiler", version.ref = "hilt" }
 
 ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
 ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-encoding = { group = "io.ktor", name = "ktor-client-encoding", version.ref = "ktor" }
 ktor-serialization-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json", version.ref = "ktor" }
+# The version ktor-serialization-json already brings, so the app keeps one copy of it.
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version = "1.9.0" }
+
+# MP3 files for Unreleased.DOWNLOAD_FORMATS: a Java port of the LAME encoder (LGPL 2.1 or later), as Android has no MP3 encoder.
+# Pure Java, no native code, no dependencies, from Maven Central. Only its de.sciss.jump3r.mp3 package is used.
+jump3r = { group = "de.sciss", name = "jump3r", version = "1.0.5" }
 
 # misc
 aboutlibraries-compose-m3 = { module = "com.mikepenz:aboutlibraries-compose-m3", version.ref = "aboutLibraries" }
@@ -102,6 +124,7 @@ desugaring = { group = "com.android.tools", name = "desugar_jdk_libs", version =
 
 junit = { group = "junit", name = "junit", version = "4.13.2" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version = "3.46.1.3" }
+kxml2 = { group = "net.sf.kxml", name = "kxml2", version = "2.3.0" }
 
 # Was pinned to commit d59dc21, which JitPack no longer serves, making v0.10.1 unbuildable.
 # v0.26.3 is a real upstream tag and resolves.

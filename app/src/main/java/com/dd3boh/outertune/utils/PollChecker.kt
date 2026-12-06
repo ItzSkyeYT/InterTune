@@ -20,12 +20,21 @@ import com.dd3boh.outertune.constants.LastPollFetchKey
 import com.dd3boh.outertune.constants.Polls
 import com.dd3boh.outertune.constants.PollFetchVersionKey
 import com.dd3boh.outertune.constants.PollsEnabledKey
+import com.dd3boh.outertune.constants.RevokedSigningKeysKey
+import com.dd3boh.outertune.constants.SignedNewsKey
+import com.dd3boh.outertune.constants.SignedNewsSeqKey
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.extensions.isInternetConnected
+import com.dd3boh.outertune.recap.RecapCount
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -33,6 +42,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,16 +56,26 @@ import javax.inject.Singleton
  *
  * WHAT LEAVES THE DEVICE, in full, because this is the part that has to be true when the modal
  * says the answer is anonymous:
- *  - a GET for the poll list, which reveals only that some InterTune install looked
- *  - on answering, one POST carrying the poll id, the chosen option ids, and the app version
+ *  - a GET for the poll list, which reveals only that some InterTune install looked: to the gist,
+ *    intertune.app and the counter worker at once, and to GitLab only when those three give
+ *    nothing to believe (Polls.SOURCES, Polls.LAST_RESORT, SignedDocument); and at the same time
+ *    the same for the address book (addresses.json beside it on each, AddressBook), which says
+ *    where those hosts and every other address of the app are now
+ *  - on answering, one POST carrying the poll id and its question, the chosen options' ids and
+ *    labels, the words typed into an "Other" box when there are some, and the app version;
+ *    a follow-up question's picks go in that same event, as "<optionId>/<followUpOptionId>"
  *  - on first opening a poll or an announcement, one POST carrying its id, its text, whether it
  *    was a poll or an announcement, and the app version: once per install, never again for it
+ *  - on first opening a year's InterTune Recap, the same POST with "recap" for what it was
+ *    ([recapOpened], [RecapCount]): once per install for each year, only with Count this install on
  * No account, no device id, no install id, no library, nothing derived from the hardware. Umami
  * works out its own visitor figure server side from a rotating hash it computes itself, so the app
  * has no need to identify anyone and does not.
  *
  * Opt in, and silent about it. Until [PollsEnabledKey] or [AnnouncementsEnabledKey] is true nothing
  * is fetched at all, so there is not even a request to explain. Each only shows what it is for.
+ * The one count sent without either is the Recap's first opening each year ([recapOpened]), and that
+ * one asks for [UsageCountEnabledKey] instead.
  */
 @Singleton
 class PollChecker @Inject constructor(
@@ -66,6 +86,25 @@ class PollChecker @Inject constructor(
         val label: String,
         /** Optional picture for this choice. */
         val imageUrl: String?,
+        /** "Other": picking it opens a box for the person's own words, sent with the answer. */
+        val other: Boolean = false,
+        /** The box's hint for an "Other" option; the app's own words when the document has none. */
+        val placeholder: String? = null,
+        /** The question asked right after this option is picked ("then"); null for none. */
+        val then: FollowUp? = null,
+    )
+
+    /**
+     * A question that comes right after its option is picked, in the same card, and goes in the same
+     * answer (PollFollowUps). One level only: its options never have one of their own.
+     */
+    data class FollowUp(
+        val question: String,
+        /** Optional longer explanation under the question. */
+        val body: String?,
+        val options: List<Option>,
+        /** True when more than one option may be chosen. */
+        val multiple: Boolean,
     )
 
     data class Poll(
@@ -123,6 +162,7 @@ class PollChecker @Inject constructor(
      *
      * [force] skips the rate limit, for the check button on the settings screen.
      */
+    @OptIn(DelicateCoroutinesApi::class)
     suspend fun check(force: Boolean = false): Poll? = withContext(Dispatchers.IO) {
         if (!Polls.isConfigured) return@withContext null
 
@@ -135,6 +175,8 @@ class PollChecker @Inject constructor(
             _currentAnnouncement.value = null
             return@withContext null
         }
+        // A document put on the phone to try a question before it goes out: see standIn.
+        standIn()?.let { return@withContext pick(it) }
         // Offline means the check could not be made, not that there is nothing to ask: a question
         // already fetched keeps showing, as it does when the fetch below fails.
         if (!context.isInternetConnected()) return@withContext restoreFromCache()
@@ -151,26 +193,63 @@ class PollChecker @Inject constructor(
             return@withContext restoreFromCache()
         }
 
-        val body = runCatching {
-            client.newCall(Request.Builder().url(Polls.POLLS_URL).build())
-                .execute().use { response ->
-                    if (!response.isSuccessful) return@runCatching null
-                    response.body?.string()
+        // The gist, intertune.app and the counter worker at once, the newest document the maintainer signed
+        // winning wherever it is, and GitLab only when those give nothing (SignedDocument). Only the signed
+        // part is read.
+        val highest = store.get(SignedNewsSeqKey, 0L)
+        val revoked = store.get(RevokedSigningKeysKey, emptySet())
+        val (hosts, lastResort) = sources()
+        // The address book at the same time and as often (AddressBook): where everything is now, the news's hosts
+        // included, from the next check. On its own, so a slow host of it never holds the news back.
+        GlobalScope.launch(Dispatchers.IO) { AddressBook.refresh(context, now) }
+        val walk = SignedSources.best(hosts, { SignedSources.fetch(it) }, lastResort) {
+            SignedDocument.open(it, SignedDocument.NEWS, SigningKeys.BUILT_IN, highest, revoked, now)
+        }
+        walk.notes.forEach { Log.i(TAG, it) }
+        val taken = walk.found?.accepted ?: run {
+            // Only stamp the clock once something actually answered, so one flaky moment does not
+            // suppress fetching for the whole interval. A signed document refused (an older copy) is
+            // an answer; nothing, or a page that is not a document (a hotel's sign-in), is not.
+            if (walk.answered) {
+                context.dataStore.edit {
+                    it[LastPollFetchKey] = now
+                    it[PollFetchVersionKey] = BuildConfig.VERSION_CODE
                 }
-        }.getOrNull() ?: run {
-            Log.i(TAG, "Poll fetch failed, leaving the last fetch time alone so it retries")
+            } else {
+                Log.i(TAG, "Poll fetch failed, leaving the last fetch time alone so it retries")
+            }
             return@withContext restoreFromCache()
         }
 
-        // Only stamp the clock once something actually answered, so one flaky moment does not
-        // suppress fetching for the whole interval.
         context.dataStore.edit {
             it[LastPollFetchKey] = now
-            it[CachedPollsJsonKey] = body
+            it[SignedNewsKey] = taken.payload
             it[PollFetchVersionKey] = BuildConfig.VERSION_CODE
+            // The unsigned copy kept by the builds before 0.13: never read again.
+            it.remove(CachedPollsJsonKey)
         }
+        SignedSources.remember(context, taken, SignedNewsSeqKey)
 
-        pick(body)
+        pick(taken.payload)
+    }
+
+    /**
+     * The hosts the document is fetched from, and the last resort: [Polls.SOURCES] and [Polls.LAST_RESORT],
+     * or on a debug build the lines of files/news-sources.txt while it is there (those after a line "then"
+     * being the last resort), to try a host that is down or a forged copy on an emulator
+     * (docs/announcements.md). Only adb (run-as) can put it there. Never in a release.
+     */
+    private fun sources(): Pair<List<String>, List<String>> {
+        if (BuildConfig.DEBUG) {
+            runCatching { File(context.filesDir, SOURCES_STAND_IN).takeIf { it.isFile }?.readLines() }.getOrNull()
+                ?.map { it.trim() }?.filter { it.isNotEmpty() && !it.startsWith("#") }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { lines ->
+                    val split = lines.indexOf("then").takeIf { it >= 0 } ?: lines.size
+                    return lines.take(split) to lines.drop(split + 1)
+                }
+        }
+        return Polls.SOURCES to Polls.LAST_RESORT
     }
 
     /**
@@ -187,10 +266,31 @@ class PollChecker @Inject constructor(
         }
     }
 
-    /** Re-reads the cached document and picks again, since what counts as unanswered has moved. */
+    /**
+     * A poll document on the phone itself, to try a question on a debug or preview build before it
+     * goes out (docs/announcements.md): files/poll-stand-in.json in the app's own storage, which only
+     * adb can put there (run-as). While it is there it is read in place of the gist, and nothing is
+     * sent: an answer goes to the log, so a test never lands among the real answers. Never in a
+     * release.
+     */
+    private fun standIn(): String? = if (!BuildConfig.DEBUG) null
+    else runCatching { File(context.filesDir, STAND_IN).takeIf { it.isFile }?.readText() }.getOrNull()
+
+    /**
+     * Re-reads the cached document and picks again, since what counts as unanswered has moved. Only the
+     * signed one taken last, and only until its expiry: past it nothing it said stands, its playback block
+     * included.
+     */
     private suspend fun restoreFromCache(): Poll? {
-        val cached = context.dataStore.get(CachedPollsJsonKey, "")
+        val cached = context.dataStore.get(SignedNewsKey, "")
         if (cached.isEmpty()) return null
+        if (!SignedDocument.inDate(cached, System.currentTimeMillis())) {
+            RemoteRoutes.read(null, BuildConfig.VERSION_CODE, 0L)
+            CheckedPictures.use(null)
+            _current.value = null
+            _currentAnnouncement.value = null
+            return null
+        }
         return pick(cached)
     }
 
@@ -202,6 +302,11 @@ class PollChecker @Inject constructor(
      */
     private suspend fun pick(json: String): Poll? {
         val store = context.dataStore
+        // The playback block rides in the same document: see RemoteRoutes. Read whatever the two
+        // switches say, since it is about playback and shows nothing.
+        RemoteRoutes.read(json, BuildConfig.VERSION_CODE, store.get(LastPollFetchKey, 0L))
+        // And the pictures' hashes, for whatever this document puts on screen: see CheckedPictures.
+        CheckedPictures.use(json)
         val answered = store.get(AnsweredPollIdsKey, emptySet())
         val dismissed = store.get(DismissedPollIdsKey, emptySet())
 
@@ -261,7 +366,13 @@ class PollChecker @Inject constructor(
                     val oo = optionsArr.optJSONObject(j) ?: return@mapNotNull null
                     val id = oo.optString("id").ifEmpty { return@mapNotNull null }
                     val label = oo.optString("label").ifEmpty { return@mapNotNull null }
-                    Option(id, label, oo.optString("image").ifEmpty { null })
+                    Option(
+                        id, label, oo.optString("image").ifEmpty { null },
+                        other = oo.optBoolean("other", false),
+                        placeholder = oo.optString("placeholder").ifEmpty { null },
+                        // With follow-ups off, "then" is ignored, as every older build ignores it.
+                        then = PollFollowUps.read(id, oo.optJSONObject("then")?.toString(), Unreleased.POLL_FOLLOW_UPS),
+                    )
                 }
                 if (options.isEmpty()) return@runCatching null
 
@@ -293,29 +404,16 @@ class PollChecker @Inject constructor(
      * asked a second time because a request failed, and a lost answer is a far smaller problem than
      * a modal that keeps reappearing.
      */
-    suspend fun answer(poll: Poll, optionIds: List<String>) = withContext(Dispatchers.IO) {
+    suspend fun answer(poll: Poll, optionIds: List<String>, otherText: String? = null) = withContext(Dispatchers.IO) {
         markAnswered(poll.id)
 
         if (!Polls.isConfigured) return@withContext
-        send(
-            Polls.UMAMI_EVENT,
-            JSONObject()
-                // Readable first, because this is what the dashboard shows in a column and
-                // "widget-2026-09" tells you nothing months later. The ids are sent too:
-                // they are the stable key, they survive rewording a question, and grouping
-                // on the text would split the moment a typo is fixed.
-                .put("poll", poll.question.take(MAX_PROPERTY_CHARS))
-                .put("poll_id", poll.id)
-                .put(
-                    "answer",
-                    optionIds.mapNotNull { id -> poll.options.firstOrNull { it.id == id }?.label }
-                        .sorted()
-                        .joinToString(", ")
-                        .take(MAX_PROPERTY_CHARS)
-                )
-                .put("answer_id", optionIds.sorted().joinToString(","))
-                .put("version", BuildConfig.VERSION_NAME),
-        )
+        val data = answerData(poll, optionIds, otherText, BuildConfig.VERSION_NAME)
+        if (standIn() != null) {
+            Log.i(TAG, "Stand-in document: answer kept on the phone, it would send $data")
+            return@withContext
+        }
+        send(Polls.UMAMI_EVENT, JSONObject(data))
     }
 
     /**
@@ -326,15 +424,8 @@ class PollChecker @Inject constructor(
      * request is one uncounted view, not a count that repeats.
      */
     suspend fun viewed(id: String, text: String, isAnnouncement: Boolean) = withContext(Dispatchers.IO) {
-        var first = false
-        context.dataStore.edit {
-            val seen = it[ViewedPollIdsKey].orEmpty()
-            if (id !in seen) {
-                it[ViewedPollIdsKey] = seen + id
-                first = true
-            }
-        }
-        if (!first || !Polls.isConfigured) return@withContext
+        val first = firstOpening(id)
+        if (!first || !Polls.isConfigured || standIn() != null) return@withContext
         send(
             Polls.UMAMI_VIEW_EVENT,
             JSONObject()
@@ -343,6 +434,43 @@ class PollChecker @Inject constructor(
                 .put("type", if (isAnnouncement) "announcement" else "poll")
                 .put("version", BuildConfig.VERSION_NAME),
         )
+    }
+
+    /**
+     * Counts the first opening of a year's InterTune Recap, once per install, exactly as [viewed]
+     * counts a banner's: the same event, the same four fields ([RecapCount]), no id, the same fixed
+     * User-Agent, written down before it is sent.
+     *
+     * A banner can only be opened by someone who said yes to news or to questions, since nothing
+     * is fetched otherwise. The Recap is worked out on the phone and opens for everyone, but its
+     * opening is counted only for someone who turned on Count this install (decided on 29 Nov 2026;
+     * for everyone from 24 Oct until then, in no release), where the count is named. A bare number,
+     * the same kind of count as a banner's, with nothing in it about the phone, the listening or
+     * the person.
+     */
+    suspend fun recapOpened(year: Int) = withContext(Dispatchers.IO) {
+        // Before anything is written down: a no records and sends nothing, and after a later yes
+        // the next opening counts.
+        if (!context.dataStore.get(UsageCountEnabledKey, false)) return@withContext
+        // Nor while a stand-in document is on the phone: nothing is sent then (standIn).
+        if (!firstOpening(RecapCount.id(year)) || !Polls.isConfigured || standIn() != null) return@withContext
+        send(Polls.UMAMI_VIEW_EVENT, JSONObject().apply { RecapCount.data(year, BuildConfig.VERSION_NAME).forEach { (k, v) -> put(k, v) } })
+    }
+
+    /**
+     * Writes [id] down as opened, and says whether it had not been before. Written before anything
+     * is sent, as with an answer: a failed request is one uncounted opening, not a count that repeats.
+     */
+    private suspend fun firstOpening(id: String): Boolean {
+        var first = false
+        context.dataStore.edit {
+            val seen = it[ViewedPollIdsKey].orEmpty()
+            if (id !in seen) {
+                it[ViewedPollIdsKey] = seen + id
+                first = true
+            }
+        }
+        return first
     }
 
     /** One Umami event, with the same fixed identity for every install. See [USER_AGENT]. */
@@ -357,7 +485,7 @@ class PollChecker @Inject constructor(
 
             client.newCall(
                 Request.Builder()
-                    .url("${Polls.UMAMI_URL}/api/send")
+                    .url("${Polls.COUNT_URL}/api/send")
                     // Umami drops requests with no proper User-Agent, and it also derives its own
                     // visitor figure from a hash of this and the address. A fixed string is used on
                     // purpose: nothing here varies by device, so nothing here identifies a device.
@@ -372,12 +500,12 @@ class PollChecker @Inject constructor(
                 if (!response.isSuccessful) {
                     Log.w(
                         TAG,
-                        "Umami refused $name: HTTP ${response.code} ${
+                        "The counter refused $name: HTTP ${response.code} ${
                             response.body?.string()?.take(200)
                         }"
                     )
                 } else {
-                    Log.i(TAG, "$name accepted by Umami")
+                    Log.i(TAG, "$name accepted by the counter")
                 }
                 response.isSuccessful
             }
@@ -407,6 +535,8 @@ class PollChecker @Inject constructor(
             it.remove(AnsweredPollIdsKey)
             it.remove(DismissedPollIdsKey)
             it.remove(CachedPollsJsonKey)
+            // Fetched again at the next check. The highest number taken stays: an older document is still refused.
+            it.remove(SignedNewsKey)
             it.remove(LastPollFetchKey)
             // Announcements too: once read one never came back, even for whoever wanted to look
             // at it again. What was counted stays counted, so reading it again sends nothing.
@@ -415,8 +545,44 @@ class PollChecker @Inject constructor(
         _current.value = null
     }
 
-    private companion object {
+    companion object {
         private const val TAG = "PollChecker"
+
+        /** The stand-in document's name in the app's files: see standIn. */
+        private const val STAND_IN = "poll-stand-in.json"
+
+        /** The stand-in list of hosts in the app's files, debug builds only: see sources. */
+        private const val SOURCES_STAND_IN = "news-sources.txt"
+
+        /**
+         * What one answer sends, every key of it: the question and its id, the labels and the ids
+         * picked, the app version, and the words typed for an "Other". A follow-up's picks are in
+         * answer_id only, as "<optionId>/<followUpOptionId>"; the labels stay the first question's, so
+         * its counts read the same in every build. Anything that is not a choice of this poll is left out.
+         */
+        internal fun answerData(poll: Poll, optionIds: List<String>, otherText: String?, version: String): Map<String, String> {
+            val first = optionIds.filter { id -> poll.options.any { it.id == id } }.distinct()
+            val ids = first + optionIds.filter { PollFollowUps.isPick(poll, first, it) }.distinct()
+            return linkedMapOf<String, String>().apply {
+                // Readable first, because this is what the dashboard shows in a column and
+                // "widget-2026-09" tells you nothing months later. The ids are sent too:
+                // they are the stable key, they survive rewording a question, and grouping
+                // on the text would split the moment a typo is fixed.
+                put("poll", poll.question.take(MAX_PROPERTY_CHARS))
+                put("poll_id", poll.id)
+                put(
+                    "answer",
+                    first.mapNotNull { id -> poll.options.firstOrNull { it.id == id }?.label }
+                        .sorted()
+                        .joinToString(", ")
+                        .take(MAX_PROPERTY_CHARS)
+                )
+                put("answer_id", ids.sorted().joinToString(","))
+                put("version", version)
+                // The words typed for an "Other" choice, as they were written.
+                otherText?.trim()?.takeIf { it.isNotEmpty() }?.let { put("text", it.take(MAX_PROPERTY_CHARS)) }
+            }
+        }
 
         /**
          * Polls change far less often than releases, so this floor is much higher than the update
@@ -438,7 +604,7 @@ class PollChecker @Inject constructor(
          * looks identical here and nothing in it identifies anybody.
          */
         /** Umami truncates long property values; keep well inside it rather than find out. */
-        private const val MAX_PROPERTY_CHARS = 400
+        private const val MAX_PROPERTY_CHARS = Polls.MAX_TEXT_CHARS
 
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) " +

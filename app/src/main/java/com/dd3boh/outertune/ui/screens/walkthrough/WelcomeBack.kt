@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
 import com.dd3boh.outertune.utils.rememberPreference
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -143,7 +145,8 @@ fun WelcomeBack(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .then(if (liquidGlass) Modifier.layerBackdrop(pageBackdrop) else Modifier)
+                // Not recorded while the glass is still (Battery use on Saver): the button does not read it then.
+                .then(if (liquidGlass && !LocalGlassStill.current) Modifier.layerBackdrop(pageBackdrop) else Modifier)
                 .fillMaxSize()
                 // Outside the scroll, so that nothing of the page is ever drawn under the
                 // navigation bar. Inside it the room for the bar came only at the end of the
@@ -200,16 +203,15 @@ fun WelcomeBack(
                     icon = thing.icon,
                     title = stringResource(thing.title),
                     body = stringResource(thing.body),
-                    action = stringResource(
-                        when (thing.action) {
-                            NewThingAction.ADD_WIDGET -> R.string.welcome_back_add_widget
-                            // Where the tile cannot be asked for, the home screen button is.
-                            NewThingAction.ADD_TILE ->
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) R.string.welcome_back_add_tile
-                                else R.string.welcome_back_add_widget
-                            NewThingAction.SHOW -> R.string.welcome_back_show
-                        }
-                    ),
+                    action = when (thing.action) {
+                        NewThingAction.ADD_WIDGET -> R.string.welcome_back_add_widget
+                        // Where the tile cannot be asked for, the home screen button is.
+                        NewThingAction.ADD_TILE ->
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) R.string.welcome_back_add_tile
+                            else R.string.welcome_back_add_widget
+                        NewThingAction.SHOW -> R.string.welcome_back_show
+                        NewThingAction.NONE -> null
+                    }?.let { stringResource(it) },
                     done = thing.id in seen,
                     onClick = { onShow(thing) },
                 )
@@ -252,7 +254,8 @@ fun WelcomeBack(
                     // button's colour, and no rim, which made small controls read as outlines.
                     if (liquidGlass) Modifier
                         .clip(CircleShape)
-                        .drawBackdrop(
+                        // Still on Saver: the wash alone, nothing behind it blurred.
+                        .then(if (LocalGlassStill.current) Modifier else Modifier.drawBackdrop(
                             backdrop = pageBackdrop,
                             shape = { CircleShape },
                             effects = {
@@ -261,7 +264,7 @@ fun WelcomeBack(
                             },
                             highlight = { null },
                             shadow = { null },
-                        )
+                        ))
                         .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f), CircleShape)
                     else Modifier
                 ),
@@ -366,18 +369,22 @@ fun WelcomeBanner(
  *
  * The button shows only [action], and is read out with the [title] after it. The tick is read as
  * the button's state and not as a picture inside it.
+ *
+ * The button stands under the words, at their start. Beside them it took a third of the card, and
+ * the sentence ran down a narrow column four or five lines long (26 Nov 2026). The icon stands at
+ * the top, beside the title, where a card with a button under its words would leave it floating.
  */
 @Composable
 private fun ThingCard(
     icon: ImageVector,
     title: String,
     body: String,
-    action: String,
+    action: String?,
     done: Boolean,
     heading: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val actionForThis = stringResource(R.string.welcome_back_action_for, action, title)
+    val actionForThis = action?.let { stringResource(R.string.welcome_back_action_for, it, title) }
     val seenState = stringResource(R.string.welcome_back_seen)
     ElevatedCard(
         modifier = Modifier
@@ -385,8 +392,8 @@ private fun ThingCard(
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 12.dp, bottom = 14.dp)
+            verticalAlignment = Alignment.Top,
+            modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 14.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -397,7 +404,10 @@ private fun ThingCard(
             Spacer(Modifier.width(16.dp))
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f)
+                // The title's first line centred on the icon: 24 of line height beside 28.
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 2.dp)
             ) {
                 Text(
                     text = title,
@@ -409,26 +419,28 @@ private fun ThingCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            Spacer(Modifier.width(8.dp))
-            FilledTonalButton(
-                onClick = onClick,
-                modifier = Modifier
-                    .widthIn(min = 64.dp)
-                    .semantics {
-                        contentDescription = actionForThis
-                        if (done) stateDescription = seenState
+                if (action != null && actionForThis != null) {
+                    Spacer(Modifier.height(8.dp))
+                    FilledTonalButton(
+                        onClick = onClick,
+                        modifier = Modifier
+                            .widthIn(min = 64.dp)
+                            .semantics {
+                                contentDescription = actionForThis
+                                if (done) stateDescription = seenState
+                            }
+                    ) {
+                        if (done) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        Text(action)
                     }
-            ) {
-                if (done) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
                 }
-                Text(action)
             }
         }
     }

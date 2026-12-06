@@ -22,6 +22,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
+    <!-- The Vibration setting's Strong (Unreleased.HAPTICS_FEEL): the app's own haptics, played through the vibrator as
+         touch feedback. Granted at install, nothing to prompt for. Taken out of a release while the setting is held back
+         (src/release/AndroidManifest.xml). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
       Song recognition only. Requested when the user starts listening, never at launch. It listens
@@ -32,7 +36,13 @@
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Song recognition of the phone's own sound: the projection it needs is held by a service of
+         that type (recognition/PhoneAudio). Nothing is projected without the user's yes each time. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Listen together's Scan button reads a room's QR code (RoomScanDialog), and asks for the camera only then. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
@@ -40,9 +50,39 @@
         <intent>
             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
         </intent>
+        <!-- Open file location (ui/menu/OpenFileLocation.kt): the file managers that can show a folder answer
+             four different intents, and from Android 11 an app sees only the apps it names here.
+             OpenFileLocationTest holds this list to the one in the code. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="content" android:host="com.android.externalstorage.documents" android:mimeType="vnd.android.document/directory" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="file" android:mimeType="resource/folder" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="file" android:mimeType="inode/directory" />
+        </intent>
+        <intent>
+            <action android:name="samsung.myfiles.intent.action.LAUNCH_MY_FILES" />
+        </intent>
     </queries>
+    <!--
+      requestLegacyExternalStorage: on Android 10 the app reads the phone's storage by the files'
+      paths, as on every other version. Without it Android 10 runs the app under scoped storage,
+      which keeps it from the files other apps wrote, while the scanners and the player open songs
+      by path: the library found no song there and a song on the phone did not play (upstream fixed
+      it in 44ae23618, "app: Fix file access on Q").
+      On Android 10 only (values-v29/storage_access.xml), never a plain true. Android 11 and later
+      ignore it, but an update that newly asks for it has the app's storage and music permissions
+      taken away (Android's revokeStoragePermissionsIfScopeExpanded): every song on the phone then
+      fails with "Permission denied" until music access is allowed again (#298).
+    -->
     <application
         android:name=".App"
+        android:requestLegacyExternalStorage="@bool/request_legacy_storage"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -53,6 +93,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OuterTune"
         android:enableOnBackInvokedCallback="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="tiramisu">
         <uses-library
             android:name="org.apache.http.legacy"
@@ -91,10 +132,105 @@
                 android:name="android.app.searchable"
                 android:resource="@xml/system_searchable" />
 
+            <!-- The app's own links, which the share page (intertune.app/s/) opens it with where a
+                 browser keeps YouTube's addresses to itself: Brave refuses a page's link to one
+                 while "Open YouTube links in Brave" is on (brave-browser#46614). YouTubeLink reads
+                 them as the same pages.
+
+                 Stays here whatever "Open links in InterTune" says (the links on OpenLinksActivity
+                 below follow it). The phone's own search hands the app intertune://play?v=... and
+                 intertune://playlist/..., the rows SystemSearchProvider serves, and it is the
+                 phone's search that builds that intent, so nothing here says it names this
+                 activity. And the app's own scheme is no web address: with two apps that take it,
+                 Android asks which one.
+
+                 A listening room's invite, intertune://together/<code> (together/RoomCode), comes in here too. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="intertune" />
+            </intent-filter>
+
+            <!-- Play from search: "play X" from a voice assistant, a car or an automation app, with
+                 the words in SearchManager.QUERY and no data. On the activity itself and not on
+                 OpenLinksActivity, so that "Open links in InterTune" never switches it off. The YouTube link
+                 filters used to name this action as well, but they also want a link, so a plain
+                 request never matched them; they no longer do. MainActivity hands the words to the
+                 media session. -->
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
+            <!-- Share filter -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+
+        <!--
+          The links the app opens for others: the share page's, YouTube's and YouTube Music's. They sit
+          on a small activity of their own, OpenLinksActivity, that hands the link to MainActivity and
+          is gone, so that the app can switch them off by itself (OpenLinks, the switch "Open links in
+          InterTune" in Settings), which the filters of MainActivity cannot be. The release app, a
+          Preview and a Debug build all declare these links and Android gives each link to one of them,
+          with no way to choose from inside the app; with this activity off, the others get them.
+
+          Why not an alias of MainActivity: the record of an activity that a link started under an alias
+          is named after the alias, and Android finishes the activities of a component that is disabled,
+          so turning the switch off from inside an app a link had started closed the app. Here nothing
+          that runs is ever named after the component the switch turns off.
+
+          Enabled here, so a build nobody has asked takes the links as it always did. What is not a
+          link to open stays on MainActivity itself: the launcher, the phone's search, play from
+          search, Share and the app's own scheme. The activity's name is in OpenLinks.COMPONENT, and
+          OpenLinksTest holds the two together.
+        -->
+        <activity
+            android:name=".OpenLinksActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <!-- The share page's links (intertune.app/s/#v=...), tapped in a chat or any other app, open
+                 here straight away once Android has checked intertune.app/.well-known/assetlinks.json,
+                 which names the app (verified domain by domain from Android 12). Without the app they
+                 stay the page. What to open is after the #, which a filter cannot see: YouTubeLink
+                 reads it. The page's two paths only, so the rest of the site stays in the browser: a
+                 pathPrefix of "/s" would take /sitemap.xml too. A song's page has its id in the path
+                 since the version after 0.12.6 (/s/v/<id>), so that chat apps can preview the song. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="intertune.app" />
+                <data android:path="/s" />
+                <data android:path="/s/" />
+                <data android:pathPrefix="/s/v/" />
+                <!-- A listening room's invite (together/RoomCode.webLink), the link Share sends. -->
+                <data android:pathPrefix="/together/" />
+            </intent-filter>
+
             <!-- Youtube filter -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
 
                 <category android:name="android.intent.category.DEFAULT" />
@@ -120,7 +256,6 @@
 
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
 
                 <category android:name="android.intent.category.DEFAULT" />
@@ -133,7 +268,6 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
-                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <action android:name="android.nfc.action.NDEF_DISCOVERED" />
 
                 <category android:name="android.intent.category.DEFAULT" />
@@ -142,29 +276,6 @@
                 <data android:scheme="vnd.youtube" />
                 <data android:scheme="vnd.youtube.launch" />
             </intent-filter>
-
-            <!-- Play from search: "play X" from a voice assistant, a car or an automation app, with
-                 the words in SearchManager.QUERY and no data. The YouTube filters above name this
-                 action too, but they also want a link, so a plain request never matched them.
-                 MainActivity hands the words to the media session. -->
-            <intent-filter>
-                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-
-            <!-- Share filter -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- The phone's own search asks this for suggestions from the library, readable only by a
@@ -194,6 +305,12 @@
                 <category android:name="androidx.car.app.category.SETTINGS" />
             </intent-filter>
         </service>
+
+        <!-- The car's tap on that cog, with a refusal of the screen caught instead of crashing (AutoSettingsLink). -->
+        <receiver
+            android:name=".playback.AutoSettingsReceiver"
+            android:enabled="${carScreens}"
+            android:exported="false" />
 
         <!-- The app's own screens in a car that draws a music app from templates (AutoCar). -->
         <service
@@ -238,14 +355,17 @@
           The home screen widget. Its updates come from the app itself as things happen, never on
           a timer, so nothing here wakes for a widget with nothing new to show.
         -->
-        <!-- What a widget holds, asked when it is dropped and answerable again from the launcher. -->
+        <!-- What a widget holds, asked when it is dropped and answerable again from the launcher. In a task
+             of its own: the launcher opens it with CLEAR_TASK, which in the app's task closed the app's
+             own screen behind it (seen 27 Oct 2026). -->
         <activity
             android:name=".widget.WidgetConfigActivity"
+            android:taskAffinity=""
             android:enabled="true"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/widget_label"
-            android:theme="@style/Theme.InterTune.WidgetConfig">
+            android:theme="${widgetConfigTheme}">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>
@@ -285,7 +405,36 @@
         <service
             android:name=".recognition.RecognitionService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|mediaProjection" />
+
+        <!--
+          Song on this phone: a Quick Settings tile that names the song in what is playing on the
+          phone without leaving it (recognition/PhoneSongTileService). Its tap shows only Android's
+          question to record, over the video, through an activity with nothing on it. Offered from
+          Android 10 only (values-v29/recognition_tiles.xml): before, the phone's sound cannot be had
+          and the tap did nothing.
+        -->
+        <service
+            android:name=".recognition.PhoneSongTileService"
+            android:enabled="@bool/phone_song_tile_offered"
+            android:exported="true"
+            android:icon="@drawable/ic_recognise_phone"
+            android:label="@string/recognition_phone_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+        <activity
+            android:name=".recognition.PhoneListenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!--
           The tile in Quick Settings and the button on the home screen open the recognition screen
@@ -297,6 +446,23 @@
             android:name=".recognition.RecognitionTileService"
             android:exported="true"
             android:icon="@drawable/ic_recognise"
+            android:label="@string/recognition_room_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+        <!--
+          The third tile, "What's playing?", asks which of the two in a small question over the
+          panel and starts the one tapped (recognition/RecognitionChoiceTileService).
+        -->
+        <service
+            android:name=".recognition.RecognitionChoiceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_recognise_ask"
             android:label="@string/recognise"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -328,6 +494,27 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+
+        <!--
+            What the app is while it converts downloaded songs to another format (ConvertHold): the
+            download service has stopped by then, and Android stops the work of an app with nothing
+            in the foreground once the person has left it. Started and stopped by the app alone.
+        -->
+        <service
+            android:name=".playback.downloadManager.ConvertHoldService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!--
+            The job media3's PlatformScheduler hands to Android when downloads have to wait (for
+            Wi-Fi, for charging, for storage): ExoDownloadService.getScheduler builds one in its
+            onCreate, and JobScheduler refuses a job whose service is not declared here, which
+            crashed the download service on start (issue #43). Bound by the system alone.
+        -->
+        <service
+            android:name="androidx.media3.exoplayer.scheduler.PlatformScheduler$PlatformSchedulerService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <meta-data
             android:name="com.google.android.gms.car.application"

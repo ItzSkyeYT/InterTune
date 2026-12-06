@@ -1,7 +1,6 @@
 # What this fork changes, and why
 
-Everything InterTune does that upstream `v0.10.1` does not, with the reasoning. The playback
-fix has its own page: [Why OuterTune 0.10.1 stops playing after ~30 seconds](403.md).
+What InterTune changed in upstream `v0.10.1` up to 0.11, with the reasoning. What came since is in [FEATURES.md](FEATURES.md) and in each version's [release notes](https://github.com/ItzSkyeYT/InterTune/releases). The playback fix has its own page: [Why OuterTune 0.10.1 stops playing after ~30 seconds](403.md).
 
 0.10.1's portrait now-playing screen is the reason this fork is based on 0.10.1 at all, and it
 is left alone. Liquid glass is the one thing below that restyles portrait chrome, and it is off
@@ -15,7 +14,7 @@ Every play is now a row in `listen`, opened when sound starts (not when the item
 
 The engine (`engine/`, plain Kotlin over plain rows, so the JVM tests run the shipped code) turns each listen into a value (engagement from time played, a skip that counts most near the middle, intent from how it started), folds the log once per build into per-song and per-artist numbers, and scores candidates on twelve features with eighteen weights: activation with ACT-R's recency, satiation, a growing gap, dormancy, a like, referral by the build's seeds, the artist's strength, novelty, cards passed over, co-occurrence with the session's artists, fit to the day part or the mood, and an artist crowding the week. Sixteen seeds from five pools, five lanes (related, again, artist, rediscover, explore) under fixed quotas, one card per version group, at most two per artist, three related per seed, half of each lane sampled at temperature one. Cards carry the two largest terms of their score as a caption. Rows are stored, so Home shows the last build at once; shadow builds run unseen under the other sources and are scored a day later against what was played.
 
-Learning: every shown card is an impression; a tap is matched to its listen by the moment of the tap; a card played grades by engagement, one played elsewhere within a day at half, one passed over at 0.3; the weights step by the error inside their bounds, pulled slowly to their priors, a penalty never turning positive, at most one unit of movement a day; a pick from a build's spare pool teaches pairwise. Everything is on a switch: the source (YouTube, library, Best recommendations, Try both, Off), Rank with your listening and Tidy Home rows (the only two on by default), Show reasons, Adventurousness, Familiarity, New songs only, context chips, exclusions with expiry and Undo, Rest songs I skip, Learn from listening, Forget a session or a day, Reset, Rebuild, Export, and a developer page with thirty constants and the collision report.
+Learning: every shown card is an impression; a tap is matched to its listen by the moment of the tap; a card played grades by engagement, one played elsewhere within a day at half, one passed over at 0.3; the weights step by the error inside their bounds, pulled slowly to their priors, a penalty never turning positive, at most one unit of movement a day; a pick from a build's spare pool teaches pairwise. Everything is on a switch: the source (YouTube, library, Best recommendations, Try both, Off), Rank with your listening and Tidy Home rows (the only two on by default), Show reasons, Adventurousness, Familiarity, context chips, exclusions with expiry and Undo, Rest songs I skip, Learn from listening, Forget a session or a day, Reset, Rebuild, Export, and a developer page with thirty constants and the collision report.
 
 YouTube's own shelf is chosen by name and by content, not by shape alone. The feed arrives in batches, several of its carousels are lists of songs to the parser, and the row was filled from whichever came last: a signed-in feed that ran Covers and remixes, Quick picks, Trending songs for you, Long listens put twenty hour-long mixes under the Quick picks heading. `QuickPicksShelf` takes the carousel whose title is the app's own localised word for Quick picks, else the first list of songs at least six in ten of which are under ten minutes, and a shelf found by title is never displaced by a later batch; a shelf found by content yields only to one found by title. Every song carousel is logged with its share of songs, so the choice can be read off logcat.
 
@@ -53,9 +52,7 @@ The buttons speak the same language as a headset. While the service is alive the
 
 ## Landscape and tablets
 
-Separate from the playback fix, the two-pane landscape now-playing screen got some work. The
-comparison shot on the [front page](../README.md) is the same track on the same device, taken
-back to back: upstream `v0.10.1` built from source, then this fork. The system bars are gone,
+Separate from the playback fix, the two-pane landscape now-playing screen got some work. The system bars are gone,
 the artwork is larger and sits against the outer edge instead of floating in the middle of its
 half, the type and transport controls are bigger, and the queue arrow sits at the bottom edge
 rather than in the gap beside the controls.
@@ -232,7 +229,7 @@ whole url for a YTM entry and is therefore never empty, so the branch that parse
 unreachable and every entry fell through to fuzzy title matching. Ids from `watch?v=` and
 `youtu.be/` now resolve, `&list=` and all.
 
-**3. Wi-Fi only downloads.** A setting under Storage, off by default. Uses media3's download
+**3. Wi-Fi only downloads.** A setting under Storage and downloads, off by default. Uses media3's download
 requirements rather than refusing the request, so a download asked for on mobile data is queued
 and starts on its own once an unmetered network appears. Unmetered rather than a literal Wi-Fi
 check, so an unmetered ethernet or hotspot counts and a metered Wi-Fi network correctly does not.
@@ -263,7 +260,7 @@ had diverged.
 
 ## Updates and onboarding
 
-InterTune is on no store, so it checks GitHub for a newer release and offers to install it. It
+InterTune isn't on Google Play, so it checks GitHub and intertune.app for a newer release and offers to install it. A copy installed from F-Droid gets its updates there. It
 asks whether you want that on the last page of first-time setup, and asks once in a dialogue if
 you are coming from an older build or a restored backup. It is off until you answer.
 
@@ -305,7 +302,7 @@ the first tap while the one inside the app did not.
 
 ## Downloading liked songs
 
-**Settings > Storage > Automatically download your liked songs**, with Off, On and Wi-Fi only, plus
+**Settings > Storage and downloads > Automatically download your liked songs**, with Off, On and Wi-Fi only, plus
 a **Download all liked songs now** button that catches up everything already liked. The button
 reports progress on its own row and stops when tapped again, the same shape as the loudness repair.
 
@@ -315,8 +312,8 @@ periodically see the whole liked library as missing, and a queued song never lea
 would watch. Upstream shipped this once and removed it because their version triggered from
 composition, so merely opening a song menu queued a download.
 
-Un-liking never deletes anything: one mis-tap on the heart in the media notification would otherwise
-destroy offline music with no undo. A download removed by hand stays removed, and only the catch-up
+Un-liking deletes nothing by default: one mis-tap on the heart in the media notification would otherwise
+destroy offline music with no undo. Since 0.13, **Remove the download with the like** changes that for the songs this setting downloaded, never for one downloaded by hand. A download removed by hand stays removed, and only the catch-up
 button brings it back, which its description says.
 
 Wi-Fi only gates whether anything is queued. It deliberately never writes media3's requirements,
@@ -380,6 +377,7 @@ still bites.
 - [#1171](https://github.com/OuterTune/OuterTune/issues/1171), the heart in a song's menu not
   changing when tapped. The sheet held a frozen copy of the row, so every tap also re-wrote
   "liked" and un-liking from there was impossible.
+- [#1251](https://github.com/OuterTune/OuterTune/issues/1251), sleep timer with fade-out. 0.10.1 already had the timer, in the player's overflow menu. It fades out now, and since 0.13 it can also stop at a clock time, or at the end of the album or the queue, with a notification that counts down and has +5 min, +15 min and Stop.
 - [#1046](https://github.com/OuterTune/OuterTune/issues/1046) and
   [#139](https://github.com/OuterTune/OuterTune/issues/139), the update check and automatic
   download of liked songs. Both shipped upstream and were deleted again before 0.10.1, leaving
@@ -388,7 +386,7 @@ still bites.
 ### Partly
 
 - [#735](https://github.com/OuterTune/OuterTune/issues/735), the playback megathread. It lists
-  five failures and this fixes one, the `403`. Logged-in playback, "not a bot", songs stuck at
+  five failures and this fixes one, the `403`. Since 0.11 playback can also ask as your account. "Not a bot", songs stuck at
   0:00 and network timeouts are unchanged.
 - [#116](https://github.com/OuterTune/OuterTune/issues/116), audio normalisation. The switch
   genuinely does nothing at all on 0.10.1, and it does something now. But levelling still only
@@ -398,9 +396,6 @@ still bites.
   be brought *up*, and that is neither solved nor planned.
 - [#1062](https://github.com/OuterTune/OuterTune/issues/1062), auto-download. Liked songs, yes.
   Adding a song to a playlist, no.
-- [#1251](https://github.com/OuterTune/OuterTune/issues/1251), sleep timer with fade-out.
-  0.10.1 already had the timer, in the player's overflow menu; the fade is what was missing.
-  No preset buttons and no countdown in the notification.
 - [#742](https://github.com/OuterTune/OuterTune/issues/742), keeping the screen on during
   playback. It falls out of the landscape player rather than being a setting: only while the
   full player is open, only in landscape, only while something is playing.
@@ -415,20 +410,17 @@ still bites.
 
 ### Explained, not fixed
 
-Streams are resolved signed out here, exactly as they are in upstream 0.10.1.
+Streams are asked for signed out first here, as they are in upstream 0.10.1.
 
 - [#972](https://github.com/OuterTune/OuterTune/issues/972), age-restricted tracks and anything
-  only your own account can play. Your login is never used to fetch a stream, so these still
+  only your own account can play. Since 0.11, when every other way is refused and you are signed in, InterTune also asks as you (Use my account to play), but YouTube doesn't always allow it, so some of them still
   fail. See [what it does not fix](403.md#what-it-does-not-fix).
 - [#1103](https://github.com/OuterTune/OuterTune/issues/1103), "Sign in to confirm you're not a
   bot". This is YouTube rate-limiting your public IP, not a client, account or song problem,
   and it cannot be fixed from inside the app. InterTune explains it in plain English on the
   player and stops background downloads and syncs hammering a connection that is already
   refusing them, but playback keeps failing until the block lifts on its own.
-- [#830](https://github.com/OuterTune/OuterTune/issues/830), downloads at about 50 kbps. Audio
-  quality on **Auto** deliberately takes the smallest stream whenever Android reports the
-  connection as metered, and bakes that choice into the file. Set it to **High** and download
-  the song again.
+- [#830](https://github.com/OuterTune/OuterTune/issues/830), downloads at about 50 kbps. Audio quality on **Auto** takes a middle stream (Opus at about 75 kbps) whenever Android reports the connection as metered, **Low** takes the smallest, and that choice is baked into the file. Since 0.13 downloads have a quality of their own: set **Download quality**, in Settings > Storage and downloads, to **High**, remove the song's download, and download it again.
 
 ### Not fixed
 

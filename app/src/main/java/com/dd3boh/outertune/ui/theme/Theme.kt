@@ -89,6 +89,15 @@ fun OuterTuneTheme(
     }
 }
 
+/**
+ * The player's own theme, for [themeColor] read here: when the song changes with the player open, only
+ * the player is made again for its colours, while the pages under it keep theirs until it is down
+ * (MainActivity's pagesThemeColor).
+ */
+@Composable
+fun PlayerTheme(darkTheme: Boolean, pureBlack: Boolean, highContrastCompat: Boolean, themeColor: () -> Color, content: @Composable () -> Unit) =
+    OuterTuneTheme(LocalContext.current, darkTheme, pureBlack, highContrastCompat, themeColor(), content)
+
 /** Material's own ripple alphas, with the focused state raised from 0.1 to stand out under a D-pad. */
 private val KeyFocusRippleAlpha = RippleAlpha(
     draggedAlpha = 0.16f,
@@ -139,8 +148,12 @@ private fun Bitmap.mainColours(everything: Boolean = false): Map<Int, Int> =
  * now means "no usable palette at all" rather than "the scorer was fussy".
  */
 fun Bitmap.extractGradientColors(): List<Color> {
+    // Without Palette's own filter, which drops near-white and near-black: a black-and-white cover then had no swatch at
+    // all and fell to the dark grey below, black beside Pure black (dvd, 20 Nov 2026). Score still leaves out greys
+    // for a cover that has colours, so only a cover with none takes its own white and black.
     val palette = Palette.from(this)
         .maximumColorCount(16)
+        .clearFilters()
         .generate()
 
     val extractedColors = palette.swatches.associate { it.rgb to it.population }

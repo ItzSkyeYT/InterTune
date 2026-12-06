@@ -1,6 +1,6 @@
 package com.dd3boh.outertune.ui.screens.artist
 
-import androidx.activity.compose.BackHandler
+import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -122,7 +122,7 @@ fun ArtistItemsScreen(
         selection.clear()
     }
     if (inSelectMode) {
-        BackHandler(onBack = onExitSelectionMode)
+        ScreenBackHandler(onBack = onExitSelectionMode)
     }
 
     val snackbarHostState = LocalSnackbarHostState.current
@@ -169,7 +169,8 @@ fun ArtistItemsScreen(
         ) {
             itemsIndexed(
                 items = itemsPage?.items?.filterIsInstance<SongItem>().orEmpty(),
-                key = { _, item -> item.hashCode() }
+                // YouTube can list a song twice; its place keeps the key unique, and a tap plays the place tapped (#53).
+                key = { index, item -> "${item.id}#$index" }
             ) { index, song ->
                 val onCheckedChange: (Boolean) -> Unit = {
                     haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
@@ -223,7 +224,8 @@ fun ArtistItemsScreen(
                                                 title = "Artist songs: ${song.artists.firstOrNull()?.name}",
                                                 items = itemsPage?.items.orEmpty()
                                                     .map { (it as SongItem).toMediaMetadata() },
-                                                startIndex = index
+                                                startIndex = index,
+                                                songPicked = true,
                                             ),
                                             origin = PlayOrigin.ARTIST,
                                         )
@@ -269,7 +271,8 @@ fun ArtistItemsScreen(
         ) {
             itemsIndexed(
                 items = itemsPage?.items.orEmpty(),
-                key = { _, item -> item.hashCode() }
+                // YouTube can list a song twice; its place keeps the key unique, and a tap plays the place tapped (#53).
+                key = { index, item -> "${item.id}#$index" }
             ) { index, item ->
                 itemsPage?.items?.map {it.id}
                 YouTubeGridItem(
@@ -290,7 +293,8 @@ fun ArtistItemsScreen(
                                         ListQueue(
                                             title = "Artist songs: ${item.artists.firstOrNull()?.name}",
                                             items = itemsPage?.items.orEmpty().map { (it as SongItem).toMediaMetadata() },
-                                            startIndex = index
+                                            startIndex = index,
+                                            songPicked = true,
                                         ),
                                         origin = PlayOrigin.ARTIST,
                                     )

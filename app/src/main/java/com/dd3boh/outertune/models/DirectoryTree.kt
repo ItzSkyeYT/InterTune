@@ -10,15 +10,14 @@ package com.dd3boh.outertune.models
 
 import android.util.Log
 import androidx.compose.ui.util.fastFirstOrNull
-import androidx.compose.ui.util.fastSumBy
 import com.dd3boh.outertune.constants.FolderSongSortType
 import com.dd3boh.outertune.constants.SCANNER_DEBUG
 import com.dd3boh.outertune.constants.SongSortType
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.ui.utils.uninitializedDirectoryTree
 import com.dd3boh.outertune.utils.fixFilePath
-import com.dd3boh.outertune.utils.numberToAlpha
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A tree representation of local audio files
@@ -28,7 +27,15 @@ import java.time.ZoneOffset
 class DirectoryTree(path: String, var culmSongs: CulmSongs) {
     companion object {
         const val TAG = "DirectoryTree"
-        var directoryUID = 0
+
+        /**
+         * Where each folder's number, the key of its row on the Folders tab, comes from: taken in one step and never
+         * reset. Trees are built on several threads at once (every folder on the back stack reads itself again after
+         * a removal, LocalRemoval), and a count set back to 0 or lost between two threads numbered two folders of one
+         * list alike, which closes the app ("Key was already used").
+         */
+        private val nextUid = AtomicInteger(0)
+        private val SLASHES = Regex("/{2,}")
     }
 
     /**
@@ -45,14 +52,9 @@ class DirectoryTree(path: String, var culmSongs: CulmSongs) {
     var subdirs = ArrayList<DirectoryTree>()
     var files = ArrayList<Song>()
 
-    val uid = directoryUID
+    val uid = nextUid.getAndIncrement()
 
     var isSkeleton = true
-
-    init {
-        // increment uid
-        directoryUID++
-    }
 
     /**
      * Instantiate a directory tree directly with songs
@@ -175,27 +177,8 @@ class DirectoryTree(path: String, var culmSongs: CulmSongs) {
     /**
      * Retrieve a list of all the songs in the current directory, adhering to sort preferences.
      */
-    fun toSortedList(sortType: FolderSongSortType, sortDescending: Boolean): List<Song> {
-        val songs = files.toMutableList()
-
-        // sort songs. Ignore any subfolder structure
-        songs.sortBy {
-            when (sortType) {
-                FolderSongSortType.CREATE_DATE -> numberToAlpha(it.song.inLibrary?.toEpochSecond(ZoneOffset.UTC) ?: -1L)
-                FolderSongSortType.MODIFIED_DATE -> numberToAlpha(it.song.getDateModifiedLong() ?: -1L)
-                FolderSongSortType.RELEASE_DATE -> numberToAlpha(it.song.getDateLong() ?: -1L)
-                FolderSongSortType.NAME -> it.song.title.lowercase()
-                FolderSongSortType.ARTIST -> it.artists.joinToString { artist -> artist.name }.lowercase()
-                FolderSongSortType.PLAY_COUNT -> numberToAlpha((it.playCount?.fastSumBy { it.count })?.toLong() ?: 0L)
-                FolderSongSortType.TRACK_NUMBER -> numberToAlpha(it.song.trackNumber?.toLong() ?: Long.MAX_VALUE)
-            }
-        }
-
-        if (sortDescending) {
-            songs.reverse()
-        }
-        return songs
-    }
+    fun toSortedList(sortType: FolderSongSortType, sortDescending: Boolean): List<Song> =
+        FolderSongOrder.sorted(files, sortType, sortDescending)
 
     /**
      * Retrieve a list of all the songs in the current directory including subdirectories, adhering to sort preferences.
@@ -315,7 +298,15 @@ class DirectoryTree(path: String, var culmSongs: CulmSongs) {
         return fixFilePath((parent + "/" + getSquashedDir()))
     }
 
-    fun getFullPath(): String = "$parent/$currentDir"
+    /**
+     * The folder's path, with one slash between names. A folder's own screen builds its tree with
+     * the whole path as the name and no parent (refreshLocal), and joined as they were the two gave
+     * "//storage/...": the top bar showed it, and the folder's menu counted no songs under it.
+     */
+    fun getFullPath(): String = "$parent/$currentDir".replace(SLASHES, "/")
+
+    /** The path of the folder this one is in, as the Folders screen's top bar shows it under the name. */
+    fun parentPathLine(): String = getFullPath().trimEnd('/').substringBeforeLast('/')
 
     /**
      * Crawl the directory tree, add the subdirectories with songs to the list

@@ -1,0 +1,7 @@
+{
+  "signed": {
+    "key": "66f3ad72a12aa8c6",
+    "payload": "eyJraW5kIjoiZG9ub3JzIiwic2VxIjoxNzk0NzQ0MDAwLCJleHBpcmVzIjoiMjAyNy0xMS0xNVQxMjowMDowMFoiLCJkb25vcnMiOlsiRGlzbW9ycGhpc20iLCJUb20gJiBKZXJyeSJdfQ==",
+    "sig": "MEUCIEaQukrWEwgXXAJhHWWIrWmn8Vd8nytHoz2nhI/na2cBAiEAtSymN/cIIure6BqqkNC4vMhQgPA7pibphUg5eWqT580="
+  }
+}

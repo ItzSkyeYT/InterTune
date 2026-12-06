@@ -23,25 +23,49 @@ object StreamCheck {
     /** How long after a failed try with a new visitorData before trying one again. */
     const val NEW_VISITOR_RETRY_MS = 10 * 60 * 1000L
 
+    /** What a stream check came to: see [verdict]. */
+    enum class Verdict { PASS, REFUSED, NO_ANSWER }
+
     /**
-     * Whether a url whose HEAD check got [status] goes to the player. Null means the check itself
-     * failed: no connection, a timeout.
+     * What the check of a stream url says: [Verdict.PASS] for a 2xx, [Verdict.REFUSED] for any
+     * other status YouTube sent, and [Verdict.NO_ANSWER] for null, a check that could not be made
+     * (no connection, a timeout).
      *
-     * The last client in the chain used to be taken without a check at all, and the last client is
-     * IOS. So whenever VISIONOS was refused, the listener got half a minute of every song and then
-     * "Source error (2004): Response code: 403", instead of the reason YouTube had actually given;
-     * and because a url had been found, the refusal was recorded as a success and the back off
-     * never heard about it. Reproduced on the emulator with 0.10.9.5 and a visitorData YouTube did
-     * not recognise, which VISIONOS refuses the way it refuses a distrusted network (issue #17).
-     *
-     * A check that could not be made is only grounds to try the next client. With none left, the
-     * url is still the best there is, so it goes to the player.
+     * The last two used to be one: a check that timed out sent the walk to the next client as a
+     * refusal did, and on 20 Oct 2026 a song sat silent for a minute while each client's check
+     * hung in turn, the network carrying /player in 0.2 s all the while. A refusal is YouTube's
+     * word on a client; no answer is the connection's, and says nothing of the address.
      */
-    fun accept(status: Int?, isLast: Boolean): Boolean = when (status) {
-        null -> isLast
-        in 200..299 -> true
-        else -> false
+    fun verdict(status: Int?): Verdict = when (status) {
+        null -> Verdict.NO_ANSWER
+        in 200..299 -> Verdict.PASS
+        else -> Verdict.REFUSED
     }
+
+    /** Whether a url whose check got [status] passed it. */
+    fun accept(status: Int?): Boolean = verdict(status) == Verdict.PASS
+
+    /**
+     * The clients whose address plays a song to its end without a po token: VISIONOS under each
+     * of its names. Probed on 27 Sep 2026; IOS and ANDROID stop at 512 KB.
+     */
+    val UNCHECKED_OK = setOf("VISIONOS", "VISIONOS_104", "VISIONOS_SAFARI")
+
+    /** Every client that serves whole songs: VISIONOS's names and the web client. The chain always keeps one. */
+    val FULL_STREAM = UNCHECKED_OK + "WEB_REMIX"
+
+    /**
+     * Whether an address whose check got no answer goes to the player all the same, from the
+     * client the walk knows as [label].
+     *
+     * Only VISIONOS's, whose addresses play to the end when they play at all, and only while the
+     * client is not resting after a refusal ([resting]) and the remote switch allows it
+     * ([allowedRemotely], see RemoteRoutes). Never IOS's or ANDROID's, which stop at 512 KB, and
+     * never a web client's, whose check is part of how it is asked. The player has its own
+     * limits, and a check still running in the background forgets an address it finds refused.
+     */
+    fun playsUnchecked(label: String, resting: Boolean, allowedRemotely: Boolean): Boolean =
+        label in UNCHECKED_OK && !resting && allowedRemotely
 
     /**
      * The message when the chain produced urls and every one of them was refused.
@@ -52,6 +76,43 @@ object StreamCheck {
      */
     fun refusalMessage(reason: String?, status: Int): String =
         reason?.takeIf { it.isNotBlank() } ?: "YouTube refused the stream (HTTP $status)"
+
+    /** YouTube's status for a request it will not answer without an account. */
+    private const val LOGIN_REQUIRED = "LOGIN_REQUIRED"
+
+    /**
+     * The bot check in YouTube's own words, for a walk that was turned away for a sign-in in
+     * words of its own or none (see [signInWanted]): the throttle and the error screen read
+     * these.
+     */
+    const val SIGN_IN_WORDS = "Sign in to confirm you’re not a bot"
+
+    /**
+     * The words a walk that found no stream fails with when YouTube turned it away for a sign-in,
+     * or null when it did not. [said] is what the fallback clients answered, as the walk kept it.
+     *
+     * Issue #124: on a VPN, signed in, five routes answered LOGIN_REQUIRED and the account's web
+     * client answered OK with an address the app could not decipher. The walk ended in that last
+     * answer, "Missing stream expire time", and the listener read "Unknown error" for every song,
+     * where the five routes had said what was the matter.
+     *
+     * Two things count, and only these:
+     *  - The bot check by its words, from any one client ([Throttle.looksLikeBlock], the rule the
+     *    throttle goes by): the others in the same walk may well say something else of the song.
+     *  - LOGIN_REQUIRED from every client that refused, in whatever words YouTube wrote it, so that
+     *    a change of wording does not turn it back into an unknown error. Not the age gate, which
+     *    is one song's, nor a song that is gone or private, which sign-in words go with too.
+     * A mixed answer, some asking for a sign-in and some saying something else, is not clear, and
+     * is left to the words the walk ends in.
+     */
+    fun signInWanted(said: List<PlayerResponse.PlayabilityStatus>): String? {
+        val refused = said.filter { it.status != "OK" }
+        refused.firstOrNull { Throttle.looksLikeBlock(it.reason) }?.let { return it.reason }
+        if (refused.isNotEmpty() && refused.all { it.status == LOGIN_REQUIRED && !Throttle.looksLikeAgeGate(it.reason) && !saysGone(it.reason) }) {
+            return refused.first().reason?.takeIf { it.isNotBlank() } ?: SIGN_IN_WORDS
+        }
+        return null
+    }
 
     /**
      * The visitorData to take from a /player answer, or null to keep the one the app has.
@@ -93,6 +154,9 @@ object StreamCheck {
     /** A playable answer whose address came in a cipher that could not be undone. */
     const val NOT_DECIPHERED = "address not deciphered"
 
+    /** The same when the n step did not answer in time: the connection's doing, not YouTube's script. */
+    const val NOT_DECIPHERED_IN_TIME = "address not deciphered (no answer)"
+
     /** A playable answer with no address in it at all, which is a client that streams over SABR only. */
     const val NO_ADDRESS = "no address"
 
@@ -113,12 +177,15 @@ object StreamCheck {
         checked: Boolean,
         lacking: String? = null,
         with: String? = null,
+        /** What was done with an address whose check did not answer: "played unchecked". */
+        note: String? = null,
     ): String =
         buildString {
             append(client).append(' ').append(playability ?: "no answer")
             if (lacking != null) append(", ").append(lacking)
             if (checked) append(", HEAD ").append(head?.toString() ?: "failed")
             if (checked && with != null) append(" with ").append(with)
+            if (note != null) append(", ").append(note)
         }
 
     /** What [resolveOnceFailure] decided to do about a chain that produced no usable stream. */
@@ -164,11 +231,16 @@ object StreamCheck {
      * song is gone" from "this client is no longer welcome": YouTube answers a client it has
      * retired with UNPLAYABLE as well, for every song at once, and reading that as the song being
      * gone would have the app looking for another copy of everything it is asked to play.
+     *
+     * A song taken down on a copyright claim reads "It was removed following a copyright removal
+     * request by ..." (30 Nov 2026: the answer of five of the six clients asked, while YouTube Music's
+     * web client says "Video unavailable"). No other word here is in that sentence: it showed as a
+     * raw error, and no other copy of the song was looked for.
      */
     private val GONE = listOf(
         "video is not available", "video unavailable", "video is unavailable",
         "video is private", "private video",
-        "has been removed", "no longer available", "terminated",
+        "has been removed", "copyright removal request", "no longer available", "terminated",
         "available in your country", "blocked it in your country",
         "requires payment", "only available to",
     )
@@ -193,6 +265,56 @@ object StreamCheck {
         unreached: Boolean,
     ): PlayerResponse.PlayabilityStatus? =
         fallbacks.firstOrNull()?.takeIf { !unreached && fallbacks.all { it.status != "OK" && saysGone(it.reason) } }
+
+    /**
+     * Whether the account is asked of a song at its turn, the last of the walk, where it used to be
+     * passed over because every client before it called the song gone: when what they said would
+     * call it gone ([unavailableSong] of [anonymous], [unreached] as there), the account has not
+     * been asked yet in this walk ([askedAlready]: a walk can go round again with a new
+     * visitorData), and the walk is for the song itself, not for another copy of it
+     * ([ofAnotherCopy], a stand-in's or a search's).
+     *
+     * On 21 Oct 2026 a song every client called "not available" was tapped thirteen times on a
+     * phone signed in, and never asked of the account, which YouTube Music may well play.
+     *
+     * Never when a request went unanswered or a client said anything but YouTube's words for a
+     * song that is gone, the bot check above all: the song is not called gone then either, and
+     * those keep their own ways (the player's retry, a new visitorData, the throttle).
+     *
+     * Nor while [othersGoneInARow], the other songs called gone since a stream last resolved,
+     * are [ACCOUNT_SPARED_AFTER] or more: a connection YouTube turns away calls every song gone
+     * (issue #28), and the account would be one more request for each of them, made with po
+     * tokens and a player script, at the moment the app is being turned away.
+     */
+    fun asksAccountBeforeGone(
+        anonymous: List<PlayerResponse.PlayabilityStatus>,
+        unreached: Boolean,
+        askedAlready: Boolean,
+        ofAnotherCopy: Boolean,
+        othersGoneInARow: Int,
+    ): Boolean = !askedAlready && !ofAnotherCopy && othersGoneInARow < ACCOUNT_SPARED_AFTER &&
+        unavailableSong(anonymous, unreached) != null
+
+    /** How many other songs called gone in a row spare the account: see [asksAccountBeforeGone]. */
+    const val ACCOUNT_SPARED_AFTER = 2
+
+    /**
+     * Whether YouTube Music's web client is asked of a song as a visitor at its turn, where it used
+     * to be passed over because every client before it called the song gone: on the same terms as
+     * the account ([asksAccountBeforeGone]), for a walk that has no account on the web client.
+     *
+     * YouTube's other clients call some songs "not available" that YouTube Music's web client plays
+     * whole: issue #82's kynPZKHJixA, UNPLAYABLE to VISIONOS and ANDROID_VR from France and as the
+     * US, played from WEB_REMIX on the emulator (5 Nov 2026). A song called gone is passed over
+     * now, whatever the listener's skip setting (GoneSkip), so the word has to be every client's.
+     */
+    fun asksWebBeforeGone(
+        anonymous: List<PlayerResponse.PlayabilityStatus>,
+        unreached: Boolean,
+        askedAlready: Boolean,
+        ofAnotherCopy: Boolean,
+        othersGoneInARow: Int,
+    ): Boolean = asksAccountBeforeGone(anonymous, unreached, askedAlready, ofAnotherCopy, othersGoneInARow)
 
     /**
      * Whether a fallback client's failed request leaves it open what has become of the song, for

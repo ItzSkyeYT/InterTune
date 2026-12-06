@@ -9,12 +9,12 @@
 
 package com.dd3boh.outertune.ui.player
 
-import android.annotation.SuppressLint
+import androidx.compose.ui.draw.shadow
+import com.dd3boh.outertune.ui.utils.LocalPlainDock
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -64,6 +66,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.MiniPlayerHeight
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.ui.component.button.IconButton
 import kotlin.math.roundToInt
@@ -76,6 +79,7 @@ import com.dd3boh.outertune.ui.utils.keyboardClickable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.dd3boh.outertune.ui.utils.rememberGlassSpec
+import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.utils.rememberPreference
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -83,9 +87,14 @@ import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
+/**
+ * [position] is asked where the song is each time the progress line is drawn. Handed in as a
+ * number, it had the whole bar composed again at every tick of the player's clock, twice a second
+ * on every screen, for a line two pixels high that is drawn without composing anything.
+ */
 @Composable
 fun MiniPlayer(
-    position: Long,
+    position: () -> Long,
     duration: Long,
     modifier: Modifier = Modifier,
     /** Opens the player from the keys: the centre key on the title. Touch opens it from the sheet around this. */
@@ -103,6 +112,9 @@ fun MiniPlayer(
 
     val glass = rememberGlassSpec()
     val glassOn = glass != null
+    // Below Android 13 with Liquid glass on: the same floating panel, a plain pane instead of glass.
+    val plain = !glassOn && LocalPlainDock.current
+    val floats = glassOn || plain
     val glassShape = RoundedCornerShape(24.dp)
     // Slightly more opaque than the dock: this panel carries two lines of text over whatever the
     // library happens to be showing, so it is the first place a section heading bleeds through.
@@ -125,8 +137,9 @@ fun MiniPlayer(
                 if (glassOn) {
                     Modifier
                         .padding(horizontal = 8.dp, vertical = 2.dp)
-                        .drawBackdrop(
-                            backdrop = glass!!.backdrop,
+                        // Still on Saver: the same panel, a frosted pane, nothing behind it read (GlassSpec.still).
+                        .then(if (glass!!.still) Modifier.stillGlass { glassShape }.background(glass.stillFill(), glassShape) else Modifier.drawBackdrop(
+                            backdrop = glass.backdrop,
                             shape = { glassShape },
                             effects = {
                                 vibrancy()
@@ -140,20 +153,25 @@ fun MiniPlayer(
                                     chromaticAberration = true
                                 )
                             }
-                        )
+                        ))
                         .background(glassTint, glassShape)
+                } else if (plain) {
+                    Modifier
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .shadow(4.dp, glassShape)
+                        .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), glassShape)
                 } else Modifier
             )
     ) {
         PlaybackOrder {
             LinearProgressIndicator(
-                progress = { (position.toFloat() / duration).coerceIn(0f, 1f) },
+                progress = { (position().toFloat() / duration).coerceIn(0f, 1f) },
                 drawStopIndicator = { },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (glassOn) 20.dp else 0.dp)
+                    .padding(horizontal = if (floats) 20.dp else 0.dp)
                     .height(2.dp)
-                    .then(if (glassOn) Modifier.clip(CircleShape) else Modifier)
+                    .then(if (floats) Modifier.clip(CircleShape) else Modifier)
                     .align(Alignment.BottomCenter),
             )
         }
@@ -163,7 +181,9 @@ fun MiniPlayer(
             // consumed. Inert while nothing passed one; not inert once the glass lands above.
             modifier = Modifier.fillMaxSize(),
         ) {
-            val iconButtonColor = MaterialTheme.colorScheme.onSecondaryContainer
+            // The title's own colour: the buttons sit on the same panel and read as well as it does.
+            // onSecondaryContainer made them black on the black panel on a Pixel 11 Pro (#104).
+            val iconButtonColor = MaterialTheme.colorScheme.onSurface
             Box(
                 Modifier
                     .weight(1f)
@@ -204,6 +224,9 @@ fun MiniPlayer(
                         )
                     }
 
+                    // A guest who listens in a room: a mute in the play button's place (RoomListen, 26 Nov 2026).
+                    val muteButton by playerConnection.roomMuteButton.collectAsState()
+                    val muted by playerConnection.roomMuted.collectAsState()
                     IconButton(
                         onClick = {
                             // Same three-tap bug as the full player. The connection loads the saved queue
@@ -212,12 +235,20 @@ fun MiniPlayer(
                         }
                     ) {
                         Icon(
-                            imageVector = if (playbackState == Player.STATE_ENDED) Icons.Rounded.Replay else if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = when {
+                                muteButton -> if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp
+                                playbackState == Player.STATE_ENDED -> Icons.Rounded.Replay
+                                isPlaying -> Icons.Rounded.Pause
+                                else -> Icons.Rounded.PlayArrow
+                            },
                             tint = iconButtonColor,
                             // The three buttons were bare pictures: a screen reader had nothing to read out
                             // for them, and nothing that drives the app by what is on screen could find
                             // them. They are named as the widget names its own.
-                            contentDescription = stringResource(if (isPlaying) R.string.widget_pause else R.string.widget_play)
+                            contentDescription = when {
+                                muteButton -> stringResource(if (muted) R.string.together_unmute else R.string.together_mute)
+                                else -> stringResource(if (isPlaying) R.string.widget_pause else R.string.widget_play)
+                            }
                         )
                     }
 
@@ -228,7 +259,7 @@ fun MiniPlayer(
                                 playerConnection.service.queueBoard.setCurrQueue()
                                 playerConnection.player.playWhenReady = true
                             }
-                            playerConnection.player.seekToNext()
+                            playerConnection.skipToNext(playerConnection.player)
                         }
                     ) {
                         Icon(
@@ -243,7 +274,6 @@ fun MiniPlayer(
     }
 }
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun MiniMediaInfo(
     mediaMetadata: MediaMetadata,
@@ -261,7 +291,9 @@ fun MiniMediaInfo(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
     ) {
-        BoxWithConstraints(
+        // A plain Box: the size of the cover is known (px, above), and nothing in it asks for
+        // its constraints.
+        Box(
             modifier = Modifier
                 .padding(6.dp)
                 .size(48.dp)
@@ -305,6 +337,9 @@ fun MiniMediaInfo(
                     }
                 }
             }
+
+            // A room's or a cast's sign on the cover's corner, wherever the app is (CAST_AT_TOP).
+            if (Unreleased.CAST_AT_TOP) MiniPlayerBadge()
         }
 
         Column(

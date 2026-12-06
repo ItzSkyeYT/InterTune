@@ -7,7 +7,6 @@
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,17 +18,23 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SmartButton
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.dd3boh.outertune.ui.player.pinLabel
+import com.dd3boh.outertune.ui.player.pinOffered
+import com.dd3boh.outertune.ui.player.pinPainter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -37,10 +42,22 @@ import com.dd3boh.outertune.R
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import com.dd3boh.outertune.constants.PlayerButtonsStyle
 import com.dd3boh.outertune.constants.PlayerButtonsStyleKey
+import com.dd3boh.outertune.constants.QueueBackClosesPlayerKey
+import com.dd3boh.outertune.constants.PlayerPinsKey
+import com.dd3boh.outertune.constants.PlayerMenuPlaceKey
+import com.dd3boh.outertune.ui.player.MenuPlaces
+import com.dd3boh.outertune.ui.player.PinPlace
+import com.dd3boh.outertune.ui.player.PlayerPin
+import com.dd3boh.outertune.ui.player.PlayerPins
 import com.dd3boh.outertune.constants.QueueButtonKey
+import com.dd3boh.outertune.constants.OutputPillKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.utils.rememberEnumPreference
+import com.dd3boh.outertune.ui.screens.settings.settingRow
+import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.utils.rememberPreference
 
 /**
@@ -55,7 +72,24 @@ fun ColumnScope.PlayerButtonsFrag() {
         defaultValue = PlayerButtonsStyle.CLASSIC
     )
 
+    // Off keeps the sheet pulled up from the bottom of the player, as it has always been. On puts
+    // a queue button with the others: beside lyrics under the controls in Connected, and first in
+    // the row by the title in Classic.
+    val (queueAsButton, onQueueAsButtonChange) = rememberPreference(QueueButtonKey, defaultValue = false)
+
+    // Which buttons stay on the player outside its menu, for the style chosen above (issue #27):
+    // a chip each, in the places that style has. Today's until somebody chooses.
+    val (pinsRaw, onPinsRawChange) = rememberPreference(PlayerPinsKey, defaultValue = "")
+    val pins = remember(pinsRaw) { PlayerPins.read(pinsRaw) }
+
+    // The three-dots button is at the top or at the bottom of the player, never off it (MenuPlaces): where the
+    // style has always had it until somebody moves it in the editor. Its row of Top and Bottom chips went on 28 Nov
+    // 2026 (his "I forgot to remove the toggle"); what they stored is read as before, so Bottom picked there stays.
+    val (menuPlaceRaw, onMenuPlaceRawChange) = rememberPreference(PlayerMenuPlaceKey, defaultValue = "")
+    val menuPlace = MenuPlaces.read(menuPlaceRaw, buttonsStyle)
+
     PreferenceEntry(
+        modifier = Modifier.settingRow(R.string.player_buttons_style),
         title = { Text(stringResource(R.string.player_buttons_style)) },
         description = stringResource(R.string.player_buttons_style_description),
         icon = { Icon(Icons.Rounded.SmartButton, null) },
@@ -84,15 +118,13 @@ fun ColumnScope.PlayerButtonsFrag() {
                         onClick = { onButtonsStyleChange(style) }
                     )
             ) {
-                Image(
-                    painter = painterResource(
-                        when (style) {
-                            PlayerButtonsStyle.CLASSIC -> R.drawable.player_buttons_classic
-                            PlayerButtonsStyle.CONNECTED -> R.drawable.player_buttons_connected
-                        }
-                    ),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillWidth,
+                // Drawn from the buttons pinned for that style, so it never shows one the player has not got.
+                PlayerStyleSample(
+                    style = style,
+                    pins = pins,
+                    queueButton = queueAsButton,
+                    menuPlace = MenuPlaces.read(menuPlaceRaw, style),
+                    icon = { pinPainter(it, on = it == PlayerPin.LIKE) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
@@ -119,15 +151,77 @@ fun ColumnScope.PlayerButtonsFrag() {
         }
     }
 
-    // Off keeps the sheet pulled up from the bottom of the player, as it has always been. On puts
-    // a queue button with the others: beside lyrics under the controls in Connected, and first in
-    // the row by the title in Classic.
-    val (queueAsButton, onQueueAsButtonChange) = rememberPreference(QueueButtonKey, defaultValue = false)
+    val places = if (buttonsStyle == PlayerButtonsStyle.CLASSIC) listOf(PinPlace.CLASSIC)
+    else listOf(PinPlace.CONNECTED_TITLE, PinPlace.CONNECTED_ROW)
+    // The row, the editor and the way back to the default under one mark, for the tour from What's new: its bubble is
+    // about the editor, and with the row alone marked it would stand over it.
+    Column(Modifier.fillMaxWidth().tourTarget(Tour.SETTING_PLAYER_PINS)) {
+        PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.player_pins),
+            title = { Text(stringResource(R.string.player_pins)) },
+            icon = { Icon(Icons.Rounded.PushPin, null) },
+            // Back to the buttons the style shown has always had (his ask of 18 Oct 2026). Always there, and only
+            // greyed out while nothing differs, so the way back is never hidden.
+            trailingContent = {
+                TextButton(
+                    enabled = PlayerPins.changed(pins, places),
+                    onClick = { onPinsRawChange(PlayerPins.write(PlayerPins.reset(pins, places))) },
+                ) { Text(stringResource(R.string.player_pins_reset)) }
+            },
+            onClick = null
+        )
+        // Ti-Die's ask of 26 Nov 2026, mock 2 his pick: a box per place shaped like that bar of the player, the buttons
+        // not shown as tiles, dragged or tapped where they go. Stored as the chips stored it, so no choice changes.
+        PlayerButtonsEditor(
+            pins = pins,
+            places = places,
+            // Classic has one fewer while the queue has a circle there; the cast button always has room.
+            most = { place -> if (place == PinPlace.CLASSIC) PlayerPins.classicMost(queueAsButton) else place.most },
+            // Every entry of the player's menu, Listen together where rooms are, cast where there is casting.
+            available = PlayerPin.entries.filter { pinOffered(it) },
+            queueButton = queueAsButton,
+            // The three-dots button where its place, Top or Bottom, has it: in that bar of the player, or in Classic's
+            // corner. The editor is the one way to move it since its own row of Top and Bottom left (28 Nov 2026).
+            menuAt = menuPlace,
+            menuBar = { MenuPlaces.barOf(buttonsStyle, it) },
+            onMenuMove = { onMenuPlaceRawChange(MenuPlaces.write(menuPlaceRaw, buttonsStyle, it)) },
+            onPinsChange = { onPinsRawChange(PlayerPins.write(it)) },
+            name = { pinLabel(it) },
+            icon = { pinPainter(it, on = it == PlayerPin.LIKE) },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+        )
+    }
     SwitchPreference(
+        modifier = Modifier.settingRow(R.string.queue_button),
         title = { Text(stringResource(R.string.queue_button)) },
-        description = stringResource(R.string.queue_button_description),
         icon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
         checked = queueAsButton,
         onCheckedChange = onQueueAsButtonChange
     )
+
+    // Off keeps Back from the queue going to the song first, as it always has. On, Back from the
+    // queue closes the whole player and leaves the queue open in it, so the player opens on the
+    // queue next time, after a restart too (issue #30).
+    val (backClosesPlayer, onBackClosesPlayerChange) = rememberPreference(QueueBackClosesPlayerKey, defaultValue = false)
+    SwitchPreference(
+        modifier = Modifier.settingRow(R.string.queue_back_closes_player),
+        title = { Text(stringResource(R.string.queue_back_closes_player)) },
+        icon = { Icon(Icons.Rounded.KeyboardDoubleArrowDown, null) },
+        checked = backClosesPlayer,
+        onCheckedChange = onBackClosesPlayerChange
+    )
+
+    // Off by default, his pick of 15 Nov 2026: the cast button at the player's top right and nothing
+    // under the controls. On gives back the pill that names where the music plays ("the pill should
+    // be toggleable"). Only where casting is, and with the pick (CAST_AT_TOP): without it the pill is always there.
+    if (Unreleased.CASTING && Unreleased.CAST_AT_TOP) {
+        val (outputPill, onOutputPillChange) = rememberPreference(OutputPillKey, defaultValue = false)
+        SwitchPreference(
+            modifier = Modifier.settingRow(R.string.output_pill),
+            title = { Text(stringResource(R.string.output_pill)) },
+            icon = { Icon(Icons.Rounded.Speaker, null) },
+            checked = outputPill,
+            onCheckedChange = onOutputPillChange
+        )
+    }
 }

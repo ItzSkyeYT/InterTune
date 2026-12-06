@@ -27,10 +27,40 @@ class WidgetSnapshotTest {
         updatedAt = 1_789_000_000_000L,
     )
 
+    /**
+     * After an update of the app the file still said playing, and the redrawn widget offered pause
+     * over silence (the Pixel 5, 5 Nov 2026): with no player running, it is drawn paused, and nothing
+     * else about it changes. With the player running, the file is the player's own word.
+     */
+    @Test
+    fun `with no player running a widget is drawn paused, whatever the file says`() {
+        val playing = snapshot()
+        assertEquals(playing.copy(isPlaying = false), playing.withPlayer(running = false))
+        assertEquals(playing, playing.withPlayer(running = true))
+        val paused = playing.copy(isPlaying = false)
+        assertEquals(paused, paused.withPlayer(running = false))
+        assertEquals(paused, paused.withPlayer(running = true))
+        // Both ways in: the first draw of a session and the write a new widget makes.
+        val store = java.io.File("src/main/java/com/dd3boh/outertune/widget/WidgetStore.kt").readText()
+        assertTrue("read(context).withPlayer(MusicService.isRunning)).also { _drawn.value = it }" in store)
+        assertTrue("var snapshot = read(context).withPlayer(MusicService.isRunning)" in store.substringAfter("suspend fun hydrate("))
+    }
+
     @Test
     fun `a snapshot survives the trip to disk and back`() {
         val back = WidgetCodec.decode(WidgetCodec.encode(snapshot()))
         assertEquals(snapshot(), back)
+    }
+
+    @Test
+    fun `the heart of what is playing survives the trip to disk, and a file from before it reads as not liked`() {
+        val liked = snapshot().copy(isLiked = true)
+        assertEquals(liked, WidgetCodec.decode(WidgetCodec.encode(liked)))
+        // Written before the heart: three fields on the first line, not four.
+        val old = WidgetCodec.decode("1\nat\t7\t1\nnow\tabc\tRosanna\tToto\t\t\t302\t0\n")
+        assertEquals("Rosanna", old.nowPlaying?.title)
+        assertTrue(old.isPlaying)
+        assertFalse(old.isLiked)
     }
 
     @Test
@@ -115,6 +145,15 @@ class WidgetSnapshotTest {
     }
 
     @Test
+    fun `a list's first song's big cover counts as in use, for Big cover with a list alone`() {
+        val first = song.copy(id = "first1", artPath = "/art/first1_128c.png")
+        val snap = WidgetSnapshot(picks = listOf(first, song.copy(id = "second1")))
+        val inUse = snap.artPathsInUse { id -> "/art/${id}_320c.png" }
+        assertTrue("/art/first1_320c.png" in inUse)
+        assertFalse("/art/second1_320c.png" in inUse)
+    }
+
+    @Test
     fun `nothing playing means no big cover to protect`() {
         assertTrue(WidgetSnapshot().artPathsInUse { "/never/$it" }.isEmpty())
     }
@@ -139,8 +178,29 @@ class WidgetSnapshotTest {
 
     @Test
     fun `a flat widget keeps a small cover until it is too flat for one`() {
-        assertTrue(WidgetLayout.plan(400, 60, WidgetSettings(), 6).cover > 0)
-        assertEquals(0, WidgetLayout.plan(400, 40, WidgetSettings(), 6).cover)
-        assertEquals(0, WidgetLayout.plan(400, 60, WidgetSettings(showArtwork = false), 6).cover)
+        assertTrue(WidgetLayout.plan(400, 60, WidgetSettings(), 6).coverW > 0)
+        assertEquals(32, WidgetLayout.plan(400, 40, WidgetSettings(), 6).coverW)
+        assertEquals(0, WidgetLayout.plan(400, 36, WidgetSettings(), 6).coverW)
+        assertEquals(0, WidgetLayout.plan(400, 60, WidgetSettings(showArtwork = false), 6).coverW)
+    }
+
+    @Test
+    fun `Up next and the shuffle survive the trip to disk, and a file from before them reads without`() {
+        val queued = snapshot().copy(isShuffled = true, upNext = listOf(song.copy(id = "n1", title = "Next"), song.copy(id = "n2", title = "After")))
+        assertEquals(queued, WidgetCodec.decode(WidgetCodec.encode(queued)))
+        assertEquals(7, queued.songs().size)
+        // Written before them: four fields on the first line, and no line of the kind "next".
+        val old = WidgetCodec.decode("1\nat\t7\t1\t1\nnow\tabc\tRosanna\tToto\t\t\t302\t0\n")
+        assertTrue(old.isLiked)
+        assertFalse(old.isShuffled)
+        assertTrue(old.upNext.isEmpty())
+        // Nothing playing has nothing up next.
+        assertTrue(WidgetCodec.decode(WidgetCodec.encode(WidgetSnapshot(upNext = queued.upNext))).upNext.isEmpty())
+    }
+
+    @Test
+    fun `Up next's covers count as in use`() {
+        val snap = WidgetSnapshot(nowPlaying = song, upNext = listOf(song.copy(id = "n1", artPath = "/art/n1_128c.png")))
+        assertTrue("/art/n1_128c.png" in snap.artPathsInUse { "/art/${it}_320c.png" })
     }
 }

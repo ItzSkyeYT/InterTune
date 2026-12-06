@@ -1,9 +1,12 @@
 package com.dd3boh.outertune.ui.menu
 
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Block
 import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.utils.ActivityLog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -55,7 +58,12 @@ import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
+import com.dd3boh.outertune.utils.scanners.LocalRemoval
+import androidx.compose.material.icons.rounded.Group
+import android.widget.Toast
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.SyncMode
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
@@ -65,7 +73,11 @@ import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistSong
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toMediaItem
+import com.dd3boh.outertune.models.DislikePlan
+import com.dd3boh.outertune.models.DontPlay
 import com.dd3boh.outertune.models.toMediaMetadata
+import com.dd3boh.outertune.playback.downloadManager.ExportItem
+import com.dd3boh.outertune.playback.holdsWhole
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.button.IconButton
@@ -74,16 +86,23 @@ import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.ArtistDialog
 import com.dd3boh.outertune.ui.dialog.DetailsDialog
+import com.dd3boh.outertune.ui.dialog.ExportSheet
 import com.dd3boh.outertune.ui.dialog.TextFieldDialog
 import com.dd3boh.outertune.utils.ShareLinks
+import com.dd3boh.outertune.utils.removeFromYouTubePlaylist
 import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.utils.makeTimeString
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.syncCoroutine
+import com.dd3boh.outertune.utils.Toaster
 import com.zionhuang.innertube.YouTube
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.component.Feel
+import com.dd3boh.outertune.ui.player.likeName
 
 @Composable
 fun SongMenu(
@@ -122,7 +141,7 @@ fun SongMenu(
      */
     val songState = remember(originalSong.id) { database.song(originalSong.id) }.collectAsState(initial = originalSong)
     val song = songState.value ?: originalSong
-    val download by LocalDownloadUtil.current.getDownload(originalSong.id).collectAsState(initial = null)
+    val download by remember(originalSong.id) { downloadUtil.getDownload(originalSong.id) }.collectAsState(initial = null)
     val coroutineScope =
         CoroutineScope(syncCoroutine) // rememberCoroutineScope has exception "rememberCoroutineScope left the composition"
 
@@ -144,6 +163,22 @@ fun SongMenu(
     var showDetailsDialog by rememberSaveable {
         mutableStateOf(false)
     }
+    var showExportSheet by remember { mutableStateOf(false) }
+    // On the phone, so that an export has something to export: downloaded, or in the song cache whole (Unreleased.DOWNLOAD_FORMATS).
+    val onPhone = remember(song.id, download) {
+        downloadUtil.isDownloaded(song.id) || runCatching { playerConnection.service.playerCache.holdsWhole(song.id) }.getOrDefault(false)
+    }
+    var showBlockArtist by rememberSaveable { mutableStateOf(false) }
+    val blockable = remember(song.artists) { blockChoices(song.artists) }
+    val dontPlay = if (Unreleased.ARTIST_BLOCK) rememberDontPlay() else DontPlay.NONE
+    // A file of the phone's: the line Excluded scan paths gets for it, so that Remove from library holds through
+    // every scan (LocalRemoval). Null on a volume the folder picker does not know: then nothing is offered.
+    val snackbarHostState = LocalSnackbarHostState.current
+    val localAddress = remember(song.song.localPath) {
+        if (Unreleased.LOCAL_REMOVE && song.song.isLocal) song.song.localPath?.let { LocalRemoval.addressOf(context, it) } else null
+    }
+    // Not while a scan runs: it read Excluded scan paths at its start and would bring the song back (LocalRemoval.afterScan).
+    val scanBusy = LocalRemoval.scanning(LocalMediaScanner.scannerState.collectAsState().value)
 
     ListItem(
         title = song.song.title,
@@ -162,11 +197,16 @@ fun SongMenu(
             )
         },
         trailingContent = {
+            val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
+                    // Under the Vibration setting's Strong a like is two clicks, taking it back the pop.
+                    haptic.tapTick(if (song.song.liked) Feel.POP else Feel.DOUBLE)
                     // toggleLike sends the like to YouTube itself. A likeSong here sent it again.
                     val s = song.song.toggleLike()
                     database.query {
+                        // A like taken back, recorded for the 0.14 engine before the write (0.13.5).
+                        if (!s.liked) ActivityLog.unlikeNow(context, this, s.id)
                         update(s)
                     }
                     downloadUtil.autoDownloadOnLike(s)
@@ -175,7 +215,7 @@ fun SongMenu(
                 Icon(
                     painter = painterResource(if (song.song.liked) R.drawable.favorite else R.drawable.favorite_border),
                     tint = if (song.song.liked) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                    contentDescription = null
+                    contentDescription = likeName(song.song.liked)
                 )
             }
         }
@@ -184,6 +224,7 @@ fun SongMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.SONG,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -197,7 +238,7 @@ fun SongMenu(
                 title = R.string.start_radio
             ) {
                 onDismiss()
-                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true)
+                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true, radioAsked = true)
             }
 
         GridMenuItem(
@@ -257,20 +298,12 @@ fun SongMenu(
                     // before an earlier removal closed up the positions behind it, and moving by
                     // one of those sent a song the search was not even showing to the bottom and
                     // left a gap. A row that has already gone is left alone rather than moving
-                    // whatever took its place.
-                    val map = playlistSongMapById(playlistSong.map.id) ?: return@transaction
-                    move(map.playlistId, map.position, Int.MAX_VALUE)
-                    delete(map.copy(position = Int.MAX_VALUE))
+                    // whatever took its place. Saved twice takes its copies out the same way.
+                    removeFromPlaylist(playlistSong.map.id)
                 }
 
                 coroutineScope.launch {
-                    playlist?.playlist?.browseId?.let { playlistId ->
-                        if (playlistSong.map.setVideoId != null) {
-                            YouTube.removeFromPlaylist(
-                                playlistId, playlistSong.map.songId, playlistSong.map.setVideoId
-                            )
-                        }
-                    }
+                    removeFromYouTubePlaylist(playlist?.playlist?.browseId, playlistSong.map)
                 }
 
                 onDismiss()
@@ -287,18 +320,37 @@ fun SongMenu(
                 onRemoveDownload = { downloadUtil.removeDownload(song.id) }
             )
 
-
-        GridMenuItem(
-            icon = R.drawable.artist,
-            title = R.string.view_artist
-        ) {
-            if (song.artists.size == 1) {
-                ActivityLog.note(context, database, song.id, SignalKind.ARTIST_PAGE)
-                navController.navigate("artist/${song.artists[0].id}")
-                onDismiss()
-            } else {
-                showSelectArtistDialog = true
+        if (Unreleased.DOWNLOAD_FORMATS && !song.song.isLocal && onPhone) {
+            GridMenuItem(
+                icon = Icons.Rounded.FileUpload,
+                title = R.string.export_to_folder
+            ) {
+                showExportSheet = true
             }
+        }
+
+        // A local file with no artist tag has no artist: the choice of artists would open empty
+        // (#150). The entry is greyed out then, and says so.
+        if (song.artists.isNotEmpty()) {
+            GridMenuItem(
+                icon = R.drawable.artist,
+                title = R.string.view_artist
+            ) {
+                if (song.artists.size == 1) {
+                    ActivityLog.note(context, database, song.id, SignalKind.ARTIST_PAGE)
+                    navController.navigate("artist/${song.artists[0].id}")
+                    onDismiss()
+                } else {
+                    showSelectArtistDialog = true
+                }
+            }
+        } else {
+            // No artist to go to: the entry stays, greyed out, and says so (#150).
+            GridMenuItem(
+                icon = R.drawable.artist,
+                title = R.string.no_artist_found,
+                enabled = false
+            ) {}
         }
         if (song.song.albumId != null && !song.song.isLocal) {
             GridMenuItem(
@@ -316,6 +368,15 @@ fun SongMenu(
             ) {
                 ActivityLog.note(context, database, song.id, SignalKind.SHARE)
                 shareLink(ShareLinks.song(song.id, song.song.title, song.artists.map { it.name }, song.song.duration, song.song.albumId != null), onDismiss)
+            }
+        // A local file's folder, in the file manager (#150).
+        if (song.song.isLocal && !song.song.localPath.isNullOrBlank())
+            GridMenuItem(
+                icon = Icons.Rounded.FolderOpen,
+                title = R.string.open_file_location
+            ) {
+                OpenFileLocation.open(context, song.song.localPath)
+                onDismiss()
             }
         GridMenuItem(
             icon = Icons.Rounded.Info,
@@ -339,9 +400,22 @@ fun SongMenu(
                     title = R.string.remove_from_library
                 ) {
                     database.query {
+                        // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                        ActivityLog.unlikeNow(context, this, song.id)
                         update(song.song.toggleLibrary())
                     }
                 }
+            }
+        }
+        // A file of the phone's, in the same place and with the same words as a YouTube song's: out of the library,
+        // and kept out of every scan; the file stays. Said in a snackbar with Undo (LocalRemoveMenu).
+        if (Unreleased.LOCAL_REMOVE && song.song.isLocal && song.song.inLibrary != null && localAddress != null && !scanBusy) {
+            GridMenuItem(
+                icon = Icons.Rounded.LibraryAddCheck,
+                title = R.string.remove_from_library
+            ) {
+                onDismiss()
+                LocalRemoveMenu.removeSong(context, database, snackbarHostState, song.song, localAddress)
             }
         }
         if (event != null) {
@@ -354,6 +428,19 @@ fun SongMenu(
                     delete(event)
                 }
             }
+        }
+        // Beside Block artist, before it as the song comes before its artist, and after every item
+        // anyone knows the place of (DontPlay).
+        if (Unreleased.ARTIST_BLOCK) {
+            val held = dontPlay.has(song.id)
+            dontPlayMenuItem(held, dislike = DislikePlan.shown(Unreleased.DISLIKE, song.song.isLocal)) {
+                toggleDontPlay(context, database, song.toMediaMetadata(), held, downloadUtil, liked = song.song.liked)
+                onDismiss()
+            }
+        }
+        // Last of the items every song has, so that nothing anyone knows the place of moves.
+        if (Unreleased.ARTIST_BLOCK && blockable.isNotEmpty()) {
+            GridMenuItem(icon = BlockArtistIcon, title = R.string.menu_block_artist) { showBlockArtist = true }
         }
     }
 
@@ -380,6 +467,7 @@ fun SongMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { listOf(song.toMediaMetadata()) },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, listOf(song.toMediaMetadata()),
@@ -414,7 +502,29 @@ fun SongMenu(
         ArtistDialog(
             navController = navController,
             artists = song.artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
+        )
+    }
+
+    if (showBlockArtist) {
+        BlockArtistFlow(
+            artists = blockable,
+            onClose = { showBlockArtist = false },
+            onBlocked = {
+                showBlockArtist = false
+                onDismiss()
+            },
+        )
+    }
+
+    if (showExportSheet) {
+        ExportSheet(
+            items = listOf(ExportItem(song.id, song.song.title, song.song.isLocal)),
+            onDismiss = {
+                showExportSheet = false
+                onDismiss()
+            }
         )
     }
 

@@ -12,6 +12,40 @@ package com.dd3boh.outertune.db
  * recommendation row that is subtly wrong still looks like a recommendation row.
  */
 object RecommendationSql {
+    /**
+     * A counted play (an event) to learn from: not someone else's song in a listening room (together/WhoAdded), nor one
+     * from a queue told "Don't learn from this" or from a session forgotten. Every row that is made from what was played
+     * asks it (29 Nov 2026: only Quick picks did, so a room's songs came back in the others). A play from before listens
+     * were kept has no listen and counts. Stats, History and the Recap do not ask: they are what was heard.
+     */
+    const val LEARNED_FROM = "NOT EXISTS (SELECT 1 FROM listen WHERE listen.sourceEventId = event.id AND listen.learn = 0)"
+
+
+    /**
+     * The songs the listener chose not to play, each with its title and first artist as the library has them, so that
+     * its other uploads are known by them (DontPlay): Don't play this song (reason 5) and Don't play set over Not this
+     * song (6, ExclusionsViewModel.REASON_DONT_PLAY_BANNED). Not this song alone (a ban, 1) keeps to Home's rows.
+     */
+    const val DONT_PLAY_SONGS = "SELECT x.targetId AS id, COALESCE(song.title, x.label) AS title, " +
+            "(SELECT artist.name FROM song_artist_map JOIN artist ON artist.id = song_artist_map.artistId " +
+            "WHERE song_artist_map.songId = x.targetId ORDER BY song_artist_map.position LIMIT 1) AS artist " +
+            "FROM recommendation_exclusion x LEFT JOIN song ON song.id = x.targetId " +
+            "WHERE x.kind = 1 AND x.reason IN (5, 6)"
+
+    /** Lifting Don't play this song from a song: a plain one goes, a row of any other reason stays as it is. */
+    const val LIFT_DONT_PLAY = "DELETE FROM recommendation_exclusion WHERE kind = 1 AND reason = 5 AND targetId = :songId"
+
+    /**
+     * And one set over Not this song is that ban again: the song may play anywhere, and stays out of the recommendation
+     * rows as the listener had asked before. Don't play used to write over the ban, and lifting it lost it.
+     */
+    const val LIFT_DONT_PLAY_BANNED = "UPDATE recommendation_exclusion SET reason = 1 WHERE kind = 1 AND reason = 6 AND targetId = :songId"
+
+    /**
+     * Whether a song is kept from playing by Don't play this song or Dislike now, set over Not this song (6) or not (5):
+     * what Dislike reads once YouTube Music has answered. With 5 alone, a Dislike over Not this song read as lifted.
+     */
+    const val IS_DONT_PLAY = "SELECT EXISTS(SELECT 1 FROM recommendation_exclusion WHERE kind = 1 AND reason IN (5, 6) AND targetId = :songId)"
 
     /**
      * Songs related to your seed songs, ranked by how many of the seeds point at each one.
@@ -28,6 +62,10 @@ object RecommendationSql {
      * Now it filters to the seeds first and counts distinct seeds, so the ranking means what the
      * name says. DISTINCT because related_song_map can hold the same pair twice, which a plain COUNT
      * would read as two seeds agreeing.
+     *
+     * A play whose listen is not to be learned from seeds nothing: someone else's song in a
+     * listening room (his word of 23 Nov 2026, together/WhoAdded), a queue told "Don't learn from
+     * this", a session forgotten. Still a play, counted and listed as ever.
      */
     const val QUICK_PICKS = """
         SELECT song.*
@@ -36,6 +74,7 @@ object RecommendationSql {
               WHERE source = 0 AND songId IN (SELECT songId
                                FROM (SELECT songId
                                      FROM event
+                                     WHERE NOT EXISTS (SELECT 1 FROM listen WHERE listen.sourceEventId = event.id AND listen.learn = 0)
                                      ORDER BY ROWID DESC
                                      LIMIT 5)
                                UNION
@@ -43,6 +82,7 @@ object RecommendationSql {
                                FROM (SELECT songId
                                      FROM event
                                      WHERE timestamp > :now - 86400000 * 7
+                                         AND NOT EXISTS (SELECT 1 FROM listen WHERE listen.sourceEventId = event.id AND listen.learn = 0)
                                      GROUP BY songId
                                      ORDER BY SUM(playTime) DESC
                                      LIMIT 5)
@@ -75,17 +115,63 @@ object RecommendationSql {
         SELECT song.*
         FROM (SELECT songId AS eid, SUM(playTime) AS oldPlayTime
               FROM event
-              WHERE timestamp < (:now - 86400000 * 30)
+              WHERE timestamp < (:now - 86400000 * 30) AND $LEARNED_FROM
               GROUP BY songId
               HAVING COUNT(*) >= 3) AS old
                  LEFT JOIN (SELECT songId, SUM(playTime) AS newPlayTime
                             FROM event
-                            WHERE timestamp > (:now - 86400000 * 30)
+                            WHERE timestamp > (:now - 86400000 * 30) AND $LEARNED_FROM
                             GROUP BY songId) AS recent
                            ON recent.songId = old.eid
                  JOIN song ON song.id = old.eid
         WHERE 0.2 * old.oldPlayTime > COALESCE(recent.newPlayTime, 0)
         ORDER BY old.oldPlayTime DESC
         LIMIT 100
+    """
+
+    /** Keep listening's albums on Home, the most listened to first. */
+    const val KEEP_LISTENING_ALBUMS = """
+        SELECT album.*, count(song.dateDownload) downloadCount
+        FROM album
+            JOIN song ON album.id = song.albumId
+            JOIN event ON song.id = event.songId
+        WHERE event.timestamp > :fromTimeStamp AND $LEARNED_FROM
+        GROUP BY album.id
+        ORDER BY SUM(event.playTime) DESC
+        LIMIT :limit OFFSET :offset;
+    """
+
+    /**
+     * Home's most played artists, for Keep listening and for the rows "Similar to" them. Their songs' plays by month
+     * (playCount) do not say whose song each play was, so the counted ones not to learn from are taken off ([LEARNED_FROM]
+     * says which those are, and the same months are looked at).
+     */
+    const val MOST_PLAYED_ARTISTS = """
+        SELECT 
+            artist.*,
+            COUNT(song.id) AS songCount,
+            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+        FROM artist
+            LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
+            LEFT JOIN song ON sam.songId = song.id
+            LEFT JOIN (
+                SELECT 
+                    song AS songId, 
+                    SUM(count) AS songTotalPlays
+                FROM playCount
+                WHERE year > :fromYear OR (year = :fromYear AND month >= :fromMonth)
+                GROUP BY song
+            ) AS pc ON sam.songId = pc.songId
+            LEFT JOIN (
+                SELECT songId, COUNT(*) AS notLearned
+                FROM listen
+                WHERE learn = 0 AND counted = 1
+                    AND CAST(strftime('%Y%m', startedAt / 1000, 'unixepoch', 'localtime') AS INTEGER) >= :fromYear * 100 + :fromMonth
+                GROUP BY songId
+            ) AS notMine ON sam.songId = notMine.songId
+        WHERE song.inLibrary IS NOT NULL
+        GROUP BY artist.id
+        ORDER BY SUM(MAX(COALESCE(pc.songTotalPlays, 0) - COALESCE(notMine.notLearned, 0), 0)) DESC
+        LIMIT :limit
     """
 }

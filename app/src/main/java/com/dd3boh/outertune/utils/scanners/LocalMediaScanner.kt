@@ -43,6 +43,7 @@ import com.dd3boh.outertune.db.entities.SongAlbumMap
 import com.dd3boh.outertune.db.entities.SongArtistMap
 import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.db.entities.SongGenreMap
+import com.dd3boh.outertune.models.ArtistCredit
 import com.dd3boh.outertune.models.CulmSongs
 import com.dd3boh.outertune.models.DirectoryTree
 import com.dd3boh.outertune.models.MediaMetadata
@@ -72,6 +73,8 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicInteger
+import com.dd3boh.outertune.utils.Toaster
 
 class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     private val TAG = LocalMediaScanner::class.simpleName.toString()
@@ -91,14 +94,34 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     /**
      * The scan folders the last scanLocal could not list, as absolute paths, null for one whose
      * path is not known. Songs under them are left alone by the disable passes. See
-     * ScanMerge.coveredByUnlistedRoot.
+     * ScanMerge.coveredByUnlistedRoot. For the MediaStore sync, the folders MediaStore had no
+     * answer for (MediaStoreAnswer).
      */
     private var unlistedRoots: List<String?> = emptyList()
+
+    /**
+     * What the last scan met in each scan folder, and how many songs it found and could not read.
+     * The page that started the scan says something when it found nothing (ScanReport).
+     */
+    var lastFolders: List<ScanReport.Folder> = emptyList()
+        private set
+    private val unreadable = AtomicInteger(0)
+    val unreadableFiles: Int get() = unreadable.get()
+
+    /**
+     * Songs found in a scan folder whose files have no path the scanner can open: a folder picked in a place of the
+     * picker whose ids are not paths (#243: Downloads' numbered files on Android 9). They are left out of the
+     * library and said apart from the unreadable ones, since the way out is to add the folder again.
+     */
+    private val elsewhere = AtomicInteger(0)
+    val elsewhereFiles: Int get() = elsewhere.get()
 
     suspend fun advancedScan(
         uri: Uri,
     ): SongTempData {
-        val file = fileFromUri(context, uri) ?: throw IOException("Could not access file")
+        // Not an IOException: in the full sync, one such song ended the whole scan ("Scanner failed: Could not access
+        // file", #243). It is counted and left out instead, like a song that cannot be read.
+        val file = fileFromUri(context, uri) ?: throw NoFilePathException("No file path for $uri")
         return advancedScan(file)
     }
 
@@ -183,7 +206,11 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         val excludedScanPaths = uriListFromString(excludedScanPaths)
 
         val unlisted = ArrayList<Uri>()
-        val found = getScanFiles(scanPaths, excludedScanPaths, context, unlisted)
+        val report = ArrayList<ScanReport.Folder>()
+        unreadable.set(0)
+        elsewhere.set(0)
+        val found = getScanFiles(scanPaths, excludedScanPaths, context, unlisted, report)
+        lastFolders = report
         // absoluteFilePathFromUri, not fileFromUri: unlisted holds the scan paths as the picker
         // returned them, tree addresses with no document part, which fileFromUri throws on from
         // API 30 (and reads as an unknown root before it). getScanFiles already built each one's
@@ -461,6 +488,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
         val allSongs = database.allLocalSongs().fastMapNotNull { it.song.localPath }.toSet()
         val converted = newSongs.fastMapNotNull { fileFromUri(context, it)?.absolutePath }
+        // The songs with no path were dropped here without a word: a scan of such a folder found "no music" (#243).
+        elsewhere.addAndGet(newSongs.size - converted.size)
         val delta = converted.minus(allSongs)
         Log.d(TAG, "Songs found: ${delta.size}")
         val mod = if (newSongs.size < 20) {
@@ -508,6 +537,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                                     scannerProgressCurrent.value = scannerProgressProbe.value
                                 }
                             } catch (e: InvalidAudioFileException) {
+                                unreadable.incrementAndGet()
                                 ret = null
                             }
                             ret
@@ -634,6 +664,10 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                                 }
                                 ret
                             } catch (e: InvalidAudioFileException) {
+                                unreadable.incrementAndGet()
+                                null
+                            } catch (e: NoFilePathException) {
+                                elsewhere.incrementAndGet()
                                 null
                             }
                         }
@@ -715,6 +749,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.MIME_TYPE,
             MediaStore.Audio.Media.SIZE,
+            MediaStore.Audio.Media.TRACK,
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(MediaStore.Audio.Media.BITRATE)
@@ -734,9 +769,13 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         val contentResolver: ContentResolver = context.contentResolver
         // No folder to look in: nothing to scan, and nothing in the library changes. Going on would
         // also have disabled every local song below, since none of them would have been found.
+        unreadable.set(0)
+        elsewhere.set(0)
         val (selection, selectionArgs) = mediaStoreSelection(scanPaths.map { absoluteFilePathFromUri(context, it) })
             ?: run {
                 Log.w(TAG, "------------ SYNC: No scan folder to look in, MediaStore sync skipped ------------")
+                // Every folder's path was unknown: none of them could be looked in.
+                lastFolders = scanPaths.map { ScanReport.Folder(folderName(context, it), listed = false, found = 0) }
                 scannerState.value = 0
                 return
             }
@@ -764,6 +803,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             val dateModifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
             val pathColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
             val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE)
+            val packedTrackColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
 
             var bitrateColumn: Int? = null
             var bitsPerSampleColumn: Int? = null
@@ -798,17 +838,23 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 var bitrate: Int? = null
                 var bitsPerSample: Int? = null
                 var genre: String? = null
-                var trackNumber: Int? = null
-                var discNumber: Int? = null
+                var trackText: String? = null
+                var discText: String? = null
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     bitrate = cursor.getInt(bitrateColumn!!)
                     if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 15) {
                         bitsPerSample = cursor.getInt(bitsPerSampleColumn!!)
                     }
                     genre = cursor.getString(genreColumn!!)
-                    trackNumber = cursor.getInt(trackNumberColumn!!)
-                    discNumber = cursor.getInt(discNumberColumn!!)
+                    // As text, never getInt: see TrackTags.fromMediaStore.
+                    trackText = cursor.getString(trackNumberColumn!!)
+                    discText = cursor.getString(discNumberColumn!!)
                 }
+                val (trackNumber, discNumber) = TrackTags.fromMediaStore(
+                    trackText,
+                    discText,
+                    if (cursor.isNull(packedTrackColumn)) null else cursor.getInt(packedTrackColumn),
+                )
 
                 if (SCANNER_DEBUG)
                     Log.d(TAG, "ID: $id, Name: $name, ARTIST: $artist, PATH: $path")
@@ -832,7 +878,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 val genresList = ArrayList<GenreEntity>()
 
 
-                artist.split(ARTIST_SEPARATORS).forEach { artistVal ->
+                // Never a name left empty, as "A, B, & C" leaves one between its comma and its "&" (ArtistCredit.fromTag).
+                ArtistCredit.fromTag(artist).forEach { artistVal ->
                     artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
                 }
 
@@ -887,6 +934,32 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             }
         }
 
+        // A folder MediaStore gave nothing for, where the library has songs, is one it cannot speak for: it
+        // answers nothing for a folder with a .nomedia file in it, or one Android has not indexed yet. Its
+        // songs are kept below, not disabled with every song that is missing from the answer. This took
+        // every local song out of the library at once. See MediaStoreAnswer.
+        val folderPaths = scanPaths.map { absoluteFilePathFromUri(context, it) }
+        val answered = mediaStoreSongs.mapNotNull { it.song.song.localPath }
+        val kept = MediaStoreAnswer.foldersToKeep(
+            folderPaths, answered, database.allLocalSongs().fastMapNotNull { it.song.localPath }, excludedAbsolutePaths
+        )
+        unlistedRoots = kept
+        if (kept.isNotEmpty()) {
+            Log.w(TAG, "MediaStore gave nothing for ${kept.size} scan folder(s), their songs are kept as they are: $kept")
+        }
+
+        // What each folder gave, for the note a scan ends with. A folder whose path is not known was
+        // left out of the query above.
+        lastFolders = scanPaths.mapIndexed { i, uri ->
+            val path = folderPaths[i]
+            ScanReport.Folder(
+                folderName(context, uri),
+                listed = path != null,
+                found = if (path == null) 0 else answered.count { it.startsWith(path.trimEnd('/') + "/") },
+                kept = path != null && path in kept,
+            )
+        }
+
         // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
         val finalSongs = if (!refreshExisting) {
             val allSongs = database.allLocalSongs().fastMapNotNull { it.song.localPath }.toSet()
@@ -911,7 +984,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         }
         // we handle disabling songs here instead
         scannerState.value = 3
-        disableSongsByPath(mediaStoreSongs.mapNotNull { it.song.song.localPath }, database)
+        disableSongsByPath(answered, database)
         finalize(database)
         scannerState.value = 0
 
@@ -1210,12 +1283,12 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                             settings[AutomaticScannerKey] = false
                             runBlocking(Dispatchers.Main) {
                                 // TODO: string resource (but will anyone even notice this...)
-                                Toast.makeText(context, "FFmpeg extractors are missing", Toast.LENGTH_SHORT).show()
-                                Toast.makeText(
+                                Toaster.show(context, "FFmpeg extractors are missing", Toast.LENGTH_SHORT)
+                                Toaster.show(
                                     context,
                                     "Auto scanner has been disabled to prevent data conflicts. You will need to enable this in local media settings again if you want automatic scanning.",
                                     Toast.LENGTH_LONG
-                                ).show()
+                                )
                             }
                         }
                     }
@@ -1266,12 +1339,15 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
          *
          * @param unlisted collects the scan folders that could not be listed at all, which would
          * otherwise read as empty.
+         * @param report collects, for each scan folder, whether it could be listed and how many
+         * songs were found in it (ScanReport).
          */
         fun getScanFiles(
             scanPaths: List<Uri>,
             excludedScanPaths: List<Uri>,
             context: Context,
             unlisted: MutableList<Uri>? = null,
+            report: MutableList<ScanReport.Folder>? = null,
         ): List<Uri> {
             val allSongs = ArrayList<Uri>()
             val excludedIds = excludedScanPaths.mapNotNull {
@@ -1287,9 +1363,11 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             resultingPaths.forEach { path ->
                 try {
                     val file = documentFileFromUri(context, path)
-                    if (file == null || (file as? TreeDocumentFileOt)?.listFilesOrNull() == null) {
+                    val listed = file != null && (file as? TreeDocumentFileOt)?.listFilesOrNull() != null
+                    if (!listed) {
                         unlisted?.add(path)
                     }
+                    var foundHere = 0
                     if (file != null) {
                         val songsHere = ArrayList<DocumentFile>()
                         scanDfRecursive(file, songsHere) {
@@ -1308,7 +1386,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                             return@scanDfRecursive true
                         }
 
-                        allSongs.addAll(songsHere.fastFilter { incl ->
+                        val keptHere = songsHere.fastFilter { incl ->
                             // A found file's own address keeps the tree it was found under, so its
                             // path never starts with an excluded folder's own tree address, and
                             // the text comparison never matched a real file. Compared by document
@@ -1316,8 +1394,11 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                             // A file whose id cannot be read is kept.
                             val fileDocId = runCatching { DocumentsContract.getDocumentId(incl.uri) }.getOrNull()
                             fileDocId == null || excludedIds.none { FolderNesting.isSameOrInsideId(fileDocId, it) }
-                        }.map { it.uri })
+                        }.map { it.uri }
+                        foundHere = keptHere.size
+                        allSongs.addAll(keptHere)
                     }
+                    report?.add(ScanReport.Folder(folderName(context, path), listed, foundHere))
                 } catch (e: FileNotFoundException) {
                     e.printStackTrace()
                     throw Exception("oh well idk man this should never happen")
@@ -1662,5 +1743,8 @@ fun mediaStoreSelection(folders: List<String?>): Pair<String, Array<String>>? {
 }
 
 class InvalidAudioFileException(message: String) : Throwable(message)
+
+/** A song found in a scan folder with no file path the scanner can open (#243). */
+class NoFilePathException(message: String) : Throwable(message)
 class ScannerAbortException(message: String) : Throwable(message)
 class ScannerCriticalFailureException(message: String) : Throwable(message)

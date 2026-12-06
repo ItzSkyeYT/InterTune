@@ -7,7 +7,6 @@
 package com.dd3boh.outertune.widget
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -35,51 +34,46 @@ class WidgetOneUiSizesTest {
     private fun plan(w: Int, h: Int, settings: WidgetSettings = WidgetSettings(), available: Int = WidgetLayout.MAX_PICKS) =
         WidgetLayout.plan(w, h, settings, available)
 
+    private val shelf = WidgetSettings(style = WidgetStyle.SHELF)
+
+    /**
+     * Since the looks (1 Nov 2026) a Shelf is a big cover with a mosaic, a crate or records. At
+     * every One UI size from five by two to five by six, upright and on its side, each look is
+     * drawn with the list in it, at least four of its songs, and never a seventh.
+     */
     @Test
-    fun `what is playing and a list shows two rows at five by two and six from five by four up`() {
-        assertEquals(listOf(2, 4, 6, 6, 6), portrait.map { (w, h) -> plan(w, h).rows })
-        assertEquals(listOf(6, 6, 6, 6, 6), landscape.map { (w, h) -> plan(w, h).rows })
-        // With what is playing above them, in a line, at every one of these sizes.
-        (portrait + landscape).forEach { (w, h) -> assertEquals("$w x $h", NowShape.ROW, plan(w, h).shape) }
+    fun `a Shelf shows the list in its look at every One UI size from five by two up`() {
+        for (look in ShelfLook.entries) for ((w, h) in portrait + landscape) {
+            val p = plan(w, h, shelf.copy(look = look))
+            assertTrue("$look $w x $h: ${p.shape}", p.look != null)
+            assertTrue("$look $w x $h: ${p.shown}", p.shown in 4..6)
+            assertTrue("$look $w x $h", p.play && p.skips)
+        }
     }
 
     @Test
-    fun `a list on its own shows three rows at five by two and six from five by four up`() {
-        val list = WidgetSettings(content = WidgetContent.LIST)
-        assertEquals(listOf(3, 5, 6, 6, 6), portrait.map { (w, h) -> plan(w, h, list).rows })
-        assertEquals(listOf(6, 6, 6, 6, 6), landscape.map { (w, h) -> plan(w, h, list).rows })
+    fun `Cover and Full cover draw what is playing at every one of these sizes, never a list`() {
+        for ((w, h) in portrait + landscape) for (style in listOf(WidgetStyle.COVER, WidgetStyle.FULL_COVER)) {
+            val p = plan(w, h, WidgetSettings(style = style))
+            assertEquals("$w x $h $style", 0, p.shown)
+            assertTrue("$w x $h $style", p.play && p.skips)
+        }
+        assertEquals(WidgetShape.SIDE, plan(405, 216, WidgetSettings(style = WidgetStyle.COVER)).shape)
+        assertEquals(WidgetShape.TOP, plan(405, 432, WidgetSettings(style = WidgetStyle.COVER)).shape)
     }
 
     @Test
-    fun `every setting of what it shows and how many rows gets all the rows that fit`() {
+    fun `every setting of what a Shelf holds and how many rows gets covers, in no more rows than asked`() {
         val problems = mutableListOf<String>()
-        for ((w, h) in portrait + landscape) for (content in WidgetContent.entries) for (maxRows in 0..WidgetLayout.MAX_PICKS) {
-            val p = plan(w, h, WidgetSettings(content = content, maxRows = maxRows))
-            val at = "$w x $h, $content, rows set to $maxRows"
-            if (content == WidgetContent.NOW_PLAYING) {
-                if (p.rows != 0) problems += "$at: ${p.rows} rows on a widget set to show no list"
-                continue
-            }
-            val allowed = if (maxRows > 0) maxRows else WidgetLayout.MAX_PICKS
-            if (p.rows > allowed) problems += "$at: ${p.rows} rows, over the ceiling"
-            if (WidgetLayout.heightOf(p, h) > h) problems += "$at: taller than the widget"
-            // Fewer than were allowed only when one more, at the shortest a row can be, would not fit.
-            val withOneMore = WidgetLayout.heightOf(p, h) - p.rows * p.rowHeight + (p.rows + 1) * WidgetLayout.LIST_ROW_MIN_DP
-            if (p.rows < allowed && withOneMore <= h) problems += "$at: ${p.rows} rows where ${p.rows + 1} fit"
+        for (look in ShelfLook.entries) for ((w, h) in portrait + landscape) for (content in listOf(WidgetContent.BOTH, WidgetContent.LIST)) for (maxRows in 0..WidgetLayout.MAX_PICKS) {
+            val p = plan(w, h, shelf.copy(look = look, content = content, maxRows = maxRows))
+            val at = "$look $w x $h, $content, rows set to $maxRows"
+            val rows = p.look?.rows.orEmpty()
+            if (maxRows > 0 && rows.size > maxRows) problems += "$at: ${rows.size} rows, over the ceiling"
+            if (p.shown > WidgetLayout.PHONE_PICKS) problems += "$at: ${p.shown} covers"
+            if (p.shown == 0) problems += "$at: no covers"
         }
         assertEquals(problems.joinToString("\n"), emptyList<String>(), problems)
-    }
-
-    @Test
-    fun `two rows under what is playing is the plan for 203 to 252 dp of height and for no other`() {
-        val heights = (100..700).filter { h -> plan(405, h).rows == 2 }
-        assertEquals((203..252).toList(), heights)
-        // So the same two rows at five by four mean the list was short or the ceiling was two.
-        val short = plan(405, 432, available = 2)
-        assertEquals(2, short.rows)
-        assertFalse("a list that ran out of songs starts at the top", short.centred)
-        assertEquals(2, plan(405, 432, WidgetSettings(maxRows = 2)).rows)
-        assertTrue(plan(405, 432).centred)
     }
 
     /**
@@ -109,5 +103,27 @@ class WidgetOneUiSizesTest {
             }
         }
         return text.length
+    }
+
+    /**
+     * The report of 4 Nov 2026 (experiments/bugs/widget-1104): a Records Shelf added at five by
+     * three on the S25 Ultra, 405 by 337 dp at a font scale of 0.9. With its list in, each look draws
+     * its own. With the list still empty, as right after it is added or offline, each draws what is
+     * playing big, where the crate and the records drew a 72 dp line and a list alone its heading.
+     */
+    @Test
+    fun `the S25 Ultra's five by three draws what is playing big while its list is empty, and its look once the list is in`() {
+        for (look in ShelfLook.entries) {
+            val both = shelf.copy(look = look)
+            assertEquals(look.name, WidgetLayout.plan(405, 337, both, 6, 0.9f).shape.name)
+            val empty = WidgetLayout.plan(405, 337, both, 0, 0.9f)
+            assertEquals("$look", WidgetShape.BIG_COVER, empty.shape)
+            assertTrue("$look: ${empty.coverW}", empty.coverW >= 300)
+            assertTrue("$look", empty.play && empty.skips && empty.like)
+            val alone = WidgetLayout.plan(405, 337, both.copy(content = WidgetContent.LIST), 0, 0.9f)
+            assertEquals("$look", WidgetShape.BIG_COVER, alone.shape)
+            assertTrue("$look: ${alone.coverW}", alone.coverW >= 300)
+            assertTrue("$look: no buttons on a list alone", !alone.play && alone.glass == null)
+        }
     }
 }

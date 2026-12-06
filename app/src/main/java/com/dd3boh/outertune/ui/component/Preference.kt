@@ -107,6 +107,8 @@ fun <T> ListPreference(
     onValueSelected: (T) -> Unit,
     onDisabled: (T) -> Boolean = { false },
     isEnabled: Boolean = true,
+    /** A line under each choice in the list, on what it does. None by default; an empty line is not drawn. */
+    valueDescription: (@Composable (T) -> String)? = null,
 ) {
     var showDialog by remember {
         mutableStateOf(false)
@@ -117,8 +119,11 @@ fun <T> ListPreference(
         ) {
             items(values) { value ->
                 val isDisabled = onDisabled(value)
+                // A choice whose line is empty has none, and its button stays by the middle of its name.
+                val description = valueDescription?.invoke(value).orEmpty()
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    // With a line under the choice the button stands by the name, at the top.
+                    verticalAlignment = if (description.isNotEmpty()) Alignment.Top else Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = !isDisabled) {
@@ -133,13 +138,23 @@ fun <T> ListPreference(
                         enabled = !isDisabled
                     )
 
-                    Text(
-                        text = valueText(value),
-                        style = MaterialTheme.typography.bodyLarge,
+                    Column(
                         modifier = Modifier
                             .padding(start = 16.dp)
                             .alpha(if (isDisabled) 0.5f else 1f)
-                    )
+                    ) {
+                        Text(
+                            text = valueText(value),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        if (description.isNotEmpty()) {
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -169,7 +184,8 @@ inline fun <reified T : Enum<T>> EnumListPreference(
     noinline onValueSelected: (T) -> Unit,
     isEnabled: Boolean = true,
     values: List<T> = enumValues<T>().toList(),
-    noinline disabled: (T) -> Boolean = { false }
+    noinline disabled: (T) -> Boolean = { false },
+    noinline valueDescription: (@Composable (T) -> String)? = null,
 ) {
     ListPreference(
         modifier = modifier,
@@ -182,7 +198,8 @@ inline fun <reified T : Enum<T>> EnumListPreference(
         valueText = valueText,
         onValueSelected = onValueSelected,
         isEnabled = isEnabled,
-        onDisabled = disabled
+        onDisabled = disabled,
+        valueDescription = valueDescription,
     )
 }
 
@@ -230,6 +247,8 @@ fun EditTextPreference(
     onValueChange: (String) -> Unit,
     singleLine: Boolean = true,
     isInputValid: (String) -> Boolean = { it.isNotEmpty() },
+    /** A line under the field for what is typed, such as why it cannot be taken; null for none. */
+    inputHint: ((String) -> String?)? = null,
     isEnabled: Boolean = true,
 ) {
     var showDialog by remember {
@@ -244,6 +263,7 @@ fun EditTextPreference(
             ),
             singleLine = singleLine,
             isInputValid = isInputValid,
+            inputHint = inputHint,
             onDone = onValueChange,
             onDismiss = { showDialog = false }
         )
@@ -252,7 +272,8 @@ fun EditTextPreference(
     PreferenceEntry(
         modifier = modifier,
         title = title,
-        description = value,
+        // Nothing stored is no line, rather than an empty one.
+        description = value.ifEmpty { null },
         icon = icon,
         onClick = { showDialog = true },
         isEnabled = isEnabled

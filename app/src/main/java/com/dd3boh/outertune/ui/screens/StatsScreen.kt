@@ -22,6 +22,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapInStats
+import com.dd3boh.outertune.ui.screens.recap.RecapBanner
+import com.dd3boh.outertune.ui.screens.recap.RecapNotesDialog
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -38,6 +43,7 @@ import com.dd3boh.outertune.constants.StatPeriod
 import com.dd3boh.outertune.constants.SwipeToQueueKey
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.stats.ListeningInsights
 import com.dd3boh.outertune.ui.component.ChipsRow
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingTopBar
@@ -75,12 +81,15 @@ fun StatsScreen(
     val mostPlayedArtists by viewModel.mostPlayedArtists.collectAsState()
     val mostPlayedAlbums by viewModel.mostPlayedAlbums.collectAsState()
     val insights by viewModel.insights.collectAsState()
+    val found by viewModel.found.collectAsState()
     var showAllInsights by rememberSaveable { mutableStateOf(false) }
     // Two cards to a row once there is room for two, as on a phone turned sideways.
     val wide = LocalConfiguration.current.screenWidthDp >= 600
 
     val coroutineScope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
+    // The numbers of the three lists are written as the cards above write theirs.
+    val format = rememberStatsFormat()
 
     val mostPlayedSongTitle = stringResource(R.string.most_played_songs)
     val statsTitle = stringResource(R.string.stats)
@@ -113,12 +122,23 @@ fun StatsScreen(
 
     // Two rows abreast when the phone is on its side, one otherwise (Landscape.kt).
     val columns = rememberListColumns()
+    // The year's InterTune Recap, from its reveal day until the end of February: the way back to it
+    // from the page of the numbers it is made of (asked for in #general, 22 Nov 2026).
+    val recapYear = rememberRecapInStats()
     LazyColumn(
         state = lazyListState,
         contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
             .asPaddingValues(),
         modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top))
     ) {
+        recapYear?.let { year ->
+            item(key = "recap_banner") {
+                // With the way to the notes written at the end of a Recap (his ask of 22 Nov 2026).
+                var notesOpen by rememberSaveable { mutableStateOf(false) }
+                RecapBanner(year, Modifier.animateItem().padding(horizontal = 12.dp, vertical = 8.dp), onNotes = { notesOpen = true })
+                if (notesOpen) RecapNotesDialog(onClose = { notesOpen = false })
+            }
+        }
         item {
             ChipsRow(
                 chips = listOf(
@@ -143,6 +163,7 @@ fun StatsScreen(
                 expanded = showAllInsights,
                 onExpandedChange = { showAllInsights = it },
                 actions = insightActions,
+                found = found,
             )
         }
 
@@ -161,8 +182,10 @@ fun StatsScreen(
         itemsInColumns(
             items = mostPlayedSongs,
             columns = columns,
-            key = { _, song -> song.id }
-        ) { index, song ->
+            key = { _, played -> played.song.id }
+        ) { index, played ->
+            val song = played.song
+            val plays = playsText(played.plays, format)
             SongListItem(
                 song = song,
                 navController = navController,
@@ -179,13 +202,18 @@ fun StatsScreen(
                     playerConnection.playQueue(
                         ListQueue(
                             title = mostPlayedSongTitle,
-                            items = mostPlayedSongs.map { it.toMediaMetadata() },
+                            items = mostPlayedSongs.map { it.song.toMediaMetadata() },
                             // The song tapped, not the top of the list.
                             startIndex = index,
+                            songPicked = true,
                         ),
                         origin = PlayOrigin.STATS,
                     )
                 },
+                // Its plays in the period, which rank the list, in the line under the title in place
+                // of the length: "Artist • 12 plays" (his pick of 12 Nov 2026, the look C of
+                // experiments/features/stats-more/sheet.png).
+                caption = plays,
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem()
@@ -204,10 +232,18 @@ fun StatsScreen(
                 ) {
                     items(
                         items = mostPlayedArtists,
-                        key = { it.id }
-                    ) { artist ->
+                        key = { it.artist.id }
+                    ) { played ->
+                        val artist = played.artist
+                        val plays = playsText(played.plays, format)
+                        // Under a minute the time would read "0 min", and is left out.
+                        val time = format.duration(played.playTime).takeIf { played.playTime >= ListeningInsights.MINUTE_MS }
                         ArtistGridItem(
                             artist = artist,
+                            // The plays that rank the row in place of the count of songs, and the
+                            // time listened under them: a tile is too narrow for the two side by side.
+                            subtitle = plays,
+                            lines = listOfNotNull(time),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .combinedClickable(
@@ -243,10 +279,12 @@ fun StatsScreen(
                 ) {
                     items(
                         items = mostPlayedAlbums,
-                        key = { it.id }
-                    ) { album ->
+                        key = { it.album.id }
+                    ) { played ->
+                        val album = played.album
                         AlbumGridItem(
                             album = album,
+                            lines = listOf(playsText(played.plays, format)),
                             isActive = album.id == mediaMetadata?.album?.id,
                             isPlaying = isPlaying,
                             coroutineScope = coroutineScope,
@@ -294,3 +332,8 @@ fun StatsScreen(
 
     FloatingTopBar(title = stringResource(R.string.stats), navController = navController)
 }
+
+/** "12 plays", the count in the phone's own digits and grouping, as the cards above write one. */
+@Composable
+private fun playsText(plays: Int, format: StatsFormat): String =
+    pluralStringResource(R.plurals.stats_plays, plays, format.count(plays))

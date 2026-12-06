@@ -13,6 +13,8 @@ buildscript {
     dependencies {
         classpath(libs.gradle)
         classpath(kotlin("gradle-plugin", libs.versions.kotlin.get()))
+        // androidx.baselineprofile, for :app and :baselineprofile, from Google's Maven like the Android plugin above.
+        classpath(libs.baselineprofile.gradle.plugin)
     }
 }
 

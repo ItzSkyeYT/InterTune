@@ -72,7 +72,9 @@ class SettingsCloserLookTest {
             else assertTrue("$route has no stop and is not listed as left out", !why.isNullOrBlank())
         }
         assertTrue("left out, and not a category: ${CLOSER_LOOK_LEFT_OUT.keys - SETTINGS_CATEGORIES.toSet()}", SETTINGS_CATEGORIES.containsAll(CLOSER_LOOK_LEFT_OUT.keys))
-        assertTrue("a tour of the settings with most of them left out", toured.size >= SETTINGS_CATEGORIES.size - 3)
+        // A share, not a count: rooms, Battery use and Widgets (4 Nov 2026) are each left out for a reason
+        // of their own, and two thirds or more of the screens are toured.
+        assertTrue("a tour of the settings with most of them left out", toured.size * 3 >= SETTINGS_CATEGORIES.size * 2)
     }
 
     @Test
@@ -145,10 +147,17 @@ class SettingsCloserLookTest {
             val drawnBy = settingsSources.firstOrNull { "fun $screen(" in it.readText() }
             assertNotNull("${stop.id}: $screen is not a settings screen", drawnBy)
             val builtFrom = Regex("""\b(\w+Frag)\(""").findAll(drawnBy!!.readText()).map { it.groupValues[1] }.toSet() + screen!!
+            // And the rows those draw through a composable of their own, as the simpler Storage page's one row (WhereDownloadsGoRow).
+            val drawnThrough = builtFrom.flatMap { part ->
+                // "fun ColumnScope.DownloadsFrag(" too.
+                val head = Regex("""\bfun (?:[\w.]+\.)?$part\(""")
+                settingsSources.filter { head.containsMatchIn(it.readText()) }
+                    .flatMap { Regex("""\b([A-Z]\w*Row)\(""").findAll(it.readText()).map { m -> m.groupValues[1] }.toList() }
+            }.toSet()
 
             val (file, line) = marks(stop.targetId!!).singleOrNull() ?: continue
             val markedIn = file.readLines().take(line).mapNotNull { declared.find(it)?.groupValues?.get(1) }.lastOrNull()
-            assertTrue("${stop.id} is on ${stop.route}, and its row is marked in $markedIn, which $screen does not draw", markedIn in builtFrom)
+            assertTrue("${stop.id} is on ${stop.route}, and its row is marked in $markedIn, which $screen does not draw", markedIn in builtFrom || markedIn in drawnThrough)
         }
     }
 
@@ -172,8 +181,6 @@ class SettingsCloserLookTest {
         for (name in texts) {
             val line = strings.firstOrNull { "name=\"$name\"" in it }
             assertNotNull("$name is not in strings-ot.xml", line)
-            // Links you share waits for its page (Unreleased.SHARE_PAGE), and its words wait with it.
-            if (name.startsWith("new_share_links")) continue
             assertFalse("$name is held back from translators", "translatable=\"false\"" in line!!)
             assertTrue("$name has no French", "name=\"$name\"" in french)
             assertFalse("$name has an exclamation mark", '!' in line.substringAfter('>'))

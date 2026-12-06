@@ -211,6 +211,7 @@ internal val DRAWINGS: Map<String, Int> = mapOf(
     "auto_home" to R.drawable.auto_home,
     "auto_library" to R.drawable.auto_library,
     "auto_recent" to R.drawable.auto_recent,
+    "auto_search" to R.drawable.auto_search,
     "download" to R.drawable.download,
     "favorite" to R.drawable.favorite,
     "music_note" to R.drawable.music_note,
@@ -369,7 +370,7 @@ internal class AutoTabsScreen(carContext: CarContext, private val session: AutoC
         val inside = if (now == SETTINGS) {
             val list = ListTemplate.Builder()
             corner(session).forEach(list::addAction)
-            settings?.let { list.setSingleList(settingsLines(carContext, it, screenManager)) } ?: list.setLoading(true)
+            settings?.let { now -> settingsSections(carContext, now, screenManager).forEach { list.addSectionedList(it) } } ?: list.setLoading(true)
             list.build()
         } else {
             sectioned(session, known.firstOrNull { it.mediaId == now }, lists[now], header = null)

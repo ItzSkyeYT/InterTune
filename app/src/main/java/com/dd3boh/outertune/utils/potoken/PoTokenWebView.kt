@@ -17,6 +17,7 @@ import androidx.collection.ArrayMap
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.dd3boh.outertune.BuildConfig
+import com.dd3boh.outertune.utils.AppLanguage
 import com.zionhuang.innertube.YouTube
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +67,8 @@ class PoTokenWebView private constructor(
 
     //region Initialization
     init {
+        // Before Android 13 the first WebView of the process puts the app's words back in the phone's language.
+        AppLanguage.afterWebView(context)
         val webViewSettings = webView.settings
         //noinspection SetJavaScriptEnabled we want to use JavaScript!
         webViewSettings.javaScriptEnabled = true
@@ -127,8 +130,11 @@ class PoTokenWebView private constructor(
                 webView.context.assets.open("po_token.html").bufferedReader().use { it.readText() }
             }
 
+            // Where the WebView's own camera lookup would take the app down (an Echo Show 5, #263), the page has no
+            // cameras to look for. Everywhere else it is the page as it always was.
+            val page = if (withContext(Dispatchers.IO) { CameraLookup.breaks(webView.context) }) PoTokenPage.withoutCameras(html) else html
             // calls downloadAndRunBotguard() when the page has finished loading
-            val data = html.replaceFirst("</script>", "\n$JS_INTERFACE.downloadAndRunBotguard()</script>")
+            val data = page.replaceFirst("</script>", "\n$JS_INTERFACE.downloadAndRunBotguard()</script>")
             webView.loadDataWithBaseURL("https://www.youtube.com", data, "text/html", "utf-8", null)
         }
     }

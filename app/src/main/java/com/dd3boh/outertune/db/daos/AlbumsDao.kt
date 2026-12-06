@@ -2,6 +2,7 @@ package com.dd3boh.outertune.db.daos
 
 import com.dd3boh.outertune.db.LibrarySql
 import com.dd3boh.outertune.db.RecommendationSql
+import com.dd3boh.outertune.db.StatsSql
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -20,6 +21,7 @@ import com.dd3boh.outertune.db.entities.AlbumArtistMap
 import com.dd3boh.outertune.db.entities.AlbumEntity
 import com.dd3boh.outertune.db.entities.AlbumWithSongs
 import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.PlayedAlbum
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongAlbumMap
 import com.dd3boh.outertune.extensions.reversed
@@ -100,18 +102,22 @@ interface AlbumsDao : ArtistsDao {
     @Query(LibrarySql.ALBUM_SONGS)
     fun albumSongs(albumId: String): Flow<List<Song>>
 
+    /**
+     * The ids of the album's songs that can be downloaded, those that are not files on the phone:
+     * what an album's tile draws its download mark from. One light read, where the tile read the
+     * songs whole (albumSongs) for it.
+     */
+    @Query(LibrarySql.ALBUM_SONGS_TO_DOWNLOAD)
+    fun albumSongsToDownload(albumId: String): Flow<List<String>>
+
     @Transaction
-    @Query("""
-        SELECT album.*, count(song.dateDownload) downloadCount
-        FROM album
-            JOIN song ON album.id = song.albumId
-            JOIN event ON song.id = event.songId
-        WHERE event.timestamp > :fromTimeStamp
-        GROUP BY album.id
-        ORDER BY SUM(event.playTime) DESC
-        LIMIT :limit OFFSET :offset;
-    """)
+    @Query(RecommendationSql.KEEP_LISTENING_ALBUMS)
     fun mostPlayedAlbums(fromTimeStamp: Long, limit: Int = 6, offset: Int = 0): Flow<List<Album>>
+
+    /** The Stats page's row, each album with the plays of its songs in the period: see [StatsSql.MOST_PLAYED_ALBUMS]. */
+    @Transaction
+    @Query(StatsSql.MOST_PLAYED_ALBUMS)
+    fun statsMostPlayedAlbums(fromTimeStamp: Long, limit: Int = 6): Flow<List<PlayedAlbum>>
 
     @Transaction
     @Query("""
@@ -142,6 +148,8 @@ interface AlbumsDao : ArtistsDao {
             AlbumSortType.YEAR -> "album.year ASC"
             AlbumSortType.SONG_COUNT -> "album.songCount ASC"
             AlbumSortType.LENGTH -> "album.duration ASC"
+            // An order of your own: oldest first here, then the library's one order (LibraryAlbumsViewModel).
+            AlbumSortType.CUSTOM -> "album.rowId ASC"
         }
 
         val where = when (filter) {

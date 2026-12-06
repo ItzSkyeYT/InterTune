@@ -1,26 +1,36 @@
 package com.dd3boh.outertune.ui.screens.artist
 
+import com.dd3boh.outertune.ui.utils.LoadTimingShown
+import com.dd3boh.outertune.ui.menu.rememberArtistBlock
+import com.dd3boh.outertune.ui.menu.BlockedNote
+import com.dd3boh.outertune.ui.menu.BlockArtistIcon
+import com.dd3boh.outertune.ui.menu.BlockArtistConfirm
+import com.dd3boh.outertune.models.ArtistCredit
+import com.dd3boh.outertune.models.BlockedArtist
+import com.dd3boh.outertune.constants.Unreleased
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -48,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,7 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.util.fastForEachIndexed
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -78,6 +89,7 @@ import com.dd3boh.outertune.constants.AppBarHeight
 import com.dd3boh.outertune.constants.ArtistSongSortType
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.SwipeToQueueKey
+import com.dd3boh.outertune.db.ArtistPicture
 import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
@@ -123,6 +135,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+/**
+ * The padding of an artist's list when its first row is the picture, which runs up under the
+ * status bar and the top bar: the sides and the bottom of the player-aware [insets], and no top.
+ *
+ * The top used to be the insets' own, less the status bar and the top bar, and those were two
+ * readings of the bar: the insets hold it ignoring whether it shows, read at each measure, and the
+ * one taken away was the bar as it showed when the page was last composed. Up to Android 10 the
+ * bars slide away over a quarter of a second when the player opens on a screen on its side, and
+ * both readings follow them down a frame apart: more was taken away than was left, the top went
+ * below zero and the list threw "invalid beforeContentPadding" (#38, a Lenovo tablet on Android
+ * 10). Nothing is taken away now, so there is nothing to go below zero.
+ */
+internal fun artistListInsets(insets: WindowInsets): WindowInsets =
+    insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ArtistScreen(
@@ -150,7 +177,19 @@ fun ArtistScreen(
 
     val lazyListState = rememberLazyListState()
     val snackbarHostState = LocalSnackbarHostState.current
-    var showLocal by rememberSaveable { mutableStateOf(false) }
+    // From the first frame for an artist whose id was made up here: see isLocalArtist below.
+    var showLocal by rememberSaveable { mutableStateOf(ArtistCredit.isMadeUp(viewModel.artistId)) }
+
+    // A blocked artist's page, opened from an old link or a shared one, is blank but for one line
+    // and Unblock (ArtistBlock).
+    val block = rememberArtistBlock()
+    val shownName = artistPage?.artist?.title ?: libraryArtist?.artist?.name
+    val blockedHere = if (Unreleased.ARTIST_BLOCK) block.entry(viewModel.artistId, shownName) else null
+    if (blockedHere != null) {
+        BlockedArtistPage(blockedHere, navController)
+        return
+    }
+    var askingToBlock by rememberSaveable { mutableStateOf(false) }
 
     val transparentAppBar by remember {
         derivedStateOf {
@@ -161,7 +200,10 @@ fun ArtistScreen(
     // A local artist opens on the local page. Keyed on that alone, and only ever switching to it:
     // keyed on the artist row, it put the page back online whenever the row changed, a tap on the
     // heart for one, and on every rotation, undoing the switch to the local page.
-    val isLocalArtist = libraryArtist?.artist?.isLocal == true
+    // So does an artist YouTube gave no page, whose id was made up here (So What, of "Thread The
+    // Needle"): its online page had nothing to load, and it opened on that, empty but for Shuffle and
+    // the globe that switches to the songs in the library (27 Nov 2026). Known from its id at once.
+    val isLocalArtist = libraryArtist?.artist?.isLocal == true || ArtistCredit.isMadeUp(viewModel.artistId)
     LaunchedEffect(isLocalArtist) {
         if (isLocalArtist) showLocal = true
     }
@@ -299,6 +341,7 @@ fun ArtistScreen(
         }
     }
 
+    LoadTimingShown("artist", ready = !(isLoading && artistPage == null && !showLocal))
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
@@ -328,7 +371,8 @@ fun ArtistScreen(
                         val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
                         itemsIndexed(
                             items = librarySongs,
-                            key = { _, item -> item.hashCode() }
+                            // A song listed twice keeps a key of its own: its place (#53).
+                            key = { index, item -> "song:${item.id}#$index" }
                         ) { index, song ->
                             SongListItem(
                                 song = song,
@@ -348,7 +392,8 @@ fun ArtistScreen(
                                         ListQueue(
                                             title = "Library: ${libraryArtist?.artist?.name}",
                                             items = librarySongs.map { it.toMediaMetadata() },
-                                            startIndex = index
+                                            startIndex = index,
+                                            songPicked = true,
                                         ),
                                         origin = PlayOrigin.ARTIST,
                                     )
@@ -372,34 +417,33 @@ fun ArtistScreen(
                         }
 
                         item {
-                            LazyRow {
-                                items(
-                                    items = libraryAlbums,
-                                    key = { it.id }
-                                ) { album ->
-                                    AlbumGridItem(
-                                        album = album,
-                                        isActive = album.id == mediaMetadata?.album?.id,
-                                        isPlaying = isPlaying,
-                                        coroutineScope = coroutineScope,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .combinedClickable(
-                                                onClick = {
-                                                    navController.navigate("album/${album.id}")
-                                                },
-                                                onLongClick = {
-                                                    menuState.show {
-                                                        AlbumMenu(
-                                                            originalAlbum = album,
-                                                            navController = navController,
-                                                            onDismiss = menuState::dismiss
-                                                        )
+                            // Every card at once, not a lazy row: see the rows of the sections below (#86).
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                libraryAlbums.distinctBy { it.id }.forEach { album ->
+                                    key(album.id) {
+                                        AlbumGridItem(
+                                            album = album,
+                                            isActive = album.id == mediaMetadata?.album?.id,
+                                            isPlaying = isPlaying,
+                                            coroutineScope = coroutineScope,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        navController.navigate("album/${album.id}")
+                                                    },
+                                                    onLongClick = {
+                                                        menuState.show {
+                                                            AlbumMenu(
+                                                                originalAlbum = album,
+                                                                navController = navController,
+                                                                onDismiss = menuState::dismiss
+                                                            )
+                                                        }
                                                     }
-                                                }
-                                            )
-                                            .animateItem()
-                                    )
+                                                )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -417,7 +461,7 @@ fun ArtistScreen(
                     }
                 }
 
-                if (!showLocal) artistPage?.sections?.fastForEach { section ->
+                if (!showLocal) artistPage?.sections?.fastForEachIndexed { sectionIndex, section ->
                     val isSongsSection = (section.items.firstOrNull() as? SongItem)?.album != null
 
                     item {
@@ -433,8 +477,10 @@ fun ArtistScreen(
 
                     if (isSongsSection) {
                         items(
-                            items = section.items,
-                            key = { it.id }
+                            // Played by finding the song in section.items, so a song YouTube lists twice is shown once (#53).
+                            items = section.items.distinctBy { it.id },
+                            // Keys are the whole list's, and a song in two shelves would have had one key twice.
+                            key = { "$sectionIndex:${it.id}" }
                         ) { song ->
                             SwipeToQueueBox(
                                 item = (song as SongItem).toMediaItem(),
@@ -475,7 +521,8 @@ fun ArtistScreen(
                                                             items = section.items.map { (it as SongItem).toMediaMetadata() },
                                                             startIndex = section.items.indexOf(
                                                                 song
-                                                            )
+                                                            ),
+                                                            songPicked = true,
                                                         ),
                                                         origin = PlayOrigin.ARTIST,
                                                     )
@@ -498,77 +545,76 @@ fun ArtistScreen(
                         }
                     } else {
                         item {
-                            LazyRow {
-                                items(
-                                    items = section.items,
-                                    key = { it.id }
-                                ) { item ->
-                                    YouTubeGridItem(
-                                        item = item,
-                                        isActive = when (item) {
-                                            is SongItem -> mediaMetadata?.id == item.id
-                                            is AlbumItem -> mediaMetadata?.album?.id == item.id
-                                            else -> false
-                                        },
-                                        isPlaying = isPlaying,
-                                        coroutineScope = coroutineScope,
-                                        modifier = Modifier
-                                            .combinedClickable(
-                                                onClick = {
-                                                    when (item) {
-                                                        is SongItem -> playerConnection.playQueue(
-                                                            YouTubeQueue.radio(
-                                                                item.toMediaMetadata()
-                                                            ),
-                                                            isRadio = true,
-                                                            title = artistPage.artist.title
-                                                        )
-
-                                                        is AlbumItem -> navController.navigate(
-                                                            "album/${item.id}"
-                                                        )
-
-                                                        is ArtistItem -> navController.navigate(
-                                                            "artist/${item.id}"
-                                                        )
-
-                                                        is PlaylistItem -> navController.navigate(
-                                                            "online_playlist/${item.id}"
-                                                        )
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    menuState.show {
+                            // Every card of the section at once, not a lazy row, which is only as tall as the cards on screen: a long album name scrolling in or out made it grow or shrink, and the page under it moved (#86). A section holds a few dozen cards at most.
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                section.items.distinctBy { it.id }.forEach { item ->
+                                    key(item.id) {
+                                        YouTubeGridItem(
+                                            item = item,
+                                            isActive = when (item) {
+                                                is SongItem -> mediaMetadata?.id == item.id
+                                                is AlbumItem -> mediaMetadata?.album?.id == item.id
+                                                else -> false
+                                            },
+                                            isPlaying = isPlaying,
+                                            coroutineScope = coroutineScope,
+                                            modifier = Modifier
+                                                .combinedClickable(
+                                                    onClick = {
                                                         when (item) {
-                                                            is SongItem -> YouTubeSongMenu(
-                                                                song = item,
-                                                                navController = navController,
-                                                                onDismiss = menuState::dismiss
+                                                            is SongItem -> playerConnection.playQueue(
+                                                                YouTubeQueue.radio(
+                                                                    item.toMediaMetadata()
+                                                                ),
+                                                                isRadio = true,
+                                                                title = artistPage.artist.title
                                                             )
 
-                                                            is AlbumItem -> YouTubeAlbumMenu(
-                                                                albumItem = item,
-                                                                navController = navController,
-                                                                onDismiss = menuState::dismiss
+                                                            is AlbumItem -> navController.navigate(
+                                                                "album/${item.id}"
                                                             )
 
-                                                            is ArtistItem -> YouTubeArtistMenu(
-                                                                artist = item,
-                                                                onDismiss = menuState::dismiss
+                                                            is ArtistItem -> navController.navigate(
+                                                                "artist/${item.id}"
                                                             )
 
-                                                            is PlaylistItem -> YouTubePlaylistMenu(
-                                                                navController = navController,
-                                                                playlist = item,
-                                                                coroutineScope = coroutineScope,
-                                                                onDismiss = menuState::dismiss
+                                                            is PlaylistItem -> navController.navigate(
+                                                                "online_playlist/${item.id}"
                                                             )
                                                         }
+                                                    },
+                                                    onLongClick = {
+                                                        menuState.show {
+                                                            when (item) {
+                                                                is SongItem -> YouTubeSongMenu(
+                                                                    song = item,
+                                                                    navController = navController,
+                                                                    onDismiss = menuState::dismiss
+                                                                )
+
+                                                                is AlbumItem -> YouTubeAlbumMenu(
+                                                                    albumItem = item,
+                                                                    navController = navController,
+                                                                    onDismiss = menuState::dismiss
+                                                                )
+
+                                                                is ArtistItem -> YouTubeArtistMenu(
+                                                                    artist = item,
+                                                                    onDismiss = menuState::dismiss
+                                                                )
+
+                                                                is PlaylistItem -> YouTubePlaylistMenu(
+                                                                    navController = navController,
+                                                                    playlist = item,
+                                                                    coroutineScope = coroutineScope,
+                                                                    onDismiss = menuState::dismiss
+                                                                )
+                                                            }
+                                                        }
                                                     }
-                                                }
-                                            )
-                                            .animateItem()
-                                    )
+                                                )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -592,14 +638,7 @@ fun ArtistScreen(
         } else {
             LazyColumn(
                 state = lazyListState,
-                contentPadding = LocalPlayerAwareWindowInsets.current
-                    .add(
-                        WindowInsets(
-                            top = -WindowInsets.systemBars.asPaddingValues()
-                                .calculateTopPadding() - AppBarHeight
-                        )
-                    )
-                    .asPaddingValues(),
+                contentPadding = artistListInsets(LocalPlayerAwareWindowInsets.current).asPaddingValues(),
                 content = listContent,
             )
         }
@@ -608,7 +647,8 @@ fun ArtistScreen(
         )
 
         HideOnScrollFAB(
-            visible = librarySongs.isNotEmpty() && libraryArtist?.artist?.isLocal != true,
+            // Not for an artist with no page online to switch to.
+            visible = librarySongs.isNotEmpty() && !isLocalArtist,
             lazyListState = lazyListState,
             icon = if (showLocal) Icons.Rounded.LibraryMusic else Icons.Rounded.Language,
             onClick = {
@@ -624,12 +664,21 @@ fun ArtistScreen(
             navController = navController,
             actions = {
                 TopBarActions {
+                    // First, so that the heart and share stay where they were.
+                    if (Unreleased.ARTIST_BLOCK && shownName != null) {
+                        IconButton(onClick = { askingToBlock = true }) {
+                            Icon(BlockArtistIcon, contentDescription = stringResource(R.string.menu_block_artist))
+                        }
+                    }
                     IconButton(
                         onClick = {
+                            // The page's picture for a row that has none: a row made from a song's credits has
+                            // none, and liked here it stood in Library > Artists as an empty round (ArtistPicture).
+                            val picture = artistPage?.let(ArtistPicture::fromPage)
                             database.transaction {
                                 val artist = libraryArtist?.artist
                                 if (artist != null) {
-                                    update(artist.toggleLike())
+                                    update(artist.toggleLike().withPictureIfNone(picture))
                                 } else {
                                     artistPage?.artist?.let {
                                         insert(
@@ -684,4 +733,30 @@ fun ArtistScreen(
             )
         }
     }
+
+    if (askingToBlock && shownName != null) {
+        BlockArtistConfirm(
+            artist = BlockedArtist(
+                id = viewModel.artistId,
+                name = shownName,
+                thumbnail = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl,
+            ),
+            onDismiss = { askingToBlock = false },
+            // The page turns blank by itself, the block being followed above.
+            onBlocked = { askingToBlock = false },
+        )
+    }
+}
+
+/** The page of a blocked artist: under the bar with its back button, one quiet line and Unblock. */
+@Composable
+private fun BlockedArtistPage(artist: BlockedArtist, navController: NavController) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        // The page's top inset is below the bar already.
+        BlockedNote(
+            artist = artist,
+            modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+        )
+    }
+    FloatingTopBar(title = null, navController = navController)
 }

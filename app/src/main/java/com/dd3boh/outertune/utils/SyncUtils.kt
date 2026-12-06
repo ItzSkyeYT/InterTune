@@ -8,11 +8,14 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.db.PlaylistAddedAt
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.Log
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.AccountEmailKey
+import com.dd3boh.outertune.playback.batteryModeNow
 import com.dd3boh.outertune.constants.DataSyncIdKey
 import com.dd3boh.outertune.constants.LastAlbumSyncKey
 import com.dd3boh.outertune.constants.LastArtistSyncKey
@@ -21,7 +24,6 @@ import com.dd3boh.outertune.constants.LastLibSongSyncKey
 import com.dd3boh.outertune.constants.LastLikeSongSyncKey
 import com.dd3boh.outertune.constants.LastPlaylistSyncKey
 import com.dd3boh.outertune.constants.LastRecentActivitySyncKey
-import com.dd3boh.outertune.constants.SYNC_CD
 import com.dd3boh.outertune.constants.SyncConflictResolution
 import com.dd3boh.outertune.constants.SyncContent
 import com.dd3boh.outertune.constants.YtmSyncConflictKey
@@ -37,6 +39,7 @@ import com.dd3boh.outertune.extensions.isInternetConnected
 import com.dd3boh.outertune.extensions.isUserLoggedIn
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.models.toMediaMetadata
+import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.playback.DownloadUtil
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.AlbumItem
@@ -48,7 +51,9 @@ import com.zionhuang.innertube.utils.Walked
 import com.zionhuang.innertube.utils.walkItems
 import com.zionhuang.innertube.utils.walkSongs
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
@@ -83,11 +88,19 @@ class SyncUtils @Inject constructor(
 ) {
     private val TAG = "SyncUtils"
 
+    /**
+     * What a job launched on [scope] throws, logged. likeSong and syncPlaylistDetached are launched
+     * there with nobody waiting for them, so an error in them had nowhere to go and ended the app:
+     * syncPlaylist's own read of the playlist, for one, throws once a restore has closed the
+     * database. That like or playlist is simply not synced now.
+     */
+    private val syncFailed = CoroutineExceptionHandler { _, e -> Log.e(TAG, "A sync job failed", e) }
+
     // A SupervisorJob: Sync now runs here as an async that nobody may be left to await, and its
     // failure has to stay with it. On a plain Job it would cancel this scope, and every later like
     // pushed to YouTube and every later sync started here would silently do nothing until the app
-    // restarts.
-    private val scope = CoroutineScope(SupervisorJob() + syncCoroutine)
+    // restarts. The async keeps its failure for whoever awaits it; syncFailed hears the launches'.
+    private val scope = CoroutineScope(SupervisorJob() + syncCoroutine + syncFailed)
 
     private val _isSyncingRemoteLikedSongs = MutableStateFlow(false)
     private val _isSyncingRemoteSongs = MutableStateFlow(false)
@@ -154,13 +167,8 @@ class SyncUtils @Inject constructor(
         }
         Log.d(TAG, "Starting auto sync job")
         if (!bypassCd) {
-            // Default 0, not now: an account that has never synced should sync straight away
-            // rather than sit out a cooldown it never earned.
-            val lastSync = context.dataStore.get(LastFullSyncKey, 0L)
-            val currentTime = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-            val elapsed = currentTime - lastSync
-            if (elapsed < SYNC_CD) {
-                Log.d(TAG, "Aborting auto sync. ${(SYNC_CD - elapsed) / 60} minutes until eligible")
+            autoSyncHeld(LastFullSyncKey)?.let { why ->
+                Log.d(TAG, "Aborting auto sync. $why")
                 return SyncResult.NOTHING
             }
         }
@@ -172,10 +180,39 @@ class SyncUtils @Inject constructor(
             syncRemoteArtists(bypassCd),
             syncRemotePlaylists(bypassCd),
         )
-        context.dataStore.edit { settings ->
-            settings[LastFullSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-        }
+        stamp(LastFullSyncKey)
         return SyncResult.combine(results)
+    }
+
+    /**
+     * Notes the time a sync ended under [key], for its cooldown. A phone with full storage cannot
+     * write it (IOException): thrown from a sync's finally it closed the app, and since the time
+     * was never noted, the sync was due again at the next opening, which closed again. Logged
+     * instead; the sync is then simply due again next time.
+     */
+    private suspend fun stamp(key: Preferences.Key<Long>) {
+        try {
+            context.dataStore.edit { settings ->
+                settings[key] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not note when ${key.name} ended", e)
+        }
+    }
+
+    /**
+     * A kind that threw: a write that failed (SQLiteFullException on a full phone, from the
+     * transactions and direct writes here, which the catch in MusicDatabase.query and .transaction
+     * does not reach) or a read. It ends that kind, logged, and not the app: each kind had a try
+     * and a finally only, and the sync at launch runs on a scope with nothing to catch it, so the
+     * app closed a few seconds after opening, at every opening while the phone stayed full
+     * (4 Nov 2026). The kinds after it still run.
+     */
+    private fun failed(kind: String, e: Exception): SyncResult {
+        Log.e(TAG, "$kind synchronization failed", e)
+        return SyncResult.FAILED
     }
 
     private fun checkEnabled(item: SyncContent): Boolean {
@@ -183,15 +220,32 @@ class SyncUtils @Inject constructor(
     }
 
     private fun checkPartialSyncEligibility(key: Preferences.Key<Long>): Boolean {
-        val lastSync = context.dataStore.get(key, 0L)
-        val currentTime = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-        val elapsed = currentTime - lastSync
-        if (elapsed < SYNC_CD) {
-            Log.d(TAG, "Aborting auto sync. ${(SYNC_CD - elapsed) / 60} minutes until eligible")
-            return false
-        }
-        return true
+        val why = autoSyncHeld(key) ?: return true
+        Log.d(TAG, "Aborting auto sync. $why")
+        return false
     }
+
+    /**
+     * Why an automatic sync waits, or null when it may go: the time Battery use has it wait since
+     * the last one, which [key] holds (half an hour on Full, two hours on Balanced, six on Saver),
+     * and in Saver a network that is not metered (BatteryUse). The walk ran 20 s and more on each
+     * opening of the app (S25U, 23 Oct 2026). Sync now and a pull are somebody asking, and never
+     * wait here.
+     */
+    private fun autoSyncHeld(key: Preferences.Key<Long>): String? {
+        val mode = context.batteryModeNow()
+        if (!BatteryUse.syncAllowed(mode, metered())) return "Battery use waits for a network that is not metered"
+        val every = BatteryUse.syncEverySeconds(mode)
+        // Default 0, not now: an account that has never synced should sync straight away
+        // rather than sit out a cooldown it never earned.
+        val elapsed = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC) - context.dataStore.get(key, 0L)
+        return if (elapsed < every) "${(every - elapsed) / 60} minutes until eligible" else null
+    }
+
+    /** Whether the network in use costs the listener data; taken as yes when it cannot be told. */
+    private fun metered(): Boolean = runCatching {
+        context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+    }.getOrDefault(true)
 
     private fun checkOverwrite(item: SyncConflictResolution): Boolean {
         return context.dataStore.get(YtmSyncConflictKey, SyncConflictResolution.ADD_ONLY.name)
@@ -203,7 +257,7 @@ class SyncUtils @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun likeSong(s: SongEntity) {
-        scope.launch {
+        RatingWrites.send(s.id) {
             if (!s.isLocal && context.mayPushToYouTube()) YouTube.likeVideo(s.id, s.liked)
         }
     }
@@ -224,12 +278,15 @@ class SyncUtils @Inject constructor(
     suspend fun syncRemoteLikedSongs(bypass: Boolean = false): SyncResult = withContext(Dispatchers.IO) { likedSongs(bypass) }
 
     private suspend fun likedSongs(bypass: Boolean): SyncResult {
-        // REQUIRED: internet, no ongoing sync, category enabled, and someone signed in. The sign-in
+        // Already under way, by the sync at launch or a pull: said as that, not as nothing to sync.
+        if (_isSyncingRemoteLikedSongs.value) {
+            Log.i(TAG, "Liked songs synchronization already in progress")
+            return SyncResult.BUSY
+        }
+        // REQUIRED: internet, category enabled, and someone signed in. The sign-in
         // check used to live only in the optional block below, so a pull-to-refresh (bypass)
         // synced a signed-out session, whose empty answers read as "everything was removed".
-        if (_isSyncingRemoteLikedSongs.value || !checkEnabled(SyncContent.LIKED_SONGS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
-            if (_isSyncingRemoteLikedSongs.value)
-                Log.i(TAG, "Library songs synchronization already in progress")
+        if (!checkEnabled(SyncContent.LIKED_SONGS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
             return SyncResult.NOTHING
         }
         // OPTIONAL: auto sync and cooldown
@@ -310,13 +367,18 @@ class SyncUtils @Inject constructor(
                 }
 
                 // Unlike local songs in the database
+                val unliked = songsToUnlike.map { it.song.localToggleLike() }
                 runBlocking {
-                    songsToUnlike.forEach { song ->
+                    unliked.forEach { song ->
                         launch(Dispatchers.IO) {
-                            database.update(song.song.localToggleLike())
+                            database.update(song)
                         }
                     }
                 }
+                // A like taken back on YouTube is taken back here as the app's own heart does it:
+                // with "Remove the download with the like" on, the download the setting made goes
+                // too (LikedDownloads, issue #64). It never asked before.
+                downloadUtil.autoDownloadOnLike(unliked)
 
                 // Insert or like songs in the database, all as one transaction. This used to queue
                 // one async transaction per song and move straight on; downloadLikedSongs below
@@ -333,6 +395,10 @@ class SyncUtils @Inject constructor(
                         }
                     }
                 }
+                // Liked anew on YouTube: a download of the song the person removed earlier, or one
+                // that kept failing, is wanted again, and the catch up below takes it
+                // (LikedCatchUpMemory). A song liked all along keeps what it remembers.
+                downloadUtil.wantedAgain(toWrite.filter { (_, localSong) -> localSong?.song?.liked != true }.map { it.first.id })
 
                 // What LM held, for the next sync to compare against. Only a complete read is
                 // worth remembering: a song missing from a short one would drop out of the
@@ -349,16 +415,16 @@ class SyncUtils @Inject constructor(
                 result = if (walked.complete) SyncResult.SYNCED else SyncResult.FAILED
             }
 
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = failed("Liked songs", e)
         } finally {
             // First, and the stamp after it cannot be cancelled: the flag was reset last, after a
             // suspending write, so a sync cancelled by leaving its screen left the flag set,
             // and since the guard keeps a second sync out, that kind of sync never ran again.
             _isSyncingRemoteLikedSongs.value = false
-            withContext(NonCancellable) {
-                context.dataStore.edit { settings ->
-                    settings[LastLikeSongSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-                }
-            }
+            withContext(NonCancellable) { stamp(LastLikeSongSyncKey) }
             Log.i(TAG, "Liked songs synchronization ended")
         }
         return result
@@ -370,10 +436,13 @@ class SyncUtils @Inject constructor(
     suspend fun syncRemoteSongs(bypass: Boolean = false): SyncResult = withContext(Dispatchers.IO) { librarySongs(bypass) }
 
     private suspend fun librarySongs(bypass: Boolean): SyncResult {
-        // REQUIRED: internet, no ongoing sync, category enabled, and someone signed in
-        if (_isSyncingRemoteSongs.value || !checkEnabled(SyncContent.PRIVATE_SONGS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
-            if (_isSyncingRemoteSongs.value)
-                Log.i(TAG, "Library songs synchronization already in progress")
+        // Already under way, by the sync at launch or a pull: said as that, not as nothing to sync.
+        if (_isSyncingRemoteSongs.value) {
+            Log.i(TAG, "Library songs synchronization already in progress")
+            return SyncResult.BUSY
+        }
+        // REQUIRED: internet, category enabled, and someone signed in
+        if (!checkEnabled(SyncContent.PRIVATE_SONGS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
             return SyncResult.NOTHING
         }
         // OPTIONAL: auto sync and cooldown
@@ -431,16 +500,16 @@ class SyncUtils @Inject constructor(
                 jobs.joinAll()
             }
             result = if (remote.complete) SyncResult.SYNCED else SyncResult.FAILED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = failed("Library songs", e)
         } finally {
             // First, and the stamp after it cannot be cancelled: the flag was reset last, after a
             // suspending write, so a sync cancelled by leaving its screen left the flag set,
             // and since the guard keeps a second sync out, that kind of sync never ran again.
             _isSyncingRemoteSongs.value = false
-            withContext(NonCancellable) {
-                context.dataStore.edit { settings ->
-                    settings[LastLibSongSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-                }
-            }
+            withContext(NonCancellable) { stamp(LastLibSongSyncKey) }
             Log.i(TAG, "Library songs synchronization ended")
         }
         return result
@@ -452,10 +521,13 @@ class SyncUtils @Inject constructor(
     suspend fun syncRemoteAlbums(bypass: Boolean = false): SyncResult = withContext(Dispatchers.IO) { albums(bypass) }
 
     private suspend fun albums(bypass: Boolean): SyncResult {
-        // REQUIRED: internet, no ongoing sync, category enabled, and someone signed in
-        if (_isSyncingRemoteAlbums.value || !checkEnabled(SyncContent.ALBUMS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
-            if (_isSyncingRemoteAlbums.value)
-                Log.i(TAG, "Library songs synchronization already in progress")
+        // Already under way, by the sync at launch or a pull: said as that, not as nothing to sync.
+        if (_isSyncingRemoteAlbums.value) {
+            Log.i(TAG, "Library albums synchronization already in progress")
+            return SyncResult.BUSY
+        }
+        // REQUIRED: internet, category enabled, and someone signed in
+        if (!checkEnabled(SyncContent.ALBUMS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
             return SyncResult.NOTHING
         }
         // OPTIONAL: auto sync and cooldown
@@ -495,33 +567,34 @@ class SyncUtils @Inject constructor(
                 }
             }
 
-            // Add or mark albums in local database
-            runBlocking {
-                remoteAlbums.forEach { remoteAlbum ->
-                    launch(Dispatchers.IO) {
-                        val localAlbum = database.album(remoteAlbum.id).firstOrNull()
-                        if (localAlbum == null) {
-                            database.insert(remoteAlbum)
-                            database.album(remoteAlbum.id).firstOrNull()?.let {
-                                database.update(it.album.localToggleLike())
-                            }
-                        } else if (localAlbum.album.bookmarkedAt == null) {
-                            database.update(localAlbum.album.localToggleLike())
-                        }
+            // Add or mark albums in local database, one after another in the order YouTube lists them
+            // (oldest first, see getRemoteData), each a millisecond after the one before, so Library >
+            // Albums by date added keeps YouTube's order. Marked in parallel, each took the time it
+            // happened to run, and a first sync shuffled the whole album library (27 Oct 2026).
+            val firstStamp = LocalDateTime.now().minusNanos(remoteAlbums.size * 1_000_000L)
+            remoteAlbums.forEachIndexed { index, remoteAlbum ->
+                val stamp = firstStamp.plusNanos(index * 1_000_000L)
+                val localAlbum = database.album(remoteAlbum.id).firstOrNull()
+                if (localAlbum == null) {
+                    database.insert(remoteAlbum)
+                    database.album(remoteAlbum.id).firstOrNull()?.let {
+                        database.update(it.album.copy(bookmarkedAt = stamp))
                     }
+                } else if (localAlbum.album.bookmarkedAt == null) {
+                    database.update(localAlbum.album.copy(bookmarkedAt = stamp))
                 }
             }
             result = if (remote.complete) SyncResult.SYNCED else SyncResult.FAILED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = failed("Library albums", e)
         } finally {
             // First, and the stamp after it cannot be cancelled: the flag was reset last, after a
             // suspending write, so a sync cancelled by leaving its screen left the flag set,
             // and since the guard keeps a second sync out, that kind of sync never ran again.
             _isSyncingRemoteAlbums.value = false
-            withContext(NonCancellable) {
-                context.dataStore.edit { settings ->
-                    settings[LastAlbumSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-                }
-            }
+            withContext(NonCancellable) { stamp(LastAlbumSyncKey) }
             Log.i(TAG, "Library albums synchronization ended")
         }
         return result
@@ -533,10 +606,13 @@ class SyncUtils @Inject constructor(
     suspend fun syncRemoteArtists(bypass: Boolean = false): SyncResult = withContext(Dispatchers.IO) { artists(bypass) }
 
     private suspend fun artists(bypass: Boolean): SyncResult {
-        // REQUIRED: internet, no ongoing sync, category enabled, and someone signed in
-        if (_isSyncingRemoteArtists.value || !checkEnabled(SyncContent.ARTISTS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
-            if (_isSyncingRemoteArtists.value)
-                Log.i(TAG, "Library songs synchronization already in progress")
+        // Already under way, by the sync at launch or a pull: said as that, not as nothing to sync.
+        if (_isSyncingRemoteArtists.value) {
+            Log.i(TAG, "Library artists synchronization already in progress")
+            return SyncResult.BUSY
+        }
+        // REQUIRED: internet, category enabled, and someone signed in
+        if (!checkEnabled(SyncContent.ARTISTS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
             return SyncResult.NOTHING
         }
         // OPTIONAL: auto sync and cooldown
@@ -608,23 +684,24 @@ class SyncUtils @Inject constructor(
                                     )
                                 )
                             } else if (localArtist.artist.bookmarkedAt == null && isLikedArtist) {
-                                update(localArtist.artist.localToggleLike())
+                                // YouTube's picture for a row that has none, as one made from a song's credits (ArtistPicture).
+                                update(localArtist.artist.localToggleLike().withPictureIfNone(remoteArtist.thumbnail))
                             }
                         }
                     }
                 }
             }
             result = if (likedRemote.complete) SyncResult.SYNCED else SyncResult.FAILED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = failed("Artist subscriptions", e)
         } finally {
             // First, and the stamp after it cannot be cancelled: the flag was reset last, after a
             // suspending write, so a sync cancelled by leaving its screen left the flag set,
             // and since the guard keeps a second sync out, that kind of sync never ran again.
             _isSyncingRemoteArtists.value = false
-            withContext(NonCancellable) {
-                context.dataStore.edit { settings ->
-                    settings[LastArtistSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-                }
-            }
+            withContext(NonCancellable) { stamp(LastArtistSyncKey) }
             Log.i(TAG, "Artist subscriptions synchronization ended")
         }
         return result
@@ -636,10 +713,13 @@ class SyncUtils @Inject constructor(
     suspend fun syncRemotePlaylists(bypass: Boolean = false): SyncResult = withContext(Dispatchers.IO) { playlists(bypass) }
 
     private suspend fun playlists(bypass: Boolean): SyncResult {
-        // REQUIRED: internet, no ongoing sync, category enabled, and someone signed in
-        if (_isSyncingRemotePlaylists.value || !checkEnabled(SyncContent.PLAYLISTS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
-            if (_isSyncingRemotePlaylists.value)
-                Log.i(TAG, "Library songs synchronization already in progress")
+        // Already under way, by the sync at launch or a pull: said as that, not as nothing to sync.
+        if (_isSyncingRemotePlaylists.value) {
+            Log.i(TAG, "Library playlists synchronization already in progress")
+            return SyncResult.BUSY
+        }
+        // REQUIRED: internet, category enabled, and someone signed in
+        if (!checkEnabled(SyncContent.PLAYLISTS) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
             return SyncResult.NOTHING
         }
         // OPTIONAL: auto sync and cooldown
@@ -731,16 +811,16 @@ class SyncUtils @Inject constructor(
                 }
                 result = if (walked.complete) SyncResult.SYNCED else SyncResult.FAILED
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = failed("Library playlist", e)
         } finally {
             // First, and the stamp after it cannot be cancelled: the flag was reset last, after a
             // suspending write, so a sync cancelled by leaving its screen left the flag set,
             // and since the guard keeps a second sync out, that kind of sync never ran again.
             _isSyncingRemotePlaylists.value = false
-            withContext(NonCancellable) {
-                context.dataStore.edit { settings ->
-                    settings[LastPlaylistSyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-                }
-            }
+            withContext(NonCancellable) { stamp(LastPlaylistSyncKey) }
             Log.i(TAG, "Library playlist synchronization ended")
         }
         return result
@@ -793,17 +873,21 @@ class SyncUtils @Inject constructor(
             // on after its page is left. Its map rows would then break the foreign key, and the
             // exception on Room's transaction thread would close the app.
             if (!playlistExists(playlistId)) return@transaction
+            // When each song went in (0.13.5's recorder) is kept through the clear: see PlaylistAddedAt.
+            val before = songMapsToPlaylist(playlistId, 0)
             clearPlaylist(playlistId)
             val songEntities = walked.items
                 .map(SongItem::toMediaMetadata)
                 .onEach { insert(it) }
 
+            val addedAt = PlaylistAddedAt.of(before, songEntities.map { it.id to it.setVideoId }, System.currentTimeMillis())
             val playlistSongMaps = songEntities.mapIndexed { position, song ->
                 PlaylistSongMap(
                     songId = song.id,
                     playlistId = playlistId,
                     position = position,
-                    setVideoId = song.setVideoId
+                    setVideoId = song.setVideoId,
+                    addedAt = addedAt[position],
                 )
             }
             playlistSongMaps.forEach { insert(it) }
@@ -814,10 +898,13 @@ class SyncUtils @Inject constructor(
     suspend fun syncRecentActivity(bypass: Boolean = false): SyncResult = withContext(Dispatchers.IO) { recentActivity(bypass) }
 
     private suspend fun recentActivity(bypass: Boolean): SyncResult {
-        // REQUIRED: internet, no ongoing sync, category enabled, and someone signed in
-        if (_isSyncingRecentActivity.value || !checkEnabled(SyncContent.RECENT_ACTIVITY) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
-            if (_isSyncingRecentActivity.value)
-                Log.i(TAG, "Recent activity synchronization already in progress")
+        // Already under way, by the sync at launch or a pull: said as that, not as nothing to sync.
+        if (_isSyncingRecentActivity.value) {
+            Log.i(TAG, "Recent activity synchronization already in progress")
+            return SyncResult.BUSY
+        }
+        // REQUIRED: internet, category enabled, and someone signed in
+        if (!checkEnabled(SyncContent.RECENT_ACTIVITY) || !context.isInternetConnected() || !context.isUserLoggedIn()) {
             return SyncResult.NOTHING
         }
         // OPTIONAL: auto sync and cooldown
@@ -844,16 +931,16 @@ class SyncUtils @Inject constructor(
                 }
                 result = SyncResult.SYNCED
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = failed("Recent activity", e)
         } finally {
             // First, and the stamp after it cannot be cancelled: the flag was reset last, after a
             // suspending write, so a sync cancelled by leaving its screen left the flag set,
             // and since the guard keeps a second sync out, that kind of sync never ran again.
             _isSyncingRecentActivity.value = false
-            withContext(NonCancellable) {
-                context.dataStore.edit { settings ->
-                    settings[LastRecentActivitySyncKey] = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-                }
-            }
+            withContext(NonCancellable) { stamp(LastRecentActivitySyncKey) }
             Log.i(TAG, "Recent activity synchronization ended")
         }
         return result
@@ -871,9 +958,15 @@ class SyncUtils @Inject constructor(
             listOf(libraryId to 0, uploadsId to 1).map { (browseId, tab) ->
                 async {
                     YouTube.library(browseId, tab).fold(
-                        onSuccess = { it.walkItems() },
+                        onSuccess = {
+                            YouTubeTrouble.answered(asAccount = true)
+                            it.walkItems()
+                        },
                         onFailure = {
                             Log.w(TAG, "Could not read $browseId: ${it.message?.let(ErrorText::withoutAddresses)}")
+                            // Asked as the account: a sign-in YouTube no longer accepts shows here
+                            // first, at Home's start, and Home says so (WhyStopped).
+                            YouTubeTrouble.failed(it)
                             Walked(emptyList<YTItem>(), complete = false)
                         }
                     )

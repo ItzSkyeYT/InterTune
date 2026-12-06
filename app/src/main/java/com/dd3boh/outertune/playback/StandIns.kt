@@ -14,6 +14,7 @@ import com.dd3boh.outertune.migration.normalise
 import com.dd3boh.outertune.migration.score
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.zionhuang.innertube.models.SongItem
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -147,6 +148,17 @@ internal object StandInMemory {
      */
     const val NONE_MS = 3L * 24 * 60 * 60 * 1000
 
+    /**
+     * How long a song looked for in vain, and set aside as gone, is not asked of YouTube at all when
+     * the app comes to it by itself (StandIns' setAside). A day after the search, where it was the
+     * three days of [NONE_MS], which are the search's: the note stops the loops it was made for, the
+     * same song asked at every song change or every try, and those come within minutes. With three
+     * days, a song YouTube refused once, for a while or only where the phone was, stayed refused for
+     * that long wherever the app came to it by itself (23 Nov 2026). The search itself still waits
+     * [NONE_MS].
+     */
+    const val ASIDE_MS = 24L * 60 * 60 * 1000
+
     /** Far more than a library has dead songs in play; the oldest go first. */
     const val MAX = 300
 
@@ -163,6 +175,10 @@ internal object StandInMemory {
     /** Whether [id] was looked for lately and nothing was surely it. */
     fun lookedInVain(memory: Memory, id: String, now: Long): Boolean =
         memory.of[id]?.let { it.standIn == null && now - it.at in 0 until NONE_MS } == true
+
+    /** Whether [id] was looked for in vain within [ASIDE_MS]: as [lookedInVain], for the note a song set aside goes by. */
+    fun asideLately(memory: Memory, id: String, now: Long): Boolean =
+        memory.of[id]?.let { it.standIn == null && now - it.at in 0 until ASIDE_MS } == true
 
     /** The id to ask YouTube about for [id]: its stand-in while it has one, itself otherwise. */
     fun idFor(id: String, now: Long = System.currentTimeMillis()): String = known(current, id, now) ?: id
@@ -250,6 +266,17 @@ internal class GoneRun {
  *
  * [trail] is what the walk just made answered, as the error report words it, and [report] puts
  * a whole lookup there in its place: see [Lookup].
+ *
+ * [setAside] says whether a song is set aside as gone (GoneSongs: the Exclusions page lists it,
+ * with Lift). Such a song, looked for in vain lately, is not asked again whenever the app comes to
+ * it: it fails at once as gone, with nothing asked of YouTube and nothing searched. On 21 Oct 2026
+ * a song set aside at its third tap was walked and searched for at ten more. Within a day of the
+ * search only ([StandInMemory.ASIDE_MS]), after which it is asked again, as the id may have come
+ * back, and searched for again after [StandInMemory.NONE_MS], as a copy may have been put up; and
+ * at once when it is lifted. Never when somebody asks for it
+ * ([playbackData]'s askedAgain: a play somebody started, AskedFor, and Play on the song the
+ * music stopped on): it is asked once more, and only the app's own passes, the queue or a radio
+ * reaching it, the next song read ahead, its own tries, are spared the walk.
  */
 internal class StandIns(
     private val resolve: suspend (String) -> Result<YTPlayerUtils.PlaybackData>,
@@ -262,12 +289,22 @@ internal class StandIns(
     private val enabled: () -> Boolean = { Unreleased.STAND_INS },
     private val trail: () -> String? = { YTPlayerUtils.lastStreamTrail },
     private val report: (String) -> Unit = { YTPlayerUtils.reportTrail(it) },
+    private val setAside: suspend (String) -> Boolean = { false },
 ) {
     /** A stream, and the id it was had under: the song's own, or its stand-in's. */
     class Played(val data: YTPlayerUtils.PlaybackData, val from: String)
 
-    /** Told a song's id each time YouTube called it gone and no copy of it played. */
-    var onGone: ((String) -> Unit)? = null
+    /**
+     * Told a song's id each time YouTube called it gone and no copy of it played, and whether the
+     * account said so too ([YTPlayerUtils.SongUnavailable.byTheAccountToo]).
+     */
+    var onGone: ((id: String, sure: Boolean) -> Unit)? = null
+
+    /**
+     * Told the songs of a run that is not believed ([GoneRun]), as what the run noted of them is
+     * put back: what was set aside at once on the account's word goes back with it.
+     */
+    var onDoubted: ((List<String>) -> Unit)? = null
 
     /** Told a song's id each time a stream was had for it, under its own id or a stand-in's. */
     var onPlays: ((String) -> Unit)? = null
@@ -293,7 +330,9 @@ internal class StandIns(
 
         suspend fun walk(what: String, id: String): Result<YTPlayerUtils.PlaybackData> {
             if (what != OWN || steps.isNotEmpty()) plain = false
-            return resolve(id).also { steps += "$what: ${trail() ?: "unknown"}" }
+            // Another copy is not asked of the account: see YTPlayerUtils.OfAnotherCopy.
+            val walked = if (what == OWN) resolve(id) else withContext(YTPlayerUtils.OfAnotherCopy()) { resolve(id) }
+            return walked.also { steps += "$what: ${trail() ?: "unknown"}" }
         }
 
         fun note(what: String) {
@@ -307,22 +346,35 @@ internal class StandIns(
         }
     }
 
-    suspend fun playbackData(videoId: String): Result<Played> {
+    suspend fun playbackData(videoId: String, askedAgain: Boolean = false): Result<Played> {
         if (!enabled()) return resolve(videoId).map { Played(it, videoId) }
         val lookup = Lookup()
-        return lookup.told(look(videoId, lookup))
+        return lookup.told(look(videoId, lookup, askedAgain))
     }
 
-    private suspend fun look(videoId: String, lookup: Lookup): Result<Played> {
+    private suspend fun look(videoId: String, lookup: Lookup, askedAgain: Boolean): Result<Played> {
         val dead = mutableSetOf(videoId)
         val known = StandInMemory.known(StandInMemory.current, videoId, now())
+        // Set aside as gone and looked for in vain lately: not asked again when the app comes to
+        // it by itself, see setAside. Nothing is counted in the run or reported: YouTube was not
+        // asked. A play somebody started asks once more, and says so.
+        if (known == null && StandInMemory.asideLately(StandInMemory.current, videoId, now()) && setAside(videoId)) {
+            if (!askedAgain) {
+                log("[$videoId] set aside as gone from YouTube, and looked for in vain lately: not asked again for now")
+                lookup.note(SET_ASIDE)
+                return Result.failure(YTPlayerUtils.SongUnavailable(NOT_ASKED))
+            }
+            log("[$videoId] set aside as gone from YouTube, asked again: a play somebody started")
+            lookup.note(ASKED_AGAIN)
+        }
         if (known != null) {
             val played = lookup.walk("stand-in", known)
             if (played.isSuccess) return had(videoId, played, known)
             // Only YouTube saying the stand-in is gone too sends the song back to be looked for,
             // and not while nothing YouTube says of that kind is believed. A refused stream or a
             // dropped connection says nothing of it, and the song fails as any other would.
-            if (played.exceptionOrNull() !is YTPlayerUtils.SongUnavailable || run.doubted()) return played.map { Played(it, known) }
+            if (played.exceptionOrNull() is YTPlayerUtils.SongUnavailable && run.doubted()) return turnedAway(played)
+            if (played.exceptionOrNull() !is YTPlayerUtils.SongUnavailable) return played.map { Played(it, known) }
             log("[$videoId] its stand-in $known is gone as well, asking for the song itself")
             dead += known
         }
@@ -335,17 +387,19 @@ internal class StandIns(
         }
         val failed = own.map { Played(it, videoId) }
         if (own.exceptionOrNull() !is YTPlayerUtils.SongUnavailable) return failed
+        // The account was asked and called it gone too: see YTPlayerUtils.SongUnavailable.
+        val sure = (own.exceptionOrNull() as YTPlayerUtils.SongUnavailable).byTheAccountToo
         if (!run.maySearch(videoId)) {
             lookup.note(
                 if (run.doubted()) "no search: ${GoneRun.LIMIT} songs in a row were called gone, which is not believed"
                 else "no search: looked for already since a stream last resolved"
             )
-            return failed
+            return if (run.doubted()) turnedAway(own) else failed
         }
         // Looked for these last days, and nothing was surely it: it fails as fast as it used to.
         if (known == null && StandInMemory.lookedInVain(StandInMemory.current, videoId, now())) {
             lookup.note("no search: looked for these last days, and nothing was surely it")
-            onGone?.invoke(videoId)
+            onGone?.invoke(videoId, sure)
             return failed
         }
         if (searchFailedAt?.let { now() - it in 0 until StandIn.SEARCH_REST_MS } == true) {
@@ -392,9 +446,20 @@ internal class StandIns(
             }
         }
         log("[$videoId] gone, and " + if (copies.isEmpty()) "none of ${found.size} results is surely the same recording" else "so is every copy of it that was found")
-        noCopy(videoId)
-        return failed
+        noCopy(videoId, sure)
+        // The song that makes the run too long to believe is the first said to be the connection.
+        return if (run.doubted()) turnedAway(failed) else failed
     }
+
+    /**
+     * A song called gone while the run of them is too long to believe ([GoneRun.doubted]): not
+     * the song, the connection, turned away in the words YouTube has for a song that is gone
+     * (issue #28). It fails as that, so that the player says so instead of "This video is not
+     * available" song after song, and nothing is looked for or noted. YouTube's words go with it,
+     * for the log.
+     */
+    private fun turnedAway(failed: Result<*>): Result<Played> =
+        Result.failure(YTPlayerUtils.ConnectionTurnedAway(failed.exceptionOrNull()?.message))
 
     /** A stream was had for [videoId] under [from]: the run is over, and what it noted stands. */
     private fun had(videoId: String, played: Result<YTPlayerUtils.PlaybackData>, from: String): Result<Played> {
@@ -408,10 +473,12 @@ internal class StandIns(
 
     /**
      * [videoId] is gone and no copy of it played. Noted, so it is not looked for again for a few
-     * days, and reported. Unless it is the one that makes the run too long to believe: then what
-     * the run noted is put back as it was, and nothing is reported.
+     * days, and reported, [sure] when the account said so too. Unless it is the one that makes the
+     * run too long to believe: then what the run noted is put back as it was, the run's songs are
+     * handed to [onDoubted], and nothing is reported.
      */
-    private fun noCopy(videoId: String) {
+    private fun noCopy(videoId: String, sure: Boolean) {
+        var doubted: List<String>? = null
         val told = synchronized(run) {
             val ids = run.gone(videoId)
             if (videoId !in before) before[videoId] = StandInMemory.current.of[videoId]
@@ -421,6 +488,7 @@ internal class StandIns(
                 for ((id, entry) in before) {
                     memory = if (entry == null) StandInMemory.forget(memory, id) else StandInMemory.Memory(memory.of + (id to entry))
                 }
+                doubted = before.keys.toList()
                 before.clear()
                 StandInMemory.set(memory)
                 false
@@ -429,11 +497,21 @@ internal class StandIns(
                 true
             }
         }
-        if (told) onGone?.invoke(videoId)
+        doubted?.let { onDoubted?.invoke(it) }
+        if (told) onGone?.invoke(videoId, sure)
     }
 
     private companion object {
         const val TAG = "StandIns"
         const val OWN = "own id"
+
+        /** For the error report, in place of a walk: see setAside. */
+        const val SET_ASIDE = "not asked: set aside as gone, and looked for in vain these last days"
+
+        /** For the error report, before the walk a play somebody started makes of a song set aside: see setAside. */
+        const val ASKED_AGAIN = "asked again: set aside as gone, a play somebody started"
+
+        /** The failure's words, for the log and the error's details: the player shows its own sentence for any song that is gone. */
+        const val NOT_ASKED = "Set aside as gone from YouTube, not asked again for now"
     }
 }

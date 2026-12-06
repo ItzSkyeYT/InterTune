@@ -67,6 +67,9 @@ import com.dd3boh.outertune.constants.PlaylistSortType
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.extensions.tryOrNull
 import com.dd3boh.outertune.ui.dialog.AskFirstDialog
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.migration.MetrolistImport
+import androidx.compose.material.icons.rounded.MoveToInbox
 import com.dd3boh.outertune.ui.dialog.InfoLabel
 import com.dd3boh.outertune.ui.component.ListPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
@@ -74,6 +77,7 @@ import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.utils.AutoBackup
 import com.dd3boh.outertune.utils.AutoBackupPolicy
+import com.dd3boh.outertune.utils.FailureLog
 import com.dd3boh.outertune.utils.M3u
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.reportException
@@ -94,7 +98,17 @@ import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import com.dd3boh.outertune.utils.BackupParts
+import com.dd3boh.outertune.utils.PlaylistCovers
+import com.dd3boh.outertune.utils.Toaster
 
 // The expressive slider track, the one with the gap beside the thumb, is still marked
 // experimental in Material 3 1.4. It is what the rest of the system draws, so it is the right
@@ -104,12 +118,36 @@ import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
     val context = LocalContext.current
 
+    // What goes in the backup, picked on the sheet before the file is named. The sign-ins start off
+    // each time it opens: anyone with the file could use them.
+    var askParts by rememberSaveable { mutableStateOf(false) }
+    var withLibrary by rememberSaveable { mutableStateOf(true) }
+    var withSettings by rememberSaveable { mutableStateOf(true) }
+    var withPhotos by rememberSaveable { mutableStateOf(true) }
+    var withSignIns by rememberSaveable { mutableStateOf(false) }
     val backupLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) {
-                viewModel.backup(uri)
+                viewModel.backup(uri, BackupParts(withLibrary, withSettings, withPhotos && withLibrary, withSignIns && withSettings))
             }
         }
+    if (askParts) {
+        BackupPartsDialog(
+            library = withLibrary, settings = withSettings, photos = withPhotos, signIns = withSignIns,
+            onLibrary = { withLibrary = it }, onSettings = { withSettings = it },
+            onPhotos = { withPhotos = it }, onSignIns = { withSignIns = it },
+            onConfirm = {
+                askParts = false
+                val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+                backupLauncher.launch(
+                    "${context.getString(R.string.app_name)}_${MusicDatabase.MUSIC_DATABASE_VERSION}_${
+                        LocalDateTime.now().format(formatter)
+                    }.backup"
+                )
+            },
+            onDismiss = { askParts = false },
+        )
+    }
     // A restore replaces the library and the settings that are on the phone, and the app restarts.
     // It used to begin the moment a file was chosen. Now the file is held and the question is
     // put: nothing is touched before the answer.
@@ -132,6 +170,14 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         )
     }
 
+    // Bringing a Metrolist library over (MetrolistImport): the file is read and what it holds is shown before
+    // anything is written. A file that Restore takes instead is handed to Restore, under its own question.
+    val metrolist by viewModel.metrolist.collectAsState()
+    val metrolistLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.readMetrolist(uri)
+    }
+    MetrolistImportDialogs(viewModel, restore = { toRestore = it })
+
     // Every library playlist as an .m3u in a folder of the user's choosing. A one-off write, so
     // the picker's grant is used here and now and never persisted.
     val database = LocalDatabase.current
@@ -146,15 +192,16 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
                     exportPlaylistsAsM3u(appContext, database, uri)
                 } catch (e: Exception) {
                     reportException(e)
+                    FailureLog.record("Exporting the playlists to a folder", e)
                     0
                 }
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(
+                    Toaster.show(
                         appContext,
                         if (exported == 0) appContext.getString(R.string.no_playlists_to_export)
                         else appContext.resources.getQuantityString(R.plurals.exported_playlists, exported, exported),
                         Toast.LENGTH_SHORT
-                    ).show()
+                    )
                 }
             }
         }
@@ -234,7 +281,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         // A spinner while it writes, because on a large library this is several seconds during
         // which the row looked like it had ignored the tap, which is when people tap it again.
         PreferenceEntry(
-            modifier = Modifier.tourTarget(Tour.SETTING_BACKUP),
+            modifier = Modifier.tourTarget(Tour.SETTING_BACKUP).settingRow(R.string.action_backup),
             title = { Text(stringResource(R.string.action_backup)) },
             description = if (backingUp) stringResource(R.string.backup_in_progress) else null,
             icon = { Icon(Icons.Rounded.Backup, null) },
@@ -243,12 +290,8 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
             },
             isEnabled = !backingUp && !restoring,
             onClick = {
-                val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
-                backupLauncher.launch(
-                    "${context.getString(R.string.app_name)}_${MusicDatabase.MUSIC_DATABASE_VERSION}_${
-                        LocalDateTime.now().format(formatter)
-                    }.backup"
-                )
+                withSignIns = false
+                askParts = true
             }
         )
     }
@@ -260,7 +303,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         // Same reasoning as the Backup card above: a real-sized restore is seconds of disk I/O
         // and Room migration work, and the row needs to say so instead of looking ignored.
         PreferenceEntry(
-            modifier = Modifier.tourTarget(Tour.SETTING_RESTORE),
+            modifier = Modifier.tourTarget(Tour.SETTING_RESTORE).settingRow(R.string.action_restore),
             title = { Text(stringResource(R.string.action_restore)) },
             description = if (restoring) stringResource(R.string.restore_in_progress) else null,
             icon = { Icon(Icons.Rounded.Restore, null) },
@@ -269,9 +312,23 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
             },
             isEnabled = !restoring && !backingUp,
             onClick = {
-                restoreLauncher.launch(arrayOf("application/octet-stream"))
+                restoreLauncher.launch(BackupRestoreViewModel.PICK_BACKUP)
             }
         )
+        if (Unreleased.METROLIST_IMPORT) {
+            val reading = metrolist == BackupRestoreViewModel.Metrolist.Working
+            PreferenceEntry(
+                modifier = Modifier.tourTarget(Tour.SETTING_METROLIST_IMPORT).settingRow(R.string.metrolist_import),
+                title = { Text(stringResource(R.string.metrolist_import)) },
+                description = stringResource(if (reading) R.string.metrolist_import_reading else R.string.metrolist_import_description),
+                icon = { Icon(Icons.Rounded.MoveToInbox, null) },
+                trailingContent = if (!reading) null else {
+                    { CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp) }
+                },
+                isEnabled = !reading && !restoring && !backingUp,
+                onClick = { metrolistLauncher.launch(BackupRestoreViewModel.PICK_BACKUP) },
+            )
+        }
     }
     // Which backups a restore takes, and what may need doing after one: under the row they are
     // about. Both stood at the foot of the page, below rows they say nothing of.
@@ -285,7 +342,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         modifier = Modifier.fillMaxWidth()
     ) {
         SwitchPreference(
-            modifier = Modifier.tourTarget(Tour.SETTING_AUTO_BACKUP),
+            modifier = Modifier.tourTarget(Tour.SETTING_AUTO_BACKUP).settingRow(R.string.auto_backup),
             title = { Text(stringResource(R.string.auto_backup)) },
             description = stringResource(R.string.auto_backup_description),
             icon = { Icon(Icons.Rounded.Schedule, null) },
@@ -315,6 +372,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         )
 
         PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.auto_backup_folder),
             title = { Text(stringResource(R.string.auto_backup_folder)) },
             description = folderName ?: stringResource(R.string.auto_backup_choose_folder),
             icon = { Icon(Icons.Rounded.Folder, null) },
@@ -325,6 +383,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         )
 
         ListPreference(
+            modifier = Modifier.settingRow(R.string.auto_backup_interval),
             title = { Text(stringResource(R.string.auto_backup_interval)) },
             selectedValue = autoBackupHours,
             values = AutoBackup.INTERVAL_CHOICES,
@@ -363,6 +422,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         }
         var keepShown by remember(autoBackupKeep) { mutableIntStateOf(keepToConfirm?.first ?: autoBackupKeep) }
         PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.auto_backup_keep),
             title = { Text(stringResource(R.string.auto_backup_keep)) },
             description = pluralStringResource(R.plurals.auto_backup_keep_count, keepShown, keepShown),
             onClick = null,
@@ -488,6 +548,7 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         }
 
         PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.auto_backup_now),
             title = { Text(stringResource(R.string.auto_backup_now)) },
             icon = { Icon(Icons.Rounded.Backup, null) },
             isEnabled = autoBackupFolder.isNotBlank() && !restoring,
@@ -526,8 +587,8 @@ fun ColumnScope.BackupAndRestoreFrag(viewModel: BackupRestoreViewModel) {
         modifier = Modifier.fillMaxWidth()
     ) {
         PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.export_playlists_m3u),
             title = { Text(stringResource(R.string.export_playlists_m3u)) },
-            description = stringResource(R.string.export_playlists_m3u_description),
             icon = { Icon(Icons.Rounded.Output, null) },
             onClick = { exportPlaylistsLauncher.launch(null) }
         )
@@ -685,6 +746,12 @@ private suspend fun exportPlaylistsAsM3u(context: Context, database: MusicDataba
     val playlists = database.playlists(PlaylistFilter.LIBRARY, PlaylistSortType.NAME, true).first()
     val used = HashSet<String>()
     var exported = 0
+    // One line for the folder that refuses every file, not one for each playlist.
+    var told = false
+    fun tell(failure: Throwable?, why: String? = null) {
+        if (!told) FailureLog.record("Exporting the playlists to a folder", failure, why)
+        told = true
+    }
     for (playlist in playlists) {
         // Everything for one playlist sits in one try, and the catch is wide on purpose: a grant
         // that died with the activity surfaces as a SecurityException, not an IOException, and
@@ -699,18 +766,187 @@ private suspend fun exportPlaylistsAsM3u(context: Context, database: MusicDataba
             val file = folder.createFile("audio/x-mpegurl", name)
             if (file == null) {
                 reportException(IOException("Could not create $name in $treeUri"))
+                tell(null, "the folder would not take a file")
                 continue
             }
             val out = context.contentResolver.openOutputStream(file.uri)
             if (out == null) {
                 reportException(IOException("Could not open $name for writing"))
+                tell(null, "the file could not be opened for writing")
                 continue
             }
             out.use { it.write(M3u.playlist(songs).toByteArray(Charsets.UTF_8)) }
             exported++
         } catch (e: Exception) {
             reportException(e)
+            tell(e)
         }
     }
     return exported
+}
+
+/**
+ * What goes in a backup file: the library, the settings, the playlist photos and, only when ticked,
+ * the account sign-ins, which go with the settings since they live in them. Laid out after Mihon's
+ * backup dialog, where the login tokens are off by default.
+ */
+@Composable
+private fun BackupPartsDialog(
+    library: Boolean,
+    settings: Boolean,
+    photos: Boolean,
+    signIns: Boolean,
+    onLibrary: (Boolean) -> Unit,
+    onSettings: (Boolean) -> Unit,
+    onPhotos: (Boolean) -> Unit,
+    onSignIns: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalAlignment = Alignment.Start,
+        scrollable = true,
+        title = {
+            Text(stringResource(R.string.backup_parts_title), modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+        },
+        buttons = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+            TextButton(onClick = onConfirm, enabled = library || settings) {
+                Text(stringResource(R.string.backup_parts_confirm))
+            }
+        },
+    ) {
+        Text(
+            text = stringResource(R.string.backup_parts_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        )
+        BackupPartRow(stringResource(R.string.backup_part_library), stringResource(R.string.backup_part_library_note), library, onChange = onLibrary)
+        BackupPartRow(stringResource(R.string.backup_part_settings), stringResource(R.string.backup_part_settings_note), settings, onChange = onSettings)
+        // Only where covers can be picked from the phone: without that there are none to keep.
+        if (PlaylistCovers.offered) {
+            BackupPartRow(stringResource(R.string.backup_part_photos), stringResource(R.string.backup_part_photos_note), photos && library, enabled = library, onChange = onPhotos)
+        }
+        BackupPartRow(
+            stringResource(R.string.backup_part_signins), stringResource(R.string.backup_part_signins_note), signIns && settings,
+            enabled = settings, warning = stringResource(R.string.backup_part_signins_warning), onChange = onSignIns,
+        )
+    }
+}
+
+@Composable
+private fun BackupPartRow(
+    title: String,
+    note: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    warning: String? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .alpha(if (enabled) 1f else 0.38f),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(top = 2.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.padding(top = 2.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (warning != null) {
+                Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Bringing a Metrolist library over (MetrolistImport), wherever its file was picked: what the backup holds, asked
+ * about before anything is written, why one was refused with the one thing to do about it, and what came over. A
+ * file Restore takes instead goes to [restore]. A Metrolist backup picked for Restore is said to be one, with the
+ * import offered for that same file. Backup and restore shows these, and setup too, whose "I have a backup" is where
+ * somebody moving over from Metrolist taps first: there it only said "incompatible database" (a Pixel 5, 28 Nov 2026).
+ */
+@Composable
+fun MetrolistImportDialogs(viewModel: BackupRestoreViewModel, restore: (Uri) -> Unit) {
+    val metrolist by viewModel.metrolist.collectAsState()
+    val metrolistLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.readMetrolist(uri)
+    }
+    when (val m = metrolist) {
+        is BackupRestoreViewModel.Metrolist.Ready -> AskFirstDialog(
+            title = stringResource(R.string.metrolist_import),
+            text = stringResource(R.string.metrolist_import_summary, m.summary.inLibrary, m.summary.liked, m.summary.playlists, m.summary.plays),
+            confirm = stringResource(R.string.metrolist_import_confirm),
+            onConfirm = { viewModel.importMetrolist() },
+            onDismiss = { viewModel.closeMetrolist() },
+        )
+        is BackupRestoreViewModel.Metrolist.Refused -> {
+            val otherFile = m.why == MetrolistImport.Refusal.NOT_METROLIST
+            MetrolistDialog(
+                text = stringResource(
+                    when (m.why) {
+                        MetrolistImport.Refusal.NOT_METROLIST -> R.string.metrolist_import_not_metrolist
+                        MetrolistImport.Refusal.OURS -> R.string.metrolist_import_ours
+                        MetrolistImport.Refusal.TOO_OLD -> R.string.metrolist_import_too_old
+                    }
+                ),
+                action = stringResource(if (otherFile) R.string.metrolist_import_other_file else R.string.action_restore),
+                onAction = {
+                    viewModel.closeMetrolist()
+                    if (otherFile) metrolistLauncher.launch(BackupRestoreViewModel.PICK_BACKUP) else restore(m.uri)
+                },
+                onDismiss = { viewModel.closeMetrolist() },
+            )
+        }
+        // The other way round: Restore was handed Metrolist's backup, which only the import reads.
+        is BackupRestoreViewModel.Metrolist.FromRestore -> MetrolistDialog(
+            title = stringResource(R.string.action_restore),
+            text = stringResource(R.string.restore_is_metrolist),
+            action = stringResource(R.string.metrolist_import),
+            onAction = { viewModel.readMetrolist(m.uri) },
+            onDismiss = { viewModel.closeMetrolist() },
+        )
+        is BackupRestoreViewModel.Metrolist.Done -> MetrolistDialog(
+            title = stringResource(R.string.metrolist_import_done_title),
+            text = stringResource(R.string.metrolist_import_done, m.result.songs, m.result.liked, m.result.inLibrary, m.result.playlists, m.result.plays),
+            action = null,
+            onAction = {},
+            onDismiss = { viewModel.closeMetrolist() },
+        )
+        else -> Unit
+    }
+}
+
+/** Why a Metrolist backup was not taken, with the one thing to do about it, or what came over. */
+@Composable
+private fun MetrolistDialog(
+    title: String = stringResource(R.string.metrolist_import),
+    text: String,
+    action: String?,
+    onAction: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DefaultDialog(
+        onDismiss = onDismiss,
+        horizontalAlignment = Alignment.Start,
+        title = {
+            Text(title, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp))
+        },
+        buttons = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(if (action == null) android.R.string.ok else android.R.string.cancel))
+            }
+            if (action != null) TextButton(onClick = onAction) { Text(action) }
+        },
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp))
+    }
 }

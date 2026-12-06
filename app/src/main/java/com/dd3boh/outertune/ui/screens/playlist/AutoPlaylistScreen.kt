@@ -1,6 +1,8 @@
 package com.dd3boh.outertune.ui.screens.playlist
 
-import androidx.activity.compose.BackHandler
+import com.dd3boh.outertune.ui.component.KeptSelection
+import com.dd3boh.outertune.ui.component.ScreenBackHandler
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MusicNote
@@ -58,11 +59,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -107,6 +107,7 @@ import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.AutoResizeText
+import com.dd3boh.outertune.ui.component.DownloadCopiesNote
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FloatingTopBar
@@ -119,8 +120,11 @@ import com.dd3boh.outertune.ui.component.SelectHeader
 import com.dd3boh.outertune.ui.component.TopBarActions
 import com.dd3boh.outertune.ui.component.TopBarSearchField
 import com.dd3boh.outertune.ui.component.TopBarTitle
+import com.dd3boh.outertune.ui.component.rememberHeaderGone
+import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.SongListItem
+import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.player.named
 import com.dd3boh.outertune.ui.utils.getNSongsString
@@ -138,6 +142,11 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
+import com.dd3boh.outertune.savedtwice.SavedTwicePlace
+import com.dd3boh.outertune.savedtwice.likedCopies
+import com.dd3boh.outertune.ui.screens.SavedTwiceButton
+import com.dd3boh.outertune.ui.screens.rememberSavedTwiceCount
+import com.dd3boh.outertune.utils.Toaster
 
 enum class PlaylistType {
     LIKE, DOWNLOAD, FAVOURITES, OTHER
@@ -170,16 +179,13 @@ fun AutoPlaylistScreen(
 
     // multiselect
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
-    val selection = rememberSaveable(
-        saver = listSaver<MutableList<String>, String>(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf() }
+    val selection = rememberSaveable(saver = KeptSelection.saver<String>()) { mutableStateListOf() }
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
     }
+    // A selection too large to keep (KeptSelection) comes back empty, and select mode goes with it.
+    LaunchedEffect(Unit) { if (inSelectMode && selection.isEmpty()) inSelectMode = false }
 
     // search
     var isSearching by rememberSaveable { mutableStateOf(false) }
@@ -211,9 +217,9 @@ fun AutoPlaylistScreen(
     }
 
     if (inSelectMode) {
-        BackHandler(onBack = onExitSelectionMode)
+        ScreenBackHandler(onBack = onExitSelectionMode)
     } else if (isSearching) {
-        BackHandler {
+        ScreenBackHandler {
             isSearching = false
             query = TextFieldValue()
         }
@@ -246,6 +252,11 @@ fun AutoPlaylistScreen(
 
     val thumbnail by viewModel.thumbnail.collectAsState()
     val mutableSongs = remember { mutableStateListOf<Song>() }
+
+    // Songs liked more than once, for the button beside Play and Shuffle (issue #47).
+    val savedTwice = if (Unreleased.SAVED_TWICE && playlistType == PlaylistType.LIKE) {
+        rememberSavedTwiceCount(songs) { likedCopies(songs) }
+    } else 0
 
     val snackbarHostState = LocalSnackbarHostState.current
     val lazyListState = rememberLazyListState()
@@ -284,6 +295,35 @@ fun AutoPlaylistScreen(
         mutableStateOf(false)
     }
 
+    // Liked, Downloaded and the other automatic lists have no menu of their own, so the header's
+    // queue button is their Add to queue. It asks which queue, as the menus do, and then says what
+    // happened, since nothing on this screen changes: where the songs went, and what plays now.
+    var showChooseQueueDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showChooseQueueDialog) {
+        AddToQueueDialog(
+            songs = { songs.map { it.toMediaMetadata() } },
+            onAdd = { queueName ->
+                val board = playerConnection.service.queueBoard
+                val playing = board.getCurrentQueue()?.title
+                val existed = board.getAllQueues().any { it.title == queueName }
+                val items = songs.map { it.toMediaMetadata() }
+                val q = board.addQueue(queueName, items, forceInsert = true, delta = false, origin = PlayOrigin.QUEUE)
+                if (q != null) {
+                    board.setCurrQueue(q, origin = PlayOrigin.QUEUE)
+                    val n = items.size
+                    val words = when {
+                        queueName == playing -> context.resources.getQuantityString(R.plurals.list_queued_here, n, n)
+                        existed -> context.resources.getQuantityString(R.plurals.list_queued_other, n, n, queueName)
+                        else -> context.resources.getQuantityString(R.plurals.list_queued_new, n, n, queueName)
+                    }
+                    Toaster.show(context, words, Toast.LENGTH_SHORT)
+                }
+            },
+            onDismiss = { showChooseQueueDialog = false }
+        )
+    }
+
     if (showRemoveDownloadDialog) {
         DefaultDialog(
             onDismiss = { showRemoveDownloadDialog = false },
@@ -319,11 +359,8 @@ fun AutoPlaylistScreen(
         )
     }
 
-    val showTopBarTitle by remember {
-        derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0
-        }
-    }
+    // Once the header has left the screen, not as soon as it is under the bar (rememberHeaderGone).
+    val showTopBarTitle by rememberHeaderGone(lazyListState)
 
     Box(
         modifier = Modifier
@@ -462,13 +499,7 @@ fun AutoPlaylistScreen(
                                         }
                                     }
 
-                                    IconButton(
-                                        onClick = {
-                                            playerConnection.enqueueEnd(
-                                                items = songs.map { it.toMediaItem() }
-                                            )
-                                        }
-                                    ) {
+                                    IconButton(onClick = { showChooseQueueDialog = true }) {
                                         Icon(
                                             Icons.AutoMirrored.Rounded.QueueMusic,
                                             contentDescription = stringResource(R.string.add_to_queue)
@@ -518,7 +549,10 @@ fun AutoPlaylistScreen(
                     }
 
                     if (songs.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Button(
                                 onClick = {
                                     playerConnection.playQueue(
@@ -565,6 +599,10 @@ fun AutoPlaylistScreen(
                                 Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                                 Text(stringResource(R.string.shuffle))
                             }
+
+                            if (savedTwice > 0) {
+                                SavedTwiceButton(savedTwice, onClick = { navController.navigate(SavedTwicePlace.Liked.route) })
+                            }
                         }
                     }
                 }
@@ -573,6 +611,13 @@ fun AutoPlaylistScreen(
             if (!twoPanes) {
                 item {
                     header()
+                }
+            }
+
+            // Extra copies of downloads a bug left in the folder, with the button that removes them (DownloadCopiesNote).
+            if (playlistType == PlaylistType.DOWNLOAD && Unreleased.DOWNLOAD_COPIES_CLEANUP) {
+                item(key = "download_copies") {
+                    DownloadCopiesNote()
                 }
             }
 
@@ -636,7 +681,8 @@ fun AutoPlaylistScreen(
                                 title = playlist.name,
                                 items = (if (isSearching) filteredSongs else mutableSongs).map { it.toMediaMetadata() },
                                 startIndex = index,
-                                playlistId = playlist.browseId
+                                playlistId = playlist.browseId,
+                                songPicked = true,
                             ),
                             origin = PlayOrigin.PLAYLIST,
                         )
@@ -676,9 +722,9 @@ fun AutoPlaylistScreen(
                         onValueChange = { query = it },
                         modifier = Modifier.focusRequester(focusRequester),
                     )
-                } else if (showTopBarTitle && !twoPanes) {
+                } else if (!twoPanes) {
                     // Not beside the header, which says the name already and never scrolls away.
-                    TopBarTitle(playlist.name)
+                    TopBarTitleOnScroll(playlist.name, showTopBarTitle)
                 }
             },
             navController = navController,

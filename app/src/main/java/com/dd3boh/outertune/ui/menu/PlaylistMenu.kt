@@ -3,6 +3,12 @@ package com.dd3boh.outertune.ui.menu
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import kotlinx.coroutines.Dispatchers
+import com.dd3boh.outertune.ui.dialog.PlaylistCoverSheet
+import com.dd3boh.outertune.ui.dialog.PlaylistCoverEditor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -51,6 +57,8 @@ import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.ui.screens.mix.rememberMixMenuSwitch
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistSong
 import com.dd3boh.outertune.db.entities.Song
@@ -65,6 +73,7 @@ import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.dialog.TextFieldDialog
 import com.dd3boh.outertune.utils.M3u
+import com.dd3boh.outertune.utils.PlaylistCovers
 import com.dd3boh.outertune.utils.getDownloadState
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.reportException
@@ -74,8 +83,12 @@ import com.dd3boh.outertune.utils.syncCoroutine
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.WatchEndpoint
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.player.likeName
 
 @Composable
 fun PlaylistMenu(
@@ -111,9 +124,31 @@ fun PlaylistMenu(
         }
     }
 
+    // The cover's choice, as the playlist's page offers it (PlaylistCovers): from Edit playlist.
+    var coverSongs by remember { mutableStateOf<List<PlaylistSong>>(emptyList()) }
+    var showCoverSheet by remember { mutableStateOf(false) }
+    val coverChoosable = PlaylistCovers.canChoose()
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val appContext = context.applicationContext
+            CoroutineScope(Dispatchers.IO).launch { PlaylistCovers.choosePhoto(appContext, database, playlist.id, uri) }
+        }
+    }
+
     LaunchedEffect(Unit) {
         database.playlistSongs(playlist.id).collect {
+            coverSongs = it
             songs = it.map(PlaylistSong::song)
+        }
+    }
+
+    // The songs, read at the tap when the menu has not had them yet: Play or Shuffle tapped while
+    // the database was slow to answer (a sync writing) played an empty list (UI scan, 5 Nov 2026).
+    // On the screen's scope, which outlives the menu.
+    fun withSongs(block: (List<Song>) -> Unit) {
+        if (songs.isNotEmpty()) block(songs)
+        else coroutineScope.launch {
+            block(runCatching { database.playlistSongs(playlist.id).first().map(PlaylistSong::song) }.getOrDefault(emptyList()))
         }
     }
 
@@ -122,6 +157,8 @@ fun PlaylistMenu(
     }
 
     val editable: Boolean = playlist.playlist.isEditable
+
+    val mixMenu = if (Unreleased.AUTOMIX_EDITOR && songs.size >= 2) rememberMixMenuSwitch(playlist.id) else null
 
     var showEditDialog by remember {
         mutableStateOf(false)
@@ -152,8 +189,10 @@ fun PlaylistMenu(
         playlist = playlist,
         trailingContent = {
             if (!playlist.playlist.isEditable) {
+                val haptic = LocalHapticFeedback.current
                 IconButton(
                     onClick = {
+                        haptic.tapTick()
                         database.query {
                             dbPlaylist?.playlist?.toggleLike()?.let { update(it) }
                         }
@@ -162,7 +201,7 @@ fun PlaylistMenu(
                     Icon(
                         painter = painterResource(if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
                         tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                        contentDescription = null
+                        contentDescription = likeName(dbPlaylist?.playlist?.bookmarkedAt != null)
                     )
                 }
             }
@@ -173,6 +212,7 @@ fun PlaylistMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.PLAYLIST,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -185,14 +225,17 @@ fun PlaylistMenu(
             title = R.string.play
         ) {
             onDismiss()
-            playerConnection.playQueue(
-                ListQueue(
-                    title = playlist.playlist.name,
-                    items = songs.map { it.toMediaMetadata() },
-                    playlistId = playlist.playlist.browseId
-                ),
-                origin = PlayOrigin.PLAYLIST,
-            )
+            withSongs { list ->
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = playlist.playlist.name,
+                        items = list.map { it.toMediaMetadata() },
+                        playlistId = playlist.playlist.browseId,
+                        mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                    ),
+                    origin = PlayOrigin.PLAYLIST,
+                )
+            }
         }
 
         GridMenuItem(
@@ -200,15 +243,18 @@ fun PlaylistMenu(
             title = R.string.shuffle
         ) {
             onDismiss()
-            playerConnection.playQueue(
-                ListQueue(
-                    title = playlist.playlist.name,
-                    items = songs.map { it.toMediaMetadata() },
-                    startShuffled = true,
-                    playlistId = playlist.playlist.browseId
-                ),
-                origin = PlayOrigin.PLAYLIST,
-            )
+            withSongs { list ->
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = playlist.playlist.name,
+                        items = list.map { it.toMediaMetadata() },
+                        startShuffled = true,
+                        playlistId = playlist.playlist.browseId,
+                        mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                    ),
+                    origin = PlayOrigin.PLAYLIST,
+                )
+            }
         }
 
         if (isNetworkConnected) {
@@ -236,8 +282,10 @@ fun PlaylistMenu(
             icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
             title = R.string.play_next
         ) {
-            coroutineScope.launch {
-                playerConnection.enqueueNext(songs.map { it.toMediaItem() })
+            withSongs { list ->
+                coroutineScope.launch {
+                    playerConnection.enqueueNext(list.map { it.toMediaItem() })
+                }
             }
             onDismiss()
         }
@@ -304,11 +352,38 @@ fun PlaylistMenu(
         ) {
             m3uLauncher.launch("playlist.m3u")
         }
+        // Last, so no item people know moves: the playlist's Mix switch, as on its page.
+        if (mixMenu != null) {
+            val (on, flip) = mixMenu
+            GridMenuItem(
+                icon = R.drawable.ic_mix,
+                title = if (on) R.string.mix_menu_on else R.string.mix_menu_off,
+            ) {
+                flip()
+                onDismiss()
+            }
+        }
     }
 
     if (showEditDialog) {
         TextFieldDialog(
-            icon = { Icon(imageVector = Icons.Rounded.Edit, contentDescription = null) },
+            icon = {
+                if (coverChoosable) {
+                    // The keyboard goes down first, so that the sheet does not come up behind it.
+                    val focus = LocalFocusManager.current
+                    val keyboard = LocalSoftwareKeyboardController.current
+                    PlaylistCoverEditor(
+                        playlist = playlist,
+                        onChange = {
+                            keyboard?.hide()
+                            focus.clearFocus()
+                            showCoverSheet = true
+                        }
+                    )
+                } else {
+                    Icon(imageVector = Icons.Rounded.Edit, contentDescription = null)
+                }
+            },
             title = { Text(text = stringResource(R.string.edit_playlist)) },
             onDismiss = { showEditDialog = false },
             initialTextFieldValue = TextFieldValue(
@@ -317,16 +392,33 @@ fun PlaylistMenu(
             ),
             onDone = { name ->
                 onDismiss()
+                // The name alone. [playlist] is the row as it was when the menu opened: written whole,
+                // it put back the cover picked in this dialog a moment before.
                 database.query {
-                    update(playlist.playlist.copy(name = name))
+                    setPlaylistName(playlist.id, name)
                 }
 
+                val browseId = dbPlaylist?.playlist?.browseId
                 coroutineScope.launch(syncCoroutine) {
                     if (context.mayPushToYouTube()) {
-                        playlist.playlist.browseId?.let { YouTube.renamePlaylist(it, name) }
+                        browseId?.let { YouTube.renamePlaylist(it, name) }
                     }
                 }
             }
+        )
+    }
+
+    // After the edit dialog, so that it comes up over it.
+    if (showCoverSheet && coverChoosable) {
+        val appContext = context.applicationContext
+        PlaylistCoverSheet(
+            playlist = playlist,
+            songs = coverSongs,
+            onAutomatic = { CoroutineScope(Dispatchers.IO).launch { PlaylistCovers.choose(appContext, database, playlist.id, null) } },
+            onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onSong = { cover -> CoroutineScope(Dispatchers.IO).launch { PlaylistCovers.choose(appContext, database, playlist.id, cover) } },
+            syncedWithYouTube = playlist.playlist.browseId != null,
+            onDismiss = { showCoverSheet = false },
         )
     }
 
@@ -392,8 +484,11 @@ fun PlaylistMenu(
                     onClick = {
                         showDeletePlaylistDialog = false
                         onDismiss()
+                        val files = context.filesDir
                         database.query {
                             delete(playlist.playlist)
+                            // The photo kept for its cover goes with it (PlaylistCovers).
+                            PlaylistCovers.forget(files, playlist.playlist.id)
                         }
 
                         // Signed out or in "Read only" this removes the copy here and nothing
@@ -422,7 +517,8 @@ fun PlaylistMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
-
+            // Read at the tap when the menu has not had them yet, as withSongs does: a guest's go to the room at once.
+            songs = { songs.ifEmpty { database.playlistSongs(playlist.id).first().map(PlaylistSong::song) }.map { it.toMediaMetadata() } },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName, songs.map { it.toMediaMetadata() },

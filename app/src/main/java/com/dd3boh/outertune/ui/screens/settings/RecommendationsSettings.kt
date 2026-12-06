@@ -45,7 +45,6 @@ import com.dd3boh.outertune.constants.DefaultAdventurousness
 import com.dd3boh.outertune.constants.DiscoverRowKey
 import com.dd3boh.outertune.constants.FamiliarityKey
 import com.dd3boh.outertune.constants.LearnFromListeningKey
-import com.dd3boh.outertune.constants.NewSongsOnlyKey
 import com.dd3boh.outertune.constants.QuickPicksLeanKey
 import com.dd3boh.outertune.constants.QuickPicksSource
 import com.dd3boh.outertune.constants.QuickPicksSourceKey
@@ -74,9 +73,9 @@ import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.screens.leanOptionName
-import com.dd3boh.outertune.utils.BuiltInKeys
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
+import com.dd3boh.outertune.utils.lastFmSimilarReachable
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.RecommendationsViewModel
@@ -104,7 +103,6 @@ fun RecommendationsSettings(
     val (rankWithListening, onRankWithListeningChange) = rememberPreference(RankWithListeningKey, defaultValue = true)
     val (showReasons, onShowReasonsChange) = rememberPreference(ShowReasonsKey, defaultValue = true)
     val (adventurousness, onAdventurousnessChange) = rememberPreference(AdventurousnessKey, defaultValue = DefaultAdventurousness)
-    val (newSongsOnly, onNewSongsOnlyChange) = rememberPreference(NewSongsOnlyKey, defaultValue = false)
     val (discoverRow, onDiscoverRowChange) = rememberPreference(DiscoverRowKey, defaultValue = true)
     val (familiarity, onFamiliarityChange) = rememberPreference(FamiliarityKey, defaultValue = 25)
     // Kept by name and read as Home reads it; unset, or a name this version does not know, is Auto.
@@ -128,7 +126,7 @@ fun RecommendationsSettings(
     ) {
         PreferenceGroupTitle(title = stringResource(R.string.recommendations_home_title))
         ExplainedSwitchPreference(
-            modifier = Modifier.tourTarget(SettingJumps.TIDY_HOME_ROWS),
+            modifier = Modifier.tourTarget(SettingJumps.TIDY_HOME_ROWS).settingRow(R.string.tidy_home_rows),
             title = stringResource(R.string.tidy_home_rows),
             explanation = stringResource(R.string.tidy_home_rows_info),
             description = stringResource(R.string.tidy_home_rows_description),
@@ -136,7 +134,7 @@ fun RecommendationsSettings(
             onCheckedChange = onTidyHomeRowsChange,
         )
         ExplainedSwitchPreference(
-            modifier = Modifier.tourTarget(SettingJumps.RANK_WITH_LISTENING),
+            modifier = Modifier.tourTarget(SettingJumps.RANK_WITH_LISTENING).settingRow(R.string.rank_with_listening),
             title = stringResource(R.string.rank_with_listening),
             explanation = stringResource(R.string.rank_with_listening_info),
             description = stringResource(R.string.rank_with_listening_description),
@@ -146,9 +144,9 @@ fun RecommendationsSettings(
         // Built by the engine, so held back with it.
         if (Unreleased.ENGINE) {
             ExplainedSwitchPreference(
+                modifier = Modifier.settingRow(R.string.discover_something_new),
                 title = stringResource(R.string.discover_something_new),
                 explanation = stringResource(R.string.discover_row_info),
-                description = stringResource(R.string.discover_row_description),
                 checked = discoverRow,
                 onCheckedChange = onDiscoverRowChange,
             )
@@ -170,20 +168,20 @@ fun RecommendationsSettings(
             val rowFoot = remember { mutableFloatStateOf(Float.MAX_VALUE) }
             if (Unreleased.EXPLAIN_PICTURES) {
                 PinnedPicture(foot = { rowFoot.floatValue }, held = true, ground = MaterialTheme.colorScheme.surface) {
-                    RowPicturePanel(LeanChoice.mix(lean, adventurousness / 100.0, familiarity / 100.0, chip, newSongsOnly))
+                    RowPicturePanel(LeanChoice.mix(lean, adventurousness / 100.0, familiarity / 100.0, chip))
                 }
             }
             // First in the group: it decides what most of the row is, and the sliders below
             // share out what it leaves. The line under the choice says what it does as things
-            // stand, since another source, a chip or New songs only can each leave it waiting.
+            // stand, since another source or a chip can each leave it waiting.
             val leanTitle = stringResource(R.string.quick_picks_lean)
             val leanInfo = stringResource(R.string.quick_picks_lean_info)
-            val leanLine = remember(lean, quickPicksSource, chip, newSongsOnly, adventurousness) {
-                LeanChoice.line(lean, quickPicksSource, chip, newSongsOnly, adventurousness / 100.0)
+            val leanLine = remember(lean, quickPicksSource, chip, adventurousness) {
+                LeanChoice.line(lean, quickPicksSource, chip, adventurousness / 100.0)
             }
             Column(Modifier.onGloballyPositioned { rowFoot.floatValue = it.positionInWindow().y + it.size.height }) {
                 EnumListPreference(
-                    modifier = Modifier.tourTarget(Tour.SETTING_QUICK_PICKS_LEAN),
+                    modifier = Modifier.tourTarget(Tour.SETTING_QUICK_PICKS_LEAN).settingRow(R.string.quick_picks_lean),
                     title = { Text(leanTitle) },
                     icon = null,
                     trailingContent = { ExplainButton(leanTitle, leanInfo) },
@@ -194,6 +192,7 @@ fun RecommendationsSettings(
                     onValueSelected = { onLeanNameChange(LeanChoice.stored(it)) },
                 )
                 ExplainedSwitchPreference(
+                    modifier = Modifier.settingRow(R.string.show_reasons),
                     title = stringResource(R.string.show_reasons),
                     explanation = stringResource(R.string.show_reasons_info),
                     description = stringResource(R.string.show_reasons_description),
@@ -202,12 +201,11 @@ fun RecommendationsSettings(
                 )
                 // No "i" on the two sliders: the line under each counts the cards as it is dragged.
                 PreferenceEntry(
-                    modifier = Modifier.tourTarget(Tour.SETTING_ADVENTUROUSNESS),
+                    modifier = Modifier.tourTarget(Tour.SETTING_ADVENTUROUSNESS).settingRow(R.string.adventurousness),
                     title = { Text(stringResource(R.string.adventurousness)) },
-                    // While Never heard leads the row the slider no longer sets this count, and the line says what does.
                     description = stringResource(
-                        if (LeanChoice.newSetByChoice(lean, chip, newSongsOnly)) R.string.adventurousness_description_lean_new else R.string.adventurousness_description,
-                        LeanChoice.newCards(lean, adventurousness / 100.0, familiarity / 100.0, chip, newSongsOnly),
+                        R.string.adventurousness_description,
+                        LeanChoice.newCards(lean, adventurousness / 100.0, familiarity / 100.0, chip),
                     ),
                     onClick = null,
                 )
@@ -218,9 +216,9 @@ fun RecommendationsSettings(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 PreferenceEntry(
-                    modifier = Modifier.tourTarget(SettingJumps.FAMILIARITY),
+                    modifier = Modifier.tourTarget(SettingJumps.FAMILIARITY).settingRow(R.string.familiarity),
                     title = { Text(stringResource(R.string.familiarity)) },
-                    description = stringResource(R.string.familiarity_description, LeanChoice.againCards(lean, adventurousness / 100.0, familiarity / 100.0, chip, newSongsOnly)),
+                    description = stringResource(R.string.familiarity_description, LeanChoice.againCards(lean, adventurousness / 100.0, familiarity / 100.0, chip)),
                     onClick = null,
                 )
                 Slider(
@@ -229,22 +227,17 @@ fun RecommendationsSettings(
                     valueRange = 0f..60f,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                ExplainedSwitchPreference(
-                    title = stringResource(R.string.new_songs_only),
-                    explanation = stringResource(R.string.new_songs_only_info),
-                    description = stringResource(R.string.new_songs_only_description),
-                    checked = newSongsOnly,
-                    onCheckedChange = onNewSongsOnlyChange,
-                )
             }
-            // Needs the Last.fm key built into the app. A build without one, or a copy not signed with
-            // the release key, has nothing to ask with, so the choice is not shown rather than shown
-            // doing nothing, and the app acts as YouTube only.
-            if (BuiltInKeys.lastFmApiKey.isNotEmpty()) {
+            // Needs the Last.fm key built into the app, and the days before 1 December 2026, when
+            // Last.fm's similar songs start to need Last.fm Pro (LastFmEnd). A build without a key,
+            // a copy not signed with the release key, or any build from that day has nothing to ask
+            // with, so the choice is not shown rather than shown doing nothing, and the app acts as
+            // YouTube only.
+            if (lastFmSimilarReachable()) {
                 val similarTitle = stringResource(R.string.similar_source)
                 val similarInfo = stringResource(R.string.similar_source_info)
                 EnumListPreference(
-                    modifier = Modifier.tourTarget(SettingJumps.SIMILAR_SOURCE),
+                    modifier = Modifier.tourTarget(SettingJumps.SIMILAR_SOURCE).settingRow(R.string.similar_source),
                     title = { Text(similarTitle) },
                     icon = null,
                     trailingContent = { ExplainButton(similarTitle, similarInfo) },
@@ -284,7 +277,7 @@ fun RecommendationsSettings(
             // What it learns from, and what it is told to leave out.
             PreferenceGroupTitle(title = stringResource(R.string.recommendations_learning_title))
             ExplainedSwitchPreference(
-                modifier = Modifier.tourTarget(Tour.SETTING_LEARN_FROM_LISTENING),
+                modifier = Modifier.tourTarget(Tour.SETTING_LEARN_FROM_LISTENING).settingRow(R.string.learn_from_listening),
                 title = stringResource(R.string.learn_from_listening),
                 explanation = stringResource(R.string.learn_from_listening_info),
                 description = stringResource(R.string.learn_from_listening_description),
@@ -292,6 +285,7 @@ fun RecommendationsSettings(
                 onCheckedChange = onLearnFromListeningChange,
             )
             ExplainedSwitchPreference(
+                modifier = Modifier.settingRow(R.string.rest_songs_i_skip),
                 title = stringResource(R.string.rest_songs_i_skip),
                 explanation = stringResource(R.string.rest_songs_i_skip_info),
                 description = stringResource(R.string.rest_songs_i_skip_description),
@@ -301,6 +295,7 @@ fun RecommendationsSettings(
             // Only means anything while rests are written, so it is only shown then.
             if (restSongsISkip) {
                 SwitchPreference(
+                    modifier = Modifier.settingRow(R.string.rests_everywhere),
                     title = { Text(stringResource(R.string.rests_everywhere)) },
                     description = stringResource(R.string.rests_everywhere_description),
                     checked = restsEverywhere,
@@ -308,7 +303,7 @@ fun RecommendationsSettings(
                 )
             }
             ExplainedPreference(
-                modifier = Modifier.tourTarget(Tour.SETTING_EXCLUSIONS),
+                modifier = Modifier.tourTarget(Tour.SETTING_EXCLUSIONS).settingRow(R.string.exclusions),
                 title = stringResource(R.string.exclusions),
                 explanation = stringResource(R.string.exclusions_info),
                 description = stringResource(R.string.exclusions_count, activeExclusions),
@@ -320,6 +315,7 @@ fun RecommendationsSettings(
         // The two pages behind this one: the numbers, and the buttons that change what it keeps.
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             ExplainedPreference(
+                modifier = Modifier.settingRow(R.string.recommendations_doing_title),
                 title = stringResource(R.string.recommendations_doing_title),
                 explanation = stringResource(R.string.recommendations_doing_info),
                 description = stringResource(R.string.recommendations_doing_description),
@@ -328,6 +324,7 @@ fun RecommendationsSettings(
             )
             if (Unreleased.ENGINE) {
                 PreferenceEntry(
+                    modifier = Modifier.settingRow(R.string.recommendations_data_title),
                     title = { Text(stringResource(R.string.recommendations_data_title)) },
                     description = stringResource(R.string.recommendations_data_description),
                     icon = { Icon(Icons.Rounded.ManageHistory, null) },
@@ -344,18 +341,16 @@ fun RecommendationsSettings(
 /** The line under Quick picks leans toward, in words. */
 @Composable
 private fun leanLineText(line: LeanLine): String = when (line) {
-    is LeanLine.SetAside -> if (line.newOnly) stringResource(leanLineString(line)) else stringResource(leanLineString(line), stringResource(contextChipName(line.chip)))
+    is LeanLine.SetAside -> stringResource(leanLineString(line), stringResource(contextChipName(line.chip)))
     is LeanLine.Leading -> stringResource(leanLineString(line), line.cards)
     is LeanLine.TryBoth -> stringResource(leanLineString(line), line.cards, line.first)
-    LeanLine.NotSource, LeanLine.StrictNew -> stringResource(leanLineString(line))
+    LeanLine.NotSource -> stringResource(leanLineString(line))
 }
 
 /** Which sentence the line under Quick picks leans toward is. */
 internal fun leanLineString(line: LeanLine): Int = when (line) {
     LeanLine.NotSource -> R.string.quick_picks_lean_not_source
-    is LeanLine.SetAside -> if (line.newOnly) R.string.quick_picks_lean_set_aside_new_only else R.string.quick_picks_lean_set_aside_chip
-    // Never heard is not set aside by New songs only: it keeps it to songs never even started.
-    LeanLine.StrictNew -> R.string.quick_picks_lean_new_only_strict
+    is LeanLine.SetAside -> R.string.quick_picks_lean_set_aside_chip
     is LeanLine.Leading -> R.string.quick_picks_lean_description
     is LeanLine.TryBoth -> R.string.quick_picks_lean_description_compare
 }

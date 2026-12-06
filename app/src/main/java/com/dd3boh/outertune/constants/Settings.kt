@@ -1,7 +1,9 @@
 package com.dd3boh.outertune.constants
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import com.dd3boh.outertune.R
 
 /*
@@ -78,17 +80,29 @@ enum class PlayerButtonsStyle {
  * skips hardest: a radio page is fetched once, when the queue runs low, and then played to the end
  * whatever happens in between. Twenty minutes later the listener has moved on and the queue has
  * not.
+ *
+ * Only a radio or a mix changes, whatever the value: a queue the app keeps filling, whose queue
+ * has a seed for its next page (MultiQueueObject.playlistId). A playlist, an album or a list put
+ * together by hand plays exactly as it was chosen. Since 0.12 the setting is a switch ([isOn]), and
+ * the two values that were on are both kept as they are stored, so nothing has to be migrated and
+ * an older version still reads them.
  */
 enum class AdaptiveQueueMode {
     /** The queue is exactly what was put in it. */
     OFF,
 
-    /** Only tails the app added by itself, which is where the skipping actually happens. */
+    /** On: radios and mixes keep up to date. The default. */
     AUTOPLAY_ONLY,
 
-    /** Any queue, including a playlist or album the listener queued on purpose. */
+    /**
+     * On, as [AUTOPLAY_ONLY] is. Before 0.12 it meant any queue, a playlist or an album included;
+     * a listener who chose it then gets radios and mixes kept up to date, and the rest as chosen.
+     */
     ALWAYS,
 }
+
+/** Whether radios and mixes keep up to date: every value but [AdaptiveQueueMode.OFF]. */
+val AdaptiveQueueMode.isOn: Boolean get() = this != AdaptiveQueueMode.OFF
 
 /**
  * What, if anything, the audio chain does to the stereo it is given.
@@ -230,6 +244,31 @@ fun applyNewInstallDefaults(prefs: MutablePreferences) {
     if (firstSetup && prefs[QuickPicksSourceKey] == null && QuickPicksSource.ENGINE in QuickPicksSource.offered()) {
         prefs[QuickPicksSourceKey] = QuickPicksSource.ENGINE.name
     }
+}
+
+/** The size of the song cache a new install starts with, in MB. See [NewInstallSongCache]. */
+const val NEW_INSTALL_SONG_CACHE_MB = 256
+
+/**
+ * A new install starts with a song cache of 256 MB, so that going back, playing a song again and
+ * repeat one take the song from the phone instead of streaming it all over again.
+ *
+ * Written as the settings are first read, when they hold nothing at all: a new install, or one
+ * whose data was cleared. That is before anything can read the size, AppModule's evictor included,
+ * which is built with it once per run, so the cache works from the first song. Not as setup
+ * finishes ([applyNewInstallDefaults]): by then the cache was built off, and setup's own page for
+ * the cache would have shown Off. An install that has settings is left as it is: a size it picked
+ * stays, and one it never picked still reads as 0, off, as it always did.
+ */
+object NewInstallSongCache : DataMigration<Preferences> {
+    override suspend fun shouldMigrate(currentData: Preferences) = currentData.asMap().isEmpty()
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences()
+            .apply { this[MaxSongCacheSizeKey] = NEW_INSTALL_SONG_CACHE_MB }
+            .toPreferences()
+
+    override suspend fun cleanUp() = Unit
 }
 
 /** Where the engine's similar songs come from. Read it through similarSourceOf, never directly. */
@@ -389,6 +428,83 @@ enum class AudioQuality {
     AUTO, HIGH, LOW
 }
 
+/**
+ * What a download is fetched at (Unreleased.DOWNLOAD_QUALITY), stored by name under
+ * DownloadQualityKey. [SAME] follows Audio quality, as every download did before the setting; the
+ * others are the tiers of [AudioQuality] of the same name. Auto is not among them: it follows the
+ * connection, and a download may run on Wi-Fi hours after it was asked for.
+ *
+ * @param tier the quality a download asks for, or null for [SAME]: whatever playback is set to.
+ */
+enum class DownloadQuality(val tier: AudioQuality?) {
+    SAME(null),
+    MAX(AudioQuality.MAX),
+    HIGH(AudioQuality.HIGH),
+    LOW(AudioQuality.LOW),
+}
+
+/**
+ * The file a download in the download folder is saved as (Unreleased.DOWNLOAD_FORMATS), stored by
+ * name under DownloadFormatKey. [ORIGINAL] is what DOWNLOAD_FILES makes: the Opus or the AAC YouTube
+ * sent, rewrapped and never encoded again, the best quality there is. The others are converted on
+ * the phone after the download (SongConverter).
+ *
+ * @param extension the file's extension, or null for [ORIGINAL], which is an .opus or an .m4a by
+ *   what was sent.
+ * @param mimeType what the extension stands for, or null for [ORIGINAL].
+ * @param encoder what makes the file ([Encoder.NONE] for [ORIGINAL]: nothing is encoded).
+ */
+enum class DownloadFormat(val extension: String?, val mimeType: String?, val encoder: Encoder) {
+    ORIGINAL(null, null, Encoder.NONE),
+    MP3("mp3", "audio/mpeg", Encoder.LAME),
+    M4A("m4a", "audio/mp4", Encoder.AAC),
+    FLAC("flac", "audio/flac", Encoder.FLAC),
+    WAV("wav", "audio/x-wav", Encoder.WAV);
+
+    /** What makes the file: see [DownloadFormat.encoder]. */
+    enum class Encoder {
+        /** Nothing: the stream YouTube sent is rewrapped. */
+        NONE,
+
+        /** LAME's Java port, jump3r (Mp3Encoder): Android has no MP3 encoder. */
+        LAME,
+
+        /** MediaCodec's AAC encoder (AacFileEncoder). */
+        AAC,
+
+        /** A FLAC writer of the app's own (FlacFileEncoder). */
+        FLAC,
+
+        /** 16-bit PCM in a RIFF file (WavFileEncoder). */
+        WAV,
+    }
+
+    /** Lossy formats made by encoding have a Bitrate to choose: MP3 and M4A (AAC). */
+    val hasBitrate: Boolean get() = this == MP3 || this == M4A
+}
+
+/**
+ * The bitrate of an MP3 or an M4A (AAC) a download is converted to (Unreleased.DOWNLOAD_FORMATS),
+ * stored by name under DownloadBitrateKey. [AUTO] follows the stream each song was downloaded as
+ * (AudioBitrate.auto); the others are fixed rates in kilobits a second.
+ */
+enum class DownloadBitrate(val kbps: Int?) {
+    AUTO(null),
+    K128(128),
+    K192(192),
+    K256(256),
+    K320(320),
+}
+
+/**
+ * How much the app does while music plays (Battery use). FULL is the app as it always was,
+ * BALANCED everyone's default, SAVER the least. What each one turns down is in
+ * playback/BatteryUse.kt; the order here is the order of the choices.
+ */
+enum class BatteryMode {
+    FULL, BALANCED, SAVER
+}
+
 /*
 ---------------------------
 Library & Content
@@ -411,8 +527,12 @@ enum class SongSortType {
     CREATE_DATE, MODIFIED_DATE, RELEASE_DATE, NAME, ARTIST, PLAY_COUNT
 }
 
+/**
+ * What the folders in the Folders tab go by, apart from what their songs go by (FolderSongSortType):
+ * only what means something for a folder. A date is the newest among the songs under it.
+ */
 enum class FolderSortType {
-    NAME, // TODO: support CREATE_DATE, MODIFIED_DATE
+    NAME, CREATE_DATE, MODIFIED_DATE, RELEASE_DATE
 }
 
 enum class FolderSongSortType {
@@ -424,7 +544,7 @@ enum class PlaylistSongSortType {
 }
 
 enum class ArtistSortType {
-    CREATE_DATE, NAME, SONG_COUNT
+    CREATE_DATE, NAME, SONG_COUNT, CUSTOM
 }
 
 enum class ArtistSongSortType {
@@ -432,15 +552,15 @@ enum class ArtistSongSortType {
 }
 
 enum class AlbumSortType {
-    CREATE_DATE, NAME, ARTIST, YEAR, SONG_COUNT, LENGTH
+    CREATE_DATE, NAME, ARTIST, YEAR, SONG_COUNT, LENGTH, CUSTOM
 }
 
 enum class PlaylistSortType {
-    CREATE_DATE, NAME, SONG_COUNT
+    CREATE_DATE, NAME, SONG_COUNT, CUSTOM
 }
 
 enum class LibrarySortType {
-    CREATE_DATE, NAME
+    CREATE_DATE, NAME, CUSTOM
 }
 
 enum class SongFilter {

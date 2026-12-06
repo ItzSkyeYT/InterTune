@@ -27,11 +27,11 @@ class ShareLinksTest {
     private fun rick(seconds: Int = 213, albumTrack: Boolean = true) =
         ShareLinks.song(id, "Never Gonna Give You Up", listOf("Rick Astley"), seconds, albumTrack)
 
-    /** What the page reads back out of a link, the way a browser's URLSearchParams does. */
+    /** What the page reads back out of a link: a song's id from its path, the rest the way a browser's URLSearchParams does. */
     private fun read(link: String): Map<String, String> =
         link.substringAfter('#').split('&').associate {
             URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
-        }
+        } + listOfNotNull(link.substringAfter("/s/v/", "").substringBefore('#').takeIf { it.isNotEmpty() }?.let { "v" to it })
 
     @Test
     fun `a song keeps the link it always had`() {
@@ -40,12 +40,13 @@ class ShareLinksTest {
 
     @Test
     fun `the page's link carries the song`() {
-        assertEquals("${ShareLinks.PAGE}#v=$id&t=Never%20Gonna%20Give%20You%20Up&a=Rick%20Astley&d=213&k=t", rick().page)
+        // The id in the path, so that a chat app's preview can name the song (the version after 0.12.6).
+        assertEquals("${ShareLinks.PAGE}v/$id#t=Never%20Gonna%20Give%20You%20Up&a=Rick%20Astley&d=213&k=t", rick().page)
     }
 
     @Test
     fun `a video is not marked as an album track, and an unknown length is left out`() {
-        assertEquals("${ShareLinks.PAGE}#v=$id&t=Never%20Gonna%20Give%20You%20Up&a=Rick%20Astley", rick(seconds = -1, albumTrack = false).page)
+        assertEquals("${ShareLinks.PAGE}v/$id#t=Never%20Gonna%20Give%20You%20Up&a=Rick%20Astley", rick(seconds = -1, albumTrack = false).page)
         assertFalse(rick(seconds = 0).page!!.contains("&d="))
     }
 
@@ -67,7 +68,7 @@ class ShareLinksTest {
     @Test
     fun `nothing but letters, digits and percent signs after the names begin`() {
         val link = ShareLinks.song(id, "A&B=C#D?E+F%G/H \"x\" 夜", listOf("Earth, Wind & Fire"), 100, true).page!!
-        val carried = link.substringAfter("&t=")
+        val carried = link.substringAfter("#t=")
         assertTrue(carried, Regex("[A-Za-z0-9%._*-]+&a=[A-Za-z0-9%._*-]+&d=100&k=t").matches(carried))
     }
 
@@ -124,6 +125,34 @@ class ShareLinksTest {
         assertEquals(ShareAction.Send(local.youTubeMusic), ShareLinks.decide(local, ShareLinkKind.PAGE))
         assertEquals(ShareAction.Send(local.youTubeMusic), ShareLinks.decide(local, ShareLinkKind.ASK))
         assertEquals(ShareAction.Ask, ShareLinks.decide(rick(), ShareLinkKind.ASK))
+    }
+
+    @Test
+    fun `nothing is chosen at first, so the first share that has a page asks`() {
+        assertEquals(ShareLinkKind.ASK, ShareLinks.START)
+        assertEquals(ShareAction.Ask, ShareLinks.decide(rick(), ShareLinks.START))
+        val album = ShareLinks.album(albumBrowseLink, albumList, "Random Access Memories", listOf("Daft Punk"))
+        assertEquals(ShareAction.Ask, ShareLinks.decide(album, ShareLinks.START))
+    }
+
+    @Test
+    fun `once picked, every share sends the pick and nobody is asked again`() {
+        // A pick, in the question or in Settings, is one of these two, and neither of them asks.
+        assertEquals(listOf(ShareLinkKind.YOUTUBE_MUSIC, ShareLinkKind.PAGE), ShareLinks.CHOICES)
+        val album = ShareLinks.album(albumBrowseLink, albumList, "Random Access Memories", listOf("Daft Punk"))
+        val local = ShareLinks.song("LA1f0c9d2e7b", "Song", listOf("Somebody"), 100, true)
+        for (kind in ShareLinks.CHOICES) for (link in listOf(rick(), rick(seconds = -1, albumTrack = false), album, local)) {
+            assertEquals("$kind, ${link.caption}", ShareAction.Send(ShareLinks.text(link, kind)), ShareLinks.decide(link, kind))
+        }
+    }
+
+    @Test
+    fun `what a pick sends is what the setting sends`() {
+        assertEquals("https://music.youtube.com/watch?v=$id", ShareLinks.text(rick(), ShareLinkKind.YOUTUBE_MUSIC))
+        assertEquals("Never Gonna Give You Up · Rick Astley\n${rick().page}", ShareLinks.text(rick(), ShareLinkKind.PAGE))
+        // Something with no page goes out as its YouTube Music link, whatever was picked.
+        val local = ShareLinks.song("LA1f0c9d2e7b", "Song", listOf("Somebody"), 100, true)
+        assertEquals(local.youTubeMusic, ShareLinks.text(local, ShareLinkKind.PAGE))
     }
 
     @Test

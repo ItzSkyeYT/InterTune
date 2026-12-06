@@ -1,6 +1,7 @@
 package com.dd3boh.outertune.ui.screens.playlist
 
-import androidx.activity.compose.BackHandler
+import com.dd3boh.outertune.ui.utils.LoadTimingShown
+import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -105,7 +106,9 @@ import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.FloatingFooter
+import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.FloatingTopBar
+import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.utils.linkStylesWithFocus
@@ -119,6 +122,8 @@ import com.dd3boh.outertune.ui.component.SwipeToQueueBox
 import com.dd3boh.outertune.ui.component.TopBarActions
 import com.dd3boh.outertune.ui.component.TopBarSearchField
 import com.dd3boh.outertune.ui.component.TopBarTitle
+import com.dd3boh.outertune.ui.component.rememberHeaderGone
+import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
 import com.dd3boh.outertune.ui.component.shimmer.ButtonPlaceholder
@@ -164,6 +169,10 @@ fun OnlinePlaylistScreen(
     val mutableSongs = remember { mutableStateListOf<SongItem>() }
 
     val isLoading by viewModel.isLoading.collectAsState()
+    LoadTimingShown("playlist", ready = playlist != null)
+    val failedKind by viewModel.failedKind.collectAsState()
+    // Signed in again from the note: the page the old sign-in failed is asked again.
+    RetryWhenSignInChanges(failed = failedKind != null, retry = viewModel::retry)
 
     // multiselect
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
@@ -221,9 +230,9 @@ fun OnlinePlaylistScreen(
     }
 
     if (inSelectMode) {
-        BackHandler(onBack = onExitSelectionMode)
+        ScreenBackHandler(onBack = onExitSelectionMode)
     } else if (isSearching) {
-        BackHandler {
+        ScreenBackHandler {
             isSearching = false
             query = TextFieldValue()
         }
@@ -235,11 +244,8 @@ fun OnlinePlaylistScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = LocalSnackbarHostState.current
 
-    val showTopBarTitle by remember {
-        derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0
-        }
-    }
+    // Once the header has left the screen, not as soon as it is under the bar (rememberHeaderGone).
+    val showTopBarTitle by rememberHeaderGone(lazyListState)
 
     val downloadUtil = LocalDownloadUtil.current
     var downloadState by remember {
@@ -537,7 +543,7 @@ fun OnlinePlaylistScreen(
                             onClick = {
                                 playerConnection.playQueue(
                                     ListQueue(
-                                        playlistId = playlist.playEndpoint!!.playlistId,
+                                        playlistId = playEndpoint.playlistId,
                                         title = playlist.title,
                                         items = songs.map { it.toMediaMetadata() },
                                     ),
@@ -557,12 +563,14 @@ fun OnlinePlaylistScreen(
                         }
                     }
 
-                    playlist.shuffleEndpoint?.let {
+                    playlist.shuffleEndpoint?.let { shuffleEndpoint ->
                         OutlinedButton(
                             onClick = {
                                 playerConnection.playQueue(
                                     ListQueue(
-                                        playlistId = playlist.playEndpoint!!.playlistId,
+                                        // A page can give Shuffle without Play (each is read from its
+                                        // own button), and `!!` here closed the app; as the menu does.
+                                        playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
                                         title = playlist.title,
                                         items = songs.map { it.toMediaMetadata() },
                                         startShuffled = true,
@@ -660,7 +668,8 @@ fun OnlinePlaylistScreen(
                                                         // searching the start is found among those.
                                                         startIndex = filteredSongs
                                                             .indexOfFirst { it.first == index }
-                                                            .coerceAtLeast(0)
+                                                            .coerceAtLeast(0),
+                                                        songPicked = true,
                                                     ),
                                                     origin = PlayOrigin.PLAYLIST,
                                                 )
@@ -687,6 +696,16 @@ fun OnlinePlaylistScreen(
                                 }
                             }
                         }
+                    }
+                } else if (failedKind != null) {
+                    // It did not load: why, when that is clear, and Retry (WhyStopped). This was
+                    // the shimmer below, for as long as the page stayed open.
+                    item(key = "not_loaded") {
+                        FailedNote(
+                            kind = failedKind,
+                            onSignIn = { navController.navigate("login") },
+                            onRetry = viewModel::retry,
+                        )
                     }
                 } else {
                     item {
@@ -764,9 +783,9 @@ fun OnlinePlaylistScreen(
                         onValueChange = { query = it },
                         modifier = Modifier.focusRequester(focusRequester),
                     )
-                } else if (showTopBarTitle && !twoPanes) {
+                } else if (!twoPanes) {
                     // Not beside the header, which says the name already and never scrolls away.
-                    TopBarTitle(playlist?.title.orEmpty())
+                    TopBarTitleOnScroll(playlist?.title.orEmpty(), showTopBarTitle)
                 }
             },
             navController = navController,

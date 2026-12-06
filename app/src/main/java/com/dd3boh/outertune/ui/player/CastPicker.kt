@@ -107,6 +107,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.draw.clip
 import com.dd3boh.outertune.ui.utils.LocalLandscape
+import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -143,15 +144,18 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The cast button: the picker when tapped, and what casting is doing at a glance. Filled in the
- * accent colour while a receiver plays, faded while connecting.
+ * The cast button at a tablet's top right: the sheet when tapped (the player's own, [CastPickerHost]), and what
+ * casting is doing at a glance. Filled in the accent colour while a receiver plays, faded while connecting.
  *
- * It sits in the empty space at the top right of the full player, laid over it by the caller, so
- * no control around it moves or changes size. Nothing at all with Unreleased.CASTING off.
+ * A tablet shows no buttons by the title, so it keeps this one, laid over the empty top right by the caller, so no
+ * control around it moves or changes size. Elsewhere the cast button is one of the player's ([PlayerPin.CAST]).
+ * Nothing at all with Unreleased.CASTING off.
  */
 @Composable
 fun CastButton(tint: Color, modifier: Modifier = Modifier) {
@@ -159,7 +163,6 @@ fun CastButton(tint: Color, modifier: Modifier = Modifier) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val session = playerConnection.service.castSession ?: return
     val state by session.state.collectAsState()
-    val showPicker by session.pickerOpen.collectAsState()
 
     val casting = state as? CastSession.State.Casting
     val connecting = state as? CastSession.State.Connecting
@@ -178,11 +181,54 @@ fun CastButton(tint: Color, modifier: Modifier = Modifier) {
             },
         )
     }
+}
 
+/** What the cast button shows and does, for the player's buttons that draw it in their own shape ([PlayerPin.CAST]). */
+class CastLook(val icon: ImageVector, val description: String, val casting: Boolean, val connecting: Boolean, val open: () -> Unit)
+
+/** The cast button's look and its tap, or null without casting. */
+@Composable
+fun rememberCastLook(): CastLook? {
+    if (!Unreleased.CASTING) return null
+    val playerConnection = LocalPlayerConnection.current ?: return null
+    val session = playerConnection.service.castSession ?: return null
+    val state by session.state.collectAsState()
+    val casting = state as? CastSession.State.Casting
+    val connecting = state as? CastSession.State.Connecting
+    return CastLook(
+        icon = if (casting != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+        description = when {
+            casting != null -> stringResource(R.string.cast_playing_on, casting.device.name)
+            connecting != null -> stringResource(R.string.cast_connecting_to, connecting.device.name)
+            else -> stringResource(R.string.cast)
+        },
+        casting = casting != null,
+        connecting = connecting != null,
+        open = { session.pickerOpen.value = true },
+    )
+}
+
+/**
+ * The cast sheet, once for the whole player: the cast button wherever it is pinned, a tablet's at the top, the pill
+ * and the menu's Cast all open this one. Each of them used to put up its own, and two of them on screen at once would
+ * have put up two sheets.
+ */
+@Composable
+fun CastPickerHost() {
+    if (!Unreleased.CASTING) return
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val session = playerConnection.service.castSession ?: return
+    val showPicker by session.pickerOpen.collectAsState()
     if (showPicker) {
         CastPicker(session, onDismiss = { session.pickerOpen.value = false })
     }
 }
+
+/**
+ * The Output button's height as a pill, in a corner of the queue's strip upright and on a phone on its side. Classic's
+ * three-dots button, in the strip's other corner, stands in a slot this tall, level with it.
+ */
+internal val OutputPillHeight = 44.dp
 
 /**
  * Where the music is coming out, under the player's controls, and the way to send it elsewhere.
@@ -207,8 +253,9 @@ fun OutputButton(
     if (!Unreleased.CASTING) return
     val playerConnection = LocalPlayerConnection.current ?: return
     val session = playerConnection.service.castSession ?: return
+    // Battery use on Saver: frosted still, with nothing behind it blurred (LocalGlassStill).
+    val still = LocalGlassStill.current
     val state by session.state.collectAsState()
-    val showPicker by session.pickerOpen.collectAsState()
     val casting = state as? CastSession.State.Casting
     val connecting = state as? CastSession.State.Connecting
     val local = rememberLocalOutput()
@@ -222,8 +269,8 @@ fun OutputButton(
             color = if (backdrop != null) Color.Transparent else MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = modifier
-                .requiredHeight(44.dp)
-                .frosted(backdrop, glassIntensity, CircleShape, MaterialTheme.colorScheme.primary.copy(alpha = lerp(0.95f, 0.8f, glassIntensity.coerceIn(0f, 1f)))),
+                .requiredHeight(OutputPillHeight)
+                .frosted(backdrop, glassIntensity, CircleShape, MaterialTheme.colorScheme.primary.copy(alpha = lerp(0.95f, 0.8f, glassIntensity.coerceIn(0f, 1f))), still),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -243,7 +290,7 @@ fun OutputButton(
             modifier = modifier
                 .fillMaxWidth()
                 .requiredHeight(56.dp)
-                .frosted(backdrop, glassIntensity, RoundedCornerShape(20.dp), MaterialTheme.colorScheme.primary.copy(alpha = lerp(0.95f, 0.8f, glassIntensity.coerceIn(0f, 1f)))),
+                .frosted(backdrop, glassIntensity, RoundedCornerShape(20.dp), MaterialTheme.colorScheme.primary.copy(alpha = lerp(0.95f, 0.8f, glassIntensity.coerceIn(0f, 1f))), still),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp)) {
                 Icon(iconOf(casting.device), contentDescription = null)
@@ -270,8 +317,8 @@ fun OutputButton(
             color = if (backdrop != null) Color.Transparent else tint.copy(alpha = 0.12f),
             contentColor = tint,
             modifier = modifier
-                .requiredHeight(44.dp)
-                .frosted(backdrop, glassIntensity, CircleShape, tint.copy(alpha = 0.16f)),
+                .requiredHeight(OutputPillHeight)
+                .frosted(backdrop, glassIntensity, CircleShape, tint.copy(alpha = 0.16f), still),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -307,10 +354,6 @@ fun OutputButton(
             }
         }
     }
-
-    if (showPicker) {
-        CastPicker(session, onDismiss = { session.pickerOpen.value = false })
-    }
 }
 
 /**
@@ -318,8 +361,11 @@ fun OutputButton(
  * blur and vibrancy of [backdrop] under the control's [fill], and no lens, highlight or shadow, whose
  * bright rim made small controls read as empty outlines. Nothing without a backdrop.
  */
-private fun Modifier.frosted(backdrop: LayerBackdrop?, glassIntensity: Float, shape: Shape, fill: Color): Modifier =
-    if (backdrop == null) this else this
+private fun Modifier.frosted(backdrop: LayerBackdrop?, glassIntensity: Float, shape: Shape, fill: Color, still: Boolean): Modifier =
+    if (backdrop == null) this
+    // Still on Saver (LocalGlassStill): the fill alone, nothing behind it blurred.
+    else if (still) this.clip(shape).background(fill, shape)
+    else this
         .clip(shape)
         .drawBackdrop(
             backdrop = backdrop,
@@ -395,14 +441,35 @@ private fun CastPicker(session: CastSession, onDismiss: () -> Unit) {
     }
     val found by discovery.devices.collectAsState()
     val added by session.added.collectAsState()
-    // Every receiver seen or cast to before is listed as the picker opens, as a Chromecast's
-    // sender does, and asked directly: one that does not answer within a second is taken off
-    // (RecentReceivers). What the search finds is kept for next time.
+    // Every receiver seen or cast to before is asked directly as the picker opens and listed as
+    // soon as it answers, as a Chromecast's sender lists what it knows; one that is off never shows
+    // (RecentReceivers). While the picker is open, everything listed is asked again every ten
+    // seconds: a receiver switched off meanwhile leaves the list, a remembered one switched on
+    // joins it. What the search finds is kept for next time.
     val recent by session.recent.collectAsState()
-    var gone by remember { mutableStateOf(emptySet<CastDevice>()) }
+    var answered by remember { mutableStateOf(emptySet<CastDevice>()) }
+    var silent by remember { mutableStateOf(emptySet<CastDevice>()) }
     LaunchedEffect(Unit) {
-        for (device in session.recent.value) launch {
-            if (!withContext(Dispatchers.IO) { RecentReceivers.answers(device) }) gone = gone + device
+        var first = true
+        while (true) {
+            // The first time, only the remembered ones: what the search finds has just answered it.
+            val asked = (session.recent.value + if (first) emptyList() else discovery.devices.value).distinct()
+            val yes = mutableSetOf<CastDevice>()
+            val no = mutableSetOf<CastDevice>()
+            coroutineScope {
+                for (device in asked) launch {
+                    if (withContext(Dispatchers.IO) { RecentReceivers.answers(device) }) {
+                        yes += device
+                        if (first) answered = answered + device
+                    } else {
+                        no += device
+                    }
+                }
+            }
+            answered = yes
+            silent = no
+            first = false
+            delay(RecentReceivers.RECHECK_MS)
         }
     }
     LaunchedEffect(found) { session.rememberSeen(found) }
@@ -427,10 +494,7 @@ private fun CastPicker(session: CastSession, onDismiss: () -> Unit) {
     val casting = state as? CastSession.State.Casting
     val connecting = state as? CastSession.State.Connecting
     val current = casting?.device ?: connecting?.device
-    // In one order by name, so a receiver keeps its place whether it was known before or found now.
-    val receivers = (found + added + RecentReceivers.notFound(recent.filterNot { it in gone }, found + added))
-        .distinctBy { it.protocol to it.id }
-        .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    val receivers = RecentReceivers.listed(found, added, recent, answered, silent)
         .filterNot { current != null && it.protocol == current.protocol && it.id == current.id }
     val phoneName = local.name ?: stringResource(
         when (local.kind) {
@@ -595,7 +659,14 @@ private fun CastPicker(session: CastSession, onDismiss: () -> Unit) {
                         text = stringResource(R.string.cast_about),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                    )
+                    // A receiver fetches the music over plain HTTP, the only way DLNA takes it (his pick of 20 Nov 2026).
+                    Text(
+                        text = stringResource(R.string.cast_public_wifi),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 8.dp),
                     )
                 }
             }
@@ -809,6 +880,7 @@ private fun describe(device: CastDevice): String {
         CastProtocol.DLNA -> listOfNotNull("DLNA", device.model).joinToString(", ")
         // A Chromecast's model is often just "Chromecast", which needs saying only once.
         CastProtocol.CHROMECAST -> listOfNotNull("Chromecast", device.model?.takeIf { !it.equals("Chromecast", ignoreCase = true) }).joinToString(", ")
+        CastProtocol.AIRPLAY -> listOfNotNull("AirPlay", device.model).joinToString(", ")
     }
     // Where it is only when that is all there is to tell two apart: one typed in by address is named by it.
     return if (device.name == device.host) kind else "$kind, ${device.host}"
@@ -818,5 +890,5 @@ private fun describe(device: CastDevice): String {
 private fun iconOf(device: CastDevice): ImageVector = when (device.protocol) {
     CastProtocol.FCAST -> Icons.Rounded.Tv
     CastProtocol.DLNA -> Icons.Rounded.Speaker
-    CastProtocol.CHROMECAST -> if (device.audioOnly) Icons.Rounded.Speaker else Icons.Rounded.Tv
+    CastProtocol.CHROMECAST, CastProtocol.AIRPLAY -> if (device.audioOnly) Icons.Rounded.Speaker else Icons.Rounded.Tv
 }

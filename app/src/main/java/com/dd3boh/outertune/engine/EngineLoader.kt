@@ -23,6 +23,8 @@ data class EngineSongRow(
     val inLibrary: Long?,
     val isLocal: Boolean,
     val localPath: String?,
+    /** As Converters stored it; set means downloaded. */
+    val dateDownload: Long? = null,
 )
 
 /** [sources] is the edge's [Provenance] bits: 1 YouTube's list holds it, 2 Last.fm's, 3 both. */
@@ -51,7 +53,7 @@ object EngineLoader {
         for (r in database.engineSongs()) {
             val likedAt = r.likedDate?.let { storedLocalToInstant(it) }
             val playable = r.id !in gone && (!r.isLocal || r.localPath.isNullOrEmpty() || File(r.localPath).exists())
-            songs[r.id] = SongRow(r.id, r.title, r.artistId, r.artistName, r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable)
+            songs[r.id] = SongRow(r.id, r.title, r.artistId, r.artistName, r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable, r.dateDownload != null)
         }
         // A row still open is the song playing now: it ends, for the engine's purposes, now. A play
         // that failed is left out.
@@ -77,6 +79,51 @@ object EngineLoader {
     }
 
     /**
+     * What the adaptive queue reads of the engine's input, in the service: the listen log, the songs
+     * it names with the liked and the excluded ones ([EngineSql.SONGS_HEARD_OR_LIKED]), the
+     * exclusions in force with their reasons, and the learned weights (EngineLearning.weights).
+     *
+     * No edges, version links, impressions or past seeds. [load] reads every song and every edge,
+     * about a second and tens of megabytes on a library used for months: fine for Home now and then,
+     * too much to repeat in the service while a radio plays. The edges the queue needs are one
+     * seed's related list at a time, read where they are needed. Blocking, on the calling thread.
+     */
+    fun loadHeard(database: MusicDatabase, now: Long = System.currentTimeMillis(), log: ListenLog? = null): HeardRows {
+        val tz = TimeZone.getDefault().getOffset(now) / 60_000
+        // With [log], only the listens new since its last read and those still open then are
+        // fetched, and the rest is the log as it was read: the same list, in id order (ListenLog).
+        val rawListens = log?.read(RoomListens(database)) ?: database.engineListens()
+        val all = database.engineExclusions(now)
+        val (gone, exclusions) = splitGone(all)
+        val songs = HashMap<String, SongRow>()
+        for (r in database.engineSongsHeardOrLiked()) {
+            val likedAt = r.likedDate?.let { storedLocalToInstant(it) }
+            val playable = r.id !in gone && (!r.isLocal || r.localPath.isNullOrEmpty() || File(r.localPath).exists())
+            songs[r.id] = SongRow(r.id, r.title, r.artistId, r.artistName, r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable, r.dateDownload != null)
+        }
+        val input = EngineInput(
+            now = now,
+            songs = songs,
+            listens = EngineListens.forBuild(rawListens, now),
+            edges = emptyList(),
+            exclusions = exclusions,
+            bucket = dayPartBucket(now, tz),
+            tzOffsetMin = tz,
+        )
+        return HeardRows(input, all, Weights(database.engineWeights().associate { it.name to it.value.toDouble() }))
+    }
+
+    /** [ListenLog]'s reads, as the database answers them. */
+    private class RoomListens(private val database: MusicDatabase) : ListenLog.Source {
+        override fun all() = database.engineListensInOrder()
+        override fun newOrOpen(after: Long, open: Collection<Long>) = database.engineListensNewOrOpen(after, open)
+        override fun mark(upTo: Long, except: Collection<Long>) = database.engineListenMark(upTo, except)
+    }
+
+    /** What [loadHeard] read: the slim input, every exclusion in force with its reason and label, and the weights. */
+    data class HeardRows(val input: EngineInput, val exclusions: List<EngineExclusionRow>, val weights: Weights)
+
+    /**
      * The exclusions in force, with the songs YouTube no longer serves taken out and returned by id.
      *
      * A ban covers a song by its title and artist, so that its other uploads go with it. A song
@@ -91,6 +138,14 @@ object EngineLoader {
 
     /** ExclusionsViewModel.REASON_GONE, which this package does not otherwise reach for. */
     const val REASON_GONE = 4
+
+    /**
+     * Every song the listener knows ([EngineSql.KNOWN_SONGS]): for a row that promises songs never
+     * heard, or shows "New to you", and for the queue of a Discover pick. Read once and kept until a
+     * table it comes from changes (MusicDatabase.heardKept), since most builds come with nothing
+     * changed. Blocking, on the calling thread, when it has to read.
+     */
+    fun known(database: MusicDatabase): HeardSet = database.heardKept.get { HeardSet.of(database.knownSongs()) }
 
     /** The seeds column is a JSON array of ids; no library is needed to read one. */
     fun parseSeeds(json: String): List<String> =

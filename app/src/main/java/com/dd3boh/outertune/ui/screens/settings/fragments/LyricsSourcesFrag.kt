@@ -50,6 +50,7 @@ import com.dd3boh.outertune.ui.dialog.ActionPromptDialog
 import com.dd3boh.outertune.ui.dialog.InfoLabel
 import com.dd3boh.outertune.utils.rememberPreference
 import sh.calvin.reorderable.ReorderableItem
+import com.dd3boh.outertune.ui.screens.settings.settingRow
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
@@ -82,7 +83,6 @@ fun LyricsSourcesEntry(modifier: Modifier = Modifier) {
     )
     val lines = mapOf(
         LyricsSources.BETTER_LYRICS to stringResource(R.string.lyrics_source_better_lyrics_line),
-        LyricsSources.YOUTUBE_CAPTIONS to stringResource(R.string.lyrics_source_youtube_captions_line),
         LyricsSources.LRCLIB to stringResource(R.string.enable_lrclib_description),
         LyricsSources.KUGOU to stringResource(R.string.enable_kugou_description),
         LyricsSources.YOUTUBE_MUSIC to stringResource(R.string.lyrics_source_youtube_music_line),
@@ -104,7 +104,7 @@ fun LyricsSourcesEntry(modifier: Modifier = Modifier) {
     }
 
     PreferenceEntry(
-        modifier = modifier,
+        modifier = modifier.settingRow(R.string.lyrics_sources),
         title = { Text(stringResource(R.string.lyrics_sources)) },
         description = LyricsSources.order(savedOrder).filter { on[it] != false }.mapNotNull { names[it] }.joinToString(", "),
         icon = { Icon(Icons.Rounded.Lyrics, null) },
@@ -147,11 +147,14 @@ fun LyricsSourcesEntry(modifier: Modifier = Modifier) {
                             Checkbox(checked = row.second, onCheckedChange = { flip() })
                             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(names[row.first].orEmpty(), style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    lines[row.first].orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                // YouTube's captions have no line: the name says it (Ti-Die's review, 19 Nov 2026).
+                                lines[row.first]?.let { line ->
+                                    Text(
+                                        line,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                             Icon(
                                 imageVector = Icons.Rounded.DragHandle,

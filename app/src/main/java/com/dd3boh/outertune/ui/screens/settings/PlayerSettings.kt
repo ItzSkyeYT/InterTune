@@ -68,6 +68,9 @@ import com.dd3boh.outertune.ui.screens.settings.fragments.PlaybackAuthFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.SpatialAudioFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.PlaybackBehaviourFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.PlayerGeneralFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.AutomixFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.CrossfadeFrag
+import com.dd3boh.outertune.ui.screens.mix.MixingEntry
 import com.dd3boh.outertune.ui.screens.settings.fragments.TransitionFadeFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.WatchFrag
 import com.dd3boh.outertune.utils.rememberPreference
@@ -129,6 +132,12 @@ fun PlayerSettings(
             AudioQualityFrag()
             AdaptiveQueueFrag()
             TransitionFadeFrag()
+            // A plain crossfade, on AutoMix's stage and beside it.
+            if (Unreleased.CROSSFADE) CrossfadeFrag()
+            // Mix replaces the prototype's one switch with a switch on each playlist, and the
+            // rest of it lives on a page of its own.
+            if (Unreleased.AUTOMIX_EDITOR) MixingEntry(navController)
+            else if (Unreleased.AUTOMIX) AutomixFrag()
         }
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -184,8 +193,8 @@ fun PlayerSettings(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 SwitchPreference(
+                    modifier = Modifier.settingRow(R.string.persistent_queue),
                     title = { Text(stringResource(R.string.persistent_queue)) },
-                    description = stringResource(R.string.persistent_queue_desc_ot),
                     icon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
                     checked = persistentQueue,
                     onCheckedChange = onPersistentQueueChange
@@ -193,14 +202,15 @@ fun PlayerSettings(
                 // Only meaningful when there is a restored queue to start, so it follows the
                 // setting that produces one and is disabled without it.
                 SwitchPreference(
+                    modifier = Modifier.settingRow(R.string.resume_on_launch),
                     title = { Text(stringResource(R.string.resume_on_launch)) },
-                    description = stringResource(R.string.resume_on_launch_desc),
                     icon = { Icon(Icons.Rounded.PlayArrow, null) },
                     checked = resumeOnLaunch,
                     onCheckedChange = onResumeOnLaunchChange,
                     isEnabled = persistentQueue,
                 )
                 PreferenceEntry(
+                    modifier = Modifier.settingRow(R.string.max_queues_title),
                     title = { Text(stringResource(R.string.max_queues_title)) },
                     description = stringResource(R.string.max_queues_description),
                     icon = { Icon(Icons.Rounded.Queue, null) },
@@ -222,6 +232,7 @@ fun PlayerSettings(
             ) {
                 if (ENABLE_FFMETADATAEX) {
                     ListPreference(
+                        modifier = Modifier.settingRow(R.string.audio_decoder_preference),
                         title = { Text(stringResource(R.string.audio_decoder_preference)) },
                         icon = { Icon(Icons.Rounded.AudioFile, null) },
                         selectedValue = audioDecoder,
@@ -243,8 +254,8 @@ fun PlayerSettings(
                     InfoLabel(stringResource(R.string.restart_to_apply_changes))
                 }
                 SwitchPreference(
+                    modifier = Modifier.settingRow(R.string.keep_alive_title),
                     title = { Text(stringResource(R.string.keep_alive_title)) },
-                    description = stringResource(R.string.keep_alive_description),
                     icon = { Icon(Icons.Rounded.NoCell, null) },
                     checked = keepAlive,
                     onCheckedChange = {

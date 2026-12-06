@@ -7,10 +7,12 @@
  */
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.ContentCut
@@ -35,12 +37,14 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.EnableKugouKey
 import com.dd3boh.outertune.constants.EnableLrcLibKey
 import com.dd3boh.outertune.constants.LyricClickable
+import com.dd3boh.outertune.constants.LyricAutoScrollKey
+import androidx.compose.material.icons.rounded.SwapVert
 import com.dd3boh.outertune.constants.LyricFontSizeKey
+import com.dd3boh.outertune.constants.BatteryModeKey
 import com.dd3boh.outertune.constants.LyricKaraokeEnable
 import com.dd3boh.outertune.constants.LyricLatinKey
 import com.dd3boh.outertune.constants.LyricSourcePrefKey
 import com.dd3boh.outertune.constants.Unreleased
-import com.dd3boh.outertune.constants.LyricTrimKey
 import com.dd3boh.outertune.constants.LyricUpdateSpeed
 import com.dd3boh.outertune.constants.LyricsPosition
 import com.dd3boh.outertune.constants.LyricsTextPositionKey
@@ -52,9 +56,12 @@ import com.dd3boh.outertune.ui.component.ListPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.dialog.CounterDialog
+import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.settings.MeaningLine
+import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 
 @Composable
@@ -71,7 +78,7 @@ fun ColumnScope.LyricFormatFrag() {
     }
 
     EnumListPreference(
-        modifier = Modifier.tourTarget(Tour.SETTING_LYRICS_POSITION),
+        modifier = Modifier.tourTarget(Tour.SETTING_LYRICS_POSITION).settingRow(R.string.lyrics_text_position),
         title = { Text(stringResource(R.string.lyrics_text_position)) },
         icon = { Icon(Icons.Rounded.Lyrics, null) },
         selectedValue = lyricsPosition,
@@ -85,7 +92,7 @@ fun ColumnScope.LyricFormatFrag() {
         }
     )
     PreferenceEntry(
-        modifier = Modifier.tourTarget(Tour.SETTING_LYRICS_FONT_SIZE),
+        modifier = Modifier.tourTarget(Tour.SETTING_LYRICS_FONT_SIZE).settingRow(R.string.lyrics_font_Size),
         title = { Text(stringResource(R.string.lyrics_font_Size)) },
         description = "$lyricFontSize sp",
         icon = { Icon(Icons.Rounded.TextFields, null) },
@@ -94,8 +101,8 @@ fun ColumnScope.LyricFormatFrag() {
     // Below Android 10 the phone has no transliteration to do it with (see latinTools).
     if (latinTools() != null) {
         SwitchPreference(
+            modifier = Modifier.settingRow(R.string.lyrics_latin_title),
             title = { Text(stringResource(R.string.lyrics_latin_title)) },
-            description = stringResource(R.string.lyrics_latin_description),
             icon = { Icon(Icons.Rounded.Translate, null) },
             checked = lyricLatin,
             onCheckedChange = onLyricLatinChange
@@ -132,23 +139,15 @@ fun ColumnScope.LyricFormatFrag() {
 @Composable
 fun ColumnScope.LyricParserFrag() {
     val (multilineLrc, onMultilineLrcChange) = rememberPreference(MultilineLrcKey, defaultValue = true)
-    val (lyricTrim, onLyricTrimChange) = rememberPreference(LyricTrimKey, defaultValue = false)
 
     // multiline lyrics
     SwitchPreference(
+        modifier = Modifier.settingRow(R.string.lyrics_multiline_title),
         title = { Text(stringResource(R.string.lyrics_multiline_title)) },
         description = stringResource(R.string.lyrics_multiline_description),
         icon = { Icon(Icons.AutoMirrored.Rounded.Sort, null) },
         checked = multilineLrc,
         onCheckedChange = onMultilineLrcChange
-    )
-
-    // trim (remove spaces around) lyrics
-    SwitchPreference(
-        title = { Text(stringResource(R.string.lyrics_trim_title)) },
-        icon = { Icon(Icons.Rounded.ContentCut, null) },
-        checked = lyricTrim,
-        onCheckedChange = onLyricTrimChange
     )
 }
 
@@ -164,16 +163,15 @@ fun ColumnScope.LyricSourceFrag() {
         LyricsSourcesEntry(sourcesRow)
     } else {
         SwitchPreference(
-            modifier = sourcesRow,
+            modifier = sourcesRow.settingRow(R.string.enable_lrclib),
             title = { Text(stringResource(R.string.enable_lrclib)) },
-            description = stringResource(R.string.enable_lrclib_description),
             icon = { Icon(Icons.Rounded.Lyrics, null) },
             checked = enableLrcLib,
             onCheckedChange = onEnableLrcLibChange
         )
         SwitchPreference(
+            modifier = Modifier.settingRow(R.string.enable_kugou),
             title = { Text(stringResource(R.string.enable_kugou)) },
-            description = stringResource(R.string.enable_kugou_description),
             icon = { Icon(Icons.Rounded.Lyrics, null) },
             checked = enableKugou,
             onCheckedChange = onEnableKugouChange
@@ -181,9 +179,8 @@ fun ColumnScope.LyricSourceFrag() {
     }
     // prioritize local lyric files over all cloud providers
     SwitchPreference(
-        modifier = Modifier.tourTarget(Tour.SETTING_LYRICS_PREFER_LOCAL),
+        modifier = Modifier.tourTarget(Tour.SETTING_LYRICS_PREFER_LOCAL).settingRow(R.string.lyrics_prefer_local),
         title = { Text(stringResource(R.string.lyrics_prefer_local)) },
-        description = stringResource(R.string.lyrics_prefer_local_description),
         icon = { Icon(Icons.Rounded.ContentCut, null) },
         checked = preferLocalLyric,
         onCheckedChange = onPreferLocalLyric
@@ -194,17 +191,27 @@ fun ColumnScope.LyricSourceFrag() {
 fun ColumnScope.LyricAdvancedFrag() {
     val (lyricUpdateSpeed, onLyricsUpdateSpeedChange) = rememberEnumPreference(LyricUpdateSpeed, Speed.MEDIUM)
     val (lyricsFancy, onLyricsFancyChange) = rememberPreference(LyricKaraokeEnable, false)
+    val pickedBatteryMode by rememberEnumPreference(BatteryModeKey, BatteryUse.DEFAULT)
     val (syncedLyricsClickable, onSyncedLyricsClickable) = rememberPreference(LyricClickable, defaultValue = true)
+    val (lyricsAutoScroll, onLyricsAutoScrollChange) = rememberPreference(LyricAutoScrollKey, defaultValue = true)
 
     ElevatedCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         // clickable lyrics
         SwitchPreference(
+            modifier = Modifier.settingRow(R.string.lyrics_synced_clickable),
             title = { Text(stringResource(R.string.lyrics_synced_clickable)) },
             icon = { Icon(Icons.Rounded.TouchApp, null) },
             checked = syncedLyricsClickable,
             onCheckedChange = onSyncedLyricsClickable
+        )
+        SwitchPreference(
+            modifier = Modifier.settingRow(R.string.lyrics_auto_scroll),
+            title = { Text(stringResource(R.string.lyrics_auto_scroll)) },
+            icon = { Icon(Icons.Rounded.SwapVert, null) },
+            checked = lyricsAutoScroll,
+            onCheckedChange = onLyricsAutoScrollChange
         )
     }
     Spacer(modifier = Modifier.height(16.dp))
@@ -213,14 +220,24 @@ fun ColumnScope.LyricAdvancedFrag() {
         modifier = Modifier.fillMaxWidth()
     ) {
         SwitchPreference(
+            modifier = Modifier.settingRow(R.string.lyrics_karaoke_title),
             title = { Text(stringResource(R.string.lyrics_karaoke_title)) },
             description = stringResource(R.string.lyrics_karaoke_description),
             icon = { Icon(Icons.Rounded.TextRotationAngledown, null) },
             checked = lyricsFancy,
             onCheckedChange = onLyricsFancyChange
         )
+        // Word by word stands still while Saver is picked by hand in Battery use (Lyrics.kt, BatteryUse.holdsWordByWord):
+        // said here, so that it is not taken for broken (Niko, #testers, 18 Nov 2026). Android's battery saver alone no
+        // longer stops it (his pick of 19 Nov 2026).
+        if (lyricsFancy && BatteryUse.holdsWordByWord(pickedBatteryMode)) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                MeaningLine(stringResource(R.string.lyrics_word_by_word_saver))
+            }
+        }
 
         ListPreference(
+            modifier = Modifier.settingRow(R.string.lyrics_karaoke_hz_title),
             title = { Text(stringResource(R.string.lyrics_karaoke_hz_title)) },
             icon = { Icon(Icons.Rounded.Speed, null) },
             selectedValue = lyricUpdateSpeed,

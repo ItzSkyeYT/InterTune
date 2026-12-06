@@ -143,15 +143,14 @@ class BackgroundCheckWorker(
         // throws. NotificationCompat below posts fine without one.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-                manager.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_ID,
-                        context.getString(R.string.background_channel),
-                        NotificationManager.IMPORTANCE_DEFAULT,
-                    )
+            // Made each time, so its name in Android's settings is in the app's language now (ChannelNames).
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    context.getString(R.string.background_channel),
+                    NotificationManager.IMPORTANCE_DEFAULT,
                 )
-            }
+            )
         }
 
         val open = PendingIntent.getActivity(
@@ -185,11 +184,13 @@ class BackgroundCheckWorker(
 
     companion object {
         private const val TAG = "BackgroundCheck"
-        private const val CHANNEL_ID = "background_checks"
+        internal const val CHANNEL_ID = "background_checks"
         private const val WORK_NAME = "background_checks"
         /** Read by MainActivity to open the question rather than merely the app. */
         const val EXTRA_OPEN_POLL = "com.dd3boh.outertune.OPEN_POLL"
-        private const val UPDATE_NOTIFICATION_ID = 4244
+        // 4244 was also What's playing's result (RecognitionService), so a found song took the place of
+        // an update waiting to be installed, and the other way round. NotificationIdsTest keeps them apart.
+        private const val UPDATE_NOTIFICATION_ID = 4247
         private const val POLL_NOTIFICATION_ID = 4245
 
         /** What the setting offers. 0 is off, and is the default. */

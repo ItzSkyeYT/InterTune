@@ -1,0 +1,69 @@
+{
+ "flexColumns": [
+  {
+   "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+     "runs": [
+      {
+       "text": "soulless (Slowed)",
+       "navigationEndpoint": {
+        "watchEndpoint": {
+         "videoId": "IRsxXw38WKc",
+         "watchEndpointMusicSupportedConfigs": {
+          "watchEndpointMusicConfig": {
+           "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+          }
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+     "runs": [
+      {
+       "text": "Song"
+      },
+      {
+       "text": " • "
+      },
+      {
+       "text": "rivoices"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "musicResponsiveListItemFlexColumnRenderer": {
+    "text": {
+     "runs": [
+      {
+       "text": "6.6M plays"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "thumbnail": {
+  "musicThumbnailRenderer": {
+   "thumbnail": {
+    "thumbnails": [
+     {
+      "url": "https://yt3.googleusercontent.com/lSeT2bcUCjATSIHYYXUHyo319acVgCSpL-NbxECXQcIIE3vKOKmLsMEQySWgJcyZPGyShaEiWDJYbC-p=w120-h120-l90-rj",
+      "width": 120,
+      "height": 120
+     }
+    ]
+   }
+  }
+ },
+ "playlistItemData": {
+  "videoId": "IRsxXw38WKc"
+ }
+}

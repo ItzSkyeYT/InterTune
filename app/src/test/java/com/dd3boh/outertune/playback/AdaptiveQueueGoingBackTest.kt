@@ -102,6 +102,14 @@ class AdaptiveQueueGoingBackTest {
                 "AdaptiveQueue.settledThrough(current, ids, { it }, heard.reached)" in pass,
         )
         assertTrue("the pass must read what was heard, not the places before the song", "heard.titles(TagFit.WINDOW)" in pass)
+        // The pass that also puts picks in counts its tail the same way.
+        val snapshot = service.substringAfter("private fun adaptiveSnapshot(").substringBefore("\n    }\n")
+        assertTrue(
+            "the pass that puts picks in must start its tail after the furthest song reached too",
+            "AdaptiveQueue.tailStart(settled, count, locked)" in snapshot &&
+                "AdaptiveQueue.settledThrough(current, ids, { it }, heard.reached)" in snapshot,
+        )
+        assertFalse("current downTo" in snapshot)
         assertFalse("the places before the song are what was heard only while moving forward", "current downTo" in pass)
         assertTrue(
             "going back must not get the strong pass",
@@ -116,8 +124,8 @@ class AdaptiveQueueGoingBackTest {
         val sheet = File(sources, "ui/player/Queue.kt").readText()
         assertTrue(
             "the queue sheet must show everything up to the furthest song reached",
-            "AdaptiveQueue.settledThrough(currentWindowIndex, mutableSongs, { it.id }, reachedInQueue)" in sheet &&
-                "mutableSongs.take((settled + 1 + ADAPTIVE_VISIBLE_AHEAD)" in sheet,
+            "AdaptiveQueue.settledThrough(currentWindowIndex, songs, { it.id }, reachedInQueue)" in sheet &&
+                "songs.take(AdaptiveQueue.shownInSheet(settled, " in sheet,
         )
     }
 }

@@ -71,6 +71,12 @@ data class MultiQueueObject(
     }
 
     /**
+     * The songs' ids in the queue's own order, shuffle aside: the playlist's order for a queue
+     * started from one. A copy, for Crossfade's rule (AutomixController).
+     */
+    fun songIds(): List<String> = queue.map { it.id }
+
+    /**
      * Retrieve the song at current position in the queue
      */
     fun getCurrentSong(): MediaMetadata? {
@@ -79,16 +85,17 @@ data class MultiQueueObject(
     }
 
     /**
-     * Retrieve a song given a song ID. Returns null if no song is found
+     * Retrieve a song given a song ID. Returns null if no song is found.
+     *
+     * Read only, and null rather than a throw: it is called off the main thread (the player's
+     * loader at every open, the song cache, the cast server) while the main thread may be removing
+     * a song. Through getCurrentSong it used to repair the queue's place in passing, which in that
+     * moment switched the shuffle off and moved the queue to its start, and a list shrinking under
+     * the read threw, which failed that song's load.
      */
-    fun findSong(mediaId: String): MediaMetadata? {
-        val currentSong = getCurrentSong()
-        if (currentSong?.id == mediaId) {
-            return currentSong
-        }
-
-        return queue.fastFirstOrNull { it.id == mediaId }
-    }
+    fun findSong(mediaId: String): MediaMetadata? = runCatching {
+        queue.getOrNull(queuePos)?.takeIf { it.id == mediaId } ?: queue.fastFirstOrNull { it.id == mediaId }
+    }.getOrNull()
 
     /**
      * Returns the index of current queue position considering shuffle state
@@ -168,6 +175,71 @@ data class MultiQueueObject(
     }
 
     /**
+     * Shuffles the play order (each song's shuffleIndex; the stored order stays as it is) and turns
+     * [shuffled] on. With [keepCurrent] the current song goes first and every other song is
+     * shuffled after it: shuffle pressed while a song plays, or a song picked out of a list while
+     * shuffle is on. Without it any song can come first, and that one becomes the current song,
+     * from its start: a list's Shuffle button. [order] is the new place of each stored song in play
+     * order, a shuffle of 0 until the size unless a test gives one.
+     *
+     * QueueBoard.shuffle's own steps, moved here so that a test can hold them (QueueShuffleTest):
+     * the board needs a live MusicService.
+     */
+    fun shufflePlayOrder(keepCurrent: Boolean, order: List<Int> = queue.indices.shuffled()) {
+        if (queue.isEmpty()) return
+        // A stale position read past the end of the list here and crashed the app.
+        validateQueuePos()
+        val currentSong = queue[queuePos]
+        queue.fastForEachIndexed { index, s -> s.shuffleIndex = order[index] }
+        if (keepCurrent) {
+            val first = queue.find { it.shuffleIndex == 0 }
+            if (first != null && currentSong != first) {
+                currentSong.shuffleIndex = first.shuffleIndex.also { first.shuffleIndex = currentSong.shuffleIndex }
+            }
+            queuePos = queue.indexOf(currentSong)
+        } else {
+            queuePos = queue.indexOf(queue.fastFirstOrNull { it.shuffleIndex == 0 })
+            lastSongPos = C.TIME_UNSET
+        }
+        shuffled = true
+    }
+
+    /**
+     * [songs] in place of every song this queue holds, as a list played afresh: in the list's order
+     * from the song at [startIndex], or, when [shuffled], in a shuffled order that begins with that
+     * song when [startFirst] (a song picked out of a list while shuffle is on) and with any song
+     * otherwise (a list's Shuffle button).
+     *
+     * In the list's order whatever this queue was before. Replacing the songs used to keep the old
+     * flag, so a list started again under the title of a queue that had been shuffled played in the
+     * list's order with shuffle showing on, which is what issue #42 reported, and the next press of
+     * the button turned shuffle "off" over an order that had never been shuffled.
+     */
+    fun refill(songs: List<MediaMetadata>, startIndex: Int, shuffled: Boolean, startFirst: Boolean = false) {
+        songs.fastForEachIndexed { index, s -> s.shuffleIndex = index }
+        replaceAll(songs)
+        queuePos = startIndex
+        this.shuffled = false
+        if (shuffled) shufflePlayOrder(keepCurrent = startFirst)
+    }
+
+    /**
+     * Takes [songs] out of this queue, wherever they stand, and keeps [queuePos] on the current song,
+     * which is never taken. The very objects, not songs equal to them: a song put in with Play next
+     * can be in the list as well, and only the one put in goes. Returns whether any was taken.
+     */
+    fun takeOut(songs: Collection<MediaMetadata>): Boolean {
+        var any = false
+        for (song in songs) {
+            val at = getCurrentQueueShuffled().indexOfFirst { it === song }
+            val current = getQueuePosShuffled()
+            if (at < 0 || at == current) continue
+            if (removeAtPlayIndex(at, current)) any = true
+        }
+        return any
+    }
+
+    /**
      * The place in play order straight after the current song, which is where Play next inserts.
      *
      * [playerIndex] is the player's currentMediaItemIndex, or null while the player holds nothing.
@@ -181,9 +253,11 @@ data class MultiQueueObject(
     /**
      * Inserts [songs] at [index] in play order (the shuffled play order when [shuffled], the
      * stored order otherwise), and keeps [queuePos] naming the same current song. An index past
-     * the end appends. The queue gets copies of [songs], each with its own uid.
+     * the end appends. The queue gets copies of [songs], each with its own uid, unless [copy] is
+     * false: then the very objects go in, for a caller that hands the player the same ones and has
+     * made sure none of them is in the queue already.
      */
-    fun insertAtPlayIndex(index: Int, songs: List<MediaMetadata>) {
+    fun insertAtPlayIndex(index: Int, songs: List<MediaMetadata>, copy: Boolean = true) {
         val listPos = index.coerceIn(0, getSize())
 
         // Copies, because a caller can hand back songs this queue already holds: Play next on songs
@@ -191,7 +265,7 @@ data class MultiQueueObject(
         // queue chosen. The same object then sat in the queue twice. Numbering it for its new place
         // moved the song rather than adding it again in a shuffled queue, and the queue sheet, which
         // keys its rows on the song, closed the app on two rows with the same key.
-        val added = songs.map { it.copy(composeUidWorkaround = Math.random()) }
+        val added = if (copy) songs.map { it.copy(composeUidWorkaround = Math.random()) } else songs
 
         // Everything from that place on in play order moves along to make room.
         if (shuffled) {
@@ -221,11 +295,27 @@ data class MultiQueueObject(
     }
 
     /**
+     * Puts [song] in the place of the song at [index] in play order, the songs around it where they
+     * were and [queuePos] on the same current song, which itself is never replaced. [song] goes in
+     * as it is, not a copy, so the player can be handed the very object the queue holds (the
+     * adaptive queue's edits check both sides by its uid). Returns whether it was done.
+     */
+    fun replaceAtPlayIndex(index: Int, song: MediaMetadata, currentPlayIndex: Int): Boolean {
+        if (index !in queue.indices || index == getQueuePosShuffled()) return false
+        if (!removeAtPlayIndex(index, currentPlayIndex)) return false
+        insertAtPlayIndex(index, listOf(song), copy = false)
+        return true
+    }
+
+    /**
      * Removes the song at [index] in play order (the shuffled play order when [shuffled], the
      * stored order otherwise), and keeps [queuePos] naming the same current song afterward.
      *
      * [currentPlayIndex] is the player's currentMediaItemIndex. It is consulted only when the
      * playing song itself is removed.
+     *
+     * When that song is the one removed, [lastSongPos] goes with it: the song that follows starts
+     * from its top.
      *
      * Returns whether a song was removed. An index that names no song removes nothing. As with
      * every read of the position, a queuePos that is already out of range is repaired first
@@ -258,6 +348,12 @@ data class MultiQueueObject(
             // The playing song itself was removed. After renumbering, the song that followed it
             // sits at index, which is where the player moves too. The clamp below covers removing
             // the last one.
+            //
+            // The resume point was the removed song's. A queue the player holds has it dropped by
+            // the player's own change of song (ResumePoint.afterTransition); a queue the player
+            // holds nothing of, the saved one before play after a restart, has no such change, and
+            // the next play would start the song that follows at the removed song's point.
+            lastSongPos = C.TIME_UNSET
             if (index < currentPlayIndex) {
                 // The player was already past it, out of step with the board.
                 newQueuePos--

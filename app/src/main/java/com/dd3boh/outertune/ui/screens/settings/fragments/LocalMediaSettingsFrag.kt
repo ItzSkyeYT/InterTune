@@ -15,7 +15,6 @@ import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,7 +103,10 @@ import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerRe
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerState
 import com.dd3boh.outertune.utils.scanners.ScannerAbortException
 import com.dd3boh.outertune.utils.scanners.absoluteFilePathFromUri
-import com.dd3boh.outertune.utils.scanners.FolderNesting
+import com.dd3boh.outertune.utils.scanners.ScanFolderRules
+import com.dd3boh.outertune.utils.scanners.ScanReport
+import com.dd3boh.outertune.utils.scanners.ScanFolderPicker
+import com.dd3boh.outertune.utils.scanners.folderName
 import com.dd3boh.outertune.utils.scanners.stringFromUriList
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import kotlinx.coroutines.CancellationException
@@ -113,6 +115,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
+import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 
 
@@ -176,7 +179,7 @@ fun ColumnScope.LocalScannerFrag() {
     // accent colour: Scan cannot do anything before this has been done.
     val chosenFolders = remember(scanPaths) { uriListFromString(scanPaths) }
     PreferenceEntry(
-        modifier = Modifier.tourTarget(Tour.SETTING_SCAN_PATHS),
+        modifier = Modifier.tourTarget(Tour.SETTING_SCAN_PATHS).settingRow(R.string.scan_paths_title),
         title = { Text(stringResource(R.string.scan_paths_title)) },
         description = if (chosenFolders.isEmpty()) stringResource(R.string.scan_paths_none)
         else chosenFolders.joinToString(", ") { folderName(context, it) },
@@ -241,12 +244,16 @@ fun ColumnScope.LocalScannerFrag() {
 
                 scannerFailure = false
 
-                playerConnection?.player?.pause()
-
+                // The music is left alone. The player used to be paused here, so a song someone had on, a
+                // YouTube Music one as much as a local one, stopped for a scan of folders. The scan touches
+                // local songs only, and the queues are read again afterwards without asking anything of the
+                // player (MusicService.refreshQueuesAfterScan).
                 coroutineScope.launch(lmScannerCoroutine) {
                     if (scannerState > 0) {
                         return@launch
                     }
+                    // What the scan found out about its folders, said at the very end (ScanReport).
+                    var scanNote: ScanReport.Note? = null
                     // full rescan
                     if (fullRescan) {
                         try {
@@ -265,6 +272,7 @@ fun ColumnScope.LocalScannerFrag() {
                                 val uris = scanner.scanLocal(scanPaths, excludedScanPaths)
                                 scanner.fullSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)
                             }
+                            scanNote = ScanReport.noteFor(scanner.lastFolders, scanner.unreadableFiles, scanner.elsewhereFiles)
 
                             delay(1000)
                             // start artist linking job
@@ -283,8 +291,9 @@ fun ColumnScope.LocalScannerFrag() {
                                             duration = SnackbarDuration.Short
                                         )
                                     } catch (e: ScannerAbortException) {
+                                        // A stop, said as one: this was the success text with the reason after it.
                                         snackbarHostState.showSnackbar(
-                                            message = "${context.getString(R.string.scanner_ytm_link_success)}: ${e.message}",
+                                            message = "${context.getString(R.string.scanner_ytm_link_fail)}: ${e.message}",
                                             withDismissAction = true,
                                             duration = SnackbarDuration.Short
                                         )
@@ -337,6 +346,7 @@ fun ColumnScope.LocalScannerFrag() {
                                     strictFilePaths
                                 )
                             }
+                            scanNote = ScanReport.noteFor(scanner.lastFolders, scanner.unreadableFiles, scanner.elsewhereFiles)
 
                             delay(1000)
                             // start artist linking job
@@ -390,9 +400,18 @@ fun ColumnScope.LocalScannerFrag() {
                     }
 
                     // post scan actions
-                    playerConnection?.service?.initQueue()
+                    playerConnection?.service?.refreshQueuesAfterScan()
 
                     onLastLocalScanChange(LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli())
+
+                    // After the reload above, since showSnackbar waits for the message to go.
+                    scanNote?.let { note ->
+                        snackbarHostState.showSnackbar(
+                            message = scanNoteText(context, note),
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Long
+                        )
+                    }
                 }
             }
         ) {
@@ -534,25 +553,19 @@ fun ColumnScope.LocalScannerFrag() {
             )
         }
 
-        // Whether [candidate] itself sits at or inside the download folder or an extra download
-        // folder: scanning it in would import the download folder's own files as local songs too.
-        // Excluding such a folder is harmless, so this is only checked for folders to scan.
-        // FolderNesting, not string .contains(), which took a folder like MusicVideos for one
-        // inside Music.
-        fun sitsInsideADownloadDir(candidate: Uri): Boolean {
-            if (showAddFolderDialog != true) return false
-            return (uriListFromString(downloadPath) + uriListFromString(dlPathExtra)).any { dl ->
-                FolderNesting.isSameOrInside(candidate.toString(), dl.toString())
-            }
-        }
-
-        // The download folder or extra download folder [candidate] itself holds, if any. Named,
-        // not just a flag, so the row can say which one.
-        fun holdingADownloadDir(candidate: Uri): Uri? {
+        // Why [candidate] cannot be a scan folder, if it cannot: it is, holds or sits inside the
+        // download folder or an extra import folder, and scanning it in would import their songs
+        // as local songs too. Which folder, which setting and which way round is kept, because a
+        // refusal that only said "your download folder" gave no way to tell an extra import
+        // folder from it (issue 122). Excluding such a folder is harmless, so this is only
+        // checked for folders to scan.
+        fun conflictOf(candidate: Uri): ScanFolderRules.Conflict? {
             if (showAddFolderDialog != true) return null
-            return (uriListFromString(downloadPath) + uriListFromString(dlPathExtra)).firstOrNull { dl ->
-                FolderNesting.isSameOrInside(dl.toString(), candidate.toString())
-            }
+            return ScanFolderRules.conflictOf(
+                candidate.toString(),
+                uriListFromString(downloadPath).map { it.toString() },
+                uriListFromString(dlPathExtra).map { it.toString() },
+            )
         }
 
         ActionPromptDialog(
@@ -614,11 +627,11 @@ fun ColumnScope.LocalScannerFrag() {
                 // narrower rule could never be got past again, on a screen with nothing on it
                 // saying why. A saved row that does overlap is still shown below, in a neutral
                 // tone rather than as a blocking error.
-                it !in sessionAddedPaths || (!sitsInsideADownloadDir(it) && holdingADownloadDir(it) == null)
+                it !in sessionAddedPaths || conflictOf(it) == null
             } || tempScanPaths.isEmpty()
         ) {
             val dirPickerLauncher = rememberLauncherForActivityResult(
-                ActivityResultContracts.OpenDocumentTree()
+                ScanFolderPicker()
             ) { uri ->
                 if (uri == null) return@rememberLauncherForActivityResult
                 if (tempScanPaths.any { it.toString() == uri.toString() }) return@rememberLauncherForActivityResult
@@ -648,15 +661,13 @@ fun ColumnScope.LocalScannerFrag() {
                     )
             ) {
                 tempScanPaths.forEach {
-                    val holdsDownloadDir = holdingADownloadDir(it)
-                    val insideDownloadDir = sitsInsideADownloadDir(it)
-                    val overlapsDownloadDir = holdsDownloadDir != null || insideDownloadDir
+                    val conflict = conflictOf(it)
                     // Only a row picked in this run of the dialog can block OK; a saved row that
                     // overlaps is shown, not enforced.
-                    val blocking = overlapsDownloadDir && it in sessionAddedPaths
+                    val blocking = conflict != null && it in sessionAddedPaths
                     val rowColor = when {
                         blocking -> MaterialTheme.colorScheme.errorContainer
-                        overlapsDownloadDir -> MaterialTheme.colorScheme.surfaceVariant
+                        conflict != null -> MaterialTheme.colorScheme.surfaceVariant
                         else -> Color.Transparent
                     }
                     val textColor =
@@ -675,20 +686,9 @@ fun ColumnScope.LocalScannerFrag() {
                                 text = absoluteFilePathFromUri(context, it) ?: it.toString(),
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            if (holdsDownloadDir != null) {
+                            if (conflict != null) {
                                 Text(
-                                    text = if (blocking) stringResource(
-                                        R.string.scanner_holds_download_dir,
-                                        absoluteFilePathFromUri(context, holdsDownloadDir) ?: holdsDownloadDir.toString()
-                                    ) else stringResource(R.string.scanner_overlap_kept),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = textColor,
-                                )
-                            } else if (insideDownloadDir) {
-                                Text(
-                                    text = stringResource(
-                                        if (blocking) R.string.scanner_rejected_dir else R.string.scanner_overlap_kept
-                                    ),
+                                    text = scanConflictText(context, conflict, blocking),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = textColor,
                                 )
@@ -720,11 +720,12 @@ fun ColumnScope.LocalScannerFrag() {
                     modifier = Modifier.padding(top = 8.dp)
                 )
 
-                if (tempScanPaths.toList().any {
-                        it in sessionAddedPaths && (sitsInsideADownloadDir(it) || holdingADownloadDir(it) != null)
-                    }) {
+                // The rule, said so that it holds both ways round: it used to say a scan folder
+                // "cannot be a subdirectory of the download folder" under a row saying the
+                // folder holds it. The row has the folder in the way.
+                if (tempScanPaths.toList().any { it in sessionAddedPaths && conflictOf(it) != null }) {
                     InfoLabel(
-                        text = stringResource(R.string.scanner_rejected_dir),
+                        text = stringResource(R.string.scanner_rule),
                         isError = true,
                         modifier = Modifier.padding(top = 8.dp)
                     )
@@ -752,7 +753,7 @@ fun ColumnScope.LocalScannerExtraFrag() {
 
     // scanner sensitivity
     EnumListPreference(
-        modifier = Modifier.tourTarget(Tour.SETTING_SCANNER_SENSITIVITY),
+        modifier = Modifier.tourTarget(Tour.SETTING_SCANNER_SENSITIVITY).settingRow(R.string.scanner_sensitivity_title),
         title = { Text(stringResource(R.string.scanner_sensitivity_title)) },
         icon = { Icon(Icons.Rounded.Tune, null) },
         selectedValue = scannerSensitivity,
@@ -768,6 +769,7 @@ fun ColumnScope.LocalScannerExtraFrag() {
     )
     // strict file ext
     SwitchPreference(
+        modifier = Modifier.settingRow(R.string.scanner_strict_file_name_title),
         title = { Text(stringResource(R.string.scanner_strict_file_name_title)) },
         description = stringResource(R.string.scanner_strict_file_name_description),
         icon = { Icon(Icons.Rounded.TextFields, null) },
@@ -777,6 +779,7 @@ fun ColumnScope.LocalScannerExtraFrag() {
     )
     // compare file path only
     SwitchPreference(
+        modifier = Modifier.settingRow(R.string.scanner_strict_file_paths_title),
         title = { Text(stringResource(R.string.scanner_strict_file_paths_title)) },
         description = stringResource(R.string.scanner_strict_file_paths_description),
         icon = { Icon(Icons.Rounded.MoreHoriz, null) },
@@ -785,6 +788,7 @@ fun ColumnScope.LocalScannerExtraFrag() {
     )
     // scanner type
     EnumListPreference(
+        modifier = Modifier.settingRow(R.string.scanner_type_title),
         title = { Text(stringResource(R.string.scanner_type_title)) },
         icon = { Icon(Icons.Rounded.Speed, null) },
         selectedValue = scannerImpl,
@@ -802,11 +806,47 @@ fun ColumnScope.LocalScannerExtraFrag() {
     InfoLabel(stringResource(R.string.scanner_type_tooltip))
 }
 
-/** A scan folder by its own name, "Music" for /storage/emulated/0/Music, for the line under the row. */
-private fun folderName(context: android.content.Context, uri: Uri): String =
-    absoluteFilePathFromUri(context, uri)?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-        ?: uri.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-        ?: uri.toString()
+/**
+ * What a scan folder in the way is told: which folder, as the person's own setting calls it, and
+ * which way round. A folder that was already saved only gets a line saying it overlaps and stays.
+ */
+@Composable
+private fun scanConflictText(
+    context: android.content.Context,
+    conflict: ScanFolderRules.Conflict,
+    blocking: Boolean,
+): String {
+    val isImport = conflict.role == ScanFolderRules.Role.IMPORT
+    // read only for the lines that name the folder: it asks the folder's provider
+    fun path() = absoluteFilePathFromUri(context, Uri.parse(conflict.folder)) ?: conflict.folder
+    return when {
+        !blocking -> stringResource(if (isImport) R.string.scanner_overlap_import_kept else R.string.scanner_overlap_kept)
+        isImport && conflict.way == ScanFolderRules.Way.HOLDS -> stringResource(R.string.scanner_holds_import_dir, path())
+        isImport -> stringResource(R.string.scanner_inside_import_dir, path())
+        conflict.way == ScanFolderRules.Way.HOLDS -> stringResource(R.string.scanner_holds_download_dir, path())
+        else -> stringResource(R.string.scanner_rejected_dir)
+    }
+}
+
+/**
+ * The line a scan ends with when it found nothing, kept what it could not see or could not read
+ * what it found: which folders, and the way out (ScanReport). A scan that found nothing used to
+ * say nothing.
+ */
+private fun scanNoteText(context: android.content.Context, note: ScanReport.Note): String = when (note) {
+    is ScanReport.Note.Unreadable ->
+        context.resources.getQuantityString(
+            R.plurals.scan_note_unreadable, note.names.size, note.names.joinToString(", ")
+        )
+    is ScanReport.Note.Kept ->
+        context.getString(R.string.scan_note_kept, note.names.joinToString(", "))
+    ScanReport.Note.Blocked ->
+        context.getString(R.string.scan_note_blocked)
+    ScanReport.Note.Elsewhere ->
+        context.getString(R.string.scan_note_elsewhere)
+    is ScanReport.Note.Empty ->
+        context.getString(R.string.scan_note_empty, note.names.joinToString(", "))
+}
 
 /**
  * A scanner option as a line of the card: the box where the rows have their icons, the label where

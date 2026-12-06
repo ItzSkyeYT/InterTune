@@ -9,14 +9,17 @@ package com.dd3boh.outertune.playback
 import androidx.media3.common.C
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
+import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.Queue
 import com.zionhuang.innertube.models.BrowseEndpoint
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,6 +54,7 @@ class QueueStartTest {
     private class LateQueue(
         override val preloadItem: MediaMetadata?,
         override val startShuffled: Boolean = false,
+        override val songPicked: Boolean = false,
     ) : Queue {
         /** Completed once the answer has been asked for, which is where the steps wait. */
         val asked = CompletableDeferred<Unit>()
@@ -109,9 +113,11 @@ class QueueStartTest {
             replace: Boolean,
             startIndex: Int,
             continuationEndpoint: String?,
+            startFirst: Boolean,
         ): MultiQueueObject? {
             asked += "add '$title' ${items.map { it.id }} at $startIndex" +
-                (if (shuffled) " shuffled" else "") + (if (replace) " replace" else "") +
+                (if (shuffled) " shuffled" else "") + (if (startFirst) ", picked song first" else "") +
+                (if (replace) " replace" else "") +
                 (continuationEndpoint?.let { " then $it" } ?: "")
             if (items.isEmpty()) return null
             val match = queues.firstOrNull { it.title == title }
@@ -157,6 +163,30 @@ class QueueStartTest {
             wantsToPlay = playWhenReady
         }
 
+        /** The shuffle button as the listener sees it. */
+        override var shuffleOn = false
+
+        /** The songs put in with Play next and still waiting, and how often they were asked for. */
+        var waiting: PlayNextWaiting.Taken? = null
+        var waitingAsked = 0
+
+        /** Written down only when something waits, which it seldom does. */
+        override fun playNextWaiting(): PlayNextWaiting.Taken? {
+            waitingAsked++
+            waiting?.let { asked += "Play next: ${it.songs.map { s -> s.id }} waiting in '${it.from.title}'" }
+            return waiting
+        }
+
+        /** Puts them after the queue's song in its stored order, which is its play order here. */
+        override fun keepPlayNext(queue: MultiQueueObject, taken: PlayNextWaiting.Taken) {
+            asked += "keep ${taken.songs.map { it.id }} after ${queue.queue[queue.queuePos].id} in '${queue.title}'"
+            queue.queue.addAll(queue.queuePos + 1, taken.songs)
+        }
+
+        override fun putInByHand(queue: MultiQueueObject, ids: List<String>) {
+            asked += "by hand $ids in '${queue.title}' (run ${queue.runId})"
+        }
+
         /** The songs stored as related to a song, by its id, and those on YouTube's related page. */
         val stored = mutableMapOf<String, List<MediaMetadata>>()
         val relatedPage = mutableMapOf<String, List<MediaMetadata>>()
@@ -178,6 +208,24 @@ class QueueStartTest {
             asked += "related to ${seed.id}: YouTube's page" + (endpoint?.let { " from ${it.browseId}" } ?: "")
             return relatedPage[seed.id].orEmpty()
         }
+
+        /** The app's own picks for a radio, by the song's id (LocalRadio), and a wait a test can hold. */
+        val own = mutableMapOf<String, List<MediaMetadata>>()
+        var ownWait: CompletableDeferred<Unit>? = null
+        val ownAsked = CompletableDeferred<Unit>()
+
+        override suspend fun localRadio(seed: MediaMetadata): List<MediaMetadata> {
+            asked += "own picks for ${seed.id}"
+            ownAsked.complete(Unit)
+            ownWait?.await()
+            return own[seed.id].orEmpty()
+        }
+
+        override fun localRadioTitle(seed: MediaMetadata) = "${seed.id} · Radio"
+
+        override fun pickedByInterTune(queue: MultiQueueObject) {
+            asked += "picked by InterTune: '${queue.title}'"
+        }
     }
 
     private suspend fun QueueStart.play(
@@ -188,6 +236,8 @@ class QueueStartTest {
         shouldResume: Boolean = false,
         playWhenReady: Boolean = true,
         runId: Long = 7,
+        beforeStart: () -> Unit = {},
+        byHand: Boolean = false,
     ) = run(
         queue = queue,
         playWhenReady = playWhenReady,
@@ -198,6 +248,8 @@ class QueueStartTest {
         origin = 3,
         originSlot = 2,
         runId = runId,
+        beforeStart = beforeStart,
+        byHand = byHand,
     )
 
     private val started = "player: prepare, playWhenReady true"
@@ -589,6 +641,8 @@ class QueueStartTest {
                 started,
                 "related to A: stored",
                 "related to A: YouTube's page",
+                // The app's own picks, none here (and none in a build without the fallback).
+                "own picks for A",
                 "rename '$temp' to 'A Mix'",
                 "add 'A Mix' [A] at 0 replace then A",
                 "load 'A Mix' [A] at 0 $tags",
@@ -596,6 +650,113 @@ class QueueStartTest {
             ),
             service.asked,
         )
+    }
+
+    // A radio YouTube gave nothing, however it was asked (RadioLadder): it goes on from the app's
+    // own picks (LocalRadio), and the queue says so. Without any, it is the song alone, as before.
+
+    @Test
+    fun `a radio whose answer failed goes on from the app's own picks, and says so`() = runBlocking {
+        val service = Service()
+        service.own["A"] = listOf(song("B"), song("A"), song("C"), song("B"))
+        val radio = LateQueue(song("A"))
+        val failure = CompletableDeferred<Throwable?>()
+        val job = launch { failure.complete(runCatching { QueueStart(service).play(radio, isRadio = true) }.exceptionOrNull()) }
+        radio.asked.await()
+        radio.answer.completeExceptionally(IOException("HTTP 401"))
+        job.join()
+
+        // Nothing to report: the radio plays.
+        assertNull(failure.await())
+        val board = service.board()
+        assertEquals(
+            listOf(
+                "add '$temp' [A] at 0 replace",
+                "load '$temp' [A] at 0 resuming $tags",
+                "own picks for A",
+                "rename '$temp' to 'A · Radio'",
+            ),
+            board.take(4),
+        )
+        // The song itself and a song twice are left out, and the next page is asked from them.
+        assertTrue(board[4], board[4].startsWith("add 'A · Radio' [A, B, C] at 0 replace then "))
+        assertEquals(listOf("load 'A · Radio' [A, B, C] at 0 $tags", "picked by InterTune: 'A · Radio'"), board.drop(5))
+        // The song played on as it was.
+        assertEquals(listOf("A from the top"), service.heard)
+    }
+
+    @Test
+    fun `with no picks of its own, a radio whose answer failed is the song alone and the failure is reported, as before`() = runBlocking {
+        val service = Service()
+        val radio = LateQueue(song("A"))
+        val failure = CompletableDeferred<Throwable?>()
+        val job = launch { failure.complete(runCatching { QueueStart(service).play(radio, isRadio = true) }.exceptionOrNull()) }
+        radio.asked.await()
+        radio.answer.completeExceptionally(IOException("HTTP 401"))
+        job.join()
+
+        assertEquals("HTTP 401", failure.await()?.message)
+        assertEquals(listOf("add '$temp' [A] at 0 replace", "load '$temp' [A] at 0 resuming $tags", "own picks for A"), service.board())
+    }
+
+    @Test
+    fun `a radio of one with nothing related goes on from the app's own picks, under YouTube's title`() = runBlocking {
+        val service = Service()
+        service.own["A"] = listOf(song("D"), song("E"))
+        val radio = LateQueue(song("A"))
+        val job = launch { QueueStart(service).play(radio, isRadio = true) }
+        radio.asked.await()
+        radio.answer.complete(Queue.Status("A Mix", listOf(song("A")), 0))
+        job.join()
+
+        val board = service.board()
+        assertEquals(
+            listOf("related to A: stored", "related to A: YouTube's page", "own picks for A"),
+            board.filter { it.startsWith("related") || it.startsWith("own") },
+        )
+        assertTrue(board.toString(), board.any { it.startsWith("add 'A Mix' [A, D, E] at 0 replace then ") })
+        assertEquals("picked by InterTune: 'A Mix'", board.last())
+    }
+
+    @Test
+    fun `a list that is no radio never asks for the app's own picks`() = runBlocking {
+        val service = Service()
+        service.own["A"] = listOf(song("B"))
+        val list = LateQueue(song("A"))
+        val failure = CompletableDeferred<Throwable?>()
+        val job = launch { failure.complete(runCatching { QueueStart(service).play(list) }.exceptionOrNull()) }
+        list.asked.await()
+        list.answer.completeExceptionally(IOException("HTTP 401"))
+        job.join()
+
+        assertEquals("HTTP 401", failure.await()?.message)
+        assertTrue(service.asked.toString(), service.asked.none { it.startsWith("own picks") || it.startsWith("picked") })
+    }
+
+    @Test
+    fun `a tap made while the app's own picks were read takes the player, and the failed radio says nothing`() = runBlocking {
+        val service = Service().apply { ownWait = CompletableDeferred() }
+        service.own["A"] = listOf(song("B"))
+        val start = QueueStart(service)
+        val first = LateQueue(song("A"))
+        val failure = CompletableDeferred<Throwable?>()
+        val one = launch { failure.complete(runCatching { start.play(first, isRadio = true, runId = 7) }.exceptionOrNull()) }
+        first.asked.await()
+        first.answer.completeExceptionally(IOException("HTTP 401"))
+        service.ownAsked.await()
+
+        val second = LateQueue(song("X"))
+        val two = launch { start.play(second, runId = 8) }
+        second.asked.await()
+        val afterTap = service.asked.toList()
+        service.ownWait!!.complete(Unit)
+        one.join()
+
+        assertNull(failure.await())
+        assertEquals(afterTap, service.asked)
+        second.answer.complete(Queue.Status("X Mix", listOf(song("X"), song("Y")), 0))
+        two.join()
+        assertEquals(listOf("A from the top", "X from the top"), service.heard)
     }
 
     @Test
@@ -961,6 +1122,239 @@ class QueueStartTest {
 
         assertEquals(listOf("B from the top"), service.heard)
         assertEquals(listOf("B Mix"), service.queues.map { it.title })
+    }
+
+    @Test
+    fun `a start dropped for a newer tap says it started nothing, the newer one that it did`() = runBlocking {
+        // The caller links only a queue a tap started to its Mix playlist: the dropped one used to
+        // unlink the playlist that went on playing, turning Mix off under it.
+        val service = Service()
+        val first = LateQueue(song("A"))
+        val second = LateQueue(song("B"))
+        val start = QueueStart(service)
+        val one = async { start.play(first, runId = 7) }
+        first.asked.await()
+        val two = async { start.play(second, runId = 8) }
+        second.asked.await()
+        first.answer.complete(Queue.Status("A Mix", listOf(song("A"), song("A2")), 0))
+        assertFalse(one.await())
+        second.answer.complete(Queue.Status("B Mix", listOf(song("B"), song("B2")), 0))
+        assertTrue(two.await())
+    }
+
+    // A song picked out of a list (issue #42). With shuffle on, the list used to play in its own
+    // order from the song, and shuffle went off with it, or stayed showing on over that order when
+    // the list refilled a queue of its own title. The board turns these asks into the order
+    // (MultiQueueObject.refill, QueueShuffleTest).
+
+    private val list = listOf("A", "B", "C", "D", "E").map { song(it) }
+
+    /** The fourth song of the playlist tapped, as the playlist screens ask for it. */
+    private fun picked() = ListQueue(title = "Playlist", items = list, startIndex = 3, songPicked = true)
+
+    @Test
+    fun `a song picked while shuffle is on starts the list shuffled, from that song`() = runBlocking {
+        val service = Service().apply { shuffleOn = true }
+        QueueStart(service).play(picked())
+
+        assertEquals(
+            listOf("add 'Playlist' [A, B, C, D, E] at 3 shuffled, picked song first replace", "load 'Playlist' [A, B, C, D, E] at 3 $tags", started),
+            service.asked,
+        )
+    }
+
+    @Test
+    fun `a song picked while shuffle is off plays the list in its order from that song`() = runBlocking {
+        val service = Service()
+        QueueStart(service).play(picked())
+
+        assertEquals("add 'Playlist' [A, B, C, D, E] at 3 replace", service.board().first())
+    }
+
+    // What runs right before the player is told to start (Mix links the queue to its playlist there).
+
+    @Test
+    fun `a list is linked before its first song starts, never after`() = runBlocking {
+        // Linked after the start, a Mix playlist's first song played without Mix's stage, and its
+        // change into the second stayed plain.
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "Playlist", items = list), beforeStart = { service.asked += "link" })
+
+        assertEquals(listOf("add 'Playlist' [A, B, C, D, E] at 0 replace", "load 'Playlist' [A, B, C, D, E] at 0 $tags", "link", started), service.asked)
+    }
+
+    @Test
+    fun `a queue that starts early on its first song is linked before each start`() = runBlocking {
+        // First the queue of one, then the whole queue the player is given after it: each is the
+        // current queue as it starts, and each is linked (or unlinked) before it does.
+        val service = Service()
+        val radio = LateQueue(song("A"))
+        val job = launch { QueueStart(service).play(radio, isRadio = true, beforeStart = { service.asked += "link" }) }
+        radio.asked.await()
+        radio.answer.complete(Queue.Status("A Radio", listOf(song("A"), song("B"), song("C")), 0))
+        job.join()
+
+        val order = service.asked.filter { it == "link" || it.startsWith("player") }
+        assertEquals(listOf("link", started, "link", "player: prepare, playWhenReady true"), order)
+    }
+
+    @Test
+    fun `a start dropped for a newer tap is never linked`() = runBlocking {
+        val service = Service()
+        val start = QueueStart(service)
+        val first = LateQueue(preloadItem = null, songPicked = true)
+        val links = mutableListOf<String>()
+        val one = async { start.play(first, runId = 7, beforeStart = { links += "first" }) }
+        first.asked.await()
+        start.play(ListQueue(title = "Playlist", items = list), runId = 8, beforeStart = { links += "second" })
+        first.answer.complete(Queue.Status("Other list", listOf(song("P"), song("Q")), 1))
+
+        assertFalse(one.await())
+        assertEquals(listOf("second"), links)
+    }
+
+    @Test
+    fun `a list's Play button plays it in order, whatever shuffle says`() = runBlocking {
+        val service = Service().apply { shuffleOn = true }
+        QueueStart(service).play(ListQueue(title = "Playlist", items = list))
+
+        assertEquals("add 'Playlist' [A, B, C, D, E] at 0 replace", service.board().first())
+    }
+
+    @Test
+    fun `a list's Shuffle button starts on any song, whatever shuffle says`() = runBlocking {
+        for (on in listOf(false, true)) {
+            val service = Service().apply { shuffleOn = on }
+            QueueStart(service).play(ListQueue(title = "Playlist", items = list, startShuffled = true))
+            assertEquals("add 'Playlist' [A, B, C, D, E] at 0 shuffled replace", service.board().first())
+        }
+    }
+
+    @Test
+    fun `shuffle is read as it was at the tap`() = runBlocking {
+        val service = Service().apply { shuffleOn = true }
+        val pick = LateQueue(preloadItem = null, songPicked = true)
+        val job = launch { QueueStart(service).play(pick) }
+        pick.asked.await()
+        // The queue before this one is still loaded meanwhile, and its shuffle can change.
+        service.shuffleOn = false
+        pick.answer.complete(Queue.Status("Playlist", list, 3))
+        job.join()
+
+        assertEquals("add 'Playlist' [A, B, C, D, E] at 3 shuffled, picked song first replace", service.board().first())
+    }
+
+    // Songs put in with Play next and not played yet. A pick used to leave them in the queue it
+    // replaced, or wipe them with it when the list was that queue's own. Unreleased.PLAY_NEXT_STAYS
+    // decides whether any are waiting; this holds where they go once some are.
+
+    private fun waitingIn(title: String, vararg ids: String) = PlayNextWaiting.Taken(
+        MultiQueueObject(99, title, ids.map { song(it) }.toMutableList(), queuePos = 0, index = 0),
+        ids.map { song(it) },
+    )
+
+    @Test
+    fun `songs waiting after Play next go on right after the picked song, in the queue before it is loaded`() = runBlocking {
+        val service = Service().apply { waiting = waitingIn("Radio", "X", "Y") }
+        QueueStart(service).play(picked())
+
+        assertEquals(
+            listOf(
+                "Play next: [X, Y] waiting in 'Radio'",
+                "add 'Playlist' [A, B, C, D, E] at 3 replace",
+                "keep [X, Y] after D in 'Playlist'",
+                "load 'Playlist' [A, B, C, D, X, Y, E] at 3 $tags",
+                started,
+            ),
+            service.asked,
+        )
+    }
+
+    @Test
+    fun `they are taken before the list refills the queue they wait in`() = runBlocking {
+        // The playlist playing, songs put in with Play next, and another of its songs tapped: the
+        // refill wiped them with the playlist's old songs.
+        val service = Service().apply { waiting = waitingIn("Playlist", "X", "Y") }
+        QueueStart(service).play(picked())
+
+        val asks = service.board()
+        assertTrue(asks.toString(), asks.indexOf("Play next: [X, Y] waiting in 'Playlist'") < asks.indexOfFirst { it.startsWith("add ") })
+    }
+
+    @Test
+    fun `with shuffle on they still come right after the picked song`() = runBlocking {
+        val service = Service().apply { shuffleOn = true; waiting = waitingIn("Radio", "X", "Y") }
+        QueueStart(service).play(picked())
+
+        assertEquals(
+            listOf(
+                "Play next: [X, Y] waiting in 'Radio'",
+                "add 'Playlist' [A, B, C, D, E] at 3 shuffled, picked song first replace",
+                "keep [X, Y] after D in 'Playlist'",
+                "load 'Playlist' [A, B, C, D, X, Y, E] at 3 $tags",
+            ),
+            service.board(),
+        )
+    }
+
+    @Test
+    fun `a list asked for whole leaves them where they wait`() = runBlocking {
+        val service = Service().apply { waiting = waitingIn("Radio", "X", "Y") }
+        QueueStart(service).play(ListQueue(title = "Playlist", items = list))
+        QueueStart(service).play(ListQueue(title = "Playlist", items = list, startShuffled = true))
+
+        assertEquals(0, service.waitingAsked)
+        assertTrue(service.asked.none { it.startsWith("keep") })
+    }
+
+    @Test
+    fun `a pick that gives way to a later tap keeps nothing`() = runBlocking {
+        val service = Service().apply { waiting = waitingIn("Radio", "X", "Y") }
+        val start = QueueStart(service)
+        val first = LateQueue(preloadItem = null, songPicked = true)
+        val one = launch { start.play(first, runId = 7) }
+        first.asked.await()
+        start.play(picked(), runId = 8)
+        first.answer.complete(Queue.Status("Other list", listOf(song("P"), song("Q")), 1))
+        one.join()
+
+        assertEquals(listOf("keep [X, Y] after D in 'Playlist'"), service.asked.filter { it.startsWith("keep") })
+        assertEquals(1, service.waitingAsked)
+        assertEquals("load 'Playlist' [A, B, C, D, X, Y, E] at 3 (origin 3, slot 2, run 8)", service.board().last())
+    }
+
+    // Songs put in with Play next or Add to queue while no queue was on the board play as a
+    // queue of their own. They are the listener's, every one of them: a song not to play among
+    // them plays (DontPlaySkip), and the second and later used to be passed over.
+
+    @Test
+    fun `songs put in by hand are noted so in the queue they make, in its run, before it loads`() = runBlocking {
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "A", items = listOf(song("A"), song("B"), song("C"))), byHand = true)
+
+        assertEquals(
+            listOf(
+                "add 'A' [A, B, C] at 0 replace",
+                "by hand [A, B, C] in 'A' (run 7)",
+                "load 'A' [A, B, C] at 0 $tags",
+                started,
+            ),
+            service.asked,
+        )
+    }
+
+    @Test
+    fun `any other start notes nothing by hand`() = runBlocking {
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "Playlist", items = list))
+        QueueStart(service).play(picked())
+        val radio = LateQueue(song("A"))
+        val job = launch { QueueStart(service).play(radio) }
+        radio.asked.await()
+        radio.answer.complete(Queue.Status("A Mix", listOf(song("A"), song("B")), 0))
+        job.join()
+
+        assertTrue(service.asked.toString(), service.asked.none { it.startsWith("by hand") })
     }
 
     private fun <T> List<T>.repeat(times: Int) = List(times) { this }.flatten()

@@ -1,17 +1,19 @@
 package com.dd3boh.outertune.playback
 
 import com.dd3boh.outertune.constants.PlayOrigin
-import android.app.PendingIntent
-import android.content.ComponentName
+import com.dd3boh.outertune.constants.PlayingQueueKey
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
+import android.view.KeyEvent
+import android.view.ViewConfiguration
 import androidx.annotation.DrawableRes
-import androidx.car.app.notification.CarPendingIntent
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -25,6 +27,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.dd3boh.outertune.R
@@ -35,11 +38,18 @@ import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.metadata
+import com.dd3boh.outertune.extensions.playSafe
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.extensions.toggleRepeatMode
 import com.dd3boh.outertune.extensions.toggleShuffleMode
+import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.utils.albumWithOrderedSongs
+import com.dd3boh.outertune.utils.ErrorText
+import com.dd3boh.outertune.utils.PhoneState
+import com.dd3boh.outertune.utils.dataStore
+import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.reportException
+import com.dd3boh.outertune.utils.FaultInjection
 import com.dd3boh.outertune.widget.WidgetList
 import com.dd3boh.outertune.widget.WidgetStore
 import com.zionhuang.innertube.YouTube
@@ -51,6 +61,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,11 +72,14 @@ import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
 import javax.inject.Inject
 
 /** The longest a request to play waits for the saved queues to load at the service's start. */
 private const val QUEUES_LOADED_TIMEOUT_MS = 5_000L
 private const val SEARCH_ONLINE_MS = 6_000L
+/** The longest the answer to a search's request waits for its song to be in the player. See [MediaLibrarySessionCallback.startSearchRadio]. */
+private const val SONG_IN_PLAYER_MS = 2_000L
 private const val LIST = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
 private const val GRID = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
 
@@ -87,6 +101,7 @@ class MediaLibrarySessionCallback @Inject constructor(
     var toggleLike: () -> Unit = {}
     var toggleStartRadio: () -> Unit = {}
     var toggleLibrary: () -> Unit = {}
+    var toggleDislike: () -> Unit = {}
 
     override fun onConnect(
         session: MediaSession,
@@ -94,17 +109,22 @@ class MediaLibrarySessionCallback @Inject constructor(
     ): MediaSession.ConnectionResult {
         val connectionResult = super.onConnect(session, controller)
         return MediaSession.ConnectionResult.accept(
-            connectionResult.availableSessionCommands.buildUpon()
-                .add(MediaSessionConstants.CommandToggleLibrary)
-                .add(MediaSessionConstants.CommandToggleLike)
-                .add(MediaSessionConstants.CommandToggleStartRadio)
-                .add(MediaSessionConstants.CommandToggleShuffle)
-                .add(MediaSessionConstants.CommandToggleRepeatMode)
-                .add(SessionCommand(MusicService.COMMAND_GET_BINDER, Bundle.EMPTY))
-                .build(),
-            connectionResult.availablePlayerCommands
+            sessionCommands(connectionResult.availableSessionCommands),
+            // Without skip and seek while this phone only listens in a room (RoomSessionCommands).
+            RoomSessionCommands.playerCommands(connectionResult.availablePlayerCommands, locked = service.roomLocksSession),
         )
     }
+
+    /** [base] with the app's own commands: what every controller is given, at its connection and as a room locks (MusicService). */
+    fun sessionCommands(base: SessionCommands): SessionCommands = base.buildUpon()
+        .add(MediaSessionConstants.CommandToggleLibrary)
+        .add(MediaSessionConstants.CommandToggleLike)
+        .add(MediaSessionConstants.CommandToggleStartRadio)
+        .add(MediaSessionConstants.CommandToggleShuffle)
+        .add(MediaSessionConstants.CommandToggleRepeatMode)
+        .add(MediaSessionConstants.CommandToggleDislike)
+        .add(SessionCommand(MusicService.COMMAND_GET_BINDER, Bundle.EMPTY))
+        .build()
 
     override fun onCustomCommand(
         session: MediaSession,
@@ -116,8 +136,10 @@ class MediaLibrarySessionCallback @Inject constructor(
             MediaSessionConstants.ACTION_TOGGLE_LIKE -> toggleLike()
             MediaSessionConstants.ACTION_TOGGLE_START_RADIO -> toggleStartRadio()
             MediaSessionConstants.ACTION_TOGGLE_LIBRARY -> toggleLibrary()
-            MediaSessionConstants.ACTION_TOGGLE_SHUFFLE -> session.player.toggleShuffleMode()
-            MediaSessionConstants.ACTION_TOGGLE_REPEAT_MODE -> session.player.toggleRepeatMode()
+            // In a room this phone follows, the room's shuffle and repeat (MusicService.roomShuffleAsked, review of 27 Nov 2026).
+            MediaSessionConstants.ACTION_TOGGLE_SHUFFLE -> if (!service.roomShuffleAsked()) session.player.toggleShuffleMode()
+            MediaSessionConstants.ACTION_TOGGLE_REPEAT_MODE -> if (!service.roomRepeatAsked()) session.player.toggleRepeatMode()
+            MediaSessionConstants.ACTION_TOGGLE_DISLIKE -> toggleDislike()
             MusicService.COMMAND_GET_BINDER -> return Futures.immediateFuture(
                 SessionResult(SessionResult.RESULT_SUCCESS).apply {
                     extras.putBinder("music_binder", service.MusicBinder())
@@ -133,10 +155,82 @@ class MediaLibrarySessionCallback @Inject constructor(
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
         // TODO: when this is stable, change to debug
         Log.i(TAG, "onPlaybackResumption() called")
-        resumptionItems() ?: run {
-            Log.w(TAG, "No resumption queue data. Loading empty list")
-            MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+        service.resumptionRunning = true
+        try {
+            val fault = FaultInjection.resumeFault(context)
+            fault?.delayMs?.takeIf { it > 0 }?.let {
+                Log.w(TAG, "Resumption held $it ms (fault injection)")
+                delay(it)
+            }
+            // A media button's start with nothing to resume lets go of the foreground it held, after
+            // media3 has put this answer in the player (MediaButtonStart).
+            val items = try {
+                if (fault?.empty == true) null else resumptionItems()
+            } catch (e: Exception) {
+                service.letGoOfMediaButtonHoldSoon("the saved queue could not be read")
+                throw e
+            }
+            items ?: run {
+                Log.w(TAG, "No resumption queue data. Loading empty list")
+                service.letGoOfMediaButtonHoldSoon("no saved queue to resume")
+                MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+            }
+        } finally {
+            service.resumptionRunning = false
         }
+    }
+
+    /** When a press last played the saved queue (SystemClock.elapsedRealtime, which counts deep sleep too), null once its double press is over: see onMediaButtonEvent. */
+    private var savedQueuePressAt: Long? = null
+
+    /**
+     * A headset's, a speaker's or a car's play/pause (or a wired headset's button) that reaches the
+     * running service while the player is empty: the saved queue plays, as the app's own play button
+     * plays it (EmptyPlayerPress). media3 left the press a toggle of the empty player, which did
+     * nothing. And play from the widget or the notification on a queue that has played to its end
+     * starts it again from its first song (EndedQueuePress). Every other key, and every other key that
+     * came as a start of the service, goes on to media3 as before.
+     */
+    override fun onMediaButtonEvent(
+        session: MediaSession,
+        controllerInfo: MediaSession.ControllerInfo,
+        intent: Intent,
+    ): Boolean {
+        // media3 is already reading the saved queue for a resumption of its own (the press that started
+        // the service, the system's resumption controls, the car): every press is media3's, as before.
+        // Loaded here as well, the queue would go into the player twice: media3 puts its answer in the
+        // player whatever is there, and the song's load would start over.
+        if (service.resumptionRunning) return false
+        val key = runCatching { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent::class.java) }.getOrNull()
+            ?: return false
+        val legacy = controllerInfo.controllerVersion == MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION
+        // Play on a queue that has played to its end, from the widget or the notification: it starts again from its
+        // first song, as the app's own Play does, where media3 paused the ended player (EndedQueuePress).
+        val player = session.player
+        if (EndedQueuePress.startsOver(key.keyCode, key.action, key.repeatCount, legacy,
+                ended = player.playbackState == Player.STATE_ENDED && player.mediaItemCount > 0,
+                listensInRoom = service.together.value?.listens == true)) {
+            Log.i(TAG, "Play on a queue that had played to its end: it starts again from its first song")
+            player.playSafe()
+            return true
+        }
+        val now = SystemClock.elapsedRealtime()
+        // The second press of a double click, or a second press because nothing seemed to happen:
+        // media3 never saw the first one, so it would take this one for a single press and pause the
+        // song the first one just started. The pair counts as one press, as media3 counts a double
+        // press as one; a third press is media3's again.
+        if (EmptyPlayerPress.secondOfDoublePress(key.keyCode, key.action, key.repeatCount, legacy,
+                sinceLoadMs = savedQueuePressAt?.let { now - it }, doubleTapMs = ViewConfiguration.getDoubleTapTimeout().toLong())) {
+            savedQueuePressAt = null
+            Log.i(TAG, "A media button's ${EmptyPlayerPress.keyName(key.keyCode)} again, right after the one that played the saved queue: taken with it, not a pause")
+            return true
+        }
+        if (!EmptyPlayerPress.playsSavedQueue(key.keyCode, key.action, key.repeatCount, legacy, empty = service.player.currentMediaItem == null)) {
+            return false
+        }
+        savedQueuePressAt = now
+        service.playSavedQueue("A media button's ${EmptyPlayerPress.keyName(key.keyCode)}")
+        return true
     }
 
     /**
@@ -145,14 +239,16 @@ class MediaLibrarySessionCallback @Inject constructor(
      */
     private suspend fun resumptionItems(): MediaItemsWithStartPosition? {
         val (q, items) = withContext(Dispatchers.IO) {
-            val q = database.getResumptionQueue() ?: return@withContext null
+            val q = database.getResumptionQueue(context.dataStore[PlayingQueueKey]) ?: return@withContext null
             Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, queue name = ${q.title}, " +
                     "queuePosShuffled = ${q.getQueuePosShuffled()}, lastSongPos = ${q.lastSongPos},")
-            q to MediaItemsWithStartPosition(
-                q.getCurrentQueueShuffled().map { it.toMediaItem() },
-                q.getQueuePosShuffled(),
-                q.lastSongPos
-            )
+            val songs = q.getCurrentQueueShuffled()
+            val at = q.getQueuePosShuffled()
+            // A queue that had played to its end starts again from its first song, as the app's Play starts it
+            // (ResumePoint.playFrom): resumed where it ended, the widget's Play played its last moment and stopped.
+            val (index, positionMs) = ResumePoint.playFrom(at, songs.size, q.lastSongPos, songs.getOrNull(at)?.duration ?: 0)
+            if (index != at || positionMs != q.lastSongPos) Log.i(TAG, "The queue had played to its end: it starts again from its first song")
+            q to MediaItemsWithStartPosition(songs.map { it.toMediaItem() }, index, positionMs)
         } ?: return null
         // The system asked for this, from a media button or its own resumption notification, not
         // the listener choosing a song. The fragment it continues carries the real origin.
@@ -199,10 +295,11 @@ class MediaLibrarySessionCallback @Inject constructor(
     private fun withSettings(params: MediaLibraryService.LibraryParams?): MediaLibraryService.LibraryParams {
         val extras = Bundle(params?.extras ?: Bundle.EMPTY)
         runCatching {
-            val screen = Intent(Intent.ACTION_VIEW).setComponent(ComponentName(context, AutoSettingsService::class.java))
+            // Through AutoSettingsLink, not CarPendingIntent.getCarApp: a car that refuses the
+            // screen must not take the app down with it.
             extras.putParcelable(
                 MediaConstants.EXTRAS_KEY_APPLICATION_PREFERENCES_USING_CAR_APP_LIBRARY_INTENT,
-                CarPendingIntent.getCarApp(context, 0, screen, PendingIntent.FLAG_UPDATE_CURRENT),
+                AutoSettingsLink.forCar(context),
             )
         }.onFailure { Log.w(TAG, "No settings for the car", it) }
         return MediaLibraryService.LibraryParams.Builder()
@@ -225,9 +322,12 @@ class MediaLibrarySessionCallback @Inject constructor(
         // small player in a corner, so no row of what is playing across the top of a tab.
         val own = browser.packageName == context.packageName
         val bar = if (Unreleased.AUTO_REWORK && !own && parentId in AutoBrowse.TABS) listOfNotNull(nowPlaying()) else emptyList()
+        // A page at a time, as the browser asks: Media3 refuses an answer longer than the page asked
+        // for, and handed all 525 songs of a list asked for 50 at a time it threw on the main thread
+        // and the app was gone (#331). Android Auto names no page and is handed it all, as before.
         LibraryResult.ofItemList(
-            bar + when (parentId) {
-                MusicService.ROOT -> if (Unreleased.AUTO_REWORK) carTabs() else listOf(
+            CarSearch.page(bar + when (parentId) {
+                MusicService.ROOT -> if (Unreleased.AUTO_REWORK) carTabs() + carMore() else listOf(
                     browsableMediaItem(
                         MusicService.SONG,
                         context.getString(R.string.songs),
@@ -341,9 +441,12 @@ class MediaLibrarySessionCallback @Inject constructor(
                         if (Unreleased.AUTO_REWORK && songs.size > 1) listOf(shuffleRow(playlistId, songs.size)) + songs else songs
                     }
 
+                    // The last row of a search YouTube Music gave nothing to: the same search again.
+                    parentId.startsWith("${CarSearch.AGAIN}/") -> CarSearch.againQuery(parentId)?.let { carSearchItems(it) }.orEmpty()
+
                     else -> emptyList()
                 }
-            },
+            }, page, pageSize),
             params
         )
     }
@@ -389,18 +492,22 @@ class MediaLibrarySessionCallback @Inject constructor(
     ): ListenableFuture<MediaItemsWithStartPosition> {
         // Play from Android Auto, the assistant, or any controller that plays by id or by search
         Log.d(TAG, "MediaLibrarySessionCallback.onSetMediaItems")
+        // A queue the listener starts, as playQueue's: a stop on a song not to play or a blocked
+        // artist's in the queue before passes over nothing in this one.
+        service.letGoOfBlockedStop()
         val request = mediaItems.firstOrNull()
         val resolved = scope.future { request?.let { resolvePlayRequest(it, startPositionMs) } }
         // A request this cannot place fails rather than answering with an empty list. media3 puts
         // whatever it is given into the player, so an empty answer emptied it, which is what a
         // voice request did. A failed one it leaves alone, in 1.8.0 on both paths: the legacy
         // stub's onFailure does nothing, and a media3 controller gets an error with the player
-        // untouched.
+        // untouched. So does a request this has played itself (a search's radio, the queue carried
+        // on with), which media3 must not load anything over.
         return Futures.transformAsync(
             resolved,
             AsyncFunction<MediaItemsWithStartPosition?, MediaItemsWithStartPosition> { result ->
                 if (result != null) Futures.immediateFuture(result)
-                else Futures.immediateFailedFuture<MediaItemsWithStartPosition>(UnsupportedOperationException("Nothing to play for \"${request?.mediaId}\""))
+                else Futures.immediateFailedFuture<MediaItemsWithStartPosition>(UnsupportedOperationException("Nothing for media3 to load for \"${request?.mediaId}\""))
             },
             MoreExecutors.directExecutor()
         )
@@ -432,24 +539,26 @@ class MediaLibrarySessionCallback @Inject constructor(
             if (request.requestMetadata.mediaUri != null) return null
             val query = request.requestMetadata.searchQuery?.trim().orEmpty()
             if (query.isEmpty()) return continueCurrentQueue()
-            // Named after what was asked: an assistant's "play X" and the phone's search come
-            // this way as much as the car does, and a queue of theirs called "Android Auto" in
-            // the list of queues said where it came from wrongly. In quotes, since a queue's name
-            // is what tells it from the others: a search for an album's title would otherwise
-            // have replaced the songs of that album's own queue.
-            return startExternalQueue(
-                searchCar(query).map { it.toMediaItem() }, 0, C.TIME_UNSET,
-                title = context.getString(R.string.queue_from_search, query),
-            )
+            // The best match, the first found, and its radio (playFound). Where it plays the
+            // songs found instead, the queue is named after what was asked: an assistant's "play
+            // X" and the phone's search come this way as much as the car does, and a queue of
+            // theirs called "Android Auto" in the list of queues said where it came from wrongly.
+            // In quotes, since a queue's name is what tells it from the others: a search for an
+            // album's title would otherwise have replaced the songs of that album's own queue.
+            return playFound(searchCar(query), picked = null, title = context.getString(R.string.queue_from_search, query))
         }
 
         val target = PlayRequest.parse(mediaId) ?: return null
         Log.d(TAG, "Play request: $target")
         if (target is PlayRequest.Resume) return continueCurrentQueue()
+        // A song tapped in the results of a search: the song and its radio (playFound), never the
+        // results after it.
+        if (target is PlayRequest.Search) return playFound(searchCar(target.query), picked = target.songId, title = context.getString(R.string.android_auto))
         if (target is PlayRequest.Shuffle) {
             val list = when {
                 target.list == AutoBrowse.LIKED -> playlistSongs(PlaylistEntity.LIKED_PLAYLIST_ID)
                 target.list == AutoBrowse.DOWNLOADED -> playlistSongs(PlaylistEntity.DOWNLOADED_PLAYLIST_ID)
+                target.list == AutoBrowse.LIBRARY -> librarySongs()
                 else -> playlistSongs(target.list.removePrefix(AutoBrowse.PLAYLIST_PREFIX))
             }
             return startExternalQueue(list.shuffled().map { it.toMediaItem() }, 0, C.TIME_UNSET)
@@ -458,19 +567,57 @@ class MediaLibrarySessionCallback @Inject constructor(
             is PlayRequest.Song -> librarySongs()
             is PlayRequest.Home -> homeSongs(target.section)
             is PlayRequest.Recent -> recentSongs()
-            is PlayRequest.Resume, is PlayRequest.Shuffle -> return null
+            is PlayRequest.Resume, is PlayRequest.Shuffle, is PlayRequest.Search -> return null
             is PlayRequest.Artist -> database.artistSongsByCreateDateAsc(target.artistId).first()
             is PlayRequest.Album -> database.albumWithOrderedSongs(target.albumId).first()?.songs ?: return null
             is PlayRequest.Playlist -> playlistSongs(target.playlistId)
-
-            is PlayRequest.Search -> searchCar(target.query)
         }
         // A stale or removed id (the car's own cache, or a replayed history entry) is a request
         // this cannot place, the same as the Album-not-found case above: fail it rather than
         // coercing -1 to 0 and silently starting whatever sorts first.
         val index = PlayRequestIndex.indexOf(songs.map { it.id }, target.songId) ?: return null
-        val position = if (target is PlayRequest.Search) C.TIME_UNSET else startPositionMs
-        return startExternalQueue(songs.map { it.toMediaItem() }, index, position)
+        return startExternalQueue(songs.map { it.toMediaItem() }, index, startPositionMs)
+    }
+
+    /**
+     * What a search plays, by [SearchPlay]: the song tapped in the results ([picked]), or with
+     * none named the best match, and its radio, as a song picked in the phone's search plays. A
+     * song that is only a file on the device has no radio, and plays on into the songs found with
+     * it in a queue called [title], as every search played before. Null when there is no such
+     * song.
+     */
+    private suspend fun playFound(found: List<Song>, picked: String?, title: String): MediaItemsWithStartPosition? {
+        val plan = SearchPlay.plan(found, picked, { it.id }, { it.song.isLocal })
+        Log.d(TAG, "Search plays: ${plan?.javaClass?.simpleName ?: "nothing"} from \"${picked ?: found.firstOrNull()?.id}\" of ${found.size} found")
+        return when (plan) {
+            null -> null
+            is SearchPlay.Radio -> startSearchRadio(plan.seed)
+            is SearchPlay.Found -> startExternalQueue(plan.songs.map { it.toMediaItem() }, plan.index, C.TIME_UNSET, title)
+        }
+    }
+
+    /**
+     * [seed], then its radio, started with the call a song picked in the phone's search makes
+     * (OnlineSearchScreen), so that it is the phone's own queue: named by YouTube's answer, topped
+     * up as it plays, and kept as a search for what the app learns from what is played.
+     *
+     * It reaches the player through playQueue, which tells the board itself, so the answer is null
+     * and media3 loads nothing (onSetMediaItems): a list handed back would have been loaded over
+     * the radio. playQueue puts the song in the player on a later turn of the main loop, and the
+     * answer waits for that: a controller sends its prepare and play after its request (the app's
+     * own screens in the car, the phone's play from search), and they would otherwise have found
+     * the queue before in the player and started its song for a moment, or in an empty player had
+     * media3 load the saved queue over the radio (onPlaybackResumption). Bounded, for a start that
+     * never comes (another song tapped meanwhile).
+     *
+     * It plays at once, also for a request only to prepare (onPrepareFromSearch): media3 hands that
+     * over the same way as a request to play.
+     */
+    private suspend fun startSearchRadio(seed: Song): MediaItemsWithStartPosition? {
+        val song = seed.toMediaMetadata()
+        service.playQueue(YouTubeQueue.radio(song), replace = true, isRadio = true, origin = PlayOrigin.SEARCH)
+        withTimeoutOrNull(SONG_IN_PLAYER_MS) { service.currentMediaMetadata.first { it?.id == song.id } }
+        return null
     }
 
     /**
@@ -526,41 +673,71 @@ class MediaLibrarySessionCallback @Inject constructor(
         // current, or the change reads as a shuffle press on the old queue and loads it back in.
         if (service.player.shuffleModeEnabled) service.player.shuffleModeEnabled = false
         service.userChoicePending = true
+        // The song picked is asked of YouTube even if it was set aside as gone (AskedFor).
+        items.getOrNull(startIndex)?.mediaId?.let(service::askedFor)
         return MediaItemsWithStartPosition(items, startIndex, startPositionMs)
     }
 
+    /** The songs a search from the car finds, for a search said to it and for a result tapped in it. */
+    private suspend fun searchCar(query: String): List<Song> = findForCar(query).songs
+
+    /** What a search from the car found, and why YouTube Music's songs are missing when they are. */
+    private class CarFound(val songs: List<Song>, val miss: CarSearch.Miss?)
+
     /**
-     * What a search from the car finds: the library's answer, and since the rework YouTube
-     * Music's own after it. A driver says the name of a song and expects it to play; from the
-     * library alone, a song never played before was "nothing found". What YouTube Music answers
-     * is written into the library's table of songs seen, as anything shown anywhere in the app
-     * is, which is what lets it be played and its cover be served. Its failing, or its taking
-     * too long, leaves the library's answer as it was.
+     * What a search from the car finds (CarSearch): the library's answer, then YouTube Music's,
+     * in every build. A driver says or types the name of a song and expects it to be there; from
+     * the library alone, a song never played before was "nothing found", and until 0.13 that was
+     * all a release asked (#112). What YouTube Music answers is written into the library's table
+     * of songs seen, as anything shown anywhere in the app is, which is what lets it be played
+     * and its cover be served. Its failing, or its taking too long, leaves the library's answer
+     * as it was, and says why.
      */
-    private suspend fun searchCar(query: String): List<Song> {
+    private suspend fun findForCar(query: String): CarFound {
+        val started = SystemClock.elapsedRealtime()
         val library = searchLibrary(query)
-        if (!Unreleased.AUTO_REWORK || library.size >= AutoBrowse.MOST || query.trim().length < 3) return library
-        // The car asks again at every letter typed and once more for the list it then shows, and
-        // the tap that plays a result asks a third time: the same question is asked of YouTube
-        // Music once.
-        searchedOnline?.takeIf { it.first == query }?.let { return (library + it.second).distinctBy { song -> song.id } }
-        val found = withTimeoutOrNull(SEARCH_ONLINE_MS) {
+        if (!CarSearch.asksOnline(query, library.size)) return CarFound(library, null)
+        // The car's own screens ask again at every letter typed and once more for the list they
+        // then show, and the tap that plays a result asks a third time: the same question is
+        // asked of YouTube Music once. Only an answer is kept, so a search that failed is asked
+        // again.
+        searchedOnline?.takeIf { it.first == query }?.let { return CarFound((library + it.second).distinctBy { song -> song.id }, null) }
+        // Null when it took too long.
+        val online: Result<List<Song>>? = withTimeoutOrNull(SEARCH_ONLINE_MS) {
             withContext(Dispatchers.IO) {
-                runCatching {
-                    YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrThrow().items
-                        .filterIsInstance<SongItem>()
-                        .take(AutoBrowse.MOST)
-                        .mapNotNull { item ->
-                            val seen = item.toMediaMetadata()
-                            runCatching { database.insert(seen) }
-                            database.song(seen.id).first()
-                        }
-                }.onFailure { Log.w(TAG, "YouTube Music gave the car's search nothing", it) }.getOrDefault(emptyList())
+                try {
+                    Result.success(
+                        YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrThrow().items
+                            .filterIsInstance<SongItem>()
+                            .take(CarSearch.MOST)
+                            .mapNotNull { item ->
+                                val seen = item.toMediaMetadata()
+                                runCatching { database.insert(seen) }
+                                database.song(seen.id).first()
+                            }
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
             }
-        }.orEmpty()
+        }
+        val found = online?.getOrNull().orEmpty()
         if (found.isNotEmpty()) searchedOnline = query to found
-        return (library + found).distinctBy { it.id }
+        val answered = online?.isSuccess == true
+        // The query is left out: a report's log is posted in public.
+        val ms = SystemClock.elapsedRealtime() - started
+        when {
+            online == null -> Log.w(TAG, "The car's search: ${library.size} songs in the library, YouTube Music did not answer within $SEARCH_ONLINE_MS ms")
+            !answered -> Log.w(TAG, "The car's search: ${library.size} songs in the library, YouTube Music failed after $ms ms", online.exceptionOrNull()?.let { ErrorText.forLog(it) })
+            else -> Log.i(TAG, "The car's search: ${library.size} songs in the library, ${found.size} from YouTube Music in $ms ms")
+        }
+        return CarFound((library + found).distinctBy { it.id }, CarSearch.miss(asked = true, answered = answered, online = answered || phoneOnline()))
     }
+
+    /** Whether the phone has the internet, as Android sees it: a network, and found to reach out. */
+    private fun phoneOnline(): Boolean = PhoneState.read(context).let { it.network != null && it.validated }
 
     /** The library search the search results list, so a spoken query plays what a typed one shows. */
     internal suspend fun searchLibrary(query: String): List<Song> = combine(
@@ -589,24 +766,14 @@ class MediaLibrarySessionCallback @Inject constructor(
         pageSize: Int,
         params: MediaLibraryService.LibraryParams?
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-        Log.d(TAG, "MediaLibrarySessionCallback.onGetSearchResult: $query")
+        Log.d(TAG, "MediaLibrarySessionCallback.onGetSearchResult: $query, page $page of $pageSize")
         return scope.future {
             if (query.isEmpty()) {
                 return@future LibraryResult.ofItemList(emptyList(), params)
             }
 
             try {
-                // Playable and not browsable. Marked both, a result could open as a folder in the
-                // car, and a search result has no children, so it opened empty.
-                val items = searchCar(query)
-                    .map {
-                        it.toMediaItem(
-                            path = "${MusicService.SEARCH}/$query",
-                            isPlayable = true,
-                            isBrowsable = false
-                        )
-                    }
-                LibraryResult.ofItemList(items, params)
+                LibraryResult.ofItemList(CarSearch.page(carSearchItems(query), page, pageSize), params)
             } catch (e: Exception) {
                 Log.d(TAG, "Could not get search results")
                 reportException(e)
@@ -614,6 +781,31 @@ class MediaLibrarySessionCallback @Inject constructor(
             }
         }
     }
+
+    /**
+     * A search's answer as the car lists it: the songs found, and when YouTube Music's half is
+     * missing, a last row that says why and searches again.
+     */
+    private suspend fun carSearchItems(query: String): List<MediaItem> {
+        val found = findForCar(query)
+        // Playable and not browsable. Marked both, a result could open as a folder in the car,
+        // and a search result has no children, so it opened empty.
+        val songs = found.songs.map { it.toMediaItem(path = "${MusicService.SEARCH}/$query", isPlayable = true, isBrowsable = false) }
+        return songs + listOfNotNull(found.miss?.let { searchAgainRow(query, it) })
+    }
+
+    /**
+     * The row that ends a search YouTube Music gave nothing to: why, in a few words, and at a tap
+     * the same search again, as a list of what it finds now (onGetChildren). A list and not
+     * something to play, so that the tap shows what was found instead of starting a song unseen.
+     */
+    private fun searchAgainRow(query: String, miss: CarSearch.Miss): MediaItem = browsableMediaItem(
+        CarSearch.againId(query),
+        context.getString(if (miss == CarSearch.Miss.OFFLINE) R.string.auto_search_offline else R.string.auto_search_no_answer),
+        context.getString(R.string.auto_search_again),
+        drawableUri(R.drawable.auto_search),
+        MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+    )
 
     private fun drawableUri(@DrawableRes id: Int) = Uri.Builder()
         .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
@@ -704,6 +896,36 @@ class MediaLibrarySessionCallback @Inject constructor(
     }
 
     /**
+     * What Android Auto lists under its own More tab, under the settings it puts first: every item
+     * of the root past the three tabs goes there (AutoBrowse.TABS). Ways back to what is kept, so
+     * More holds more than the settings alone (his ask, 26 Oct 2026). The car's own screens take
+     * the first three only, so these never become tabs there.
+     */
+    private suspend fun carMore(): List<MediaItem> {
+        val liked = database.likedSongsCount().first()
+        return listOf(
+            browsableMediaItem(
+                "${MusicService.PLAYLIST}/${PlaylistEntity.LIKED_PLAYLIST_ID}", context.getString(R.string.liked_songs),
+                context.resources.getQuantityString(R.plurals.n_song, liked, liked), drawableUri(R.drawable.favorite),
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, style(playable = LIST),
+            ),
+            browsableMediaItem(
+                "${MusicService.PLAYLIST}/${PlaylistEntity.DOWNLOADED_PLAYLIST_ID}", context.getString(R.string.auto_more_downloaded),
+                context.getString(R.string.auto_more_downloaded_line), drawableUri(R.drawable.download),
+                MediaMetadata.MEDIA_TYPE_PLAYLIST, style(playable = LIST),
+            ),
+            browsableMediaItem(
+                AutoBrowse.RECENT, context.getString(R.string.auto_more_recent), context.getString(R.string.auto_more_recent_line),
+                drawableUri(R.drawable.auto_recent), MediaMetadata.MEDIA_TYPE_PLAYLIST, style(playable = LIST),
+            ),
+            action(
+                "${AutoBrowse.SHUFFLE}/${AutoBrowse.LIBRARY}", context.getString(R.string.auto_more_shuffle_library),
+                context.getString(R.string.auto_more_shuffle_line), drawableUri(R.drawable.shuffle_on),
+            ),
+        )
+    }
+
+    /**
      * What is playing, as a row right across the top of a tab: its cover, its name, who it is by.
      * The car's own way back to the player is a small square in a corner of the screen, and a row
      * is the widest thing a car lets an app put there. A tap carries on with the queue, which
@@ -712,7 +934,7 @@ class MediaLibrarySessionCallback @Inject constructor(
      */
     private suspend fun nowPlaying(): MediaItem? {
         val playing = withContext(Dispatchers.Main) { service.player.currentMediaItem?.metadata }
-        val song = playing ?: runCatching { database.getResumptionQueue()?.getCurrentSong() }.getOrNull() ?: return null
+        val song = playing ?: runCatching { database.getResumptionQueue(context.dataStore[PlayingQueueKey])?.getCurrentSong() }.getOrNull() ?: return null
         return action(
             "${AutoBrowse.RESUME}/queue", song.title, song.artists.joinToString { it.name }, AutoArt.uri(context, AutoArt.SONG, song.id),
             group = context.getString(if (playing != null) R.string.auto_now_playing else R.string.auto_carry_on), single = LIST,
@@ -729,7 +951,7 @@ class MediaLibrarySessionCallback @Inject constructor(
         val jump = context.getString(R.string.auto_jump_back_in)
         if (carryOn) {
             val playing = withContext(Dispatchers.Main) { service.player.currentMediaItem?.metadata }
-                ?: runCatching { database.getResumptionQueue()?.getCurrentSong() }.getOrNull()
+                ?: runCatching { database.getResumptionQueue(context.dataStore[PlayingQueueKey])?.getCurrentSong() }.getOrNull()
             if (playing != null) {
                 items += action("${AutoBrowse.RESUME}/queue", context.getString(R.string.auto_carry_on), playing.title, AutoArt.uri(context, AutoArt.SONG, playing.id), jump)
             }

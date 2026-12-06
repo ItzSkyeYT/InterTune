@@ -6,7 +6,8 @@
 
 package com.dd3boh.outertune.ui.screens.settings
 
-import androidx.activity.compose.BackHandler
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
+import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +15,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -34,7 +38,9 @@ import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Battery5Bar
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
@@ -44,6 +50,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,6 +76,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -82,7 +90,6 @@ import com.dd3boh.outertune.LocalUpdateChecker
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.component.FloatingTopBar
-import com.dd3boh.outertune.ui.component.LocalPlayerSheet
 import com.dd3boh.outertune.ui.component.LocalTopBarBack
 import com.dd3boh.outertune.ui.component.LocalTopBarGlassHost
 import com.dd3boh.outertune.ui.component.LocalTopBarTitle
@@ -93,6 +100,8 @@ import com.dd3boh.outertune.ui.utils.AskForMusicOnOpening
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.headerPaneInsets
 import com.dd3boh.outertune.ui.utils.paneInsets
+import com.dd3boh.outertune.ui.screens.recap.RecapBanner
+import com.dd3boh.outertune.ui.screens.recap.rememberRecapInSettings
 
 /** One screen of settings as the list names it: where it is, what it is called, its picture. */
 internal data class SettingsCategory(val route: String, @StringRes val title: Int, val icon: ImageVector)
@@ -101,20 +110,29 @@ internal data class SettingsCategory(val route: String, @StringRes val title: In
  * The screens of settings in the list's four groups, the ones the cards of the upright list are:
  * your music, how the app presents it, what it keeps on the device, the app itself.
  */
-internal fun settingsGroups(engine: Boolean = Unreleased.ENGINE): List<List<SettingsCategory>> = listOf(
+internal fun settingsGroups(
+    engine: Boolean = Unreleased.ENGINE,
+    together: Boolean = togetherAvailable,
+    battery: Boolean = Unreleased.BATTERY_MODES,
+    widgets: Boolean = Unreleased.WIDGETS_PAGE,
+): List<List<SettingsCategory>> = listOf(
     listOf(
         SettingsCategory("settings/account_sync", R.string.grp_account_sync, Icons.Rounded.AccountCircle),
         SettingsCategory("settings/library", R.string.grp_library_and_content, Icons.AutoMirrored.Rounded.LibraryBooks),
         SettingsCategory("settings/local", R.string.local_player_settings_title, Icons.Rounded.SdCard),
     ),
-    listOf(
+    listOfNotNull(
         SettingsCategory(Tour.ROUTE_LOOK_AND_FEEL, R.string.look_and_feel, Icons.Rounded.Palette),
+        SettingsCategory(Tour.ROUTE_WIDGETS, R.string.widgets, Icons.Rounded.Widgets).takeIf { widgets },
         SettingsCategory("settings/player", R.string.player_and_audio, Icons.Rounded.PlayArrow),
         SettingsCategory("settings/recognition", R.string.recognise_settings, Icons.Rounded.GraphicEq),
         SettingsCategory("settings/library/lyrics", R.string.lyrics_settings_title, Icons.Rounded.Lyrics),
+        // Last of the group, so that no entry above it moves where rooms are offered.
+        SettingsCategory("settings/together", R.string.together_title, Icons.Rounded.Group).takeIf { together },
     ),
-    listOf(
+    listOfNotNull(
         SettingsCategory("settings/storage", R.string.grp_storage_and_downloads, Icons.Rounded.Storage),
+        SettingsCategory(Tour.ROUTE_BATTERY, R.string.battery_use, Icons.Rounded.Battery5Bar).takeIf { battery },
         SettingsCategory("settings/backup", R.string.backup_restore, Icons.Rounded.Backup),
         SettingsCategory("settings/privacy", R.string.grp_privacy_and_history, Icons.Rounded.Shield),
     ),
@@ -130,8 +148,13 @@ internal fun settingsGroups(engine: Boolean = Unreleased.ENGINE): List<List<Sett
  * The screens that a screen of the list leads on to. In the two panes they open where the one
  * that led to them was, with a way back to it, and the list stays where it is.
  */
-internal fun settingsFurtherIn(import: Boolean = Unreleased.LIBRARY_IMPORT, engine: Boolean = Unreleased.ENGINE): List<String> = listOfNotNull(
+internal fun settingsFurtherIn(
+    import: Boolean = Unreleased.LIBRARY_IMPORT,
+    engine: Boolean = Unreleased.ENGINE,
+    settingsCount: Boolean = Unreleased.SETTINGS_COUNT,
+): List<String> = listOfNotNull(
     "settings/backup/import".takeIf { import },
+    WHATS_SENT_ROUTE.takeIf { settingsCount },
     "settings/recommendations/doing".takeIf { engine },
     "settings/recommendations/data".takeIf { engine },
     "settings/recommendations/exclusions".takeIf { engine },
@@ -218,6 +241,12 @@ fun SettingsTwoPane(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
     tourRunning: Boolean = false,
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    /** What to open on the right as the panes come on screen: the screen a page upright showed (SettingsFollowTheTurn). */
+    initialOpen: List<String>? = null,
+    /** What the panes hold each time it changes, for the list to open on its own once the window is upright again. */
+    onOpen: (List<String>) -> Unit = {},
 ) {
     val groups = settingsGroups()
     val listed = remember(groups) { groups.flatten().map { it.route } }
@@ -231,7 +260,10 @@ fun SettingsTwoPane(
     fun show(next: List<String>) {
         for (route in open) if (route !in next) kept.removeState(route)
         open = next
+        onOpen(next)
     }
+    // A screen that was a page of its own upright opens here as the window turns wide.
+    LaunchedEffect(initialOpen) { initialOpen?.takeIf { it.isNotEmpty() }?.let { show(it) } }
     val ask = remember {
         { route: String, over: Boolean -> settingsOpened(open, route, listed, further, over)?.also { show(it) } != null }
     }
@@ -242,14 +274,17 @@ fun SettingsTwoPane(
     // Never down to nothing: a second back can arrive before the first has been drawn, while
     // this still looks like a screen with another under it.
     val up = { if (open.size > 1) show(open.dropLast(1)) }
-    // Not while the player is open over the settings: back is then the player's, which was
-    // there first and would lose to this one.
-    val player = LocalPlayerSheet.current
-    val playerOpen = player != null && !player.isCollapsed && !player.isDismissed
-    BackHandler(enabled = open.size > 1 && !playerOpen, onBack = up)
+    // Not while the player is open over the settings: back is then the player's (ScreenBackHandler).
+    ScreenBackHandler(enabled = open.size > 1, onBack = up)
     val pendingUpdate by LocalUpdateChecker.current.available.collectAsState()
     val updateBadgeLabel = stringResource(R.string.update_available_title)
+    val recapYear = rememberRecapInSettings()
     val groupTargets = listOf(Tour.SETTINGS_YOU, Tour.SETTINGS_LOOK_AND_SOUND, Tour.SETTINGS_KEPT, Tour.SETTINGS_REST)
+    // While something is typed in the search, its results are the list, and the one opened on the
+    // right is filled as the entry of the list it stands for would be.
+    val searching = Unreleased.SETTINGS_SEARCH && query.isNotBlank()
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
 
     Row(
         modifier = Modifier
@@ -265,15 +300,33 @@ fun SettingsTwoPane(
         ) {
         // Under the top bar. On a phone on its side the mini player stands under the other half
         // and the list runs down to the gesture bar; in a tall window, a tablet's, the mini player
-        // is the width of the window and the list keeps clear of it too.
+        // is the width of the window and the list keeps clear of it too. Search results keep
+        // clear of the keyboard, so that the last of them can be scrolled above it.
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(if (LocalLandscape.current.active) headerPaneInsets() else paneInsets())
+                .windowInsetsPadding((if (LocalLandscape.current.active) headerPaneInsets() else paneInsets()).union(WindowInsets.ime))
                 .padding(start = 12.dp, end = 4.dp, bottom = 12.dp),
         ) {
-            groups.forEachIndexed { at, group ->
+            if (Unreleased.SETTINGS_SEARCH) {
+                SettingsSearchField(query, onQueryChange, Modifier.padding(bottom = 12.dp).tourTarget(Tour.SETTINGS_SEARCH_FIELD))
+            }
+            // The year's InterTune Recap, from its reveal day, just under the search field: it opens
+            // full screen, over both panes. While something is typed the results take its place.
+            if (Unreleased.RECAP && recapYear != null && !searching) {
+                RecapBanner(recapYear)
+                Spacer(Modifier.height(10.dp))
+            }
+            if (searching) {
+                val search = rememberSettingsSearch()
+                val hits = remember(search, query) { search.search(query) }
+                SettingsSearchPaneResults(hits, query, picked, onPick = { hit ->
+                    picked = hit.key
+                    focus.clearFocus()
+                    openHit(hit) { route -> settingsOpened(open, route, listed, further)?.let { show(it) } }
+                })
+            } else groups.forEachIndexed { at, group ->
                 if (at > 0) Spacer(Modifier.height(10.dp))
                 Column(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -286,9 +339,13 @@ fun SettingsTwoPane(
                             badge = updateBadgeLabel.takeIf { category.route == "settings/updates" && pendingUpdate != null },
                             modifier = when (category.route) {
                                 Tour.ROUTE_LOOK_AND_FEEL -> Modifier.tourTarget(Tour.ROW_LOOK_AND_FEEL)
+                                Tour.ROUTE_ACCOUNT -> Modifier.tourTarget(Tour.ROW_ACCOUNT)
                                 "settings/player" -> Modifier.tourTarget(Tour.ROW_PLAYER)
                                 Tour.ROUTE_LIBRARY -> Modifier.tourTarget(Tour.ROW_LIBRARY)
+                                Tour.ROUTE_BATTERY -> Modifier.tourTarget(Tour.ROW_BATTERY)
                                 Tour.ROUTE_BACKUP -> Modifier.tourTarget(Tour.ROW_BACKUP)
+                                Tour.ROUTE_STORAGE -> Modifier.tourTarget(Tour.ROW_STORAGE)
+                                Tour.ROUTE_PRIVACY -> Modifier.tourTarget(Tour.ROW_PRIVACY)
                                 Tour.ROUTE_ABOUT -> Modifier.tourTarget(Tour.ROW_ABOUT)
                                 else -> Modifier
                             },
@@ -390,12 +447,16 @@ private fun SettingsPane(route: String, navController: NavController, scrollBeha
             AskForMusicOnOpening(tourRunning)
         }
         Tour.ROUTE_LOOK_AND_FEEL -> LookAndFeelSettings(navController, scrollBehavior)
+        Tour.ROUTE_WIDGETS -> WidgetsSettings(navController, scrollBehavior)
         "settings/player" -> PlayerSettings(navController, scrollBehavior)
         "settings/recognition" -> RecognitionSettings(navController, scrollBehavior)
         "settings/library/lyrics" -> LyricsSettings(navController, scrollBehavior)
+        "settings/together" -> ListenTogetherSettings(navController, scrollBehavior)
         "settings/storage" -> StorageSettings(navController, scrollBehavior)
+        Tour.ROUTE_BATTERY -> BatterySettings(navController, scrollBehavior)
         "settings/backup" -> BackupSettings(navController, scrollBehavior)
         "settings/privacy" -> PrivacySettings(navController, scrollBehavior)
+        WHATS_SENT_ROUTE -> WhatsSentScreen(navController, scrollBehavior)
         "settings/updates" -> UpdateSettings(navController, scrollBehavior)
         "settings/recommendations" -> RecommendationsSettings(navController, scrollBehavior)
         "settings/advanced" -> AdvancedSettings(navController, scrollBehavior)

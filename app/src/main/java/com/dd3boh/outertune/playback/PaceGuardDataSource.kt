@@ -65,9 +65,18 @@ object StreamPace {
      * Slow means slower than the song itself plays. A connection that only just keeps up is left
      * alone: a fresh one on a slow network would be no better, and every cut costs a reconnect.
      */
-    class Meter(private val needBytesPerSecond: Double, private val keptPace: () -> Unit = {}) {
+    class Meter(
+        private val needBytesPerSecond: Double,
+        /** Each window judged: its bytes and the time waited for them, for this run's tally (PlayHealth). */
+        private val judged: (bytes: Long, nanos: Long) -> Unit = { _, _ -> },
+        private val keptPace: () -> Unit = {},
+    ) {
         private var bytes = 0L
         private var waited = 0L
+
+        /** The pace of the last window judged, in bytes a second: what a slow connection came in at, for the log. */
+        var lastPace = 0.0
+            private set
 
         /** One read: [read] bytes in [nanos] spent waiting for them. True when the connection is too slow to keep. */
         fun slow(read: Int, nanos: Long): Boolean {
@@ -75,6 +84,8 @@ object StreamPace {
             waited += nanos.coerceAtLeast(0)
             if (waited < WINDOW_NANOS) return false
             val pace = bytes * 1e9 / waited
+            lastPace = pace
+            judged(bytes, waited)
             bytes = 0
             waited = 0
             if (pace < needBytesPerSecond) return true
@@ -101,6 +112,40 @@ object StreamPace {
 }
 
 /**
+ * Every byte the player's stream reads brought in, all songs together: what the stall watch
+ * reads to tell a slow stream, which is never cut, from a silent one. And the player's
+ * connections still waiting for their first byte, whose making the watch does not count as
+ * silence. See StallWatch.
+ */
+object StreamProgress {
+    val bytes = java.util.concurrent.atomic.AtomicLong(0)
+
+    /** The player's connections that have brought no byte yet: the song each is for, and when it was opened (System.nanoTime). */
+    private val waiting = java.util.concurrent.ConcurrentHashMap<Any, Pair<String, Long>>()
+
+    /** [connection], for [songId], was opened at [at] and waits for its first byte. */
+    fun opening(connection: Any, songId: String?, at: Long) {
+        if (songId == null) waiting.remove(connection) else waiting[connection] = songId to at
+    }
+
+    /** [connection] brought its first byte, failed or was closed. */
+    fun answered(connection: Any) {
+        waiting.remove(connection)
+    }
+
+    /**
+     * How long, at [now], [songId]'s newest connection has waited for its first byte, or null
+     * when none waits. The newest: a connection just cut is let go a moment after the one the
+     * player opens in its place.
+     */
+    fun waitingMs(songId: String?, now: Long): Long? {
+        if (songId == null) return null
+        val newest = waiting.values.filter { it.first == songId }.maxOfOrNull { it.second } ?: return null
+        return ((now - newest) / 1_000_000).coerceAtLeast(0)
+    }
+}
+
+/**
  * A connection to YouTube's stream servers that came in slower than the song plays, given up so
  * that the player asks again on a fresh one. An HTTP read failure as far as anything else can tell,
  * which is what it is: the player tries again at once from where it was, and a cached part of the
@@ -120,11 +165,18 @@ class SlowStreamException(message: String, dataSpec: DataSpec) : HttpDataSource.
 class PaceGuardDataSource(
     private val upstream: DataSource,
     private val clock: () -> Long = System::nanoTime,
+    /** The player's own: how long each of its connections waits for a first byte is told to the stall watch, see StreamProgress. */
+    private val firstBytes: Boolean = false,
+    /** The player's own: the pace of its streams and its cuts go into this run's tally. */
+    private val health: PlayHealth? = null,
 ) : DataSource {
     private val cuts = StreamPace.Cuts()
     private var meter: StreamPace.Meter? = null
     private var need = 0.0
     private var opened: DataSpec? = null
+
+    /** The connection opened last has brought no byte yet. */
+    private var awaitingFirstByte = false
 
     override fun addTransferListener(transferListener: TransferListener) = upstream.addTransferListener(transferListener)
 
@@ -133,21 +185,45 @@ class PaceGuardDataSource(
         opened = dataSpec
         meter = null
         if (StreamPace.isStream(url) && cuts.mayCut()) {
-            need = StreamPace.need(url)
-            meter = StreamPace.Meter(need) { cuts.keptPace() }
+            val needed = StreamPace.need(url)
+            need = needed
+            meter = StreamPace.Meter(needed, judged = { bytes, nanos -> health?.paced(bytes, nanos, needed) }) { cuts.keptPace() }
         }
-        return upstream.open(dataSpec)
+        if (firstBytes) {
+            awaitingFirstByte = true
+            StreamProgress.opening(this, dataSpec.key, clock())
+        }
+        return try {
+            upstream.open(dataSpec)
+        } catch (e: Throwable) {
+            firstByteCame()
+            throw e
+        }
+    }
+
+    /** Not waiting for a first byte any more: one came, the end of the stream did, or the connection failed. */
+    private fun firstByteCame() {
+        if (!awaitingFirstByte) return
+        awaitingFirstByte = false
+        StreamProgress.answered(this)
     }
 
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        val watching = meter ?: return upstream.read(buffer, offset, length)
+        val watching = meter ?: return upstream.read(buffer, offset, length).also {
+            if (it > 0) StreamProgress.bytes.addAndGet(it.toLong())
+            if (it != 0) firstByteCame()
+        }
         val start = clock()
         val read = upstream.read(buffer, offset, length)
+        if (read > 0) StreamProgress.bytes.addAndGet(read.toLong())
+        if (read != 0) firstByteCame()
         if (watching.slow(read, clock() - start)) {
             cuts.cut()
+            health?.slowCut()
             meter = null
             val after = if (cuts.mayCut()) "" else "; the next one is kept however slow"
-            val message = "a stream slower than its song (under ${"%.1f".format(need / 1000)} KB/s), asked again on a fresh connection$after"
+            // What it came in at beside what the song needs: a report then says how slow the line was.
+            val message = "a stream slower than its song (${"%.1f".format(watching.lastPace / 1000)} KB/s where it needs ${"%.1f".format(need / 1000)}), asked again on a fresh connection$after"
             Log.i(TAG, message)
             throw SlowStreamException(message, opened ?: DataSpec(Uri.EMPTY))
         }
@@ -160,11 +236,17 @@ class PaceGuardDataSource(
 
     override fun close() {
         meter = null
+        awaitingFirstByte = false
+        StreamProgress.answered(this)
         upstream.close()
     }
 
-    class Factory(private val upstream: DataSource.Factory) : DataSource.Factory {
-        override fun createDataSource(): DataSource = PaceGuardDataSource(upstream.createDataSource())
+    class Factory(
+        private val upstream: DataSource.Factory,
+        private val firstBytes: Boolean = false,
+        private val health: PlayHealth? = null,
+    ) : DataSource.Factory {
+        override fun createDataSource(): DataSource = PaceGuardDataSource(upstream.createDataSource(), firstBytes = firstBytes, health = health)
     }
 
     private companion object {

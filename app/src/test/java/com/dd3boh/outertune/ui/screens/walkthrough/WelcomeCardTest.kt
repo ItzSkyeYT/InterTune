@@ -26,6 +26,8 @@ class WelcomeCardTest {
     private val v011 = 91           // 0.11 as it shipped
     private val v0111 = 92          // 0.11.1, fixes only: it took the number 0.11.5 was to have
     private val v0115 = 93          // the first build of 0.11.5
+    private val v0116 = 94          // 0.11.6, fixes only: it took the number 0.12 was to have
+    private val v012 = 95           // the first build 0.12 can be
 
     private val main = File("src/main/java/com/dd3boh/outertune")
 
@@ -125,7 +127,19 @@ class WelcomeCardTest {
         assertEquals("0.11", releaseAt(88))
         assertEquals("a fix release is known by the release it fixes", "0.11", releaseAt(v0111))
         assertEquals("0.11.5", releaseAt(v0115))
-        assertEquals("what 0.12 brings names the builds from its own on", "0.12", releaseAt(v0115 + 30))
+        assertEquals("what 0.12 brings names the builds from its own on", "0.12", releaseAt(95))
+        assertEquals("and 0.12.1, a fix release, as well", "0.12", releaseAt(96))
+        assertEquals("what 0.12.5 brings names its own build", "0.12.5", releaseAt(97))
+        assertEquals("and 0.12.6, a fix release, as well", "0.12.5", releaseAt(98))
+        assertEquals("until what 0.12.7 brings", "0.12.7", releaseAt(99))
+        assertEquals("what 0.12.8 brings names its own build", "0.12.8", releaseAt(100))
+        assertEquals("and 0.12.9, a fix release, as well", "0.12.8", releaseAt(101))
+        assertEquals("and 0.12.10, the next fix release", "0.12.8", releaseAt(102))
+        assertEquals("and 0.12.11, the last fix release before 0.13", "0.12.8", releaseAt(103))
+        assertEquals("what 0.13 brings names its own build", "0.13", releaseAt(104))
+        assertEquals("and 0.13.1, a fix release, as well", "0.13", releaseAt(105))
+        assertEquals("what 0.13.5 brings names its own build", "0.13.5", releaseAt(106))
+        assertEquals("which names every build after it until the next", "0.13.5", releaseAt(v0115 + 30))
     }
 
     @Test
@@ -194,6 +208,20 @@ class WelcomeCardTest {
         for (closed in listOf("!welcomeOpen", "!tourState.running", "!tourFromWelcome")) assertTrue(closed, closed in effect)
         assertTrue("setWalkthroughSeen(BuildConfig.VERSION_CODE)" in effect)
         assertTrue("setWelcomeLookedAt(\"\")" in effect)
+    }
+
+    @Test
+    fun `a card with no button does not keep the build from being marked as seen`() {
+        // Nothing ticks a card with no button. Waited for with the rest, casting kept whoever came
+        // to 0.12 from before it from ever having the build marked as seen: the next update listed
+        // 0.12's things again, and its card named the version they had before 0.12.
+        val listed = newThingsFor(v0116, buildVersionCode = v012).map { it.id }
+        assertTrue("cast" in listed)
+        assertEquals(listed - "cast", owedThingsFor(v0116, buildVersionCode = v012).map { it.id })
+        // The card on Home and the mark of the build go by that one rule.
+        assertEquals(listed.size - 1, card(seen = v0116, build = v012)!!.count)
+        val activity = File(main, "MainActivity.kt").readText()
+        assertTrue("val owedThings = remember(walkthroughSeen, quickPicksSource) { owedThingsFor(walkthroughSeen, install = install) }" in activity)
     }
 
     @Test

@@ -19,6 +19,7 @@ import com.dd3boh.outertune.db.entities.FormatEntity
 import com.dd3boh.outertune.db.entities.GenreEntity
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongEntity
+import com.dd3boh.outertune.models.ArtistCredit
 import com.dd3boh.outertune.models.SongTempData
 import com.dd3boh.outertune.ui.utils.ARTIST_SEPARATORS
 import com.dd3boh.outertune.ui.utils.EXTRACTOR_TAG
@@ -92,8 +93,7 @@ class TagLibScanner : MetadataScanner {
                     when (key) {
                         // why the fsck does an error here get swallowed silently????
                         "ARTISTS", "ARTIST", "artist" -> {
-                            val splitArtists = it.split(ARTIST_SEPARATORS)
-                            splitArtists.forEach { artistVal ->
+                            ArtistCredit.fromTag(it).forEach { artistVal ->
                                 artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
                             }
                         }
@@ -129,24 +129,9 @@ class TagLibScanner : MetadataScanner {
                             }
                         }
 
-                        "TRACKNUMBER" -> {
-                            try {
-                            trackNumber = parseInt(it)
-                            } catch (e: Exception) {
-                                if (SCANNER_DEBUG) {
-                                    e.printStackTrace()
-                                }
-                            }
-                        }
-                        "DISCNUMBER" -> {
-                            try {
-                                discNumber = parseInt(it)
-                            } catch (e: Exception) {
-                                if (SCANNER_DEBUG) {
-                                    e.printStackTrace()
-                                }
-                            }
-                        }
+                        // "4", "04" or "4/12" (TrackTags). The first value that has a number counts.
+                        "TRACKNUMBER" -> if (trackNumber == null) trackNumber = TrackTags.number(it)
+                        "DISCNUMBER" -> if (discNumber == null) discNumber = TrackTags.number(it)
                         else -> {
                             extraData += "$key: $it\n"
                         }

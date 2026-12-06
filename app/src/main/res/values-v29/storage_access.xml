@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 10, whose scoped storage keeps the app from the songs' paths. -->
+    <bool name="request_legacy_storage">true</bool>
+</resources>

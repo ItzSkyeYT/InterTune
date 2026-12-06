@@ -8,12 +8,19 @@ package com.dd3boh.outertune.db.daos
 
 import com.dd3boh.outertune.db.entities.EngineWeight
 import com.dd3boh.outertune.db.ListenSql
+import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.RelatedSql
 import com.dd3boh.outertune.db.HistorySql
 import com.dd3boh.outertune.db.entities.HistoryPiece
 import com.dd3boh.outertune.db.entities.HistoryPlayWithSong
 import com.dd3boh.outertune.db.StatsSql
+import com.dd3boh.outertune.db.RecapSql
+import com.dd3boh.outertune.recap.RecapAmount
+import com.dd3boh.outertune.recap.RecapCredit
+import com.dd3boh.outertune.recap.RecapListen
 import com.dd3boh.outertune.engine.EngineSql
+import com.dd3boh.outertune.stats.FoundFirstListen
 import com.dd3boh.outertune.stats.StatsBounds
 import com.dd3boh.outertune.stats.StatsListen
 import com.dd3boh.outertune.stats.StatsSongArtist
@@ -26,6 +33,7 @@ import com.dd3boh.outertune.engine.EngineSeenRow
 import com.dd3boh.outertune.engine.EngineEdgeRow
 import com.dd3boh.outertune.engine.EngineSongRow
 import com.dd3boh.outertune.engine.PlayedSong
+import com.dd3boh.outertune.models.DontPlaySong
 import com.dd3boh.outertune.engine.LegacyEventRow
 import androidx.room.Transaction
 import androidx.room.Dao
@@ -67,6 +75,10 @@ interface ListenDao {
     @Insert
     fun insertSignal(signal: ListenSignal)
 
+    /** Takes back the newest signal of [kind] about [songId] noted at [since] or later (an Undo). */
+    @Query(ListenSql.DROP_LAST_SIGNAL)
+    fun dropLastSignal(songId: String, kind: Int, since: Long)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertVersionMap(rows: List<SongVersionMap>)
 
@@ -78,6 +90,42 @@ interface ListenDao {
     fun noteSignal(songId: String, kind: Int, value: Float) {
         insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = kind, value = value, at = System.currentTimeMillis()))
     }
+
+    // ---- 0.13.5's recorder (ListenSql): kept on the phone for the 0.14 engine, read by nothing yet.
+
+    @Query(ListenSql.LIKE_OF)
+    fun likeOf(songId: String): LikeState?
+
+    /**
+     * An UNLIKE for [songId] at [at], if it is liked now, with how many days its like had stood at [nowStored] (the
+     * clock as Converters stores a date). Called before the write that takes the like back: see ActivityLog.unlikeNow.
+     * Not a transaction of its own: it runs inside the one that takes the like back, where a nested transaction that
+     * failed would roll that one back too, and the unlike would be lost for a row of the log.
+     */
+    fun noteUnlike(songId: String, at: Long, nowStored: Long) {
+        val like = likeOf(songId) ?: return
+        if (!like.liked) return
+        insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = SignalKind.UNLIKE,
+            value = ListenSql.daysLiked(like.likedDate, nowStored), at = at))
+    }
+
+    @Query(ListenSql.ADD_VISIBLE_MS)
+    fun addVisibleMs(buildId: Long, slot: Int, ms: Long)
+
+    @Query(ListenSql.TRIM_OLD_RECORDED)
+    fun trimOldRecorded(before: Long): Int
+
+    @Query(ListenSql.TRIM_RECORDED_OVER_CAP)
+    fun trimRecordedOverCap(cap: Int): Int
+
+    /**
+     * The rows of the recorder's own kinds ([ListenSql.RECORDED_KINDS]) kept to the newest [ListenSql.RECORDED_DAYS]
+     * days and at most [ListenSql.RECORDED_CAP] of them; nothing else of the log goes, and never a card
+     * (ListenSql.RECORDED_DAYS says why): how many went. On the service's start, with the other upkeep of the log.
+     */
+    @Transaction
+    fun trimRecorded(now: Long): Int =
+        trimOldRecorded(now - ListenSql.RECORDED_DAYS * 86_400_000L) + trimRecordedOverCap(ListenSql.RECORDED_CAP)
 
     @Query("UPDATE impression SET tappedAt = :at WHERE id = :id")
     fun markImpressionTapped(id: Long, at: Long)
@@ -135,12 +183,37 @@ interface ListenDao {
     @Query(EngineSql.SONGS)
     fun engineSongs(): List<EngineSongRow>
 
+    /** Every song the listener knows, for Discover's rule: see [EngineSql.KNOWN_SONGS] and HeardSet. */
+    @Query(EngineSql.KNOWN_SONGS)
+    fun knownSongs(): List<com.dd3boh.outertune.engine.KnownSong>
+
+    /** The songs the adaptive queue reads, see [EngineSql.SONGS_HEARD_OR_LIKED]. */
+    @Query(EngineSql.SONGS_HEARD_OR_LIKED)
+    fun engineSongsHeardOrLiked(): List<EngineSongRow>
+
     @Query(EngineSql.LISTENS)
     fun engineListens(): List<com.dd3boh.outertune.engine.ListenRow>
+
+    /** The adaptive queue's taste reads the log through these, a little at a time: see ListenLog. */
+    @Query(EngineSql.LISTENS_IN_ORDER)
+    fun engineListensInOrder(): List<com.dd3boh.outertune.engine.ListenRow>
+
+    @Query(EngineSql.LISTENS_NEW_OR_OPEN)
+    fun engineListensNewOrOpen(after: Long, open: Collection<Long>): List<com.dd3boh.outertune.engine.ListenRow>
+
+    @Query(EngineSql.LISTEN_MARK)
+    fun engineListenMark(upTo: Long, except: Collection<Long>): com.dd3boh.outertune.engine.ListenLog.Mark
 
     /** The listens started after [since], in the engine's shape, for Playing now's rebuild on return to Home. */
     @Query(EngineSql.LISTENS_SINCE)
     fun listensSince(since: Long): List<com.dd3boh.outertune.engine.ListenRow>
+
+    /**
+     * How many listens started after [since], failed plays left out: what Battery use on Balanced
+     * counts before Home's engine rows are built again (BatteryUse.rowStands).
+     */
+    @Query("SELECT COUNT(*) FROM listen WHERE startedAt > :since AND endReason != 5")
+    fun listenCountSince(since: Long): Int
 
     /** When the latest listen started, open ones included and failed plays left out; null with none. */
     @Query(EngineSql.LATEST_LISTEN_START)
@@ -245,6 +318,34 @@ interface ListenDao {
     @Query("DELETE FROM recommendation_exclusion WHERE id = :id")
     fun deleteExclusion(id: Long)
 
+    /**
+     * The songs the listener chose not to play (ExclusionsViewModel.isDontPlay), each with its title
+     * and first artist as the library has them, so that its other uploads are known by them
+     * (DontPlay). Followed by App while Unreleased.ARTIST_BLOCK is on.
+     */
+    @Query(RecommendationSql.DONT_PLAY_SONGS)
+    fun dontPlaySongs(): Flow<List<DontPlaySong>>
+
+    /**
+     * Lifts Don't play this song from [songId], from its menu: set over Not this song, that ban is
+     * back; otherwise it goes. A row of another reason is left as it is.
+     */
+    @Transaction
+    fun liftDontPlay(songId: String) {
+        deleteDontPlay(songId)
+        banAgain(songId)
+    }
+
+    @Query(RecommendationSql.LIFT_DONT_PLAY)
+    fun deleteDontPlay(songId: String)
+
+    @Query(RecommendationSql.LIFT_DONT_PLAY_BANNED)
+    fun banAgain(songId: String)
+
+    /** Whether [songId] is kept from playing by Don't play this song (or Dislike) now, set over a ban or not, read at once. */
+    @Query(RecommendationSql.IS_DONT_PLAY)
+    fun isDontPlay(songId: String): Boolean
+
     @Query("SELECT * FROM recommendation_exclusion ORDER BY createdAt DESC")
     fun exclusions(): Flow<List<RecommendationExclusion>>
 
@@ -343,8 +444,9 @@ interface ListenDao {
         SELECT listen.id, song.title, listen.endReason, listen.origin, listen.originSlot, listen.ratio,
                listen.playedMs, listen.endedAt, listen.counted, listen.autoplayDepth, listen.learn
         FROM listen JOIN song ON song.id = listen.songId
-        ORDER BY listen.endedAt DESC LIMIT :limit
+        ORDER BY CASE WHEN listen.endedAt = 0 THEN 1 ELSE 0 END DESC, listen.endedAt DESC LIMIT :limit
     """)
+    /** The newest listens, the one still going (endedAt 0) first: it came last, as the oldest of all (26 Nov 2026). */
     fun recentListenRows(limit: Int): Flow<List<ListenRow>>
 
     @Query("SELECT duration FROM song WHERE id = :id")
@@ -397,6 +499,23 @@ interface ListenDao {
     @Query(StatsSql.BOUNDS)
     fun statsBounds(): StatsBounds
 
+    // ---- The InterTune Recap, see recap/Recaps.kt. Plain reads, once when it is worked out, with
+    // the Stats page's reads above for what was heard before the year and where the log begins.
+    @Query(RecapSql.LISTENS)
+    fun recapListens(from: Long): List<RecapListen>
+
+    @Query(RecapSql.CREDITS)
+    fun recapCredits(from: Long): List<RecapCredit>
+
+    @Query(RecapSql.LIKED)
+    fun recapLiked(from: Long): List<String>
+
+    @Query(RecapSql.AMOUNT)
+    fun recapAmount(from: Long, to: Long): RecapAmount
+
+    @Query(StatsSql.FOUND_FIRST_LISTENS)
+    fun statsFoundFirstListens(): List<FoundFirstListen>
+
     data class CodeCount(val code: Int, val n: Int)
 
     /** How many listens ended one way; [early] when one that reached its end was mostly not heard. */
@@ -428,3 +547,6 @@ data class CardTrendRow(
     val recentAny: Int = recentSeen,
     val earlierAny: Int = earlierSeen,
 )
+
+/** A song's like as stored ([ListenSql.LIKE_OF]): whether it is liked, and its date as Converters stores it. */
+data class LikeState(val liked: Boolean, val likedDate: Long?)

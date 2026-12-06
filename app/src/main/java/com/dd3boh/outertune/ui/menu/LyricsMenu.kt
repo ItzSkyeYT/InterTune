@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AvTimer
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -62,11 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.R
-import com.dd3boh.outertune.constants.LyricTrimKey
 import com.dd3boh.outertune.constants.MultilineLrcKey
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.extensions.isInternetConnected
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.lyrics.LyricsHelper
 import com.dd3boh.outertune.lyrics.LyricsShare
+import com.dd3boh.outertune.lyrics.lyricsPreview
+import com.dd3boh.outertune.lyrics.readKeptLyrics
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.component.SettingsClickToReveal
@@ -77,11 +81,14 @@ import com.dd3boh.outertune.ui.dialog.TextFieldDialog
 import com.dd3boh.outertune.ui.screens.settings.fragments.LyricFormatFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LyricParserFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LyricSourceFrag
+import com.dd3boh.outertune.utils.FailureLog
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.shareSheet
 import com.dd3boh.outertune.viewmodels.LyricsMenuViewModel
 import org.akanework.gramophone.logic.utils.SemanticLyrics
-import org.akanework.gramophone.logic.utils.parseLrc
+import com.dd3boh.outertune.utils.Toaster
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
 
 
 @Composable
@@ -97,6 +104,10 @@ fun LyricsMenu(
     onPickLines: () -> Unit = {},
     /** True when the picked lines can be a video too: the lyrics are synced. */
     picksForVideo: Boolean = false,
+    /** Opens the bar that moves the lyrics earlier or later against the song; null for lyrics that are not synced. */
+    onAdjustTiming: (() -> Unit)? = null,
+    /** The lyrics of the song with this id were replaced: picked in Search, refetched as other lyrics, or deleted. */
+    onOtherLyrics: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -105,7 +116,8 @@ fun LyricsMenu(
     val shown = shownLines()?.takeIf { lines -> lines.any { it.isNotBlank() } }
 
     val multilineLrc by rememberPreference(MultilineLrcKey, defaultValue = true)
-    val lyricTrim by rememberPreference(LyricTrimKey, defaultValue = false)
+    // Always, with no switch since 0.13, as LyricsHelper reads them.
+    val lyricTrim = true
 
     // The row is observed, not read in composition. That read blocked the main thread and ran
     // again on every recomposition, every keystroke in Search included. Room runs the query off
@@ -151,7 +163,7 @@ fun LyricsMenu(
                         )
                     )
                 }
-                onRefreshRequest(parseLrc(it, lyricTrim, multilineLrc))
+                onRefreshRequest(readKeptLyrics(it, lyricTrim, multilineLrc))
             }
         )
     }
@@ -181,9 +193,11 @@ fun LyricsMenu(
         )
     }
 
-    if (showSearchDialog) {
+    // Out of sight while its results are up, so they do not sit on top of its fields (his screen,
+    // 1 Nov 2026); back from the results brings it back as it was typed, to search again.
+    if (showSearchDialog && !showSearchResultDialog) {
         DefaultDialog(
-            modifier = Modifier.verticalScroll(rememberScrollState()),
+            scrollable = true,
             onDismiss = { showSearchDialog = false },
             icon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null) },
             title = { Text(stringResource(R.string.search_lyrics)) },
@@ -234,7 +248,9 @@ fun LyricsMenu(
                 value = titleField,
                 onValueChange = onTitleFieldChange,
                 singleLine = true,
-                label = { Text(stringResource(R.string.song_title)) }
+                label = { Text(stringResource(R.string.song_title)) },
+                // Both fields as wide as the dialog: a long title widened its own field only.
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(12.dp))
@@ -243,7 +259,8 @@ fun LyricsMenu(
                 value = artistField,
                 onValueChange = onArtistFieldChange,
                 singleLine = true,
-                label = { Text(stringResource(R.string.song_artists)) }
+                label = { Text(stringResource(R.string.song_artists)) },
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
@@ -275,7 +292,8 @@ fun LyricsMenu(
                                 )
                             }
 
-                            onRefreshRequest(parseLrc(result.lyrics, lyricTrim, multilineLrc))
+                            onRefreshRequest(readKeptLyrics(result.lyrics, lyricTrim, multilineLrc))
+                            onOtherLyrics(searchMediaMetadata.id)
                         }
                         .padding(12.dp)
                         .animateContentSize()
@@ -284,7 +302,7 @@ fun LyricsMenu(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = result.lyrics,
+                            text = remember(result.lyrics) { lyricsPreview(result.lyrics) },
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = if (index == expandedItemIndex) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
@@ -313,8 +331,10 @@ fun LyricsMenu(
                         }
                     }
 
+                    val haptic = LocalHapticFeedback.current
                     IconButton(
                         onClick = {
+                            haptic.tapTick()
                             expandedItemIndex = if (expandedItemIndex == index) -1 else index
                         }
                     ) {
@@ -386,6 +406,8 @@ fun LyricsMenu(
                             database.query {
                                 delete(it)
                             }
+                            // Their move goes with them: the lyrics found next start as they come.
+                            onOtherLyrics(it.id)
                         }
                     }
                 ) {
@@ -443,6 +465,7 @@ fun LyricsMenu(
     }
 
     GridMenu(
+        kind = MenuKind.LYRICS,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -462,8 +485,31 @@ fun LyricsMenu(
             icon = Icons.Rounded.SyncAlt,
             title = R.string.refetch
         ) {
+            val song = mediaMetadataProvider()
+            // Other lyrics than the ones there start as they come, as a pick in Search does: a
+            // move made for the old lines played the new ones late. The same lyrics keep it.
+            val before = dbLyric?.lyrics?.let { readKeptLyrics(it, lyricTrim, multilineLrc) }
             onDismiss()
-            viewModel.refetchLyrics(mediaMetadataProvider()) { onRefreshRequest(it) }
+            viewModel.refetchLyrics(song) { result ->
+                when (result) {
+                    is LyricsHelper.Refetched.Found -> {
+                        onRefreshRequest(result.lyrics)
+                        if (result.lyrics != before) onOtherLyrics(song.id)
+                    }
+                    // What is on screen stays as it is, and the toast says why nothing changed.
+                    // The view was handed nothing here, which it draws as the loading placeholder,
+                    // and that stayed until the song changed.
+                    LyricsHelper.Refetched.NoneFound -> Toaster.show(
+                        context,
+                        if (before != null && before != uninitializedLyric) R.string.lyrics_refetch_none else R.string.lyrics_not_found,
+                        Toast.LENGTH_SHORT,
+                    )
+                    LyricsHelper.Refetched.Failed -> {
+                        FailureLog.record("Fetching the lyrics again", why = "no lyrics provider answered")
+                        Toaster.show(context, R.string.lyrics_refetch_failed, Toast.LENGTH_LONG)
+                    }
+                }
+            }
         }
         GridMenuItem(
             icon = Icons.Rounded.Search,
@@ -499,7 +545,7 @@ fun LyricsMenu(
                 ?.setPrimaryClip(ClipData.newPlainText(song.title, LyricsShare.text(shown.orEmpty())))
             // Android 13 and later show their own confirmation for every copy.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                Toast.makeText(context, R.string.lyrics_copied, Toast.LENGTH_SHORT).show()
+                Toaster.show(context, R.string.lyrics_copied, Toast.LENGTH_SHORT)
             }
             onDismiss()
         }
@@ -524,6 +570,13 @@ fun LyricsMenu(
         ) {
             onDismiss()
             onPickLines()
+        }
+        if (onAdjustTiming != null) GridMenuItem(
+            icon = Icons.Rounded.AvTimer,
+            title = R.string.lyrics_timing,
+        ) {
+            onDismiss()
+            onAdjustTiming()
         }
     }
 }

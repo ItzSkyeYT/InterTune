@@ -9,6 +9,7 @@ import com.zionhuang.innertube.models.GridRenderer
 import com.zionhuang.innertube.models.MusicCarouselShelfRenderer
 import com.zionhuang.innertube.models.MusicShelfRenderer
 import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.PlaylistPanelRenderer
 import com.zionhuang.innertube.models.SearchSuggestions
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.models.SongItem
@@ -16,12 +17,12 @@ import com.zionhuang.innertube.models.Tabs
 import com.zionhuang.innertube.models.WatchEndpoint
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
 import com.zionhuang.innertube.models.YouTubeClient
+import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID_VR_NO_AUTH
 import com.zionhuang.innertube.models.YouTubeClient.Companion.WEB
 import com.zionhuang.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import com.zionhuang.innertube.models.YouTubeLocale
 import com.zionhuang.innertube.models.getContinuation
 import com.zionhuang.innertube.models.getItems
-import com.zionhuang.innertube.models.oddElements
 import com.zionhuang.innertube.models.response.AccountMenuResponse
 import com.zionhuang.innertube.models.response.BrowseResponse
 import com.zionhuang.innertube.models.response.CreatePlaylistResponse
@@ -45,6 +46,7 @@ import com.zionhuang.innertube.pages.MoodAndGenres
 import com.zionhuang.innertube.pages.NewReleaseAlbumPage
 import com.zionhuang.innertube.pages.NextPage
 import com.zionhuang.innertube.pages.NextResult
+import com.zionhuang.innertube.pages.PageHelper
 import com.zionhuang.innertube.pages.PlaylistContinuationPage
 import com.zionhuang.innertube.pages.PlaylistPage
 import com.zionhuang.innertube.pages.RelatedPage
@@ -53,15 +55,19 @@ import com.zionhuang.innertube.pages.SearchResult
 import com.zionhuang.innertube.pages.SearchSuggestionPage
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
+import com.zionhuang.innertube.pages.WatchPlaylistPage
 import com.zionhuang.innertube.utils.runCatchingCancellable
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.statement.bodyAsText
+import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 import java.net.Proxy
 import kotlin.random.Random
 
@@ -104,6 +110,14 @@ object YouTube {
         }
 
     /**
+     * Where NewPipe's client keeps what YouTube lets it keep, YouTube's player script above all:
+     * a folder in the app's cache. Read once, when NewPipe is first used, so it is set before the
+     * first song. Null keeps nothing.
+     */
+    @Volatile
+    var newPipeCacheDir: File? = null
+
+    /**
      * Asked before every request that changes the signed-in account: likes, saved albums and
      * playlists, subscriptions, and playlist creation and edits. The app points it at its own rule
      * (signed in, and sync set to read and write), so "Read only" holds even at a call site that
@@ -116,6 +130,14 @@ object YouTube {
 
     private fun requireAccountWrites() {
         if (!accountWritesAllowed()) throw AccountWriteRefused()
+    }
+
+    /**
+     * The Most replayed heat map of [videoId], as YouTube's answer in JSON for the caller to read:
+     * one masked WEB `next`, asked as a visitor (InnerTube.heatMap).
+     */
+    suspend fun heatMap(videoId: String): Result<String> = runCatchingCancellable {
+        innerTube.heatMap(videoId).bodyAsText()
     }
 
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatching {
@@ -290,12 +312,7 @@ object YouTube {
             browseId = browseId,
             playlistId = playlistId,
             title = response.contents?.twoColumnBrowseResultsRenderer?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.title?.runs?.firstOrNull()?.text!!,
-            artists = response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.straplineTextOne?.runs?.oddElements()?.map {
-                Artist(
-                    name = it.text,
-                    id = it.navigationEndpoint?.browseEndpoint?.browseId
-                )
-            }!!,
+            artists = PageHelper.artistsIn(response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.straplineTextOne?.runs)!!,
             year = response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.subtitle?.runs?.lastOrNull()?.text?.toIntOrNull(),
             thumbnail = response.contents.twoColumnBrowseResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()?.musicResponsiveHeaderRenderer?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url!!,
         )
@@ -306,10 +323,8 @@ object YouTube {
                 !listedSongs.isNullOrEmpty() -> listedSongs
                 else -> AlbumPage.getSongs(response, album)
             },
-            otherVersions = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)?.musicCarouselShelfRenderer?.contents
-                ?.mapNotNull { it.musicTwoRowItemRenderer }
-                ?.mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
-                .orEmpty()
+            shelf = response.contents.twoColumnBrowseResultsRenderer.secondaryContents?.sectionListRenderer?.contents?.getOrNull(1)
+                ?.musicCarouselShelfRenderer?.let(AlbumPage::getShelf),
         )
     }
 
@@ -408,15 +423,19 @@ object YouTube {
                 continuation = gridRenderer.continuations?.getContinuation()
             )
         } else {
-            val musicPlaylistShelfRenderer = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
+            // A page with no header still lists its songs, and a page that has neither a grid nor a shelf
+            // says so: both used to end in a bare NullPointerException, shown as "Unknown error" (#119, an
+            // artist's videos, three such lines in the report and nothing to tell them apart).
+            val shelf = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
                 ?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
                 ?.musicPlaylistShelfRenderer
+                ?: throw IllegalStateException("artist items: the page has neither a grid nor a playlist shelf")
             ArtistItemsPage(
-                title = response.header?.musicHeaderRenderer?.title?.runs?.firstOrNull()?.text!!,
-                items = musicPlaylistShelfRenderer?.contents?.getItems()?.mapNotNull {
+                title = response.header?.musicHeaderRenderer?.title?.runs?.firstOrNull()?.text.orEmpty(),
+                items = shelf.contents.getItems().mapNotNull {
                         ArtistItemsPage.fromMusicResponsiveListItemRenderer(it)
-                    }!!,
-                continuation = musicPlaylistShelfRenderer.contents.getContinuation()
+                    },
+                continuation = shelf.contents.getContinuation()
             )
         }
     }
@@ -757,6 +776,12 @@ object YouTube {
             innerTube.unlikeVideo(WEB_REMIX, videoId)
     }
 
+    /** The thumbs down; [likeVideo] with false takes it back, as it takes back a like. */
+    suspend fun dislikeVideo(videoId: String) = runCatching {
+        requireAccountWrites()
+        innerTube.dislikeVideo(WEB_REMIX, videoId)
+    }
+
     suspend fun likePlaylist(playlistId: String, like: Boolean) = runCatching {
         requireAccountWrites()
         if (like)
@@ -820,6 +845,9 @@ object YouTube {
         innerTube.deletePlaylist(WEB_REMIX, playlistId)
     }
 
+    /** Closes every idle connection to YouTube's API: see InnerTube.forgetIdleConnections. */
+    fun forgetIdleConnections() = innerTube.forgetIdleConnections()
+
     suspend fun player(
         videoId: String,
         playlistId: String? = null,
@@ -836,9 +864,28 @@ object YouTube {
         addressPolicy: AddressPolicy? = null,
         // As YouTube Music's own page asks: see InnerTube.player.
         asWebPage: Boolean = false,
+        // On a connection of its own, never one kept from before: see InnerTube.player.
+        fresh: Boolean = false,
     ): Result<PlayerResponse> = runCatchingCancellable {
-        innerTube.player(client, videoId, playlistId, signatureTimestamp, webPlayerPot, visitorData, hlOverride, addressPolicy, asWebPage)
-            .body<PlayerResponse>()
+        // Read as text first, so that the answer can be kept for a start over SABR (playerAnswers),
+        // and decoded with the settings the client's own content negotiation uses.
+        val text = innerTube.player(client, videoId, playlistId, signatureTimestamp, webPlayerPot, visitorData, hlOverride, addressPolicy, asWebPage, fresh)
+            .bodyAsText()
+        answerJson.decodeFromString<PlayerResponse>(text).also {
+            playerAnswers.put(PlayerAnswers.Answer(videoId, client, text))
+        }
+    }
+
+    /** The last player answers as text: see [PlayerAnswers]. */
+    val playerAnswers = PlayerAnswers()
+
+    /** A kept answer read back into our model, as [player] reads it. */
+    fun decodePlayerAnswer(text: String): PlayerResponse = answerJson.decodeFromString<PlayerResponse>(text)
+
+    private val answerJson = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true
     }
 
     /**
@@ -898,43 +945,120 @@ object YouTube {
             endpoint.index,
             endpoint.params,
             continuation).body<NextResponse>()
-        val playlistPanelRenderer = response.continuationContents?.playlistPanelContinuation
-            ?: response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
-                .watchNextTabbedResultsRenderer.tabs[0].tabRenderer.content?.musicQueueRenderer
-                ?.content?.playlistPanelRenderer!!
-        val title = response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
-            .watchNextTabbedResultsRenderer.tabs[0].tabRenderer.content?.musicQueueRenderer
-            ?.header?.musicQueueHeaderRenderer?.subtitle?.runs?.firstOrNull()?.text
-        val items = playlistPanelRenderer.contents.mapNotNull { content ->
-            content.playlistPanelVideoRenderer
-                ?.let(NextPage::fromPlaylistPanelVideoRenderer)
-                ?.let { it to content.playlistPanelVideoRenderer.selected }
-        }
-        val songs = items.map { it.first }
-        val currentIndex = items.indexOfFirst { it.second }.takeIf { it != -1 }
+        val result = nextResult(response, endpoint)
 
         // load automix items
-        playlistPanelRenderer.contents.lastOrNull()?.automixPreviewVideoRenderer?.content?.automixPlaylistVideoRenderer?.navigationEndpoint?.watchPlaylistEndpoint?.let { watchPlaylistEndpoint ->
-            return@runCatching next(watchPlaylistEndpoint).getOrThrow().let { result ->
-                result.copy(
-                    title = title,
-                    items = songs + result.items,
-                    lyricsEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs.lyricsEndpoint(),
-                    relatedEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs.relatedEndpoint(),
-                    currentIndex = currentIndex,
+        queueIn(response)?.contents?.lastOrNull()?.automixPreviewVideoRenderer?.content?.automixPlaylistVideoRenderer?.navigationEndpoint?.watchPlaylistEndpoint?.let { watchPlaylistEndpoint ->
+            return@runCatching next(watchPlaylistEndpoint).getOrThrow().let { more ->
+                more.copy(
+                    title = result.title,
+                    items = result.items + more.items,
+                    lyricsEndpoint = result.lyricsEndpoint,
+                    relatedEndpoint = result.relatedEndpoint,
+                    currentIndex = result.currentIndex,
                     endpoint = watchPlaylistEndpoint
                 )
             }
         }
-        NextResult(
+        result
+    }
+
+    /** The queue a watch-next answer holds: a continuation's, or the Up next tab's. */
+    private fun queueIn(response: NextResponse): PlaylistPanelRenderer? =
+        response.continuationContents?.playlistPanelContinuation
+            ?: response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer
+                .watchNextTabbedResultsRenderer.tabs.firstOrNull()?.tabRenderer?.content?.musicQueueRenderer
+                ?.content?.playlistPanelRenderer
+
+    /**
+     * What [next] reads in one watch-next answer, before the automix it may end on is asked for.
+     * No network, so that a test can hand it an answer.
+     *
+     * An answer with no queue in it is a queue with no songs, and nothing to name one after.
+     * YouTube answers so for an id that is no video, and it answered so for every song on a phone
+     * it would play nothing to (issue #28). Read through `!!` it was a NullPointerException with no
+     * message, and every tap showed "plr: null" beside the player's own error. The song tapped is
+     * in the player already, and an empty answer leaves it there as the whole queue (QueueStart).
+     */
+    fun nextResult(response: NextResponse, endpoint: WatchEndpoint): NextResult {
+        val tabs = response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs
+        val playlistPanelRenderer = queueIn(response)
+        val title = playlistPanelRenderer?.let {
+            tabs.firstOrNull()?.tabRenderer?.content?.musicQueueRenderer
+                ?.header?.musicQueueHeaderRenderer?.subtitle?.runs?.firstOrNull()?.text
+        }
+        val items = playlistPanelRenderer?.contents.orEmpty().mapNotNull { content ->
+            content.playlistPanelVideoRenderer
+                ?.let(NextPage::fromPlaylistPanelVideoRenderer)
+                ?.let { it to content.playlistPanelVideoRenderer.selected }
+        }
+        return NextResult(
             title = title,
-            items = songs,
-            currentIndex = currentIndex,
-            lyricsEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs.lyricsEndpoint(),
-            relatedEndpoint = response.contents.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs.relatedEndpoint(),
-            continuation = playlistPanelRenderer.continuations?.getContinuation(),
+            items = items.map { it.first },
+            currentIndex = items.indexOfFirst { it.second }.takeIf { it != -1 },
+            lyricsEndpoint = tabs.lyricsEndpoint(),
+            relatedEndpoint = tabs.relatedEndpoint(),
+            continuation = playlistPanelRenderer?.continuations?.getContinuation(),
             endpoint = endpoint
         )
+    }
+
+    /**
+     * [next] as a visitor: no cookie and no account named, with [visitorData] as the visitor's id.
+     * For a radio whose [next] was refused or gave nothing but its own song: a sign-in YouTube no
+     * longer takes, an account id sent with no cookie (Val, 4 Nov 2026: 401 on every radio while
+     * search worked), a visitorData YouTube distrusts. The automix the answer may end on is asked
+     * for the same way, as [next] asks for it.
+     */
+    suspend fun nextAsVisitor(endpoint: WatchEndpoint, visitorData: String?): Result<NextResult> = runCatchingCancellable {
+        suspend fun ask(e: WatchEndpoint) = innerTube.nextAsVisitor(
+            WEB_REMIX, e.videoId, e.playlistId, e.playlistSetVideoId, e.index, e.params, null, visitorData,
+        ).body<NextResponse>()
+        val response = ask(endpoint)
+        val result = nextResult(response, endpoint)
+        val automix = queueIn(response)?.contents?.lastOrNull()?.automixPreviewVideoRenderer?.content
+            ?.automixPlaylistVideoRenderer?.navigationEndpoint?.watchPlaylistEndpoint
+            ?: return@runCatchingCancellable result
+        val more = nextResult(ask(automix), automix)
+        more.copy(
+            title = result.title,
+            items = result.items + more.items,
+            lyricsEndpoint = result.lyricsEndpoint,
+            relatedEndpoint = result.relatedEndpoint,
+            currentIndex = result.currentIndex,
+            endpoint = automix,
+        )
+    }
+
+    /**
+     * YouTube's own mix of [videoId], asked of www.youtube.com by [client] as a visitor, for a radio
+     * YouTube Music would not give. WEB asks for the mix NewPipe asks for ("RD" + the id, with
+     * params OAE%3D), any other client for YouTube Music's radio list ("RDAMVM" + the id). From three
+     * Tor exits on 4 Nov 2026, where YouTube Music's own radio came back with its first song alone
+     * or 403: WEB's mix answered all three times (25 songs), ANDROID_VR's two times in three. Fails
+     * when the answer holds no mix.
+     */
+    suspend fun mix(videoId: String, client: YouTubeClient, visitorData: String? = this.visitorData): Result<NextResult> = runCatchingCancellable {
+        val web = client.clientName == WEB.clientName
+        val playlistId = if (web) "RD$videoId" else "RDAMVM$videoId"
+        val text = innerTube.watchNext(client, videoId, playlistId, if (web) "OAE%3D" else null, visitorData).bodyAsText()
+        WatchPlaylistPage.parse(Json.parseToJsonElement(text).jsonObject, WatchEndpoint(videoId = videoId, playlistId = playlistId))
+            ?: throw NoMixException(client.clientName)
+    }
+
+    class NoMixException(client: String) : IllegalStateException("$client answered with no mix")
+
+    /**
+     * A visitorData YouTube issues now, to this connection: [ANDROID_VR_NO_AUTH]'s /player asked
+     * without one, whose answer carries a new one whatever it says (YTPlayerUtils mints its own
+     * so for the stream walk). /player answered from every Tor exit tried where YouTube Music's
+     * radio did not. The answer is not kept for anything else.
+     */
+    suspend fun issuedVisitorData(videoId: String): Result<String> = runCatchingCancellable {
+        innerTube.player(ANDROID_VR_NO_AUTH, videoId, null, null, null, visitorData = null)
+            .body<PlayerResponse>().responseContext.visitorData
+            ?.takeIf { VISITOR_DATA_REGEX.containsMatchIn(it) }
+            ?: throw IllegalStateException("no visitorData in the answer")
     }
 
     suspend fun lyrics(endpoint: BrowseEndpoint): Result<String?> = runCatching {

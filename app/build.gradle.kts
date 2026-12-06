@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.FileInputStream
 import java.util.Properties
+import java.util.zip.ZipFile
 
 
 plugins {
@@ -13,6 +14,8 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.aboutlibraries)
+    // The app's baseline profile: what Android compiles ahead of time. See the baselineProfile block below.
+    id("androidx.baselineprofile")
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -52,8 +55,8 @@ android {
         applicationId = "dev.skye.intertune"
         minSdk = 24
         targetSdk = 36
-        versionCode = 94
-        versionName = "0.11.6"
+        versionCode = 105
+        versionName = "0.13.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Obfuscated, not encrypted, and the difference matters. Anything the app can read, so
@@ -98,10 +101,22 @@ android {
             "POLLS_URL",
             obfuscated(service("polls.gistUrl"))
         )
+        // The same signed document on the other hosts, asked at once with the gist (SignedDocument.kt),
+        // and the one asked only when those give nothing (GitLab).
         buildConfigField(
             "int[]",
-            "POLLS_UMAMI_URL",
-            obfuscated(service("polls.umamiUrl"))
+            "POLLS_MIRRORS",
+            obfuscated(service("polls.mirrors"))
+        )
+        buildConfigField(
+            "int[]",
+            "POLLS_LAST_RESORT",
+            obfuscated(service("polls.lastResort"))
+        )
+        buildConfigField(
+            "int[]",
+            "POLLS_COUNT_URL",
+            obfuscated(service("polls.countUrl"))
         )
         buildConfigField(
             "int[]",
@@ -143,10 +158,25 @@ android {
             // The app's own screens in a car (AutoCarService, AutoSettingsService) exist only where
             // Unreleased.AUTO_REWORK is on: a car that finds them draws the app from them, held back or not.
             manifestPlaceholders["carScreens"] = "false"
+            // The widget's settings: a dialog. Where Unreleased.WIDGET_ON_WALLPAPER is on (every build with
+            // the preview features), a full window over the wallpaper; a dialog there lets the home screen show through.
+            manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.InterTune.WidgetConfig"
+            // What is held back in Unreleased.kt is off. BuildConfig.PREVIEW_FEATURES, and not BuildConfig.DEBUG, is
+            // what a held-back flag reads: DEBUG says the build is debuggable, which the Tester app no longer is.
+            buildConfigField("boolean", "PREVIEW_FEATURES", "false")
+            // A release build under another name, to time on a test phone beside the apps already there:
+            // -PreleaseAppSuffix=.speed installs as dev.skye.intertune.speed. Without the property nothing changes.
+            providers.gradleProperty("releaseAppSuffix").orNull?.let { applicationIdSuffix = it }
         }
         debug {
-            applicationIdSuffix = ".debug"
+            // A debug build under another name for test runs on a phone whose debug app holds another line (the
+            // Pixel 5's, 22 Nov 2026): -PdebugAppSuffix=.walk installs it beside that app. ".debug" otherwise.
+            applicationIdSuffix = providers.gradleProperty("debugAppSuffix").orNull ?: ".debug"
             manifestPlaceholders["carScreens"] = "true"
+            manifestPlaceholders["widgetConfigTheme"] = "@style/Theme.InterTune.WidgetConfig.Wallpaper"
+            // The builds that show what is held back (Unreleased.kt): this one, the preview and the beta type. Each type
+            // says it itself, so that none depends on what initWith copies from another.
+            buildConfigField("boolean", "PREVIEW_FEATURES", "true")
         }
 
         // A debug build that installs beside the release and the debug build, for trying a
@@ -170,6 +200,7 @@ android {
 //            isDebuggable = true
             isProfileable = true
             matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "PREVIEW_FEATURES", "false")
         }
     }
 
@@ -254,6 +285,9 @@ android {
             fetchRemoteLicense = false
             fetchRemoteFunding = false
             filterVariants.addAll("release")
+            // Libraries built from source rather than taken from Maven, which the plugin cannot see:
+            // InnerTubeX's SABR client, compiled into the :sabr module.
+            configPath = file("../config")
         }
 
         export {
@@ -266,6 +300,17 @@ android {
             strictMode = com.mikepenz.aboutlibraries.plugin.StrictMode.FAIL
             // Allowed set of licenses, this project will be able to use without build failure
             allowedLicenses.addAll("Apache-2.0", "BSD-3-Clause", "GNU LESSER GENERAL PUBLIC LICENSE, Version 2.1", "GNU GENERAL PUBLIC LICENSE, Version 3", "GPL-3.0-only", "GPL-3.0-or-later", "EPL-2.0", "MIT", "MPL-2.0", "Public Domain")
+
+            // CameraX's core carries libyuv (Chromium's, a BSD licence, GPL-compatible) for Listen
+            // together's QR scanner. Allowed for that library alone, so that no other "BSD License"
+            // comes in unseen under the same vague name.
+            allowedLicensesMap.put("44d1a25c593283261968a15c8cc213cd", listOf("androidx.camera:camera-core"))
+
+            // jump3r, the Java port of the LAME MP3 encoder behind MP3 downloads (Mp3FileEncoder), says
+            // "LGPL v2.1+" in its POM, a name AboutLibraries has no id for. LGPL 2.1 or later may be
+            // used under the GPL (its section 3), which is the licence of the app. Allowed for that
+            // library alone, by the name its POM gives.
+            allowedLicensesMap.put("LGPL v2.1+", listOf("de.sciss:jump3r"))
 
             // Full license text for license IDs mentioned here will be included, even if no detected dependency uses them.
              additionalLicenses.addAll("apache_2_0", "gpl_2_1") // taglib, ffMpeg in ffMetadataEx
@@ -303,14 +348,93 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+/**
+ * The app's own baseline profile: the classes and methods its start, its tabs, search, the player, the queue and a long
+ * playlist run, which Android then compiles ahead of time instead of interpreting them. The rules are written by the
+ * generator in :baselineprofile, walked on a device (`./gradlew :app:generateBaselineProfile`, see its build file), kept in
+ * src/main/generated/baselineProfiles: committed, so a build (F-Droid's too) reads them and needs no device.
+ * The APK carries them compiled in assets/dexopt (BaselineProfileTest guards both).
+ */
+baselineProfile {
+    // One profile for every variant: core and full run the same screens.
+    mergeIntoMain = true
+    // Never during a build: a release must build where there is no device.
+    automaticGenerationDuringBuild = false
+    // R8 puts the classes the start needs first in the first dex file (src/main/generated/baselineProfiles/startup-prof.txt):
+    // a start reads fewer pages of it, compiled or not.
+    dexLayoutOptimization = true
+}
+
+androidComponents {
+    // The plugin's own build types, which the generator installs (nonMinifiedRelease) or which time the app
+    // (benchmarkRelease): signed with the machine's debug key, never the release key, whatever a release is signed with.
+    onVariants(selector().withBuildType("nonMinifiedRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+    onVariants(selector().withBuildType("benchmarkRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+}
+
+/**
+ * Android 15 and later compile an app at its install or update from a profile inside the APK itself
+ * (assets/art-profile/baseline.prof, in Android's own format) when the installer brings none of its own: Play brings
+ * one, GitHub, F-Droid and Obtainium don't. Without it the app runs uncompiled until the phone's idle maintenance,
+ * usually the next night, profileinstaller or not. AGP writes that format already, for its own installs (the dex
+ * metadata for Android 12 and later), but doesn't put it in the APK: this does. Android's side: artd's
+ * copyAndRewriteEmbeddedProfile, which ART Service tries from Android 15 on (Utils.initReferenceProfile). Older
+ * versions get assets/dexopt instead, from profileinstaller on the first start, compiled at the next idle maintenance.
+ */
+abstract class EmbedArtProfile : DefaultTask() {
+    /** AGP's dex metadata for the variant: dex-metadata-map.properties, and a .dm for each range of Android versions. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dexMetadata: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun embed() {
+        val folder = dexMetadata.get().asFile
+        val map = Properties().apply { FileInputStream(folder.resolve("dex-metadata-map.properties")).use { load(it) } }
+        // The one for Android 12 and later, in format 015: the format Android 15 reads.
+        val dm = folder.resolve(map.getProperty("31") ?: throw GradleException("No dex metadata for Android 12 in $folder"))
+        val out = assets.get().asFile.resolve("art-profile")
+        out.deleteRecursively()
+        out.mkdirs()
+        ZipFile(dm).use { zip ->
+            val entry = zip.getEntry("primary.prof") ?: throw GradleException("No primary.prof in $dm")
+            zip.getInputStream(entry).use { input -> out.resolve("baseline.prof").outputStream().use { input.copyTo(it) } }
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
+            // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
+            dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
+            dependsOn("compile${name}ArtProfile")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
+    }
+}
+
 dependencies {
     implementation(libs.kyant.backdrop)
     implementation(libs.guava)
+    implementation(libs.zxing.core)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
     implementation(libs.coroutines.guava)
     implementation(libs.concurrent.futures)
 
     implementation(libs.activity)
     implementation(libs.hilt.navigation)
+    // hilt-navigation-compose 1.3.0 brings navigation-compose 2.9.0; 2.9.8 carries Google's later fixes to the
+    // back gesture in NavHost. #210 ("Cannot transition entry that is not in the back stack") may still happen:
+    // prepareForTransition, which throws it, is the same in 2.9.8.
+    implementation(libs.navigation.compose)
     implementation(libs.datastore)
 
     // compose
@@ -327,7 +451,6 @@ dependencies {
     // ui
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
-    implementation(libs.lazycolumnscrollbar)
     implementation(libs.shimmer)
     implementation(libs.glance)
     implementation(libs.glance.material3)
@@ -358,6 +481,8 @@ dependencies {
     implementation(libs.room.ktx)
 
     implementation(libs.apache.lang3)
+    // MP3 files made on the phone (Unreleased.DOWNLOAD_FORMATS, Mp3FileEncoder): LAME's Java port.
+    implementation(libs.jump3r)
 
     implementation(libs.hilt)
     ksp(libs.hilt.compiler)
@@ -371,15 +496,27 @@ dependencies {
     // emulator. See RecommendationSqlTest.
     testImplementation(libs.junit)
     testImplementation(libs.sqlite.jdbc)
+    // The XML pull parser Android itself uses, so the lyrics TTML parser runs in plain JVM tests,
+    // where android.util.Xml has no parser behind it. See TtmlInternalNamespaceTest.
+    testImplementation(libs.kxml2)
+    // YouTube's answers turned into the exceptions the app's client throws, with no network. See
+    // WhyStoppedTest.
+    testImplementation(libs.ktor.client.mock)
 
     // modules
     implementation(project(":fingerprint"))
     // The watch link's messages, frames and pairing (Unreleased.WATCH_LINK): plain Kotlin, no library behind it.
     implementation(project(":wearlink"))
+    // AutoMix's analysis, planning and mixing, pure Kotlin like the fingerprint code (Unreleased.AUTOMIX).
+    implementation(project(":mix"))
     implementation(project(":innertube"))
+    implementation(project(":sabr"))
+    implementation(libs.ktor.client.okhttp)
     implementation(project(":kugou"))
     implementation(project(":lrclib"))
     implementation(project(":lastfm"))
+    // Scrobbling in place of Last.fm, held back for now: Unreleased.LISTENBRAINZ.
+    implementation(project(":listenbrainz"))
     implementation(libs.work)
 
     testImplementation(libs.junit)
@@ -388,6 +525,11 @@ dependencies {
 
     // misc
     implementation(libs.aboutlibraries.compose.m3)
+
+    // The baseline profile (baselineProfile block above): installed on the first start by profileinstaller, written by
+    // :baselineprofile. That module is only where the rules come from: nothing of it goes into the app.
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     // sdk24 support
     // Support for N is officially unsupported even it the app should still work. Leave this outside of the version catalog.

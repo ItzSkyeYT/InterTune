@@ -41,12 +41,30 @@ object LibrarySql {
      * whatever order SQLite found the rows, and writing an album's page stores the songs new to
      * the database before the ones it already had, so the album menu's Play next, Add to queue and
      * Add to playlist, Android Auto and I'm feeling lucky could all start part way through.
+     *
+     * The songs of an album of files on the phone go disc by disc, then by track, with the songs
+     * that have no track number last, by title, as the Folders tab sorts them (FolderSongOrder).
+     * Their place in song_album_map is only the order the scan met the files in, which follows
+     * the folder's listing, so a local album's page came out shuffled (issue #39). A YouTube
+     * album's songs are not files and keep the order of its page.
      */
     const val ALBUM_SONGS = """
         SELECT song.* FROM song
             JOIN song_album_map ON song.id = song_album_map.songId
         WHERE song_album_map.albumId = :albumId
-        ORDER BY song_album_map.`index`
+        ORDER BY
+            CASE WHEN song.isLocal AND coalesce(song.trackNumber, 0) <= 0 THEN 1 ELSE 0 END,
+            CASE WHEN song.isLocal AND song.trackNumber > 0 THEN max(coalesce(song.discNumber, 1), 1) ELSE 0 END,
+            CASE WHEN song.isLocal AND song.trackNumber > 0 THEN song.trackNumber ELSE 0 END,
+            CASE WHEN song.isLocal THEN lower(song.title) ELSE '' END,
+            song_album_map.`index`
+    """
+
+    /** The ids of [ALBUM_SONGS] that are not files on the phone: what can be downloaded of the album. */
+    const val ALBUM_SONGS_TO_DOWNLOAD = """
+        SELECT song.id FROM song
+            JOIN song_album_map ON song.id = song_album_map.songId
+        WHERE song_album_map.albumId = :albumId AND NOT song.isLocal
     """
 
     /*
@@ -54,7 +72,28 @@ object LibrarySql {
      * ask for a song in the library as well, so a saved album or artist with none, a synced
      * playlist (its songs are stored outside the library), an empty playlist or one filled from
      * search could never be found, though Library listed them.
+     *
+     * Each puts first what is named exactly as typed, then what starts with it, then a name with a
+     * word that starts with it, then the rest, A to Z (LibrarySearch.rank says the same once the
+     * kinds are put together). With no order the rows came as stored, so the overview's first three
+     * could leave out a song called just what was typed: "c" came ninth among the songs with a c
+     * (Ti-Die, 18 Nov 2026).
      */
+
+    /** Songs in the library or downloaded, by title. */
+    const val SEARCH_SONGS = """
+        SELECT * FROM song
+        WHERE title LIKE '%' || :query || '%' AND (inLibrary IS NOT NULL OR dateDownload IS NOT NULL)
+        ORDER BY
+            CASE
+                WHEN lower(title) = lower(:query) THEN 0
+                WHEN title LIKE :query || '%' THEN 1
+                WHEN title LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            title COLLATE NOCASE
+        LIMIT :previewSize
+    """
 
     /** The playlists Library lists: saved ones and the app's own. */
     const val SEARCH_PLAYLISTS = """
@@ -68,6 +107,14 @@ object LibrarySql {
         WHERE p.name LIKE '%' || :query || '%'
             AND (p.bookmarkedAt IS NOT NULL OR p.isLocal = 1)
         GROUP BY p.id
+        ORDER BY
+            CASE
+                WHEN lower(p.name) = lower(:query) THEN 0
+                WHEN p.name LIKE :query || '%' THEN 1
+                WHEN p.name LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            p.name COLLATE NOCASE
         LIMIT :previewSize
     """
 
@@ -79,6 +126,14 @@ object LibrarySql {
         WHERE album.title LIKE '%' || :query || '%'
             AND (song.inLibrary IS NOT NULL OR song.dateDownload IS NOT NULL OR album.bookmarkedAt IS NOT NULL)
         GROUP BY album.id
+        ORDER BY
+            CASE
+                WHEN lower(album.title) = lower(:query) THEN 0
+                WHEN album.title LIKE :query || '%' THEN 1
+                WHEN album.title LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            album.title COLLATE NOCASE
         LIMIT :previewSize
     """
 
@@ -97,7 +152,14 @@ object LibrarySql {
         WHERE artist.name LIKE '%' || :query || '%'
         GROUP BY artist.id
         HAVING songCount > 0 OR artist.bookmarkedAt IS NOT NULL
-        ORDER BY artist.bookmarkedAt ASC
+        ORDER BY
+            CASE
+                WHEN lower(artist.name) = lower(:query) THEN 0
+                WHEN artist.name LIKE :query || '%' THEN 1
+                WHEN artist.name LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            artist.bookmarkedAt ASC
         LIMIT :previewSize
     """
 
@@ -113,6 +175,8 @@ object LibrarySql {
             ArtistSortType.CREATE_DATE -> "artist.rowId ASC"
             ArtistSortType.NAME -> "artist.name COLLATE NOCASE ASC"
             ArtistSortType.SONG_COUNT -> "songCount ASC"
+            // An order of your own: oldest first here, then the library's one order (LibraryArtistsViewModel).
+            ArtistSortType.CUSTOM -> "artist.rowId ASC"
         }
 
         val where = when (filter) {

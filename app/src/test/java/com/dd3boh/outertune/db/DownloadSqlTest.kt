@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.db
 
 import androidx.media3.exoplayer.offline.Download
+import com.dd3boh.outertune.playback.DownloadShown
 import com.dd3boh.outertune.playback.completedDownloadTime
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -79,6 +80,40 @@ class DownloadSqlTest {
             Download.STATE_REMOVING,
             Download.STATE_RESTARTING,
         ).forEach { assertNull("$it", completedDownloadTime(it, LANDED_MS)) }
+    }
+
+    @Test
+    fun `the songs that show a cover are the ones with its address`() {
+        // An album's songs share one cover address: Remove download asks which before it takes the kept cover.
+        exec("UPDATE song SET thumbnailUrl = 'https://lh3.googleusercontent.com/album=w544-h544-l90-rj' WHERE id IN ('never', 'landed')")
+        exec("UPDATE song SET thumbnailUrl = 'https://lh3.googleusercontent.com/single=w544-h544-l90-rj' WHERE id = 'queued'")
+        val sharing = db.prepareStatement(DownloadSql.SONGS_WITH_COVER).use { ps ->
+            ps.setString(1, "https://lh3.googleusercontent.com/album=w544-h544-l90-rj")
+            ps.executeQuery().use { rs -> buildSet { while (rs.next()) add(rs.getString("id")) } }
+        }
+        assertEquals(setOf("never", "landed"), sharing)
+    }
+
+    @Test
+    fun `the liked songs are the ones with a like`() {
+        // The liked catch up keeps what it remembers only for these.
+        exec("UPDATE song SET liked = 1 WHERE id IN ('never', 'landed')")
+        val liked = db.createStatement().use { st ->
+            st.executeQuery(DownloadSql.LIKED_SONG_IDS).use { rs -> buildSet { while (rs.next()) add(rs.getString("id")) } }
+        }
+        assertEquals(setOf("never", "landed"), liked)
+    }
+
+    @Test
+    fun `what the screens show before the folders are listed is the landed downloads`() {
+        // Read as the app reads it, then kept as DownloadShown keeps it: the sentinels are not downloads.
+        val rows = db.createStatement().use { st ->
+            st.executeQuery(DownloadSql.RECORDED).use { rs ->
+                buildList { while (rs.next()) add(rs.getString("id") to Converters().fromTimestamp(rs.getLong("dateDownload"))) }
+            }
+        }
+        assertEquals(setOf("failed", "queued", "landed"), rows.map { it.first }.toSet())
+        assertEquals(mapOf("landed" to LocalDateTime.of(2023, 11, 14, 22, 13, 20)), DownloadShown.recorded(rows))
     }
 
     private companion object {

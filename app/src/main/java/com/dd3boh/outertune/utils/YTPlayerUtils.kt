@@ -29,6 +29,7 @@ import com.dd3boh.outertune.utils.potoken.PoTokenResult
 import com.dd3boh.outertune.App
 import com.zionhuang.innertube.AddressPolicy
 import com.zionhuang.innertube.NewPipeUtils
+import com.zionhuang.innertube.PlayerAnswers
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.YouTubeClient
 import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID
@@ -58,8 +59,16 @@ object YTPlayerUtils {
 
     private const val TAG = "YTPlayerUtils"
 
+    // The base of the check's client and the web client's reads. OkHttp's defaults kept an idle
+    // connection five minutes, the trap a dropped connection set on 20 Oct 2026: see RouteTimes.
     private val httpClient = OkHttpClient.Builder()
         .proxy(YouTube.proxy)
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .connectionPool(okhttp3.ConnectionPool(4, RouteTimes.IDLE_MS, TimeUnit.MILLISECONDS))
+        // A stream server that gives no answer: the address's second server instead (StreamNodes,
+        // #353). First, so that a fault made on purpose below it is met as a real one would be.
+        .addInterceptor(StreamNodes.interceptor)
         .build()
 
     /**
@@ -67,6 +76,40 @@ object YTPlayerUtils {
      * with its page's headers, as the player then fetches it: see [StreamFamily.Calls].
      */
     private val streamCalls = StreamFamily.Calls(httpClient)
+
+    /**
+     * The check's own calls: a stream server that does not answer is given up in seconds, and
+     * asked once more on a new connection. With OkHttp's defaults a check that hung took 20 to 30
+     * s before the next client was tried, and a song could sit silent for a minute while every
+     * client's check hung in turn (his phone, 20 Oct 2026: the network fine, a fresh connection
+     * answered at once). No connection is kept between checks, so a stuck one is never reused.
+     */
+    private val checkCalls = StreamFamily.Calls(
+        httpClient.newBuilder()
+            .connectTimeout(RouteTimes.HEAD_TRY_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(RouteTimes.HEAD_TRY_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(RouteTimes.HEAD_TRY_MS, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .connectionPool(okhttp3.ConnectionPool(0, 1, TimeUnit.SECONDS))
+            // A check made to hang on purpose, in a debug build only: see FaultInjection.
+            .apply { if (FaultInjection.enabled) addInterceptor(FaultInjection.interceptor(FaultInjection.Target.CHECK)) }
+            .build()
+    )
+
+    /**
+     * The same with the longer try a network taken for slow gives the clients that never play
+     * unchecked, the web client and the account's on it: see RouteTimes.HEAD_SLOW_TRY_MS.
+     */
+    private val patientCheckCalls = StreamFamily.Calls(
+        httpClient.newBuilder()
+            .connectTimeout(RouteTimes.HEAD_SLOW_TRY_MS, TimeUnit.MILLISECONDS)
+            .readTimeout(RouteTimes.HEAD_SLOW_TRY_MS, TimeUnit.MILLISECONDS)
+            .callTimeout(RouteTimes.HEAD_SLOW_TRY_MS, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .connectionPool(okhttp3.ConnectionPool(0, 1, TimeUnit.SECONDS))
+            .apply { if (FaultInjection.enabled) addInterceptor(FaultInjection.interceptor(FaultInjection.Target.CHECK)) }
+            .build()
+    )
 
     private val poTokenGenerator = PoTokenGenerator()
 
@@ -213,11 +256,26 @@ object YTPlayerUtils {
             asNewVisitor: Boolean = false,
             /** As YouTube Music's own page asks, for the experiment's client: see InnerTube.player. */
             asWebPage: Boolean = false,
+            /** A second try, on a new connection: see hedged. */
+            fresh: Boolean = false,
         ): Result<PlayerResponse>
 
-        fun head(url: String): Int?
+        /**
+         * The status a HEAD request for [url] gets, or null when none came. Suspends, so that
+         * a walk that stops waiting for it really stops it. [patient] gives each try
+         * RouteTimes.HEAD_SLOW_TRY_MS in place of HEAD_TRY_MS: see checkTrialAddress.
+         */
+        suspend fun head(url: String, patient: Boolean = false): Int?
 
         fun signatureTimestamp(videoId: String): Int?
+
+        /**
+         * An app client's address with its signature and n undone, through NewPipeExtractor, or
+         * null when that failed. Suspends so that the walk can stop waiting for it: the first of
+         * a process fetches YouTube's player script, and that fetch once hung with nothing said.
+         * Throws an IOException when the network failed on the way: that is no answer, not a refusal.
+         */
+        suspend fun decipher(format: PlayerResponse.StreamingData.Format, videoId: String): String? = findUrlOrNull(format, videoId)
 
         fun poTokens(videoId: String, sessionId: String?): PoTokenResult?
 
@@ -248,6 +306,27 @@ object YTPlayerUtils {
 
         /** Starts getting the solver ready, for a web client whose turn is a pass away: see [warmWebClient]. Does not wait. */
         fun warmSolver()
+
+        /** Gets the web client ready, po tokens too, the day it may be needed: see [webMayBeNeeded]. Does not wait. */
+        fun warmWeb() {}
+
+        /** Whether the network in use costs the listener data: nothing is got ready ahead of its turn on one. */
+        fun metered(connectivityManager: ConnectivityManager): Boolean =
+            runCatching { connectivityManager.isActiveNetworkMetered }.getOrDefault(true)
+
+        /** A /player request was cut by our deadline: the idle connections beside it are let go. See [poolCut]. */
+        fun connectionsCut() {}
+
+        /** The player answers kept for a start over SABR, as YouTube.player keeps them: see PlayerAnswers. */
+        fun answers(): PlayerAnswers = YouTube.playerAnswers
+
+        /**
+         * [data], the stream the walk chose, started over SABR from [answer] instead of a direct
+         * address, paced by where the player is in [clockId] or for a download: see SabrOver. Null
+         * when it cannot be had that way.
+         */
+        fun overSabr(answer: PlayerAnswers.Answer, data: PlaybackData, clockId: String, forDownload: Boolean): PlaybackData? =
+            com.dd3boh.outertune.playback.sabr.SabrOver.over(answer, data, clockId, forDownload)
     }
 
     private object Live : Wire {
@@ -261,19 +340,29 @@ object YTPlayerUtils {
             policy: AddressPolicy?,
             asNewVisitor: Boolean,
             asWebPage: Boolean,
+            fresh: Boolean,
         ): Result<PlayerResponse> =
-            if (asNewVisitor) {
-                YouTube.player(videoId, playlistId, client, visitorData = null, addressPolicy = policy)
+            if (FaultInjection.hangsPlayer(client.clientName, client === VISIONOS) && !fresh) {
+                // Made to hang on purpose, in a debug build only: see FaultInjection.
+                delay(FaultInjection.PLAYER_HANG_MS)
+                Result.failure(java.net.SocketTimeoutException("fault injection: /player hung"))
+            } else if (asNewVisitor) {
+                YouTube.player(videoId, playlistId, client, visitorData = null, addressPolicy = policy, fresh = fresh)
             } else {
                 YouTube.player(
                     videoId, playlistId, client, signatureTimestamp, webPlayerPot,
-                    hlOverride = hlOverride, addressPolicy = policy, asWebPage = asWebPage,
+                    hlOverride = hlOverride, addressPolicy = policy, asWebPage = asWebPage, fresh = fresh,
                 )
             }
 
-        override fun head(url: String): Int? = streamStatus(url)
+        override suspend fun head(url: String, patient: Boolean): Int? = streamStatus(url, patient)
 
         override fun signatureTimestamp(videoId: String): Int? = getSignatureTimestampOrNull(videoId)
+
+        // Apart from the walk, which stops waiting after RouteTimes.DECIPHER_WAIT_MS: a blocking
+        // read in NewPipe's client goes on until its own limit, on a thread of its own.
+        override suspend fun decipher(format: PlayerResponse.StreamingData.Format, videoId: String): String? =
+            background.async { findUrlOrNull(format, videoId) }.await()
 
         override fun poTokens(videoId: String, sessionId: String?): PoTokenResult? = getWebClientPoTokenOrNull(videoId, sessionId)
 
@@ -286,7 +375,12 @@ object YTPlayerUtils {
             null
         }
 
-        override suspend fun pause(ms: Long) = delay(ms)
+        override suspend fun pause(ms: Long) {
+            // A wait for the ads YouTube put before the song is the song's, not the network's:
+            // it does not count against the resolve's time. See withinResolveTime.
+            allowFor(ms)
+            delay(ms)
+        }
 
         override fun cpn(): String = StreamCipher.newCpn()
 
@@ -296,6 +390,10 @@ object YTPlayerUtils {
         override fun canSolve(): Boolean = solverIsInThisBuild
 
         override fun warmSolver() = warmWebClient(tokensToo = false)
+
+        override fun warmWeb() = warmWebClient(tokensToo = true)
+
+        override fun connectionsCut() = YouTube.forgetIdleConnections()
     }
 
     /** Looked up once: the solver's two files are in a build or they are not. */
@@ -307,16 +405,44 @@ object YTPlayerUtils {
     }
 
     /** Adds what one pass learned to [streamMemory], and hands it on to be stored if that changed it. */
-    private fun rememberAsked(asked: List<StreamOrder.Asked>) {
+    private fun rememberAsked(asked: List<StreamOrder.Asked>, why: String = "refused") {
         if (asked.isEmpty()) return
-        val changed = synchronized(this) {
+        val now = System.currentTimeMillis()
+        val (before, changed) = synchronized(this) {
             val before = streamMemory
-            val after = StreamOrder.remember(before, asked, System.currentTimeMillis())
+            val after = StreamOrder.remember(before, asked, now)
             if (after == before) return
             streamMemory = after
-            after
+            before to after
+        }
+        // Each new strike says how long its client now rests: see StreamOrder.REST_MS.
+        for (client in changed.strikes.keys) {
+            val strikes = changed.strikes[client] ?: continue
+            if (before.strikes[client] == strikes && before.refusedAt[client] == changed.refusedAt[client]) continue
+            StreamOrder.restsUntil(changed, client, now)?.let { until -> Log.i(TAG, StepLog.rests(client, clockOf(until), strikes, why)) }
         }
         onStreamMemoryChanged?.invoke(StreamOrder.encode(changed))
+    }
+
+    private fun clockOf(at: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(at))
+
+    /**
+     * A strike on [label] from outside the walk: its address, passed or played unchecked, was
+     * refused later, by the late check or by the player within the song. Returns how long the
+     * client now rests, in words, for the log. The walk only ever heard the check, so a client
+     * whose addresses the player was refused stayed first song after song (FAILURE-MAP H).
+     *
+     * Never the account's, which is remembered nowhere, here as in the walk: see
+     * StreamOrder.remember. Struck, "WEB_REMIX (account)" rested half an hour after one 403
+     * within a song, and with playback always as the account the songs meanwhile were asked as a
+     * visitor of VISIONOS.
+     */
+    fun strike(label: String, why: String): String? {
+        rememberAsked(listOf(StreamOrder.Asked(label, worked = false, asAccount = isAccountLabel(label))), why)
+        val memory = streamMemory
+        val strikes = memory.strikes[label] ?: return null
+        val minutes = StreamOrder.restMs(memory, label) / 60_000
+        return (if (minutes >= 60) "${minutes / 60} h" else "$minutes min") + " ($strikes ${if (strikes == 1) "strike" else "strikes"})"
     }
 
     /**
@@ -454,6 +580,17 @@ object YTPlayerUtils {
     @Volatile
     var askWebClientFirst: Boolean = false
 
+    /** The developer's "Stream over SABR only": see Unreleased.SABR. Set by MusicService in a debug build. */
+    @Volatile
+    var sabrOnly: Boolean = false
+
+    /**
+     * The developer's "Take every direct address for refused": the day direct addresses stop,
+     * played out on purpose, so that SABR's rung can be seen taking over. Debug builds only.
+     */
+    @Volatile
+    var everyDirectRefused: Boolean = false
+
     /**
      * How long the player script and the solving may take for one song, together, before the
      * experiment's client is given up on. The po token is allowed twenty seconds and a /player
@@ -532,6 +669,7 @@ object YTPlayerUtils {
         trialLimitMs = TRIAL_LIMIT_MS
         visionosTakenForRefused = false
         ownVisionosTakenForRefused = false
+        lastSwapFailedAt = 0L
     }
 
     /**
@@ -588,6 +726,11 @@ object YTPlayerUtils {
      *
      * Everything it sees goes to the log by what it is and never by the address: how long the
      * ads are, how long the tokens are, and every answer with its token and its time.
+     *
+     * [patient] on a network taken for slow: each HEAD try gets RouteTimes.HEAD_SLOW_TRY_MS. A
+     * web client's address never plays unchecked, and on a link where a new connection's four or
+     * five round trips took more than 3 s its check never passed: a song only the account may
+     * play stopped there, and the day VISIONOS is refused, every song would.
      */
     private suspend fun checkTrialAddress(
         videoId: String,
@@ -598,6 +741,7 @@ object YTPlayerUtils {
         videoPot: String?,
         sessionPot: String?,
         wire: Wire,
+        patient: Boolean = false,
     ): TrialCheck {
         val pots = potsToTry(videoPot, sessionPot)
         val cpn = wire.cpn()
@@ -610,16 +754,16 @@ object YTPlayerUtils {
                 ", the video's token of ${videoPot?.length ?: 0} characters, the session's of ${sessionPot?.length ?: 0}",
         )
 
-        fun tried(kind: Pot, pot: String?, afterMs: Long): TrialCheck {
+        suspend fun tried(kind: Pot, pot: String?, afterMs: Long): TrialCheck {
             val url = StreamCipher.withCpn(StreamCipher.withPot(address, pot), cpn)
             val at = if (afterMs > 0) "after ${afterMs / 1000} s" else "at once"
-            var status = wire.head(url)
+            var status = wire.head(url, patient)
             Log.i(TAG, "[$videoId] [${client.clientName}] HEAD ${status ?: "failed"} with ${kind.words}, $at")
             var byReading = false
-            if (status != null && !StreamCheck.accept(status, isLast = false)) {
+            if (status != null && !StreamCheck.accept(status)) {
                 val past = wire.readPast(url, from)
                 Log.i(TAG, "[$videoId] [${client.clientName}] a read past 512 KB got ${past ?: "no answer"} with ${kind.words}, $at")
-                if (past != null && StreamCheck.accept(past, isLast = false)) {
+                if (past != null && StreamCheck.accept(past)) {
                     status = past
                     byReading = true
                 }
@@ -627,7 +771,7 @@ object YTPlayerUtils {
             val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read past 512 KB".takeIf { byReading })
             return TrialCheck(url, status, kind, how.joinToString(", "))
         }
-        fun settles(check: TrialCheck) = check.status == null || StreamCheck.accept(check.status, isLast = false)
+        fun settles(check: TrialCheck) = check.status == null || StreamCheck.accept(check.status)
 
         val (firstKind, firstPot) = pots.first()
         var waitedMs = 0L
@@ -702,8 +846,101 @@ object YTPlayerUtils {
      * asked's: each of them says the song is gone, which the last asked, when that is the main
      * client, need not. Its type is for StandIns, which looks for the same recording under
      * another id.
+     *
+     * [byTheAccountToo]: signed in, the account was asked as well and called the song gone too,
+     * a second word from another identity: see [AccountBeforeGone]. StandIns then sets the song
+     * aside at once, where on the visitor's word alone it waits for the second time (GoneSongs).
      */
-    class SongUnavailable(reason: String?) : PlaybackException(reason, null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+    class SongUnavailable(reason: String?, val byTheAccountToo: Boolean = false) : PlaybackException(reason, null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+
+    /**
+     * Put round a walk StandIns makes for another id than the song's own: a stand-in's, or a copy
+     * a search found. The account is asked before the song itself is called gone, never before
+     * each of its copies is: one more request, and po tokens made for each id, for an upload
+     * nobody asked for by name. See [StreamCheck.asksAccountBeforeGone].
+     */
+    class OfAnotherCopy : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<OfAnotherCopy>
+    }
+
+    /**
+     * What one walk knows of the account asked before a song is called gone, over every pass of
+     * it (the second, with a new visitorData) and both address families: it is asked once in a
+     * walk. See [StreamCheck.asksAccountBeforeGone].
+     *
+     * What it answers there counts only if it plays the song or calls it gone too. Anything else,
+     * no answer, an error, the bot check, the age gate, an OK whose address is refused, is left
+     * out of what the walk counts, for the throttle, for the error and for whether the song is
+     * gone, and the song ends as it did before the account was asked: gone, on the word of the
+     * clients before it. Those answers belong to the account, not to the song, and the paths they
+     * would take (the player's retry, the throttle, the other address family) are the ones a song
+     * every client called gone was never sent down.
+     */
+    private class AccountBeforeGone(val ofAnotherCopy: Boolean) {
+        /** Asked as the account in this walk, wherever it stood in the chain and whatever it said. */
+        var asked = false
+
+        /** It answered in YouTube's words for a song that is gone: see [SongUnavailable.byTheAccountToo]. */
+        var saidGone = false
+
+        /**
+         * YouTube Music's web client asked as a visitor in this walk, wherever it stood and
+         * whatever it said. Where the walk has no account on the web client, it is the one asked
+         * before a song is called gone, on the same terms: see [StreamCheck.asksWebBeforeGone].
+         * Neither teaches StreamOrder anything then: a song only the web client plays must not
+         * make it the first asked for every song after.
+         */
+        var webAsked = false
+    }
+
+    /**
+     * YouTube's words for a song that is gone, said of song after song with nothing served
+     * between them: the connection turned away in those words, not songs that are gone (issue
+     * #28, a phone signed in, every song "This video is not available"). Its own type, and no
+     * [SongUnavailable] among its causes, so that the player says what it is in the listener's
+     * language and nothing takes the songs for gone: see StandIns, which decides it.
+     */
+    class ConnectionTurnedAway(youtubeSaid: String?) :
+        PlaybackException("YouTube turned the connection away: $youtubeSaid", null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+
+    /** Whether [error] is a [ConnectionTurnedAway], or was caused by one, as [isUnavailableSong] looks. */
+    fun isConnectionTurnedAway(error: Throwable?): Boolean {
+        var t = error
+        var depth = 0
+        while (t != null && depth++ < 8) {
+            if (t is ConnectionTurnedAway) return true
+            t = t.cause
+        }
+        return false
+    }
+
+    /**
+     * The walk found no stream because YouTube turned it away for a sign-in: the routes that
+     * answered all said so (see [StreamCheck.signInWanted]), which is the usual lot of a VPN or a
+     * shared connection. Thrown where the walk would end in "Missing stream expire time" or
+     * another bare Exception, which the listener can only read as an unknown error (issue #124).
+     * A PlaybackException with the code this failure always had, carrying YouTube's own words, so
+     * that nothing that maps a failure changes: the throttle and the error screen read the bot
+     * check in them. Its type is for the words that are not the bot check's.
+     */
+    class SignInWanted(youtubeSaid: String?) :
+        PlaybackException(youtubeSaid?.takeIf { it.isNotBlank() } ?: StreamCheck.SIGN_IN_WORDS, null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+
+    /**
+     * Whether [error] is YouTube turning the request down for a sign-in: a [SignInWanted], or the
+     * bot check's words, anywhere among its causes. It reaches the player inside a loader's
+     * "unexpected" exception inside ExoPlayer's source error, so the causes are looked down, a few
+     * deep and no further.
+     */
+    fun isSignInWanted(error: Throwable?): Boolean {
+        var t = error
+        var depth = 0
+        while (t != null && depth++ < 8) {
+            if (t is SignInWanted) return true
+            t = t.cause
+        }
+        return Throttle.isBlock(error)
+    }
 
     /**
      * Whether [error] is a [SongUnavailable], or was caused by one. It reaches the player inside
@@ -733,7 +970,28 @@ object YTPlayerUtils {
          * that gives up a good copy for this stream checks it first.
          */
         val validated: Boolean = false,
+        /** The client that gave [streamUrl], as the walk names it: the route a failure in the player is the fault of. */
+        val client: String? = null,
     )
+
+    /**
+     * What the player wants of one song's resolve, carried in the coroutine's context so that
+     * StandIns, which walks the chain for it, need not know: the routes it failed on lately,
+     * asked last (see SongRoutes), and, mid-song, the stream it has bytes of, so the rest comes
+     * in the same encoding when any client offers it.
+     *
+     * [refusedByPlayer]: the routes whose address, played unchecked, the player was refused for
+     * this song under the visitorData the app has now. The walk's first pass takes VISIONOS's
+     * silent check for the same refusal: see resolveOnce.
+     */
+    class RouteWish(
+        val videoId: String,
+        val avoid: Set<String>,
+        val sameStream: Pair<Int, Long>?,
+        val refusedByPlayer: Set<String> = emptySet(),
+    ) : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+        companion object Key : kotlin.coroutines.CoroutineContext.Key<RouteWish>
+    }
 
     /** What one pass of the chain learned, for [playerResponseForPlayback] to act on. */
     private class ChainNotes {
@@ -764,6 +1022,41 @@ object YTPlayerUtils {
     /** When a try with a new visitorData last failed too, in elapsed realtime; 0 if none has. */
     @Volatile
     private var lastSwapFailedAt = 0L
+
+    /**
+     * The songs every client called gone since a stream last resolved, oldest first. One such
+     * song is a song that is gone. Another straight after is more likely the connection: YouTube
+     * says "This video is not available" to a session it has stopped serving as readily as of a
+     * song (issue #28), and no catalogue loses two songs in a row. So from the second, the walk
+     * is tried once more with a visitorData YouTube has just issued, as for the bot check: see
+     * [resolveWithNewVisitor]. StandIns stops believing the run at its third.
+     */
+    private val goneInARow = LinkedHashSet<String>()
+
+    /** What [goneInARow] learns from one song's outcome: a stream ends the run, the song called gone joins it. */
+    private fun noteOutcome(videoId: String, result: Result<PlaybackData>) {
+        synchronized(goneInARow) {
+            when {
+                result.isSuccess -> goneInARow.clear()
+                result.exceptionOrNull() is SongUnavailable -> {
+                    goneInARow.remove(videoId)
+                    goneInARow += videoId
+                    while (goneInARow.size > GONE_IN_A_ROW_KEPT) goneInARow.remove(goneInARow.first())
+                }
+            }
+        }
+    }
+
+    /** Whether a song other than [videoId] was called gone by every client since a stream last resolved. */
+    private fun anotherGoneBefore(videoId: String): Boolean = othersGoneInARow(videoId) > 0
+
+    /** How many songs other than [videoId] were called gone by every client since a stream last resolved. */
+    private fun othersGoneInARow(videoId: String): Int = synchronized(goneInARow) { goneInARow.count { it != videoId } }
+
+    private const val GONE_IN_A_ROW_KEPT = 16
+
+    /** For tests: a run of songs called gone left by one test does not reach the next. */
+    internal fun forgetGoneInARow() = synchronized(goneInARow) { goneInARow.clear() }
 
     /** Which address family worked on which network, for [FamilyChoice]. In memory only. */
     @Volatile
@@ -827,7 +1120,9 @@ object YTPlayerUtils {
         audioQuality: AudioQuality,
         connectivityManager: ConnectivityManager,
         preferredMime: String? = null,
-    ): Result<PlaybackData> = playerResponseForPlayback(videoId, playlistId, audioQuality, connectivityManager, Live, preferredMime)
+        /** A download's walk: SABR, if it is reached, is paced for a download (SabrOver.downloadClock). */
+        forDownload: Boolean = false,
+    ): Result<PlaybackData> = playerResponseForPlayback(videoId, playlistId, audioQuality, connectivityManager, Live, preferredMime, forDownload)
 
     /** The same over a [Wire] of the caller's own. */
     internal suspend fun playerResponseForPlayback(
@@ -837,8 +1132,21 @@ object YTPlayerUtils {
         connectivityManager: ConnectivityManager,
         wire: Wire,
         preferredMime: String? = null,
+        forDownload: Boolean = false,
     ): Result<PlaybackData> {
+        // The answers this walk gets come after this, and only those are started over SABR from.
+        val walkBegan = System.currentTimeMillis()
         val trails = mutableListOf<String>()
+        val asked = kotlinx.coroutines.currentCoroutineContext()[RouteWish]
+        val wish = asked?.takeIf { it.videoId == videoId }
+        // The song the player asked for, which a stand-in's walk is not: its address is kept
+        // under this id, and a late refusal has to name it to be forgotten.
+        val songId = asked?.videoId ?: videoId
+        // Each step's time, over every pass, for the one line the song gets: see StepLog.
+        val steps = mutableListOf<String>()
+        // The account before the song is called gone, once over every pass: see AccountBeforeGone.
+        val account = AccountBeforeGone(ofAnotherCopy = kotlinx.coroutines.currentCoroutineContext()[OfAnotherCopy] != null)
+        val started = System.nanoTime()
         val outcome = FamilyChoice.resolve(
             currentNetwork(connectivityManager),
             familyMemory,
@@ -849,7 +1157,7 @@ object YTPlayerUtils {
             }
             // Cleared first, so a pass that fails before writing its own does not report the last song's.
             lastStreamTrail = null
-            val (result, notes) = resolveWithNewVisitor(videoId, playlistId, audioQuality, connectivityManager, policy, wire, preferredMime)
+            val (result, notes) = resolveWithNewVisitor(videoId, playlistId, audioQuality, connectivityManager, policy, wire, preferredMime, steps, wish, songId, account)
             trails += listOfNotNull(policy?.first?.label, lastStreamTrail).joinToString(": ")
             FamilyChoice.Attempt(result to notes, ok = result.isSuccess, refused = result.isFailure && notes.fallbackBlocked)
         }
@@ -857,7 +1165,74 @@ object YTPlayerUtils {
         lastStreamTrail = trails.filter { it.isNotEmpty() }.joinToString("; ").ifEmpty { null }
         val (result, notes) = outcome.chosen.value
         notes.tellThrottle()
+        val tookMs = (System.nanoTime() - started) / 1_000_000
+        if (result.isSuccess) Log.i(TAG, StepLog.resolved(videoId, tookMs, steps))
+        else Log.w(TAG, StepLog.unresolved(videoId, tookMs, steps))
+        // SABR, the last rung (Unreleased.SABR_RUNG, and the maintainer's switch RemoteRoutes.sabr):
+        // YouTube turned every direct address down, and a VISIONOS answer this walk got can still be
+        // streamed over SABR, so the song plays from that instead of failing. Only on YouTube's
+        // word: see sabrMayTakeOver. After the walk's own line, which says how the direct addresses
+        // fared; the rung says its own.
+        val failure = result.exceptionOrNull()
+        if (result.isFailure && Unreleased.SABR_RUNG && RemoteRoutes.sabr && sabrMayTakeOver(failure)) {
+            sabrRung(videoId, songId, walkBegan, audioQuality, connectivityManager, preferredMime, wish?.sameStream, forDownload, wire)
+                ?.let { return Result.success(it) }
+        } else if (result.isFailure && Unreleased.SABR_RUNG && !isUnavailableSong(failure)) {
+            Log.i(
+                TAG,
+                if (!RemoteRoutes.sabr) "[$videoId] not tried over SABR: the maintainer's block has it off"
+                else "[$videoId] no answer to go on: not tried over SABR, the player asks again",
+            )
+        }
         return result
+    }
+
+    /**
+     * Whether a walk that failed with [failure] may be taken over by SABR: YouTube answered and
+     * turned the direct addresses down (refused them, gave the bot check, gave none). Never for
+     * want of an answer, no network, a timeout, YouTube's own server failing: SABR asks the same
+     * network, and mid-song such a failure goes back to the player, which tries the walk again
+     * while the buffer plays (Recovery.resolveFailed). Taken over by SABR, a Wi-Fi blip ended in a
+     * start from an old answer instead. Never for a song YouTube calls gone.
+     */
+    internal fun sabrMayTakeOver(failure: Throwable?): Boolean =
+        failure != null && !isUnavailableSong(failure) && !StreamOrder.networkDidNotAnswer(failure)
+
+    /**
+     * The song over SABR from a VISIONOS answer this walk got (kept since [since]), its format
+     * chosen as the walk chooses one ([findFormat]): mid-song the stream the player has bytes of
+     * when it is offered ([sameStream]), or the resolver would drop the cached part and start the
+     * song over in another encoding. The newest answer that was OK, asked for as the identity that
+     * got it (VISIONOS and its other identities each keep their own). Paced by the song the player
+     * asked for ([songId]), which a stand-in's walk is not: by the stand-in's id the clock read 0
+     * for the whole song. Null when there is no such answer or it cannot be streamed that way
+     * (SabrOver says why in the log).
+     */
+    private fun sabrRung(
+        videoId: String,
+        songId: String,
+        since: Long,
+        audioQuality: AudioQuality,
+        connectivityManager: ConnectivityManager,
+        preferredMime: String?,
+        sameStream: Pair<Int, Long>?,
+        forDownload: Boolean,
+        wire: Wire,
+    ): PlaybackData? {
+        for (answer in wire.answers().of(videoId, VISIONOS.clientName, since)) {
+            val ours = runCatching { YouTube.decodePlayerAnswer(answer.text) }.getOrNull() ?: continue
+            if (ours.playabilityStatus.status != "OK") continue
+            val format = findFormat(ours, audioQuality, connectivityManager, preferredMime, sameStream) ?: continue
+            val expires = ours.streamingData?.expiresInSeconds ?: continue
+            val asked = PlaybackData(ours.playerConfig?.audioConfig, ours.videoDetails, ours.playbackTracking, format, streamUrl = "", streamExpiresInSeconds = expires)
+            val started = wire.overSabr(answer, asked, songId, forDownload) ?: continue
+            // The client's own name between the brackets, as the walk's lines have it.
+            val label = labelOf(answer.client, isLoggedIn = false)
+            Log.i(TAG, "[$videoId] [$label] every direct address refused: playing over SABR")
+            lastStreamTrail = listOfNotNull(lastStreamTrail, "$label SABR OK").joinToString(", ")
+            return started
+        }
+        return null
     }
 
     /**
@@ -873,24 +1248,43 @@ object YTPlayerUtils {
         policy: AddressPolicy?,
         wire: Wire,
         preferredMime: String?,
+        steps: MutableList<String> = mutableListOf(),
+        wish: RouteWish? = null,
+        songId: String = videoId,
+        account: AccountBeforeGone = AccountBeforeGone(ofAnotherCopy = false),
     ): Pair<Result<PlaybackData>, ChainNotes> {
         val sinceFailedSwap = lastSwapFailedAt.takeIf { it != 0L }?.let { SystemClock.elapsedRealtime() - it }
         // While a new visitorData may still be tried, a refused VISIONOS keeps the web client
         // waiting for the pass that tries it: see WEB_FALLBACK_CLIENT.
         val holdWeb = StreamCheck.mayRetryWithNewVisitor(visionosRefused = true, sinceFailedSwap)
         val first = ChainNotes()
-        val result = resolveOnce(videoId, playlistId, audioQuality, connectivityManager, first, policy, wire, holdWeb, preferredMime)
-        if (result.isSuccess || !StreamCheck.mayRetryWithNewVisitor(first.visionosRefused, sinceFailedSwap)) {
+        // What the player was refused is the first pass's to know: with a new visitorData the
+        // question is a new one. See RouteWish.refusedByPlayer.
+        val result = resolveOnce(
+            videoId, playlistId, audioQuality, connectivityManager, first, policy, wire, holdWeb, preferredMime, steps, wish, songId,
+            refusedByPlayer = wish?.refusedByPlayer.orEmpty(),
+            account = account,
+        )
+        // Every client called this song gone, and another before it with nothing served between:
+        // taken for the connection, and given the same try as the bot check (see goneInARow).
+        val goneAgain = result.exceptionOrNull() is SongUnavailable && anotherGoneBefore(videoId)
+        if (result.isSuccess || !StreamCheck.mayRetryWithNewVisitor(first.visionosRefused || goneAgain, sinceFailedSwap)) {
+            noteOutcome(videoId, result)
             return result to first
         }
         val previous = YouTube.visitorData
         val fresh = mintVisitorData(videoId, policy, wire)?.takeIf { it != previous }
         if (fresh == null && !first.webHeld) {
+            noteOutcome(videoId, result)
             return result to first
         }
 
         if (fresh != null) {
-            Log.i(TAG, "[$videoId] VISIONOS refused, trying again with a visitorData YouTube has just issued")
+            Log.i(
+                TAG,
+                if (first.visionosRefused) "[$videoId] VISIONOS refused, trying again with a visitorData YouTube has just issued"
+                else "[$videoId] every client called this song gone, as they did the one before it: trying again with a visitorData YouTube has just issued",
+            )
             YouTube.visitorData = fresh
         } else {
             // No new one to be had, and the web client was kept back for a pass that now cannot
@@ -898,33 +1292,159 @@ object YTPlayerUtils {
             Log.i(TAG, "[$videoId] VISIONOS refused and no new visitorData to be had, asking again with the web client")
         }
         val second = ChainNotes()
-        val retried = resolveOnce(videoId, playlistId, audioQuality, connectivityManager, second, policy, wire, preferredMime = preferredMime)
-        if (fresh != null && retried.isSuccess && !second.visionosRefused) {
-            lastSwapFailedAt = 0L
-            // Kept for good only when signed out. Signed in, the stored one came from the
-            // account's own sign-in page and goes with its cookie, so this one lasts until the
-            // app restarts, and a bad stored one costs one extra pass per launch.
-            if (YouTube.cookie == null) onVisitorDataFound?.invoke(fresh)
-        } else if (fresh != null) {
-            // Refused again, or the song came from another client with VISIONOS as refused as
-            // before: the new one mended nothing, so the one the app had stays.
-            YouTube.visitorData = previous
-            lastSwapFailedAt = SystemClock.elapsedRealtime()
+        steps += "new visitorData"
+        // Settled once the second pass has said whether the new one mended anything. Cut off
+        // before that by the resolve's limit, the walk used to leave the new one in place, the
+        // account's own replaced when signed in, and no failed try noted, so the next song paid
+        // for the whole double walk again: the one the app had is put back, and the try noted.
+        var settled = false
+        try {
+            val retried = resolveOnce(videoId, playlistId, audioQuality, connectivityManager, second, policy, wire, preferredMime = preferredMime, steps = steps, wish = wish, songId = songId, account = account)
+            if (fresh != null && retried.isSuccess && !second.visionosRefused) {
+                lastSwapFailedAt = 0L
+                // Kept for good only when signed out. Signed in, the stored one came from the
+                // account's own sign-in page and goes with its cookie, so this one lasts until the
+                // app restarts, and a bad stored one costs one extra pass per launch.
+                if (YouTube.cookie == null) onVisitorDataFound?.invoke(fresh)
+            } else if (fresh != null) {
+                // Refused again, or the song came from another client with VISIONOS as refused as
+                // before: the new one mended nothing, so the one the app had stays.
+                YouTube.visitorData = previous
+                lastSwapFailedAt = swapFailedNow()
+            }
+            settled = true
+            noteOutcome(videoId, retried)
+            return retried to second
+        } finally {
+            if (!settled && fresh != null) {
+                YouTube.visitorData = previous
+                lastSwapFailedAt = swapFailedNow()
+            }
         }
-        return retried to second
     }
+
+    /** Elapsed realtime for [lastSwapFailedAt], never its 0 for none: a test's clock reads 0. */
+    private fun swapFailedNow(): Long = SystemClock.elapsedRealtime().coerceAtLeast(1L)
 
     /**
      * A visitorData YouTube has only just issued: the main client asked without one, whose answer
      * carries a new one whatever it says. sw.js_data would do as well, but it is the very fetch
      * that failed at every launch in issue #17.
      */
-    private suspend fun mintVisitorData(videoId: String, policy: AddressPolicy?, wire: Wire): String? =
-        wire.player(videoId, null, MAIN_CLIENT, null, null, null, policy, asNewVisitor = true)
+    private suspend fun mintVisitorData(videoId: String, policy: AddressPolicy?, wire: Wire): String? {
+        // As long as the walk's own requests on a network taken for slow: where /player takes
+        // over 5 s, no new visitorData could ever be had, and issue #17's recovery never ran.
+        val capMs = if (NetworkPace.isSlow()) RouteTimes.playerSlowCapMs else RouteTimes.playerCapMs
+        val answer = try {
+            hedged("/player", RouteTimes.playerFreshMs, capMs, mayHedge = { false }) { _ ->
+                wire.player(videoId, null, MAIN_CLIENT, null, null, null, policy, asNewVisitor = true, fresh = poolSuspect())
+            }
+        } catch (e: StepTimedOut) {
+            poolCut(wire)
+            Result.failure(e)
+        }
+        return answer
             .onFailure { Throttle.noteFailure(it) }
             .getOrNull()
             ?.responseContext?.visitorData
             ?.takeIf { StreamCheck.looksLikeVisitorData(it) }
+    }
+
+    /** What the n step gave, so that a null address can be told from no answer at all. */
+    private class Deciphered(val address: String?)
+
+    /** An address handed over, or kept, without its check's answer, and the check still running. */
+    private class Unchecked(
+        val format: PlayerResponse.StreamingData.Format,
+        val url: String,
+        val expiresInSeconds: Int?,
+        val answer: PlayerResponse?,
+        val client: YouTubeClient,
+        val label: String,
+        val check: Deferred<Int?>?,
+        val trailAt: Int,
+    )
+
+    /**
+     * Told when the check of an address handed to the player unchecked comes back refused: the
+     * song the player asked for (not a stand-in's id), the client the walk knew it by, and the
+     * address refused. Set by MusicService, which forgets the address, if it is still the one
+     * kept, so the player's next open of the song asks afresh. See StreamCheck.playsUnchecked.
+     */
+    @Volatile
+    var onLateRefusal: ((songId: String, client: String, address: String) -> Unit)? = null
+
+    /** When the web client was last got ready because it may be needed: once every 10 minutes at most. */
+    @Volatile
+    private var webWarmedAt = 0L
+
+    private fun webMayBeNeeded(order: List<String>): Boolean {
+        val now = System.currentTimeMillis()
+        val web = order.indexOf(WEB_FALLBACK_CLIENT.clientName)
+        val visionos = order.indexOf(VISIONOS.clientName)
+        val wanted = StreamOrder.isResting(streamMemory, VISIONOS.clientName, now) || (web >= 0 && (visionos < 0 || web < visionos))
+        if (!wanted || now - webWarmedAt in 0 until 10 * 60 * 1000L) return false
+        webWarmedAt = now
+        return true
+    }
+
+    /** For the tests, each of which starts as a new process does. */
+    internal fun forgetWarming() {
+        webWarmedAt = 0L
+        poolSuspectUntil = 0L
+    }
+
+    /**
+     * Until when (System.nanoTime) the kept connections to YouTube's API are not trusted, after
+     * a /player request on one of them did not answer. A request our deadline cut is cancelled,
+     * not timed out, so OkHttp never learns its connection is dead, and the rest idle beside it
+     * on a network that dropped them are no better. The next client and the quiet retry used to
+     * take them, and only a second try on a fresh connection got out, within its budget. For
+     * [RouteTimes.POOL_SUSPECT_MS] every /player goes out on a new connection instead: a new
+     * handshake, never an extra request.
+     */
+    @Volatile
+    private var poolSuspectUntil = 0L
+
+    private fun poolSuspect(): Boolean = poolSuspectUntil != 0L && System.nanoTime() < poolSuspectUntil
+
+    private fun poolCut(wire: Wire) {
+        poolSuspectUntil = System.nanoTime() + RouteTimes.POOL_SUSPECT_MS * 1_000_000
+        runCatching { wire.connectionsCut() }
+    }
+
+    /** The name the walk, the trail and StreamOrder know [client] by. */
+    private fun labelOf(client: YouTubeClient, isLoggedIn: Boolean): String {
+        // An identity of VISIONOS by its own name: to YouTube it is VISIONOS, here it is not the same entry.
+        val name = VISIONOS_IDENTITIES.firstOrNull { it.first === client }?.second ?: client.clientName
+        return if (client.loginSupported && isLoggedIn) "$name$AS_ACCOUNT" else name
+    }
+
+    /** What [labelOf] puts after the name of a client asked as the account. */
+    private const val AS_ACCOUNT = " (account)"
+
+    /** Whether [label] names a client asked as the account: see [labelOf]. */
+    private fun isAccountLabel(label: String): Boolean = label.endsWith(AS_ACCOUNT)
+
+    /** Whether an address of [label] whose check did not answer may go to the player. */
+    private fun mayPlayUnchecked(label: String): Boolean =
+        StreamCheck.playsUnchecked(label, resting = StreamOrder.isResting(streamMemory, label, System.currentTimeMillis()), allowedRemotely = RemoteRoutes.uncheckedPlay)
+
+    /** Waits out the check of an address played unchecked: a refusal arriving late forgets it. */
+    private fun watchLate(videoId: String, songId: String, unchecked: Unchecked) {
+        val check = unchecked.check ?: return
+        background.launch {
+            val late = check.await() ?: return@launch
+            when (StreamCheck.verdict(late)) {
+                StreamCheck.Verdict.REFUSED -> {
+                    val rest = strike(unchecked.label, "late HEAD $late")
+                    Log.w(TAG, StepLog.lateRefusal(videoId, unchecked.label, late, rest))
+                    onLateRefusal?.invoke(songId, unchecked.label, unchecked.url)
+                }
+                else -> Log.i(TAG, StepLog.lateAnswer(videoId, unchecked.label, late))
+            }
+        }
+    }
 
     private suspend fun resolveOnce(
         videoId: String,
@@ -937,7 +1457,17 @@ object YTPlayerUtils {
         // The chain's web client is passed over once VISIONOS has been refused in this pass: see resolveWithNewVisitor.
         holdWeb: Boolean = false,
         preferredMime: String? = null,
+        // Each step with its time, for the line the song gets: see StepLog.
+        steps: MutableList<String> = mutableListOf(),
+        wish: RouteWish? = null,
+        // The song the player asked for: see playerResponseForPlayback.
+        songId: String = videoId,
+        // The first pass's: see RouteWish.refusedByPlayer.
+        refusedByPlayer: Set<String> = emptySet(),
+        // The walk's, shared by its passes: see AccountBeforeGone.
+        account: AccountBeforeGone = AccountBeforeGone(ofAnotherCopy = false),
     ): Result<PlaybackData> = runCatchingCancellable {
+        fun msSince(from: Long) = (System.nanoTime() - from) / 1_000_000
         Log.d(TAG, "Playback info requested: $videoId")
 
         /**
@@ -967,7 +1497,13 @@ object YTPlayerUtils {
         // The account on the web client: see ACCOUNT_WEB_CLIENT.
         val accountOnWeb = !trialOn && wire.canSolve()
         val streamClients = streamClients(isLoggedIn, webInChain, accountOnWeb)
-        val playerClients = listOf(MAIN_CLIENT) + streamClients
+        val chain = listOf(MAIN_CLIENT) + streamClients
+        // The order and the clients taken out by the maintainer's block, while one is in force:
+        // see RemoteRoutes. It can never leave the chain without a client that serves whole songs.
+        val chainLabels = chain.map { labelOf(it, isLoggedIn) }
+        val playerClients =
+            if (chainLabels.distinct().size != chainLabels.size) chain
+            else RemoteRoutes.applyNow(chainLabels).map { chain[chainLabels.indexOf(it)] }
         var trialLeftMs = trialLimitMs
         suspend fun <T> withinTrialTime(work: suspend () -> T): T? {
             if (trialLeftMs <= 0) return null
@@ -993,19 +1529,26 @@ object YTPlayerUtils {
         // when it gives no stream: see StreamOrder. Clients are known there by the names the trail
         // gives them. Two with one name could not be told apart, so such a chain is asked as
         // written.
-        fun label(client: YouTubeClient): String {
-            // An identity of VISIONOS by its own name: to YouTube it is VISIONOS, here it is not the same entry.
-            val name = VISIONOS_IDENTITIES.firstOrNull { it.first === client }?.second ?: client.clientName
-            return if (client.loginSupported && isLoggedIn) "$name (account)" else name
-        }
+        fun label(client: YouTubeClient): String = labelOf(client, isLoggedIn)
         val written = playerClients.map { label(it) }
         val hasVisitorData = YouTube.visitorData?.let { StreamCheck.looksLikeVisitorData(it) } == true
         val ordered =
             if (written.distinct().size != written.size) playerClients
             else StreamOrder.order(written, streamMemory, System.currentTimeMillis(), hasVisitorData)
                 .map { playerClients[written.indexOf(it)] }
+        // The day VISIONOS rests or the maintainer's block puts the web client before it, the web
+        // client is got ready now, so its first song does not pay 4.4 s of cold WebView. Never
+        // otherwise: a WebView costs memory. Nor on a network that costs data: a WebView, its po
+        // tokens and maybe the player script, every ten minutes while VISIONOS rests after one
+        // late or in-song 403, for a client that may never be asked. There it gets ready on its turn.
+        if (webInChain && !wire.metered(connectivityManager) && webMayBeNeeded(playerClients.map { label(it) })) wire.warmWeb()
+        // The routes the player failed on for this song lately, asked last and never left out:
+        // see SongRoutes. A retry then starts somewhere else.
+        val avoid = wish?.avoid.orEmpty()
+        val routed = if (avoid.isEmpty()) ordered else ordered.filterNot { label(it) in avoid } + ordered.filter { label(it) in avoid }
+        if (avoid.isNotEmpty()) Log.i(TAG, "[$videoId] asked last for this song: ${avoid.sorted().joinToString(" ")}")
         // The experiment's client before all of them, whatever is remembered: see TRIAL_CLIENT.
-        val clients = listOfNotNull(trial) + ordered
+        val clients = listOfNotNull(trial) + routed
 
         // Worked out on first use rather than up front. The authenticated client asks for a
         // signature timestamp and usually sits at the end of the chain never being reached, so
@@ -1023,10 +1566,18 @@ object YTPlayerUtils {
             return signatureTimestamp
         }
 
+        // The account's session, which its po tokens are made for: its dataSyncId. A sign-in kept
+        // without one (the sign-in page goes back by itself before YouTube Music's page has
+        // loaded, and a cookie can be entered by hand) had its tokens made for nobody, so none at
+        // all, not even the video's, which needs no session: the account's web stream went out
+        // bare and was refused 403 on every try (#332, a song behind the age gate). Without one
+        // the account's tokens are the walk's own, made for the visitor: the video's token is the
+        // same whichever page made it, and it is the one that served as the account.
+        val accountSession = YouTube.dataSyncId?.takeIf { isLoggedIn && it.isNotBlank() }
         val sessionId =
-            if (isLoggedIn && !webInChain && !(trial != null && trialAsVisitor)) {
+            if (accountSession != null && !webInChain && !(trial != null && trialAsVisitor)) {
                 // signed in sessions use dataSyncId as identifier
-                YouTube.dataSyncId
+                accountSession
             } else {
                 // signed out sessions use visitorData as identifier, and so does a web client
                 // that asks as a visitor, the chain's always and the experiment's when nothing
@@ -1050,28 +1601,65 @@ object YTPlayerUtils {
         // two, and 1.5 s of the first song of a process (10 Oct 2026). Not a child of this walk:
         // a walk that ends without needing them must not wait for a WebView to finish.
         var pots: Deferred<PoTokenResult?>? = null
+        // Read when they are started, not when the walk began: a visitorData the main client's
+        // answer brought this walk (see visitorDataToAdopt below) is theirs to be made for.
+        var potsSession: String? = null
         fun startPoTokens() {
-            if (pots == null) pots = background.async { runCatching { wire.poTokens(videoId, sessionId) }.getOrNull() }
+            if (pots != null) return
+            val session = sessionId ?: YouTube.visitorData
+            potsSession = session
+            pots = background.async { runCatching { wire.poTokens(videoId, session) }.getOrNull() }
+        }
+        // Waited for RouteTimes.PO_TOKEN_WAIT_MS at most in all, the WebView keeping its own
+        // 20 s for the next song: a token that is late is not waited for again in this walk.
+        var tokensDue = 0L
+        suspend fun Deferred<PoTokenResult?>.inTime(): PoTokenResult? {
+            if (tokensDue == 0L) tokensDue = System.nanoTime() + RouteTimes.poTokenWaitMs * 1_000_000
+            val left = (tokensDue - System.nanoTime()) / 1_000_000
+            return if (isCompleted) await() else if (left <= 0) null else withTimeoutOrNull(left) { await() }
+        }
+        // Said once a walk for each set, with why. The line used to depend on whether the tokens
+        // were first asked for there, and a web client's never were, so a report read "the
+        // video's token of 0 characters" and nothing else (#332).
+        val saidNone = mutableSetOf<String>()
+        fun sayNone(whose: String, tokens: Deferred<PoTokenResult?>, session: String?) {
+            if (!saidNone.add(whose)) return
+            val why = when {
+                session == null -> "there is no session to make it for"
+                tokens.isCompleted -> "none could be made"
+                else -> "none came within ${RouteTimes.poTokenWaitMs / 1000} s"
+            }
+            Log.w(TAG, "[$videoId] No po token$whose: $why")
         }
         suspend fun poTokens(): PoTokenResult? {
-            val asked = pots == null
             startPoTokens()
-            return checkNotNull(pots).await().also { if (it == null && asked) Log.w(TAG, "[$videoId] No po token") }
+            val tokens = checkNotNull(pots)
+            return tokens.inTime().also { if (it == null) sayNone("", tokens, potsSession) }
         }
         // The web client as the account carries tokens made for the account's session, as the
         // experiment's did when it played as the account. The walk's own are the visitor's
-        // whenever the chain's web client is in it, and then the account's are made apart.
+        // whenever the chain's web client is in it, and then the account's are made apart. With
+        // no session of the account's to make them for, the account has the walk's own.
         var accountPots: Deferred<PoTokenResult?>? = null
-        val accountTokensApart = sessionId != YouTube.dataSyncId
+        val accountTokensApart = accountSession != null && accountSession != sessionId
         fun startTokensFor(client: YouTubeClient) {
             if (client !== ACCOUNT_WEB_CLIENT || !accountTokensApart) return startPoTokens()
-            if (accountPots == null) accountPots = background.async { runCatching { wire.poTokens(videoId, YouTube.dataSyncId) }.getOrNull() }
+            if (accountPots == null) accountPots = background.async { runCatching { wire.poTokens(videoId, accountSession) }.getOrNull() }
         }
-        suspend fun tokensFor(client: YouTubeClient): PoTokenResult? {
-            if (client !== ACCOUNT_WEB_CLIENT || !accountTokensApart) return poTokens()
-            val asked = accountPots == null
+        /** The video's token and the session's that [client]'s address is tried with, either null when there is none. */
+        suspend fun tokensFor(client: YouTubeClient): Pair<String?, String?> {
+            if (client !== ACCOUNT_WEB_CLIENT || !accountTokensApart) return poTokens().let { it?.playerRequestPoToken to it?.streamingDataPoToken }
             startTokensFor(client)
-            return checkNotNull(accountPots).await().also { if (it == null && asked) Log.w(TAG, "[$videoId] No po token for the account") }
+            val tokens = checkNotNull(accountPots)
+            val own = tokens.inTime()
+            if (own != null) return own.playerRequestPoToken to own.streamingDataPoToken
+            sayNone(" for the account", tokens, accountSession)
+            // The account's own came to nothing, late behind the visitor's page or failed: the
+            // video's token of the walk's own, when they were started and come in what is left
+            // of the wait, is as good, since the video's token is the same whichever page made
+            // it. Never the visitor's session's.
+            val walks = pots?.inTime()
+            return walks?.playerRequestPoToken to null
         }
 
         // A refusal from one client is not a refusal from YouTube. ANDROID_VR answers "Sign in to
@@ -1130,6 +1718,20 @@ object YTPlayerUtils {
         // What each client asked gave, for StreamOrder to remember. A client the network never
         // reached, or whose url could not be checked, is left out: nothing was learned of it.
         val asked = mutableListOf<StreamOrder.Asked>()
+        // A check that did not answer, and the first VISIONOS address it left unchecked: see
+        // StreamCheck.verdict and the end of the loop.
+        var checkUnanswered = false
+        var candidate: Unchecked? = null
+        // Clients in a row whose /player did not answer in time, and whether the network is taken
+        // for slow: by this walk, or by one in the last few minutes (see NetworkPace).
+        var timedOutInARow = 0
+        var slowNetwork = NetworkPace.isSlow()
+        // Whether the last n step was given up for want of an answer, not failed.
+        var decipherUnanswered = false
+        // Whether any n step of this walk went unanswered. Every app client's goes through the
+        // one player script, so the next would wait as long for the same fetch: 8 s per VISIONOS
+        // name took the walk past its limit before the web client, which needs no NewPipe, was asked.
+        var nStepUnanswered = false
 
         // Says what was asked and answered, and remembers it. Whichever client the loop ended on,
         // successfully or not, and also when a failure ends it early, so a song that failed is
@@ -1144,7 +1746,17 @@ object YTPlayerUtils {
         }
 
         for ((clientIndex, client) in clients.withIndex()) {
+            // A VISIONOS address is in hand and the next client could not be heard and checked
+            // in what is left of the resolve: the address plays, after the loop. Cut off from
+            // outside, the walk used to lose it and the song with it, though it held a playable
+            // address after 3 s.
+            val left = resolveTimeLeft()
+            if (candidate != null && left != null && left < RouteTimes.playerCapMs + RouteTimes.headWaitMs) {
+                Log.w(TAG, "[$videoId] ${StepLog.limit(left)} left of the resolve, too little for ${label(client)}: the address in hand plays")
+                break
+            }
             // reset for each client
+            decipherUnanswered = false
             format = null
             streamUrl = null
             streamExpiresInSeconds = null
@@ -1161,10 +1773,32 @@ object YTPlayerUtils {
                     continue
                 }
             }
+            // The account asked only because every client before it called the song gone: what it
+            // says counts only if it plays the song or calls it gone too. See AccountBeforeGone.
+            var beforeGone = false
             if (client === WEB_FALLBACK_CLIENT || client === ACCOUNT_WEB_CLIENT) {
-                // A song every client asked before it calls gone is gone for this one too, and
-                // would cost a player script to hear it said again: see StreamCheck.saysGone.
-                if (fallbackSaid.isNotEmpty() && fallbackSaid.all { it.status != "OK" && StreamCheck.saysGone(it.reason) }) continue
+                // A song every client asked before it calls gone used to be taken for gone for the
+                // web client too, and passed over here, sparing a player script. It is not always
+                // so: YouTube Music's own web client plays songs the others call "not available"
+                // (issue #82). So the web client is asked, once, before the song is called gone:
+                // as the account where the walk has the account's web client, which may be served
+                // what a visitor is not, and as a visitor where it has not. See
+                // StreamCheck.asksAccountBeforeGone and StreamCheck.asksWebBeforeGone.
+                if (fallbackSaid.isNotEmpty() && fallbackSaid.all { it.status != "OK" && StreamCheck.saysGone(it.reason) }) {
+                    beforeGone = when {
+                        client === ACCOUNT_WEB_CLIENT -> StreamCheck.asksAccountBeforeGone(
+                            fallbackSaid, unreached = songLeftOpen, askedAlready = account.asked, ofAnotherCopy = account.ofAnotherCopy,
+                            othersGoneInARow = othersGoneInARow(videoId),
+                        )
+                        // The account's turn comes: the same web client, asked as more than a visitor.
+                        ACCOUNT_WEB_CLIENT in clients -> false
+                        else -> StreamCheck.asksWebBeforeGone(
+                            fallbackSaid, unreached = songLeftOpen, askedAlready = account.webAsked, ofAnotherCopy = account.ofAnotherCopy,
+                            othersGoneInARow = othersGoneInARow(videoId),
+                        )
+                    }
+                    if (!beforeGone) continue
+                }
                 // Held, the account's as well: asked in this pass it would serve every song as the
                 // account, and the visitor's web client, the one that can be remembered, would
                 // never be reached.
@@ -1187,6 +1821,11 @@ object YTPlayerUtils {
             val asAccount = client.loginSupported && isLoggedIn
             // The experiment's client, of which nothing is counted: see TRIAL_CLIENT.
             val isTrial = client === trial
+            if (asAccount && !isTrial) account.asked = true
+            if (client === WEB_FALLBACK_CLIENT) account.webAsked = true
+            if (beforeGone) {
+                Log.i(TAG, "[$videoId] every client before it called the song gone: asking ${if (asAccount) "the account" else "YouTube Music's web client"} before calling it so")
+            }
             // Where this client's own answer went in fallbackSaid when it was OK, so that an OK whose
             // address is then refused can be taken back (see the refusal below).
             var saidOkAt = -1
@@ -1200,38 +1839,99 @@ object YTPlayerUtils {
             // YouTube wrote it, so a song refused for its own sake now reads in English there.
             // The main client keeps the app's hl: nothing in its answer is shown or read, its
             // routine bot check least of all (see ChainNotes.blocked).
+            val askedAt = System.nanoTime()
+            val timestamp = if (isWeb) playerScript()?.signatureTimestamp else signatureTimestampFor(client)
+            val playerPot = if (isWeb || !client.useWebPoTokens) null else poTokens()?.playerRequestPoToken
+            // A deadline on the request, where it used to have ktor's 30 s: see RouteTimes. The
+            // last client of a walk, and every client once two in a row ran out, get the longer
+            // one, so a network that is only slow still plays.
+            val capMs = if (slowNetwork || clientIndex == clients.lastIndex) RouteTimes.playerSlowCapMs else RouteTimes.playerCapMs
+            // RouteTimes.PLAYER_FRESH_MS, or later where answers are slow but come: see NetworkPace.
+            val hedgeAfterMs = NetworkPace.hedgeAfter(RouteTimes.playerFreshMs, capMs)
             val result =
-                wire.player(
-                    videoId, playlistId, client,
-                    // The timestamp of the very script its address will be solved against.
-                    if (isWeb) playerScript()?.signatureTimestamp else signatureTimestampFor(client),
-                    // None for a web client: its token is for the address. See TRIAL_CLIENT.
-                    if (isWeb || !client.useWebPoTokens) null else poTokens()?.playerRequestPoToken,
-                    hlOverride = if (isMain) null else "en", policy = policy,
-                    asWebPage = isWeb,
-                )
-                    .onFailure { if (!isTrial) Throttle.noteFailure(it) }
+                try {
+                    // A second try of the same client on a new connection at hedgeAfterMs, within
+                    // the budget: see hedged and HedgeBudget. Never the experiment's client.
+                    hedged(
+                        "/player", hedgeAfterMs, capMs,
+                        mayHedge = { !isTrial && HedgeBudget.mayHedge(HedgeBudget.Kind.PLAYER, videoId) },
+                        settles = { answer -> answer.isSuccess || !StreamOrder.networkDidNotAnswer(answer.exceptionOrNull()) },
+                        onHedge = { Log.i(TAG, StepLog.freshTry(videoId, clientLabel, "/player", hedgeAfterMs)) },
+                    ) { fresh ->
+                        val sent = System.nanoTime()
+                        // While the kept connections are not trusted, never one of them: see poolSuspect.
+                        val hedgeTry = fresh && !poolSuspect()
+                        wire.player(
+                            videoId, playlistId, client,
+                            // The timestamp of the very script its address will be solved against.
+                            timestamp,
+                            // None for a web client: its token is for the address. See TRIAL_CLIENT.
+                            playerPot,
+                            hlOverride = if (isMain) null else "en", policy = policy,
+                            asWebPage = isWeb,
+                            fresh = fresh || poolSuspect(),
+                        ).also {
+                            if (fresh) Log.i(TAG, StepLog.freshAnswered(videoId, clientLabel, "/player", msSince(sent)))
+                            // The second try answered where the first did not: that one's connection is dead.
+                            if (hedgeTry && it.isSuccess) poolCut(wire)
+                        }
+                    }
+                } catch (e: StepTimedOut) {
+                    Log.w(TAG, StepLog.timedOut(videoId, clientLabel, "/player", capMs))
+                    poolCut(wire)
+                    Result.failure(e)
+                }
+            result.onFailure { if (!isTrial && !beforeGone) Throttle.noteFailure(it) }
+            // Two clients in a row that did not answer in time: the network is slow, not dead,
+            // and the rest of the walk gets the longer limit. Said once.
+            if (result.exceptionOrNull() is StepTimedOut && capMs == RouteTimes.playerCapMs) {
+                if (++timedOutInARow >= RouteTimes.SLOW_AFTER && !slowNetwork) {
+                    slowNetwork = true
+                    NetworkPace.foundSlow()
+                    Log.i(TAG, StepLog.slowNetwork(videoId, RouteTimes.playerSlowCapMs))
+                }
+            } else if (result.isSuccess) {
+                timedOutInARow = 0
+                if (!isTrial) {
+                    // A slow answer takes the network for slow, or keeps it so: see NetworkPace.
+                    val wasSlow = NetworkPace.isSlow()
+                    NetworkPace.answered(msSince(askedAt))
+                    if (!wasSlow && NetworkPace.isSlow()) Log.i(TAG, StepLog.slowAnswer(videoId, clientLabel, msSince(askedAt)))
+                }
+            }
+            steps += StepLog.asked(clientLabel, result.getOrNull()?.playabilityStatus?.status, msSince(askedAt))
             streamPlayerResponse = result.getOrNull()
             result.exceptionOrNull()?.let { failure ->
                 val unreached = StreamOrder.networkDidNotAnswer(failure)
-                if (!unreached) asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
-                // The main client's failure ends the song, as it always has. So does the first
-                // request of all when the network did not carry it, which used to be the main
-                // client's: see StreamOrder.networkDidNotAnswer.
-                if (isMain || (clientIndex == 0 && unreached)) {
+                // Asked before a song is called gone, a client teaches StreamOrder nothing: see AccountBeforeGone.
+                if (!unreached && !beforeGone) asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
+                // No network at all ends the song at once, at the main client or the first
+                // request of all, so offline the error comes quickly. Anything else, a timeout
+                // above all, goes on to the next client: one request that did not answer said
+                // nothing of the others (20 Oct 2026: VISIONOS hung 30 s and the song stopped).
+                // See StreamOrder.endsWalkAtOnce.
+                if ((isMain || clientIndex == 0) && StreamOrder.endsWalkAtOnce(failure)) {
                     trail += StreamCheck.trailStep(clientLabel, null, null, checked = false)
                     chainDone()
                     throw failure
                 }
-                if (!isTrial) {
+                if (!isTrial && !beforeGone) {
                     lastFallbackFailure = failure
                     if (StreamCheck.leavesSongOpen(unreached, asAccount)) songLeftOpen = true
                 }
                 Log.d(TAG, "[$videoId] $clientLabel: the request failed, ${StreamCheck.failureForLog(failure)}")
             }
             // Noted as having given no stream, until its url passes the check below.
-            if (streamPlayerResponse != null) asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
-            if (!isMain && !isTrial) streamPlayerResponse?.rememberBlock()
+            // A song YouTube calls gone, region locked or age gated says nothing of the client:
+            // no strike. See StreamOrder.strikes.
+            if (streamPlayerResponse != null && !beforeGone && StreamOrder.strikes(streamPlayerResponse?.playabilityStatus?.reason)) {
+                asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
+            }
+            if (!isMain && !isTrial && !beforeGone) streamPlayerResponse?.rememberBlock()
+            // The account calling the song gone, wherever it stood in the chain: see SongUnavailable.byTheAccountToo.
+            if (asAccount && !isTrial && streamPlayerResponse?.playabilityStatus?.let { it.status != "OK" && StreamCheck.saysGone(it.reason) } == true) {
+                account.saidGone = true
+            }
 
             if (isMain) {
                 mainPlayerResponse = streamPlayerResponse
@@ -1246,7 +1946,7 @@ object YTPlayerUtils {
                         YouTube.visitorData = found
                         onVisitorDataFound?.invoke(found)
                     }
-            } else if (!isTrial) {
+            } else if (!isTrial && !beforeGone) {
                 streamPlayerResponse?.playabilityStatus?.let {
                     if (it.status == "OK") saidOkAt = fallbackSaid.size
                     fallbackSaid += it
@@ -1278,7 +1978,10 @@ object YTPlayerUtils {
                         audioQuality,
                         connectivityManager,
                         preferredMime,
+                        wish?.sameStream,
                     ) ?: continue
+                // What kept a web client's address from being deciphered, for the log: see StreamCipher.whyNotSolved.
+                var notDeciphered: String? = null
                 val address =
                     if (isWeb) {
                         // A web client's address is read here and solved by the solver, in what
@@ -1292,28 +1995,55 @@ object YTPlayerUtils {
                                     .getOrNull()
                             }
                         }
-                        asIssued?.let { issued ->
-                            StreamCipher.solved(
-                                issued,
-                                signature = issued.signature?.let { answers?.signatures?.get(it) },
-                                n = issued.n?.let { answers?.ns?.get(it) },
-                            )
+                        if (asIssued == null) {
+                            notDeciphered = "the cipher could not be read"
+                            null
+                        } else {
+                            val signature = asIssued.signature?.let { answers?.signatures?.get(it) }
+                            val n = asIssued.n?.let { answers?.ns?.get(it) }
+                            StreamCipher.solved(asIssued, signature = signature, n = n).also { solvedAddress ->
+                                if (solvedAddress == null) {
+                                    notDeciphered =
+                                        if (asIssued.needsSolving && answers == null) "the solver gave no answer"
+                                        else StreamCipher.whyNotSolved(asIssued, signature, n)
+                                }
+                            }
                         }
                     } else {
-                        findUrlOrNull(format, videoId)
+                        val decipheredAt = System.nanoTime()
+                        val chosen = format
+                        val needsScript = StreamCipher.read(chosen.url, chosen.signatureCipher)?.needsSolving == true
+                        val got =
+                            if (nStepUnanswered && needsScript) null
+                            else try {
+                                withTimeoutOrNull(RouteTimes.decipherWaitMs) { Deciphered(wire.decipher(chosen, videoId)) }
+                            } catch (e: java.io.IOException) {
+                                // The network failed while the script was fetched: no answer, as a timeout is.
+                                Log.w(TAG, "[$videoId] [${client.clientName}] the n step got no answer (${e.javaClass.simpleName})")
+                                null
+                            }
+                        decipherUnanswered = got == null
+                        if (got == null && needsScript) nStepUnanswered = true
+                        steps += StepLog.deciphered(msSince(decipheredAt), answered = got != null)
+                        got?.address
                     }
                 if (address == null) {
                     // Playable, and nothing the player could fetch. Said in the trail, where this
                     // step otherwise reads as a client that served.
-                    val lacking = if (format.url == null && format.signatureCipher == null) StreamCheck.NO_ADDRESS else StreamCheck.NOT_DECIPHERED
+                    val lacking = when {
+                        format.url == null && format.signatureCipher == null -> StreamCheck.NO_ADDRESS
+                        decipherUnanswered -> StreamCheck.NOT_DECIPHERED_IN_TIME
+                        else -> StreamCheck.NOT_DECIPHERED
+                    }
                     trail[trail.lastIndex] = StreamCheck.trailStep(clientLabel, "OK", null, checked = false, lacking = lacking)
-                    Log.w(TAG, "[$videoId] [${client.clientName}] answered OK, $lacking")
+                    // An n step that did not answer is the connection's, not the client's: no strike.
+                    if (decipherUnanswered && asked.lastOrNull()?.client == clientLabel) asked.removeAt(asked.lastIndex)
+                    Log.w(TAG, "[$videoId] [${client.clientName}] answered OK, $lacking${notDeciphered?.let { " ($it)" }.orEmpty()}")
                     continue
                 }
                 streamExpiresInSeconds =
                     streamPlayerResponse.streamingData?.expiresInSeconds ?: continue
 
-                val isLast = clientIndex == clients.lastIndex
                 // The family the check goes over, for the log: see StreamFamily. A refusal over
                 // the family /player was asked over is the client's or the visitor's, and no
                 // longer something a fetch from another address could explain.
@@ -1322,21 +2052,40 @@ object YTPlayerUtils {
                 // client's: see checkTrialAddress.
                 val trialCheck =
                     if (!isWeb) null
-                    else checkTrialAddress(
-                        videoId, client, address, format.contentLength, streamPlayerResponse,
-                        tokensFor(client)?.playerRequestPoToken, tokensFor(client)?.streamingDataPoToken, wire,
-                    )
+                    else tokensFor(client).let { (videoPot, sessionPot) ->
+                        checkTrialAddress(
+                            videoId, client, address, format.contentLength, streamPlayerResponse,
+                            videoPot, sessionPot, wire,
+                            // Its check given the longer try on a network taken for slow: it never plays unchecked.
+                            patient = slowNetwork || NetworkPace.isSlow(),
+                        )
+                    }
                 val checked = trialCheck?.url
                     ?: StreamCipher.withPot(address, if (client.useWebPoTokens) poTokens()?.streamingDataPoToken else null)
                 // The developer's switch: see visionosTakenForRefused. Said in the trail, so a
                 // report made with it on cannot be read as YouTube's doing.
-                val pretended = (isVisionos && visionosTakenForRefused) || (client === VISIONOS && ownVisionosTakenForRefused)
+                val pretended = (isVisionos && visionosTakenForRefused) || (client === VISIONOS && ownVisionosTakenForRefused) ||
+                    (Unreleased.SABR && everyDirectRefused)
                 if (pretended) Log.w(TAG, "[$videoId] [${client.clientName}] its address is taken for refused: the developer's switch is on")
+                val checkedAt = System.nanoTime()
+                // The check runs apart from the walk, which waits for it a few seconds and no
+                // more: an address whose check has not answered by then may still be played (see
+                // StreamCheck.playsUnchecked), and the check goes on in the background to forget
+                // it if the answer, when it comes, is a refusal. See watchLate.
+                var stillChecking: Deferred<Int?>? = null
                 val status = when {
+                    // Before the web client's own check: this one takes every address for refused.
+                    Unreleased.SABR && everyDirectRefused -> 403
                     trialCheck != null -> trialCheck.status
                     pretended -> 403
-                    else -> wire.head(checked)
+                    else -> {
+                        val check = background.async { withTimeoutOrNull(RouteTimes.headLateMs) { wire.head(checked) } }
+                        withTimeoutOrNull(RouteTimes.headWaitMs) { check.await() }
+                            .also { if (!check.isCompleted) stillChecking = check }
+                    }
                 }
+                val verdict = StreamCheck.verdict(status)
+                steps += StepLog.checked(status, msSince(checkedAt))
                 val carried = trialCheck?.pot
                 streamUrl = checked
                 trail[trail.lastIndex] = StreamCheck.trailStep(
@@ -1345,34 +2094,91 @@ object YTPlayerUtils {
                 )
                 // For StreamOrder the client served or was refused by what the check answered. A
                 // check that could not be made says more of the connection than of the client, so
-                // nothing is remembered of it, even when its url is the last one and is played.
-                asked.removeAt(asked.lastIndex)
-                if (status != null) {
-                    asked += StreamOrder.Asked(clientLabel, worked = StreamCheck.accept(status, isLast = false), asAccount)
+                // nothing is remembered of it, even when its url is played. The client's own note
+                // goes, when it made one: an OK in words that call the song gone made none (see
+                // StreamOrder.strikes), and the last one noted, another client's, went instead.
+                if (asked.lastOrNull()?.client == clientLabel) asked.removeAt(asked.lastIndex)
+                // Not a client asked before a song is called gone: one song only YouTube Music's web
+                // client plays must not make it the first asked for every song after (StreamOrder).
+                if (status != null && !beforeGone) {
+                    asked += StreamOrder.Asked(clientLabel, worked = verdict == StreamCheck.Verdict.PASS, asAccount)
                 }
-                if (StreamCheck.accept(status, isLast)) {
-                    // working stream found, or the last one left with nothing to say it is not
+                if (verdict == StreamCheck.Verdict.PASS) {
+                    // working stream found
                     // The client's own name between the brackets, one word: tools/release-check/smoke.py reads this line.
                     Log.i(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] found working stream ($status), address issued to $issuedTo")
-                    validated = status != null
-                    if (isWeb && status != null) potThatServed = carried
+                    validated = true
+                    if (isWeb) potThatServed = carried
                     break
+                }
+                // The player was refused an address of VISIONOS for this song a moment ago, under
+                // this visitorData, played unchecked, and this check has said nothing either: taken
+                // for that refusal, so that a new visitorData is tried after this pass (issue #17
+                // on a link where no check answers in time). The walk used to hand the player the
+                // same refused address again, unchecked, and the song was given up without a new
+                // visitorData ever being tried. No strike: the check itself never answered.
+                if (verdict == StreamCheck.Verdict.NO_ANSWER && isVisionos && !isTrial && refusedByPlayer.any { it in StreamCheck.UNCHECKED_OK }) {
+                    trail[trail.lastIndex] = StreamCheck.trailStep(clientLabel, "OK", null, checked = true, note = "refused by the player before")
+                    Log.w(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] its check did not answer, and the player was refused this song's VISIONOS address: taken for refused")
+                    if (saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
+                        fallbackSaid.removeAt(saidOkAt)
+                        saidOkAt = -1
+                    }
+                    refusedStatus = 403
+                    notes.visionosRefused = true
+                    streamUrl = null
+                    continue
+                }
+                if (verdict == StreamCheck.Verdict.NO_ANSWER) {
+                    // No answer is the connection's, not YouTube's: see StreamCheck.verdict.
+                    if (!isTrial && !beforeGone) checkUnanswered = true
+                    val unchecked = Unchecked(format, checked, streamExpiresInSeconds, streamPlayerResponse, client, clientLabel, stillChecking, trail.lastIndex)
+                    if (!isWeb && mayPlayUnchecked(clientLabel)) {
+                        trail[trail.lastIndex] = StreamCheck.trailStep(clientLabel, "OK", null, checked = true, note = "played unchecked")
+                        Log.w(TAG, StepLog.playedUnchecked(videoId, clientLabel, RouteTimes.headWaitMs))
+                        Log.i(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] found working stream (unchecked), address issued to $issuedTo")
+                        validated = false
+                        watchLate(videoId, songId, unchecked)
+                        break
+                    }
+                    // Kept, for a walk that ends with nothing better: VISIONOS's address, which
+                    // plays to the end, rather than none. See after the loop.
+                    // Never with the maintainer's switch off: see RemoteRoutes.uncheckedPlay.
+                    if (!isWeb && clientLabel in StreamCheck.UNCHECKED_OK && candidate == null && RemoteRoutes.uncheckedPlay) candidate = unchecked
+                    Log.w(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] its check did not answer, address issued to $issuedTo")
+                    streamUrl = null
+                    continue
                 }
                 Log.w(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] got bad http status code $status, address issued to $issuedTo")
                 // An OK whose address is refused says nothing of the song: it no longer stands in
                 // the way of the others calling it gone. IOS answers OK for songs every other client
                 // calls unavailable, then has its address refused (issue #29, 19 Oct 2026), and the
                 // song failed with YouTube's raw words instead of being looked for under another id.
-                if (status != null && saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
+                if (saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
                     fallbackSaid.removeAt(saidOkAt)
                     saidOkAt = -1
                 }
-                if (status != null && !isTrial) {
+                if (!isTrial && !beforeGone) {
                     refusedStatus = status
                     if (isVisionos) notes.visionosRefused = true
                 }
                 streamUrl = null
             }
+        }
+
+        // No client's check passed, and a VISIONOS address whose check did not answer was kept:
+        // it plays rather than nothing. The last client's address used to be taken unchecked
+        // instead, and signed out that is IOS's, which stops at 512 KB.
+        if (streamUrl == null) candidate?.let { kept ->
+            format = kept.format
+            streamUrl = kept.url
+            streamExpiresInSeconds = kept.expiresInSeconds
+            streamPlayerResponse = kept.answer
+            lastClient = kept.client
+            validated = false
+            trail[kept.trailAt] = StreamCheck.trailStep(kept.label, "OK", null, checked = true, note = "played unchecked")
+            Log.w(TAG, StepLog.playedUnchecked(videoId, kept.label, RouteTimes.headWaitMs))
+            watchLate(videoId, songId, kept)
         }
 
         // Written before the throws below, so a failure is reported with the client that failed.
@@ -1384,10 +2190,10 @@ object YTPlayerUtils {
         notes.blocked = blockedStatus
 
         // The song itself turned down by every client that serves music: its own kind of failure,
-        // in the words of the first of them.
+        // in the words of the first of them, and with the account's word when it said so too.
         if (streamUrl == null) {
             StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen)?.let { gone ->
-                throw SongUnavailable(gone.reason ?: gone.status)
+                throw SongUnavailable(gone.reason ?: gone.status, byTheAccountToo = account.saidGone)
             }
         }
 
@@ -1401,6 +2207,17 @@ object YTPlayerUtils {
                     PlaybackException.ERROR_CODE_REMOTE_ERROR,
                 )
             }
+        }
+
+        // No address refused and none answered for: the connection's doing, a timeout for the
+        // player to try again, and not "Could not find stream url".
+        if (streamUrl == null && checkUnanswered) {
+            throw StepTimedOut("stream check", RouteTimes.headWaitMs)
+        }
+        // The same for the n step: the player script that did not come is the network's doing,
+        // where "Missing stream expire time" used to stop the song for good.
+        if (streamUrl == null && nStepUnanswered) {
+            throw StepTimedOut("n step", RouteTimes.decipherWaitMs)
         }
 
         if (streamPlayerResponse == null) {
@@ -1422,6 +2239,12 @@ object YTPlayerUtils {
                 null,
                 PlaybackException.ERROR_CODE_REMOTE_ERROR
             )
+        }
+        // The last client answered OK and gave nothing to fetch (an address that could not be
+        // deciphered, none at all), after the others had turned the request down for a sign-in:
+        // that is the story, and the bare errors below are not. Issue #124.
+        if (streamExpiresInSeconds == null || format == null || streamUrl == null) {
+            StreamCheck.signInWanted(fallbackSaid)?.let { throw SignInWanted(it) }
         }
         if (streamExpiresInSeconds == null) {
             throw Exception("Missing stream expire time")
@@ -1475,6 +2298,7 @@ object YTPlayerUtils {
             streamUrl,
             streamExpiresInSeconds,
             validated,
+            client = lastClient?.let { label(it) },
         )
     }
 
@@ -1657,7 +2481,7 @@ object YTPlayerUtils {
         return LoudnessResult.Found(db)
     }
 
-    /** Prints what YouTube offered and what was taken. Debug only; four tiers, two outcomes. */
+    /** Prints what YouTube offered and what was taken. Debug only; four tiers, three outcomes. */
     private val TRACE_FORMATS = com.dd3boh.outertune.BuildConfig.DEBUG
 
     private fun findFormat(
@@ -1665,10 +2489,28 @@ object YTPlayerUtils {
         audioQuality: AudioQuality,
         connectivityManager: ConnectivityManager,
         preferredMime: String? = null,
+        // Mid-song, the stream the player has bytes of: taken whenever it is offered, so the rest
+        // of the song is the same encoding. See RouteWish.
+        sameStream: Pair<Int, Long>? = null,
     ): PlayerResponse.StreamingData.Format? {
-        val audioFormats = playerResponse.streamingData?.adaptiveFormats
+        val offered = playerResponse.streamingData?.adaptiveFormats
             ?.filter { it.isAudio && (preferredMime == null || it.mimeType.startsWith(preferredMime)) }
-        if (audioFormats.isNullOrEmpty()) return null
+        if (offered.isNullOrEmpty()) return null
+        // For a video offered in several languages, which one plays and why (#151). Said in every
+        // build: it is what a report of the wrong language is read by. Nothing for a song.
+        fun say(taken: PlayerResponse.StreamingData.Format?, kept: Boolean = false) {
+            OriginalAudio.said(offered, taken, kept)?.let { Log.i(TAG, "[${playerResponse.videoDetails?.videoId}] $it") }
+        }
+        if (sameStream != null) {
+            // Whatever its language: the rest of a song begun in a dub is that dub, never two in one copy.
+            offered.firstOrNull { it.itag == sameStream.first && it.contentLength == sameStream.second }?.let {
+                say(it, kept = true)
+                return it
+            }
+        }
+        // The streams in the language the video was made in. AudioPick keeps to them by itself;
+        // here so that the trace below lists what the quality is chosen among.
+        val audioFormats = OriginalAudio.of(offered)
         if (TRACE_FORMATS) {
             android.util.Log.d(
                 "YTPlayerUtils",
@@ -1678,33 +2520,17 @@ object YTPlayerUtils {
             )
         }
 
-        // MAX takes the largest stream and nothing else is allowed a say. In particular it skips
-        // the codec bonus below, which is there to break ties between streams of similar size and
-        // would otherwise hand a 160 kbps Opus the win over a 256 kbps AAC, and it ignores whether
-        // the connection is metered, because a tier called highest that quietly drops on mobile
-        // data would be lying about what it does. Sample rate breaks genuine ties.
-        if (audioQuality == AudioQuality.MAX) {
-            @Suppress("NAME_SHADOWING")
-            return audioFormats.maxWithOrNull(
-                compareBy<PlayerResponse.StreamingData.Format> { it.bitrate }
-                    .thenBy { it.audioSampleRate ?: 0 }
-            )
-        }
-
-        return audioFormats.maxByOrNull {
-            it.bitrate * when (audioQuality) {
-                AudioQuality.AUTO -> if (connectivityManager.isActiveNetworkMetered) -1 else 1
-                AudioQuality.HIGH -> 1
-                AudioQuality.LOW -> -1
-                AudioQuality.MAX -> 1 // returned above
-            } + (if (it.mimeType.startsWith("audio/webm")) 10240 else 0) // prefer opus stream
-        }.also {
+        // The tiers are AudioPick's: Highest and High count Opus at what it is worth to the ear
+        // (#57) and never drop on mobile data; Low takes the smallest, and Auto on metered data the
+        // middle one (#88).
+        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered).also {
             if (TRACE_FORMATS) {
                 android.util.Log.d(
                     "YTPlayerUtils",
                     "quality=$audioQuality took=${it?.itag}@${it?.bitrate} metered=${connectivityManager.isActiveNetworkMetered}",
                 )
             }
+            say(it)
         }
     }
 
@@ -1715,11 +2541,41 @@ object YTPlayerUtils {
      * the first 512 KB of a ranged GET, so a url that fails this check fails partway through the
      * song, not at the start. [StreamCheck.accept] turns the answer into a decision.
      */
-    private fun streamStatus(url: String): Int? = try {
-        streamCalls.newCall(okhttp3.Request.Builder().head().url(url).build()).execute().use { it.code }
-    } catch (e: Exception) {
-        reportException(e)
-        null
+    private suspend fun streamStatus(url: String, patient: Boolean = false): Int? {
+        // The second try starts at RouteTimes.HEAD_FRESH_MS beside the first when the budget
+        // allows, and after it otherwise, as it always did. The check's client keeps no
+        // connection, so every try is on a new one. [patient]: see Wire.head.
+        val tryMs = if (patient) RouteTimes.HEAD_SLOW_TRY_MS else RouteTimes.HEAD_TRY_MS
+        var hedgedYet = false
+        val first = try {
+            hedged(
+                "HEAD", RouteTimes.headFreshMs, 2 * tryMs,
+                mayHedge = { HedgeBudget.mayHedge(HedgeBudget.Kind.HEAD, url) },
+                settles = { it != null },
+                onHedge = { hedgedYet = true },
+            ) { fresh -> headTry(url, if (fresh) 2 else 1, patient) }
+        } catch (e: StepTimedOut) {
+            null
+        }
+        return first ?: if (hedgedYet) null else headTry(url, 2, patient)
+    }
+
+    /** One HEAD request, its status or null; each failed try is logged with its time. */
+    private suspend fun headTry(url: String, attempt: Int, patient: Boolean = false): Int? {
+        val started = System.nanoTime()
+        return try {
+            val request = okhttp3.Request.Builder().head().url(url).build()
+            (if (patient) patientCheckCalls.newCall(request) else checkCalls.newCall(request)).await().use { it.code }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Each failed try, with its time: the first one used to say nothing, and a slow
+            // start could not be explained (FAILURE-MAP weakness 10).
+            val ms = (System.nanoTime() - started) / 1_000_000
+            Log.w(TAG, "HEAD try $attempt of 2 failed after ${StepLog.seconds(ms)}: ${StreamCheck.failureForLog(e)}")
+            if (attempt == 2) reportException(e)
+            null
+        }
     }
 
     /**
@@ -1742,11 +2598,16 @@ object YTPlayerUtils {
         format: PlayerResponse.StreamingData.Format,
         videoId: String
     ): String? {
-        return NewPipeUtils.getStreamUrl(format, videoId)
-            .onFailure {
-                reportException(it)
-            }
-            .getOrNull()
+        val result = NewPipeUtils.getStreamUrl(format, videoId)
+        val failure = result.exceptionOrNull() ?: return result.getOrNull()
+        // The network failed while the script was fetched: thrown, so the walk takes it for no
+        // answer and strikes no client. NewPipe keeps no such failure, nothing to clear.
+        if (failure is java.io.IOException) throw failure
+        reportException(failure)
+        // What NewPipe failed to read it keeps for the life of the process: cleared, at most
+        // every 10 minutes, so the next song tries the script again.
+        if (NewPipeUtils.clearAfterFailure()) Log.w(TAG, "[$videoId] the n step failed, NewPipe's player script is fetched again for the next song")
+        return null
     }
 
     /**
@@ -1754,7 +2615,8 @@ object YTPlayerUtils {
      */
     private fun getWebClientPoTokenOrNull(videoId: String, sessionId: String?): PoTokenResult? {
         if (sessionId == null) {
-            Log.d(TAG, "[$videoId] Session identifier is null")
+            // A warning, so that a report has it: a release build has no debug lines.
+            Log.w(TAG, "[$videoId] No session identifier to make a po token for")
             return null
         }
         try {
@@ -1764,4 +2626,22 @@ object YTPlayerUtils {
         }
         return null
     }
+}
+
+/**
+ * Runs the call on OkHttp's own threads and suspends until it answers. Cancelling the coroutine
+ * cancels the call, which a blocking execute() never noticed: a walk that gave up on a check left
+ * it holding a thread and a connection until its own limits ran out.
+ */
+internal suspend fun okhttp3.Call.await(): okhttp3.Response = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation { runCatching { cancel() } }
+    enqueue(object : okhttp3.Callback {
+        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+            continuation.resume(response) { _, value, _ -> value.close() }
+        }
+
+        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
+            if (continuation.isActive) continuation.resumeWith(Result.failure(e))
+        }
+    })
 }

@@ -7,10 +7,13 @@
 package com.dd3boh.outertune.playback
 
 import android.util.Log
+import com.dd3boh.outertune.engine.HeardSet
+import com.dd3boh.outertune.models.AiFilter
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.playback.queues.Queue
 import com.zionhuang.innertube.models.BrowseEndpoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,6 +52,25 @@ import kotlinx.coroutines.withContext
  * A radio that YouTube answers with nothing but the song it was started from goes on from the
  * songs related to that song ([filled]). It used to stop after it: the queue held that one song,
  * and a queue of one never asks for a next page.
+ *
+ * A radio YouTube gives nothing at all, however it is asked (RadioLadder), goes on from the app's
+ * own picks ([Target.localRadio], LocalRadio), and so does a radio of one with no related songs to
+ * fill it: the queue says so ([Target.pickedByInterTune]). The service gives none in a build without
+ * Unreleased.RADIO_FALLBACK, and a radio YouTube refused is then the song alone, as before.
+ *
+ * A song picked out of a list ([Queue.songPicked]: a row tapped in a playlist, an album, the
+ * library) plays first, and the rest of the list follows the shuffle button as it was at the tap:
+ * shuffled after the song while shuffle is on, which it stays, and in the list's order while it is
+ * off. It used to play the list in its own order from the song, whatever the button said, and turn
+ * shuffle off with it, or leave it showing on over that order when the list refilled a queue of
+ * its own title that had been shuffled (issue #42). A list's Play and Shuffle buttons say
+ * themselves how the list is to play and are no picks. In debug builds a pick also keeps the songs
+ * put in with Play next that have not played yet, right after the picked song ([PlayNextWaiting]).
+ *
+ * A Discover pick's queue holds only songs never heard ([NeverHeardQueue]): what the listener knows is
+ * read once as the song tapped starts, the answer keeps the song tapped and the songs never heard, and
+ * more of the radio's pages, then the songs related to the one tapped, are asked for while too few
+ * pass ([keptNeverHeard]). Every start tells the queue whether it is one ([Target.keepNeverHeard]).
  */
 internal class QueueStart(private val service: Target) {
 
@@ -57,6 +79,15 @@ internal class QueueStart(private val service: Target) {
      * run begins and where it comes back to after each wait, in the order the taps were made.
      */
     private var lastStart = 0L
+
+    /**
+     * A start that does not go through [run] has been made: a song tapped in a listening room, which plays in the queue
+     * playing (RoomTap). A run still waiting for its answer is dropped, as for a newer tap: its answer would load over
+     * that song. Main thread.
+     */
+    fun drop() {
+        lastStart++
+    }
 
     /** What the steps ask of the service. Every call is made on the main thread. */
     interface Target {
@@ -77,7 +108,36 @@ internal class QueueStart(private val service: Target) {
             replace: Boolean,
             startIndex: Int,
             continuationEndpoint: String?,
+            startFirst: Boolean = false,
         ): MultiQueueObject?
+
+        /**
+         * Whether shuffle is on as the listener sees it: the player's flag, or while the player
+         * holds nothing (after a cold start, or once the mini player was swiped away) that of the
+         * queue the board would load, whose flag the shuffle button shows meanwhile.
+         */
+        val shuffleOn: Boolean
+
+        /**
+         * The songs put in with Play next that are still waiting in the queue playing, for a pick
+         * to keep (PlayNextWaiting). Null when there are none, and always while
+         * Unreleased.PLAY_NEXT_STAYS is off. Never throws.
+         */
+        fun playNextWaiting(): PlayNextWaiting.Taken?
+
+        /**
+         * [taken] put into [queue], the queue just made for a pick and not loaded yet, right after
+         * the picked song, and taken out of the queue they waited in when that is another one.
+         * Never throws: whatever fails leaves [queue] as the list made it.
+         */
+        fun keepPlayNext(queue: MultiQueueObject, taken: PlayNextWaiting.Taken)
+
+        /**
+         * [ids], songs of [queue] the listener put in by hand, noted so in its run before it is
+         * loaded: Play next or Add to queue with no queue to go to, whose songs play as a queue of
+         * their own (AdaptiveQueue.Heard.putInByHand). Never throws.
+         */
+        fun putInByHand(queue: MultiQueueObject, ids: List<String>) {}
 
         /** Whether the board holds a queue of this title. */
         fun hasQueue(title: String): Boolean
@@ -109,10 +169,44 @@ internal class QueueStart(private val service: Target) {
          * page fails; never throws.
          */
         suspend fun fetchRelated(seed: MediaMetadata, endpoint: BrowseEndpoint?): List<MediaMetadata>
+
+        /**
+         * The app's own radio from [seed] (LocalRadio), for when YouTube gave it nothing. Asks
+         * nothing of the network, and never throws; none in a build without the fallback.
+         */
+        suspend fun localRadio(seed: MediaMetadata): List<MediaMetadata> = emptyList()
+
+        /** What the queue of [seed]'s own radio is called. */
+        fun localRadioTitle(seed: MediaMetadata): String = seed.title
+
+        /** [queue] was loaded with the app's own picks after its first song: for the queue's line. */
+        fun pickedByInterTune(queue: MultiQueueObject) {}
+
+        /**
+         * Every song the listener knows, read once from the database for the queue of a Discover
+         * pick (NeverHeardQueue, EngineSql.KNOWN_SONGS). Nothing when the read fails; never throws.
+         */
+        suspend fun knownSongs(): HeardSet = HeardSet.EMPTY
+
+        /**
+         * [queue] kept to [heard] from now on, or with null to nothing (NeverHeardQueues): every start
+         * says which, since a queue of the same title is refilled and reused. Never throws.
+         */
+        fun keepNeverHeard(queue: MultiQueueObject, heard: HeardSet?) {}
     }
 
     /**
      * @param origin A PlayOrigin code.
+     * @param beforeStart runs right before each time the player is told to start this queue (once
+     * for a list; for a queue that starts early on its first song, then again for the whole queue),
+     * and never for a start dropped or failed before that. Mix links the current queue to its
+     * playlist there, so its stage is in the chain for the queue's first song: linked after the
+     * start, the first song played without it and its change into the second always stayed plain.
+     * @param byHand the listener put the queue's songs in by hand (Play next or Add to queue with no
+     * queue to go to): they are noted so ([Target.putInByHand]) before the queue loads.
+     * @param neverHeard a Discover pick: the queue holds only songs never heard ([NeverHeardQueue]).
+     * @return whether this queue was started: false for a start dropped for a newer one or for a
+     * service torn down, so the caller leaves alone the queue that plays.
      * @throws Exception whatever the queue's answer failed with. The caller reports it.
      */
     suspend fun run(
@@ -125,7 +219,10 @@ internal class QueueStart(private val service: Target) {
         origin: Int,
         originSlot: Int,
         runId: Long,
-    ) {
+        beforeStart: () -> Unit = {},
+        byHand: Boolean = false,
+        neverHeard: Boolean = false,
+    ): Boolean {
         val number = ++lastStart
         var queueTitle = title
         var q: MultiQueueObject? = null
@@ -136,9 +233,12 @@ internal class QueueStart(private val service: Target) {
         service.boardReady()
         // The board can wait for another caller's load or for a pending queue save, and the
         // service can be torn down meanwhile.
-        if (service.destroyed) return
+        if (service.destroyed) return false
         // Or something else was asked for meanwhile, and this one's song is never loaded.
-        if (number != lastStart) return
+        if (number != lastStart) return false
+        // Read before the board is asked anything, as the button showed it at the tap: see the
+        // class note. Only for a pick; the Shuffle button's own list starts on any song.
+        val pickedShuffled = queue.songPicked && !queue.startShuffled && service.shuffleOn
         if (preloadItem != null) {
             // The temporary title is this tap's alone, so a queue still under it goes first. It is
             // an earlier tap's: one whose answer failed, which leaves its song there alone, or
@@ -162,33 +262,46 @@ internal class QueueStart(private val service: Target) {
             // Started now, while the rest is asked for. Only here, with a song of this queue in
             // the player: a queue that names none leaves the player holding the queue before it,
             // and starting that would play the old song.
+            beforeStart()
             service.start(playWhenReady)
         }
+
+        // What the listener knows, read once for a Discover pick's queue while its song starts.
+        val heard = if (neverHeard) service.knownSongs() else null
+        if (service.destroyed || number != lastStart) return false
+        q?.let { service.keepNeverHeard(it, heard) }
 
         val answer = try {
             withContext(Dispatchers.IO) { queue.getInitialStatus() }
         } catch (e: Exception) {
             // An answer that failed for something no longer wanted is not the listener's to hear
             // about: what they asked for after it reports for itself.
-            if (number != lastStart) return
-            throw e
+            if (number != lastStart) return false
+            if (e is CancellationException) throw e
+            // A radio YouTube gave nothing goes on from the app's own picks, when it has any; the
+            // failure is reported only when it has none, as it always was.
+            val own = if (isRadio && preloadItem != null) ownRadio(preloadItem) else null
+            if (service.destroyed || number != lastStart) return false
+            own ?: throw e
         }
         // The same after the network wait. Nothing below suspends but the filling of a radio of
         // one, which checks both again, and onDestroy runs on the same main thread, so it cannot
         // slip in between.
-        if (service.destroyed) return
+        if (service.destroyed) return false
         // Nor can another tap. One made during the wait has the player now, or will have it when
         // its own answer comes, and this answer is dropped whole: it is not loaded, and it leaves
         // no queue of its own on the board.
         if (number != lastStart) {
             Log.d(TAG, "playQueue: Queue initial status dropped, another queue was asked for since")
-            return
+            return false
         }
-        val initialStatus = if (isRadio && preloadItem != null && answer.items.size == 1) {
-            filled(answer, preloadItem) { !service.destroyed && number == lastStart } ?: return
+        val whole = if (isRadio && preloadItem != null && answer.items.size == 1) {
+            filled(answer, preloadItem) { !service.destroyed && number == lastStart } ?: return false
         } else {
             answer
         }
+        val initialStatus = if (heard == null) whole
+            else keptNeverHeard(whole, preloadItem, queue, heard, isRadio) { !service.destroyed && number == lastStart } ?: return false
         // The queue of one goes once the full queue is loaded, where a queue of the answer's title
         // is on the board already: the board fills that one, and renaming the queue of one as
         // well left two queues of one name, one of them a single song. A radio started twice
@@ -208,18 +321,32 @@ internal class QueueStart(private val service: Target) {
         Log.d(TAG, "playQueue: Queue initial status item count: ${initialStatus.items.size}")
         if (!initialStatus.items.isEmpty()) {
             val (items, start) = initialStatus.withPreload(preloadItem)
+            // The artists of the song this queue starts from count as chosen in it (AiFilter.forQueue).
+            items.getOrNull(start)?.let { song -> AiFilter.startedFrom(song.artists.map { it.id }) }
+            // Taken before the board is asked for the list: a list of the playing queue's own
+            // title refills that queue, and the songs put in with Play next went with its old
+            // songs. A pick names no song early (a ListQueue), so nothing has changed the board
+            // since the tap.
+            val waiting = if (queue.songPicked) service.playNextWaiting() else null
             val full = service.addQueue(
                 queueTitle ?: service.untitled,
                 items,
-                shuffled = queue.startShuffled,
+                shuffled = queue.startShuffled || pickedShuffled,
                 replace = replace || preloadItem != null,
                 startIndex = start,
-                continuationEndpoint = if (isRadio) items.takeLast(4).shuffled().first().id else null // yq?.getContinuationEndpoint()
+                continuationEndpoint = if (isRadio) items.takeLast(4).shuffled().first().id else null, // yq?.getContinuationEndpoint()
+                startFirst = pickedShuffled,
             )
             full?.origin = origin
             full?.originSlot = originSlot
             full?.runId = runId
+            if (full != null) service.keepNeverHeard(full, heard)
+            // Into the queue before it is loaded, so the player gets them with the rest of it.
+            if (full != null && waiting != null) service.keepPlayNext(full, waiting)
+            // Noted before the load as well, which is the first of them becoming current.
+            if (full != null && byHand) service.putInByHand(full, items.map { it.id })
             service.setCurrQueue(full, shouldResume)
+            if (full != null && initialStatus.fromInterTune) service.pickedByInterTune(full)
             // After the load, so the song is never without a queue.
             if (spent) service.dropQueue(PRELOAD_TITLE)
         }
@@ -227,7 +354,9 @@ internal class QueueStart(private val service: Target) {
         // For a queue that had no song to start with, this is its start. After an early start the
         // player is prepared already, and a song that failed to load meanwhile gets its second try
         // here. What it does not do then is play a song paused since the tap: see the class note.
+        beforeStart()
         service.start(if (preloadItem != null) playWhenReady && service.wantsToPlay else playWhenReady)
+        return true
     }
 
     /**
@@ -246,7 +375,66 @@ internal class QueueStart(private val service: Target) {
         // from any other page.
         val more = RadioPage.fresh(related, status.items + seed)
         Log.d(TAG, "playQueue: Radio answered with its own song alone, ${more.size} related songs after it")
-        return if (more.isEmpty()) status else status.copy(items = status.items + more, mediaItemIndex = 0)
+        if (more.isNotEmpty()) return status.copy(items = status.items + more, mediaItemIndex = 0)
+        // Nothing related either: the app's own picks, when it has any.
+        val own = RadioPage.fresh(service.localRadio(seed), status.items + seed)
+        if (!wanted()) return null
+        if (own.isEmpty()) return status
+        Log.d(TAG, "playQueue: Radio of one, ${own.size} of the app's own picks after it")
+        return status.copy(items = status.items + own, mediaItemIndex = 0, fromInterTune = true)
+    }
+
+    /**
+     * [status] kept to the songs [heard] does not know, the song it starts from staying ([seed], the
+     * song tapped), for a Discover pick's queue. While fewer than [NeverHeardQueue.ENOUGH] are left,
+     * the radio's next pages, a few at most, and then the songs related to [seed] as [filled] reads
+     * them. Says in the log how many it passed over. Null when [wanted] says, after a wait, that this
+     * start is no longer wanted.
+     */
+    private suspend fun keptNeverHeard(status: Queue.Status, seed: MediaMetadata?, queue: Queue, heard: HeardSet, isRadio: Boolean, wanted: () -> Boolean): Queue.Status? {
+        var (kept, passedOver) = NeverHeardQueue.status(status, heard, seed?.id)
+        fun few() = kept.items.count { it.id != seed?.id } < NeverHeardQueue.ENOUGH
+        var pages = 0
+        while (few() && pages < NeverHeardQueue.MORE_PAGES && queue.hasNextPage()) {
+            val page = try {
+                withContext(Dispatchers.IO) { queue.nextPage() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "playQueue: Discover queue, a next page failed", e)
+                break
+            }
+            if (!wanted()) return null
+            pages++
+            val more = NeverHeardQueue.keep(RadioPage.fresh(page, kept.items + listOfNotNull(seed)), heard)
+            passedOver += more.passedOver
+            kept = kept.copy(items = kept.items + more.songs)
+        }
+        if (few() && isRadio && seed != null) {
+            val stored = service.storedRelated(seed)
+            if (!wanted()) return null
+            val related = stored.ifEmpty { service.fetchRelated(seed, status.relatedEndpoint) }
+            if (!wanted()) return null
+            val more = NeverHeardQueue.keep(RadioPage.fresh(related, kept.items + seed), heard)
+            passedOver += more.passedOver
+            kept = kept.copy(items = kept.items + more.songs)
+        }
+        // The song tapped is where the queue starts, before what was found for it (withPreload puts
+        // it in the place the answer starts from, over whatever song is there).
+        if (seed != null && kept.items.isNotEmpty() && kept.items.none { it.id == seed.id }) kept = kept.copy(items = listOf(seed) + kept.items, mediaItemIndex = 0)
+        Log.i(TAG, "playQueue: " + NeverHeardQueue.said("its start", kept.items.count { it.id != seed?.id }, passedOver, pages))
+        return kept
+    }
+
+    /**
+     * [seed]'s radio from the app's own picks, for a radio YouTube gave nothing: [seed] and then
+     * them, under [Target.localRadioTitle]. Null when there are none.
+     */
+    private suspend fun ownRadio(seed: MediaMetadata): Queue.Status? {
+        val own = RadioPage.fresh(service.localRadio(seed), listOf(seed))
+        Log.d(TAG, "playQueue: Radio failed, ${own.size} of the app's own picks")
+        if (own.isEmpty()) return null
+        return Queue.Status(service.localRadioTitle(seed), listOf(seed) + own, 0, fromInterTune = true)
     }
 
     companion object {
@@ -255,6 +443,15 @@ internal class QueueStart(private val service: Target) {
 
         /** What the queue of one is called until the queue's answer names it. */
         const val PRELOAD_TITLE = "Radio\u2060temp"
+
+        /**
+         * A queue's title as the queue sheet shows it. The queue of one keeps [PRELOAD_TITLE] for
+         * good when the answer failed, and the sheet said "Radiotemp" over the song left alone
+         * (Val's screen, Discord, 1 Nov 2026): it is shown as that song instead. [song] is asked
+         * only then.
+         */
+        fun shownTitle(title: String, song: () -> String?): String =
+            if (title == PRELOAD_TITLE) song() ?: title else title
 
         /**
          * Whether a player means to play. One the app paused because a song failed still does:

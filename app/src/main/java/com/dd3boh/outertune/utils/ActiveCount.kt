@@ -12,8 +12,11 @@ import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.constants.Polls
+import com.dd3boh.outertune.constants.SettingsCountSentAtKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.constants.UsageCountIdKey
+import com.dd3boh.outertune.constants.UsageCountLastAtKey
 import com.dd3boh.outertune.constants.UsageCountLastDayKey
 import com.dd3boh.outertune.constants.UsageCountPeriodKey
 import com.dd3boh.outertune.extensions.isInternetConnected
@@ -87,8 +90,15 @@ class ActiveCount @Inject constructor(
         if (!Polls.isConfigured) return
         if (!context.dataStore.get(UsageCountEnabledKey, false)) return
 
+        val now = System.currentTimeMillis()
+        // Not right after a weekly settings count, which carries no name: the two are kept apart, the
+        // time they arrive included (SettingsCountTiming). A report only goes once today is counted,
+        // so this waits only on the day somebody turns this on just after one went. The next opening
+        // of the app counts the day.
+        if (Unreleased.SETTINGS_COUNT && SettingsCountTiming.nearReport(now, context.dataStore[SettingsCountSentAtKey])) return
+
         val ping = ActivePeriod.decide(
-            nowMillis = System.currentTimeMillis(),
+            nowMillis = now,
             zone = ZoneId.systemDefault(),
             storedId = context.dataStore.get(UsageCountIdKey, ""),
             storedPeriod = context.dataStore.get(UsageCountPeriodKey, ""),
@@ -131,7 +141,7 @@ class ActiveCount @Inject constructor(
         runCatching {
             client.newCall(
                 Request.Builder()
-                    .url("${Polls.UMAMI_URL}/api/send")
+                    .url("${Polls.COUNT_URL}/api/send")
                     // Must read as a browser. Umami runs bot detection over this and drops what
                     // does not, while still answering 200, which is how the poll sender spent a
                     // week reporting success to an empty dashboard.
@@ -140,7 +150,7 @@ class ActiveCount @Inject constructor(
                     .build()
             ).execute().use { response ->
                 if (!response.isSuccessful) {
-                    Log.w(TAG, "Umami refused the ping: HTTP ${response.code}")
+                    Log.w(TAG, "The counter refused the ping: HTTP ${response.code}")
                     return@use false
                 }
                 true
@@ -156,6 +166,8 @@ class ActiveCount @Inject constructor(
                         it[UsageCountIdKey] = ping.id
                         it[UsageCountPeriodKey] = ping.period
                         it[UsageCountLastDayKey] = ping.day
+                        // Kept on the phone, never sent: the settings count keeps its distance from it.
+                        it[UsageCountLastAtKey] = now
                     }
                 }
                 Log.i(TAG, "Counted ${ping.day}${if (ping.rotated) ", new name for ${ping.period}" else ""}")
@@ -181,6 +193,7 @@ class ActiveCount @Inject constructor(
                 it.remove(UsageCountIdKey)
                 it.remove(UsageCountPeriodKey)
                 it.remove(UsageCountLastDayKey)
+                it.remove(UsageCountLastAtKey)
             }
         }
         Log.i(TAG, "Name forgotten")

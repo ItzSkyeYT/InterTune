@@ -129,7 +129,22 @@ object UpnpDevice {
         return runCatching {
             var baseUri = URI(base.trim())
             if (baseUri.rawPath.isNullOrEmpty()) baseUri = URI("$baseUri/")
-            baseUri.resolve(URI(trimmed.replace(" ", "%20"))).toString()
+            baseUri.resolve(URI(asPath(trimmed).replace(" ", "%20"))).toString()
         }.getOrElse { trimmed }
+    }
+
+    /**
+     * [url] as the reference java.net.URI is to resolve. A UPnP address is an absolute http one or
+     * a path, so anything else is a path relative to the description, and "./" in front says so.
+     * Without it, a colon in the first segment reads as a scheme: a HONOR phone's renderer gives
+     * its control address as "_urn:schemas-upnp-org:service:AVTransport_control" (#336), which
+     * URI refused ("Illegal character in scheme name"), and one beginning "urn:" would have been
+     * taken for an address of its own. Either way the bare text went to every call, and casting
+     * failed at once with "Not a url".
+     */
+    private fun asPath(url: String): String = when {
+        url.isEmpty() || url.startsWith("/") || url.startsWith("./") || url.startsWith("../") -> url
+        url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> url
+        else -> "./$url"
     }
 }

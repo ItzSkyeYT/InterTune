@@ -3,20 +3,31 @@ package com.zionhuang.innertube.pages
 import com.zionhuang.innertube.models.Album
 import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.Artist
+import com.zionhuang.innertube.models.MusicCarouselShelfRenderer
 import com.zionhuang.innertube.models.MusicPlaylistShelfRenderer
 import com.zionhuang.innertube.models.MusicResponsiveHeaderRenderer
 import com.zionhuang.innertube.models.MusicResponsiveListItemRenderer
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.getItems
-import com.zionhuang.innertube.models.oddElements
 import com.zionhuang.innertube.models.response.BrowseResponse
 import com.zionhuang.innertube.models.splitBySeparator
 import com.zionhuang.innertube.utils.parseTime
 
+/**
+ * A row of albums under an album's songs, with the title YouTube gives it. For an album that has other versions it's
+ * "Other versions". For one that has none, YouTube sends "Releases for you" in the same place, other artists' albums,
+ * and the page called those "Other versions" too (#311).
+ */
+data class AlbumShelf(
+    val title: String,
+    val albums: List<AlbumItem>,
+)
+
 data class AlbumPage(
     val album: AlbumItem,
     val songs: List<SongItem>,
-    val otherVersions: List<AlbumItem>,
+    /** The row of other albums under the songs, or null when there is none. */
+    val shelf: AlbumShelf?,
 ) {
     companion object {
         fun getPlaylistId(response: BrowseResponse): String? {
@@ -45,17 +56,9 @@ data class AlbumPage(
         }
 
         fun getArtists(response: BrowseResponse): List<Artist> {
-            val artists = getHeader(response)?.straplineTextOne?.runs?.oddElements()?.map {
-                Artist(
-                    name = it.text,
-                    id = it.navigationEndpoint?.browseEndpoint?.browseId
-                )
-            } ?: response.header?.musicDetailHeaderRenderer?.subtitle?.runs?.splitBySeparator()?.getOrNull(1)?.oddElements()?.map {
-                Artist(
-                    name = it.text,
-                    id = it.navigationEndpoint?.browseEndpoint?.browseId
-                )
-            } ?: emptyList()
+            val artists = PageHelper.artistsIn(getHeader(response)?.straplineTextOne?.runs)
+                ?: PageHelper.artistsIn(response.header?.musicDetailHeaderRenderer?.subtitle?.runs?.splitBySeparator()?.getOrNull(1))
+                ?: emptyList()
 
             return artists
         }
@@ -67,6 +70,14 @@ data class AlbumPage(
                 tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
             val header = section?.musicResponsiveHeaderRenderer
             return header
+        }
+
+        /** A row of albums with YouTube's own title for it, as an artist's page has them: none without a title or an album. */
+        fun getShelf(renderer: MusicCarouselShelfRenderer): AlbumShelf? {
+            val title = renderer.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.joinToString("") { it.text }
+            val albums = renderer.contents.mapNotNull { it.musicTwoRowItemRenderer }
+                .mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
+            return if (title.isNullOrBlank() || albums.isEmpty()) null else AlbumShelf(title, albums)
         }
 
         /**

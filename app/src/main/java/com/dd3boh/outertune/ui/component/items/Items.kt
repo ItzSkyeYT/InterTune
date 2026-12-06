@@ -9,7 +9,6 @@
 
 package com.dd3boh.outertune.ui.component.items
 
-import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
@@ -42,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.Explicit
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.LibraryAddCheck
@@ -59,6 +59,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -66,11 +67,15 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +88,7 @@ import coil3.compose.AsyncImage
 import coil3.imageLoader
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.LocalDatabase
+import com.dd3boh.outertune.LocalDontPlay
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
@@ -115,8 +121,40 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
+import kotlinx.coroutines.flow.flowOf
+import com.dd3boh.outertune.ui.utils.collectWhileShown
 
 const val ActiveBoxAlpha = 0.6f
+
+/**
+ * How strong a song the listener chose not to play (DontPlay) shows in a list: half, as a row of
+ * Settings that is off does (Preference), so it reads as a song that is switched off. It is still
+ * listed, still tappable, and still played when picked.
+ */
+const val DontPlayAlpha = 0.5f
+
+/**
+ * [on] for a song not to play: its picture, title and line at [DontPlayAlpha]. A layer only, so
+ * nothing in the row moves or changes size, and the buttons at the end of the row stay as they are.
+ */
+fun Modifier.dontPlayDim(on: Boolean): Modifier = if (on) alpha(DontPlayAlpha) else this
+
+/**
+ * [said] (R.string.dont_play_state) for a song not to play: what TalkBack says of it besides its title, since half
+ * strength is only seen. On the row or tile its tap is on, as a state, so nothing on screen changes. Nothing for any
+ * other song.
+ */
+fun Modifier.dontPlaySaid(said: String?): Modifier = if (said != null) semantics { stateDescription = said } else this
+
+/**
+ * Whether the listener chose not to play this song, this upload or another of it (DontPlay),
+ * asked of the set the whole app follows once (LocalDontPlay).
+ */
+@Composable
+fun rememberIsDontPlay(id: String, title: String, artist: String?): Boolean {
+    val dontPlay = LocalDontPlay.current
+    return remember(dontPlay, id, title, artist) { dontPlay.covers(id, title, artist) }
+}
 
 // Basic list item
 @Composable
@@ -129,10 +167,15 @@ inline fun ListItem(
     isSelected: Boolean? = false,
     isActive: Boolean = false,
     isAvailable: Boolean = true,
+    /** A song the listener chose not to play (DontPlay): shown switched off, unless it is the one playing. */
+    isDontPlay: Boolean = false,
 ) {
+    // Picked by hand and playing, it is on: only a song waiting in the list is shown off.
+    val switchedOff = isDontPlay && !isActive
+    val offSaid = if (switchedOff) stringResource(R.string.dont_play_state) else null
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = if (isActive) {
+        modifier = (if (isActive) {
             modifier // playing highlight
                 .height(ListItemHeight)
                 .padding(horizontal = 8.dp)
@@ -152,10 +195,10 @@ inline fun ListItem(
             modifier // default
                 .height(ListItemHeight)
                 .padding(horizontal = 8.dp)
-        }
+        }).dontPlaySaid(offSaid)
     ) {
         Box(
-            modifier = Modifier.padding(6.dp),
+            modifier = Modifier.padding(6.dp).dontPlayDim(switchedOff),
             contentAlignment = Alignment.Center
         ) {
             thumbnailContent()
@@ -185,6 +228,7 @@ inline fun ListItem(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 6.dp)
+                .dontPlayDim(switchedOff)
         ) {
             Text(
                 text = title,
@@ -216,6 +260,7 @@ fun ListItem(
     trailingContent: @Composable RowScope.() -> Unit = {},
     isSelected: Boolean? = false,
     isActive: Boolean = false,
+    isDontPlay: Boolean = false,
 ) = ListItem(
     title = title,
     subtitle = {
@@ -235,7 +280,8 @@ fun ListItem(
     trailingContent = trailingContent,
     modifier = modifier,
     isSelected = isSelected,
-    isActive = isActive
+    isActive = isActive,
+    isDontPlay = isDontPlay
 )
 
 @Composable
@@ -247,7 +293,12 @@ fun GridItem(
     thumbnailContent: @Composable BoxWithConstraintsScope.() -> Unit,
     thumbnailRatio: Float = 1f,
     fillMaxWidth: Boolean = false,
+    /** A song the listener chose not to play (DontPlay): the whole tile shown switched off. */
+    isDontPlay: Boolean = false,
+    /** Under the line that holds the badges and the subtitle: what a tile says beyond them. */
+    below: @Composable () -> Unit = {},
 ) {
+    val offSaid = if (isDontPlay) stringResource(R.string.dont_play_state) else null
     Column(
         modifier = if (fillMaxWidth) {
             modifier
@@ -257,7 +308,7 @@ fun GridItem(
             modifier
                 .padding(12.dp)
                 .width(GridThumbnailHeight * thumbnailRatio)
-        }
+        }.dontPlayDim(isDontPlay).dontPlaySaid(offSaid)
     ) {
         BoxWithConstraints(
             modifier = if (fillMaxWidth) {
@@ -279,6 +330,8 @@ fun GridItem(
 
             subtitle()
         }
+
+        below()
     }
 }
 
@@ -292,6 +345,10 @@ fun GridItem(
  *
  * [titleSize] is for such tiles side by side: handed the same one, their titles all take the
  * size of the one that needs the smallest.
+ *
+ * [lines] go under the subtitle, each on a line of its own and in its style: the plays under a
+ * most played album, the plays and the time under a most played artist (StatsScreen). A line is
+ * never wrapped, so a tile's numbers stay one under the other at any font size.
  */
 @Composable
 fun GridItem(
@@ -304,6 +361,8 @@ fun GridItem(
     fillMaxWidth: Boolean = false,
     shrinks: Boolean = false,
     titleSize: SameTextSize? = null,
+    isDontPlay: Boolean = false,
+    lines: List<String> = emptyList(),
 ) = GridItem(
     modifier = modifier,
     title = {
@@ -346,7 +405,19 @@ fun GridItem(
     },
     thumbnailContent = thumbnailContent,
     thumbnailRatio = thumbnailRatio,
-    fillMaxWidth = fillMaxWidth
+    fillMaxWidth = fillMaxWidth,
+    isDontPlay = isDontPlay,
+    below = {
+        lines.forEach { line ->
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 )
 
 @Composable
@@ -360,6 +431,8 @@ fun MediaMetadataListItem(
     showInLibraryIcon: Boolean = true,
     showDownloadIcon: Boolean = true,
     preferredSize: Int,
+    /** A song the adaptive queue put in that has not played yet: a small mark first among the badges. */
+    isNew: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) = ListItem(
     title = mediaMetadata.title,
@@ -368,8 +441,20 @@ fun MediaMetadataListItem(
         makeTimeString(mediaMetadata.duration * 1000L)
     ),
     badges = {
-        if (showLikedIcon && mediaMetadata.liked) {
-            Icon.Favorite()
+        // In the subtitle's line, where the heart and the library marks are, so the thumbnail, the
+        // title, the menu and the drag handle stay where they always are.
+        if (isNew) {
+            Icon.NewPick()
+        }
+        if (showLikedIcon) {
+            // The like as stored, as it changes: a like from the queue's menu (#219) or the player's
+            // heart shows on the row at once. The queue's own copy of the song keeps the like it had
+            // when the queue was made, and only stands in for a song with no row yet.
+            val database = LocalDatabase.current
+            val storedLike by remember(mediaMetadata.id) { database.songLiked(mediaMetadata.id) }.collectAsState(initial = null)
+            if (storedLike ?: mediaMetadata.liked) {
+                Icon.Favorite()
+            }
         }
         if (showInLibraryIcon && mediaMetadata.isLocal) {
             Icon.FolderCopy()
@@ -377,7 +462,10 @@ fun MediaMetadataListItem(
             Icon.Library()
         }
         if (showDownloadIcon && !mediaMetadata.isLocal) {
-            val download by LocalDownloadUtil.current.getDownload(mediaMetadata.id).collectAsState(initial = null)
+            // Kept for the row. getDownload makes a new flow at each call, and with a new one each
+            // time the row was composed, its watch on the download started over every time.
+            val downloadUtil = LocalDownloadUtil.current
+            val download by remember(mediaMetadata.id) { downloadUtil.getDownload(mediaMetadata.id) }.collectAsState(initial = null)
             Icon.Download(download)
         }
     },
@@ -395,6 +483,7 @@ fun MediaMetadataListItem(
     modifier = modifier,
     isSelected = isSelected,
     isActive = isActive,
+    isDontPlay = rememberIsDontPlay(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.firstOrNull()?.name),
 )
 
 @Composable
@@ -430,8 +519,11 @@ fun YouTubeListItem(
     isSelected: Boolean = false,
     badges: @Composable RowScope.() -> Unit = {
         val database = LocalDatabase.current
-        val song by remember(item.id) { database.song(item.id) }.collectAsState(initial = null)
-        val album by remember(item.id) { database.album(item.id) }.collectAsState(initial = null)
+        // Each kind of item asks its own table and no other: a song its song, an album its album.
+        // Every item asked both, whatever it was, so a list of artists or playlists kept two
+        // queries open for each row, run again at every change to either table.
+        val song by remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectWhileShown(null)
+        val album by remember(item.id) { if (item is AlbumItem) database.album(item.id) else flowOf(null) }.collectWhileShown(null)
 
         if (item is SongItem && song?.song?.liked == true ||
             item is AlbumItem && album?.album?.bookmarkedAt != null
@@ -445,7 +537,7 @@ fun YouTubeListItem(
             Icon.Library()
         }
         if (item is SongItem) {
-            val downloads by LocalDownloadUtil.current.downloads.collectAsState()
+            val downloads by LocalDownloadUtil.current.downloads.collectWhileShown()
             Icon.Download(downloads[item.id])
         }
     },
@@ -453,6 +545,7 @@ fun YouTubeListItem(
     isPlaying: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
+    val dontPlay = item is SongItem && rememberIsDontPlay(item.id, item.title, item.artists.firstOrNull()?.name)
     ListItem(
         title = item.title,
         subtitle = when (item) {
@@ -486,6 +579,7 @@ fun YouTubeListItem(
         modifier = modifier,
         isSelected = isSelected,
         isActive = isActive,
+        isDontPlay = dontPlay,
     )
 }
 
@@ -496,8 +590,9 @@ fun YouTubeGridItem(
     coroutineScope: CoroutineScope? = null,
     badges: @Composable RowScope.() -> Unit = {
         val database = LocalDatabase.current
-        val song by remember(item.id) { database.song(item.id) }.collectAsState(initial = null)
-        val album by remember(item.id) { database.album(item.id) }.collectAsState(initial = null)
+        // Each kind of item asks its own table and no other, as YouTubeListItem's do.
+        val song by remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectWhileShown(null)
+        val album by remember(item.id) { if (item is AlbumItem) database.album(item.id) else flowOf(null) }.collectWhileShown(null)
 
         if (item is SongItem && song?.song?.liked == true ||
             item is AlbumItem && album?.album?.bookmarkedAt != null
@@ -511,7 +606,7 @@ fun YouTubeGridItem(
             Icon.Library()
         }
         if (item is SongItem) {
-            val downloads by LocalDownloadUtil.current.downloads.collectAsState()
+            val downloads by LocalDownloadUtil.current.downloads.collectWhileShown()
             Icon.Download(downloads[item.id])
         }
     },
@@ -587,6 +682,7 @@ fun YouTubeGridItem(
     },
     thumbnailRatio = thumbnailRatio,
     fillMaxWidth = fillMaxWidth,
+    isDontPlay = item is SongItem && !isActive && rememberIsDontPlay(item.id, item.title, item.artists.firstOrNull()?.name),
     modifier = modifier
 )
 
@@ -674,7 +770,6 @@ fun YouTubeCardItem(
     }
 }
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun ItemThumbnail(
     thumbnailUrl: String?,
@@ -685,24 +780,12 @@ fun ItemThumbnail(
     shape: Shape,
     modifier: Modifier = Modifier,
     albumIndex: Int? = null,
+    /** Fit, as every cover is drawn; Crop for a picture that is not square, such as a video's frame. */
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val context = LocalContext.current
 
-    BoxWithConstraints(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-    ) {
-        /**
-         * Fall back to the size this thumbnail is actually being drawn at when the caller does not
-         * name one. [AlbumGridItem] and friends did not, so [preferredSize] stayed -1, and
-         * LocalArtworkPathKeyer builds its cache key as "path;x;y" -- meaning every size shared the
-         * single key "path;-1;-1". Coil samples a bitmap down to whichever view asked first, so a
-         * 48dp list row could poison the entry that a 96dp grid cell then upscaled. Sizing the key
-         * per use gives each one its own entry.
-         */
-        val drawnPx = with(LocalDensity.current) { minOf(maxWidth, maxHeight).roundToPx() }
-        val artSize = if (preferredSize > 0) preferredSize else drawnPx
-
+    val content: @Composable (artSize: Int) -> Unit = { artSize ->
         AsyncImage(
             imageLoader = context.imageLoader,
             model = if (thumbnailUrl?.startsWith("/storage") == true) {
@@ -712,6 +795,7 @@ fun ItemThumbnail(
             },
 //            placeholder = rememberVectorPainter(placeholderIcon),
             contentDescription = null,
+            contentScale = contentScale,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
@@ -766,6 +850,33 @@ fun ItemThumbnail(
                 )
         )
     }
+
+    // The size it is drawn at is only wanted for a cover on the phone that no size was asked for:
+    // measured for that alone, and every other thumbnail is a plain Box. A BoxWithConstraints
+    // around each one, a second composition for every row of every list, was for this.
+    if (thumbnailUrl?.startsWith("/storage") == true && preferredSize <= 0) {
+        BoxWithConstraints(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+        ) {
+            /**
+             * Fall back to the size this thumbnail is actually being drawn at when the caller does not
+             * name one. [AlbumGridItem] and friends did not, so [preferredSize] stayed -1, and
+             * LocalArtworkPathKeyer builds its cache key as "path;x;y" -- meaning every size shared the
+             * single key "path;-1;-1". Coil samples a bitmap down to whichever view asked first, so a
+             * 48dp list row could poison the entry that a 96dp grid cell then upscaled. Sizing the key
+             * per use gives each one its own entry.
+             */
+            content(with(LocalDensity.current) { minOf(maxWidth, maxHeight).roundToPx() })
+        }
+    } else {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = modifier
+        ) {
+            content(preferredSize)
+        }
+    }
 }
 
 @Composable
@@ -799,6 +910,19 @@ fun BoxScope.AlbumPlayButton(
 }
 
 object Icon {
+    /** A song the adaptive queue put in, the adaptive queue's own icon in the secondary colour. */
+    @Composable
+    fun NewPick() {
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = stringResource(R.string.adaptive_pick_mark),
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier
+                .size(18.dp)
+                .padding(end = 2.dp)
+        )
+    }
+
     @Composable
     fun Favorite() {
         Icon(

@@ -75,6 +75,26 @@ object StreamFamily {
      * A call for a web client's address is made with its page's headers, whichever client of
      * these makes it: see [WebStreamHeaders.on].
      */
+    /**
+     * The client the player streams a song with. A connection left idle is not used again after a
+     * few seconds: one that the network dropped without a word takes the request and never
+     * answers, and the song sat silent until the read gave up (his phone, 20 Oct 2026: a new
+     * connection answered at once each time). A stream that stops coming in is cut after 8 s,
+     * so the player asks again instead of waiting.
+     */
+    fun streamClient(proxy: java.net.Proxy?): OkHttpClient = OkHttpClient.Builder()
+        .proxy(proxy)
+        .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .connectionPool(okhttp3.ConnectionPool(4, 5, java.util.concurrent.TimeUnit.SECONDS))
+        // A server that gives no answer: the address's second server instead (StreamNodes, #353).
+        .addInterceptor(StreamNodes.interceptor)
+        // A song's bytes are always asked for with a range: see StreamRange.
+        .addInterceptor(StreamRange.interceptor)
+        // A stream made to stop or be refused on purpose, in a debug build only: see FaultInjection.
+        .apply { if (FaultInjection.enabled) addInterceptor(FaultInjection.interceptor(FaultInjection.Target.STREAM)) }
+        .build()
+
     class Calls(private val base: OkHttpClient, private val system: Dns = Dns.SYSTEM) : Call.Factory {
         private val overV4 by lazy { keepingTo(IpFamily.V4) }
         private val overV6 by lazy { keepingTo(IpFamily.V6) }
@@ -91,7 +111,46 @@ object StreamFamily {
             }
         }
 
+        /** The calls made and not yet given up, held weakly: a finished call is let go. */
+        private val made = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Call, Boolean>())
+
+        /**
+         * The reads of a song made beside these calls but not through them: SABR's, whose requests
+         * go out on a client of its own. Cut with the calls by [cancelInFlight] while they are
+         * open, each by the [java.io.Closeable] it gave. Out of reach, a SABR read stayed blocked
+         * through the stall watch's first step, its address was forgotten at the second while it
+         * still waited, and the song was given up at the third.
+         */
+        private val alongside = java.util.concurrent.ConcurrentHashMap.newKeySet<java.io.Closeable>()
+
         override fun newCall(request: Request): Call =
             clientFor(request.url.toString()).newCall(WebStreamHeaders.on(request))
+                .also { synchronized(made) { made += it } }
+
+        /** [cut] is called by [cancelInFlight] until the handle returned is closed, which a read does at its own close. */
+        fun cutAlongside(cut: java.io.Closeable): java.io.Closeable {
+            alongside += cut
+            return java.io.Closeable { alongside -= cut }
+        }
+
+        /**
+         * Cancels every call still out, so a read blocked on a connection that went silent throws
+         * at once and the player asks again on a new one, from the same byte, and cuts the reads
+         * made beside them ([cutAlongside]) the same way. Call.cancel is safe from any thread, and
+         * does nothing to a call already done. For the stall watch, on the player's own calls
+         * only. Returns how many were cancelled or cut.
+         */
+        fun cancelInFlight(): Int {
+            val calls = synchronized(made) {
+                val out = made.filterNot { it.isCanceled() }
+                out.forEach { it.cancel() }
+                made.clear()
+                out.size
+            }
+            val reads = alongside.toList()
+            alongside.removeAll(reads.toSet())
+            reads.forEach { runCatching { it.close() } }
+            return calls + reads.size
+        }
     }
 }

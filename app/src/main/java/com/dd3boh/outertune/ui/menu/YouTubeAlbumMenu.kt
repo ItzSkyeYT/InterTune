@@ -38,7 +38,8 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.toMediaMetadata
-import com.dd3boh.outertune.models.withArtistIds
+import com.dd3boh.outertune.models.viewRoute
+import com.dd3boh.outertune.models.viewable
 import com.dd3boh.outertune.playback.queues.YouTubeAlbumRadio
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
@@ -52,6 +53,10 @@ import com.dd3boh.outertune.utils.reportException
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.AlbumItem
 import kotlinx.coroutines.flow.first
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.dd3boh.outertune.ui.component.tapTick
+import com.dd3boh.outertune.ui.player.likeName
+import com.dd3boh.outertune.utils.urlEncode
 
 @Composable
 fun YouTubeAlbumMenu(
@@ -77,7 +82,7 @@ fun YouTubeAlbumMenu(
     var showSelectArtistDialog by rememberSaveable {
         mutableStateOf(false)
     }
-    val artists = remember(albumItem) { albumItem.artists.orEmpty().withArtistIds() }
+    val artists = remember(albumItem) { albumItem.artists.orEmpty().viewable() }
 
     // The page's songs, for Play next and Add to queue while the album is not stored yet: they
     // acted on the stored album alone, and did nothing until the write below had landed.
@@ -118,8 +123,10 @@ fun YouTubeAlbumMenu(
         item = albumItem,
         badges = {},
         trailingContent = {
+            val haptic = LocalHapticFeedback.current
             IconButton(
                 onClick = {
+                    haptic.tapTick()
                     database.query {
                         album?.album?.toggleLike()?.let(::update)
                     }
@@ -128,7 +135,7 @@ fun YouTubeAlbumMenu(
                 Icon(
                     painter = painterResource(if (album?.album?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
                     tint = if (album?.album?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                    contentDescription = null
+                    contentDescription = likeName(album?.album?.bookmarkedAt != null)
                 )
             }
         }
@@ -137,6 +144,7 @@ fun YouTubeAlbumMenu(
     HorizontalDivider()
 
     GridMenu(
+        kind = MenuKind.ALBUM,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -190,12 +198,19 @@ fun YouTubeAlbumMenu(
                 title = R.string.view_artist
             ) {
                 if (artists.size == 1) {
-                    navController.navigate("artist/${artists[0].id}")
+                    artists[0].viewRoute { it.urlEncode() }?.let { navController.navigate(it) }
                     onDismiss()
                 } else {
                     showSelectArtistDialog = true
                 }
             }
+        } else {
+            // No artist to go to: the entry stays, greyed out, and says so (#150).
+            GridMenuItem(
+                icon = R.drawable.artist,
+                title = R.string.no_artist_found,
+                enabled = false
+            ) {}
         }
         GridMenuItem(
             icon = Icons.Rounded.Share,
@@ -213,6 +228,7 @@ fun YouTubeAlbumMenu(
 
     if (showChooseQueueDialog) {
         AddToQueueDialog(
+            songs = { songsToQueue },
             onAdd = { queueName ->
                 songsToQueue.takeIf { it.isNotEmpty() }?.let { songs ->
                     val q = playerConnection.service.queueBoard.addQueue(
@@ -233,14 +249,20 @@ fun YouTubeAlbumMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = album?.songs?.map { it.id }.orEmpty(),
-            onPreAdd = { playlist ->
-                playlist.playlist.browseId?.let { playlistId ->
-                    album?.album?.playlistId?.let { addPlaylistId ->
-                        YouTube.addPlaylistToPlaylist(playlistId, addPlaylistId)
-                    }
+            // No push of the whole list to YouTube here: it ran before the duplicates question and
+            // ignored its answer (Cancel still added everything after the next sync), and the dialog
+            // pushes each song it adds itself. PlaylistMenu dropped the same push on 28 Sep 2026.
+            // The page's songs while the album is not stored yet, as Play next and Add to queue
+            // have them, written before this returns (#62). From the stored album alone a pick made
+            // before the page's write landed, or on a slow network, added nothing, and the picker
+            // closed as if it had worked (UI scan, 5 Nov 2026).
+            songIds = null,
+            onPreAdd = {
+                val toAdd = songsToQueue
+                database.transactionNow {
+                    toAdd.forEach(::insert)
                 }
-                emptyList()
+                toAdd.map { it.id }
             },
             onDismiss = { showChoosePlaylistDialog = false }
         )
@@ -250,7 +272,8 @@ fun YouTubeAlbumMenu(
         ArtistDialog(
             navController = navController,
             artists = artists,
-            onDismiss = { showSelectArtistDialog = false }
+            onDismiss = { showSelectArtistDialog = false },
+            onOpened = onDismiss,
         )
     }
 }

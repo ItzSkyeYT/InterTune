@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.db
 
+import com.dd3boh.outertune.constants.SignalKind
+
 /**
  * Reads of the listen log that decide what a play is, kept as constants so ListenDao and
  * ListenSqlTest run the same text, the way [StatsSql] is.
@@ -41,4 +43,63 @@ object ListenSql {
           AND ((l.startedAt >= :dayAgo AND l.playedMs >= 30000 AND ((l.durationMs > 0 AND l.playedMs * 20 >= l.durationMs * 9) OR (l.durationMs <= 0 AND l.playedMs >= 120000)))
             OR l.sessionId = :sessionId)
     """
+
+    /**
+     * Takes back the newest signal of :kind about :songId noted at :since or later: Undo of a song
+     * taken out of the queue takes back the REMOVED_FROM_QUEUE noted for it. One row, the newest, so
+     * a second removal of the same song that is not undone keeps its own.
+     */
+    const val DROP_LAST_SIGNAL = """
+        DELETE FROM listen_signal WHERE id = (
+            SELECT id FROM listen_signal WHERE songId = :songId AND kind = :kind AND at >= :since ORDER BY id DESC LIMIT 1
+        )
+    """
+
+    // ---- 0.13.5's recorder: what the 0.14 engine will learn from, kept on the phone and read by nothing yet.
+
+    /** A song's like as stored, for an unlike's row: whether it is liked, and its date as Converters stores it. */
+    const val LIKE_OF = "SELECT liked, likedDate FROM song WHERE id = :songId"
+
+    /**
+     * Adds [ms] to the time on screen of the card in [slot] of build [buildId] (a build has one impression a slot). By
+     * the build and the slot rather than the impression's id, so time measured before the insert that names it has run
+     * still lands, on the same serial executor, after it.
+     */
+    const val ADD_VISIBLE_MS = "UPDATE impression SET visibleMs = visibleMs + :ms WHERE buildId = :buildId AND slot = :slot AND :ms > 0"
+
+    /**
+     * The kinds of listen_signal that only the recorder writes, from 0.13.5 on: a card taken away, Play next, Add to
+     * queue, an unlike. Its upkeep lets go of these and of nothing else of the log.
+     */
+    const val RECORDED_KINDS = "${SignalKind.CARD_DISMISSED}, ${SignalKind.PLAY_NEXT}, ${SignalKind.ADD_TO_QUEUE}, ${SignalKind.UNLIKE}"
+
+    /**
+     * How long the recorder keeps the rows of its own kinds: the newest 180 days (his word of 5 Dec 2026 on the plan's
+     * "the newest 90 days, a few megabytes at most": "I think it should be 180 days instead"). What it adds to rows the
+     * app always kept, a play's output, a card's time on screen, a playlist entry's date, lives as long as that row, as
+     * the rest of the log does. And no card ever goes: How it's doing counts every card ever seen, and Rebuild, Forget
+     * this session and Forget today replay every card the learning took in.
+     */
+    const val RECORDED_DAYS = 180
+
+    /**
+     * And at most this many of those rows, whatever their age, so a phone that puts whole playlists in the queue every
+     * day (a row a song) stays at a few megabytes: about 74 bytes a row with its indices (RecorderSizeTest), some 3.7 MB
+     * at the cap. One phone at the notes' rate writes about 2,000 in 180 days, some 150 KB.
+     */
+    const val RECORDED_CAP = 50_000
+
+    /** The recorder's rows noted before :before (the index on `at` finds them). */
+    const val TRIM_OLD_RECORDED = "DELETE FROM listen_signal WHERE kind IN ($RECORDED_KINDS) AND at < :before"
+
+    /** The recorder's rows beyond the newest :cap of them, by id (ids only grow). With fewer, the inner select is empty. */
+    const val TRIM_RECORDED_OVER_CAP = """
+        DELETE FROM listen_signal
+        WHERE kind IN ($RECORDED_KINDS)
+          AND id <= (SELECT id FROM listen_signal WHERE kind IN ($RECORDED_KINDS) ORDER BY id DESC LIMIT 1 OFFSET :cap)
+    """
+
+    /** How many days a like stored at [likedDate] had stood at [nowStored], both as Converters stores them; -1 with no date. */
+    fun daysLiked(likedDate: Long?, nowStored: Long): Float =
+        if (likedDate == null) -1f else ((nowStored - likedDate).coerceAtLeast(0L) / 86_400_000.0).toFloat()
 }

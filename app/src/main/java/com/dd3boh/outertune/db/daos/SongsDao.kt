@@ -12,8 +12,14 @@ import com.dd3boh.outertune.constants.SongSortType
 import com.dd3boh.outertune.db.DownloadSql
 import com.dd3boh.outertune.db.FavouritesSql
 import com.dd3boh.outertune.db.LibrarySql
+import com.dd3boh.outertune.db.LocalFolderDates
+import com.dd3boh.outertune.db.LocalSongFile
 import com.dd3boh.outertune.db.LocalSql
+import com.dd3boh.outertune.db.RecommendationSql
+import com.dd3boh.outertune.db.RecordedDownload
+import com.dd3boh.outertune.db.StatsSql
 import com.dd3boh.outertune.db.entities.PlayCountEntity
+import com.dd3boh.outertune.db.entities.PlayedSong
 import com.dd3boh.outertune.db.entities.SimilarSong
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongEntity
@@ -42,7 +48,7 @@ interface SongsDao {
             FROM (
                 SELECT songId, SUM(playTime) AS totalPlayTime
                 FROM event
-                WHERE timestamp > :fromTimeStamp
+                WHERE timestamp > :fromTimeStamp AND ${RecommendationSql.LEARNED_FROM}
                 GROUP BY songId
                 ORDER BY totalPlayTime DESC
                 LIMIT :limit
@@ -51,7 +57,24 @@ interface SongsDao {
             JOIN song ON song.id = ranked.songId
             ORDER BY ranked.totalPlayTime DESC
         """
+
+        /**
+         * The songs the listener chose, which the AI filter never touches (AiFilter.chosenSongs):
+         * in the library, liked or downloaded, or in a playlist they made. A playlist they made is
+         * an editable one, on the phone or on their account, not one of somebody else's they saved.
+         */
+        const val CHOSEN_SONG_IDS = """
+            SELECT id FROM song WHERE inLibrary IS NOT NULL OR liked = 1 OR dateDownload IS NOT NULL
+            UNION
+            SELECT playlist_song_map.songId FROM playlist_song_map
+            JOIN playlist ON playlist.id = playlist_song_map.playlistId
+            WHERE playlist.isEditable = 1
+        """
     }
+
+    /** [CHOSEN_SONG_IDS], followed. Read only while the AI filter is on (App). */
+    @Query(CHOSEN_SONG_IDS)
+    fun chosenSongIds(): Flow<List<String>>
 
     // region Gets
     @Transaction
@@ -67,6 +90,10 @@ interface SongsDao {
     @Query("SELECT * FROM song WHERE id = :songId")
     fun songRow(songId: String?): SongEntity?
 
+    /** Whether a song is liked, as it changes, and nothing else of the row: for the widget's heart. Null when it is not stored. */
+    @Query("SELECT liked FROM song WHERE id = :songId")
+    fun songLiked(songId: String): Flow<Boolean?>
+
     /** The names of a song's artists in the order the song lists them, read once like [songRow]. */
     @Query(
         "SELECT artist.name FROM song_artist_map JOIN artist ON artist.id = song_artist_map.artistId " +
@@ -74,8 +101,12 @@ interface SongsDao {
     )
     fun artistNamesOf(songId: String): List<String>
 
+    /** A song's place in an album, from 0, as the album's page listed it. Read once like [songRow]. */
+    @Query("SELECT `index` FROM song_album_map WHERE songId = :songId AND albumId = :albumId")
+    fun albumIndexOf(songId: String, albumId: String): Int?
+
     @Transaction
-    @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND (inLibrary IS NOT NULL OR dateDownload IS NOT NULL) LIMIT :previewSize")
+    @Query(LibrarySql.SEARCH_SONGS)
     fun searchSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 
     @Transaction
@@ -105,6 +136,11 @@ interface SongsDao {
     @Transaction
     @Query(MOST_PLAYED_SONGS)
     fun mostPlayedSongs(fromTimeStamp: Long, limit: Int = 6, offset: Int = 0): Flow<List<Song>>
+
+    /** The Stats page's list, each song with its plays in the period: see [StatsSql.MOST_PLAYED_SONGS]. */
+    @Transaction
+    @Query(StatsSql.MOST_PLAYED_SONGS)
+    fun statsMostPlayedSongs(fromTimeStamp: Long, limit: Int = 6): Flow<List<PlayedSong>>
 
     @Query("SELECT sum(count) from playCount WHERE song = :songId")
     fun getLifetimePlayCount(songId: String?): Int
@@ -263,6 +299,20 @@ interface SongsDao {
     @Query("SELECT count(*) FROM song WHERE isLocal = 1 and inLibrary IS NOT NULL AND localpath LIKE :path || '%'")
     fun localSongCountInPath(path: String): Flow<Int>
 
+    /** See LocalSql.SONGS_TO_REREAD and TrackTagReread. */
+    @Query(LocalSql.SONGS_TO_REREAD)
+    fun localSongsToReread(afterId: String, limit: Int): List<LocalSongFile>
+
+    /** See LocalSql.SET_TRACK_TAGS. */
+    @Query(LocalSql.SET_TRACK_TAGS)
+    fun setTrackTags(id: String, track: Int?, disc: Int?)
+
+    /** The folders under [dir] that hold local songs, with their newest dates: see LocalSql.LOCAL_FOLDER_DATES. */
+    fun localFolderDates(dir: String): List<LocalFolderDates> = _localFolderDates(fixFilePath(dir))
+
+    @Query(LocalSql.LOCAL_FOLDER_DATES)
+    fun _localFolderDates(filter: String): List<LocalFolderDates>
+
     /**
      * Local songs sharing a file, for the scan's duplicate sweep, which deletes all but one. Local
      * songs only: a download in a scan folder is also a local song with the same path, and the
@@ -366,6 +416,14 @@ interface SongsDao {
     @Query("SELECT * FROM song WHERE isLocal = 0 AND dateDownload IS NOT NULL")
     fun downloadedOrQueuedSongs(): Flow<List<Song>>
 
+    /**
+     * The downloads as the database records them, read once: shown until the download folders have
+     * been listed since the start (DownloadShown). A plain read rather than a Flow's first value, with
+     * no relations: it is asked as early as the start allows, before the listing.
+     */
+    @Query(DownloadSql.RECORDED)
+    fun recordedDownloads(): List<RecordedDownload>
+
     @Transaction
     @Query("SELECT * FROM song WHERE isLocal = 0 AND dateDownload IS NULL AND localPath IS NULL")
     fun downloadRelinkableSongs(): Flow<List<Song>>
@@ -388,6 +446,14 @@ interface SongsDao {
     /** See DownloadSql. */
     @Query(DownloadSql.CLEAR_SENTINELS)
     fun clearDownloadSentinels()
+
+    /** See DownloadSql. */
+    @Query(DownloadSql.SONGS_WITH_COVER)
+    fun songsWithCover(url: String): List<String>
+
+    /** See DownloadSql. */
+    @Query(DownloadSql.LIKED_SONG_IDS)
+    fun likedSongIds(): List<String>
     // endregion
 
     // region Downloaded Songs Sort
@@ -494,6 +560,10 @@ interface SongsDao {
 
     @Query("UPDATE song SET liked = 0, likedDate = null WHERE id = :songId")
     fun removeLike(songId: String)
+
+    /** Undo of a local song's Remove from library (LocalRemoval): the three values it changed, as they were. */
+    @Query("UPDATE song SET inLibrary = :inLibrary, liked = :liked, likedDate = :likedDate WHERE id = :songId")
+    fun restoreInLibrary(songId: String, inLibrary: LocalDateTime?, liked: Boolean, likedDate: LocalDateTime?)
 
     @Query("UPDATE song SET inLibrary = null WHERE localPath = null")
     fun disableInvalidLocalSongs()

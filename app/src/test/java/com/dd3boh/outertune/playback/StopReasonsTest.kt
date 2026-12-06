@@ -25,12 +25,31 @@ class StopReasonsTest {
     fun `a pause somebody asked for writes nothing, any other says what did it`() {
         assertNull(StopReasons.pausedLine(Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST, false, true))
         assertEquals(
-            "STOPPED: paused by another app took the sound (screen off, in the foreground)",
+            "STOPPED: paused because another app took the sound (screen off, in the foreground)",
             StopReasons.pausedLine(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS, false, true),
         )
         // Whether it was in the foreground is not said as it ends: Android has taken it out by then.
         assertEquals("STOPPED: the player's service ended while playing (screen off)", StopReasons.endedLine(screenOn = false))
         assertEquals("STOPPED: the player's service ended while playing", StopReasons.endedLine(null))
+    }
+
+    @Test
+    fun `every reason is a plain sentence after paused because`() {
+        // Mel, 3 Dec 2026: "the speaker disconnected" instead of "went away", which "sounds so much like ai".
+        assertEquals(
+            "STOPPED: paused because the headphones or speaker disconnected (screen on, NOT in the foreground)",
+            StopReasons.pausedLine(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY, true, false),
+        )
+        val reasons = listOf(
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM,
+            Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG,
+            99,
+        ).map { StopReasons.paused(it)!! }
+        for (r in reasons) assertTrue(r, !r.contains("went away") && r.split(" ").size >= 4)
+        assertEquals("the player gave reason 99", reasons.last())
     }
 
     @Test
@@ -47,11 +66,11 @@ class StopReasonsTest {
     fun `the report ends with the stops, and the form's cut keeps them`() {
         val lines = (1..400).map { "10-17 18:0${it % 10}:00.000 I/MusicService( 4242): PLAYING: song id = id$it" }
         val stops = listOf("10-17 18:05:01 STOPPED: the player's service ended while playing (screen off, NOT in the foreground)")
-        val report = ProblemLog.report(ProblemLog.excerpt(lines), build = "b", device = "d", stops = stops)
+        val report = ProblemLog.report(ProblemLog.excerpt(lines), build = "b", device = "d", installedFrom = "F-Droid", stops = stops)
         assertTrue(report.endsWith("Stops nobody asked for, the latest last:\n" + stops.single()))
         assertTrue(ProblemLog.fitted(report, 1500).endsWith(stops.single()))
         // And none when there are none.
-        assertTrue("Stops nobody" !in ProblemLog.report(ProblemLog.excerpt(lines), build = "b", device = "d"))
+        assertTrue("Stops nobody" !in ProblemLog.report(ProblemLog.excerpt(lines), build = "b", device = "d", installedFrom = "F-Droid"))
     }
 
     @Test

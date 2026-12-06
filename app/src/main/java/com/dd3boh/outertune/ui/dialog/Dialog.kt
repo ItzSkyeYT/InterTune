@@ -143,6 +143,15 @@ fun DefaultDialog(
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     /** At the other end of the buttons' row, for what is not an answer: a time picker's switch between the clock and the keyboard. */
     buttonsStart: (@Composable () -> Unit)? = null,
+    /**
+     * Whether what the dialog says scrolls when it is taller than the room the buttons leave it.
+     *
+     * The scroll belongs here and not on [modifier]: a scroll around the whole dialog measures it
+     * with no height limit, and the part that gives way to the buttons is then given no height at
+     * all. That is how the lyrics search lost its two fields (19 Oct 2026), and a name asked for on
+     * a phone on its side its field and buttons.
+     */
+    scrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
@@ -198,7 +207,9 @@ fun DefaultDialog(
                 // whole height and the buttons were not drawn at all.
                 Column(
                     horizontalAlignment = horizontalAlignment,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     content = content,
                 )
 
@@ -272,6 +283,11 @@ fun TextFieldDialog(
     onDone: (String) -> Unit,
     onDismiss: () -> Unit,
     extraContent: (@Composable () -> Unit)? = null,
+    /**
+     * A line under the field for what is typed, such as why OK stays grey; null for none. Drawn as
+     * an error once something is typed, so an empty field starts with the hint and not a fault.
+     */
+    inputHint: ((String) -> String?)? = null,
 ) {
     val (textFieldValue, onTextFieldValueChange) = remember {
         mutableStateOf(initialTextFieldValue)
@@ -302,6 +318,7 @@ fun TextFieldDialog(
         }
     }
     val field: @Composable (Modifier, (@Composable () -> Unit)?) -> Unit = { fieldModifier, label ->
+        val hint = inputHint?.invoke(textFieldValue.text)
         TextField(
             value = textFieldValue,
             onValueChange = onTextFieldValueChange,
@@ -309,6 +326,8 @@ fun TextFieldDialog(
             placeholder = placeholder,
             singleLine = singleLine,
             maxLines = maxLines,
+            supportingText = if (hint != null) ({ Text(hint) }) else null,
+            isError = hint != null && textFieldValue.text.isNotEmpty(),
             colors = OutlinedTextFieldDefaults.colors(),
             keyboardOptions = KeyboardOptions(
                 imeAction = if (singleLine) ImeAction.Done else ImeAction.None,
@@ -336,7 +355,8 @@ fun TextFieldDialog(
         // scrolls.
         DefaultDialog(
             onDismiss = onDismiss,
-            modifier = modifier.verticalScroll(rememberScrollState()),
+            modifier = modifier,
+            scrollable = true,
         ) {
             Row(
                 verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Bottom,

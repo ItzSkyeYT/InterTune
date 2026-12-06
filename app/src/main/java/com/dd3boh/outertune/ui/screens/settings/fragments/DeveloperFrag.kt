@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.navigation.NavController
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Bolt
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Coronavirus
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -63,22 +65,36 @@ import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AudioGaplessOffloadKey
 import com.dd3boh.outertune.constants.AudioOffloadKey
+import com.dd3boh.outertune.constants.AutomixStyleKey
+import com.dd3boh.outertune.constants.LastFmActAsEndedKey
+import com.dd3boh.outertune.constants.LyricsBlurKey
+import com.dd3boh.outertune.constants.LyricsWordsLookKey
 import com.dd3boh.outertune.constants.OobeStatusKey
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
 import com.dd3boh.outertune.constants.PauseRemoteListenHistoryKey
 import com.dd3boh.outertune.constants.SCANNER_OWNER_LM
 import com.dd3boh.outertune.constants.ScannerImpl
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.constants.RecapPopUpShownKey
+import com.dd3boh.outertune.constants.RecapRevealedEarlyKey
+import com.dd3boh.outertune.recap.RecapDoor
+import java.time.LocalDate
 import com.dd3boh.outertune.constants.VisitorDataKey
 import com.dd3boh.outertune.constants.OwnVisionosRefusedKey
 import com.dd3boh.outertune.constants.VisionosRefusedKey
 import com.dd3boh.outertune.constants.WebClientFirstKey
+import com.dd3boh.outertune.constants.SabrOnlyKey
+import com.dd3boh.outertune.constants.EveryDirectRefusedKey
 import com.dd3boh.outertune.playback.HistoryAddressCheck
+import com.dd3boh.outertune.playback.RadioAnswers
 import com.dd3boh.outertune.ui.component.ListPreference
+import com.dd3boh.outertune.ui.component.LyricsBlur
+import com.dd3boh.outertune.ui.component.LyricsWordsLook
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.screens.OptInCatchUp
 import com.dd3boh.outertune.ui.screens.settings.SETTINGS_TAG
+import com.dd3boh.outertune.utils.FaultInjection
 import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.lmScannerCoroutine
@@ -87,6 +103,8 @@ import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import com.dd3boh.outertune.utils.Toaster
 
 /**
  * Which of VISIONOS's identities are taken for refused, to hear the clients behind them take over:
@@ -145,8 +163,11 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
     )
     val (audioOffload, onAudioOffloadChange) = rememberPreference(key = AudioOffloadKey, defaultValue = false)
     val (webClientFirst, onWebClientFirstChange) = rememberPreference(key = WebClientFirstKey, defaultValue = false)
+    val (sabrOnly, onSabrOnlyChange) = rememberPreference(key = SabrOnlyKey, defaultValue = false)
+    val (everyDirectRefused, onEveryDirectRefusedChange) = rememberPreference(key = EveryDirectRefusedKey, defaultValue = false)
     val (visionosRefused, onVisionosRefusedChange) = rememberPreference(key = VisionosRefusedKey, defaultValue = false)
     val (ownVisionosRefused, onOwnVisionosRefusedChange) = rememberPreference(key = OwnVisionosRefusedKey, defaultValue = false)
+    val recapRevealedEarly by rememberPreference(key = RecapRevealedEarlyKey, defaultValue = false)
 
     var nukeEnabled by remember {
         mutableStateOf(false)
@@ -170,7 +191,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
         PreferenceEntry(
             title = { Text("Important: About audio offload compatibility and issues") },
             onClick = {
-                uriHandler.openUri("https://github.com/ItzSkyeYT/InterTune/wiki/Audio-offload")
+                uriHandler.openUri(com.dd3boh.outertune.constants.WikiLinks.AUDIO_OFFLOAD)
             }
         )
 
@@ -178,8 +199,72 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
 
         if (BuildConfig.DEBUG) {
             HistoryAddressCheckRow()
+            PremiumCheckRow()
+            // Faults made on purpose, to see the player keep the music going: see FaultInjection.
+            // In memory only, so it is off again at the next start.
+            var fault by remember { mutableStateOf(FaultInjection.mode) }
+            ListPreference(
+                title = { Text("DEBUG: Make playback fail") },
+                icon = { Icon(Icons.Rounded.Science, null) },
+                selectedValue = fault,
+                values = FaultInjection.Mode.entries,
+                valueText = { it.words },
+                onValueSelected = {
+                    FaultInjection.set(it)
+                    fault = it
+                },
+            )
+            if (Unreleased.RADIO_FALLBACK) {
+                // Radios refused on purpose, to see each step a refused radio takes (RadioLadder,
+                // LocalRadio) without a network YouTube distrusts. In memory only, as the row above.
+                var radioTest by remember { mutableStateOf(RadioAnswers.test) }
+                ListPreference(
+                    title = { Text("DEBUG: Refuse radios") },
+                    icon = { Icon(Icons.Rounded.Science, null) },
+                    selectedValue = radioTest,
+                    values = RadioAnswers.Test.entries,
+                    valueText = { it.words },
+                    onValueSelected = {
+                        RadioAnswers.setTest(it)
+                        radioTest = it
+                    },
+                )
+            }
+            // Last.fm as it is from 1 December 2026 (LastFmEnd.similarGone): similar songs from
+            // YouTube alone, scrobbling as before. To walk that before the date.
+            val (lastFmEnded, onLastFmEndedChange) = rememberPreference(key = LastFmActAsEndedKey, defaultValue = false)
+            SwitchPreference(
+                title = { Text("DEBUG: Act as after 1 December (Last.fm's similar songs)") },
+                icon = { Icon(Icons.Rounded.Science, null) },
+                checked = lastFmEnded,
+                onCheckedChange = onLastFmEndedChange,
+            )
         }
-        if (VisionosTest.offered(testBuild = BuildConfig.DEBUG, identities = Unreleased.VISIONOS_IDENTITIES, fallback = Unreleased.WEB_FALLBACK)) {
+        if (BuildConfig.PREVIEW_FEATURES && Unreleased.RECAP) {
+            // The InterTune Recap on demand, and its reveal day brought forward: see RecapCalendar.
+            PreferenceEntry(
+                title = { Text("DEBUG: Open the InterTune Recap") },
+                description = "This year's, from this phone's listening as it is now.",
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                onClick = { RecapDoor.open(LocalDate.now().year) },
+            )
+            SwitchPreference(
+                title = { Text("DEBUG: Today is the Recap's reveal day") },
+                description = "Its pop-up comes once at the next start of the app, and its banner is at the top of Settings.",
+                icon = { Icon(Icons.Rounded.AutoAwesome, null) },
+                checked = recapRevealedEarly,
+                onCheckedChange = { on ->
+                    coroutineScope.launch {
+                        context.dataStore.edit {
+                            it[RecapRevealedEarlyKey] = on
+                            // Owed again each time it is switched on.
+                            if (on) it.remove(RecapPopUpShownKey)
+                        }
+                    }
+                },
+            )
+        }
+        if (VisionosTest.offered(testBuild = BuildConfig.PREVIEW_FEATURES, identities = Unreleased.VISIONOS_IDENTITIES, fallback = Unreleased.WEB_FALLBACK)) {
             // One row over the two keys. As two switches, "this app's VISIONOS" and "VISIONOS",
             // they read as one setting shown twice.
             ListPreference(
@@ -211,6 +296,31 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 onCheckedChange = onWebClientFirstChange,
             )
         }
+        if (BuildConfig.PREVIEW_FEATURES && Unreleased.SABR) {
+            SwitchPreference(
+                title = { Text(stringResource(R.string.sabr_only)) },
+                description = stringResource(R.string.sabr_only_description),
+                icon = { Icon(Icons.Rounded.Science, null) },
+                checked = sabrOnly,
+                onCheckedChange = onSabrOnlyChange,
+            )
+            SwitchPreference(
+                title = { Text(stringResource(R.string.every_direct_refused)) },
+                description = stringResource(R.string.every_direct_refused_description),
+                icon = { Icon(Icons.Rounded.Science, null) },
+                checked = everyDirectRefused,
+                onCheckedChange = onEveryDirectRefusedChange,
+            )
+        }
+        if (BuildConfig.DEBUG && Unreleased.AUTOMIX) {
+            AutomixStyleRow()
+        }
+        if (BuildConfig.DEBUG && Unreleased.LYRICS_BLUR) {
+            LyricsBlurRow()
+        }
+        if (BuildConfig.DEBUG && Unreleased.LYRICS_WORDS_LOOKS) {
+            LyricsWordsLookRow()
+        }
 
         PreferenceEntry(
             title = { Text("Delete VisitorData: This may (or may not) help resolve \"Sign in to confirm you're not a bot\" issues. Not recommended for logged in users.") },
@@ -233,17 +343,19 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
             title = { Text("DEBUG: Force local to remote artist migration NOW") },
             icon = { Icon(Icons.Rounded.Backup, null) },
             onClick = {
-                Toast.makeText(context, context.getString(R.string.scanner_ytm_link_start), Toast.LENGTH_SHORT)
-                    .show()
+                Toaster.show(context, context.getString(R.string.scanner_ytm_link_start), Toast.LENGTH_SHORT)
                 coroutineScope.launch(lmScannerCoroutine) {
                     val scanner = LocalMediaScanner.getScanner(context, ScannerImpl.TAGLIB, SCANNER_OWNER_LM)
                     Log.i(SETTINGS_TAG, "Force Migrating local artists to YTM (MANUAL TRIGGERED)")
                     scanner.localToRemoteArtist(database)
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.scanner_ytm_link_success),
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // Back on the main thread: a toast made on the scanner's worker thread closes the app (#74).
+                    withContext(Dispatchers.Main) {
+                        Toaster.show(
+                            context,
+                            context.getString(R.string.scanner_ytm_link_success),
+                            Toast.LENGTH_SHORT
+                        )
+                    }
                 }
             }
         )
@@ -273,6 +385,10 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
         if (catchUpPreview) {
             OptInCatchUp(appScope = coroutineScope, preview = true, onDone = { catchUpPreview = false })
         }
+
+        // InterTune's developer's badge in rooms, from the developer key pasted here (together/DevBadge): every build, for
+        // the developer's phones run Preview and release builds too.
+        DeveloperKeyRow()
 
 
         Spacer(Modifier.height(100.dp))
@@ -569,7 +685,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 title = { Text("DEBUG: Nuke local lib") },
                 icon = { Icon(Icons.Rounded.ErrorOutline, null) },
                 onClick = {
-                    Toast.makeText(context, "Nuking local files from database...", Toast.LENGTH_SHORT).show()
+                    Toaster.show(context, "Nuking local files from database...", Toast.LENGTH_SHORT)
                     coroutineScope.launch(Dispatchers.IO) {
                         Log.i(SETTINGS_TAG, "Nuke database status:  ${database.nukeLocalData()}")
                     }
@@ -579,7 +695,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 title = { Text("DEBUG: Nuke local artists") },
                 icon = { Icon(Icons.Rounded.WarningAmber, null) },
                 onClick = {
-                    Toast.makeText(context, "Nuking local artists from database...", Toast.LENGTH_SHORT).show()
+                    Toaster.show(context, "Nuking local artists from database...", Toast.LENGTH_SHORT)
                     coroutineScope.launch(Dispatchers.IO) {
                         Log.i(SETTINGS_TAG, "Nuke database status:  ${database.nukeLocalArtists()}")
                     }
@@ -589,8 +705,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 title = { Text("DEBUG: Nuke dangling format entities") },
                 icon = { Icon(Icons.Rounded.WarningAmber, null) },
                 onClick = {
-                    Toast.makeText(context, "Nuking dangling format entities from database...", Toast.LENGTH_SHORT)
-                        .show()
+                    Toaster.show(context, "Nuking dangling format entities from database...", Toast.LENGTH_SHORT)
                     coroutineScope.launch(Dispatchers.IO) {
                         Log.i(SETTINGS_TAG, "Nuke database status:  ${database.nukeDanglingFormatEntities()}")
                     }
@@ -600,7 +715,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 title = { Text("DEBUG: Nuke local db lyrics") },
                 icon = { Icon(Icons.Rounded.WarningAmber, null) },
                 onClick = {
-                    Toast.makeText(context, "Nuking local lyrics from database...", Toast.LENGTH_SHORT).show()
+                    Toaster.show(context, "Nuking local lyrics from database...", Toast.LENGTH_SHORT)
                     coroutineScope.launch(Dispatchers.IO) {
                         Log.i(SETTINGS_TAG, "Nuke database status:  ${database.nukeLocalLyrics()}")
                     }
@@ -610,7 +725,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 title = { Text("DEBUG: Nuke dangling db lyrics") },
                 icon = { Icon(Icons.Rounded.WarningAmber, null) },
                 onClick = {
-                    Toast.makeText(context, "Nuking dangling lyrics from database...", Toast.LENGTH_SHORT).show()
+                    Toaster.show(context, "Nuking dangling lyrics from database...", Toast.LENGTH_SHORT)
                     coroutineScope.launch(Dispatchers.IO) {
                         Log.i(SETTINGS_TAG, "Nuke database status:  ${database.nukeDanglingLyrics()}")
                     }
@@ -620,7 +735,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 title = { Text("DEBUG: Nuke remote playlists") },
                 icon = { Icon(Icons.Rounded.WarningAmber, null) },
                 onClick = {
-                    Toast.makeText(context, "Nuking remote playlists from database...", Toast.LENGTH_SHORT).show()
+                    Toaster.show(context, "Nuking remote playlists from database...", Toast.LENGTH_SHORT)
                     coroutineScope.launch(Dispatchers.IO) {
                         Log.i(SETTINGS_TAG, "Nuke database status:  ${database.nukeRemotePlaylists()}")
                     }
@@ -663,6 +778,40 @@ private fun HistoryAddressCheckRow() {
                     nowPlaying = playing != null,
                     historyPaused = historyPaused,
                     remoteHistoryPaused = remoteHistoryPaused,
+                ).joinToString("\n")
+                asking = false
+            }
+        },
+    )
+}
+
+/**
+ * "Check Premium formats": asks YouTube, as the account, for the song now playing (or a fixed one) and
+ * lists the audio streams it offers, Premium's 256 kbps ones named apart. See [PremiumCheck]. Debug
+ * builds only.
+ */
+@Composable
+private fun PremiumCheckRow() {
+    val playerConnection = LocalPlayerConnection.current
+    val coroutineScope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var answered by remember { mutableStateOf<String?>(null) }
+
+    PreferenceEntry(
+        title = { Text(stringResource(R.string.premium_check)) },
+        description = when {
+            asking -> stringResource(R.string.history_address_check_asking)
+            else -> answered ?: stringResource(R.string.premium_check_description)
+        },
+        icon = { Icon(Icons.Rounded.HighQuality, null) },
+        isEnabled = !asking,
+        onClick = {
+            val playing = playerConnection?.mediaMetadata?.value?.takeIf { !it.isLocal }?.id
+            asking = true
+            coroutineScope.launch {
+                answered = com.dd3boh.outertune.playback.PremiumCheck.run(
+                    videoId = playing ?: com.dd3boh.outertune.playback.HistoryAddressCheck.FIXED_SONG,
+                    nowPlaying = playing != null,
                 ).joinToString("\n")
                 asking = false
             }
@@ -732,6 +881,73 @@ fun HapticBox(
                 .clickable(
                     onClick = onClick
                 )
+        )
+    }
+}
+
+/**
+ * Debug builds only: the style every AutoMix change is asked to take, to hear one style on any two
+ * songs. A style a pair does not allow is still refused, and that change is today's; the log says
+ * why. Not a setting, so its words are not translated.
+ */
+@Composable
+private fun AutomixStyleRow() {
+    val (style, onStyleChange) = rememberPreference(key = AutomixStyleKey, defaultValue = "")
+    ListPreference(
+        title = { Text("DEBUG: AutoMix style") },
+        icon = { Icon(Icons.Rounded.Science, null) },
+        selectedValue = style,
+        values = AUTOMIX_STYLES,
+        valueText = { if (it.isEmpty()) "Its own choice" else it.lowercase().replaceFirstChar { c -> c.uppercase() } },
+        onValueSelected = onStyleChange,
+    )
+}
+
+/** The planner's own choice, then each style by its name in com.dd3boh.outertune.mix.Style. */
+private val AUTOMIX_STYLES = listOf("", "GAPLESS", "BLEND", "SMOOTH", "BEAT", "CUT")
+
+/**
+ * Debug builds only: the looks of the line sung word by word that are being compared
+ * (LyricsWordsLook), or the app's own way. They show with word by word on in the lyrics settings,
+ * on lyrics that have word times. Looks to judge, not a setting, so its words are not translated.
+ */
+@Composable
+private fun LyricsWordsLookRow() {
+    val (stored, onStoredChange) = rememberPreference(key = LyricsWordsLookKey, defaultValue = "")
+    ListPreference(
+        title = { Text("DEBUG: Word by word look") },
+        icon = { Icon(Icons.Rounded.Science, null) },
+        selectedValue = LyricsWordsLook.of(stored)?.name.orEmpty(),
+        values = listOf("") + LyricsWordsLook.entries.map { it.name },
+        valueText = { LyricsWordsLook.of(it)?.label ?: "Today's" },
+        onValueSelected = onStoredChange,
+    )
+}
+
+/**
+ * Debug builds only: progressive blur on the lyrics (LyricsBlur). Its switch starts on Medium, the
+ * strength he chose from the first pictures, and while it is on a row under it says how strong,
+ * to try the two others. A trial to look at, not a setting, so its words are not translated.
+ */
+@Composable
+private fun LyricsBlurRow() {
+    val (stored, onStoredChange) = rememberPreference(key = LyricsBlurKey, defaultValue = "")
+    val strength = LyricsBlur.strengthOf(stored)
+    SwitchPreference(
+        title = { Text("DEBUG: Lyrics blur") },
+        description = "The line being sung stays sharp, the lines around it go out of focus.",
+        icon = { Icon(Icons.Rounded.Science, null) },
+        checked = strength != null,
+        onCheckedChange = { on -> onStoredChange(LyricsBlur.switched(on)) },
+    )
+    if (strength != null) {
+        ListPreference(
+            title = { Text("DEBUG: Lyrics blur, how strong") },
+            icon = { Icon(Icons.Rounded.Science, null) },
+            selectedValue = strength,
+            values = LyricsBlur.Strength.entries,
+            valueText = { it.name.lowercase().replaceFirstChar { c -> c.uppercase() } },
+            onValueSelected = { onStoredChange(it.name) },
         )
     }
 }

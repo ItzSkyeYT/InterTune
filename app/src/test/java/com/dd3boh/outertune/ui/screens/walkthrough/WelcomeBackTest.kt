@@ -32,6 +32,14 @@ class WelcomeBackTest {
     private val v0115 = 93          // the first build of 0.11.5
     private val v0116 = 94          // 0.11.6, fixes only: it took the number 0.12 was to have
     private val v012 = 95           // the first build 0.12 can be
+    private val v0121 = 96          // 0.12.1, fixes only: it took the number after 0.12's
+    private val v0125 = 97          // the first build 0.12.5 can be
+    private val v0129 = 101         // 0.12.9, fixes only
+    private val v01210 = 102        // 0.12.10, fixes only: it took the number 0.13 was to have
+    private val v01211 = 103        // 0.12.11, fixes only: it took the next one
+    private val v013 = 104          // the build 0.13 ships as (its version commit, 27 Nov 2026)
+    private val v0131 = 105         // 0.13.1, fixes only: it took the number after 0.13's
+    private val v0135 = 106         // the build 0.13.5 ships as
 
     private fun ids(things: List<NewThing>) = things.map { it.id }
 
@@ -88,7 +96,8 @@ class WelcomeBackTest {
     fun `song recognition wears the same sound bars wherever it is listed, and nothing else does`() {
         assertEquals(RECOGNITION_ICON, NEW_THINGS.single { it.id == "recognise" }.icon)
         assertEquals(RECOGNITION_ICON, NEW_THINGS.single { it.id == "recognition_tile" }.icon)
-        assertEquals(setOf("recognise", "recognition_tile"), NEW_THINGS.filter { it.icon == RECOGNITION_ICON }.map { it.id }.toSet())
+        assertEquals(RECOGNITION_ICON, NEW_THINGS.single { it.id == "recognise_offline" }.icon)
+        assertEquals(setOf("recognise", "recognition_tile", "recognise_offline"), NEW_THINGS.filter { it.icon == RECOGNITION_ICON }.map { it.id }.toSet())
         // The tile and the home screen button draw the same bars (Material's graphic_eq).
         val bars = "M7,18h2V6H7v12zM11,22h2V2h-2v20zM3,14h2v-4H3v4zM15,18h2V6h-2v12zM19,10v4h2v-4h-2z"
         for (drawable in listOf("ic_recognise", "ic_recognise_widget")) {
@@ -109,6 +118,49 @@ class WelcomeBackTest {
             "if (result < StatusBarManager.TILE_ADD_REQUEST_ERROR_MISMATCHED_PACKAGE) welcomeShow.looked(thing.id)\n" in main.replace(Regex("""\n\s+"""), "\n"),
         )
         assertTrue("a refusal no longer offers the home screen button", "else pinWidget(RecognitionWidgetReceiver::class.java)" in main)
+    }
+
+    @Test
+    fun `0_12_5's widget is added from its card, and dropped it asks which style`() {
+        assertEquals(NewThingAction.ADD_WIDGET, NEW_THINGS.single { it.id == "widget_styles" }.action)
+        // The player's widget, as 0.11's card adds it, and its question when it is dropped is
+        // where the styles are picked. A launcher may skip a question that is optional.
+        val main = File("src/main/java/com/dd3boh/outertune/MainActivity.kt").readText()
+        assertTrue("NewThingAction.ADD_WIDGET -> pinWidget(MusicWidgetReceiver::class.java)" in main)
+        val info = File("src/main/res/xml/music_widget_info.xml").readText()
+        assertTrue("android:configure=\"com.dd3boh.outertune.widget.WidgetConfigActivity\"" in info)
+        val features = Regex("""android:widgetFeatures="([^"]*)"""").find(info)?.groupValues?.get(1).orEmpty()
+        assertFalse(features, "configuration_optional" in features)
+    }
+
+    @Test
+    fun `0_12_5's pinned buttons, search and Battery use are shown where they are`() {
+        val pins = NEW_THINGS.single { it.id == "player_pins" }
+        assertEquals(NewThingAction.SHOW, pins.action)
+        assertEquals(listOf(Tour.ROW_LOOK_AND_FEEL, Tour.SETTING_PLAYER_PINS), pins.stops.map { it.targetId })
+        assertEquals(listOf(Tour.ROUTE_SETTINGS, Tour.ROUTE_LOOK_AND_FEEL), pins.stops.map { it.route })
+
+        val search = NEW_THINGS.single { it.id == "settings_search" }
+        assertEquals(NewThingAction.SHOW, search.action)
+        assertEquals(listOf(Tour.SETTINGS_SEARCH_FIELD), search.stops.map { it.targetId })
+        assertEquals(listOf(Tour.ROUTE_SETTINGS), search.stops.map { it.route })
+
+        // Its own row on the list, not under Player and audio.
+        val battery = NEW_THINGS.single { it.id == "battery_use" }
+        assertEquals(NewThingAction.SHOW, battery.action)
+        assertEquals(listOf(Tour.ROW_BATTERY), battery.stops.map { it.targetId })
+        assertEquals(listOf(Tour.ROUTE_SETTINGS), battery.stops.map { it.route })
+
+        for (stop in pins.stops + search.stops + battery.stops) assertEquals(stop.id, v0125, stop.sinceVersionCode)
+    }
+
+    @Test
+    fun `somebody on 0_12_1 who opens 0_12_5 has all five of its cards counted, and looked at they send the card away`() {
+        val things = newThingsFor(v0121, buildVersionCode = v0125)
+        assertEquals(listOf("widget_styles", "player_pins", "settings_search", "battery_use", "share_links"), ids(things))
+        assertTrue("a card with no button is never ticked", things.none { it.action == NewThingAction.NONE })
+        assertEquals(WelcomeCard(count = 5, since = "0.12"), welcomeCardFor(seenVersionCode = v0121, buildVersionCode = v0125, enabled = true))
+        assertNull(welcomeCardFor(seenVersionCode = v0121, buildVersionCode = v0125, enabled = true, lookedAt = ids(things).toSet()))
     }
 
     @Test
@@ -138,8 +190,10 @@ class WelcomeBackTest {
 
     @Test
     fun `asked for from Settings, it lists everything whoever asks`() {
-        assertEquals(ids(NEW_THINGS), ids(newThingsFor(0, buildVersionCode = v011, everything = true)))
-        assertEquals(ids(NEW_THINGS), ids(newThingsFor(v0115, buildVersionCode = v0115, everything = true)))
+        // Everything listed: a release's smaller things kept off its page (listed = false) are off this one too.
+        val listed = NEW_THINGS.filter { it.listed }
+        assertEquals(ids(listed), ids(newThingsFor(0, buildVersionCode = v011, everything = true)))
+        assertEquals(ids(listed), ids(newThingsFor(v0115, buildVersionCode = v0115, everything = true)))
     }
 
     // What is not there on this install
@@ -154,7 +208,7 @@ class WelcomeBackTest {
         // Nor in the list asked for from Settings, where "Show me" would lead nowhere just the
         // same, and it is the only thing that goes.
         val everything = newThingsFor(0, buildVersionCode = v0115, everything = true, install = noChips)
-        assertEquals(ids(NEW_THINGS) - "quick_picks", ids(everything))
+        assertEquals(ids(NEW_THINGS.filter { it.listed }) - "quick_picks", ids(everything))
     }
 
     @Test
@@ -193,6 +247,7 @@ class WelcomeBackTest {
                 NewThingAction.SHOW -> assertTrue("${thing.id} has nowhere to go", thing.stops.isNotEmpty())
                 NewThingAction.ADD_WIDGET -> assertTrue("${thing.id} is added, not shown", thing.stops.isEmpty())
                 NewThingAction.ADD_TILE -> assertTrue("${thing.id} is added, not shown", thing.stops.isEmpty())
+                NewThingAction.NONE -> assertTrue("${thing.id} has no button, so nowhere to go", thing.stops.isEmpty())
             }
             assertTrue("${thing.id}: every stop points at something", thing.stops.all { it.targetId != null })
         }
@@ -200,9 +255,16 @@ class WelcomeBackTest {
 
     @Test
     fun `a setting is reached the way somebody would go there, through the row it is under`() {
-        val insideSettings = NEW_THINGS.filter { thing -> thing.stops.any { it.route != null } }
-        assertEquals(listOf("living_blur", "share_links", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
+        val insideSettings = NEW_THINGS.filter { thing -> thing.stops.isNotEmpty() && thing.stops.all { it.route?.startsWith(Tour.ROUTE_SETTINGS) == true } }
+        assertEquals(listOf("settings_count", "listenbrainz", "file_format", "block_artist", "varispeed", "vibration", "metrolist_import", "liked_sync", "album_goes_on", "animations", "downloads_move", "report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
+        // What is on the list of settings itself is pointed at there, and there is nothing to go
+        // into: the search over the list, and Battery use, a row of its own on it.
+        val onTheList = listOf("settings_search", "battery_use")
         for (thing in insideSettings) {
+            if (thing.id in onTheList) {
+                assertEquals("${thing.id} is one stop, on the list of settings", listOf(Tour.ROUTE_SETTINGS), thing.stops.map { it.route })
+                continue
+            }
             assertEquals("${thing.id}: the row, then the setting", 2, thing.stops.size)
             assertEquals("${thing.id} starts on the list of settings", Tour.ROUTE_SETTINGS, thing.stops[0].route)
             assertTrue("${thing.id} then goes one screen in", thing.stops[1].route!!.startsWith(Tour.ROUTE_SETTINGS + "/"))
@@ -266,6 +328,19 @@ class WelcomeBackTest {
         state.start(NEW_THINGS.first { it.id == "living_blur" }.stops)
         assertTrue(state.running)
         assertEquals(2, state.stops.size)
+    }
+
+    @Test
+    fun `a tour of one stop on the list of settings starts, and its one bubble is the last step`() {
+        for (id in listOf("settings_search", "battery_use")) {
+            val state = TourState()
+            state.start(NEW_THINGS.single { it.id == id }.stops)
+            assertTrue(id, state.running)
+            assertTrue("$id: its bubble reads Done", state.onLastStep)
+            assertNull("$id: the list is no category to go on from", state.nextScreen)
+            state.next()
+            assertFalse("$id: Done ends it", state.running)
+        }
     }
 
     @Test
@@ -346,11 +421,84 @@ class WelcomeBackTest {
 
     @Test
     fun `what is held back for 0_12 waits for it, and is shown to somebody on 0_11_5 when it comes`() {
-        // Living blur and Links for any music app: on in previews only, so 0.11.5 must not claim them.
+        // Living blur: on in previews only before 0.12, so 0.11.5 must not claim it.
         assertTrue(newThingsFor(v011, buildVersionCode = v0115).none { it.release == "0.12" })
         assertTrue(newThingsFor(v011, buildVersionCode = v0116).none { it.release == "0.12" })
         // Somebody who skips 0.11.6 is shown what it brought as well, under its own heading.
-        assertEquals(listOf("living_blur", "share_links", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "recognition_tile"), ids(newThingsFor(v0115, buildVersionCode = v012)))
-        assertEquals(listOf("living_blur", "share_links", "sleep_schedule", "content_filters", "equalizer"), ids(newThingsFor(v0116, buildVersionCode = v012)))
+        assertEquals(listOf("cast", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "recognition_tile"), ids(newThingsFor(v0115, buildVersionCode = v012)))
+        assertEquals(listOf("cast", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer"), ids(newThingsFor(v0116, buildVersionCode = v012)))
+    }
+
+    @Test
+    fun `Links for any music app comes with 0_12_5, and whoever had a tour on 0_12_1 is shown it`() {
+        // In debug and preview builds of 0.12 it was there already; 0.12 and 0.12.1 never had it.
+        assertTrue(newThingsFor(v0116, buildVersionCode = v0121).none { it.id == "share_links" })
+        assertTrue("0.12.1 claims something of 0.12.5", newThingsFor(v012, buildVersionCode = v0121).isEmpty())
+        val things = newThingsFor(v0121, buildVersionCode = v0125)
+        assertTrue(ids(things).toString(), "share_links" in ids(things))
+        assertTrue(things.all { it.release == "0.12.5" })
+        // Somebody who skips 0.12 is shown both, the newest first.
+        assertEquals(listOf("0.12.5", "0.12"), newThingsFor(v0116, buildVersionCode = v0125).map { it.release }.distinct())
+        assertEquals("0.12.5", releaseAt(v0125))
+    }
+
+    @Test
+    fun `0_13's things wait for 0_13, and somebody on 0_12_9, 0_12_10 or 0_12_11 is shown them all`() {
+        // The fix releases built before 0.13's version commit must not claim them.
+        assertTrue(newThingsFor(v0125, buildVersionCode = v0129).none { it.release == "0.13" })
+        assertTrue(newThingsFor(v0125, buildVersionCode = v01210).none { it.release == "0.13" })
+        assertTrue(newThingsFor(v0125, buildVersionCode = v01211).none { it.release == "0.13" })
+        val things = newThingsFor(v0129, buildVersionCode = v013)
+        // The headline features alone, in his order of 26 Nov 2026, each with a Show me (WhatsNew013Test holds the rest).
+        assertEquals(
+            listOf("together", "airplay", "listenbrainz", "file_format", "block_artist", "custom_order", "varispeed",
+                "vibration", "metrolist_import"),
+            ids(things),
+        )
+        // A phone without rooms (before Android 8) is not told about them.
+        assertTrue(newThingsFor(v0129, buildVersionCode = v013, install = Install(rooms = false)).none { it.id == "together" })
+        // 0.12.10 and 0.12.11, fixes only, took 102 and 103: whoever had a tour on either is owed the same nine.
+        assertEquals(ids(things), ids(newThingsFor(v01210, buildVersionCode = v013)))
+        assertEquals(ids(things), ids(newThingsFor(v01211, buildVersionCode = v013)))
+        assertEquals("0.13", releaseAt(v013))
+        assertEquals("0.12.8", releaseAt(v01210))
+        assertEquals("0.12.8", releaseAt(v01211))
+        // The card on Home counts all nine: each has somewhere to show, in Settings or out of it.
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v0129, buildVersionCode = v013, enabled = true))
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v01210, buildVersionCode = v013, enabled = true))
+        assertEquals(WelcomeCard(count = 9, since = "0.12.8"), welcomeCardFor(seenVersionCode = v01211, buildVersionCode = v013, enabled = true))
+    }
+
+    @Test
+    fun `a card with no button never keeps the card on Home waiting`() {
+        // Cast has nowhere in Settings to be shown, so nothing can tick it: left in the count, the
+        // card on Home would stay until dismissed.
+        val cast = NEW_THINGS.first { it.id == "cast" }
+        assertEquals(NewThingAction.NONE, cast.action)
+        val everythingElse = NEW_THINGS.filter { it.action != NewThingAction.NONE }.map { it.id }.toSet()
+        assertNull(welcomeCardFor(seenVersionCode = 94, buildVersionCode = 95, enabled = true, lookedAt = everythingElse))
+    }
+
+    @Test
+    fun `0_13_5's settings count waits for 0_13_5, and whoever is on 0_13 or 0_13_1 is shown it, the way to its switch`() {
+        // 0.13.1, fixes only, took 105: built before 0.13.5's version commit, it claims nothing of it.
+        assertTrue(newThingsFor(v013, buildVersionCode = v0131).none { it.release == "0.13.5" })
+        assertEquals(listOf("settings_count"), ids(newThingsFor(v013, buildVersionCode = v0135)))
+        assertEquals(listOf("settings_count"), ids(newThingsFor(v0131, buildVersionCode = v0135)))
+        assertEquals("0.13.5", releaseAt(v0135))
+        assertEquals("0.13", releaseAt(v0131))
+        // Somebody coming from before 0.13 is shown it first, above 0.13's nine.
+        val fromOlder = newThingsFor(v01211, buildVersionCode = v0135)
+        assertEquals("settings_count", fromOlder.first().id)
+        assertEquals(listOf("0.13.5", "0.13"), fromOlder.map { it.release }.distinct())
+        assertEquals(WelcomeCard(count = 1, since = "0.13"), welcomeCardFor(seenVersionCode = v0131, buildVersionCode = v0135, enabled = true))
+        // On an update nobody sees setup's question: the card is how somebody finds it, and its Show me goes the
+        // way they would, through Privacy and history's row on the list of settings to the switch itself.
+        val count = NEW_THINGS.first { it.id == "settings_count" }
+        assertEquals(NewThingAction.SHOW, count.action)
+        assertEquals(listOf(Tour.ROW_PRIVACY, Tour.SETTING_SETTINGS_COUNT), count.stops.map { it.targetId })
+        assertEquals(listOf(Tour.ROUTE_SETTINGS, Tour.ROUTE_PRIVACY), count.stops.map { it.route })
+        assertEquals(v0135, count.sinceVersionCode)
+        assertTrue(count.stops.all { it.sinceVersionCode == v0135 })
     }
 }

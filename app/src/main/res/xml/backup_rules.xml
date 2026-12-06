@@ -4,11 +4,28 @@
    pages open in keeps their cookies in app_webview, and the liked songs snapshot names the
    account, so all three stay out of both. So does an import from another service that is under
    way (library-import): megabytes that would count against the 25 MB the library has to fit in.
+
+   The app's own logs, one file per run for Report a problem (logs, RunLogs), belong to this phone
+   and stay out: up to some megabytes, and of no use on another phone. So do the words typed on
+   Report a problem or the crash page and not sent yet (ReportDraft), with the rest of datastore/.
+
+   So do the lyrics videos (lyrics-videos, LyricsVideo): made to be shared, up to tens of megabytes
+   each, and cleared after an hour.
+
+   So does the theme the window starts in (window_theme, WindowTheme): it follows the settings, which
+   stay out, so restored without them it opened the first window in the old phone's theme. On
+   Android 12 and later (data_extraction_rules) it also notes the splash told to this phone alone.
 -->
 <full-backup-content>
     <exclude
         domain="file"
+        path="logs/" />
+    <exclude
+        domain="file"
         path="datastore/" />
+    <exclude
+        domain="sharedpref"
+        path="window_theme.xml" />
     <exclude
         domain="root"
         path="app_webview/" />
@@ -18,6 +35,9 @@
     <exclude
         domain="file"
         path="library-import/" />
+    <exclude
+        domain="file"
+        path="lyrics-videos/" />
     <exclude
         domain="file"
         path="./exoplayer" />

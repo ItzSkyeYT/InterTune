@@ -54,6 +54,7 @@ import com.dd3boh.outertune.ui.component.ListPreference
 import com.dd3boh.outertune.utils.BackgroundCheckWorker
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.component.SwitchPreference
+import com.dd3boh.outertune.utils.FailureLog
 import com.dd3boh.outertune.utils.UpdateChecker
 import com.dd3boh.outertune.utils.rememberPreference
 import kotlinx.coroutines.launch
@@ -64,8 +65,11 @@ import com.dd3boh.outertune.utils.InstallSource
 import com.dd3boh.outertune.utils.installSource
 import com.dd3boh.outertune.utils.fdroidPageUrl
 import com.dd3boh.outertune.utils.UpdateInstaller
+import com.dd3boh.outertune.utils.AutoBlocker
+import com.dd3boh.outertune.ui.component.androidUpdateButton
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
+import com.dd3boh.outertune.utils.Toaster
 
 /**
  * Everything to do with app updates, in one place.
@@ -132,7 +136,7 @@ fun UpdateSettings(
             )
 
             SwitchPreference(
-                modifier = Modifier.tourTarget(Tour.SETTING_UPDATE_CHECK),
+                modifier = Modifier.tourTarget(Tour.SETTING_UPDATE_CHECK).settingRow(R.string.update_check),
                 title = { Text(stringResource(R.string.update_check)) },
                 description = stringResource(
                     if (fromFdroid) R.string.update_check_description_fdroid
@@ -154,6 +158,7 @@ fun UpdateSettings(
             // time is useless there: an F-Droid copy is sent to F-Droid for its update, so the
             // download would be spent on a file nobody installs.
             if (!fromFdroid) SwitchPreference(
+                modifier = Modifier.settingRow(R.string.update_auto),
                 title = { Text(stringResource(R.string.update_auto)) },
                 description = stringResource(R.string.update_auto_description),
                 icon = { Icon(Icons.Rounded.Download, null) },
@@ -165,7 +170,7 @@ fun UpdateSettings(
             // Governs questions too, which is why the copy says so. Two separate schedules for
             // two small requests would wake the device twice to answer one question.
             ListPreference(
-                modifier = Modifier.tourTarget(Tour.SETTING_BACKGROUND_CHECK),
+                modifier = Modifier.tourTarget(Tour.SETTING_BACKGROUND_CHECK).settingRow(R.string.background_check_interval),
                 title = { Text(stringResource(R.string.background_check_interval)) },
                 icon = { Icon(Icons.Rounded.Schedule, null) },
                 selectedValue = backgroundHours,
@@ -195,7 +200,7 @@ fun UpdateSettings(
             InfoLabel(stringResource(R.string.background_check_interval_desc))
 
             PreferenceEntry(
-                modifier = Modifier.tourTarget(Tour.SETTING_CHECK_NOW),
+                modifier = Modifier.tourTarget(Tour.SETTING_CHECK_NOW).settingRow(R.string.check_for_update),
                 title = { Text(stringResource(R.string.check_for_update)) },
                 description = if (checking) stringResource(R.string.checking_for_update) else null,
                 icon = { Icon(Icons.Rounded.Refresh, null) },
@@ -203,18 +208,22 @@ fun UpdateSettings(
                 onClick = {
                     coroutineScope.launch {
                         checking = true
-                        val result = updateChecker.check(force = true)
+                        // Asked for by hand, so a version skipped earlier is offered again here,
+                        // with its install button. The checks that run by themselves still pass
+                        // over it, and the skip stays until a later version comes.
+                        val result = updateChecker.check(force = true, manual = true)
                         checking = false
                         if (result == null) {
                             // A null result means nothing new only when the check got an answer.
-                            Toast.makeText(
+                            if (updateChecker.lastCheckFailed.value) FailureLog.record("Checking for updates", why = "the update check got no answer")
+                            Toaster.show(
                                 context,
                                 context.getString(
                                     if (updateChecker.lastCheckFailed.value) R.string.update_check_failed
                                     else R.string.no_updates_available
                                 ),
                                 Toast.LENGTH_SHORT
-                            ).show()
+                            )
                         }
                     }
                 }
@@ -248,14 +257,27 @@ fun UpdateSettings(
                                 ((st.downloaded * 100) / st.total).toInt()
                             ) else stringResource(R.string.update_downloading_indeterminate)
 
-                        UpdateInstaller.State.AwaitingConfirmation ->
-                            stringResource(R.string.update_awaiting_confirmation)
+                        // The same words as the dialog that is over this screen while Android has
+                        // the install.
+                        UpdateInstaller.State.Preparing -> stringResource(R.string.update_wait_preparing)
+
+                        is UpdateInstaller.State.AwaitingConfirmation ->
+                            if (st.shown) stringResource(
+                                R.string.update_wait_waiting,
+                                stringResource(androidUpdateButton(Build.VERSION.SDK_INT)),
+                            ) else stringResource(R.string.update_awaiting_confirmation)
+
+                        UpdateInstaller.State.Installing -> stringResource(R.string.update_wait_installing)
 
                         UpdateInstaller.State.NeedsPermission ->
                             stringResource(R.string.update_needs_permission)
 
                         is UpdateInstaller.State.Failed ->
                             stringResource(R.string.update_install_failed, st.reason)
+
+                        UpdateInstaller.State.Blocked -> stringResource(
+                            if (AutoBlocker.likely()) R.string.update_blocked_samsung else R.string.update_blocked
+                        )
 
                         UpdateInstaller.State.Idle ->
                             stringResource(R.string.update_install_description)
@@ -265,17 +287,50 @@ fun UpdateSettings(
                         when (installState) {
                             is UpdateInstaller.State.Downloading -> installer.cancel()
 
-                            // Android will not let us ask until this is granted, so send the user
-                            // straight to the one screen that grants it.
-                            UpdateInstaller.State.NeedsPermission ->
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                        "package:${context.packageName}".toUri()
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
+                            // The copy into Android's installer: the dialog says so, and another
+                            // tap has nothing to add.
+                            UpdateInstaller.State.Preparing -> Unit
 
-                            else -> installer.downloadAndInstall(found.downloadUrl, found.sizeBytes)
+                            // Android has the install. Never a new one: the tap brings back
+                            // Android's window if it waits, and otherwise only the dialog that
+                            // says Android is installing. This tap used to start the install
+                            // again, dropping the session Android had and opening a second window.
+                            is UpdateInstaller.State.AwaitingConfirmation, UpdateInstaller.State.Installing ->
+                                installer.installOrDownload(found.downloadUrl, found.sizeBytes)
+
+                            // Android will not let us ask until this is granted, so send the user
+                            // straight to the one screen that grants it. Once granted, the same tap
+                            // installs: the row used to keep sending them back to that screen.
+                            UpdateInstaller.State.NeedsPermission ->
+                                if (installer.canRequestInstall()) {
+                                    installer.acknowledge()
+                                    installer.installOrDownload(found.downloadUrl, found.sizeBytes)
+                                } else {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                            "package:${context.packageName}".toUri()
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+
+                            // Blocked on a Samsung phone: Auto Blocker's switch is the way through. The
+                            // row is back to Install for when they return, and the install starts
+                            // again by itself then.
+                            UpdateInstaller.State.Blocked ->
+                                if (AutoBlocker.likely()) {
+                                    installer.acknowledge()
+                                    AutoBlocker.openForUpdate(context)
+                                } else {
+                                    installer.acknowledge()
+                                    installer.installOrDownload(found.downloadUrl, found.sizeBytes)
+                                }
+
+                            // The apk already downloaded is used, not fetched again.
+                            else -> {
+                                installer.acknowledge()
+                                installer.installOrDownload(found.downloadUrl, found.sizeBytes)
+                            }
                         }
                     }
                 )
@@ -284,7 +339,6 @@ fun UpdateSettings(
                 // it is the way out if the install will not work on this device.
                 PreferenceEntry(
                     title = { Text(stringResource(R.string.update_open_page)) },
-                    description = stringResource(R.string.update_available_description),
                     onClick = {
                         context.startActivity(Intent(Intent.ACTION_VIEW, found.releaseUrl.toUri()))
                     }
@@ -303,6 +357,7 @@ fun UpdateSettings(
 
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             PreferenceEntry(
+                modifier = Modifier.settingRow(R.string.update_installed_version),
                 title = { Text(stringResource(R.string.update_installed_version)) },
                 description = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                 onClick = null

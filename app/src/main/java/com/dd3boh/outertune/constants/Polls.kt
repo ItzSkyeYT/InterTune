@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.constants
 
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.BuiltInKeys
 
 /**
@@ -16,11 +17,12 @@ import com.dd3boh.outertune.utils.BuiltInKeys
  *
  * Polls are READ from a gist. The maintainer's own machine pushes to it with a token that stays on
  * that machine, so the app never learns anything about where the polls were written. It also means
- * polls keep serving from GitHub's CDN when that machine is off.
+ * polls keep serving from GitHub's CDN when that machine is off. Since 0.13 the document is signed
+ * (SignedDocument), and the same file on two other hosts is asked at the same time ([SOURCES]), and on
+ * a third only when those give nothing ([LAST_RESORT]).
  *
- * Answers are WRITTEN to Umami, which has to be reachable to accept them. That hostname must
- * therefore resolve to something in front of the real server, a tunnel or a proxy, never to a home
- * connection.
+ * Answers are WRITTEN to InterTune's own counter, which has to be reachable to accept them. Never point
+ * it at a home connection.
  */
 object Polls {
     /**
@@ -32,19 +34,43 @@ object Polls {
     val POLLS_URL: String get() = BuiltInKeys.pollsUrl
 
     /**
-     * Umami base, no trailing slash.
-     *
-     * Umami Cloud, which sidesteps the problem this comment used to warn about: nothing here
-     * resolves to the maintainer's own machine, so the address in the apk gives nobody anything.
-     * If this ever moves to a self-hosted instance it must point at a tunnel, never a home
-     * connection.
-     *
-     * Note the region. Umami Cloud's dashboard lives at cloud.umami.is for every account, but the
-     * ingest endpoint is regional, and an EU account only accepts events at eu.umami.is. Posting
-     * to cloud.umami.is does not fail loudly, it fails to connect at all, so taking the dashboard
-     * address at face value would have meant answers silently going nowhere forever.
+     * The hosts of the signed document asked every time: the gist, then polls.mirrors in
+     * services.properties (intertune.app, the counter worker), each another company, so one account
+     * closed or one host down does not silence the app. All are asked at once and the newest document
+     * signed by the maintainer wins; this order only decides between copies with the same number.
+     * Versions before 0.13 read the gist alone. The ones built in: a signed address book can move them
+     * ([SOURCES]).
      */
-    val UMAMI_URL: String get() = BuiltInKeys.umamiUrl
+    val BUILT_IN_SOURCES: List<String>
+        get() = words(POLLS_URL + " " + BuiltInKeys.pollsMirrors)
+
+    /**
+     * Asked only when [BUILT_IN_SOURCES] give nothing to believe: GitLab (polls.lastResort), which hosts
+     * code, not a CDN for every phone's every check.
+     */
+    val BUILT_IN_LAST_RESORT: List<String>
+        get() = words(BuiltInKeys.pollsLastResort)
+
+    /** The hosts asked: the address book's (AddressBook), the built-in ones until a signed book moves them. */
+    val SOURCES: List<String>
+        get() = AddressBook.current.news
+
+    /** The last resort the same way. */
+    val LAST_RESORT: List<String>
+        get() = AddressBook.current.newsLastResort
+
+    private fun words(list: String): List<String> = list.split(' ', '\n', '\t').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * InterTune's own counter, no trailing slash: a Cloudflare worker (intertune-count) that takes
+     * Umami's message shape at /api/send. The count moved there on 14 Nov 2026, when Umami Cloud's
+     * free plan ran out. Nothing here resolves to the maintainer's own machine. The one built in: a
+     * signed address book can move it ([COUNT_URL]).
+     */
+    val BUILT_IN_COUNT_URL: String get() = BuiltInKeys.countUrl
+
+    /** The counter used: the address book's (AddressBook), the built-in one until a signed book moves it. */
+    val COUNT_URL: String get() = AddressBook.current.count
 
     /** Umami website id that poll answers are recorded against. */
     val UMAMI_WEBSITE_ID: String get() = BuiltInKeys.umamiWebsiteId
@@ -58,6 +84,9 @@ object Polls {
     const val UMAMI_HOSTNAME = "app.intertune"
 
     /** Umami event name. Everything else about the answer rides in the event's data object. */
+    /** The longest text sent in one answer, the words of an "Other" choice included. */
+    const val MAX_TEXT_CHARS = 400
+
     const val UMAMI_EVENT = "poll_answer"
 
     /**
@@ -72,5 +101,5 @@ object Polls {
      * BuiltInKeys). Nothing runs until then, so a clone does not post its answers into these polls.
      */
     val isConfigured: Boolean
-        get() = POLLS_URL.isNotEmpty() && UMAMI_URL.isNotEmpty() && UMAMI_WEBSITE_ID.isNotEmpty()
+        get() = SOURCES.isNotEmpty() && COUNT_URL.isNotEmpty() && UMAMI_WEBSITE_ID.isNotEmpty()
 }

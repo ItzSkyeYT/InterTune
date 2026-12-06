@@ -147,7 +147,7 @@ class AlbumSongsProbe {
                 YouTube.album(id).fold(
                     onSuccess = { page ->
                         println("ALBUMPROBE   YouTube.album -> '${page.album.title}' by ${page.album.artists?.map { it.name }} " +
-                            "songs=${page.songs.size} otherVersions=${page.otherVersions.size}")
+                            "songs=${page.songs.size} shelf=${page.shelf?.title} (${page.shelf?.albums?.size})")
                         page.songs.take(3).forEach { s ->
                             println("ALBUMPROBE     ${s.id} '${s.title}' ${s.artists.map { it.name }} ${s.duration}s album=${s.album?.id}")
                         }

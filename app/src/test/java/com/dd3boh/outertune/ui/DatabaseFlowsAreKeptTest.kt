@@ -25,7 +25,8 @@ class DatabaseFlowsAreKeptTest {
 
     @Test
     fun `no composable collects a database flow it has just made`() {
-        val made = Regex("""\bdatabase\s*\.\s*\w+\([^()\n]*\)\s*\.collectAsState""")
+        // collectWhileShown is collectAsState that waits while its screen is out of sight (Home kept built): the same rule.
+        val made = Regex("""\bdatabase\s*\.\s*\w+\([^()\n]*\)\s*\.(collectAsState|collectWhileShown)""")
         val found = File("src/main/java/com/dd3boh/outertune/ui").walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .flatMap { file ->
@@ -38,13 +39,31 @@ class DatabaseFlowsAreKeptTest {
     }
 
     @Test
+    fun `no composable collects a download flow it has just made`() {
+        // DownloadUtil.getDownload maps the downloads anew on every call: a song menu drawn again
+        // (the volume moved, a like) started a new collection each time.
+        val made = Regex("""\b(downloadUtil|LocalDownloadUtil\s*\.\s*current)\s*\.\s*\w+\([^()\n]*\)\s*\.(collectAsState|collectWhileShown)""")
+        assertTrue(made.containsMatchIn("val download by LocalDownloadUtil.current.getDownload(song.id).collectAsState(initial = null)"))
+        val found = File("src/main/java/com/dd3boh/outertune/ui").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { file ->
+                stripComments(file.readText()).lineSequence()
+                    .filter { made.containsMatchIn(it) && "remember" !in it.substringBefore("ownloadUtil") }
+                    .map { "${file.name}: ${it.trim()}" }
+            }
+            .toList()
+        assertTrue("made anew on every recomposition, wrap each in remember(key) { }:\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
+    @Test
     fun `the search still finds what it is looking for`() {
         // So the test above cannot pass because the pattern stopped matching anything.
-        val made = Regex("""\bdatabase\s*\.\s*\w+\([^()\n]*\)\s*\.collectAsState""")
+        val made = Regex("""\bdatabase\s*\.\s*\w+\([^()\n]*\)\s*\.(collectAsState|collectWhileShown)""")
         assertTrue(made.containsMatchIn("val song by database.song(item.id).collectAsState(initial = null)"))
+        assertTrue(made.containsMatchIn("val song by database.song(item.id).collectWhileShown(null)"))
         assertTrue(made.containsMatchIn("val n by remember { database.count() }.collectAsState(initial = 0)").not())
         val kept = File("src/main/java/com/dd3boh/outertune/ui/component/items/Items.kt").readText()
-        assertTrue("Items.kt no longer reads a song for its badges", "remember(item.id) { database.song(item.id) }.collectAsState" in kept)
+        assertTrue("Items.kt no longer reads a song for its badges", "remember(item.id) { if (item is SongItem) database.song(item.id) else flowOf(null) }.collectWhileShown" in kept)
     }
 
     /** Block comments, and line comments that start a line or follow a space, so a url in a string stays. */
