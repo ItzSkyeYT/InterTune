@@ -195,6 +195,8 @@ class SettingsIndexTest {
             "update_open_page" to "A step of an update that has been found.",
             "update_skip" to "A step of an update that has been found.",
             "import_library_source_other" to "A step of the import, which its own row in Backup leads to.",
+            "watch_unnamed" to "A paired watch, named: there once for each, and not at all without one. \"Pair a watch\" lights the group it is in instead.",
+            "watch_wake" to "A step of pairing, there while a paired watch waits for the system's association question: search finds \"Pair a watch\".",
             "settings/player/equalizer:equalizer" to "The switch of the screen that the Equalizer row of Player and audio leads to.",
             // A card of Widgets is one widget on the home screen: there once for each, and not at all without one.
             "settings/widgets:widget_config_background" to "A widget's own choice, on its card: search finds the page.",

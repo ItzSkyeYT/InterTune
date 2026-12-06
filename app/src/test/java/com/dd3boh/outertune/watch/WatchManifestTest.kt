@@ -65,11 +65,12 @@ class WatchManifestTest {
 
     @Test
     fun `the services that run in the foreground still name their type, which lint can no longer see`() {
-        // lint.xml ignores ForegroundServiceType for RecognitionService: with a service in the
-        // debug and preview manifests, lint reads only those for it. This reads the main one.
+        // Lint's ForegroundServiceType check reads the build type's manifest, not the merged one:
+        // the debug and preview manifests repeat these types with the same values, and this reads
+        // the main one, where they are declared.
         val main = manifest("main")
         for ((service, type) in listOf(
-            ".recognition.RecognitionService" to "microphone",
+            ".recognition.RecognitionService" to "microphone|mediaProjection",
             ".playback.MusicService" to "mediaPlayback",
             ".playback.ExoDownloadService" to "dataSync",
         )) {

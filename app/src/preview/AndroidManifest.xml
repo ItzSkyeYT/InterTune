@@ -28,5 +28,24 @@
                 <action android:name="android.companion.CompanionDeviceService" />
             </intent-filter>
         </service>
+
+        <!--
+          The foreground services' types, repeated from the main manifest with the same values, so
+          the merged manifest does not change. Lint's ForegroundServiceType check reads this
+          manifest rather than the merged one, and reports every startForeground call when the
+          services it finds, the watch link's above, name no type.
+        -->
+        <service
+            android:name=".playback.MusicService"
+            android:foregroundServiceType="mediaPlayback" />
+        <service
+            android:name=".recognition.RecognitionService"
+            android:foregroundServiceType="microphone|mediaProjection" />
+        <service
+            android:name=".playback.ExoDownloadService"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name=".playback.downloadManager.ConvertHoldService"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

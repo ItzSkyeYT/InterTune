@@ -44,6 +44,7 @@ import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.dialog.AskFirstDialog
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.dialog.InfoLabel
+import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.watch.WatchCompanion
 import com.dd3boh.outertune.watch.WatchLink
 
@@ -132,6 +133,7 @@ fun ColumnScope.WatchFrag() {
     }
 
     PreferenceEntry(
+        modifier = Modifier.settingRow(R.string.watch_pair),
         title = { Text(stringResource(R.string.watch_pair)) },
         description = stringResource(R.string.watch_pair_description),
         icon = { Icon(if (watches.isEmpty()) Icons.Rounded.Watch else Icons.Rounded.Add, null) },

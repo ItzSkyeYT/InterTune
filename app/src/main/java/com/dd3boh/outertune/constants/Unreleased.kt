@@ -553,7 +553,7 @@ object Unreleased {
      * two calls in MusicService, the two manifests' entries, strings-watch.xml in both languages
      * and :wearlink in app/build.gradle.kts.
      */
-    val WATCH_LINK = BuildConfig.DEBUG
+    val WATCH_LINK = BuildConfig.PREVIEW_FEATURES
 
     /**
      * AutoMix, under Player and audio: a song that ends by itself blends into the next one, as a DJ

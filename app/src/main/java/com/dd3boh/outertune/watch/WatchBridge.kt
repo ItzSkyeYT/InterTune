@@ -427,18 +427,33 @@ internal class WatchBridge(
                     Ref.Kind.ALBUM -> withContext(Dispatchers.IO) { database.albumWithOrderedSongs(id).first()?.album?.playlistId }
                     else -> null
                 }
-                service.playQueue(
-                    ListQueue(
-                        playlistId = playlistId,
-                        title = rows.title,
-                        items = rows.songs,
-                        startShuffled = request.shuffle,
-                        // A shuffled start begins wherever the shuffle puts it, as the phone's Shuffle does.
-                        startIndex = if (request.shuffle) 0 else startIndex,
-                    ),
-                    replace = true,
-                    origin = start.origin,
-                )
+                if (request.shuffle) {
+                    // The watch's Shuffle is the phone's Shuffle button: the whole list, starting
+                    // wherever the shuffle puts it, and no pick.
+                    service.playQueue(
+                        ListQueue(
+                            playlistId = playlistId,
+                            title = rows.title,
+                            items = rows.songs,
+                            startShuffled = true,
+                        ),
+                        replace = true,
+                        origin = start.origin,
+                    )
+                } else {
+                    // A row tapped on the watch is a pick, as a row tapped on the phone is.
+                    service.playQueue(
+                        ListQueue(
+                            playlistId = playlistId,
+                            title = rows.title,
+                            items = rows.songs,
+                            startIndex = startIndex,
+                            songPicked = true,
+                        ),
+                        replace = true,
+                        origin = start.origin,
+                    )
+                }
             }
             else -> return Failed(request.requestId, FailReason.NOT_FOUND)
         }

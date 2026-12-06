@@ -183,6 +183,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_PLAYER, R.string.sleep_schedule, words = listOf(R.string.search_words_sleep)),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.sleep_schedule_start, under = R.string.sleep_schedule),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.sleep_schedule_length, under = R.string.sleep_schedule),
+    SettingEntry(Tour.ROUTE_PLAYER, R.string.watch_pair, R.string.watch_pair_description, there = Unreleased.WATCH_LINK),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.persistent_queue, fold = R.string.advanced),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.resume_on_launch, fold = R.string.advanced),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.max_queues_title, R.string.max_queues_description, fold = R.string.advanced),
