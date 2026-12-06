@@ -52,17 +52,18 @@ class AccountViewModel @Inject constructor() : ViewModel() {
         isLoading.value = 0
         failedKind.value = null
         viewModelScope.launch {
+            // Each list is every page joined, and its grid keys by the id: an item YouTube lists twice is shown once (#382).
             YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
                 YouTubeTrouble.answered(asAccount = true)
-                playlists.value = it.items.filterIsInstance<PlaylistItem>()
+                playlists.value = it.items.filterIsInstance<PlaylistItem>().distinctBy { it.id }
                 isLoading.value += 1
             }.onFailure(::failed)
             YouTube.library("FEmusic_liked_albums").completed().onSuccess {
-                albums.value = it.items.filterIsInstance<AlbumItem>()
+                albums.value = it.items.filterIsInstance<AlbumItem>().distinctBy { it.id }
                 isLoading.value += 1
             }.onFailure(::failed)
             YouTube.library("FEmusic_library_corpus_artists").completed().onSuccess {
-                artists.value = it.items.filterIsInstance<ArtistItem>()
+                artists.value = it.items.filterIsInstance<ArtistItem>().distinctBy { it.id }
                 isLoading.value += 1
             }.onFailure(::failed)
         }

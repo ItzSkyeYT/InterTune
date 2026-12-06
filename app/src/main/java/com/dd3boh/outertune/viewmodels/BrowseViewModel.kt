@@ -35,8 +35,9 @@ class BrowseViewModel @Inject constructor(
                     // Store the title
                     title.value = result.title
 
-                    // Flatten the nested structure to get all YTItems
-                    val allItems = result.items.flatMap { it.items }
+                    // Flatten the nested structure to get all YTItems. YouTube can list an item twice on one page, and
+                    // the grid keys by its id: the copy is left out (#382, "Key ... was already used").
+                    val allItems = result.items.flatMap { it.items }.distinctBy { it.id }
                     // Without a blocked artist's (ArtistBlock).
                     items.value = ContentFilter.current.blocked.apply(allItems)
                 }.onFailure {
