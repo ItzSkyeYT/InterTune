@@ -73,6 +73,13 @@ class ImportFromLibraryTest {
     }
 
     @Test
+    fun `in French its name takes two even lines in the menu, never a last word by itself`() {
+        // "Importer depuis une autre appli" is too long for one line of a menu, and was cut before "appli".
+        val item = code("ui/menu/Dropdown.kt").substringAfter("DropdownMenuItem(").substringBefore("onClick = {")
+        assertTrue("style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading)" in item)
+    }
+
+    @Test
     fun `the plus's dialog has it beside its answers, from the Playlists view and from the whole Library`() {
         // Both pluses of the Library open the dialog with the way in; Add to playlist's does not.
         assertTrue(
@@ -95,6 +102,10 @@ class ImportFromLibraryTest {
         // Upright, in the buttons' row; on its side, where the buttons stand beside the field, under it all.
         assertTrue("buttonsStart = buttonsStart," in text)
         assertTrue("Box(Modifier.align(Alignment.Start)) { buttonsStart() }" in text)
+        // Where it does not fit beside Cancel and OK (French, on most phones), it takes a line of its own above them,
+        // and OK is never left alone under Cancel.
+        assertTrue("answersTogether = true," in text)
+        assertTrue("answersTogether = answersTogether," in code("ui/dialog/Dialog.kt").substringAfter("fun DefaultDialog("))
     }
 
     @Test

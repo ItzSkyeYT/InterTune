@@ -143,6 +143,8 @@ fun DefaultDialog(
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     /** At the other end of the buttons' row, for what is not an answer: a time picker's switch between the clock and the keyboard. */
     buttonsStart: (@Composable () -> Unit)? = null,
+    /** Where [buttonsStart] and the buttons do not fit on one line, the buttons stay together under it (ButtonsRow). */
+    answersTogether: Boolean = false,
     /**
      * Whether what the dialog says scrolls when it is taller than the room the buttons leave it.
      *
@@ -219,6 +221,7 @@ fun DefaultDialog(
                     ButtonsRow(
                         modifier = if (buttonsStart != null) Modifier.fillMaxWidth() else Modifier.align(Alignment.End),
                         start = { buttonsStart?.invoke() },
+                        answersTogether = answersTogether,
                     ) {
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
                             ProvideTextStyle(
@@ -387,6 +390,8 @@ fun TextFieldDialog(
         title = title,
         buttons = buttons,
         buttonsStart = buttonsStart,
+        // A long way in at the start (Import from another app in French) never leaves OK alone under Cancel.
+        answersTogether = true,
     ) {
         // With something at each end, the buttons' row is as wide as the dialog can be: the field
         // takes the same width, so that their edges line up.

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dd3boh.outertune.R
@@ -103,10 +105,13 @@ fun ActionDropdown(
                         DropdownMenuItem(
                             leadingIcon = item.leadingIcon,
                             text = {
+                                // A name too long for one line takes two of about the same length, never
+                                // a last word by itself: "Importer depuis une autre appli" left "appli" alone.
                                 Text(
                                     text = item.title,
                                     fontSize = 16.sp,
-                                    fontWeight = FontWeight.Normal
+                                    fontWeight = FontWeight.Normal,
+                                    style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                                 )
                             },
                             onClick = {

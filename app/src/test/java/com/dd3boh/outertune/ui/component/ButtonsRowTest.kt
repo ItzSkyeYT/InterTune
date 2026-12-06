@@ -85,6 +85,32 @@ class ButtonsRowTest {
         )
     }
 
+    // A new playlist's dialog from the Library (#340), on a phone 384dp wide: Import from another app at the start,
+    // Cancel and OK at the end.
+    private val importFr = RowPart(natural = 669)
+    private val annuler = RowPart(natural = 220)
+    private val okDialog = RowPart(natural = 174, tight = 128)
+
+    @Test
+    fun `kept together, the buttons at the end stand under what is at the start when all of it does not fit`() {
+        val lines = buttonLines(start = listOf(importFr), end = listOf(annuler, okDialog), room = 960, answersTogether = true)
+        assertEquals(listOf(ButtonsLine(start = listOf(669), end = emptyList()), ButtonsLine(start = emptyList(), end = listOf(220, 174))), lines)
+        // Not kept together, OK went alone under Annuler.
+        val apart = buttonLines(start = listOf(importFr), end = listOf(annuler, okDialog), room = 960)
+        assertEquals(listOf(ButtonsLine(start = listOf(669), end = listOf(220)), ButtonsLine(start = emptyList(), end = listOf(174))), apart)
+    }
+
+    @Test
+    fun `kept together or not, what fits on one line stays on one line`() {
+        val importEn = RowPart(natural = 540)
+        val cancelEn = RowPart(natural = 202)
+        val lines = buttonLines(start = listOf(importEn), end = listOf(cancelEn, okDialog), room = 960, answersTogether = true)
+        assertEquals(listOf(ButtonsLine(start = listOf(540), end = listOf(202, 174))), lines)
+        // A few dp short: OK gives up what it does not need, as in any row.
+        val closer = buttonLines(start = listOf(importEn), end = listOf(cancelEn, okDialog), room = 900, answersTogether = true)
+        assertEquals(listOf(ButtonsLine(start = listOf(540), end = listOf(202, 158))), closer)
+    }
+
     /** The tour's bubble at a large font size was 2dp too wide, and its Next went under Skip. */
     @Test
     fun `how far a tour has got, Skip and Next stay on one line when the gap between them can give`() {
