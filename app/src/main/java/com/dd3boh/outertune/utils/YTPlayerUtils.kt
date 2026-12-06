@@ -1884,7 +1884,7 @@ object YTPlayerUtils {
             val capMs = if (slowNetwork || clientIndex == clients.lastIndex) RouteTimes.playerSlowCapMs else RouteTimes.playerCapMs
             // RouteTimes.PLAYER_FRESH_MS, or later where answers are slow but come: see NetworkPace.
             val hedgeAfterMs = NetworkPace.hedgeAfter(RouteTimes.playerFreshMs, capMs)
-            val result =
+            val answered =
                 try {
                     // A second try of the same client on a new connection at hedgeAfterMs, within
                     // the budget: see hedged and HedgeBudget. Never the experiment's client.
@@ -1917,6 +1917,11 @@ object YTPlayerUtils {
                     poolCut(wire)
                     Result.failure(e)
                 }
+            // A connection turned away, faked in a debug build: every client but the two web ones
+            // is answered the song is gone, before the walk judges the answer, so all that follows
+            // (the probe, the new visitorData, the error) runs as it would that day. See
+            // FaultInjection.Mode.TURNED_AWAY.
+            val result = FaultInjection.turnedAway(answered, askedForReal = client === WEB_FALLBACK_CLIENT || client === ACCOUNT_WEB_CLIENT)
             result.onFailure { if (!isTrial && !beforeGone) Throttle.noteFailure(it) }
             // Two clients in a row that did not answer in time: the network is slow, not dead,
             // and the rest of the walk gets the longer limit. Said once.
