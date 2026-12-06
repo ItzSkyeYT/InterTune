@@ -88,6 +88,7 @@ import com.dd3boh.outertune.ui.utils.Landscape
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 
 /**
  * Whether the search pill begins with a back arrow, and not with a magnifier.
@@ -252,6 +253,9 @@ fun SearchBarContainer(
 
     AnimatedVisibility(
         visible = shouldShowSearchBar,
+        // Gone from a long screenshot of the page under it, but not while it is open over the whole
+        // screen: then it is what is captured (LongScreenshots.kt).
+        modifier = Modifier.hiddenWhileScrollCapture(hides = !searchActive),
         enter = fadeIn(),
         exit = fadeOut()
     ) {

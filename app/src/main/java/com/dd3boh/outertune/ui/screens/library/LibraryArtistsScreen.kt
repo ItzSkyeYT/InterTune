@@ -2,7 +2,6 @@ package com.dd3boh.outertune.ui.screens.library
 
 import android.content.pm.PackageManager
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
-import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +89,7 @@ import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.SideBySide
 import com.dd3boh.outertune.ui.utils.itemsInColumns
 import com.dd3boh.outertune.ui.utils.rememberListColumns
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -316,16 +315,16 @@ fun LibraryArtistsScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullToRefresh(
-                state = pullRefreshState,
-                isRefreshing = isSyncingRemoteArtists,
-                onRefresh = {
-                    viewModel.syncArtists(true)
-                }
-            ),
+    // The pull stands aside while Android takes a long screenshot, whose scrolling it took for a pull, in a box of
+    // its own so that nothing else is composed again as one starts (LongScreenshots.kt). The indicator is the screen's.
+    QuietPullToRefreshBox(
+        isRefreshing = isSyncingRemoteArtists,
+        onRefresh = {
+            viewModel.syncArtists(true)
+        },
+        modifier = Modifier.fillMaxSize(),
+        state = pullRefreshState,
+        indicator = {},
     ) {
         when (viewType) {
             LibraryViewType.LIST -> ScrollToTopManager(navController, lazyListState)

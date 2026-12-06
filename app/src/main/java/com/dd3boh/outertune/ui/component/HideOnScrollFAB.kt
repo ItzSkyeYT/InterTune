@@ -38,6 +38,7 @@ import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.isScrollingUp
 import com.dd3boh.outertune.ui.utils.rememberGlassSpec
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 
 @Composable
 fun BoxScope.HideOnScrollFAB(
@@ -124,8 +125,9 @@ private fun BoxScope.HideOnScrollFAB(visible: Boolean, onClick: () -> Unit, icon
 private fun FloatingButton(onClick: () -> Unit, content: @Composable () -> Unit) {
     val host = LocalTopBarGlassHost.current
     val glass = if (host != null) rememberGlassSpec() else null
+    // Gone from a long screenshot, which is of the list it floats over (LongScreenshots.kt).
     if (host == null || glass == null) {
-        FloatingActionButton(modifier = Modifier.padding(16.dp), onClick = onClick, content = content)
+        FloatingActionButton(modifier = Modifier.padding(16.dp).hiddenWhileScrollCapture(), onClick = onClick, content = content)
         return
     }
     val spec = GlassSpec(host.backdrop, glass.intensity)
@@ -135,6 +137,8 @@ private fun FloatingButton(onClick: () -> Unit, content: @Composable () -> Unit)
             .padding(16.dp)
             .drawnBy(host)
             .graphicsLayer()
+            // After drawnBy, so that what the screen draws for the button is what goes.
+            .hiddenWhileScrollCapture()
             .floatingGlass(spec, shape, spec.buttonTint()),
         onClick = onClick,
         shape = shape,
