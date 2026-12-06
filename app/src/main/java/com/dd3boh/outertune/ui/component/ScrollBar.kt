@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
@@ -122,7 +123,8 @@ private fun Scrollbar(list: Scrolling, modifier: Modifier) {
     val draggableState = rememberDraggableState { delta -> held?.moveBy(delta) }
     if (held == null && letGo == null && atRest == null) return
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    // Gone from a long screenshot: Android's scrolling of the list would leave the thumb down its edge (LongScreenshots.kt).
+    BoxWithConstraints(modifier.fillMaxSize().hiddenWhileScrollCapture()) {
         if (!constraints.hasBoundedHeight || constraints.maxHeight <= 0) return@BoxWithConstraints
         val trackPx = constraints.maxHeight.toFloat()
         // The last press, while the list is as it left it: the thumb stays as the finger left it.

@@ -287,6 +287,9 @@ import com.dd3boh.outertune.ui.theme.OuterTuneTheme
 import com.dd3boh.outertune.ui.theme.WindowTheme
 import com.dd3boh.outertune.ui.theme.extractThemeSource
 import com.dd3boh.outertune.ui.utils.appBarScrollBehavior
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
+import com.dd3boh.outertune.ui.utils.LongScreenshotWatch
+import com.dd3boh.outertune.ui.utils.LongScreenshots
 import com.dd3boh.outertune.ui.utils.blockFocusWhen
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -753,6 +756,13 @@ class MainActivity : ComponentActivity() {
         if (DownloadUtil.resumeOwed) downloadUtil.resumeDownloadsOnStart()
     }
 
+    // A finger or a key on the app: no long screenshot is being taken, so what floats over the
+    // lists is drawn again even if Android gave one up without ending it (LongScreenshots).
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        LongScreenshots.touched()
+    }
+
     // What Android keeps of the app when it is left: the navigation's history cut to its newest
     // pages (#107, see KeptHistory), and in debug builds its size in the log when it is large.
     override fun onSaveInstanceState(outState: Bundle) {
@@ -890,6 +900,8 @@ class MainActivity : ComponentActivity() {
         // The window's compositions keep the app's pace: none with animations off (Animations).
         setContent(parent = Animations.recomposer(this)) {
             Log.v(MAIN_TAG, "RC-1")
+            // Whether Android is taking a long screenshot, for what floats over the lists (LongScreenshots).
+            LongScreenshotWatch()
             val coroutineScope = rememberCoroutineScope()
             // The window's haptics as the Vibration setting has them (Unreleased.HAPTICS_FEEL, FeltHaptics), handed down
             // below so that what every screen asks of LocalHapticFeedback plays as the setting says. Compose's own
@@ -2408,6 +2420,8 @@ class MainActivity : ComponentActivity() {
                                                 )
                                             }
                                         }
+                                        // Gone from a long screenshot, which is of the page under it (LongScreenshots.kt).
+                                        .hiddenWhileScrollCapture()
                                         .blockFocusWhen(screenCovered)
                                         .dpadOverlay()
                                         .dpadTabBar()

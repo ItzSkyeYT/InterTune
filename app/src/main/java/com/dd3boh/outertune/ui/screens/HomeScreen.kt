@@ -76,7 +76,6 @@ import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -171,6 +170,7 @@ import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
 import com.dd3boh.outertune.ui.utils.OpensOnScreen
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
 import com.dd3boh.outertune.ui.utils.collectWhileShown
 import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.rememberEnumPreference
@@ -692,7 +692,9 @@ fun HomeScreen(
     // two things animating one value and disagreeing about when to put it away: it would not
     // appear for a refresh nobody pulled for, and once made to appear it would not leave. The
     // library has a composable for exactly this and it should have been used from the start.
-    PullToRefreshBox(
+    // That composable as the library writes it, with the pull standing aside while Android takes a
+    // long screenshot, which took the screenshot's scrolling for a pull (LongScreenshots.kt).
+    QuietPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { viewModel.pullToRefresh() },
         state = pullRefreshState,
