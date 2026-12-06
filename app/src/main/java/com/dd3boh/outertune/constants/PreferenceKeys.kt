@@ -608,6 +608,13 @@ val OutputPillKey = booleanPreferencesKey("outputPill")
  */
 val MediaControlButtonsKey = stringPreferencesKey("mediaControlButtons")
 
+/**
+ * The notification's row laid out by the listener (previous's place, next's, then the two after next), as
+ * [com.dd3boh.outertune.playback.NotificationLayouts] writes it. Only there when the two picked above cannot say it:
+ * missing means the row they give, sent as it always was.
+ */
+val MediaControlLayoutKey = stringPreferencesKey("mediaControlLayout")
+
 
 /**
  * Non-settings UI preferences

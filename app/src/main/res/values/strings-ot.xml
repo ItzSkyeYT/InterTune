@@ -352,6 +352,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="android_auto_missing_body">Android Auto only lists apps that Google Play installed, so it hides InterTune. To bring it in: open Android Auto\'s settings on your phone and tap the Version line ten times. Then open Developer settings from the menu at the top and turn on Unknown sources.</string>
     <string name="media_control_buttons_explain">Visible in the notification and on the lock screen. Tap the two you want, in order.</string>
     <string name="media_control_repeat">Repeat</string>
+    <string name="media_control_notification">Notification</string>
+    <string name="media_control_instead_of_previous">Instead of previous</string>
+    <string name="media_control_instead_of_next">Instead of next</string>
+    <string name="media_control_at_the_end">At the end</string>
+    <string name="media_control_put_back">Put back</string>
+    <string name="media_control_own_place">Own place only</string>
     <string name="loudness_repair">Fix song volumes</string>
     <string name="loudness_repair_none">All your songs already have the right volume.</string>
     <string name="loudness_repair_available">Finds the right volume for songs missing it, so none blares out louder. %1$d songs still need it. Tap to start.</string>
