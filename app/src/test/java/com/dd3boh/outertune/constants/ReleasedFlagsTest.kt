@@ -228,13 +228,14 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `the import is in every build, in Settings and on setup's first page`() {
+    fun `the import is in every build, in Settings, on setup's first page and in the Library`() {
         assertEquals(
             setOf(
                 "ui/screens/settings/BackupSettings.kt",
                 "ui/navigation/AppNavGraph.kt",
                 "ui/screens/settings/SettingsTwoPane.kt",
                 "ui/screens/ShortSetup.kt",
+                "ui/screens/library/LibraryPlaylistsScreen.kt",
             ),
             readers("LIBRARY_IMPORT"),
         )

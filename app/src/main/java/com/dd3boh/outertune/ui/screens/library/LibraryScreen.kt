@@ -172,7 +172,8 @@ fun LibraryScreen(
     var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showCreatePlaylistDialog) {
-        CreatePlaylistDialog(onDismiss = { showCreatePlaylistDialog = false })
+        // The same dialog as under Playlists, with the same way to Import from another app.
+        CreatePlaylistDialog(onDismiss = { showCreatePlaylistDialog = false }, onImport = libraryImport(navController))
     }
     val lazyGridState = rememberLazyGridState()
 
