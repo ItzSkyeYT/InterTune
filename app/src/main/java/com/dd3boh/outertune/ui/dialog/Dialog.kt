@@ -288,6 +288,11 @@ fun TextFieldDialog(
      * an error once something is typed, so an empty field starts with the hint and not a fault.
      */
     inputHint: ((String) -> String?)? = null,
+    /**
+     * Another way to the same end, not an answer: at the other end of the buttons' row, as in
+     * DefaultDialog. On a phone on its side, where the buttons stand beside the field, under it all.
+     */
+    buttonsStart: (@Composable () -> Unit)? = null,
 ) {
     val (textFieldValue, onTextFieldValueChange) = remember {
         mutableStateOf(initialTextFieldValue)
@@ -367,6 +372,10 @@ fun TextFieldDialog(
             }
 
             extraContent?.invoke()
+
+            if (buttonsStart != null) {
+                Box(Modifier.align(Alignment.Start)) { buttonsStart() }
+            }
         }
         return
     }
@@ -376,9 +385,17 @@ fun TextFieldDialog(
         modifier = modifier,
         icon = icon,
         title = title,
-        buttons = buttons
+        buttons = buttons,
+        buttonsStart = buttonsStart,
     ) {
-        field(Modifier.weight(weight = 1f, fill = false), null)
+        // With something at each end, the buttons' row is as wide as the dialog can be: the field
+        // takes the same width, so that their edges line up.
+        field(
+            Modifier
+                .weight(weight = 1f, fill = false)
+                .then(if (buttonsStart != null) Modifier.fillMaxWidth() else Modifier),
+            null,
+        )
 
         extraContent?.invoke()
     }
