@@ -7,7 +7,19 @@
 package com.dd3boh.outertune.utils
 
 import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaFormat
+import android.os.Bundle
+import android.os.Handler
+import android.os.PersistableBundle
 import android.util.Log
+import android.view.Surface
+import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.CryptoInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import com.dd3boh.outertune.BuildConfig
 import okhttp3.Interceptor
 import okhttp3.Protocol
@@ -21,6 +33,7 @@ import okio.buffer
 import java.io.File
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -30,8 +43,9 @@ import java.util.concurrent.atomic.AtomicLong
  * not answer, without waiting for a bad day like 20 Oct 2026.
  *
  * In memory only, off at every start, and never in a release: [enabled] is the build's own flag,
- * and nothing is added to any client when it is off.
+ * and nothing is added to any client or decoder when it is off.
  */
+@OptIn(UnstableApi::class)
 object FaultInjection {
     enum class Mode(val words: String) {
         NONE("Off"),
@@ -43,6 +57,7 @@ object FaultInjection {
         NOT_AUDIO("The stream answers with a page, not audio"),
         FIRST_NODE_SILENT("The stream's own server gives no answer"),
         EVERY_NODE_SILENT("No server of the stream gives an answer"),
+        DECODER_DIES("The Opus decoder dies 15 s into a song"),
     }
 
     /** Where an interceptor sits. */
@@ -53,6 +68,9 @@ object FaultInjection {
 
     /** How long a /player request made to hang waits before it fails, as ktor's own limit once did. */
     const val PLAYER_HANG_MS = 30_000L
+
+    /** How much sound an Opus decoder puts out before [Mode.DECODER_DIES] has it die: see [DyingDecoder]. */
+    const val DECODER_LIFE_US = 15_000_000L
 
     /** Only a debug build has the row, and only a debug build obeys it. */
     @Volatile
@@ -221,6 +239,85 @@ object FaultInjection {
             Mode.EVERY_NODE_SILENT -> request.url.host.endsWith(".googlevideo.com", ignoreCase = true)
             else -> false
         }
+    }
+
+    /**
+     * The player's decoders, each Opus one wrapped so that [Mode.DECODER_DIES] can have it die as
+     * c2.android.opus.decoder died on a Redmi 9 (#381): see [DyingDecoder]. Set on the service's
+     * renderers only when [enabled].
+     */
+    fun codecs(real: MediaCodecAdapter.Factory): MediaCodecAdapter.Factory = MediaCodecAdapter.Factory { configuration ->
+        val codec = real.createAdapter(configuration)
+        if (configuration.format.sampleMimeType == MimeTypes.AUDIO_OPUS) DyingDecoder(codec) else codec
+    }
+
+    /**
+     * An Opus decoder that, in [Mode.DECODER_DIES], dies once it has put out [DECODER_LIFE_US] of
+     * sound since it started or was last flushed (a seek): 15 s into a song played from its start.
+     * As the issue's did, from MediaCodec itself as a buffer is given back, which media3 takes for
+     * the codec's own failure and stops the player on with its error 4003, "Decoder failed"; dead,
+     * it cannot be flushed either ("Disable failed" in the issue's log). The real codec is given its
+     * buffer back first and let go of as usual. Every call is passed on by hand: Kotlin's `by`
+     * would leave out the interface's default methods.
+     */
+    internal class DyingDecoder(private val real: MediaCodecAdapter) : MediaCodecAdapter {
+        /** The time of the first buffer put out since the start or the last flush, and of the latest. */
+        private var firstUs: Long? = null
+        private var lastUs = 0L
+        @Volatile
+        private var dead = false
+
+        /** An IllegalStateException from MediaCodec, which media3 knows a codec's own failure by (MediaCodecRenderer.isMediaCodecException). */
+        private fun died(where: String) = IllegalStateException("fault injection: the decoder died").apply {
+            stackTrace = arrayOf(StackTraceElement("android.media.MediaCodec", where, null, -2)) + stackTrace
+        }
+
+        override fun dequeueOutputBufferIndex(bufferInfo: MediaCodec.BufferInfo): Int =
+            real.dequeueOutputBufferIndex(bufferInfo).also {
+                if (it >= 0) {
+                    lastUs = bufferInfo.presentationTimeUs
+                    if (firstUs == null) firstUs = lastUs
+                }
+            }
+
+        override fun releaseOutputBuffer(index: Int, render: Boolean) {
+            real.releaseOutputBuffer(index, render)
+            val first = firstUs ?: return
+            if (!dead && enabled && mode == Mode.DECODER_DIES && lastUs - first >= DECODER_LIFE_US) {
+                dead = true
+                Log.w(TAG, "fault injection: the Opus decoder dies after ${(lastUs - first) / 1000} ms of sound")
+                throw died("releaseOutputBuffer")
+            }
+        }
+
+        override fun flush() {
+            if (dead) throw died("native_flush")
+            firstUs = null
+            real.flush()
+        }
+
+        override fun release() = real.release()
+        override fun dequeueInputBufferIndex(): Int = real.dequeueInputBufferIndex()
+        override fun getOutputFormat(): MediaFormat = real.outputFormat
+        override fun getInputBuffer(index: Int): ByteBuffer? = real.getInputBuffer(index)
+        override fun getOutputBuffer(index: Int): ByteBuffer? = real.getOutputBuffer(index)
+        override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) =
+            real.queueInputBuffer(index, offset, size, presentationTimeUs, flags)
+        override fun queueSecureInputBuffer(index: Int, offset: Int, info: CryptoInfo, presentationTimeUs: Long, flags: Int) =
+            real.queueSecureInputBuffer(index, offset, info, presentationTimeUs, flags)
+        override fun releaseOutputBuffer(index: Int, renderTimeStampNs: Long) = real.releaseOutputBuffer(index, renderTimeStampNs)
+        override fun setOnFrameRenderedListener(listener: MediaCodecAdapter.OnFrameRenderedListener, handler: Handler) =
+            real.setOnFrameRenderedListener(listener, handler)
+        override fun registerOnBufferAvailableListener(listener: MediaCodecAdapter.OnBufferAvailableListener): Boolean =
+            real.registerOnBufferAvailableListener(listener)
+        override fun setOutputSurface(surface: Surface) = real.setOutputSurface(surface)
+        @RequiresApi(35)
+        override fun detachOutputSurface() = real.detachOutputSurface()
+        override fun setParameters(params: Bundle) = real.setParameters(params)
+        override fun setVideoScalingMode(scalingMode: Int) = real.setVideoScalingMode(scalingMode)
+        override fun needsReconfiguration(): Boolean = real.needsReconfiguration()
+        @RequiresApi(26)
+        override fun getMetrics(): PersistableBundle = real.metrics
     }
 
     /**

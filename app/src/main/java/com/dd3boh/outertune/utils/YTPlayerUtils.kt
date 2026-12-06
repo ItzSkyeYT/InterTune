@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.media3.common.PlaybackException
 import com.dd3boh.outertune.constants.AudioQuality
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.DecoderDeath
 import com.dd3boh.outertune.playback.ListenReporting
 import com.dd3boh.outertune.utils.YTPlayerUtils.MAIN_CLIENT
 import com.dd3boh.outertune.utils.YTPlayerUtils.STREAM_FALLBACK_CLIENTS
@@ -2522,12 +2523,15 @@ object YTPlayerUtils {
 
         // The tiers are AudioPick's: Highest and High count Opus at what it is worth to the ear
         // (#57) and never drop on mobile data; Low takes the smallest, and Auto on metered data the
-        // middle one (#88).
-        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered).also {
+        // middle one (#88). Among the AAC streams alone once this phone's Opus decoder has failed
+        // (#381, DecoderDeath).
+        val aacFirst = DecoderDeath.aacFirst
+        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered, aacFirst).also {
             if (TRACE_FORMATS) {
                 android.util.Log.d(
                     "YTPlayerUtils",
-                    "quality=$audioQuality took=${it?.itag}@${it?.bitrate} metered=${connectivityManager.isActiveNetworkMetered}",
+                    "quality=$audioQuality took=${it?.itag}@${it?.bitrate} metered=${connectivityManager.isActiveNetworkMetered}" +
+                        if (aacFirst) " aacFirst" else "",
                 )
             }
             say(it)

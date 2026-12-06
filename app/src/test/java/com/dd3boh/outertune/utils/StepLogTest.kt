@@ -33,6 +33,7 @@ class StepLogTest {
         StepLog.loadFailed("TESTVIDEO01", "load failed twice in 30 s", "VISIONOS"),
         StepLog.quietRetry("TESTVIDEO01", "Timeout", 1_000, 1, 3),
         StepLog.gaveUp("TESTVIDEO01", 3, "no answer from YouTube's servers"),
+        StepLog.decoderDied("TESTVIDEO01", "c2.android.opus.decoder", 14_800),
         StepLog.rests("VISIONOS", "18:20", 2, "bot check"),
         StepLog.remoteApplied("2026-10-21-visionos-closed", listOf("VISIONOS_104", "VISIONOS"), listOf("VISIONOS")),
         StepLog.remoteIgnored("it disabled every full-stream client"),
@@ -71,5 +72,15 @@ class StepLogTest {
         assertEquals("PLAYING: [TESTVIDEO01] no byte for 6.0 s at 1:23, connection cut (1 of 3)", StepLog.stallCut("TESTVIDEO01", 6_000, 83_000, 1, 3))
         assertEquals("PLAYING: [TESTVIDEO01] Timeout, tried again quietly in 1 s (1 of 3)", StepLog.quietRetry("TESTVIDEO01", "Timeout", 1_000, 1, 3))
         assertTrue(StepLog.gaveUp("TESTVIDEO01", 1, "x").contains("after 1 try:"))
+    }
+
+    @Test
+    fun `a decoder that failed on Opus says which, where, and that the song goes on in AAC (#381)`() {
+        assertEquals(
+            "PLAYING: [TESTVIDEO01] the Opus decoder c2.android.opus.decoder failed at 0:14: the song goes on from there in AAC, " +
+                "which comes first for the rest of this run",
+            StepLog.decoderDied("TESTVIDEO01", "c2.android.opus.decoder", 14_800),
+        )
+        assertTrue(StepLog.decoderDied("TESTVIDEO01", null, 0).startsWith("PLAYING: [TESTVIDEO01] the Opus decoder failed at 0:00: "))
     }
 }
