@@ -2462,6 +2462,72 @@ class ChainWalkTest {
         assertTrue(after.carriedInOrder.toString(), ("WEB_REMIX" to true) in after.carriedInOrder)
     }
 
+    // --- The developer's "YouTube turns the connection away" (FaultInjection.Mode.TURNED_AWAY): the day of issues #376 and #380, played out. ---
+
+    @Test
+    fun `with the connection turned away on purpose every client answers the song is gone, and the web client asked for real plays it`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        FaultInjection.enabled = true
+        FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
+        try {
+            // Every client would serve; the walk may use only the web client's answer, asked for real.
+            val script = Script(
+                says = mapOf(
+                    "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200")),
+                    "ANDROID_VR" to listOf(playable("ANDROID_VR", loudness = 3.0, seconds = "201")),
+                    "WEB_REMIX" to listOf(ciphered()),
+                    "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+                ),
+                playerScript = playerScript,
+                solver = solving,
+                canSolve = true,
+            )
+            val data = walk(script).getOrThrow()
+
+            assertEquals(listOf("VISIONOS", "ANDROID_VR", "WEB_REMIX"), script.askedOf)
+            assertEquals("as a visitor, and for real", listOf("WEB_REMIX" to false), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+            assertEquals("VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, WEB_REMIX OK, HEAD 200 with the video's token", YTPlayerUtils.lastStreamTrail)
+            assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+            assertTrue(data.validated)
+            assertEquals("one song the web client played teaches StreamOrder nothing", "VISIONOS", YTPlayerUtils.streamMemory.worked)
+        } finally {
+            FaultInjection.set(FaultInjection.Mode.NONE)
+        }
+    }
+
+    @Test
+    fun `with the connection turned away on purpose, signed in, the account's web client is the one asked for real`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        FaultInjection.enabled = true
+        FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
+        try {
+            val script = Script(
+                says = mapOf(
+                    "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200")),
+                    "ANDROID_VR" to listOf(playable("ANDROID_VR", loudness = 3.0, seconds = "201")),
+                    "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+                    "WEB_REMIX" to listOf(ciphered()),
+                ),
+                playerScript = playerScript,
+                solver = solving,
+                canSolve = true,
+            )
+            val data = walk(script).getOrThrow()
+
+            assertEquals(listOf("VISIONOS", "ANDROID_VR", "IOS", "WEB_REMIX"), script.askedOf)
+            assertEquals("the account's, not the visitor's", listOf("WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+            assertEquals("with tokens made for the account", listOf<String?>("ACCOUNT-DATASYNC-ID"), script.tokensMadeFor)
+            assertEquals(
+                "VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, IOS UNPLAYABLE, WEB_REMIX (account) OK, HEAD 200 with the video's token",
+                YTPlayerUtils.lastStreamTrail,
+            )
+            assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+        } finally {
+            FaultInjection.set(FaultInjection.Mode.NONE)
+        }
+    }
+
     @Test
     fun `a walk for another copy of the song is not asked of the account, only the song's own`() {
         remembering("VISIONOS", "ANDROID_VR")
