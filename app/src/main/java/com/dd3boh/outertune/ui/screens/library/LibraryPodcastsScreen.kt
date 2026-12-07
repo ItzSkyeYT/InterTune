@@ -41,12 +41,12 @@ import com.dd3boh.outertune.LocalMenuState
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.GridThumbnailHeight
-import com.dd3boh.outertune.constants.LibrarySortDescendingKey
 import com.dd3boh.outertune.constants.LibrarySortType
-import com.dd3boh.outertune.constants.LibrarySortTypeKey
 import com.dd3boh.outertune.constants.LibraryViewType
 import com.dd3boh.outertune.constants.LibraryViewTypeKey
 import com.dd3boh.outertune.constants.ListThumbnailSize
+import com.dd3boh.outertune.constants.PodcastSortDescendingKey
+import com.dd3boh.outertune.constants.PodcastSortTypeKey
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.PodcastEntity
 import com.dd3boh.outertune.ui.component.SortHeader
@@ -74,9 +74,10 @@ fun LibraryPodcastsScreen(
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
     val viewType by rememberEnumPreference(LibraryViewTypeKey, LibraryViewType.GRID)
-    val (storedSortType, onSortTypeChange) = rememberEnumPreference(LibrarySortTypeKey, LibrarySortType.CREATE_DATE)
-    val (sortDescending, onSortDescendingChange) = rememberPreference(LibrarySortDescendingKey, true)
-    // Custom order is for playlists: here it reads as Date added.
+    // Its own sort, as Albums, Artists and Playlists have theirs: the whole Library's (All) is never touched from here.
+    val (storedSortType, onSortTypeChange) = rememberEnumPreference(PodcastSortTypeKey, LibrarySortType.CREATE_DATE)
+    val (sortDescending, onSortDescendingChange) = rememberPreference(PodcastSortDescendingKey, true)
+    // Custom order is for playlists, and never offered here: a stored one reads as Date added.
     val byName = storedSortType == LibrarySortType.NAME
     val sortType = if (byName) LibrarySortType.NAME else LibrarySortType.CREATE_DATE
     val podcasts by remember(byName) { if (byName) database.podcastsByName() else database.podcastsByDate() }

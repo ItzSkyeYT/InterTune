@@ -147,6 +147,17 @@ class PodcastsKeptOutTest {
     }
 
     @Test
+    fun `clear listen history takes the episodes' places, in the player's memory too`() {
+        val frag = File(sources, "ui/screens/settings/fragments/LibraryFrag.kt").readText()
+        val clear = frag.indexOf("clearListenHistory()")
+        val forget = frag.indexOf("if (Unreleased.PODCASTS) MusicService.alive()?.episodes?.forget()")
+        assertTrue(clear >= 0 && forget > clear)
+        // In the same job on the database's thread, once the table is cleared.
+        assertEquals(0, frag.substring(clear, forget).count { it == '}' })
+        assertTrue("clearEpisodes()" in body(File(sources, "db/DatabaseDao.kt").readText(), "fun clearListenHistory()"))
+    }
+
+    @Test
     fun `nothing the listener does about an episode is noted for the engine`() {
         val log = File(sources, "utils/ActivityLog.kt").readText()
         assertBefore(body(log, "fun note(context: Context"), "if (Unreleased.PODCASTS && Episodes.isKnown(songId)) return", "noteSignal(")
@@ -194,6 +205,8 @@ class PodcastsKeptOutTest {
                 "playback/CastSession.kt",
                 // What the listener does about an episode, shared, opened, put in the queue: noted nowhere.
                 "utils/ActivityLog.kt",
+                // Clear listen history: the player's copy of the episodes' places goes with the table's.
+                "ui/screens/settings/fragments/LibraryFrag.kt",
             ),
             readers,
         )

@@ -11,6 +11,7 @@ import com.dd3boh.outertune.db.entities.EpisodeEntity
 import com.dd3boh.outertune.podcasts.EpisodeProgress
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.sql.Connection
@@ -77,6 +78,20 @@ class PodcastsDaoSqlTest {
         assertEquals(listOf(listOf("ep", "PLshow", "0", "1800000", "2", "2")), rows(PodcastSql.ALL_EPISODES))
         upsert(EpisodeProgress.marked("ep", EpisodeEntity("ep", "PLshow", 0, 1_800_000, 2, 2), null, played = false, now = 3))
         assertEquals(listOf(listOf("ep", "PLshow", "0", "1800000", null, "3")), rows(PodcastSql.ALL_EPISODES))
+    }
+
+    @Test
+    fun `clear listen history takes every episode's place and keeps the library's podcasts`() {
+        podcast("PLshow", "The Daily", 100)
+        upsert(EpisodeEntity("a", "PLshow", 60_000, 1_500_000, null, 10))
+        upsert(EpisodeEntity("b", "PLshow", 0, 900_000, 20, 20))
+        exec(PodcastSql.CLEAR_EPISODES)
+        assertEquals(emptyList<List<String?>>(), rows(PodcastSql.ALL_EPISODES))
+        assertEquals(listOf("PLshow"), rows(PodcastSql.BY_DATE).map { it[0] })
+        // DatabaseDao.clearListenHistory runs it with the rest of what was played.
+        val dao = java.io.File("src/main/java/com/dd3boh/outertune/db/DatabaseDao.kt").readText()
+        val clear = dao.substringAfter("fun clearListenHistory() {").substringBefore("}")
+        assertTrue("clearEpisodes()" in clear)
     }
 
     @Test

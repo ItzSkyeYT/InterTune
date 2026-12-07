@@ -67,6 +67,16 @@ class Episodes(private val database: MusicDatabase) {
         write(EpisodeProgress.heard(id, places[id], showId, positionMs, durationMs, ended, System.currentTimeMillis()))
     }
 
+    /**
+     * Clear listen history took every place (DatabaseDao.clearListenHistory): the ones held here go too, so none is
+     * written back or resumed from. Which songs are episodes is kept: that is no history.
+     */
+    fun forget() {
+        places.clear()
+        marks.clear()
+        _known.update { it + 1 }
+    }
+
     /** Mark as played or unplayed, from the menus. */
     fun mark(id: String, showId: String?, played: Boolean) {
         val now = System.currentTimeMillis()

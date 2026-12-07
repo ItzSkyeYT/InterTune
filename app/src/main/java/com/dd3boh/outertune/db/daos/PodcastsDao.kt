@@ -48,6 +48,10 @@ interface PodcastsDao {
     /** A place written through from memory (podcasts/Episodes.kt): the whole row, whatever was there. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsertEpisode(episode: EpisodeEntity)
+
+    /** Every episode's place, gone with the rest of what was played (DatabaseDao.clearListenHistory). */
+    @Query(PodcastSql.CLEAR_EPISODES)
+    fun clearEpisodes()
 }
 
 /** The queries of [PodcastsDao], as text the JVM tests run on the exported schema too. */
@@ -58,4 +62,5 @@ object PodcastSql {
     const val REMOVE = "DELETE FROM podcast WHERE id = :id"
     const val EPISODES = "SELECT * FROM episode WHERE id IN (:ids)"
     const val ALL_EPISODES = "SELECT * FROM episode"
+    const val CLEAR_EPISODES = "DELETE FROM episode"
 }
