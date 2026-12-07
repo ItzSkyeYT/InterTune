@@ -57,6 +57,6 @@ class RoomInviteInTextTest {
         assertTrue("val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null" in main)
         val navigator = File("src/main/java/com/dd3boh/outertune/MainActivityUtils.kt").readText()
         assertTrue("val invite = if (togetherAvailable) RoomCode.inviteIn(uri.toString()) else null" in navigator)
-        assertTrue("Intent(Intent.ACTION_VIEW, Uri.parse(invite), context, MainActivity::class.java)" in navigator)
+        assertTrue("Intent(Intent.ACTION_VIEW, invite.toUri(), context, MainActivity::class.java)" in navigator)
     }
 }

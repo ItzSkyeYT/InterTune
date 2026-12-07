@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -139,6 +140,8 @@ fun SearchBarContainer(
 ) {
     Log.v("SearchBarContainer", "SB-1")
     val context = LocalContext.current
+    // The words of a line said after a tap, read Compose's way (lint warns on reading them through LocalContext).
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
@@ -406,7 +409,7 @@ fun SearchBarContainer(
                             } else {
                                 focusManager.clearFocus()
                                 snackbarHostState.showSnackbar(
-                                    message = context.getString(R.string.link_kind_not_opened),
+                                    message = resources.getString(R.string.link_kind_not_opened),
                                     withDismissAction = true,
                                     duration = SnackbarDuration.Long,
                                 )
