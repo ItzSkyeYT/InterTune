@@ -27,14 +27,14 @@ class TagsKeepAmpersandFlagTest {
         .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
         .lines().joinToString("\n") { it.substringBefore("//") }
 
-    private fun code(path: String) = code(File(sources, path).readText())
+    private fun codeAt(path: String) = code(File(sources, path).readText())
 
     private val kotlinFiles = sources.walkTopDown().filter { it.extension == "kt" }.toList()
 
     private fun assertWritten(path: String, written: String) =
-        assertTrue("$path no longer has `$written` as it was", written in code(path).lines().map { it.trim() })
+        assertTrue("$path no longer has `$written` as it was", written in codeAt(path).lines().map { it.trim() })
 
-    private val scanner = code("utils/scanners/LocalMediaScanner.kt")
+    private val scanner = codeAt("utils/scanners/LocalMediaScanner.kt")
 
     /** The body of [function] in LocalMediaScanner, up to the next function. */
     private fun body(function: String): String {
@@ -47,7 +47,7 @@ class TagsKeepAmpersandFlagTest {
     @Test
     fun `the flag is held in the debug app and shipped nowhere`() {
         val value = Regex("""^\s*val TAGS_KEEP_AMPERSAND = (.+?)\s*$""", RegexOption.MULTILINE)
-            .find(code("constants/Unreleased.kt"))?.groupValues?.get(1)
+            .find(codeAt("constants/Unreleased.kt"))?.groupValues?.get(1)
         assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", value)
         val released = File("src/test/java/com/dd3boh/outertune/constants/ReleasedFlagsTest.kt").readText()
         assertFalse("TAGS_KEEP_AMPERSAND is among the flags of every build", "\"TAGS_KEEP_AMPERSAND\"" in released)
@@ -86,13 +86,13 @@ class TagsKeepAmpersandFlagTest {
     @Test
     fun `the readers cut as before without the rules and through TagNames with them`() {
         for (name in listOf("TagLibScanner.kt", "FFmpegScanner.kt", "LocalMediaScanner.kt")) {
-            val code = code("utils/scanners/$name")
+            val code = codeAt("utils/scanners/$name")
             assertTrue("$name: no ArtistCredit.fromTag", "ArtistCredit.fromTag(" in code)
             assertTrue("$name: no TagNames.artists", "TagNames.artists(" in code)
             assertTrue("$name: no TagNames.genres", "TagNames.genres(" in code)
         }
-        assertTrue(code("utils/scanners/TagLibScanner.kt").contains("if (rules != null) {"))
-        assertTrue(code("utils/scanners/FFmpegScanner.kt").contains("if (rules != null) {"))
+        assertTrue(codeAt("utils/scanners/TagLibScanner.kt").contains("if (rules != null) {"))
+        assertTrue(codeAt("utils/scanners/FFmpegScanner.kt").contains("if (rules != null) {"))
         assertTrue(body("fullMediaStoreSync").contains("if (tagRules != null) {"))
         // A rescan links by the very same name only with the rules, by a name's part as before without them.
         val sync = body("syncDB")
@@ -106,11 +106,11 @@ class TagsKeepAmpersandFlagTest {
         assertWritten("ui/screens/settings/LocalPlayerSettings.kt", "if (Unreleased.TAGS_KEEP_AMPERSAND) TagNamesFrag(onSaved = { rescanAsked++ })")
         val drawers = kotlinFiles.filter { it.name != "TagNamesFrag.kt" && "TagNamesFrag(" in code(it.readText()) }.map { it.name }
         assertEquals(listOf("LocalPlayerSettings.kt"), drawers)
-        val card = code("ui/screens/settings/fragments/LocalMediaSettingsFrag.kt")
+        val card = codeAt("ui/screens/settings/fragments/LocalMediaSettingsFrag.kt")
         assertFalse("TAGS_KEEP_AMPERSAND" in card)
         assertTrue("the card no longer rescans when asked", "launchNow(true)" in card)
         // Setup's scanner card asks for no rescan.
-        assertTrue("LocalScannerFrag()" in code("ui/screens/SetupWizard.kt"))
+        assertTrue("LocalScannerFrag()" in codeAt("ui/screens/SetupWizard.kt"))
         // The search of Settings finds the rows only where they are drawn.
         val entries = File(sources, "ui/screens/settings/SettingsIndex.kt").readLines().filter { "R.string.tag_names_" in it }
         assertEquals(2, entries.size)
