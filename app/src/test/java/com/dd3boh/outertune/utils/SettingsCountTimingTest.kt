@@ -119,6 +119,39 @@ class SettingsCountTimingTest {
     }
 
     @Test
+    fun `just turned on, the first report goes at once, past the daily count's gap, once a week and three days apart`() {
+        val now = at("2026-12-03T14:00:00Z") // a Thursday, 15:00 in Paris
+        val countedJustNow = SettingsCountTiming.Daily(on = true, lastDay = day(now), lastAt = now - 10 * 60_000)
+        val first = SettingsCountTiming.plan(now, paris, null, null, null, countedJustNow, Random(1), soon = true)
+        assertTrue(first.send)
+        assertEquals(now, first.next)
+        // Without soon the same look waits for the daily count's gap, or a moment of the week.
+        assertFalse(SettingsCountTiming.plan(now, paris, null, null, null, countedJustNow, Random(1)).send)
+        // This week's has gone: not again.
+        val again = SettingsCountTiming.plan(now, paris, SettingsCountTiming.week(now), now - HOUR, null, countedJustNow, Random(1), soon = true)
+        assertFalse(again.send)
+        // Last week's went twelve hours ago (Sunday night): three days apart still.
+        val monday = at("2026-11-30T10:00:00Z")
+        val sunday = monday - 12 * HOUR
+        val tooSoon = SettingsCountTiming.plan(monday, paris, SettingsCountTiming.week(sunday), sunday, null, off, Random(1), soon = true)
+        assertFalse(tooSoon.send)
+        assertTrue(tooSoon.next >= sunday + APART)
+    }
+
+    @Test
+    fun `turned on with no network, the report stays at once for the next try`() = runBlocking {
+        val outcome = SettingsCountRun.look(
+            on = true,
+            state = SettingsCountState(true, null, null, null, off, soon = true),
+            now = thursday, zone = paris, random = Random(5),
+            report = { SettingsCount.report(emptyMap(), "0.14") },
+            post = { SettingsCountPosted.FAILED },
+        )
+        assertNull(outcome.sent)
+        assertTrue(outcome.failed)
+    }
+
+    @Test
     fun `the daily count keeps the same distance after a report`() {
         assertTrue(SettingsCountTiming.nearReport(thursday + HOUR, thursday))
         assertFalse(SettingsCountTiming.nearReport(thursday + GAP, thursday))

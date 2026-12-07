@@ -82,11 +82,16 @@ object SettingsCountTiming {
         due: Long?,
         daily: Daily,
         random: Random,
+        soon: Boolean = false,
     ): Plan {
         val start = weekStart(now)
         val end = start + WEEK
         // Not before this week's start, nor sooner than APART after the last report.
         val earliest = maxOf(start, (sentAt ?: Long.MIN_VALUE / 2) + APART)
+        // Just turned on (the switch, or setup's yes): the report goes at once, his word of 7 Dec 2026 ("as soon as
+        // the person flips it on it must send it"), once a week still and APART after the last one. The daily
+        // count's gap is not waited for: the counter keeps no time for a report, only its week.
+        if (soon && sentWeek != week(now) && now >= earliest) return Plan(send = true, due = now, next = now)
         if (sentWeek == week(now) || maxOf(now, earliest) >= end) {
             // This week's has gone, or there is no time left in it: a moment of the next week.
             val until = end + WEEK
@@ -145,6 +150,8 @@ data class SettingsCountState(
     val sentAt: Long?,
     val due: Long?,
     val daily: SettingsCountTiming.Daily,
+    /** Just turned on: the first report goes at once (SettingsCountTiming.plan). */
+    val soon: Boolean = false,
 )
 
 /**
@@ -158,6 +165,8 @@ data class SettingsCountOutcome(
     val sentWeek: String? = null,
     val due: Long? = null,
     val next: Long? = null,
+    /** The report was to go and could not be sent (no answer, a busy counter): the next look tries again. */
+    val failed: Boolean = false,
 )
 
 /** What the counter did with a report's text. */
@@ -204,7 +213,7 @@ object SettingsCountRun {
     ): SettingsCountOutcome {
         // Off is nothing at all: no report made, nothing sent, nothing planned.
         if (!on || state.enabled != true) return SettingsCountOutcome()
-        val plan = SettingsCountTiming.plan(now, zone, state.sentWeek, state.sentAt, state.due, state.daily, random)
+        val plan = SettingsCountTiming.plan(now, zone, state.sentWeek, state.sentAt, state.due, state.daily, random, state.soon)
         if (!plan.send) return SettingsCountOutcome(due = plan.due, next = plan.next)
         val text = report().text
         val week = SettingsCountTiming.week(now)
@@ -222,6 +231,7 @@ object SettingsCountRun {
             SettingsCountPosted.FAILED -> SettingsCountOutcome(
                 due = plan.due,
                 next = now + random.nextLong(SettingsCountTiming.HOUR, 4 * SettingsCountTiming.HOUR),
+                failed = true,
             )
         }
     }
