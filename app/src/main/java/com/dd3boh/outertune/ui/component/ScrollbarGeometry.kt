@@ -68,6 +68,16 @@ data class ScrollbarGeometry(
     /** How many rows fill the content area at the end of the list. */
     val visibleRows: Float get() = lastIndex + 1 - endRows
 
+    /**
+     * Whether the list is long enough to have a thumb at all: [MIN_SCREENS] screens or more, counted in rows. A shorter
+     * one, a small album or playlist, is a flick or two from end to end, and Android's own fast scroll gives it no
+     * thumb either (AbsListView's FastScroller, MIN_PAGES = 4). There the thumb was most of the track: hidden at rest
+     * and shown by any scroll, it changed most of the screen from one screenshot to the next, and One UI's Scroll
+     * capture, which drags the list and matches its screenshots row by row, found too little alike to stitch (an
+     * album on his S25U, 6 Dec 2026: 240 px alike, 372 needed).
+     */
+    val offersThumb: Boolean get() = visibleRows * MIN_SCREENS <= lastIndex + 1
+
     /** The lowest the thumb's top goes. */
     val maxThumbTop: Float get() = 1f - thumbFrac
 
@@ -111,6 +121,9 @@ data class ScrollbarGeometry(
     companion object {
         /** The thumb is never shorter than a tenth of the track, so a long list keeps one to grab. */
         const val MIN_THUMB = 0.1f
+
+        /** The fewest screens a list has for a thumb ([offersThumb]): Android's fast scroll rule (MIN_PAGES). */
+        const val MIN_SCREENS = 4
 
         /** Close enough, in rows, to count as the same place. */
         const val NEAR = 1e-3f

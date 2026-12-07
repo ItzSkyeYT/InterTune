@@ -176,7 +176,7 @@ class ScrollbarGeometryTest {
             assertTrue(geometry(list).thumbFrac >= ScrollbarGeometry.MIN_THUMB)
         }
 
-        // A short list gets a longer thumb: its share of the content.
+        // A short list gets a longer thumb: its share of the content (drawn only from four screens on: ScrollbarShortListsTest).
         val short = FakeList(List(12) { 64f })
         assertEquals(short.contentPx / (12f * short.sizes[0]), geometry(short).thumbFrac, 0.01f)
     }
@@ -193,7 +193,9 @@ class ScrollbarGeometryTest {
     fun `a list with nothing to scroll has no thumb`() {
         assertNull(ScrollbarGeometry.of(FakeList(List(5) { 64f }).snapshot()))
         assertNull(ScrollbarGeometry.of(ScrollbarSnapshot(0, 0, emptyList(), 0, 589)))
-        // An album with a tall cover and a few songs scrolls a little, and gets a thumb.
-        assertTrue(ScrollbarGeometry.of(FakeList(listOf(330f, 48f) + List(6) { 64f }).snapshot()) != null)
+        // An album with a tall cover and a few songs scrolls a little and is measured, but under four screens no thumb
+        // is drawn for it (ScrollbarShortListsTest).
+        val album = ScrollbarGeometry.of(FakeList(listOf(330f, 48f) + List(6) { 64f }).snapshot())
+        assertTrue(album != null && !album.offersThumb)
     }
 }
