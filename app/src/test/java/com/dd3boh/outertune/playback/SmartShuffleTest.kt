@@ -247,7 +247,7 @@ class SmartShuffleTest {
     fun `the song parked plays on, then the list carries on in its own order from the song before it`() {
         val a = song("a"); val b = song("b"); val c = song("c"); val d = song("d"); val s = song("s")
         val q = MultiQueueObject(id = 1, title = "Playlist", queue = mutableListOf(a, b, c, d), index = 0)
-        q.queue.forEachIndexed { i, it -> it.shuffleIndex = i }
+        q.queue.forEachIndexed { i, song -> song.shuffleIndex = i }
         q.queuePos = 0
         // Shuffled as d, b, a, c, and s put in after b as a pass does.
         q.shufflePlayOrder(keepCurrent = false, order = listOf(2, 1, 3, 0))

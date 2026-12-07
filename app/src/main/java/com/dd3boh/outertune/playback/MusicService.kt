@@ -6002,6 +6002,8 @@ class MusicService : MediaLibraryService(),
         if (isCasting) return notNow("casting")
         if (together.value != null) return notNow("in a room")
         if (!q.shuffled) return notNow("not shuffled")
+        // A list that went on as a radio at its end (EndlessQueue) is the adaptive queue's from then on.
+        if (q.playlistId != null) return notNow("a radio now")
         val list = smartMarks.lists[q.id] ?: return notNow("no list")
         // Not while somebody is reading the queue, unless they asked for the songs just now.
         if (queueSheetOpen && !asked) {

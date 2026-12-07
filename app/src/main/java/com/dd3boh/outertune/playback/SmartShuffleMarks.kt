@@ -44,7 +44,8 @@ internal data class SmartShuffleMarks(
      * Only the queues [alive] keep their marks.
      */
     fun started(queue: Long, run: Long, list: String?, keepOn: Boolean, alive: Set<Long>): SmartShuffleMarks {
-        val kept = alive(alive + queue)
+        // The function, not the parameter of the same name.
+        val kept = this.alive(alive + queue)
         return kept.copy(
             lists = if (list == null) kept.lists - queue else kept.lists + (queue to list),
             on = if (keepOn && list != null) kept.on + (queue to run) else kept.on - queue,
