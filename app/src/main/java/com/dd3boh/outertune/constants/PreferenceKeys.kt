@@ -490,6 +490,13 @@ val ScannerImplKey = stringPreferencesKey("scannerImpl")
 val ScannerStrictFilePathsKey = booleanPreferencesKey("scannerStrictFilePaths")
 val ScannerStrictExtKey = booleanPreferencesKey("scannerStrictExt")
 val LookupYtmArtistsKey = booleanPreferencesKey("lookupYtmArtists")
+/**
+ * Where a local file's artist tag of one value is cut (TagNames, Unreleased.TAGS_KEEP_AMPERSAND): the marks ticked
+ * under Split artists at, a space between ("; feat"). Never set means TagNames' defaults; empty, nothing ticked.
+ */
+val TagSplitMarksKey = stringPreferencesKey("tagSplitMarks")
+/** The artist names never cut, one a line (TagNames, Never split). */
+val TagKeepWholeKey = stringPreferencesKey("tagKeepWhole")
 
 val ScanPathsKey = stringPreferencesKey("inclScanPaths") // previously "scanPaths"
 val ExcludedScanPathsKey = stringPreferencesKey("exclScanPaths") // previously "excludedScanPaths"

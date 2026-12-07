@@ -1506,4 +1506,19 @@ object Unreleased {
      * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
      */
     val SETTINGS_COUNT = true
+
+    /**
+     * Local files' artist and genre tags kept whole at "&" and "," (his plan of 14 Nov 2026, after PhatDawg's duplicates:
+     * R&B was two genres, Simon & Garfunkel two artists). An artist tag is cut at ";" and feat. or ft. by default, at the
+     * marks ticked under Settings > Local media > Split artists at, names under Never split kept whole; a genre at ";" only;
+     * a file that lists its artists one by one is read as it is (TagNames, Navidrome's and Auxio's way). Saving either
+     * rescans the files, and a rescan links a song to an artist or genre of the very same name only. Songs already in the
+     * library change at their next rescan. Its texts are held from translators, French beside them.
+     *
+     * Debug builds only, kept out of the previews that testers get. Without the flag the scanners cut as before
+     * (ArtistCredit.fromTag), the two rows are not there and the two settings are never read. To drop it: this flag,
+     * TagNames, TagNamesFrag, its reads in LocalMediaScanner, LocalPlayerSettings and SettingsIndex, the two keys and the
+     * tag_names_ texts.
+     */
+    val TAGS_KEEP_AMPERSAND = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 }

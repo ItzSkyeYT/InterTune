@@ -50,11 +50,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -111,6 +114,7 @@ import com.dd3boh.outertune.utils.scanners.stringFromUriList
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -119,8 +123,14 @@ import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 
 
+/**
+ * The folders to scan, the Scan button and its options.
+ *
+ * @param rescanAsked a full rescan is run each time it goes up, as the button runs one: the page holding this card
+ *   asks for one when a setting of how files are read is saved (TagNamesFrag). Setup never does.
+ */
 @Composable
-fun ColumnScope.LocalScannerFrag() {
+fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
     val context = LocalContext.current
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()
@@ -195,6 +205,225 @@ fun ColumnScope.LocalScannerFrag() {
         },
     )
 
+    // What the Scan button starts, a full rescan when [full], and what a rescan asked for by the page runs (below).
+    fun launchScan(full: Boolean) {
+        // check permission
+        if (context.checkSelfPermission(MEDIA_PERMISSION_LEVEL)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    message = context.getString(R.string.scanner_missing_storage_perm),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short
+                )
+            }
+
+            requestPermissions(
+                context as Activity,
+                arrayOf(MEDIA_PERMISSION_LEVEL), PackageManager.PERMISSION_GRANTED
+            )
+
+            mediaPermission = false
+            return
+        } else if (context.checkSelfPermission(MEDIA_PERMISSION_LEVEL)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            mediaPermission = true
+        }
+
+        // No folder to scan yet: open the folder list instead of scanning nowhere. With the
+        // MediaStore scanner, scanning nowhere closed the app (issue #24).
+        if (uriListFromString(scanPaths).isEmpty()) {
+            showAddFolderDialog = true
+            return
+        }
+
+        scannerFailure = false
+
+        // The music is left alone. The player used to be paused here, so a song someone had on, a
+        // YouTube Music one as much as a local one, stopped for a scan of folders. The scan touches
+        // local songs only, and the queues are read again afterwards without asking anything of the
+        // player (MusicService.refreshQueuesAfterScan).
+        coroutineScope.launch(lmScannerCoroutine) {
+            if (scannerState > 0) {
+                return@launch
+            }
+            // What the scan found out about its folders, said at the very end (ScanReport).
+            var scanNote: ScanReport.Note? = null
+            // full rescan
+            if (full) {
+                try {
+                    val scanner = getScanner(context, scannerImpl, SCANNER_OWNER_LM)
+                    if (scannerImpl == ScannerImpl.MEDIASTORE) {
+                        scanner.fullMediaStoreSync(
+                            database,
+                            uriListFromString(scanPaths),
+                            uriListFromString(excludedScanPaths),
+                            scannerSensitivity,
+                            strictExtensions,
+                            strictFilePaths,
+                            true,
+                        )
+                    } else {
+                        val uris = scanner.scanLocal(scanPaths, excludedScanPaths)
+                        scanner.fullSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)
+                    }
+                    scanNote = ScanReport.noteFor(scanner.lastFolders, scanner.unreadableFiles, scanner.elsewhereFiles)
+
+                    delay(1000)
+                    // start artist linking job
+                    if (lookupYtmArtists && scannerState <= 0) {
+                        coroutineScope.launch(lmScannerCoroutine) {
+                            try {
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.scanner_ytm_link_start),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                                scanner.localToRemoteArtist(database)
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.scanner_ytm_link_success),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                            } catch (e: ScannerAbortException) {
+                                // A stop, said as one: this was the success text with the reason after it.
+                                snackbarHostState.showSnackbar(
+                                    message = "${context.getString(R.string.scanner_ytm_link_fail)}: ${e.message}",
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    }
+                } catch (e: ScannerAbortException) {
+                    scannerFailure = true
+
+                    snackbarHostState.showSnackbar(
+                        message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Any other failure says so here, as the scan at launch does, instead
+                    // of closing the app.
+                    Log.e("LocalMediaSettings", "Scan failed", e)
+                    scannerFailure = true
+                    snackbarHostState.showSnackbar(
+                        message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                } finally {
+                    clearDtCache()
+                    destroyScanner(SCANNER_OWNER_LM)
+                }
+            } else {
+                // quick scan
+                try {
+                    val scanner = getScanner(context, scannerImpl, SCANNER_OWNER_LM)
+
+                    if (scannerImpl == ScannerImpl.MEDIASTORE) {
+                        scanner.fullMediaStoreSync(
+                            database,
+                            uriListFromString(scanPaths),
+                            uriListFromString(excludedScanPaths),
+                            scannerSensitivity,
+                            strictExtensions,
+                            strictFilePaths,
+                            false
+                        )
+                    } else {
+                        val uris = scanner.scanLocal(scanPaths, excludedScanPaths)
+                        scanner.quickSync(
+                            database, uris, scannerSensitivity, strictExtensions,
+                            strictFilePaths
+                        )
+                    }
+                    scanNote = ScanReport.noteFor(scanner.lastFolders, scanner.unreadableFiles, scanner.elsewhereFiles)
+
+                    delay(1000)
+                    // start artist linking job
+                    if (lookupYtmArtists && scannerState <= 0) {
+                        coroutineScope.launch(lmScannerCoroutine) {
+                            try {
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.scanner_ytm_link_start),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                                scanner.localToRemoteArtist(database)
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.scanner_ytm_link_success),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                            } catch (e: ScannerAbortException) {
+                                snackbarHostState.showSnackbar(
+                                    message = "${context.getString(R.string.scanner_ytm_link_fail)}: ${e.message}",
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
+                    }
+                } catch (e: ScannerAbortException) {
+                    scannerFailure = true
+
+                    snackbarHostState.showSnackbar(
+                        message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Any other failure says so here, as the scan at launch does, instead
+                    // of closing the app.
+                    Log.e("LocalMediaSettings", "Scan failed", e)
+                    scannerFailure = true
+                    snackbarHostState.showSnackbar(
+                        message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                } finally {
+                    clearDtCache()
+                    destroyScanner(SCANNER_OWNER_LM)
+                }
+            }
+
+            // post scan actions
+            playerConnection?.service?.refreshQueuesAfterScan()
+
+            onLastLocalScanChange(LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli())
+
+            // After the reload above, since showSnackbar waits for the message to go.
+            scanNote?.let { note ->
+                snackbarHostState.showSnackbar(
+                    message = scanNoteText(context, note),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long
+                )
+            }
+        }
+    }
+
+    // A full rescan asked for by the page (rescanAsked goes up: a setting of how files are read was saved), run
+    // through the Scan button's own code once a scan under way has ended, the scanner let go (-1) at its end.
+    var rescansRun by remember { mutableIntStateOf(rescanAsked) }
+    // The newest launchScan, which reads the folders as they are once the wait is over.
+    val launchNow by rememberUpdatedState(::launchScan)
+    LaunchedEffect(rescanAsked) {
+        if (rescanAsked <= rescansRun) return@LaunchedEffect
+        rescansRun = rescanAsked
+        snapshotFlow { scannerState }.first { it < 0 }
+        launchNow(true)
+    }
+
     // scanner
     Row(
         modifier = Modifier
@@ -210,209 +439,7 @@ fun ColumnScope.LocalScannerFrag() {
                     return@Button
                 }
 
-                // check permission
-                if (context.checkSelfPermission(MEDIA_PERMISSION_LEVEL)
-                    != PackageManager.PERMISSION_GRANTED
-                ) {
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.scanner_missing_storage_perm),
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Short
-                        )
-                    }
-
-                    requestPermissions(
-                        context as Activity,
-                        arrayOf(MEDIA_PERMISSION_LEVEL), PackageManager.PERMISSION_GRANTED
-                    )
-
-                    mediaPermission = false
-                    return@Button
-                } else if (context.checkSelfPermission(MEDIA_PERMISSION_LEVEL)
-                    == PackageManager.PERMISSION_GRANTED
-                ) {
-                    mediaPermission = true
-                }
-
-                // No folder to scan yet: open the folder list instead of scanning nowhere. With the
-                // MediaStore scanner, scanning nowhere closed the app (issue #24).
-                if (uriListFromString(scanPaths).isEmpty()) {
-                    showAddFolderDialog = true
-                    return@Button
-                }
-
-                scannerFailure = false
-
-                // The music is left alone. The player used to be paused here, so a song someone had on, a
-                // YouTube Music one as much as a local one, stopped for a scan of folders. The scan touches
-                // local songs only, and the queues are read again afterwards without asking anything of the
-                // player (MusicService.refreshQueuesAfterScan).
-                coroutineScope.launch(lmScannerCoroutine) {
-                    if (scannerState > 0) {
-                        return@launch
-                    }
-                    // What the scan found out about its folders, said at the very end (ScanReport).
-                    var scanNote: ScanReport.Note? = null
-                    // full rescan
-                    if (fullRescan) {
-                        try {
-                            val scanner = getScanner(context, scannerImpl, SCANNER_OWNER_LM)
-                            if (scannerImpl == ScannerImpl.MEDIASTORE) {
-                                scanner.fullMediaStoreSync(
-                                    database,
-                                    uriListFromString(scanPaths),
-                                    uriListFromString(excludedScanPaths),
-                                    scannerSensitivity,
-                                    strictExtensions,
-                                    strictFilePaths,
-                                    true,
-                                )
-                            } else {
-                                val uris = scanner.scanLocal(scanPaths, excludedScanPaths)
-                                scanner.fullSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)
-                            }
-                            scanNote = ScanReport.noteFor(scanner.lastFolders, scanner.unreadableFiles, scanner.elsewhereFiles)
-
-                            delay(1000)
-                            // start artist linking job
-                            if (lookupYtmArtists && scannerState <= 0) {
-                                coroutineScope.launch(lmScannerCoroutine) {
-                                    try {
-                                        snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.scanner_ytm_link_start),
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        scanner.localToRemoteArtist(database)
-                                        snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.scanner_ytm_link_success),
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    } catch (e: ScannerAbortException) {
-                                        // A stop, said as one: this was the success text with the reason after it.
-                                        snackbarHostState.showSnackbar(
-                                            message = "${context.getString(R.string.scanner_ytm_link_fail)}: ${e.message}",
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
-                                }
-                            }
-                        } catch (e: ScannerAbortException) {
-                            scannerFailure = true
-
-                            snackbarHostState.showSnackbar(
-                                message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
-                                withDismissAction = true,
-                                duration = SnackbarDuration.Short
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            // Any other failure says so here, as the scan at launch does, instead
-                            // of closing the app.
-                            Log.e("LocalMediaSettings", "Scan failed", e)
-                            scannerFailure = true
-                            snackbarHostState.showSnackbar(
-                                message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
-                                withDismissAction = true,
-                                duration = SnackbarDuration.Short
-                            )
-                        } finally {
-                            clearDtCache()
-                            destroyScanner(SCANNER_OWNER_LM)
-                        }
-                    } else {
-                        // quick scan
-                        try {
-                            val scanner = getScanner(context, scannerImpl, SCANNER_OWNER_LM)
-
-                            if (scannerImpl == ScannerImpl.MEDIASTORE) {
-                                scanner.fullMediaStoreSync(
-                                    database,
-                                    uriListFromString(scanPaths),
-                                    uriListFromString(excludedScanPaths),
-                                    scannerSensitivity,
-                                    strictExtensions,
-                                    strictFilePaths,
-                                    false
-                                )
-                            } else {
-                                val uris = scanner.scanLocal(scanPaths, excludedScanPaths)
-                                scanner.quickSync(
-                                    database, uris, scannerSensitivity, strictExtensions,
-                                    strictFilePaths
-                                )
-                            }
-                            scanNote = ScanReport.noteFor(scanner.lastFolders, scanner.unreadableFiles, scanner.elsewhereFiles)
-
-                            delay(1000)
-                            // start artist linking job
-                            if (lookupYtmArtists && scannerState <= 0) {
-                                coroutineScope.launch(lmScannerCoroutine) {
-                                    try {
-                                        snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.scanner_ytm_link_start),
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                        scanner.localToRemoteArtist(database)
-                                        snackbarHostState.showSnackbar(
-                                            message = context.getString(R.string.scanner_ytm_link_success),
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    } catch (e: ScannerAbortException) {
-                                        snackbarHostState.showSnackbar(
-                                            message = "${context.getString(R.string.scanner_ytm_link_fail)}: ${e.message}",
-                                            withDismissAction = true,
-                                            duration = SnackbarDuration.Short
-                                        )
-                                    }
-                                }
-                            }
-                        } catch (e: ScannerAbortException) {
-                            scannerFailure = true
-
-                            snackbarHostState.showSnackbar(
-                                message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
-                                withDismissAction = true,
-                                duration = SnackbarDuration.Short
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            // Any other failure says so here, as the scan at launch does, instead
-                            // of closing the app.
-                            Log.e("LocalMediaSettings", "Scan failed", e)
-                            scannerFailure = true
-                            snackbarHostState.showSnackbar(
-                                message = "${context.getString(R.string.scanner_scan_fail)}: ${e.message}",
-                                withDismissAction = true,
-                                duration = SnackbarDuration.Short
-                            )
-                        } finally {
-                            clearDtCache()
-                            destroyScanner(SCANNER_OWNER_LM)
-                        }
-                    }
-
-                    // post scan actions
-                    playerConnection?.service?.refreshQueuesAfterScan()
-
-                    onLastLocalScanChange(LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli())
-
-                    // After the reload above, since showSnackbar waits for the message to go.
-                    scanNote?.let { note ->
-                        snackbarHostState.showSnackbar(
-                            message = scanNoteText(context, note),
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
-                    }
-                }
+                launchScan(fullRescan)
             }
         ) {
             Text(

@@ -38,8 +38,10 @@ class TagLibScanner : MetadataScanner {
      * Given a path to a file, extract necessary metadata.
      *
      * @param file Full file path
+     * @param rules with Unreleased.TAGS_KEEP_AMPERSAND on, how the artist and genre tags are read (TagNames): the
+     *   values of each tag are gathered and read together after the loop. Null cuts each value as before.
      */
-    override suspend fun getAllMetadataFromFile(file: File): SongTempData {
+    override suspend fun getAllMetadataFromFile(file: File, rules: TagNames.Rules?): SongTempData {
         if (EXTRACTOR_DEBUG)
             Log.v(EXTRACTOR_TAG, "Starting Full Extractor session on: ${file.absolutePath}")
 
@@ -63,6 +65,10 @@ class TagLibScanner : MetadataScanner {
 
             var artistList = ArrayList<ArtistEntity>()
             var genresList = ArrayList<GenreEntity>()
+            // With rules: each tag's values as TagLib lists them, an ID3v2.4, Vorbis or MP4 list one value each.
+            val artistValues = ArrayList<String>()
+            val artistsValues = ArrayList<String>()
+            val genreValues = ArrayList<String>()
 
 
             // Read audio properties
@@ -93,18 +99,26 @@ class TagLibScanner : MetadataScanner {
                     when (key) {
                         // why the fsck does an error here get swallowed silently????
                         "ARTISTS", "ARTIST", "artist" -> {
-                            ArtistCredit.fromTag(it).forEach { artistVal ->
-                                artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                            if (rules != null) {
+                                if (key == "ARTISTS") artistsValues.add(it) else artistValues.add(it)
+                            } else {
+                                ArtistCredit.fromTag(it).forEach { artistVal ->
+                                    artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                                }
                             }
                         }
 
                         "ALBUM", "album" -> albumName = it
                         "TITLE", "title" -> rawTitle = it
                         "GENRE", "genre" -> {
-                            val splitGenres = it.split(ARTIST_SEPARATORS)
-                            splitGenres.forEach { genreVal ->
-                                genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                            if (rules != null) {
+                                genreValues.add(it)
+                            } else {
+                                val splitGenres = it.split(ARTIST_SEPARATORS)
+                                splitGenres.forEach { genreVal ->
+                                    genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
 
+                                }
                             }
                         }
                         // date can have multiple list elements, though let it parse via string regardless
@@ -141,6 +155,16 @@ class TagLibScanner : MetadataScanner {
 
             if (EXTRACTOR_DEBUG && DEBUG_SAVE_OUTPUT) {
                 Log.v(EXTRACTOR_TAG,"Full output for: ${file.absolutePath} \n $allData")
+            }
+
+            // Each tag read whole: its list as it is, ARTISTS before ARTIST, one value cut at the marks ticked.
+            if (rules != null) {
+                TagNames.artists(artistValues, artistsValues, rules).forEach { artistVal ->
+                    artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                }
+                TagNames.genres(genreValues).forEach { genreVal ->
+                    genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                }
             }
 
 

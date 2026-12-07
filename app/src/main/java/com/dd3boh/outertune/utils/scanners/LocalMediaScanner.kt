@@ -31,6 +31,7 @@ import com.dd3boh.outertune.constants.ScannerImpl
 import com.dd3boh.outertune.constants.ScannerImplKey
 import com.dd3boh.outertune.constants.ScannerM3uMatchCriteria
 import com.dd3boh.outertune.constants.ScannerMatchCriteria
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.scannerWhitelistExts
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.AlbumEntity
@@ -118,19 +119,24 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
 
     suspend fun advancedScan(
         uri: Uri,
+        tagRules: TagNames.Rules? = null,
     ): SongTempData {
         // Not an IOException: in the full sync, one such song ended the whole scan ("Scanner failed: Could not access
         // file", #243). It is counted and left out instead, like a song that cannot be read.
         val file = fileFromUri(context, uri) ?: throw NoFilePathException("No file path for $uri")
-        return advancedScan(file)
+        return advancedScan(file, tagRules)
     }
 
     /**
      * Compiles a song with all it's necessary metadata. Unlike MediaStore,
      * this also supports multiple artists, multiple genres (TBD), and a few extra details (TBD).
+     *
+     * @param tagRules how the artist and genre tags are read (TagNames), with Unreleased.TAGS_KEEP_AMPERSAND on;
+     *   null reads them as before.
      */
     suspend fun advancedScan(
         file: File,
+        tagRules: TagNames.Rules? = null,
     ): SongTempData {
         val path = file.absolutePath
         try {
@@ -139,7 +145,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             // decide which scanner to use
             val ffmpegData =
                 if (advancedScannerImpl is TagLibScanner || (ENABLE_FFMETADATAEX && advancedScannerImpl is FFmpegScanner)) {
-                    advancedScannerImpl.getAllMetadataFromFile(file)
+                    advancedScannerImpl.getAllMetadataFromFile(file, tagRules)
                 } else {
                     throw RuntimeException("Unsupported extractor")
                 }
@@ -244,6 +250,9 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
      *
      * Inserts a song if not found
      * Updates a song information depending on if refreshExisting value
+     *
+     * @param tagRules set when the songs were read with TagNames (Unreleased.TAGS_KEEP_AMPERSAND): a known song's
+     * artists and genres are then linked to the stored ones of the very same name only (TagNames.sameName).
      */
     suspend fun syncDB(
         database: MusicDatabase,
@@ -252,7 +261,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         strictFileNames: Boolean,
         strictFilePaths: Boolean,
         refreshExisting: Boolean = false,
-        noDisable: Boolean = false
+        noDisable: Boolean = false,
+        tagRules: TagNames.Rules? = null,
     ) {
         if (scannerState.value > 0) {
             Log.i(TAG, "------------ SYNC: Scanner in use. Aborting Local Library Sync ------------")
@@ -360,13 +370,17 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 // update artists and genre
                 database.transaction {
                     // get any existing matches
+                    // With TagNames, the very same name only: by a name's part, Rock went under Hard Rock and
+                    // Daryl Hall under Daryl Hall & John Oates. A YouTube artist of the same name still takes them.
                     song.song.artists.forEachIndexed { index, it ->
                         val dbQuery = this.artistsByNameFuzzy(it.name).sortedBy { item -> item.name.length }
-                        val dbArtist = closestMatch(it.name, dbQuery)
+                        val dbArtist = if (tagRules != null) TagNames.sameName(it.name, dbQuery) { row -> row.name }
+                        else closestMatch(it.name, dbQuery)
                         artistsToDo.add(Pair(dbArtist, it))
                     }
                     song.song.genre?.forEachIndexed { index, it ->
-                        val dbGenre = genreByNameFuzzy(it.title).firstOrNull()
+                        val dbGenre = if (tagRules != null) TagNames.sameName(it.title, genreByNameFuzzy(it.title)) { row -> row.title }
+                        else genreByNameFuzzy(it.title).firstOrNull()
                         genreToDo.add(Pair(dbGenre, it))
                     }
 
@@ -478,6 +492,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     ) {
         Log.i(TAG, "------------ SYNC: Starting Quick (additive delta) Library Sync ------------")
         Log.d(TAG, "Entries to process: ${newSongs.size}")
+        val tagRules = if (Unreleased.TAGS_KEEP_AMPERSAND) TagNames.rules(context) else null
         scannerState.value = 2
         scannerProgressTotal.value = newSongs.size
         scannerProgressCurrent.value = 0
@@ -525,7 +540,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                                 throw ScannerAbortException("")
                             }
                             try {
-                                ret = advancedScan(File(s))
+                                ret = advancedScan(File(s), tagRules)
                                 scannerProgressProbe.value++
                                 if (SCANNER_DEBUG && scannerProgressProbe.value % mod == 0) {
                                     Log.d(
@@ -550,7 +565,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                     throw ScannerAbortException("Scanner canceled during Quick (additive delta) Library Sync")
                 }
                 // force synchronous scanning of songs. Do not catch errors
-                finalSongs.add(advancedScan(File(s)))
+                finalSongs.add(advancedScan(File(s), tagRules))
                 scannerProgressProbe.value++
                 if (SCANNER_DEBUG && scannerProgressProbe.value % 5 == 0) {
                     Log.d(
@@ -577,7 +592,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
 
         if (finalSongs.isNotEmpty()) {
             scannerState.value = 0
-            syncDB(database, finalSongs, matchCriteria, strictFileNames, strictFilePaths, noDisable = true)
+            syncDB(database, finalSongs, matchCriteria, strictFileNames, strictFilePaths, noDisable = true, tagRules = tagRules)
             scannerState.value = 2
         } else {
             Log.i(TAG, "Not syncing, no valid songs found!")
@@ -616,6 +631,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     ) {
         Log.i(TAG, "------------ SYNC: Starting FULL Library Sync ------------")
         Log.d(TAG, "Entries to process: ${newSongs.size}")
+        val tagRules = if (Unreleased.TAGS_KEEP_AMPERSAND) TagNames.rules(context) else null
         scannerState.value = 2
         scannerProgressTotal.value = newSongs.size
         scannerProgressCurrent.value = 0
@@ -651,7 +667,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                                 throw ScannerAbortException("")
                             }
                             try {
-                                val ret = advancedScan(uri)
+                                val ret = advancedScan(uri, tagRules)
                                 scannerProgressProbe.value++
                                 if (SCANNER_DEBUG && scannerProgressProbe.value % mod == 0) {
                                     Log.d(
@@ -675,7 +691,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 }
             } else {
                 // force synchronous scanning of songs. Do not catch errors
-                finalSongs.add(advancedScan(uri))
+                finalSongs.add(advancedScan(uri, tagRules))
             }
         }
 
@@ -696,7 +712,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
              * TODO: Delete all local format entity before scan
              */
             scannerState.value = 0
-            syncDB(database, finalSongs, matchCriteria, strictFileNames, strictFilePaths, refreshExisting = true)
+            syncDB(database, finalSongs, matchCriteria, strictFileNames, strictFilePaths, refreshExisting = true, tagRules = tagRules)
             scannerState.value = 2
         } else {
             Log.i(TAG, "Not syncing, no valid songs found!")
@@ -733,6 +749,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             TAG,
             "------------ SYNC: Starting MediaStore FULL Library Sync, refreshExisting = $refreshExisting ------------"
         )
+        val tagRules = if (Unreleased.TAGS_KEEP_AMPERSAND) TagNames.rules(context) else null
         scannerState.value = 2
         scannerProgressCurrent.value = 0
         scannerProgressProbe.value = 0
@@ -878,13 +895,23 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 val genresList = ArrayList<GenreEntity>()
 
 
-                // Never a name left empty, as "A, B, & C" leaves one between its comma and its "&" (ArtistCredit.fromTag).
-                ArtistCredit.fromTag(artist).forEach { artistVal ->
-                    artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
-                }
+                if (tagRules != null) {
+                    // One text each, as MediaStore keeps them: the artist cut at the marks ticked, the genre at ";".
+                    TagNames.artists(listOfNotNull(artist), emptyList(), tagRules).forEach { artistVal ->
+                        artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                    }
+                    TagNames.genres(listOfNotNull(genre)).forEach { genreVal ->
+                        genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                    }
+                } else {
+                    // Never a name left empty, as "A, B, & C" leaves one between its comma and its "&" (ArtistCredit.fromTag).
+                    ArtistCredit.fromTag(artist).forEach { artistVal ->
+                        artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                    }
 
-                genre?.split(ARTIST_SEPARATORS)?.forEach { genreVal ->
-                    genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                    genre?.split(ARTIST_SEPARATORS)?.forEach { genreVal ->
+                        genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                    }
                 }
                 val albumID = AlbumEntity.generateAlbumId()
                 val albumEntity = if (album != null) AlbumEntity(
@@ -976,7 +1003,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             scannerState.value = 0
             syncDB(
                 database, finalSongs, matchCriteria, strictFileNames, strictFilePaths,
-                refreshExisting = refreshExisting, noDisable = true
+                refreshExisting = refreshExisting, noDisable = true, tagRules = tagRules
             )
 
         } else {

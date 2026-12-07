@@ -52,8 +52,10 @@ class FFmpegScanner() : MetadataScanner {
      * Given a path to a file, extract necessary metadata.
      *
      * @param file Full file path
+     * @param rules with Unreleased.TAGS_KEEP_AMPERSAND on, how the artist and genre tags are read (TagNames). FFmpeg
+     *   gives a tag's values in one text ("A;B"), so each text is cut. Null cuts them as before.
      */
-    override suspend fun getAllMetadataFromFile(file: File): SongTempData {
+    override suspend fun getAllMetadataFromFile(file: File, rules: TagNames.Rules?): SongTempData {
         if (EXTRACTOR_DEBUG)
             Log.v(EXTRACTOR_TAG, "Starting Full Extractor session on: ${file.absolutePath}")
 
@@ -90,6 +92,10 @@ class FFmpegScanner() : MetadataScanner {
 
             var artistList: MutableList<ArtistEntity> = ArrayList<ArtistEntity>()
             var genresList: MutableList<GenreEntity> = ArrayList<GenreEntity>()
+            // With rules: the texts of the artist and genre tags found among the extra values, read below.
+            val artistTexts = ArrayList<String>()
+            val artistsTexts = ArrayList<String>()
+            val genreTexts = ArrayList<String>()
 
             var extraData: String = "" // extra data field
 
@@ -107,22 +113,31 @@ class FFmpegScanner() : MetadataScanner {
                     }
 
                     "ARTISTS", "ARTIST", "artist" -> {
-                        ArtistCredit.fromTag(it.substringAfter(':')).forEach { artistVal ->
-                            artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                        if (rules != null) {
+                            if (tag == "ARTISTS") artistsTexts.add(it.substringAfter(':')) else artistTexts.add(it.substringAfter(':'))
+                        } else {
+                            ArtistCredit.fromTag(it.substringAfter(':')).forEach { artistVal ->
+                                artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                            }
                         }
                     }
 
                     "DATE", "date" -> rawDate = it.substringAfter(':').trim()
                     "GENRE", "genre" -> {
-                        val splitGenres = it.split(ARTIST_SEPARATORS)
-                        splitGenres.forEach { genreVal ->
-                            genresList.add(
-                                GenreEntity(
-                                    GenreEntity.generateGenreId(),
-                                    genreVal.substringAfter(':').trim(),
-                                    isLocal = true
+                        if (rules != null) {
+                            // After its colon: the line was cut first, and "GENRE: R&B" read as "R" and "B".
+                            genreTexts.add(it.substringAfter(':'))
+                        } else {
+                            val splitGenres = it.split(ARTIST_SEPARATORS)
+                            splitGenres.forEach { genreVal ->
+                                genresList.add(
+                                    GenreEntity(
+                                        GenreEntity.generateGenreId(),
+                                        genreVal.substringAfter(':').trim(),
+                                        isLocal = true
+                                    )
                                 )
-                            )
+                            }
                         }
                     }
 
@@ -182,15 +197,26 @@ class FFmpegScanner() : MetadataScanner {
                 isLocal = true
             ) else null
 
-            // parse artist
-            ArtistCredit.fromTag(rawArtists).forEach { artistVal ->
-                artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
-            }
+            if (rules != null) {
+                // Every text cut on its own (listed = false), ARTISTS before ARTIST: FFmpeg's own artist field is
+                // whichever of the two the file had last.
+                TagNames.artists(listOfNotNull(rawArtists) + artistTexts, artistsTexts, rules, listed = false).forEach { artistVal ->
+                    artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                }
+                TagNames.genres(listOfNotNull(genres) + genreTexts, listed = false).forEach { genreVal ->
+                    genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                }
+            } else {
+                // parse artist
+                ArtistCredit.fromTag(rawArtists).forEach { artistVal ->
+                    artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
+                }
 
-            // parse genre
-            genres?.split(";")?.forEach { element ->
-                val genreVal = element.trim()
-                genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                // parse genre
+                genres?.split(";")?.forEach { element ->
+                    val genreVal = element.trim()
+                    genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal, isLocal = true))
+                }
             }
 
             // parse date and year

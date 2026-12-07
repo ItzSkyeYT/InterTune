@@ -3605,4 +3605,14 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (TagNamesFrag, Unreleased.TAGS_KEEP_AMPERSAND): the two rows under Settings > Local media > Additional scanner settings and their dialogs. Held from translators until his yes on the words, French beside them in values-fr. The marks themselves (; & , / +) and the example under each are in the code: they are written the same in every language. Cancel, Save, Add and Remove are the app's own. -->
+    <string name="tag_names_split" translatable="false">Split artists at</string>
+    <string name="tag_names_none" translatable="false">None</string>
+    <string name="tag_names_feat" translatable="false">feat. and ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Your files are scanned again when you save.</string>
+    <string name="tag_names_keep_hint" translatable="false">To keep Simon &amp; Garfunkel as one name, add it to Never split.</string>
+    <string name="tag_names_keep" translatable="false">Never split</string>
+    <string name="tag_names_keep_empty" translatable="false">No names yet</string>
+    <string name="tag_names_keep_field" translatable="false">Artist name</string>
+    <string name="search_words_tag_names" translatable="false">separator, ampersand, comma, feat, split artists</string>
 </resources>

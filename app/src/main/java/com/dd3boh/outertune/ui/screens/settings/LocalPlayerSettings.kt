@@ -30,6 +30,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,12 +47,14 @@ import com.dd3boh.outertune.constants.DEFAULT_ENABLED_TABS
 import com.dd3boh.outertune.constants.EnabledFiltersKey
 import com.dd3boh.outertune.constants.EnabledTabsKey
 import com.dd3boh.outertune.constants.LocalLibraryEnableKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.component.ColumnWithContentPadding
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.screens.settings.fragments.LocalScannerExtraFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LocalScannerFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.TagNamesFrag
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.ui.utils.askForMusicOnTurningOn
 import kotlinx.coroutines.launch
@@ -87,6 +90,9 @@ fun LocalPlayerSettings(
     var showLmDisableDialog by remember {
         mutableStateOf(false)
     }
+
+    // Goes up when a setting of how files are read is saved: the scanner card then runs a full rescan.
+    var rescanAsked by remember { mutableIntStateOf(0) }
 
     ColumnWithContentPadding(
         modifier = Modifier.fillMaxHeight(),
@@ -136,7 +142,7 @@ fun LocalPlayerSettings(
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    LocalScannerFrag()
+                    LocalScannerFrag(rescanAsked)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -147,6 +153,8 @@ fun LocalPlayerSettings(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     LocalScannerExtraFrag()
+                    // Split artists at and Never split, after the metadata extractor and its note.
+                    if (Unreleased.TAGS_KEEP_AMPERSAND) TagNamesFrag(onSaved = { rescanAsked++ })
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }

@@ -18,7 +18,8 @@ import java.io.File
 class ScanFoldersRowTest {
     private val frag = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/fragments/LocalMediaSettingsFrag.kt").readText()
     private val scanner: String = run {
-        val start = frag.indexOf("fun ColumnScope.LocalScannerFrag()")
+        // Up to its parameters' bracket: the card takes the rescans the page asks for (rescanAsked).
+        val start = frag.indexOf("fun ColumnScope.LocalScannerFrag(")
         assertTrue("the scanner card was not found", start >= 0)
         frag.substring(start, frag.indexOf("fun ColumnScope.LocalScannerExtraFrag()", start).takeIf { it > 0 } ?: frag.length)
     }

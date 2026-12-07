@@ -3398,4 +3398,14 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (Unreleased.TAGS_KEEP_AMPERSAND): held from translators, French beside the English. -->
+    <string name="tag_names_split" translatable="false">Séparateurs d\'artistes</string>
+    <string name="tag_names_none" translatable="false">Aucun</string>
+    <string name="tag_names_feat" translatable="false">feat. et ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Vos fichiers sont réanalysés quand vous enregistrez.</string>
+    <string name="tag_names_keep_hint" translatable="false">Pour garder Simon &amp; Garfunkel en un seul nom, ajoutez-le dans « Ne jamais séparer ».</string>
+    <string name="tag_names_keep" translatable="false">Ne jamais séparer</string>
+    <string name="tag_names_keep_empty" translatable="false">Aucun nom pour l\'instant</string>
+    <string name="tag_names_keep_field" translatable="false">Nom de l\'artiste</string>
+    <string name="search_words_tag_names" translatable="false">séparateur, esperluette, virgule, feat, séparer les artistes</string>
 </resources>
