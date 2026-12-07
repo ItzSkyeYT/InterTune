@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.lyrics
 
+import com.dd3boh.outertune.constants.Links
 import android.content.Context
 import com.dd3boh.outertune.constants.EnableUnisonKey
 import com.dd3boh.outertune.constants.Unreleased
@@ -87,7 +88,7 @@ internal object Unison {
     private const val HOST = "unison.betterlyrics.org"
 
     /** Its README asks an app to name itself with a link. Nothing of the listener's goes in it. */
-    const val USER_AGENT = "InterTune (https://intertune.app)"
+    val USER_AGENT: String get() = "InterTune (${Links.REPO})"
 
     /** A YouTube video id, which a song from YouTube is kept under. A song of the phone's own is "LS" and eight letters. */
     private val VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")

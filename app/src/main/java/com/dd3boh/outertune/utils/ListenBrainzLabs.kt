@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.constants.Links
 import android.os.SystemClock
 import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.engine.SimilarMatch
@@ -102,7 +103,7 @@ internal object LbLabs {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** What ListenBrainz asks every caller to send: the app, its version and where to find it. */
-    fun userAgent(version: String) = "InterTune/$version ( https://github.com/ItzSkyeYT/InterTune )"
+    fun userAgent(version: String) = "InterTune/$version ( ${Links.REPO} )"
 
     fun lookupAddress(artist: String, title: String): HttpUrl =
         HttpUrl.Builder().scheme("https").host(HOST).addPathSegment("acr-lookup").addPathSegment("json")

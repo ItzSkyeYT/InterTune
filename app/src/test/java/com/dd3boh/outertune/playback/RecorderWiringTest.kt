@@ -167,9 +167,11 @@ class RecorderWiringTest {
     @Test
     fun `Home's cards keep their place, their source, what came of them, their time on screen and their dismissal`() {
         val home = code("viewmodels/HomeViewModel.kt")
-        // Each card as 0.13 wrote it: its build and slot, whose card it was, where it came from, when it was seen.
-        val made = calls(home, "Impression(").single()
-        for (field in listOf("buildId = buildId", "songId = songId", "slot = slot", "team = team", "visibleAt = at", "sources = card?.sources ?: 0")) {
+        // Each card as 0.13 wrote it: its build and slot, whose card it was, where it came from, when it was seen. Since
+        // the 0.14 engine's cards carry their origins (372f81578), one writer builds it for every card: CardImpressions.
+        assertTrue("CardImpressions.shown(buildId, songId, slot, team, at, card)" in home)
+        val made = calls(code("engine/CardImpressions.kt"), "Impression(").single()
+        for (field in listOf("buildId = buildId", "songId = songId", "slot = slot", "team = team", "visibleAt = at", "sources = card?.let { sources(it) } ?: 0")) {
             assertTrue(field, field in made)
         }
         // Written when Quick picks' or Discover's card is seen, marked when it is tapped, graded against the plays.
