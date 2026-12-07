@@ -27,16 +27,17 @@ class LyricsTranslateRulesTest {
         .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
         .lines().joinToString("\n") { it.substringBefore("//") }
 
-    private fun code(path: String) = code(File(sources, path).readText())
+    /** The code of the source at [path], under the app's sources. */
+    private fun codeAt(path: String) = code(File(sources, path).readText())
 
     private fun assertWritten(path: String, written: String) =
-        assertTrue("$path no longer has `$written` as it was", written in code(path).lines().map { it.trim() })
+        assertTrue("$path no longer has `$written` as it was", written in codeAt(path).lines().map { it.trim() })
 
     private fun kotlinFiles(dir: File) = dir.walkTopDown().filter { it.extension == "kt" }.toList()
 
     @Test
     fun `the flag is the debug app's alone`() {
-        val flag = Regex("""^\s*val LYRICS_TRANSLATE = (.+?)\s*$""", RegexOption.MULTILINE).find(code("constants/Unreleased.kt"))
+        val flag = Regex("""^\s*val LYRICS_TRANSLATE = (.+?)\s*$""", RegexOption.MULTILINE).find(codeAt("constants/Unreleased.kt"))
         assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
     }
 
@@ -45,21 +46,21 @@ class LyricsTranslateRulesTest {
         assertWritten("ui/component/Lyrics.kt", "val translation = if (Unreleased.LYRICS_TRANSLATE) rememberLyricsTranslation(lyricsModel, mediaMetadata) else null")
         assertWritten("ui/screens/settings/fragments/LyricFrag.kt", "if (Unreleased.LYRICS_TRANSLATE) {")
         assertWritten("ui/menu/LyricsMenu.kt", "if (Unreleased.LYRICS_TRANSLATE && onTranslateAgain != null) GridMenuItem(")
-        val index = code("ui/screens/settings/SettingsIndex.kt").lines().filter { "R.string.lyrics_translate" in it }
+        val index = codeAt("ui/screens/settings/SettingsIndex.kt").lines().filter { "R.string.lyrics_translate" in it }
         assertEquals(3, index.size)
         for (line in index) assertTrue(line, line.trim().endsWith("there = Unreleased.LYRICS_TRANSLATE),"))
         // The button, the note and the provider's dialog in the lyrics all come from the gated translation.
-        val lyrics = code("ui/component/Lyrics.kt")
+        val lyrics = codeAt("ui/component/Lyrics.kt")
         assertTrue("if (translation != null) LyricsTranslateButton(translation, textColor)" in lyrics)
         assertTrue("onTranslateAgain = translation?.again," in lyrics)
         // And the rows are only drawn from the gate.
-        val frag = code("ui/screens/settings/fragments/LyricFrag.kt")
+        val frag = codeAt("ui/screens/settings/fragments/LyricFrag.kt")
         assertTrue(frag.indexOf("LyricsTranslateRows()") > frag.indexOf("if (Unreleased.LYRICS_TRANSLATE) {"))
     }
 
     @Test
     fun `Latin letters as they are said have a flag of their own, the debug app's, read by the lyrics view alone`() {
-        val flag = Regex("""^\s*val LYRICS_LATIN_AS_SAID = (.+?)\s*$""", RegexOption.MULTILINE).find(code("constants/Unreleased.kt"))
+        val flag = Regex("""^\s*val LYRICS_LATIN_AS_SAID = (.+?)\s*$""", RegexOption.MULTILINE).find(codeAt("constants/Unreleased.kt"))
         assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
         val readers = kotlinFiles(sources)
             .filter { it.name != "Unreleased.kt" && Regex("""Unreleased\.LYRICS_LATIN_AS_SAID\b""").containsMatchIn(code(it.readText())) }
@@ -70,7 +71,7 @@ class LyricsTranslateRulesTest {
 
     @Test
     fun `the view follows the lyrics on screen in its effect, and the rules of when to ask are TranslateAsking's`() {
-        val view = code("ui/component/LyricsTranslateView.kt")
+        val view = codeAt("ui/component/LyricsTranslateView.kt")
         assertTrue("LaunchedEffect(sung, ready, shown, setup, seen, online, retries) {" in view)
         assertTrue("translating.follow(context, sung, song?.title, song?.artists?.joinToString { it.name }, setup, seen, online, seenSince)" in view)
         // Offline is the app's own reading of the connection, and a Save in AI provider is part of the setup.
@@ -82,7 +83,7 @@ class LyricsTranslateRulesTest {
         assertTrue("asking = shown && translating.askingFor == these," in view)
         assertTrue("failure = translating.failure.takeIf { mine }," in view)
 
-        val translating = code("lyrics/translate/LyricsTranslating.kt")
+        val translating = codeAt("lyrics/translate/LyricsTranslating.kt")
         assertTrue("private val rules = TranslateAsking()" in translating)
         assertTrue("rules.next(key, setup, seen, online, busy, SystemClock.elapsedRealtime(), seenSince, again)" in translating)
         // The ViewModel keeps no rule of its own: no stop, no wait.
@@ -94,7 +95,7 @@ class LyricsTranslateRulesTest {
 
     @Test
     fun `every Save in AI provider lifts the stop of a key or a model turned down`() {
-        val rows = code("ui/screens/settings/fragments/LyricsTranslateRows.kt")
+        val rows = codeAt("ui/screens/settings/fragments/LyricsTranslateRows.kt")
         val save = rows.substringAfter("fun save() {").substringBefore("fun remove() {")
         assertTrue("LyricsTranslate.saved()" in save)
         assertTrue(save.indexOf("LyricsTranslate.saved()") < save.indexOf("onSaved()"))
@@ -116,7 +117,7 @@ class LyricsTranslateRulesTest {
     }
 
     @Test
-    fun `nothing of it runs from a service, a worker or a receiver: only the lyrics and Settings use it`() {
+    fun `nothing of it runs from a service, a worker or a receiver, only the lyrics and Settings use it`() {
         val users = kotlinFiles(sources)
             .filter { !it.path.contains("/lyrics/translate/") && "lyrics.translate" in code(it.readText()) }
             .map { it.relativeTo(sources).path }
@@ -153,12 +154,12 @@ class LyricsTranslateRulesTest {
                 assertTrue("${file.name}: $names", names.all { it in LOGGED })
             }
         }
-        assertTrue("the client logs its failures", "Log.w(TAG, logLine(what, failure, status))" in code("lyrics/translate/TranslateClient.kt"))
+        assertTrue("the client logs its failures", "Log.w(TAG, logLine(what, failure, status))" in codeAt("lyrics/translate/TranslateClient.kt"))
     }
 
     @Test
     fun `the key is in no setting and no backup, and both files are in the no-backup folder`() {
-        val keys = Regex("""val (\w+) = \w+PreferencesKey\("(lyricsTranslate\w*)"\)""").findAll(code("constants/PreferenceKeys.kt"))
+        val keys = Regex("""val (\w+) = \w+PreferencesKey\("(lyricsTranslate\w*)"\)""").findAll(codeAt("constants/PreferenceKeys.kt"))
             .map { it.groupValues[2] }.toSet()
         assertEquals(
             setOf(
@@ -167,8 +168,8 @@ class LyricsTranslateRulesTest {
             ),
             keys,
         )
-        assertFalse("Translate" in code("utils/BackupParts.kt"))
-        val parts = code("lyrics/translate/LyricsTranslate.kt")
+        assertFalse("Translate" in codeAt("utils/BackupParts.kt"))
+        val parts = codeAt("lyrics/translate/LyricsTranslate.kt")
         assertTrue("File(context.applicationContext.noBackupFilesDir, KEY_FILE)" in parts)
         assertTrue("File(context.applicationContext.noBackupFilesDir, CACHE_FOLDER)" in parts)
         // Sealed by the keystore, never kept in the clear.
@@ -177,7 +178,7 @@ class LyricsTranslateRulesTest {
 
     @Test
     fun `the key typed in AI provider lives in the dialog's memory, never in saved state, and is never shown`() {
-        val rows = code("ui/screens/settings/fragments/LyricsTranslateRows.kt")
+        val rows = codeAt("ui/screens/settings/fragments/LyricsTranslateRows.kt")
         assertTrue("var typedKey by remember { mutableStateOf(\"\") }" in rows)
         assertFalse(Regex("""rememberSaveable\s*\{\s*mutableStateOf\(typedKey""").containsMatchIn(rows))
         assertTrue("visualTransformation = PasswordVisualTransformation()," in rows)

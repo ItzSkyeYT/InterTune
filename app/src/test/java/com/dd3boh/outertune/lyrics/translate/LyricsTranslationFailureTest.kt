@@ -38,7 +38,7 @@ class LyricsTranslationFailureTest {
     }
 
     @Test
-    fun `to a translation, only 401 is the key: Connect took it, so Google's 400 is the model's`() {
+    fun `to a translation only 401 is the key, as Connect took it, so Google's 400 is the model's`() {
         for (provider in listOf(null, openAi, gemini, openRouter)) {
             assertEquals("$provider", TranslateFailure.KEY, TranslateFailure.ofTranslation(401, provider))
             // A Gemma model of Gemini's own list that takes no system message says 400, and so does a location

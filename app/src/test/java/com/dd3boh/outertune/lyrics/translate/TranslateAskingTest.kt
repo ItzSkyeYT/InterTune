@@ -72,7 +72,7 @@ class TranslateAskingTest {
     }
 
     @Test
-    fun `one request at a time: the next lyrics wait for the one under way`() {
+    fun `one request at a time, the next lyrics waiting for the one under way`() {
         val rules = TranslateAsking()
         assertEquals(Step.Behind, rules.step(second, busy = true))
         assertEquals(Step.Behind, rules.step(second, busy = true, again = true))
@@ -80,7 +80,7 @@ class TranslateAskingTest {
     }
 
     @Test
-    fun `lyrics a model or a filter turned down fail alone: the next song is asked as usual, and they wait for Retry`() {
+    fun `lyrics a model or a filter turned down fail alone, the next song asked as usual, and they wait for Retry`() {
         val rules = TranslateAsking()
         rules.failed(first, setup, TranslateFailure.SONG, now = 100_000L)
         assertEquals(Step.Ask, rules.step(second))
@@ -152,7 +152,7 @@ class TranslateAskingTest {
     }
 
     @Test
-    fun `what the provider answers is what the rules hear: one song turned down by OpenRouter stops nothing`() {
+    fun `what the provider answers is what the rules hear, and one song turned down by OpenRouter stops nothing`() {
         val rules = TranslateAsking()
         val openRouter = TranslateProviders.byId("openrouter")!!
         rules.failed(first, setup, TranslateFailure.ofTranslation(403, openRouter), now = 100_000L)
