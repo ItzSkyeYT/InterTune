@@ -85,6 +85,29 @@ class LyricsTranslationReadTest {
     }
 
     @Test
+    fun `a model that turns the words down, or a filter that stops them, wrote nothing to read`() {
+        // OpenAI's refusal: no content, the refusal beside it.
+        val refused = """{"choices":[{"message":{"role":"assistant","content":null,"refusal":"I can't help with that."},"finish_reason":"stop"}]}"""
+        assertNull(LyricsTranslation.contentOf(refused))
+        // A content filter: finish_reason content_filter, and nothing or blanks written.
+        val filtered = """{"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"content_filter"}]}"""
+        assertNull(LyricsTranslation.contentOf(filtered))
+        val blank = """{"choices":[{"message":{"role":"assistant","content":"  \n "},"finish_reason":"content_filter"}]}"""
+        assertNull(LyricsTranslation.contentOf(blank))
+        val noParts = """{"choices":[{"message":{"content":[{"type":"text","text":""}]}}]}"""
+        assertNull(LyricsTranslation.contentOf(noParts))
+        // No message at all.
+        assertNull(LyricsTranslation.contentOf("""{"choices":[{"finish_reason":"content_filter"}]}"""))
+    }
+
+    @Test
+    fun `a refusal written as words answers none of the lines, and is not used`() {
+        assertNull(LyricsTranslation.read("I'm sorry, but I can't provide the lyrics of this song.", asked))
+        // A filter that stopped the answer half way: under half the lines.
+        assertNull(LyricsTranslation.read("1: Les étoiles tombent", asked))
+    }
+
+    @Test
     fun `a line's translations go under it, a line each, and a line with none adds nothing`() {
         val translated = mapOf("Hoshi ga furu" to "Les étoiles tombent", "Yoru no michi" to "Le chemin de nuit")
         assertEquals(listOf("Les étoiles tombent"), LyricsTranslation.under(" Hoshi ga furu ", translated))

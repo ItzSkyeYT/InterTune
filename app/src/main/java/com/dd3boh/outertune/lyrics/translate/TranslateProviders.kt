@@ -21,7 +21,12 @@ import java.util.Locale
  * @param address where its API is: chat/completions and models are under it.
  * @param keyPage its page to make a key on, which Get a key opens.
  * @param keyCheck where a key is checked, for a provider whose list of models answers without one (OpenRouter's).
- * @param badKeyIs400 it turns a key down with 400 where the others say 401 (Google's).
+ * @param badKeyIs400 it turns a key down with 400 where the others say 401 (Google's), when Connect checks it. A 400
+ *   to a translation is the model's: Connect has taken the key by then.
+ * @param flagsWith403 it turns one request down with 403 when its moderation flags the words (OpenRouter's errors
+ *   page): those lyrics' alone, where a 403 from the others is the key's.
+ * @param suggested the model picked after Connect, the first of these the provider lists: quick, cheap ones that
+ *   translate well. Any other is a tap away in the list.
  */
 data class TranslateProvider(
     val id: String,
@@ -30,6 +35,8 @@ data class TranslateProvider(
     val keyPage: String,
     val keyCheck: String? = null,
     val badKeyIs400: Boolean = false,
+    val flagsWith403: Boolean = false,
+    val suggested: List<String> = emptyList(),
 )
 
 /**
@@ -48,21 +55,55 @@ object TranslateProviders {
             keyPage = "https://openrouter.ai/settings/keys",
             // Its models answer without a key: the key is checked here (openrouter.ai/docs, "Limits").
             keyCheck = "https://openrouter.ai/api/v1/key",
+            flagsWith403 = true,
+            suggested = listOf("google/gemini-2.5-flash-lite", "google/gemini-2.5-flash", "openai/gpt-4.1-mini", "openai/gpt-4o-mini"),
         ),
-        TranslateProvider("openai", "OpenAI", "https://api.openai.com/v1", "https://platform.openai.com/api-keys"),
+        TranslateProvider(
+            id = "openai",
+            name = "OpenAI",
+            address = "https://api.openai.com/v1",
+            keyPage = "https://platform.openai.com/api-keys",
+            suggested = listOf("gpt-4.1-mini", "gpt-4o-mini"),
+        ),
         TranslateProvider(
             id = "gemini",
             name = "Google Gemini",
             address = "https://generativelanguage.googleapis.com/v1beta/openai",
             keyPage = "https://aistudio.google.com/apikey",
             badKeyIs400 = true,
+            suggested = listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"),
         ),
-        TranslateProvider("groq", "Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
-        TranslateProvider("mistral", "Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys"),
-        TranslateProvider("deepseek", "DeepSeek", "https://api.deepseek.com", "https://platform.deepseek.com/api_keys"),
+        TranslateProvider(
+            id = "groq",
+            name = "Groq",
+            address = "https://api.groq.com/openai/v1",
+            keyPage = "https://console.groq.com/keys",
+            suggested = listOf("llama-3.3-70b-versatile", "openai/gpt-oss-120b"),
+        ),
+        TranslateProvider(
+            id = "mistral",
+            name = "Mistral",
+            address = "https://api.mistral.ai/v1",
+            keyPage = "https://console.mistral.ai/api-keys",
+            suggested = listOf("mistral-small-latest", "mistral-medium-latest"),
+        ),
+        TranslateProvider(
+            id = "deepseek",
+            name = "DeepSeek",
+            address = "https://api.deepseek.com",
+            keyPage = "https://platform.deepseek.com/api_keys",
+            suggested = listOf("deepseek-chat"),
+        ),
     )
 
     fun byId(id: String): TranslateProvider? = PRESETS.firstOrNull { it.id == id }
+
+    /**
+     * The model picked for the listener after Connect, from [listed], the models [provider] gave: the first it lists of
+     * its suggested ones, or null to leave the pick to them (an address of their own, or none listed).
+     */
+    fun suggestedModel(provider: TranslateProvider?, listed: List<String>): String? =
+        provider?.suggested?.firstOrNull { it in listed }
 
     /** Where the requests of the provider [id] go: a preset's address, or [other] for Other address; null for none. */
     fun addressOf(id: String, other: String): String? =

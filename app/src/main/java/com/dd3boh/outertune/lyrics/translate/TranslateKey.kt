@@ -19,8 +19,19 @@ interface KeySeal {
     /** [plain] sealed, or null when this phone cannot seal it. */
     fun seal(plain: ByteArray): ByteArray?
 
-    /** [sealed] opened, or null when it cannot be opened here: sealed on another phone, or by a keystore since reset. */
-    fun open(sealed: ByteArray): ByteArray?
+    /** [sealed] opened, or why not: see [Opened]. */
+    fun open(sealed: ByteArray): Opened
+
+    /** What opening a sealed key came to. */
+    sealed interface Opened {
+        class Key(val plain: ByteArray) : Opened
+
+        /** It can never be opened here: sealed on another phone, or by a keystore since reset. */
+        data object Never : Opened
+
+        /** The keystore failed this time, and may not the next: the key stays. */
+        data object NotNow : Opened
+    }
 }
 
 /**
@@ -29,7 +40,8 @@ interface KeySeal {
  * Never in the settings, which the app's own backups carry to folders and chats: the file is in the app's no-backup
  * folder, out of every backup and every move to a new phone, as DevKey's reasoning has it. There is no plain-text
  * fallback: a phone that cannot seal it does not keep it. It is opened only for a request, never shown or logged, and
- * one that can no longer be opened (restored on another phone, a keystore reset) counts as no key and is deleted.
+ * one that can never be opened here (restored on another phone, a keystore reset) counts as no key and is deleted. A
+ * keystore that fails once leaves it as it is.
  */
 class TranslateKey(private val file: File, private val seal: KeySeal) {
     private val isSet = MutableStateFlow(file.isFile)
@@ -60,17 +72,22 @@ class TranslateKey(private val file: File, private val seal: KeySeal) {
         return written
     }
 
-    /** The key, opened for a request, or null when none is kept or the one kept cannot be opened (it is then deleted). */
+    /**
+     * The key, opened for a request, or null when none is kept or the one kept cannot be opened: deleted when it never
+     * can be here, kept when the keystore only failed this time.
+     */
     @Synchronized
     fun open(): String? {
         if (!file.isFile) return null
         val sealed = runCatching { file.readBytes() }.getOrNull() ?: return null
-        val plain = runCatching { seal.open(sealed) }.getOrNull()
-        if (plain == null) {
-            clear()
-            return null
+        return when (val opened = runCatching { seal.open(sealed) }.getOrDefault(KeySeal.Opened.NotNow)) {
+            is KeySeal.Opened.Key -> String(opened.plain, Charsets.UTF_8)
+            KeySeal.Opened.Never -> {
+                clear()
+                null
+            }
+            KeySeal.Opened.NotNow -> null
         }
-        return String(plain, Charsets.UTF_8)
     }
 
     /** Takes the key off the phone. */

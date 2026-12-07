@@ -228,9 +228,16 @@ private fun rememberPlayingOnPhone(): Boolean {
     return isPlaying && (song.isLocal || song.id in downloads)
 }
 
-/** YouTube was not reached: one quiet line with Retry, as wide as the page's notes. */
+/**
+ * YouTube was not reached: one quiet line with Retry, as wide as the page's notes. The lyrics' translation says its
+ * own [text] in it when its provider was not reached (Unreleased.LYRICS_TRANSLATE).
+ */
 @Composable
-private fun UnreachableLine(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun UnreachableLine(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    text: String = stringResource(R.string.why_stopped_unreachable_title),
+) {
     val onCard = MaterialTheme.colorScheme.onTertiaryContainer
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -248,7 +255,7 @@ private fun UnreachableLine(onRetry: () -> Unit, modifier: Modifier = Modifier) 
             modifier = Modifier.size(18.dp),
         )
         Text(
-            text = stringResource(R.string.why_stopped_unreachable_title),
+            text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = onCard,
             modifier = Modifier

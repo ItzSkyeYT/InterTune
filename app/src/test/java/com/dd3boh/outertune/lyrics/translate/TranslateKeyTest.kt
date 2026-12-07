@@ -24,12 +24,14 @@ class TranslateKeyTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private class Seal(private val seals: Boolean = true, private val opens: Boolean = true) : KeySeal {
+    /** [opens] false is a key that never opens here; [fails] a keystore that fails this time. */
+    private class Seal(private val seals: Boolean = true, private val opens: Boolean = true, private val fails: Boolean = false) : KeySeal {
         override fun seal(plain: ByteArray): ByteArray? = if (seals) MARK + plain.map { (it.toInt() xor 0x5A).toByte() } else null
 
-        override fun open(sealed: ByteArray): ByteArray? {
-            if (!opens || sealed.size < MARK.size || !sealed.copyOfRange(0, MARK.size).contentEquals(MARK)) return null
-            return sealed.copyOfRange(MARK.size, sealed.size).map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+        override fun open(sealed: ByteArray): KeySeal.Opened {
+            if (fails) return KeySeal.Opened.NotNow
+            if (!opens || sealed.size < MARK.size || !sealed.copyOfRange(0, MARK.size).contentEquals(MARK)) return KeySeal.Opened.Never
+            return KeySeal.Opened.Key(sealed.copyOfRange(MARK.size, sealed.size).map { (it.toInt() xor 0x5A).toByte() }.toByteArray())
         }
 
         companion object {
@@ -73,6 +75,24 @@ class TranslateKeyTest {
         assertNull(elsewhere.open())
         assertFalse(file.exists())
         assertFalse(elsewhere.set.value)
+    }
+
+    @Test
+    fun `a keystore that fails this time leaves the key, which opens the next time`() {
+        val file = File(folder.root, "lyrics-translate.key")
+        TranslateKey(file, Seal()).put(typed)
+        val failing = TranslateKey(file, Seal(fails = true))
+        assertNull(failing.open())
+        assertTrue(file.exists())
+        assertTrue(failing.set.value)
+        // A seal that throws is a failure this time too, not a key gone.
+        val throwing = TranslateKey(file, object : KeySeal {
+            override fun seal(plain: ByteArray): ByteArray? = null
+            override fun open(sealed: ByteArray): KeySeal.Opened = error("keystore busy")
+        })
+        assertNull(throwing.open())
+        assertTrue(file.exists())
+        assertEquals(typed, TranslateKey(file, Seal()).open())
     }
 
     @Test

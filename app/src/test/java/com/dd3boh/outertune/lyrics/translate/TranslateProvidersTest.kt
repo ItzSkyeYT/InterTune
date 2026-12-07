@@ -36,7 +36,28 @@ class TranslateProvidersTest {
         assertEquals("https://openrouter.ai/api/v1/key", TranslateProviders.byId("openrouter")!!.keyCheck)
         assertEquals(listOf("openrouter"), TranslateProviders.PRESETS.filter { it.keyCheck != null }.map { it.id })
         assertEquals(listOf("gemini"), TranslateProviders.PRESETS.filter { it.badKeyIs400 }.map { it.id })
+        // OpenRouter's errors page: 403 is its moderation flagging the words of one request.
+        assertEquals(listOf("openrouter"), TranslateProviders.PRESETS.filter { it.flagsWith403 }.map { it.id })
         assertNull(TranslateProviders.byId(TranslateProviders.OTHER))
+    }
+
+    @Test
+    fun `after Connect a model is picked for you, the first suggested one the provider lists`() {
+        for (preset in TranslateProviders.PRESETS) assertTrue(preset.id, preset.suggested.isNotEmpty())
+        val openRouter = TranslateProviders.byId("openrouter")!!
+        val listed = listOf("anthropic/claude-sonnet-4", "google/gemini-2.5-flash", "openai/gpt-4o-mini", "z-ai/glm-4.6")
+        assertEquals("google/gemini-2.5-flash", TranslateProviders.suggestedModel(openRouter, listed))
+        // None of them listed, or an address of the listener's: the pick is theirs.
+        assertNull(TranslateProviders.suggestedModel(openRouter, listOf("anthropic/claude-sonnet-4")))
+        assertNull(TranslateProviders.suggestedModel(null, listed))
+        // Gemini's ids come without "models/" by then.
+        val gemini = TranslateProviders.byId("gemini")!!
+        assertEquals(
+            "gemini-2.5-flash-lite",
+            TranslateProviders.suggestedModel(gemini, TranslateProviders.modelsOf("""{"data":[{"id":"models/gemini-2.5-pro"},{"id":"models/gemini-2.5-flash-lite"}]}""")!!),
+        )
+        // Each suggestion is a model for chat, which the list would show.
+        for (preset in TranslateProviders.PRESETS) for (model in preset.suggested) assertTrue(model, TranslateProviders.forChat(model))
     }
 
     @Test

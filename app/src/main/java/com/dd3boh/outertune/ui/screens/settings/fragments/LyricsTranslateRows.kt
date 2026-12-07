@@ -51,6 +51,7 @@ import com.dd3boh.outertune.constants.LyricsTranslateLanguageKey
 import com.dd3boh.outertune.constants.LyricsTranslateModelKey
 import com.dd3boh.outertune.constants.LyricsTranslateOnKey
 import com.dd3boh.outertune.constants.LyricsTranslateProviderKey
+import com.dd3boh.outertune.constants.LyricsTranslateShownKey
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslate
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslation
 import com.dd3boh.outertune.lyrics.translate.TranslateClient
@@ -71,7 +72,9 @@ import kotlinx.coroutines.withContext
 /**
  * Translate lyrics in Settings > Lyrics, under Show in Latin letters (Unreleased.LYRICS_TRANSLATE): the switch, off by
  * default, and while it is on, the provider and the language to translate to. Turned on with no key kept, it opens AI
- * provider, and Cancel there leaves it off. The rows say whether a key is kept, never the key. The lyrics menu's
+ * provider, and Cancel there leaves it off. Turned on, it turns the lyrics' Translate button on too, so the next lyrics
+ * show their translation without a hunt for the button. AI provider stays while a key is kept, the switch off too, so
+ * Remove can always take the key off the phone. The rows say whether a key is kept, never the key. The lyrics menu's
  * Settings shows them too, through LyricFormatFrag.
  */
 @Composable
@@ -80,6 +83,7 @@ fun ColumnScope.LyricsTranslateRows() {
     val key = remember { LyricsTranslate.key(context) }
     val keySet by key.set.collectAsState()
     val (on, onOnChange) = rememberPreference(LyricsTranslateOnKey, defaultValue = false)
+    val (_, onShownChange) = rememberPreference(LyricsTranslateShownKey, defaultValue = false)
     val provider by rememberPreference(LyricsTranslateProviderKey, defaultValue = "")
     val address by rememberPreference(LyricsTranslateAddressKey, defaultValue = "")
     val model by rememberPreference(LyricsTranslateModelKey, defaultValue = "")
@@ -87,6 +91,11 @@ fun ColumnScope.LyricsTranslateRows() {
     var asking by rememberSaveable { mutableStateOf(false) }
     // AI provider opened by the switch: it turns the switch on once a key is saved, and Cancel leaves it off.
     var turningOn by rememberSaveable { mutableStateOf(false) }
+
+    fun turnOn() {
+        onOnChange(true)
+        onShownChange(true)
+    }
 
     ExplainedSwitchPreference(
         modifier = Modifier.settingRow(R.string.lyrics_translate),
@@ -98,12 +107,14 @@ fun ColumnScope.LyricsTranslateRows() {
             if (wanted && !(keySet && model.isNotBlank())) {
                 turningOn = true
                 asking = true
+            } else if (wanted) {
+                turnOn()
             } else {
-                onOnChange(wanted)
+                onOnChange(false)
             }
         },
     )
-    if (on) {
+    if (on || keySet) {
         PreferenceEntry(
             modifier = Modifier.settingRow(R.string.lyrics_translate_provider),
             title = { Text(stringResource(R.string.lyrics_translate_provider)) },
@@ -115,6 +126,8 @@ fun ColumnScope.LyricsTranslateRows() {
                 asking = true
             },
         )
+    }
+    if (on) {
         val appLanguage = rememberAppTranslateLanguage()
         ListPreference(
             modifier = Modifier.settingRow(R.string.lyrics_translate_to),
@@ -137,7 +150,7 @@ fun ColumnScope.LyricsTranslateRows() {
                 asking = false
                 turningOn = false
             },
-            onSaved = { if (turningOn) onOnChange(true) },
+            onSaved = { if (turningOn) turnOn() },
         )
     }
 }
@@ -177,6 +190,9 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
     var keyToSave by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(savedModel) }
+    // The model picked when Connect answered, at the head of the list so it is seen picked among hundreds; a tap on
+    // another does not move the list.
+    var headed by remember { mutableStateOf("") }
 
     val preset = TranslateProviders.byId(provider)
     // The key kept is used when none is typed, for the provider and address it was saved with.
@@ -192,7 +208,7 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
                 return
             }
             TranslateProviders.Address.Invalid -> {
-                problem = R.string.lyrics_translate_unreachable
+                problem = R.string.lyrics_translate_unreachable_address
                 return
             }
         }
@@ -209,13 +225,21 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
             }
             when (answer) {
                 is TranslateClient.Answer.Ok -> {
-                    models = answer.value.orEmpty()
+                    val listed = answer.value
+                    models = listed.orEmpty()
                     connectedTo = target
                     keyToSave = typed
-                    if (model !in answer.value.orEmpty() && answer.value != null) model = ""
+                    // The model kept stays picked while the provider lists it; else a quick, cheap one it lists is
+                    // picked, so Save is one tap (no question where there is a safe answer).
+                    if (listed != null && model !in listed) model = TranslateProviders.suggestedModel(preset, listed).orEmpty()
+                    headed = model
                 }
-                is TranslateClient.Answer.Failed -> problem =
-                    if (answer.failure == TranslateFailure.KEY) R.string.lyrics_translate_key_refused else R.string.lyrics_translate_unreachable
+                is TranslateClient.Answer.Failed -> problem = when {
+                    answer.failure == TranslateFailure.KEY -> R.string.lyrics_translate_key_refused
+                    // Only an address of the listener's is theirs to check.
+                    preset == null -> R.string.lyrics_translate_unreachable_address
+                    else -> R.string.lyrics_translate_unreachable
+                }
             }
             checking = false
         }
@@ -236,6 +260,8 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
             onProviderChange(provider)
             onAddressChange(if (preset == null) connectedTo else "")
             onModelChange(picked)
+            // Every Save lifts the stop of a key or a model turned down, the same key and model saved again too.
+            LyricsTranslate.saved()
             onSaved()
             onDismiss()
         }
@@ -263,7 +289,8 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
             )
         },
         buttonsStart = if (listed == null && preset != null) {
-            { TextButton(onClick = { uriHandler.openUri(preset.keyPage) }) { Text(stringResource(R.string.lyrics_translate_get_key)) } }
+            // A phone with no browser has nothing to open it with: runCatching, as the app's other links.
+            { TextButton(onClick = { runCatching { uriHandler.openUri(preset.keyPage) } }) { Text(stringResource(R.string.lyrics_translate_get_key)) } }
         } else null,
         buttons = {
             if (listed == null && keySet) {
@@ -385,9 +412,10 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             )
-            val found = remember(listed, search) {
+            val found = remember(listed, search, headed) {
                 val words = search.trim()
-                listed.filter { words.isEmpty() || it.contains(words, ignoreCase = true) }.take(MODELS_SHOWN)
+                val matching = listed.filter { words.isEmpty() || it.contains(words, ignoreCase = true) }
+                (if (headed in matching) listOf(headed) + matching.filter { it != headed } else matching).take(MODELS_SHOWN)
             }
             Column {
                 for (id in found) {

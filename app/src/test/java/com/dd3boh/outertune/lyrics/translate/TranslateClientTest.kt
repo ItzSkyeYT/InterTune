@@ -77,13 +77,31 @@ class TranslateClientTest {
     }
 
     @Test
-    fun `no answer at all is a connection, and an answer with nothing written a model that went wrong`() = runBlocking {
+    fun `no answer at all is a connection, and an answer with nothing written these lyrics turned down`() = runBlocking {
         val offline = client(Interceptor { throw IOException("no route") })
         assertEquals(TranslateClient.Answer.Failed(TranslateFailure.OFFLINE, null), offline.translate("https://llm.example.com/v1", key, "{}", null))
         val empty = client(Provider { 200 to """{"choices":[]}""" })
-        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SETUP, 200), empty.translate("https://llm.example.com/v1", key, "{}", null))
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SONG, 200), empty.translate("https://llm.example.com/v1", key, "{}", null))
+        val refused = client(Provider { 200 to """{"choices":[{"message":{"content":null,"refusal":"No."},"finish_reason":"stop"}]}""" })
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SONG, 200), refused.translate("https://api.openai.com/v1", key, "{}", TranslateProviders.byId("openai")))
+        val filtered = client(Provider { 200 to """{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}""" })
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SONG, 200), filtered.translate("https://llm.example.com/v1", key, "{}", null))
         val busy = client(Provider { 429 to "slow down" })
         assertEquals(TranslateClient.Answer.Failed(TranslateFailure.LIMIT, 429), busy.translate("https://llm.example.com/v1", key, "{}", null))
+    }
+
+    @Test
+    fun `OpenRouter's moderation is these lyrics', and Google's 400 is the key at Connect but the model in a translation`() = runBlocking {
+        val openRouter = TranslateProviders.byId("openrouter")!!
+        val flagged = client(Provider { 403 to """{"error":{"code":403,"message":"Input flagged"}}""" })
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SONG, 403), flagged.translate(openRouter.address, key, "{}", openRouter))
+        // Its key check saying 403 is the key's, at Connect.
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.KEY, 403), flagged.models(openRouter.address, key, openRouter))
+
+        val gemini = TranslateProviders.byId("gemini")!!
+        val google = client(Provider { 400 to """[{"error":{"code":400,"status":"INVALID_ARGUMENT"}}]""" })
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.KEY, 400), google.models(gemini.address, key, gemini))
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SETUP, 400), google.translate(gemini.address, key, "{}", gemini))
     }
 
     @Test

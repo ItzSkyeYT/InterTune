@@ -6,15 +6,16 @@
 
 package com.dd3boh.outertune.ui.component
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.SubtitlesOff
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,6 +42,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -50,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.LyricsTranslateAddressKey
 import com.dd3boh.outertune.constants.LyricsTranslateLanguageKey
@@ -58,6 +63,7 @@ import com.dd3boh.outertune.constants.LyricsTranslateOnKey
 import com.dd3boh.outertune.constants.LyricsTranslateProviderKey
 import com.dd3boh.outertune.constants.LyricsTranslateShownKey
 import com.dd3boh.outertune.constants.SYSTEM_DEFAULT
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.isNoLyrics
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslate
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslating
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslation
@@ -90,11 +96,12 @@ internal class LyricsTranslationNow(
 
 /**
  * Translate lyrics for [lyrics], the lyrics on screen, of [song]: null while the switch is off or no key is kept, so
- * the view has no button and nothing is asked.
+ * the view has no button and nothing is asked, and on "Lyrics not found", which has nothing to translate.
  *
  * The provider is asked only while the lyrics are seen: the player open, and the app in front. The view is composed
  * only while the player is open (BottomSheet draws its content only then), and it stays composed in the background,
- * where a song that changes is translated only from what is kept.
+ * where a song that changes is translated only from what is kept. When it is asked is TranslateAsking's: once the
+ * lyrics have stayed on screen a moment, one request at a time, never without a connection.
  */
 @Composable
 internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetadata?): LyricsTranslationNow? {
@@ -108,6 +115,7 @@ internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetad
     val key = remember { LyricsTranslate.key(context) }
     val keySet by key.set.collectAsState()
     val keyVersion by key.version.collectAsState()
+    val saves by LyricsTranslate.saves.collectAsState()
     val translating: LyricsTranslating = viewModel()
     val appLanguage = rememberAppTranslateLanguage()
     val setup = TranslateSetup(
@@ -116,22 +124,29 @@ internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetad
         model = model.trim(),
         language = language.ifBlank { appLanguage },
         keyVersion = keyVersion,
+        saves = saves,
     )
 
     val sheet = LocalPlayerSheet.current
     val playerOpen by remember(sheet) { derivedStateOf { sheet == null || (!sheet.isCollapsed && !sheet.isDismissed) } }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val seen = playerOpen && lifecycle.isAtLeast(Lifecycle.State.STARTED)
+    val online = LocalNetworkConnected.current
 
     val sung = remember(lyrics) { LyricsTranslation.sung(lyrics) }
+    // Since when these lyrics are on screen with this setup: they are asked for only once they have stayed a moment.
+    // A Save in AI provider starts it again, so the request goes with the model just saved and not the one before it,
+    // whose setting can come a moment after the Save.
+    val seenSince = remember(sung, seen, setup) { SystemClock.elapsedRealtime() }
     val ready = on && keySet && setup.usable
-    LaunchedEffect(sung, ready, shown, setup, seen) {
+    val retries = translating.retries
+    LaunchedEffect(sung, ready, shown, setup, seen, online, retries) {
         if (!ready) {
             translating.stop()
             return@LaunchedEffect
         }
         if (shown && sung.isNotEmpty()) {
-            translating.want(context, sung, song?.title, song?.artists?.joinToString { it.name }, setup, mayAsk = seen)
+            translating.follow(context, sung, song?.title, song?.artists?.joinToString { it.name }, setup, seen, online, seenSince)
         }
     }
 
@@ -144,14 +159,17 @@ internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetad
         fade.animateTo(1f, tween(FADE_MS))
     }
 
-    if (!on || !keySet) return null
+    if (!on || !keySet || (lyrics != null && isNoLyrics(lyrics))) return null
     val these = remember(sung, setup.language) { LyricsTranslation.cacheKey(LyricsTranslation.linesToAsk(sung), setup.language) }
-    val lines = translating.lines.takeIf { shown && translating.forKey == these }
+    // What the translation says is about the lyrics on screen alone: a request or a failure of the song before is not
+    // shown over the next one's lines.
+    val mine = shown && translating.forKey == these
+    val lines = translating.lines.takeIf { mine }
     return LyricsTranslationNow(
         shown = shown,
         lines = lines,
-        asking = shown && translating.asking,
-        failure = translating.failure.takeIf { shown },
+        asking = shown && translating.askingFor == these,
+        failure = translating.failure.takeIf { mine },
         fade = { fade.value },
         toggle = { onShownChange(!shown) },
         retry = translating::again,
@@ -177,12 +195,14 @@ internal fun rememberAppTranslateLanguage(): String {
 /**
  * The Translate button (文A), beside the lyrics' close and menu buttons, left of them so they keep their place. Off,
  * the plain icon as strong as theirs; on, it stands on the lit box the player's Repeat has (RepeatLook), and a ring
- * turns round it while the provider is asked. Told as a switch to TalkBack.
+ * turns round it while the provider is asked. Told to TalkBack as Material's toggle button is, on or off, and as
+ * translating while the provider is asked: the ring is the button's, not a thing of its own.
  */
 @Composable
 internal fun LyricsTranslateButton(now: LyricsTranslationNow, color: Color) {
     val haptic = LocalHapticFeedback.current
     val box = MaterialTheme.colorScheme.primary
+    val translating = stringResource(R.string.lyrics_translating)
     Box(contentAlignment = Alignment.Center) {
         IconToggleButton(
             checked = now.shown,
@@ -190,17 +210,19 @@ internal fun LyricsTranslateButton(now: LyricsTranslationNow, color: Color) {
                 haptic.tapTick()
                 now.toggle()
             },
-            modifier = Modifier.drawBehind {
-                if (now.shown) {
-                    val side = BOX_SIDE.toPx()
-                    drawRoundRect(
-                        color = box,
-                        topLeft = Offset((size.width - side) / 2, (size.height - side) / 2),
-                        size = Size(side, side),
-                        cornerRadius = CornerRadius(side * BOX_CORNER),
-                    )
-                }
-            },
+            modifier = Modifier
+                .semantics { if (now.asking) stateDescription = translating }
+                .drawBehind {
+                    if (now.shown) {
+                        val side = BOX_SIDE.toPx()
+                        drawRoundRect(
+                            color = box,
+                            topLeft = Offset((size.width - side) / 2, (size.height - side) / 2),
+                            size = Size(side, side),
+                            cornerRadius = CornerRadius(side * BOX_CORNER),
+                        )
+                    }
+                },
         ) {
             Icon(
                 imageVector = Icons.Rounded.Translate,
@@ -212,7 +234,9 @@ internal fun LyricsTranslateButton(now: LyricsTranslationNow, color: Color) {
             CircularProgressIndicator(
                 color = color,
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(RING),
+                modifier = Modifier
+                    .size(RING)
+                    .clearAndSetSemantics {},
             )
         }
     }
@@ -254,8 +278,9 @@ internal fun LyricsTranslationLine(
 }
 
 /**
- * Why the translation did not come, over the foot of the lyrics (NoteCard, the app's notes): the cause in plain
- * words and the one button that fixes it. A key or a model turned down leads to AI provider; the rest retry.
+ * Why the lyrics on screen have no translation, over their foot (NoteCard, the app's notes): the cause in plain words,
+ * Retry, and AI provider where a key, a model or these lyrics were turned down. No connection is the quiet line Home
+ * has for it, not a card: songs translated before still show, and the rest wait for the connection.
  */
 @Composable
 internal fun LyricsTranslateNote(
@@ -265,17 +290,21 @@ internal fun LyricsTranslateNote(
     modifier: Modifier = Modifier,
 ) {
     val (icon, title, body) = when (failure) {
+        TranslateFailure.OFFLINE -> {
+            UnreachableLine(onRetry, modifier, text = stringResource(R.string.lyrics_translate_err_offline_title))
+            return
+        }
         TranslateFailure.KEY -> Triple(Icons.Rounded.Key, R.string.lyrics_translate_err_key_title, R.string.lyrics_translate_err_key_body)
         TranslateFailure.SETUP -> Triple(Icons.Rounded.Tune, R.string.lyrics_translate_err_setup_title, R.string.lyrics_translate_err_setup_body)
+        TranslateFailure.SONG -> Triple(Icons.Rounded.SubtitlesOff, R.string.lyrics_translate_err_song_title, R.string.lyrics_translate_err_song_body)
         TranslateFailure.LIMIT -> Triple(Icons.Rounded.HourglassEmpty, R.string.lyrics_translate_err_limit_title, R.string.lyrics_translate_err_limit_body)
-        TranslateFailure.OFFLINE -> Triple(Icons.Rounded.CloudOff, R.string.lyrics_translate_err_offline_title, R.string.lyrics_translate_err_offline_body)
         TranslateFailure.PROVIDER -> Triple(Icons.Rounded.ErrorOutline, R.string.lyrics_translate_err_provider_title, R.string.lyrics_translate_err_provider_body)
     }
     NoteCard(icon = icon, title = stringResource(title), body = stringResource(body), modifier = modifier) {
-        if (failure == TranslateFailure.KEY || failure == TranslateFailure.SETUP) {
+        NoteButton(stringResource(R.string.retry), onRetry)
+        // Where the fix is another key or another model.
+        if (failure == TranslateFailure.KEY || failure == TranslateFailure.SETUP || failure == TranslateFailure.SONG) {
             NoteButton(stringResource(R.string.lyrics_translate_provider), onProvider)
-        } else {
-            NoteButton(stringResource(R.string.retry), onRetry)
         }
     }
 }

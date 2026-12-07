@@ -44,18 +44,22 @@ class TranslateClient(private val http: OkHttpClient) {
      * name is typed in.
      */
     suspend fun models(address: String, key: String, provider: TranslateProvider?): Answer<List<String>?> {
+        val failureOf = { status: Int -> TranslateFailure.ofConnect(status, provider) }
         provider?.keyCheck?.let { check ->
-            val checked = text(get(check, key), provider, "Key check")
+            val checked = text(get(check, key), "Key check", failureOf)
             if (checked is Answer.Failed) return checked
         }
-        return when (val answer = text(get("$address/models", key), provider, "Models")) {
+        return when (val answer = text(get("$address/models", key), "Models", failureOf)) {
             is Answer.Ok -> TranslateProviders.modelsOf(answer.value)?.let { Answer.Ok(it) }
                 ?: if (provider == null) Answer.Ok(null) else Answer.Failed(TranslateFailure.SETUP, 200)
             is Answer.Failed -> if (provider == null && answer.status == 404) Answer.Ok(null) else answer
         }
     }
 
-    /** What the model wrote for [body] (LyricsTranslation.body) at [address], or why nothing came. */
+    /**
+     * What the model wrote for [body] (LyricsTranslation.body) at [address], or why nothing came. An answer with
+     * nothing written in it is a model or a filter that turned these words down: [TranslateFailure.SONG].
+     */
     suspend fun translate(address: String, key: String, body: String, provider: TranslateProvider?): Answer<String> {
         val request = try {
             Request.Builder()
@@ -66,9 +70,9 @@ class TranslateClient(private val http: OkHttpClient) {
         } catch (_: IllegalArgumentException) {
             return failed("Translation", TranslateFailure.SETUP, null)
         }
-        return when (val answer = text(request, provider, "Translation")) {
+        return when (val answer = text(request, "Translation") { status -> TranslateFailure.ofTranslation(status, provider) }) {
             is Answer.Ok -> LyricsTranslation.contentOf(answer.value)?.let { Answer.Ok(it) }
-                ?: failed("Translation", TranslateFailure.SETUP, 200)
+                ?: failed("Translation", TranslateFailure.SONG, 200)
             is Answer.Failed -> answer
         }
     }
@@ -79,8 +83,11 @@ class TranslateClient(private val http: OkHttpClient) {
         null
     }
 
-    /** The answer's body for a 200, or the failure its status says; [what] names the call in the log. */
-    private suspend fun text(request: Request?, provider: TranslateProvider?, what: String): Answer<String> {
+    /**
+     * The answer's body for a 200, or the failure [failureOf] says its status is: Connect's and a translation's are
+     * told apart (TranslateFailure). [what] names the call in the log.
+     */
+    private suspend fun text(request: Request?, what: String, failureOf: (Int) -> TranslateFailure): Answer<String> {
         if (request == null) return failed(what, TranslateFailure.SETUP, null)
         return try {
             http.newCall(request).await().use { response ->
@@ -88,7 +95,7 @@ class TranslateClient(private val http: OkHttpClient) {
                     Answer.Ok(withContext(Dispatchers.IO) { response.body?.string().orEmpty() })
                 } else {
                     // Only the status: the body can repeat the key.
-                    failed(what, TranslateFailure.of(response.code, provider), response.code)
+                    failed(what, failureOf(response.code), response.code)
                 }
             }
         } catch (_: IOException) {

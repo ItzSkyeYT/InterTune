@@ -3612,7 +3612,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_translate_not_set" translatable="false">Not set</string>
     <string name="lyrics_translate_to" translatable="false">Translate to</string>
     <string name="lyrics_translate_like_app" translatable="false">%1$s, like the app</string>
-    <string name="lyrics_translate_dialog_body" translatable="false">Pick a provider and paste a key from your account there. Other OpenAI-compatible addresses work too.</string>
+    <string name="lyrics_translate_dialog_body" translatable="false">Pick a provider and paste a key from your account. Any OpenAI-compatible address works too.</string>
     <string name="lyrics_translate_other" translatable="false">Other address</string>
     <string name="lyrics_translate_address" translatable="false">Address</string>
     <string name="lyrics_translate_key" translatable="false">Key</string>
@@ -3622,7 +3622,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_translate_type_model" translatable="false">Type the model\'s name</string>
     <string name="lyrics_translate_remove" translatable="false">Remove</string>
     <string name="lyrics_translate_key_refused" translatable="false">This key was turned down. Copy it again from your account.</string>
-    <string name="lyrics_translate_unreachable" translatable="false">Couldn\'t reach it. Check the address and your connection.</string>
+    <string name="lyrics_translate_unreachable" translatable="false">Couldn\'t reach your provider. Check your connection.</string>
     <string name="lyrics_translate_https" translatable="false">The address has to start with https://</string>
     <string name="lyrics_translate_cant_keep" translatable="false">This phone can\'t keep the key safe, so it wasn\'t saved.</string>
     <string name="lyrics_translation" translatable="false">Translation</string>
@@ -3630,11 +3630,14 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_translate_err_key_title" translatable="false">Your key didn\'t work</string>
     <string name="lyrics_translate_err_key_body" translatable="false">Your provider turned it down. Paste it again or make a new one.</string>
     <string name="lyrics_translate_err_setup_title" translatable="false">This model didn\'t work</string>
-    <string name="lyrics_translate_err_setup_body" translatable="false">Pick another model, or check the address.</string>
-    <string name="lyrics_translate_err_limit_title" translatable="false">Your provider said to wait</string>
-    <string name="lyrics_translate_err_limit_body" translatable="false">Out of credit, or too many requests at once. Check your account or try again in a minute.</string>
+    <string name="lyrics_translate_err_setup_body" translatable="false">Pick another one.</string>
+    <string name="lyrics_translate_err_limit_title" translatable="false">You\'ve hit your provider\'s limit</string>
+    <string name="lyrics_translate_err_limit_body" translatable="false">Check the credit on your account, or try again in a minute.</string>
     <string name="lyrics_translate_err_offline_title" translatable="false">Couldn\'t reach your provider</string>
-    <string name="lyrics_translate_err_offline_body" translatable="false">Check your connection. Songs translated before still show.</string>
     <string name="lyrics_translate_err_provider_title" translatable="false">Your provider had a problem</string>
     <string name="lyrics_translate_err_provider_body" translatable="false">Try again in a bit.</string>
+    <string name="lyrics_translate_unreachable_address" translatable="false">Couldn\'t reach this address. Check it and your connection.</string>
+    <string name="lyrics_translate_err_song_title" translatable="false">This song wasn\'t translated</string>
+    <string name="lyrics_translate_err_song_body" translatable="false">The AI turned it down, or its answer couldn\'t be read. Try again, or pick another model.</string>
+    <string name="lyrics_translating" translatable="false">Translating</string>
 </resources>

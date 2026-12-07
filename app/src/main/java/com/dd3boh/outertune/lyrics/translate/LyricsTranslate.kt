@@ -7,6 +7,10 @@
 package com.dd3boh.outertune.lyrics.translate
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.File
 
 /**
@@ -36,12 +40,25 @@ object LyricsTranslate {
     }
 
     val client: TranslateClient by lazy { TranslateClient(TranslateClient.http()) }
+
+    private val savesMade = MutableStateFlow(0)
+
+    /**
+     * Counted up at each Save in AI provider, a key typed or the one kept: a Save lifts the stop of a key or a model
+     * turned down (TranslateAsking), the same key and model saved again too. In memory, as the stop is.
+     */
+    val saves: StateFlow<Int> = savesMade.asStateFlow()
+
+    /** AI provider was saved. */
+    fun saved() {
+        savesMade.update { it + 1 }
+    }
 }
 
 /**
  * What a translation is asked with, from the settings: the provider (a preset's id or Other), the [address] its
- * requests go to, the [model], the [language] (a tag) and the key's version. A refused key or model stops the asking
- * until one of these changes.
+ * requests go to, the [model], the [language] (a tag), the key's version and the count of Saves in AI provider. A
+ * refused key or model stops the asking until one of these changes (TranslateAsking).
  */
 data class TranslateSetup(
     val provider: String,
@@ -49,6 +66,7 @@ data class TranslateSetup(
     val model: String,
     val language: String,
     val keyVersion: Int,
+    val saves: Int = 0,
 ) {
     /** Whether there is something to ask: an address and a model. */
     val usable: Boolean get() = address.isNotBlank() && model.isNotBlank()

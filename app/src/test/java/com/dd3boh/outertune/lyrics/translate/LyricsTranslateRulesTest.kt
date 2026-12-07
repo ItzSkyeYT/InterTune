@@ -58,6 +58,49 @@ class LyricsTranslateRulesTest {
     }
 
     @Test
+    fun `Latin letters as they are said have a flag of their own, the debug app's, read by the lyrics view alone`() {
+        val flag = Regex("""^\s*val LYRICS_LATIN_AS_SAID = (.+?)\s*$""", RegexOption.MULTILINE).find(code("constants/Unreleased.kt"))
+        assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
+        val readers = kotlinFiles(sources)
+            .filter { it.name != "Unreleased.kt" && Regex("""Unreleased\.LYRICS_LATIN_AS_SAID\b""").containsMatchIn(code(it.readText())) }
+            .map { it.relativeTo(sources).path }
+            .toSet()
+        assertEquals(setOf("ui/component/Lyrics.kt"), readers)
+    }
+
+    @Test
+    fun `the view follows the lyrics on screen in its effect, and the rules of when to ask are TranslateAsking's`() {
+        val view = code("ui/component/LyricsTranslateView.kt")
+        assertTrue("LaunchedEffect(sung, ready, shown, setup, seen, online, retries) {" in view)
+        assertTrue("translating.follow(context, sung, song?.title, song?.artists?.joinToString { it.name }, setup, seen, online, seenSince)" in view)
+        // Offline is the app's own reading of the connection, and a Save in AI provider is part of the setup.
+        assertTrue("val online = LocalNetworkConnected.current" in view)
+        assertTrue("saves = saves," in view)
+        // The moment on screen starts again with another setup, so a Save asks with the model it saved.
+        assertTrue("val seenSince = remember(sung, seen, setup) { SystemClock.elapsedRealtime() }" in view)
+        // A request or a failure is shown over the lyrics it is about, and no others.
+        assertTrue("asking = shown && translating.askingFor == these," in view)
+        assertTrue("failure = translating.failure.takeIf { mine }," in view)
+
+        val translating = code("lyrics/translate/LyricsTranslating.kt")
+        assertTrue("private val rules = TranslateAsking()" in translating)
+        assertTrue("rules.next(key, setup, seen, online, busy, SystemClock.elapsedRealtime(), seenSince, again)" in translating)
+        // The ViewModel keeps no rule of its own: no stop, no wait.
+        for (own in listOf("stoppedAt", "waitUntil", "WAIT_MS")) assertFalse(own, own in translating)
+        // A request sent is the ViewModel's own, so a song that changes does not cancel it; only stop() does.
+        assertEquals(1, Regex("""viewModelScope\.launch""").findAll(translating).count())
+        assertEquals(1, Regex("""sending\?\.cancel\(\)""").findAll(translating).count())
+    }
+
+    @Test
+    fun `every Save in AI provider lifts the stop of a key or a model turned down`() {
+        val rows = code("ui/screens/settings/fragments/LyricsTranslateRows.kt")
+        val save = rows.substringAfter("fun save() {").substringBefore("fun remove() {")
+        assertTrue("LyricsTranslate.saved()" in save)
+        assertTrue(save.indexOf("LyricsTranslate.saved()") < save.indexOf("onSaved()"))
+    }
+
+    @Test
     fun `the flag is read nowhere else`() {
         val readers = kotlinFiles(sources)
             .filter { it.name != "Unreleased.kt" && Regex("""Unreleased\.LYRICS_TRANSLATE\b""").containsMatchIn(code(it.readText())) }
@@ -150,7 +193,7 @@ class LyricsTranslateRulesTest {
                 .associate { it.groupValues[1] to (it.groupValues[3] to ("translatable=\"false\"" in it.groupValues[2])) }
         val english = texts("values")
         val french = texts("values-fr")
-        assertEquals(31, english.size)
+        assertEquals(34, english.size)
         assertEquals(english.keys, french.keys)
         for ((name, text) in english + french.mapKeys { "fr:" + it.key }) {
             assertTrue("$name is open to translators", text.second)

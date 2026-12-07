@@ -124,7 +124,10 @@ object LyricsTranslation {
             "each line's meaning and feeling, in the words a person would sing or say in $language. A line that is " +
             "already in $language comes back as it is."
 
-    /** What the model wrote, from a chat completion's answer [json]; null when the answer has none. */
+    /**
+     * What the model wrote, from a chat completion's answer [json]; null when the answer has none. A model that turns
+     * the words down answers with no content and a refusal, or a filter's empty content: null too.
+     */
     fun contentOf(json: String): String? = runCatching {
         val root = Json.parseToJsonElement(json) as JsonObject
         val choice = (root["choices"] as JsonArray).first() as JsonObject
@@ -133,9 +136,9 @@ object LyricsTranslation {
             is JsonPrimitive -> content.contentOrNull
             // A list of parts, as some providers send it: their text, in order.
             is JsonArray -> content.mapNotNull { ((it as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull }
-                .joinToString("").takeIf { it.isNotEmpty() }
+                .joinToString("")
             else -> null
-        }
+        }?.takeIf { it.isNotBlank() }
     }.getOrNull()
 
     // "12: words", "12. words", "12) words", "**12:** words", "- 12: words", and a full width colon.
@@ -216,7 +219,7 @@ enum class TranslateFailure {
     /** The key was turned down. */
     KEY,
 
-    /** The model or the address is wrong, or the model did not answer the way it was asked. */
+    /** The model or the address is wrong. */
     SETUP,
 
     /** Out of credit, or too many requests. */
@@ -226,17 +229,41 @@ enum class TranslateFailure {
     OFFLINE,
 
     /** The provider's own trouble. */
-    PROVIDER;
+    PROVIDER,
+
+    /**
+     * These lyrics alone: the model or the provider's filter turned them down, or the answer could not be read. Lyrics
+     * a model will not translate say nothing about the next song's, which is asked as usual.
+     */
+    SONG;
 
     companion object {
-        /** The kind for an answer with [status], from [provider] (null for an address of the listener's). */
-        fun of(status: Int, provider: TranslateProvider? = null): TranslateFailure = when (status) {
+        /**
+         * The kind for an answer with [status] to Connect's calls, the key check and the models, from [provider] (null
+         * for an address of the listener's).
+         */
+        fun ofConnect(status: Int, provider: TranslateProvider? = null): TranslateFailure = when (status) {
             401, 403 -> KEY
             // Google turns a key down with 400.
             400 -> if (provider?.badKeyIs400 == true) KEY else SETUP
             402, 429 -> LIMIT
             408 -> OFFLINE
             in 400..499 -> SETUP
+            else -> PROVIDER
+        }
+
+        /**
+         * The kind for an answer with [status] to a translation, from [provider]. Connect has taken the key by then, so
+         * only 401 says the key is wrong, and 403 from any provider but OpenRouter, whose 403 is its moderation flagging
+         * these words. 400, 404 and 422 say the model or the address is wrong. Any other refusal is these lyrics' alone.
+         */
+        fun ofTranslation(status: Int, provider: TranslateProvider? = null): TranslateFailure = when (status) {
+            401 -> KEY
+            403 -> if (provider?.flagsWith403 == true) SONG else KEY
+            400, 404, 422 -> SETUP
+            402, 429 -> LIMIT
+            408 -> OFFLINE
+            in 400..499 -> SONG
             else -> PROVIDER
         }
     }

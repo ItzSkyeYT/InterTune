@@ -362,14 +362,14 @@ fun Lyrics(
         } else {
             model.unsyncedText.map { it.first }
         }
-        // With Translate lyrics' flag, kana and hangul as they are said (LyricsLatin's asSaid).
-        latin = model to withContext(Dispatchers.Default) { LyricsLatin.of(sung, tools, asSaid = Unreleased.LYRICS_TRANSLATE) }
+        // With its flag, kana and hangul as they are said (LyricsLatin's asSaid).
+        latin = model to withContext(Dispatchers.Default) { LyricsLatin.of(sung, tools, asSaid = Unreleased.LYRICS_LATIN_AS_SAID) }
     }
     val latinLines = latin?.takeIf { it.first === lyricsModel }?.second
 
     // Translate lyrics (Unreleased.LYRICS_TRANSLATE): the AI's translation of the lyrics on screen, asked only while
-    // they are seen; null without the flag, the switch or a key (LyricsTranslateView). While it shows, a translation
-    // that came in the file steps aside, so that a line never carries two.
+    // they are seen; null without the flag, the switch or a key (LyricsTranslateView). Where it shows under a line, a
+    // translation that came in the file steps aside, so that a line never carries two.
     val translation = if (Unreleased.LYRICS_TRANSLATE) rememberLyricsTranslation(lyricsModel, mediaMetadata) else null
     val translatedLines = translation?.lines?.takeIf { it.isNotEmpty() }
     val translationFade: () -> Float = translation?.fade ?: NoTranslationFade
@@ -761,8 +761,12 @@ fun Lyrics(
                     items = lines,
                     contentType = { _, _ -> LYRICS_LINE },
                 ) { index, item ->
-                    // A translation that came in the file steps aside while the AI's shows (LYRICS_TRANSLATE).
-                    if (item.isTranslated && translatedLines != null) return@itemsIndexed
+                    // A translation that came in the file steps aside where the AI's shows under the line it belongs
+                    // to, and stays where the AI left that line as it was (LYRICS_TRANSLATE).
+                    if (item.isTranslated && translatedLines != null) {
+                        val sungAt = (index - 1 downTo 0).firstOrNull { !lines[it].isTranslated }
+                        if (sungAt != null && LyricsTranslation.under(lines[sungAt].text, translatedLines) != null) return@itemsIndexed
+                    }
                     var lyricFontSizeAdjusted = lyricsFontSize
                     if (item.speaker?.isBackground == true) {
                         lyricFontSizeAdjusted = (lyricFontSizeAdjusted * 0.75).toInt()

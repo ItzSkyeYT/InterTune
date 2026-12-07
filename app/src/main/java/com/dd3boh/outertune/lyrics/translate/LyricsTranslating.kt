@@ -25,14 +25,14 @@ import kotlinx.coroutines.withContext
  * makes the view anew when it turns between its upright and its sideways layout, and a turn of the phone kept neither
  * the translation nor its request.
  *
- * For the lyrics on screen, the translation kept on the phone shows at once, offline too. Without one, and only
- * while the lyrics are seen, the provider is asked, one request at a time; a song that changes cancels the request of
- * the last one. A request already sent when the player closes is let finish and kept, so it was not paid for in vain.
- * A key or a model turned down stops the asking until the setup changes; a provider that says to wait is not asked
- * again for a minute.
+ * The view's effect follows the lyrics on screen ([follow]): the translation kept on the phone shows at once, offline
+ * too, and without one the provider is asked when [TranslateAsking] says, which decides everything about when. A
+ * request, once sent, is not cancelled when the song changes or the player closes: it finishes and is kept, so it was
+ * not paid for in vain, and the next lyrics wait for it. Only turning Translate lyrics off or taking the key away
+ * drops it ([stop]).
  */
 class LyricsTranslating : ViewModel() {
-    /** The lyrics [lines] are the translation of (LyricsTranslation.cacheKey), or null for none yet. */
+    /** The lyrics on screen (LyricsTranslation.cacheKey): what [lines] and [failure] are about. */
     var forKey by mutableStateOf<String?>(null)
         private set
 
@@ -40,131 +40,178 @@ class LyricsTranslating : ViewModel() {
     var lines by mutableStateOf<Map<String, String>?>(null)
         private set
 
-    /** Counted up each time a translation comes from the provider, for the view to fade it in. */
+    /** Counted up each time a translation of the lyrics on screen comes from the provider, for the view to fade it in. */
     var arrivals by mutableIntStateOf(0)
         private set
 
-    /** True while the provider is asked. */
-    var asking by mutableStateOf(false)
+    /** The lyrics the provider is being asked for, or null. */
+    var askingFor by mutableStateOf<String?>(null)
         private set
 
-    /** Why the last request failed, for the note over the lyrics, or null. */
+    /** Why the lyrics of [forKey] have no translation, for the note over them, or null. */
     var failure by mutableStateOf<TranslateFailure?>(null)
         private set
 
-    private var job: Job? = null
-    private var jobKey: String? = null
+    /** Counted up by Retry and Translate again, for the view's effect to follow the lyrics on screen anew. */
+    var retries by mutableIntStateOf(0)
+        private set
 
-    /** The setup a key or a model was turned down with: nothing is asked with it again. */
-    private var stoppedAt: TranslateSetup? = null
+    private val rules = TranslateAsking()
 
-    /** Until when the provider said to wait, on the clock that counts from the phone's start. */
-    private var waitUntil = 0L
+    /** The request under way, and the lyrics it is for. */
+    private var sending: Job? = null
+    private var sendingKey: String? = null
 
-    /** The last lyrics wanted, for Retry and Translate again. */
-    private var last: Ask? = null
+    /** The lyrics Retry or Translate again was asked for, until the view's effect follows them. */
+    private var againFor: String? = null
 
-    private class Ask(val context: Context, val sung: List<String>, val title: String?, val artist: String?, val setup: TranslateSetup)
+    private class Ask(
+        val context: Context,
+        val asked: List<String>,
+        val title: String?,
+        val artist: String?,
+        val setup: TranslateSetup,
+        val key: String,
+    )
 
     /**
-     * The translation of [sung], the sung lines of the lyrics on screen, with [setup]: the one kept at once, else the
-     * provider's when [mayAsk] (the lyrics are seen) and nothing holds it back. [title] and [artist] go with the lines.
+     * Follows [sung], the sung lines of the lyrics on screen, with [setup]: shows the translation kept, or asks the
+     * provider when [TranslateAsking] says and waits for its answer. [seen] says whether the lyrics are on screen,
+     * since [seenSince] (SystemClock.elapsedRealtime), and [online] whether the phone has a connection. Run by the
+     * view's effect, which cancels it when any of these change; a request it sent goes on.
      */
-    fun want(context: Context, sung: List<String>, title: String?, artist: String?, setup: TranslateSetup, mayAsk: Boolean) {
-        start(Ask(context.applicationContext, sung, title, artist, setup), mayAsk, again = false)
-    }
-
-    /** Asks the provider again for the last lyrics wanted, past the translation kept and any wait: Retry, Translate again. */
-    fun again() {
-        last?.let { start(it, mayAsk = true, again = true) }
-    }
-
-    /** Stops a request under way: the switch was turned off, or the key removed. */
-    fun stop() {
-        job?.cancel()
-        job = null
-        jobKey = null
-        asking = false
-    }
-
-    private fun start(ask: Ask, mayAsk: Boolean, again: Boolean) {
-        last = ask
-        val asked = LyricsTranslation.linesToAsk(ask.sung)
-        val key = LyricsTranslation.cacheKey(asked, ask.setup.language)
-        if (!again && key == forKey && lines != null) return
-        if (!again && key == jobKey && job?.isActive == true) return
-        stop()
+    suspend fun follow(
+        context: Context,
+        sung: List<String>,
+        title: String?,
+        artist: String?,
+        setup: TranslateSetup,
+        seen: Boolean,
+        online: Boolean,
+        seenSince: Long,
+    ) {
+        val asked = LyricsTranslation.linesToAsk(sung)
+        val key = LyricsTranslation.cacheKey(asked, setup.language)
         if (key != forKey) {
             forKey = key
             lines = null
-            // A key or a model turned down is still turned down; anything else was about the last lyrics.
-            if (failure != TranslateFailure.KEY && failure != TranslateFailure.SETUP) failure = null
+            failure = null
         }
-        jobKey = key
-        job = viewModelScope.launch {
-            try {
-                translate(ask, asked, key, mayAsk, again)
-            } finally {
-                if (jobKey == key) asking = false
-            }
-        }
-    }
-
-    private suspend fun translate(ask: Ask, asked: List<String>, key: String, mayAsk: Boolean, again: Boolean) {
+        val again = againFor == key
+        againFor = null
         if (asked.isEmpty()) {
             lines = emptyMap()
             return
         }
-        val cache = LyricsTranslate.cache(ask.context)
         if (!again) {
-            val kept = withContext(Dispatchers.IO) { cache.read(key) }
+            if (lines != null) return
+            val kept = withContext(Dispatchers.IO) { LyricsTranslate.cache(context).read(key) }
             if (kept != null) {
                 lines = kept.lines
                 failure = null
                 return
             }
         }
-        if (!mayAsk || !ask.setup.usable) return
-        if (again) {
-            stoppedAt = null
-            waitUntil = 0L
-        }
-        if (stoppedAt == ask.setup) return
-        stoppedAt = null
-        val wait = waitUntil - SystemClock.elapsedRealtime()
-        if (wait > 0) delay(wait)
-        val secret = withContext(Dispatchers.IO) { LyricsTranslate.key(ask.context).open() } ?: return
-        asking = true
-        failure = null
-        val language = LyricsTranslation.languageName(ask.setup.language)
-        val translated = LinkedHashMap<String, String>()
-        for (part in LyricsTranslation.asks(asked)) {
-            val body = LyricsTranslation.body(ask.setup.model, part, language, ask.title, ask.artist)
-            when (val answer = LyricsTranslate.client.translate(ask.setup.address, secret, body, ask.setup.preset)) {
-                is TranslateClient.Answer.Ok -> translated += LyricsTranslation.read(answer.value, part)
-                    ?: return failed(TranslateFailure.SETUP, ask.setup)
-                is TranslateClient.Answer.Failed -> return failed(answer.failure, ask.setup)
+        val ask = Ask(context.applicationContext, asked, title, artist, setup, key)
+        while (true) {
+            val busy = sending?.isActive == true
+            when (val step = rules.next(key, setup, seen, online, busy, SystemClock.elapsedRealtime(), seenSince, again)) {
+                TranslateAsking.Step.Idle -> return
+                is TranslateAsking.Step.Held -> {
+                    failure = step.failure
+                    return
+                }
+                TranslateAsking.Step.Behind -> {
+                    val theirs = sendingKey == key
+                    sending?.join()
+                    // These lyrics' own request, sent before they left the screen and came back: what it brought, or
+                    // why it brought nothing, is shown by now.
+                    if (theirs && !again) return
+                }
+                is TranslateAsking.Step.Wait -> {
+                    failure = step.failure
+                    delay(step.ms)
+                }
+                TranslateAsking.Step.Ask -> {
+                    failure = null
+                    send(ask).join()
+                    return
+                }
             }
         }
-        withContext(Dispatchers.IO) { cache.write(key, TranslateCache.Kept(ask.setup.model, translated)) }
-        lines = translated
+    }
+
+    /**
+     * Retry, and Translate again in the lyrics menu: the lyrics on screen are asked for again at once, past the
+     * translation kept and whatever held them back, a key or a model turned down included.
+     */
+    fun again() {
+        val key = forKey ?: return
+        rules.lift(key)
         failure = null
-        asking = false
-        arrivals += 1
+        againFor = key
+        retries += 1
     }
 
-    private fun failed(kind: TranslateFailure, setup: TranslateSetup) {
-        failure = kind
-        asking = false
-        when (kind) {
-            TranslateFailure.KEY, TranslateFailure.SETUP -> stoppedAt = setup
-            TranslateFailure.LIMIT -> waitUntil = SystemClock.elapsedRealtime() + WAIT_MS
-            TranslateFailure.OFFLINE, TranslateFailure.PROVIDER -> Unit
+    /** Translate lyrics turned off, or its key taken away: the request under way is dropped, and nothing shows. */
+    fun stop() {
+        sending?.cancel()
+        sending = null
+        sendingKey = null
+        askingFor = null
+        failure = null
+    }
+
+    /**
+     * Sends [ask]'s request and keeps what comes back: shown while its lyrics are still the ones on screen, and kept on
+     * the phone either way. In the ViewModel's own scope, so a song that changes does not cancel it.
+     */
+    private fun send(ask: Ask): Job {
+        val job = viewModelScope.launch {
+            askingFor = ask.key
+            try {
+                when (val outcome = translate(ask)) {
+                    // The keystore could not open the key this time: nothing was sent, and the next lyrics try again.
+                    null -> Unit
+                    is TranslateClient.Answer.Ok -> {
+                        withContext(Dispatchers.IO) {
+                            LyricsTranslate.cache(ask.context).write(ask.key, TranslateCache.Kept(ask.setup.model, outcome.value))
+                        }
+                        rules.answered(ask.setup)
+                        if (forKey == ask.key) {
+                            lines = outcome.value
+                            failure = null
+                            arrivals += 1
+                        }
+                    }
+                    is TranslateClient.Answer.Failed -> {
+                        rules.failed(ask.key, ask.setup, outcome.failure, SystemClock.elapsedRealtime())
+                        if (forKey == ask.key) failure = outcome.failure
+                    }
+                }
+            } finally {
+                if (askingFor == ask.key) askingFor = null
+            }
         }
+        sending = job
+        sendingKey = ask.key
+        return job
     }
 
-    private companion object {
-        /** How long a provider that said to wait is left alone. */
-        const val WAIT_MS = 60_000L
+    /** The provider's translation of [ask]'s lines, or why none came; null when the key cannot be opened this time. */
+    private suspend fun translate(ask: Ask): TranslateClient.Answer<Map<String, String>>? {
+        val secret = withContext(Dispatchers.IO) { LyricsTranslate.key(ask.context).open() } ?: return null
+        val language = LyricsTranslation.languageName(ask.setup.language)
+        val translated = LinkedHashMap<String, String>()
+        for (part in LyricsTranslation.asks(ask.asked)) {
+            val body = LyricsTranslation.body(ask.setup.model, part, language, ask.title, ask.artist)
+            when (val answer = LyricsTranslate.client.translate(ask.setup.address, secret, body, ask.setup.preset)) {
+                // Under half the lines answered: the model did not do what it was asked, for these lyrics.
+                is TranslateClient.Answer.Ok -> translated += LyricsTranslation.read(answer.value, part)
+                    ?: return TranslateClient.Answer.Failed(TranslateFailure.SONG, 200)
+                is TranslateClient.Answer.Failed -> return answer
+            }
+        }
+        return TranslateClient.Answer.Ok(translated)
     }
 }
