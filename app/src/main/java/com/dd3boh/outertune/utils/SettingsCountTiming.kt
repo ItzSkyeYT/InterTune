@@ -22,12 +22,12 @@ import kotlin.random.Random
  * that it goes on its own and not when the app is opened.
  *
  * And never near the daily count, which carries the install's name of the month: the two are kept
- * apart so that nothing can join them, the time they arrive included. The daily count goes once a
- * local day, at the first opening of the app (ActiveCount), so a report goes only on a day whose
- * count has gone, [GAP] after it at least and [GAP] before the local midnight after which the next
- * one may go. With the daily count off there is nothing to keep away from. ActiveCount keeps the
- * same distance the other way ([nearReport]), for the day somebody turns the daily count on just
- * after a report went.
+ * apart so that nothing can join them, the time they arrive included. A report goes [GAP] after the
+ * last daily count at least; the daily count, which goes once a local day at the first opening of the
+ * app (ActiveCount), keeps the same distance after a report ([nearReport]). Until 0.13.5's release
+ * scan (7 Dec 2026) a report also waited for the day's count and for [GAP] before midnight: a phone
+ * first opened in the evening never sent, and one not opened was woken every few hours. With the
+ * daily count off there is nothing to keep away from.
  *
  * No Android in here, so it is tested (SettingsCountTimingTest).
  */
@@ -109,25 +109,21 @@ object SettingsCountTiming {
      */
     fun dailyWait(now: Long, zone: ZoneId, daily: Daily, random: Random): Long? {
         if (!daily.on) return null
-        val midnight = nextMidnight(now, zone)
         val countedToday = daily.lastDay == ActivePeriod.day(now, zone)
         val at = daily.lastAt
         if (!countedToday) {
-            // Today's count goes when the app is next opened, which nobody knows: look again later.
-            return now + random.nextLong(HOUR, 4 * HOUR)
+            // Not counted yet today: the report may go now, GAP after the last count (yesterday's, maybe late).
+            // The day's count keeps the same distance itself at the next opening (ActiveCount through
+            // nearReport), so the phone is not woken every few hours for an opening that may never come, and a
+            // phone first opened in the evening still sends (both found by 0.13.5's release scan, 7 Dec 2026).
+            return if (at == null || at > now || now - at >= GAP) null else at + GAP + random.nextLong(0, HOUR)
         }
         if (at == null || at > now) {
             // Counted today by a build that kept no time, or a clock that went back: after midnight.
-            return midnight + random.nextLong(GAP, 8 * HOUR)
+            return nextMidnight(now, zone) + random.nextLong(GAP, 8 * HOUR)
         }
-        val since = now - at
-        val left = midnight - now
-        if (since >= GAP && left >= GAP) return null
-        if (since < GAP) {
-            val later = at + GAP + random.nextLong(0, HOUR)
-            if (later <= midnight - GAP) return later
-        }
-        return midnight + random.nextLong(GAP, 8 * HOUR)
+        // GAP after today's count, late in the evening too: tomorrow's count keeps its own distance (nearReport).
+        return if (now - at >= GAP) null else at + GAP + random.nextLong(0, HOUR)
     }
 
     /**

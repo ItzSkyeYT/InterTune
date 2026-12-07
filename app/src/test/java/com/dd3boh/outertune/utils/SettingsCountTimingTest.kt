@@ -96,10 +96,12 @@ class SettingsCountTimingTest {
     @Test
     fun `with the daily count on, a report waits for the day's count, then keeps two hours away from it`() {
         val now = at("2026-12-03T14:00:00Z") // 15:00 in Paris
-        // Not counted today yet: the count goes at the next opening, nobody knows when. Look later.
+        // Not counted today yet, yesterday's count long ago: now. Today's count keeps its distance itself (nearReport).
         val notYet = SettingsCountTiming.Daily(on = true, lastDay = day(now - DAY), lastAt = now - DAY)
-        val wait = SettingsCountTiming.dailyWait(now, paris, notYet, Random(1))!!
-        assertTrue(wait in now + HOUR until now + 4 * HOUR)
+        assertNull(SettingsCountTiming.dailyWait(now, paris, notYet, Random(1)))
+        // Not counted today yet, but yesterday's count was an hour ago (just before midnight): two hours after it.
+        val lastNight = SettingsCountTiming.Daily(on = true, lastDay = day(now - DAY), lastAt = now - HOUR)
+        assertTrue(SettingsCountTiming.dailyWait(now, paris, lastNight, Random(1))!! >= now - HOUR + GAP)
         // Counted an hour ago: two hours after it at least.
         val justNow = SettingsCountTiming.Daily(on = true, lastDay = day(now), lastAt = now - HOUR)
         val after = SettingsCountTiming.dailyWait(now, paris, justNow, Random(1))!!
@@ -109,10 +111,9 @@ class SettingsCountTimingTest {
         // Counted by a build that kept no time: after midnight.
         val unknown = SettingsCountTiming.dailyWait(now, paris, SettingsCountTiming.Daily(true, day(now), null), Random(1))!!
         assertTrue(unknown >= SettingsCountTiming.nextMidnight(now, paris) + GAP)
-        // Late in the evening, near the midnight after which tomorrow's count may go: tomorrow.
+        // Late in the evening, counted five hours ago: now; tomorrow's count keeps its own distance (nearReport).
         val late = at("2026-12-03T22:30:00Z") // 23:30 in Paris
-        val lateWait = SettingsCountTiming.dailyWait(late, paris, SettingsCountTiming.Daily(true, day(late), late - 5 * HOUR), Random(1))!!
-        assertTrue(lateWait >= SettingsCountTiming.nextMidnight(late, paris) + GAP)
+        assertNull(SettingsCountTiming.dailyWait(late, paris, SettingsCountTiming.Daily(true, day(late), late - 5 * HOUR), Random(1)))
         // Off, nothing to keep away from.
         assertNull(SettingsCountTiming.dailyWait(now, paris, off, Random(1)))
     }
@@ -185,10 +186,11 @@ class SettingsCountTimingTest {
             assertEquals("$seed: two in one week", weeks.size, weeks.toSet().size)
             reports.zipWithNext().forEach { (a, b) -> assertTrue("$seed: ${b - a} ms apart", b - a >= APART) }
             for (report in reports) {
-                val before = pings.lastOrNull { it <= report } ?: error("$seed: a report before any daily count")
+                // Never within two hours of a daily count, on either side (the rule since the release scan of 7 Dec 2026:
+                // a report may come before the day's count, which then keeps its own distance).
+                val before = pings.lastOrNull { it <= report }
                 val after = pings.firstOrNull { it > report }
-                assertTrue("$seed: ${(report - before) / 60_000} min after the daily count", report - before >= GAP)
-                assertEquals("$seed: not on the day of its count", ActivePeriod.day(before, zone), ActivePeriod.day(report, zone))
+                if (before != null) assertTrue("$seed: ${(report - before) / 60_000} min after the daily count", report - before >= GAP)
                 if (after != null) assertTrue("$seed: ${(after - report) / 60_000} min before the next one", after - report >= GAP)
             }
             // Most weeks have their report: the app is opened on most days.
