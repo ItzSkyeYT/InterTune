@@ -3403,9 +3403,12 @@
     <string name="tag_names_none" translatable="false">Aucun</string>
     <string name="tag_names_feat" translatable="false">feat. et ft.</string>
     <string name="tag_names_rescan_note" translatable="false">Vos fichiers sont réanalysés quand vous enregistrez.</string>
-    <string name="tag_names_keep_hint" translatable="false">Pour garder Simon &amp; Garfunkel en un seul nom, ajoutez-le dans « Ne jamais séparer ».</string>
+    <string name="tag_names_keep_hint" translatable="false">Pour que %1$s reste un seul artiste, ajoutez-le à la liste « Ne jamais séparer ».</string>
     <string name="tag_names_keep" translatable="false">Ne jamais séparer</string>
     <string name="tag_names_keep_empty" translatable="false">Aucun nom pour l\'instant</string>
     <string name="tag_names_keep_field" translatable="false">Nom de l\'artiste</string>
-    <string name="search_words_tag_names" translatable="false">séparateur, esperluette, virgule, feat, séparer les artistes</string>
+    <string name="tag_names_add" translatable="false">Ajouter</string>
+    <string name="tag_names_remove" translatable="false">Retirer %1$s</string>
+    <string name="tag_names_rescan_start" translatable="false">Vos fichiers sont réanalysés avec les nouveaux réglages…</string>
+    <string name="tag_names_search_words" translatable="false">séparateur, esperluette, virgule, feat, séparer les artistes</string>
 </resources>

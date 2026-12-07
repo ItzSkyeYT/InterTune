@@ -114,8 +114,8 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_strict_file_name_title, R.string.scanner_strict_file_name_description, under = R.string.local_library_enable_title),
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_strict_file_paths_title, R.string.scanner_strict_file_paths_description, under = R.string.local_library_enable_title),
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_type_title, under = R.string.local_library_enable_title),
-    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_split, under = R.string.local_library_enable_title, words = listOf(R.string.search_words_tag_names), there = Unreleased.TAGS_KEEP_AMPERSAND),
-    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_keep, under = R.string.local_library_enable_title, words = listOf(R.string.search_words_tag_names), there = Unreleased.TAGS_KEEP_AMPERSAND),
+    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_split, under = R.string.local_library_enable_title, words = listOf(R.string.tag_names_search_words), there = Unreleased.TAGS_KEEP_AMPERSAND),
+    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_keep, under = R.string.local_library_enable_title, words = listOf(R.string.tag_names_search_words), there = Unreleased.TAGS_KEEP_AMPERSAND),
 
     // Look and feel
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.animations_title, R.string.animations_description, words = listOf(R.string.search_words_animations), there = Unreleased.ANIMATIONS_SWITCH),

@@ -8,7 +8,14 @@ package com.dd3boh.outertune.utils.scanners
 
 import com.dd3boh.outertune.utils.scanners.TagNames.Mark
 import com.dd3boh.outertune.utils.scanners.TagNames.Rules
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -244,5 +251,34 @@ class TagNamesTest {
         assertEquals("AC/DC\nSimon & Garfunkel", TagNames.namesToStore(listOf(" AC/DC", "Simon & Garfunkel", "AC/DC", "")))
         assertEquals(Rules(setOf(Mark.COMMA), listOf("AC/DC")), TagNames.rulesFrom(",", "AC/DC"))
         assertEquals(Rules.DEFAULT, TagNames.rulesFrom(null, null))
+    }
+
+    // ---- the full rescan a save owes ----
+
+    @Test
+    fun `each save leaves a mark of its own`() {
+        assertEquals(1_000L, TagNames.owedAfter(null, 1_000L))
+        assertEquals(2_000L, TagNames.owedAfter(1_000L, 2_000L))
+        // Two saves in the same millisecond, or a clock put back: never the same mark twice.
+        assertEquals(1_001L, TagNames.owedAfter(1_000L, 1_000L))
+        assertEquals(5_001L, TagNames.owedAfter(5_000L, 1_000L))
+    }
+
+    @Test
+    fun `the rescan waits until the scanner is let go, or idle for a while`() = runBlocking {
+        val state = MutableStateFlow(-1)
+        withTimeout(5_000) { TagNames.awaitScannerFree(state, settleMs = 1_000) }
+        // A scan under way, with the moment at 0 between two of its steps: still waiting.
+        state.value = 2
+        val waiting = async { TagNames.awaitScannerFree(state, settleMs = 1_000) }
+        delay(200)
+        state.value = 0
+        yield()
+        state.value = 3
+        delay(200)
+        assertFalse("it ran during a scan", waiting.isCompleted)
+        // Left at 0 for good, as the YouTube Music lookup after the scan at launch can leave it.
+        state.value = 0
+        withTimeout(5_000) { waiting.await() }
     }
 }

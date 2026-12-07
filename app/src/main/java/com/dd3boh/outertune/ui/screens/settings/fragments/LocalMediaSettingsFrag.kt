@@ -50,14 +50,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -98,6 +96,7 @@ import com.dd3boh.outertune.ui.utils.clearDtCache
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
+import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.destroyScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.getScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerProgressCurrent
@@ -105,6 +104,7 @@ import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerPr
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerRequestCancel
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerState
 import com.dd3boh.outertune.utils.scanners.ScannerAbortException
+import com.dd3boh.outertune.utils.scanners.TagNames
 import com.dd3boh.outertune.utils.scanners.absoluteFilePathFromUri
 import com.dd3boh.outertune.utils.scanners.ScanFolderRules
 import com.dd3boh.outertune.utils.scanners.ScanReport
@@ -114,7 +114,6 @@ import com.dd3boh.outertune.utils.scanners.stringFromUriList
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -126,11 +125,12 @@ import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 /**
  * The folders to scan, the Scan button and its options.
  *
- * @param rescanAsked a full rescan is run each time it goes up, as the button runs one: the page holding this card
- *   asks for one when a setting of how files are read is saved (TagNamesFrag). Setup never does.
+ * @param rescanOwed the mark of a full rescan a save of how tags are read owes (TagRescanOwedKey, TagNamesFrag),
+ *   or null: the card runs it by itself, as the button runs one. The Local media page hands it over, behind its
+ *   flag. Setup never does.
  */
 @Composable
-fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
+fun ColumnScope.LocalScannerFrag(rescanOwed: Long? = null) {
     val context = LocalContext.current
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()
@@ -166,12 +166,15 @@ fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
     val strictExtensions by rememberPreference(ScannerStrictExtKey, defaultValue = false)
     val strictFilePaths by rememberPreference(ScannerStrictFilePathsKey, defaultValue = false)
     val downloadPath by rememberPreference(DownloadPathKey, "")
-    val (scanPaths, onScanPathsChange) = rememberPreference(ScanPathsKey, defaultValue = "")
-    val (excludedScanPaths, onExcludedScanPathsChange) = rememberPreference(ExcludedScanPathsKey, defaultValue = "")
+    // By delegation, not taken apart: each read is the setting as it is then, also in a launchScan kept from an
+    // earlier composition (the rescan the card runs by itself, after a wait). Taken apart, it scanned the folders the
+    // page had as it opened, and ran the YouTube Music lookup after it was turned off.
+    var scanPaths by rememberPreference(ScanPathsKey, defaultValue = "")
+    var excludedScanPaths by rememberPreference(ExcludedScanPathsKey, defaultValue = "")
     val dlPathExtra by rememberPreference(DownloadExtraPathKey, "")
 
     var fullRescan by remember { mutableStateOf(false) }
-    val (lookupYtmArtists, onLookupYtmArtistsChange) = rememberPreference(LookupYtmArtistsKey, defaultValue = false)
+    var lookupYtmArtists by rememberPreference(LookupYtmArtistsKey, defaultValue = false)
 
     val (lastLocalScan, onLastLocalScanChange) = rememberPreference(LastLocalScanKey, 0L)
 
@@ -205,8 +208,14 @@ fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
         },
     )
 
-    // What the Scan button starts, a full rescan when [full], and what a rescan asked for by the page runs (below).
-    fun launchScan(full: Boolean) {
+    // What the Scan button starts, a full rescan when [full]. [byItself]: the full rescan the card runs on its own for
+    // a save that owes one (rescanOwed, below). Nobody pressed anything then, so no permission is asked for and no
+    // folder list opened: without either it is left for a later visit. It says that it has started.
+    fun launchScan(full: Boolean, byItself: Boolean = false) {
+        if (byItself && (context.checkSelfPermission(MEDIA_PERMISSION_LEVEL) != PackageManager.PERMISSION_GRANTED ||
+                    uriListFromString(scanPaths).isEmpty())
+        ) return
+
         // check permission
         if (context.checkSelfPermission(MEDIA_PERMISSION_LEVEL)
             != PackageManager.PERMISSION_GRANTED
@@ -248,6 +257,16 @@ fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
         coroutineScope.launch(lmScannerCoroutine) {
             if (scannerState > 0) {
                 return@launch
+            }
+            if (byItself) {
+                // Launched apart: showSnackbar waits until the message has gone.
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.tag_names_rescan_start),
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                }
             }
             // What the scan found out about its folders, said at the very end (ScanReport).
             var scanNote: ScanReport.Note? = null
@@ -412,16 +431,20 @@ fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
         }
     }
 
-    // A full rescan asked for by the page (rescanAsked goes up: a setting of how files are read was saved), run
-    // through the Scan button's own code once a scan under way has ended, the scanner let go (-1) at its end.
-    var rescansRun by remember { mutableIntStateOf(rescanAsked) }
-    // The newest launchScan, which reads the folders as they are once the wait is over.
-    val launchNow by rememberUpdatedState(::launchScan)
-    LaunchedEffect(rescanAsked) {
-        if (rescanAsked <= rescansRun) return@LaunchedEffect
-        rescansRun = rescanAsked
-        snapshotFlow { scannerState }.first { it < 0 }
-        launchNow(true)
+    // The full rescan a save of how tags are read owes, run by the card itself once no scan is under way: right after
+    // the save, and at a later visit when one was cut short (Back, Cancel, a failure). Once a visit for each save, so
+    // that one that fails is not run again and again. The scan removes the mark once it has been through every file
+    // (TagNames.rescanDone), and a save made meanwhile leaves a new one, run after it.
+    var rescanRunFor by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(rescanOwed) {
+        val owed = rescanOwed ?: return@LaunchedEffect
+        if (owed == rescanRunFor) return@LaunchedEffect
+        TagNames.awaitScannerFree(LocalMediaScanner.scannerState)
+        // Paid by the scan that was under way (the scan at launch, a full one while a rescan is owed): the mark is
+        // gone from the settings a frame before this page hears of it, and a second full rescan started here.
+        if (TagNames.rescanOwed(context) != owed) return@LaunchedEffect
+        rescanRunFor = owed
+        launchScan(full = true, byItself = true)
     }
 
     // scanner
@@ -529,7 +552,7 @@ fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
         )
         ScannerCheckboxRow(
             checked = lookupYtmArtists,
-            onCheckedChange = onLookupYtmArtistsChange,
+            onCheckedChange = { lookupYtmArtists = it },
             label = stringResource(R.string.scanner_online_artist_linking),
         )
     }
@@ -632,9 +655,9 @@ fun ColumnScope.LocalScannerFrag(rescanAsked: Int = 0) {
             },
             onConfirm = {
                 if (showAddFolderDialog as Boolean) {
-                    onScanPathsChange(stringFromUriList(tempScanPaths.toList()))
+                    scanPaths = stringFromUriList(tempScanPaths.toList())
                 } else {
-                    onExcludedScanPathsChange(stringFromUriList(tempScanPaths.toList()))
+                    excludedScanPaths = stringFromUriList(tempScanPaths.toList())
                 }
 
                 showAddFolderDialog = null

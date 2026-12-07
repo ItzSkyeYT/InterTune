@@ -46,13 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.TagKeepWholeKey
+import com.dd3boh.outertune.constants.TagRescanOwedKey
 import com.dd3boh.outertune.constants.TagSplitMarksKey
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.screens.settings.settingRow
-import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.editOrSay
-import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.scanners.TagNames
 import kotlinx.coroutines.NonCancellable
@@ -68,17 +67,26 @@ private val MARK_EXAMPLES = listOf(
     TagNames.Mark.PLUS to "Rihanna + Drake",
 )
 
-/** The marks that also cut a band's name (Simon & Garfunkel, AC/DC): with one ticked, the dialog points to Never split. */
-private val CUTS_BAND_NAMES = setOf(TagNames.Mark.AMPERSAND, TagNames.Mark.COMMA, TagNames.Mark.SLASH, TagNames.Mark.PLUS)
+/**
+ * The marks that also cut a band's name, each with a band it cuts: with one ticked, the dialog points to Never split,
+ * naming the band of the first one. Names, the same in every language.
+ */
+private val BAND_EXAMPLES = listOf(
+    TagNames.Mark.AMPERSAND to "Simon & Garfunkel",
+    TagNames.Mark.COMMA to "Tyler, The Creator",
+    TagNames.Mark.SLASH to "AC/DC",
+    TagNames.Mark.PLUS to "Florence + the Machine",
+)
 
 /**
  * Split artists at and Never split, under Settings > Local media > Additional scanner settings (TagNames,
  * Unreleased.TAGS_KEEP_AMPERSAND): the marks a file's artist tag is cut at, and the names never cut. A file is read
- * again only at a scan, so a saved change asks for the full rescan ([onSaved]) once it is written, as Auxio reloads
- * its library on OK; Poweramp leaves it to a rescan by hand, which nobody thinks of.
+ * again only at a full rescan, so a saved change owes one (TagRescanOwedKey), which the scanner card above runs at
+ * once, as Auxio reloads its library on OK; Poweramp leaves it to a rescan by hand, which nobody thinks of. Cut short,
+ * it runs again at the next visit or at the scan at launch.
  */
 @Composable
-fun ColumnScope.TagNamesFrag(onSaved: () -> Unit) {
+fun ColumnScope.TagNamesFrag() {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val storedMarks by rememberPreference(TagSplitMarksKey, defaultValue = TagNames.DEFAULT_MARKS)
@@ -88,12 +96,14 @@ fun ColumnScope.TagNamesFrag(onSaved: () -> Unit) {
     var editingMarks by remember { mutableStateOf(false) }
     var editingNames by remember { mutableStateOf(false) }
 
-    // The rescan reads the settings as it starts (TagNames.rules): asked for once the new text is there, never
-    // over a write that failed (editOrSay has said so).
+    // The setting and the rescan it owes in one write, so that neither is kept without the other: a write that
+    // failed owes nothing (editOrSay has said so).
     fun save(key: Preferences.Key<String>, value: String, rescan: Boolean) {
         coroutineScope.launch(NonCancellable) {
-            context.editOrSay { it[key] = value }
-            if (rescan && context.dataStore[key] == value) onSaved()
+            context.editOrSay {
+                it[key] = value
+                if (rescan) it[TagRescanOwedKey] = TagNames.owedAfter(it[TagRescanOwedKey], System.currentTimeMillis())
+            }
         }
     }
 
@@ -155,7 +165,7 @@ private fun markLabel(mark: TagNames.Mark, featLabel: String): String =
 
 /**
  * Split artists at: a tick for each mark, the mark large with a tag it cuts under it, then what Save does, and once a
- * mark that cuts band names is ticked, where to keep one whole. Save hands over the marks ticked.
+ * mark that cuts band names is ticked, where to keep such a band whole. Save hands over the marks ticked.
  */
 @Composable
 private fun TagMarksDialog(
@@ -199,9 +209,10 @@ private fun TagMarksDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
         )
-        if (chosen.any { it in CUTS_BAND_NAMES }) {
+        val band = BAND_EXAMPLES.firstOrNull { it.first in chosen }?.second
+        if (band != null) {
             Text(
-                text = stringResource(R.string.tag_names_keep_hint),
+                text = stringResource(R.string.tag_names_keep_hint, band),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
@@ -283,7 +294,8 @@ private fun KeepWholeDialog(names: List<String>, onDismiss: () -> Unit, onSave: 
             ) {
                 Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = { chosen.remove(name) }) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.player_pins_remove))
+                    // The name said with it: TalkBack read "Remove" on every one.
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.tag_names_remove, name))
                 }
             }
         }
@@ -303,7 +315,7 @@ private fun KeepWholeDialog(names: List<String>, onDismiss: () -> Unit, onSave: 
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { add() }, enabled = typed.isNotBlank()) {
-                Text(stringResource(R.string.widgets_add))
+                Text(stringResource(R.string.tag_names_add))
             }
         }
     }

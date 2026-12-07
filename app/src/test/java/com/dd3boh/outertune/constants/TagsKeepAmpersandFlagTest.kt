@@ -15,8 +15,8 @@ import java.io.File
 /**
  * Everything tags kept whole at "&" and "," change hangs on Unreleased.TAGS_KEEP_AMPERSAND, held in the debug app:
  * without it the scanners cut as before (ArtistCredit.fromTag), a rescan links as before, the two rows of Local
- * media are not there and their settings are never read. Read from the source, as ReleasedFlagsTest does, since a
- * flag is a constant of the build.
+ * media are not there, their settings are never read and no rescan is owed. Read from the source, as
+ * ReleasedFlagsTest does, since a flag is a constant of the build.
  */
 class TagsKeepAmpersandFlagTest {
 
@@ -54,13 +54,16 @@ class TagsKeepAmpersandFlagTest {
     }
 
     @Test
-    fun `it is read by the scan, the Local media page and the search of Settings only`() {
+    fun `it is read by the scans, the Local media page and the search of Settings only`() {
         val readers = kotlinFiles
             .filter { it.name != "Unreleased.kt" && Regex("""Unreleased\.TAGS_KEEP_AMPERSAND\b""").containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(sources).path }
             .toSet()
         assertEquals(
-            setOf("utils/scanners/LocalMediaScanner.kt", "ui/screens/settings/LocalPlayerSettings.kt", "ui/screens/settings/SettingsIndex.kt"),
+            setOf(
+                "utils/scanners/LocalMediaScanner.kt", "MainActivityUtils.kt", "ui/screens/settings/LocalPlayerSettings.kt",
+                "ui/screens/settings/SettingsIndex.kt",
+            ),
             readers,
         )
     }
@@ -84,6 +87,43 @@ class TagsKeepAmpersandFlagTest {
     }
 
     @Test
+    fun `a full sync pays the rescan a save owes, and only once through every file`() {
+        for (sync in listOf("fullSync", "fullMediaStoreSync")) {
+            val code = body(sync)
+            val owed = code.lines().map { it.trim() }.firstOrNull { "TagNames.rescanOwed(context)" in it }
+            assertTrue("$sync does not read the owed rescan", owed != null)
+            assertTrue("$sync reads it without the flag: $owed", owed!!.startsWith("val owedAt = if (Unreleased.TAGS_KEEP_AMPERSAND"))
+            // Before the rules: a save while it runs owes another rescan.
+            assertTrue("$sync reads the rules first", code.indexOf("TagNames.rescanOwed(context)") < code.indexOf("TagNames.rules(context)"))
+            val paid = code.indexOf("if (owedAt != null) TagNames.rescanDone(context, owedAt)")
+            assertTrue("$sync does not clear the mark", paid > 0)
+            // After the songs are linked again, at the very end.
+            assertTrue("$sync clears it before it has synced", paid > code.lastIndexOf("syncDB("))
+        }
+        assertTrue("MediaStore's quick sync pays it", "Unreleased.TAGS_KEEP_AMPERSAND && refreshExisting" in body("fullMediaStoreSync"))
+        assertFalse("a quick sync pays it", "rescanOwed" in body("quickSync"))
+        // The scan at launch is a full one while a rescan is owed, behind the flag.
+        assertWritten("MainActivityUtils.kt", "val tagRescanOwed = Unreleased.TAGS_KEEP_AMPERSAND && TagNames.rescanOwed(context) != null")
+        assertWritten("MainActivityUtils.kt", "if (tagRescanOwed) scanner.fullSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)")
+        assertWritten("MainActivityUtils.kt", "scannerSensitivity, strictExtensions, strictFilePaths, tagRescanOwed,")
+        // The scanner card reads it once more too, after its wait (below).
+        val reads = kotlinFiles.flatMap { file -> Regex("""TagNames\.rescanOwed\(""").findAll(code(file.readText())).map { file.name }.toList() }
+        assertEquals(
+            listOf("LocalMediaScanner.kt", "LocalMediaScanner.kt", "LocalMediaSettingsFrag.kt", "MainActivityUtils.kt"),
+            reads.sorted(),
+        )
+    }
+
+    @Test
+    fun `a save owes the rescan in the very write of the setting`() {
+        val frag = codeAt("ui/screens/settings/fragments/TagNamesFrag.kt")
+        val save = frag.substringAfter("fun save(").substringBefore("\n    }\n")
+        assertTrue(save, "context.editOrSay {" in save && "it[key] = value" in save)
+        assertTrue(save, "if (rescan) it[TagRescanOwedKey] = TagNames.owedAfter(it[TagRescanOwedKey], System.currentTimeMillis())" in save)
+        assertFalse("the page is called back again", "onSaved" in frag)
+    }
+
+    @Test
     fun `the readers cut as before without the rules and through TagNames with them`() {
         for (name in listOf("TagLibScanner.kt", "FFmpegScanner.kt", "LocalMediaScanner.kt")) {
             val code = codeAt("utils/scanners/$name")
@@ -103,13 +143,24 @@ class TagsKeepAmpersandFlagTest {
 
     @Test
     fun `the two rows are drawn behind the flag only, and the scanner card does not read it`() {
-        assertWritten("ui/screens/settings/LocalPlayerSettings.kt", "if (Unreleased.TAGS_KEEP_AMPERSAND) TagNamesFrag(onSaved = { rescanAsked++ })")
+        assertWritten("ui/screens/settings/LocalPlayerSettings.kt", "if (Unreleased.TAGS_KEEP_AMPERSAND) TagNamesFrag()")
+        assertWritten(
+            "ui/screens/settings/LocalPlayerSettings.kt",
+            "val tagRescanOwed = if (Unreleased.TAGS_KEEP_AMPERSAND) rememberNullablePreference(TagRescanOwedKey).value else null",
+        )
+        assertWritten("ui/screens/settings/LocalPlayerSettings.kt", "LocalScannerFrag(rescanOwed = tagRescanOwed)")
         val drawers = kotlinFiles.filter { it.name != "TagNamesFrag.kt" && "TagNamesFrag(" in code(it.readText()) }.map { it.name }
         assertEquals(listOf("LocalPlayerSettings.kt"), drawers)
         val card = codeAt("ui/screens/settings/fragments/LocalMediaSettingsFrag.kt")
         assertFalse("TAGS_KEEP_AMPERSAND" in card)
-        assertTrue("the card no longer rescans when asked", "launchNow(true)" in card)
-        // Setup's scanner card asks for no rescan.
+        // The rescan owed: the card runs it by itself once no scan is under way.
+        val effect = card.substringAfter("LaunchedEffect(rescanOwed) {").substringBefore("\n    }\n")
+        val waits = effect.indexOf("TagNames.awaitScannerFree(LocalMediaScanner.scannerState)")
+        // Once the wait is over, not if the scan it waited for paid the mark (the scan at launch): no second rescan.
+        val stillOwed = effect.indexOf("if (TagNames.rescanOwed(context) != owed) return@LaunchedEffect")
+        val runs = effect.indexOf("launchScan(full = true, byItself = true)")
+        assertTrue(effect, waits >= 0 && stillOwed > waits && runs > stillOwed)
+        // Setup's scanner card runs none.
         assertTrue("LocalScannerFrag()" in codeAt("ui/screens/SetupWizard.kt"))
         // The search of Settings finds the rows only where they are drawn.
         val entries = File(sources, "ui/screens/settings/SettingsIndex.kt").readLines().filter { "R.string.tag_names_" in it }
@@ -117,19 +168,38 @@ class TagsKeepAmpersandFlagTest {
         entries.forEach { assertTrue(it.trim(), "there = Unreleased.TAGS_KEEP_AMPERSAND" in it) }
     }
 
+    @Test
+    fun `the scan the card runs by itself asks nothing and reads the settings as they are then`() {
+        val card = codeAt("ui/screens/settings/fragments/LocalMediaSettingsFrag.kt")
+        // Taken apart, the folders and the YouTube Music lookup were those of the composition the rescan was asked
+        // in: delegated, every read is the setting as it is.
+        for (key in listOf("ScanPathsKey", "ExcludedScanPathsKey", "LookupYtmArtistsKey")) {
+            assertTrue("$key is taken apart", Regex("""var \w+ by rememberPreference\($key\b""").containsMatchIn(card))
+        }
+        // No permission asked and no folder list opened when nobody pressed Scan: left for a later visit.
+        val head = card.substringAfter("fun launchScan(full: Boolean, byItself: Boolean = false) {").substringBefore(") return")
+        assertTrue(head, head.trim().startsWith("if (byItself && (") && "PERMISSION_GRANTED" in head && "uriListFromString(scanPaths).isEmpty()" in head)
+        assertTrue("it does not say it has started", "R.string.tag_names_rescan_start" in card)
+        // A state that holds a reference to a function keeps the first one it was given: references to the same
+        // function are equal whatever they hold (FunctionReference.equals), and the launchScan kept that way
+        // scanned the folders the page had as it opened.
+        val held = kotlinFiles.filter { Regex("""rememberUpdatedState\s*(<[^>]*>)?\s*\(\s*::""").containsMatchIn(code(it.readText())) }.map { it.name }
+        assertEquals(emptyList<String>(), held)
+    }
+
     private val english = File("src/main/res/values/strings-ot.xml").readText()
     private val french = File("src/main/res/values-fr/strings-ot.xml").readText()
 
     /** Every text of the feature in [xml], by name, with its attributes and its words. */
     private fun texts(xml: String): Map<String, Pair<String, String>> =
-        Regex("""<string name="(tag_names_[a-z_]+|search_words_tag_names)"([^>]*)>(.*?)</string>""")
+        Regex("""<string name="(tag_names_[a-z_]+)"([^>]*)>(.*?)</string>""")
             .findAll(xml)
             .associate { it.groupValues[1] to (it.groupValues[2] to it.groupValues[3]) }
 
     @Test
     fun `its texts are held from translators, each with its French`() {
         val en = texts(english)
-        assertEquals("the texts could not all be found", 9, en.size)
+        assertEquals("the texts could not all be found", 12, en.size)
         assertEquals(en.keys, texts(french).keys)
         for ((language, xml) in listOf("English" to english, "French" to french)) {
             for ((name, text) in texts(xml)) {
@@ -149,5 +219,16 @@ class TagsKeepAmpersandFlagTest {
                 assertTrue("$language $name runs to ${words.length} characters", words.length <= 120)
             }
         }
+    }
+
+    @Test
+    fun `the hint names Never split as the row is written, in quotation marks`() {
+        // His rule of 9 Oct 2026 (ExplanationsNameSettingsTest): "Never split" in English, « Ne jamais séparer » in French.
+        assertEquals("Never split", texts(english).getValue("tag_names_keep").second)
+        assertEquals("Ne jamais séparer", texts(french).getValue("tag_names_keep").second)
+        assertTrue(texts(english).getValue("tag_names_keep_hint").second.contains("\\\"Never split\\\""))
+        assertTrue(texts(french).getValue("tag_names_keep_hint").second.contains("« Ne jamais séparer »"))
+        // The search's words for the two rows are held too, so not named search_words_ (SettingsSearchTest).
+        assertFalse("search_words_tag_names" in english || "search_words_tag_names" in french)
     }
 }

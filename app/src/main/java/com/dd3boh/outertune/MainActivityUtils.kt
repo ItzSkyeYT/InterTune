@@ -29,6 +29,7 @@ import com.dd3boh.outertune.constants.ScannerMatchCriteria
 import com.dd3boh.outertune.constants.ScannerSensitivityKey
 import com.dd3boh.outertune.constants.ScannerStrictExtKey
 import com.dd3boh.outertune.constants.ScannerStrictFilePathsKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.UpdateAvailableKey
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.extensions.isInternetConnected
@@ -50,6 +51,7 @@ import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.destroyScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.scannerState
 import com.dd3boh.outertune.utils.scanners.ScannerAbortException
+import com.dd3boh.outertune.utils.scanners.TagNames
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
@@ -220,11 +222,14 @@ suspend fun scanInit(
     val willScanLocalMedia = localLibEnable &&
             scannerState.value <= 0 &&
             perms == PackageManager.PERMISSION_GRANTED
+    // A full rescan still owed by a save of Split artists at or Never split (TagNames, a held flag): this scan is that
+    // one, and says so. It clears the mark itself once it has been through every file.
+    val tagRescanOwed = Unreleased.TAGS_KEEP_AMPERSAND && TagNames.rescanOwed(context) != null
 
     if (willScanLocalMedia) {
         coroutineScope.launch {
             snackbarHostState.showSnackbar(
-                message = context.getString(R.string.scanner_auto_start),
+                message = context.getString(if (tagRescanOwed) R.string.tag_names_rescan_start else R.string.scanner_auto_start),
                 withDismissAction = true,
                 duration = SnackbarDuration.Short
             )
@@ -268,11 +273,12 @@ suspend fun scanInit(
                     // tag readers' quick sync refuses it, so a launch added no new songs (B4, 29 Oct 2026).
                     scanner.fullMediaStoreSync(
                         database, uriListFromString(scanPaths), uriListFromString(excludedScanPaths),
-                        scannerSensitivity, strictExtensions, strictFilePaths, false,
+                        scannerSensitivity, strictExtensions, strictFilePaths, tagRescanOwed,
                     )
                 } else {
                     val uris = scanner.scanLocal(scanPaths, excludedScanPaths)
-                    scanner.quickSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)
+                    if (tagRescanOwed) scanner.fullSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)
+                    else scanner.quickSync(database, uris, scannerSensitivity, strictExtensions, strictFilePaths)
                 }
 
                 // start artist linking job

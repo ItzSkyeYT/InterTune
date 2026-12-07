@@ -631,6 +631,9 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     ) {
         Log.i(TAG, "------------ SYNC: Starting FULL Library Sync ------------")
         Log.d(TAG, "Entries to process: ${newSongs.size}")
+        // The full rescan a save of the rules owes (TagNames.rescanDone), read before them: a save while this runs
+        // owes another one.
+        val owedAt = if (Unreleased.TAGS_KEEP_AMPERSAND) TagNames.rescanOwed(context) else null
         val tagRules = if (Unreleased.TAGS_KEEP_AMPERSAND) TagNames.rules(context) else null
         scannerState.value = 2
         scannerProgressTotal.value = newSongs.size
@@ -717,6 +720,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         } else {
             Log.i(TAG, "Not syncing, no valid songs found!")
         }
+        // Every file read again with the rules read above.
+        if (owedAt != null) TagNames.rescanDone(context, owedAt)
 
         scannerState.value = 0
         Log.i(TAG, "------------ SYNC: Finished Quick (additive delta) Library Sync ------------")
@@ -749,6 +754,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             TAG,
             "------------ SYNC: Starting MediaStore FULL Library Sync, refreshExisting = $refreshExisting ------------"
         )
+        // As in fullSync: the full rescan a save of the rules owes, read before them. A quick sync pays none.
+        val owedAt = if (Unreleased.TAGS_KEEP_AMPERSAND && refreshExisting) TagNames.rescanOwed(context) else null
         val tagRules = if (Unreleased.TAGS_KEEP_AMPERSAND) TagNames.rules(context) else null
         scannerState.value = 2
         scannerProgressCurrent.value = 0
@@ -1013,6 +1020,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         scannerState.value = 3
         disableSongsByPath(answered, database)
         finalize(database)
+        // Every song read again with the rules read above.
+        if (owedAt != null) TagNames.rescanDone(context, owedAt)
         scannerState.value = 0
 
 

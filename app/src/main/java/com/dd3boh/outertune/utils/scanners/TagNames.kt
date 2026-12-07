@@ -8,9 +8,14 @@ package com.dd3boh.outertune.utils.scanners
 
 import android.content.Context
 import com.dd3boh.outertune.constants.TagKeepWholeKey
+import com.dd3boh.outertune.constants.TagRescanOwedKey
 import com.dd3boh.outertune.constants.TagSplitMarksKey
 import com.dd3boh.outertune.utils.dataStore
+import com.dd3boh.outertune.utils.editOrSay
 import com.dd3boh.outertune.utils.get
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The artists and genres a local file's tags name, with Unreleased.TAGS_KEEP_AMPERSAND on.
@@ -27,7 +32,8 @@ import com.dd3boh.outertune.utils.get
  *   Poweramp's list of unsplit artists);
  * - a genre is cut at ";" only.
  *
- * No Android in the rules themselves, so they are tested; [rules] reads the two settings.
+ * No Android in the rules themselves, so they are tested; [rules] reads the two settings, and [rescanOwed] and
+ * [rescanDone] the mark of the full rescan a save of them owes.
  */
 object TagNames {
 
@@ -191,6 +197,38 @@ object TagNames {
 
     /** The rules this phone's settings make. Read only with Unreleased.TAGS_KEEP_AMPERSAND on. */
     fun rules(context: Context): Rules = rulesFrom(context.dataStore[TagSplitMarksKey], context.dataStore[TagKeepWholeKey])
+
+    // ---- the full rescan a save owes ----
+
+    /**
+     * The mark a save of either setting leaves in TagRescanOwedKey, after [owed], the one there: the moment, and
+     * never twice the same, so that a rescan can tell a save made after it read the settings.
+     */
+    fun owedAfter(owed: Long?, now: Long): Long = maxOf(now, (owed ?: 0L) + 1)
+
+    /** The mark of the full rescan a save of either setting still owes, or null. Read only with the flag on. */
+    fun rescanOwed(context: Context): Long? = context.dataStore[TagRescanOwedKey]
+
+    /**
+     * A full rescan that read the mark [owedAt] before the settings has been through every file: the mark goes,
+     * unless a save made since owes another one.
+     */
+    suspend fun rescanDone(context: Context, owedAt: Long) {
+        context.editOrSay { if (it[TagRescanOwedKey] == owedAt) it.remove(TagRescanOwedKey) }
+    }
+
+    /**
+     * Returns once no scan is under way in [state], the scanner's (LocalMediaScanner.scannerState): let go (-1), or
+     * idle (0) for [settleMs] on end. A scan passes through 0 between its steps, for a second at most, and the
+     * YouTube Music lookup after the scan at launch can leave the scanner at 0 for good, where a wait for -1 never
+     * ended.
+     */
+    suspend fun awaitScannerFree(state: Flow<Int>, settleMs: Long = 2_000) {
+        while (true) {
+            if (state.first { it <= 0 } < 0) return
+            if (withTimeoutOrNull(settleMs) { state.first { it != 0 } } == null) return
+        }
+    }
 
     // ---- inside ----
 
