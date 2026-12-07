@@ -153,10 +153,13 @@ class LinkVideoTest {
     @Test
     fun `the fixtures hold nothing of the session that asked for them`() {
         for (name in listOf("lecture", "zoo", "short", "live", "past-live", "upcoming", "age", "removed", "bot")) {
-            val text = requireNotNull(javaClass.getResourceAsStream("/youtube-links/$name.json")).readBytes().decodeToString()
-            for (session in listOf("visitorData", "streamingData", "playbackTracking", "googlevideo.com", "serviceTrackingParams")) {
-                assertTrue("$name holds $session", session !in text)
+            // What YouTube sent, without the fixture's own note on how it was asked ("asked with no visitorData").
+            val sent = requireNotNull(javaClass.getResourceAsStream("/youtube-links/$name.json")).readBytes().decodeToString()
+                .lines().filterNot { it.trimStart().startsWith("\"_fixture\"") }.joinToString("\n")
+            for (key in listOf("visitorData", "streamingData", "playbackTracking", "serviceTrackingParams", "trackingParams", "attestation")) {
+                assertTrue("$name holds $key", "\"$key\"" !in sent)
             }
+            assertTrue("$name holds a stream's address", "googlevideo.com" !in sent)
         }
     }
 }
