@@ -163,10 +163,11 @@ class ShortSetupImportTest {
                 "ui/navigation/AppNavGraph.kt",
                 "ui/screens/settings/SettingsTwoPane.kt",
                 "ui/screens/ShortSetup.kt",
+                "ui/screens/library/LibraryPlaylistsScreen.kt",
             ),
             readers,
         )
         val note = File(sources, "constants/Unreleased.kt").readText().substringBefore("val LIBRARY_IMPORT").substringAfterLast("/**")
-        for (named in listOf("BackupSettings", "the nav graph", "SettingsTwoPane", "ShortSetup")) assertTrue(named, named in note)
+        for (named in listOf("BackupSettings", "the nav graph", "SettingsTwoPane", "ShortSetup", "LibraryPlaylistsScreen")) assertTrue(named, named in note)
     }
 }

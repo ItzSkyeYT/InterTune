@@ -86,6 +86,7 @@ import kotlinx.coroutines.launch
 import java.net.URLDecoder
 import com.dd3boh.outertune.ui.utils.itemsInColumns
 import com.dd3boh.outertune.ui.utils.rememberListColumns
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -369,6 +370,8 @@ fun OnlineSearchResult(
         },
         modifier = Modifier
             // Floats over the results, which scroll up underneath it.
+            // Gone from a long screenshot of them (LongScreenshots.kt).
+            .hiddenWhileScrollCapture()
             .dpadOverlay()
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top).add(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)))
             .padding(top = AppBarHeight)

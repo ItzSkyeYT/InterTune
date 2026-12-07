@@ -78,6 +78,15 @@ object LivingField {
      */
     const val COVER_TURN = 1.6f
 
+    /**
+     * The longest the picture holds the music as it was when it comes back on screen
+     * ([LivingMotion.arrive]), waiting for what is heard to be measured again. The first fresh
+     * level comes after what the output held when the measuring started again (up to 750 ms) and
+     * Bluetooth's delay; audio that cannot be measured (handed over still encoded) never gives one,
+     * and then the picture lets go after this, as it did at once before.
+     */
+    const val HOLD_SECONDS = 3f
+
     /** A part [t] of the way, taken slowly at both ends: 0 at 0, 1 at 1, and level at each. */
     fun eased(t: Float): Float {
         val k = t.coerceIn(0f, 1f)
@@ -834,6 +843,9 @@ class LivingMotion(val columns: Int = LivingField.ACROSS, val rows: Int = Living
     private var turn = 1f
     private var coverKnown = false
 
+    /** Seconds the music may still be held as it was ([arrive]); 0 once it is not held. */
+    private var held = 0f
+
     /** What each range has been lately, to tell a hit from a level. */
     private val usual = FloatArray(MusicLevels.BANDS)
 
@@ -876,9 +888,31 @@ class LivingMotion(val columns: Int = LivingField.ACROSS, val rows: Int = Living
      * is nothing to go by (paused, or audio that cannot be measured); [playing] says whether the
      * music runs at all.
      * With music but no levels the picture still drifts, it just does not breathe.
+     *
+     * Just back on screen ([arrive]) with the music playing and no levels yet, it keeps what it
+     * showed of the music instead: the levels, the song's shape and how lit and swollen everything
+     * is stay as they were, and only the drift goes on. The first levels, a pause or
+     * [LivingField.HOLD_SECONDS] end that for good.
      */
     fun step(seconds: Float, levels: FloatArray?, playing: Boolean) {
         val dt = seconds.coerceIn(0f, 0.1f)          // a long gap between frames is not a leap in the picture
+        val holding = held > 0f && levels == null && playing
+        held = if (holding) held - dt else 0f
+        if (!holding) breathe(dt, levels)
+        pace += ((if (playing) 1f else 0f) - pace) * part(dt, 0.7f)
+        // quicker when the music is loud, quicker still while it builds up and while a drop drives
+        // it, never still while it plays
+        val hurry = min(1f, reach) * (LivingField.GATHER_PACE * gathered + LivingField.DRIVE_PACE * driven)
+        drift += dt * pace * (0.55f + 0.9f * max(shown[MusicLevels.BASS], shown[MusicLevels.MID]) + hurry)
+        if (turn < 1f) {
+            turn = min(1f, turn + dt / LivingField.COVER_TURN)
+            val by = LivingField.eased(turn)
+            for (i in colors.indices) colors[i] = LivingField.between(turnedFrom[i], wanted[i], by)
+        }
+    }
+
+    /** What [step] takes from the music over [dt]: the levels as shown, and the song's shape. */
+    private fun breathe(dt: Float, levels: FloatArray?) {
         val ease = LivingField.ease(smoothing)
         // How much is going on, when the levels say: a quiet passage is measured against itself,
         // and shown in full it flashed as hard as the loudest part of the song.
@@ -912,16 +946,6 @@ class LivingMotion(val columns: Int = LivingField.ACROSS, val rows: Int = Living
             burstTo = 0f
         }
         burst += (burstTo - burst) * part(dt, (if (burstTo > burst) LivingField.RISE[MusicLevels.BASS] else LivingField.BURST_FALL) * ease)
-        pace += ((if (playing) 1f else 0f) - pace) * part(dt, 0.7f)
-        // quicker when the music is loud, quicker still while it builds up and while a drop drives
-        // it, never still while it plays
-        val hurry = min(1f, reach) * (LivingField.GATHER_PACE * gathered + LivingField.DRIVE_PACE * driven)
-        drift += dt * pace * (0.55f + 0.9f * max(shown[MusicLevels.BASS], shown[MusicLevels.MID]) + hurry)
-        if (turn < 1f) {
-            turn = min(1f, turn + dt / LivingField.COVER_TURN)
-            val by = LivingField.eased(turn)
-            for (i in colors.indices) colors[i] = LivingField.between(turnedFrom[i], wanted[i], by)
-        }
     }
 
     /** What is being heard at a moment, for [moveTo] to ask at each of its steps: the levels as [step] takes them, or null for nothing to go by. */
@@ -978,10 +1002,18 @@ class LivingMotion(val columns: Int = LivingField.ACROSS, val rows: Int = Living
      * The colours as the last cover wants them, at once: for when the picture comes back on
      * screen. Covers go on arriving while it is off ([turnTo]) and nothing steps, so it used to
      * come back in the colours of whatever song it was showing when it left, and then turn.
+     *
+     * With [hold], the music too is kept as it was shown until the first fresh levels ([step]).
+     * Nothing is measured while the picture is off screen (LevelTap), and what is heard as it
+     * comes back was handed to the output before the measuring started again, so for a moment there
+     * is nothing to go by. Stepped as music with no levels, every patch fell back to rest and rose
+     * again when the levels came: the picture went flat and came back each time the app was left
+     * and come back to, and each time the player was opened (his report of 6 Dec 2026, about 17:45).
      */
-    fun arrive() {
+    fun arrive(hold: Boolean = false) {
         wanted.copyInto(colors)
         turn = 1f
+        held = if (hold) LivingField.HOLD_SECONDS else 0f
     }
 
     /** Straight to rest, with the cover's colours as they are: for when nothing is to move at all. */

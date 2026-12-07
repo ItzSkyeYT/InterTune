@@ -23,6 +23,8 @@ fun EmptyPlaceholder(
     @DrawableRes icon: Int,
     text: String,
     modifier: Modifier = Modifier,
+    /** A button under the words, for the way to fill what is empty; null for none. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -43,6 +45,11 @@ fun EmptyPlaceholder(
             text = text,
             style = MaterialTheme.typography.bodyLarge
         )
+
+        if (action != null) {
+            Spacer(Modifier.height(16.dp))
+            action()
+        }
     }
 }
 
@@ -51,6 +58,8 @@ fun EmptyPlaceholder(
     icon: ImageVector,
     text: String,
     modifier: Modifier = Modifier,
+    /** A button under the words, for the way to fill what is empty; null for none. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -71,5 +80,10 @@ fun EmptyPlaceholder(
             text = text,
             style = MaterialTheme.typography.bodyLarge
         )
+
+        if (action != null) {
+            Spacer(Modifier.height(16.dp))
+            action()
+        }
     }
 }

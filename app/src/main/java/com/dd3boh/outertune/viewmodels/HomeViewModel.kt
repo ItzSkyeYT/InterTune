@@ -564,6 +564,7 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
             lastEngineBuildAt = 0L
             tidyRows()
+            letKeptRowGo()
             refresh()
         }
     }
@@ -1044,6 +1045,7 @@ class HomeViewModel @Inject constructor(
      */
     fun quickPicksShown(source: Int, songs: List<MediaMetadata>, kept: Boolean = false, ytSongs: List<SongItem>? = null) {
         val ids = songs.map { it.id }
+        if (kept) holdKeptRow()
         if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)
         if (kept && (source == 2 || source == 3)) return
         if (ids.isEmpty() || ids == shownBuildIds) return
@@ -1222,6 +1224,29 @@ class HomeViewModel @Inject constructor(
      */
     val keptQuickPicks = MutableStateFlow<KeptQuickPicks.Row?>(null)
     val keptQuickPicksRead = MutableStateFlow(!Unreleased.KEPT_QUICK_PICKS)
+
+    /**
+     * His pick of 4 Dec 2026 (Unreleased.KEPT_QUICK_PICKS): once the kept row is on screen it stays for the whole visit,
+     * and the row this start builds is kept for the next start instead of taking its place (nothing moves; the row is one
+     * visit old). What the listener does to ask for a new row (a pull, a chip, a setting: a forced load; or a song
+     * excluded) lets it go once that load has finished, so the new row comes in one step. Automatic rebuilds never do.
+     */
+    val keptRowHeld = MutableStateFlow(false)
+    private var keptRowLetGo = false
+    private var keptRowGoesAfterLoad = false
+
+    private fun holdKeptRow() {
+        if (Unreleased.KEPT_QUICK_PICKS && !keptRowLetGo) keptRowHeld.value = true
+    }
+
+    private fun letKeptRowGo() {
+        if (keptRowHeld.value) keptRowGoesAfterLoad = true else keptRowLetGo = true
+    }
+
+    /** The row this load settled, kept for the next start while the kept one is held on screen ([keptRowHeld]). */
+    fun keepForNextStart(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
+        if (Unreleased.KEPT_QUICK_PICKS) keepShown(shownSource, ids, ytSongs)
+    }
 
     /**
      * The last feed's mood chips (Podcasts, Energize...), drawn above Quick picks until this feed's come, in the same
@@ -1834,6 +1859,7 @@ class HomeViewModel @Inject constructor(
      * both this watcher and pull to refresh permanently.
      */
     fun refresh(force: Boolean = false, localOnly: Boolean = false) {
+        if (force) letKeptRowGo()
         if (isRefreshing.value) {
             // Force first: the loop reads pendingRefresh and then the force, so written the other way
             // round a pull landing in between ran as an unforced pass, which the back-off can skip.
@@ -1865,6 +1891,12 @@ class HomeViewModel @Inject constructor(
                 } while (pendingRefresh)
             } finally {
                 isRefreshing.value = false
+                // A row the listener asked for has come: the kept one lets go now, in one step (keptRowHeld).
+                if (keptRowGoesAfterLoad) {
+                    keptRowGoesAfterLoad = false
+                    keptRowLetGo = true
+                    keptRowHeld.value = false
+                }
                 // Backstop. load() drops it as soon as Quick picks settles; this catches the
                 // paths that return before reaching that point.
                 refreshIndicator.value = false

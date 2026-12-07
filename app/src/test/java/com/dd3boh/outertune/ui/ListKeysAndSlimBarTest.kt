@@ -40,6 +40,21 @@ class ListKeysAndSlimBarTest {
     }
 
     @Test
+    fun `a shelf's More page and the account's lists show an item YouTube lists twice once`() {
+        // #382 (6 Dec 2026): a grid keyed by the item's id got the same album twice from YouTube and closed the app
+        // ("Key MPREb_... was already used"). The copy is left out where the list is made, as on the artist's page.
+        fun viewModel(name: String) = File("src/main/java/com/dd3boh/outertune/viewmodels/$name").readText()
+        assertTrue(viewModel("BrowseViewModel.kt").contains("result.items.flatMap { it.items }.distinctBy { it.id }"))
+        val account = viewModel("AccountViewModel.kt")
+        for (kind in listOf("PlaylistItem", "AlbumItem", "ArtistItem")) {
+            assertTrue("$kind", account.contains("it.items.filterIsInstance<$kind>().distinctBy { it.id }"))
+        }
+        // The grids still key by the id alone, which is why the lists must not repeat one.
+        assertTrue(read("ui/screens/BrowseScreen.kt").contains("key = { it.id }"))
+        assertEquals(3, Regex("""key = \{ it\.id \}""").findAll(read("ui/screens/AccountScreen.kt")).count())
+    }
+
+    @Test
     fun `a song in two days of the remote history does not key two rows the same`() {
         val history = read("ui/screens/HistoryScreen.kt")
         assertTrue(history.contains("historyPage?.sections?.forEachIndexed { sectionIndex, section ->"))
