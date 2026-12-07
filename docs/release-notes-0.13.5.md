@@ -24,7 +24,7 @@ This update gets InterTune ready for 0.14's new recommendations and fixes a cras
 - Removing a download could delete your own file of that song, from yt-dlp for example. InterTune now deletes only the files it saved itself.
 - A car stereo, a watch or another app browsing InterTune could close it.
 - On Android 10, the search's keyboard closed by itself while a song was in the player.
-- On some phones InterTune closed when it couldn't keep the phone awake. It now plays without it.
+- On some phones InterTune closed when it couldn't keep the phone awake. It now plays and casts without it.
 - Wired headphones that cut out for a moment left the music paused.
 - Casting to some DLNA devices stopped working.
 - A song's play count could show up as its artist.
