@@ -30,7 +30,7 @@ class EpisodeProgressTest {
     }
 
     @Test
-    fun `nowhere to carry on from: no place, played, a glance, or nearly the end`() {
+    fun `nowhere to carry on from with no place, once played, after a glance, or near the end`() {
         assertNull(EpisodeProgress.resumeAt(null, 0L))
         assertNull(EpisodeProgress.resumeAt(place(12 * min, playedAt = 5L), 0L))
         assertNull(EpisodeProgress.resumeAt(place(4_999L), 0L))
