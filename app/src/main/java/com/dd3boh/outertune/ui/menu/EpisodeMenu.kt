@@ -95,7 +95,9 @@ fun EpisodeMenu(
 
     HorizontalDivider()
 
+    // A song's kind: the entries a listener hid in songs' menus (MENU_CHOICES) stay hidden here, Share among them.
     GridMenu(
+        kind = MenuKind.SONG,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,
@@ -209,7 +211,9 @@ fun PodcastMenu(
 
     HorizontalDivider()
 
+    // A playlist's kind: a podcast is a playlist to YouTube, and its menu's entries are hidden as a playlist's are.
     GridMenu(
+        kind = MenuKind.PLAYLIST,
         contentPadding = PaddingValues(
             start = 8.dp,
             top = 8.dp,

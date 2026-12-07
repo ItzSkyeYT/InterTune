@@ -173,107 +173,105 @@ fun SelectionMediaMetadataMenu(
             showChooseQueueDialog = true
         }
 
-        // A selection of episodes only has none of these (Unreleased.PODCASTS); with songs, they act on the songs.
-        if (songs.isNotEmpty()) {
-            GridMenuItem(
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                title = R.string.add_to_playlist
-            ) {
-                showChoosePlaylistDialog = true
-            }
-
-            if (!allLocal) {
-                if (allInLibrary) {
-                    GridMenuItem(
-                        icon = Icons.Rounded.LibraryAddCheck,
-                        title = R.string.remove_all_from_library
-                    ) {
-                        database.transaction {
-                            songs.forEach { song ->
-                                // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
-                                ActivityLog.unlikeNow(context, this, song.id)
-                                toggleInLibrary(song.id, null)
-                            }
-                        }
-                        // As the other removals do: the songs leave the list they were picked in, and the
-                        // sheet left open over a "0/0 selected" bar looked as if nothing had happened.
-                        onDismiss()
-                        clearAction()
-                    }
-                } else {
-                    GridMenuItem(
-                        icon = Icons.Rounded.LibraryAdd,
-                        title = R.string.add_all_to_library
-                    ) {
-                        database.transaction {
-                            songs.forEach { song ->
-                                if (!song.isLocal) {
-                                    // A song InterTune has not stored yet (picked on an online
-                                    // playlist or an artist's page) has no row, and toggleInLibrary is
-                                    // an update. insert ignores a row that already exists.
-                                    insert(song)
-                                    toggleInLibrary(song.id, LocalDateTime.now())
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            GridMenuItem(
-                icon = if (allLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                tint = { if (allLiked) MaterialTheme.colorScheme.error else LocalContentColor.current },
-                title = if (allLiked) R.string.action_remove_like_all else R.string.action_like_all,
-            ) {
-                database.query {
-                    // A song not stored yet has no row, so the update below would land on nothing and
-                    // the like would reach YouTube only. insert ignores rows that already exist.
-                    songs.filterNot { it.isLocal }.forEach { insert(it) }
-                    // The stored rows, toggled, and not ones rebuilt from the selection's metadata.
-                    // Those have no download date and, for a YouTube song, no library date, so
-                    // writing them back took every song liked this way out of the library and made
-                    // downloaded ones read as not downloaded. Picked by their stored like as well,
-                    // so a selection that has gone stale cannot flip one the wrong way.
-                    val stored = songs.map { it.id }.chunked(500)
-                        .flatMap { songEntitiesByIds(it) }
-                        .associateBy { it.id }
-                    val songs = songs.map { stored[it.id] ?: it.toSongEntity() }
-                    // toggleLike sends each like to YouTube itself. A likeSong after it sent it again.
-                    if (allLiked) {
-                        val unliked = songs.filter { it.liked }.map { it.toggleLike() }
-                        // Each like taken back, recorded for the 0.14 engine before its write (0.13.5).
-                        unliked.forEach { ActivityLog.unlikeNow(context, this, it.id); update(it) }
-                        // Takes back the downloads the liked-songs setting made, when its switch says so (LikedDownloads).
-                        downloadUtil.autoDownloadOnLike(unliked)
-                    } else {
-                        val newlyLiked = songs.filter { !it.liked }
-                            .map { it.toggleLike() }
-                        newlyLiked.forEach { s ->
-                            update(s)
-                        }
-                        // One batch call, so liking a large selection fires a single Wi-Fi warning
-                        // rather than one per song.
-                        downloadUtil.autoDownloadOnLike(newlyLiked)
-                    }
-                }
-            }
-
-            DownloadGridMenu(
-                state = downloadState,
-                onDownload = {
-                    val songs = songs.filterNot { it.isLocal }
-                    // A finished download is recorded by an update on the song's row, so a song not
-                    // stored yet needs one first, as YouTubePlaylistMenu's Download does.
-                    database.transaction {
-                        songs.forEach(::insert)
-                    }
-                    downloadUtil.download(songs)
-                },
-                onRemoveDownload = {
-                    showRemoveDownloadDialog = true
-                }
-            )
+        // A selection of episodes only has none of these four (Unreleased.PODCASTS); with songs, they act on the songs.
+        if (songs.isNotEmpty()) GridMenuItem(
+            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            title = R.string.add_to_playlist
+        ) {
+            showChoosePlaylistDialog = true
         }
+
+        if (!allLocal && songs.isNotEmpty()) {
+            if (allInLibrary) {
+                GridMenuItem(
+                    icon = Icons.Rounded.LibraryAddCheck,
+                    title = R.string.remove_all_from_library
+                ) {
+                    database.transaction {
+                        songs.forEach { song ->
+                            // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                            ActivityLog.unlikeNow(context, this, song.id)
+                            toggleInLibrary(song.id, null)
+                        }
+                    }
+                    // As the other removals do: the songs leave the list they were picked in, and the
+                    // sheet left open over a "0/0 selected" bar looked as if nothing had happened.
+                    onDismiss()
+                    clearAction()
+                }
+            } else {
+                GridMenuItem(
+                    icon = Icons.Rounded.LibraryAdd,
+                    title = R.string.add_all_to_library
+                ) {
+                    database.transaction {
+                        songs.forEach { song ->
+                            if (!song.isLocal) {
+                                // A song InterTune has not stored yet (picked on an online
+                                // playlist or an artist's page) has no row, and toggleInLibrary is
+                                // an update. insert ignores a row that already exists.
+                                insert(song)
+                                toggleInLibrary(song.id, LocalDateTime.now())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (songs.isNotEmpty()) GridMenuItem(
+            icon = if (allLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            tint = { if (allLiked) MaterialTheme.colorScheme.error else LocalContentColor.current },
+            title = if (allLiked) R.string.action_remove_like_all else R.string.action_like_all,
+        ) {
+            database.query {
+                // A song not stored yet has no row, so the update below would land on nothing and
+                // the like would reach YouTube only. insert ignores rows that already exist.
+                songs.filterNot { it.isLocal }.forEach { insert(it) }
+                // The stored rows, toggled, and not ones rebuilt from the selection's metadata.
+                // Those have no download date and, for a YouTube song, no library date, so
+                // writing them back took every song liked this way out of the library and made
+                // downloaded ones read as not downloaded. Picked by their stored like as well,
+                // so a selection that has gone stale cannot flip one the wrong way.
+                val stored = songs.map { it.id }.chunked(500)
+                    .flatMap { songEntitiesByIds(it) }
+                    .associateBy { it.id }
+                val songs = songs.map { stored[it.id] ?: it.toSongEntity() }
+                // toggleLike sends each like to YouTube itself. A likeSong after it sent it again.
+                if (allLiked) {
+                    val unliked = songs.filter { it.liked }.map { it.toggleLike() }
+                    // Each like taken back, recorded for the 0.14 engine before its write (0.13.5).
+                    unliked.forEach { ActivityLog.unlikeNow(context, this, it.id); update(it) }
+                    // Takes back the downloads the liked-songs setting made, when its switch says so (LikedDownloads).
+                    downloadUtil.autoDownloadOnLike(unliked)
+                } else {
+                    val newlyLiked = songs.filter { !it.liked }
+                        .map { it.toggleLike() }
+                    newlyLiked.forEach { s ->
+                        update(s)
+                    }
+                    // One batch call, so liking a large selection fires a single Wi-Fi warning
+                    // rather than one per song.
+                    downloadUtil.autoDownloadOnLike(newlyLiked)
+                }
+            }
+        }
+
+        if (songs.isNotEmpty()) DownloadGridMenu(
+            state = downloadState,
+            onDownload = {
+                val songs = songs.filterNot { it.isLocal }
+                // A finished download is recorded by an update on the song's row, so a song not
+                // stored yet needs one first, as YouTubePlaylistMenu's Download does.
+                database.transaction {
+                    songs.forEach(::insert)
+                }
+                downloadUtil.download(songs)
+            },
+            onRemoveDownload = {
+                showRemoveDownloadDialog = true
+            }
+        )
 
         // The songs on the phone, converted to a format of your choice in a folder of your choice
         // (Unreleased.DOWNLOAD_FORMATS). The sheet names the ones that are not on the phone.

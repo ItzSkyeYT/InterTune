@@ -191,6 +191,8 @@ class ReleasedFlagsTest {
             setOf(
                 "ui/screens/AlbumScreen.kt", "viewmodels/AlbumViewModel.kt",
                 "ui/screens/playlist/LocalPlaylistScreen.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt",
+                // A podcast's page has the playlist page's head, under its big cover with it (Unreleased.PODCASTS).
+                "ui/screens/podcast/PodcastScreen.kt",
             ),
             readers("COVER_PAGES"),
         )
