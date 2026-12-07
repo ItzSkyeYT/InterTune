@@ -157,7 +157,7 @@ class TagLibScanner : MetadataScanner {
                 Log.v(EXTRACTOR_TAG,"Full output for: ${file.absolutePath} \n $allData")
             }
 
-            // Each tag read whole: its list as it is, ARTISTS before ARTIST, one value cut at the marks ticked.
+            // Each tag read whole: its list as it is, an ARTISTS list before ARTIST, one value cut at the marks ticked.
             if (rules != null) {
                 TagNames.artists(artistValues, artistsValues, rules).forEach { artistVal ->
                     artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))

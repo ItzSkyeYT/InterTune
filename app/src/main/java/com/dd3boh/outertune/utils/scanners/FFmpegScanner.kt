@@ -198,8 +198,8 @@ class FFmpegScanner() : MetadataScanner {
             ) else null
 
             if (rules != null) {
-                // Every text cut on its own (listed = false), ARTISTS before ARTIST: FFmpeg's own artist field is
-                // whichever of the two the file had last.
+                // Every text cut on its own (listed = false), an ARTISTS list before ARTIST: FFmpeg's own artist
+                // field is whichever of the two the file had last.
                 TagNames.artists(listOfNotNull(rawArtists) + artistTexts, artistsTexts, rules, listed = false).forEach { artistVal ->
                     artistList.add(ArtistEntity(ArtistEntity.generateArtistId(), artistVal, isLocal = true))
                 }

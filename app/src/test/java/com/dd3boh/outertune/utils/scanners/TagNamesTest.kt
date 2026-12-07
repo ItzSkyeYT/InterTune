@@ -56,8 +56,11 @@ class TagNamesTest {
         assertEquals(listOf("Daft Punk", "Pharrell Williams"), artists("Daft Punk feat. Pharrell Williams"))
         assertEquals(listOf("Eminem", "Rihanna"), artists("Eminem ft. Rihanna"))
         assertEquals(listOf("Major Lazer", "MØ"), artists("Major Lazer featuring MØ"))
-        assertEquals(listOf("Rihanna", "Drake"), artists("Rihanna Feat Drake"))
+        assertEquals(listOf("Rihanna", "Drake"), artists("Rihanna FEAT. Drake"))
         assertEquals(listOf("Gorillaz", "De La Soul", "Gruff Rhys"), artists("Gorillaz feat. De La Soul; Gruff Rhys"))
+        // With no space after the dot, as every reader cut it before.
+        assertEquals(listOf("Eminem", "Rihanna"), artists("Eminem ft.Rihanna"))
+        assertEquals(listOf("Daft Punk", "Pharrell Williams"), artists("Daft Punk feat.Pharrell Williams"))
         assertEquals(listOf("Rock", "Pop"), genres("Rock; Pop"))
     }
 
@@ -65,13 +68,21 @@ class TagNamesTest {
     fun `a feat in brackets takes its brackets with it`() {
         assertEquals(listOf("Daft Punk", "Pharrell Williams"), artists("Daft Punk (feat. Pharrell Williams)"))
         assertEquals(listOf("Daft Punk", "Pharrell Williams"), artists("Daft Punk [ft. Pharrell Williams]"))
+        assertEquals(listOf("Daft Punk", "Pharrell Williams"), artists("Daft Punk (featuring Pharrell Williams)"))
     }
 
     @Test
-    fun `feat inside a word or at the end of a name cuts nothing`() {
+    fun `feat or ft without a dot is part of a name wherever it stands`() {
         assertEquals(listOf("Little Feat"), artists("Little Feat"))
         assertEquals(listOf("Daft Punk"), artists("Daft Punk"))
         assertEquals(listOf("Aftermath"), artists("Aftermath"))
+        // Followed by more of the tag: the first reading of feat. cut "Little" off these.
+        assertEquals(listOf("Little Feat & Friends"), artists("Little Feat & Friends"))
+        assertEquals(listOf("Little Feat with Emmylou Harris"), artists("Little Feat with Emmylou Harris"))
+        assertEquals(listOf("Little Feat", "Bonnie Raitt"), artists("Little Feat feat. Bonnie Raitt"))
+        assertEquals(listOf("Juniel", "FT Island"), artists("Juniel feat. FT Island"))
+        // Nor is a feat with no dot cut between two names: no reader cut it before either.
+        assertEquals(listOf("Rihanna Feat Drake"), artists("Rihanna Feat Drake"))
     }
 
     // ---- clean-up ----
@@ -99,14 +110,35 @@ class TagNamesTest {
     }
 
     @Test
-    fun `Picard's ARTISTS wins over its ARTIST`() {
+    fun `Picard's ARTISTS list wins over its ARTIST`() {
         // Picard writes ARTIST as a credit and ARTISTS as the list: two artists, not the credit as a third.
         assertEquals(
             listOf("Calvin Harris", "Dua Lipa"),
             TagNames.artists(listOf("Calvin Harris & Dua Lipa"), listOf("Calvin Harris", "Dua Lipa"), default),
         )
-        // An ARTISTS tag of one value is cut like any single value.
-        assertEquals(listOf("Calvin Harris", "Dua Lipa"), TagNames.artists(listOf("x"), listOf("Calvin Harris; Dua Lipa"), default))
+        // An ARTISTS tag of one value, in a file with no ARTIST, is cut like any single value.
+        assertEquals(listOf("Calvin Harris", "Dua Lipa"), TagNames.artists(emptyList(), listOf("Calvin Harris; Dua Lipa"), default))
+    }
+
+    @Test
+    fun `an ARTISTS tag of one value gives way to the ARTIST credit`() {
+        // Picard in ID3v2.3 joins the list with "/" in one value: read as a name it lost both artists.
+        assertEquals(
+            listOf("Daft Punk", "Pharrell Williams"),
+            TagNames.artists(listOf("Daft Punk feat. Pharrell Williams"), listOf("Daft Punk/Pharrell Williams"), default),
+        )
+        // And never cut at "/": AC/DC stays one, in both tags.
+        assertEquals(listOf("AC/DC"), TagNames.artists(listOf("AC/DC"), listOf("AC/DC"), default))
+        assertEquals(listOf("AC/DC"), TagNames.artists(emptyList(), listOf("AC/DC"), default))
+        // FFmpeg's text of an ARTISTS list of two is a list too; of one, it gives way as well.
+        assertEquals(
+            listOf("Simon & Garfunkel", "Art Garfunkel"),
+            TagNames.artists(listOf("x"), listOf("Simon & Garfunkel;Art Garfunkel"), default, listed = false),
+        )
+        assertEquals(
+            listOf("Daft Punk", "Pharrell Williams"),
+            TagNames.artists(listOf("Daft Punk feat. Pharrell Williams"), listOf("Daft Punk/Pharrell Williams"), default, listed = false),
+        )
     }
 
     @Test

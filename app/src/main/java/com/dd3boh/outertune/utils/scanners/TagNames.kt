@@ -19,7 +19,7 @@ import com.dd3boh.outertune.utils.get
  * (ArtistCredit.fromTag): Simon & Garfunkel was two artists, Earth, Wind & Fire three, and R&B the genres R and
  * B (PhatDawg's duplicates, 14 Nov 2026). The leading players read tags another way, and this is theirs:
  * - a file that lists its artists one by one (ID3v2.4, Vorbis comments, MP4) is read as it is, each value one
- *   name, and its ARTISTS tag wins over ARTIST (Navidrome, Picard's tags);
+ *   name, and a list in its ARTISTS tag wins over ARTIST (Navidrome, Picard's tags);
  * - a single value is cut only at the marks ticked under Settings > Local media > Split artists at, ";" and
  *   feat. or ft. by default, never at "&" or "," unless asked (Navidrome's defaults, Auxio's "Multi-value
  *   separators", Poweramp's "Symbols to split multiple artists");
@@ -40,9 +40,11 @@ object TagNames {
         SEMICOLON(";"),
 
         /**
-         * The words feat, feat., ft, ft. and featuring, in any capitals, with a space on each side or a bracket
-         * before: "Daft Punk feat. Pharrell Williams", "Daft Punk (feat. Pharrell Williams)". Little Feat and Daft
-         * Punk are never cut: no word stands on its own there.
+         * feat. and ft. with their dot, and the word featuring, in any capitals, after a space or an opening bracket:
+         * "Daft Punk feat. Pharrell Williams", "Daft Punk (feat. Pharrell Williams)", "Eminem ft.Rihanna". Without a
+         * dot the word is part of a name, wherever it stands: "Little Feat & Friends", "Little Feat feat. Bonnie
+         * Raitt" (Little Feat and Bonnie Raitt), "Juniel feat. FT Island". Every reader cut at feat. and ft. before
+         * (ArtistCredit.fromTag); featuring is new.
          */
         FEAT("feat"),
 
@@ -73,7 +75,7 @@ object TagNames {
     private val CUTS: Map<Mark, Regex> = mapOf(
         Mark.SEMICOLON to Regex(";"),
         // Group 1 is the bracket before the word, when there is one: its closing one goes with it.
-        Mark.FEAT to Regex("""(?:\s+|\s*([(\[])\s*)(?:featuring|feat\.?|ft\.?)(?=\s)""", RegexOption.IGNORE_CASE),
+        Mark.FEAT to Regex("""(?:\s+|\s*([(\[])\s*)(?:featuring(?=\s)|feat\.|ft\.)""", RegexOption.IGNORE_CASE),
         Mark.AMPERSAND to Regex("""(?<=\s)&(?=\s)"""),
         Mark.COMMA to Regex(","),
         Mark.SLASH to Regex("/"),
@@ -81,16 +83,24 @@ object TagNames {
     )
 
     /**
-     * The artists of a file: [artistsValues], its ARTISTS tag, when it has one, else [artistValues], its ARTIST
-     * tag. Two values or more are the file's own list, each value one name, never cut. One value is cut by
-     * [rules] ([split]).
+     * The artists of a file, from the values of its ARTIST tag, [artistValues], and of its ARTISTS tag,
+     * [artistsValues]. A list is the file's own, each value one name, never cut: ARTISTS of two values or more, else
+     * ARTIST of two or more. Otherwise the one ARTIST value is cut by [rules] ([split]). An ARTISTS tag of one value
+     * is read only when the file has no ARTIST: it can be a whole list in one text, which no mark may cut without
+     * cutting AC/DC (Picard joins the list with "/" in ID3v2.3: "Daft Punk/Pharrell Williams", where ARTIST reads
+     * "Daft Punk feat. Pharrell Williams").
      *
      * @param listed false where each value is a whole tag with its values written out in one text, as FFmpeg
-     *   gives them ("A;B" for two values): each is then cut by [rules] too.
+     *   gives them ("A;B" for two values): an ARTISTS text is then a list when it holds two values, and each ARTIST
+     *   text is cut by [rules].
      */
     fun artists(artistValues: List<String>, artistsValues: List<String>, rules: Rules, listed: Boolean = true): List<String> {
-        val chosen = artistsValues.filter { it.isNotBlank() }.ifEmpty { artistValues.filter { it.isNotBlank() } }
-        return if (listed && chosen.size > 1) tidy(chosen) else tidy(chosen.flatMap { split(it, rules) })
+        val artist = artistValues.filter { it.isNotBlank() }
+        val artists = artistsValues.filter { it.isNotBlank() }
+        val list = if (listed) artists else artists.flatMap { it.split(';') }.filter { it.isNotBlank() }
+        if (list.size > 1) return tidy(list)
+        val one = artist.ifEmpty { artists }
+        return if (listed && one.size > 1) tidy(one) else tidy(one.flatMap { split(it, rules) })
     }
 
     /**
