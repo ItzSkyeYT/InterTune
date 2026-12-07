@@ -1203,6 +1203,17 @@ class QueueStartTest {
         assertEquals(listOf("L from the top"), service.heard)
     }
 
+    @Test
+    fun `a position played without resuming starts from the top and leaves the queue no resume point`() = runBlocking {
+        // The Living blur sample's play, in every build: a position, and no resuming.
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "Sample", items = listOf(song("S")), position = 60_000L))
+
+        assertEquals(listOf("S from the top"), service.heard)
+        // What the saved queue would bring back after a crash: nothing part way in.
+        assertEquals(C.TIME_UNSET, service.queues.single().lastSongPos)
+    }
+
     // What runs right before the player is told to start (Mix links the queue to its playlist there).
 
     @Test
