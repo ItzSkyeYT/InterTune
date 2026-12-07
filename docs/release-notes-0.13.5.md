@@ -10,13 +10,17 @@ This update gets InterTune ready for 0.14's new recommendations and fixes a cras
 - If InterTune ever has to move away from GitHub, its website or Discord, the app will follow it by itself.
 - The setting that keeps InterTune alive now says what it does: "Keep InterTune running in the background".
 - In your Recap, "Only on InterTune" shows each song you named by ear as a ticket.
+- Import from another app is now in the Library too: in the Playlists menu and in the new playlist dialog.
 
 ## Fixed
 
 - Swiping InterTune away while playing or casting could make it crash half a minute later.
 - On some custom Android 15 builds, InterTune closed as a song started.
+- A shelf's More page or your account's lists could close the app when YouTube listed the same album twice.
 - Signed in, some age-restricted songs failed to play even with an account old enough. Signed out, they now offer to log in.
 - Songs could fail to play when YouTube's server for them didn't answer. InterTune now asks a second one.
+- On some phones a song stopped partway when the phone's Opus decoder failed. It now carries on from the same place.
+- When YouTube turned InterTune away song after song, songs could stay unplayable. InterTune now tries YouTube Music's web player again every few minutes.
 - Removing a download could delete your own file of that song, from yt-dlp for example. InterTune now deletes only the files it saved itself.
 - A car stereo, a watch or another app browsing InterTune could close it.
 - On Android 10, the search's keyboard closed by itself while a song was in the player.
@@ -31,3 +35,5 @@ This update gets InterTune ready for 0.14's new recommendations and fixes a cras
 - Report a problem now says in plain words why the music paused, like "the headphones or speaker disconnected".
 - A room's QR code opens the join page on a phone without InterTune.
 - "Show all contributors" opened OuterTune's list instead of InterTune's.
+- The living blur went flat for a moment when you came back to the app or opened the player.
+- Long screenshots of a list showed the tab bar or the mini player halfway down, or some rows twice.
