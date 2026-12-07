@@ -16,6 +16,12 @@ class ListQueue(
     val mixPlaylistId: String? = null,
     /** The song at [startIndex] was picked out of the list: see [Queue.songPicked]. */
     override val songPicked: Boolean = false,
+    /**
+     * The list this queue is started from, for Smart Shuffle (Unreleased.SMART_SHUFFLE): one of SmartShuffle's keys, a
+     * playlist, Liked songs, an album or a list from YouTube, whose plus keeps a song in it. Null for any other start,
+     * which gets no third step of the shuffle button. Passed only with the flag on.
+     */
+    val smartList: String? = null,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
     override suspend fun getInitialStatus() = Queue.Status(title, items, startIndex, position)

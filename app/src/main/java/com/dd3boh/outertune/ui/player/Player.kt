@@ -1889,18 +1889,20 @@ fun BottomSheetPlayer(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+                            // With Smart Shuffle (Unreleased.SMART_SHUFFLE) a third look, in the same place and size.
+                            val shuffleStep by playerConnection.shuffleStep.collectAsState()
                             // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
                             val orderHeld by rememberOrderHeld(playerConnection)
 
                             Box(modifier = Modifier.weight(1f)) {
                                 // Off is the plain shuffle icon, on stands on repeat's lit box (ShuffleLook, 19 Nov 2026).
                                 ShuffleButton(
-                                    on = shuffleModeEnabled,
+                                    step = shuffleStep,
                                     modifier = Modifier
                                         .size(transportIconSize)
                                         .padding(4.dp)
                                         .align(Alignment.Center)
-                                        .named(shuffleName(shuffleModeEnabled)),
+                                        .named(shuffleName(shuffleStep)),
                                     color = onBackgroundColor,
                                     // Shown disabled while this phone only listens in a room (RoomListen).
                                     enabled = !orderHeld,

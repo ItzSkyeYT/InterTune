@@ -85,6 +85,7 @@ import com.dd3boh.outertune.constants.SpatialAudioKey
 import com.dd3boh.outertune.constants.SpatialAudioMode
 import androidx.compose.material.icons.rounded.AutoAwesome
 import com.dd3boh.outertune.constants.AdaptiveQueueModeKey
+import com.dd3boh.outertune.constants.SmartShuffleKey
 import com.dd3boh.outertune.constants.isOn
 import com.dd3boh.outertune.constants.AdaptiveQueueMode
 import androidx.compose.material.icons.rounded.AccountCircle
@@ -736,6 +737,26 @@ fun ColumnScope.AdaptiveQueueFrag() {
         icon = { Icon(Icons.Rounded.AutoAwesome, null) },
         checked = mode.isOn,
         onCheckedChange = { onModeChange(if (it) AdaptiveQueueMode.AUTOPLAY_ONLY else AdaptiveQueueMode.OFF) },
+    )
+}
+
+/**
+ * Smart Shuffle's switch (Unreleased.SMART_SHUFFLE), under Keep radios up to date: on, the shuffle button has a third
+ * step while a playlist or an album plays, which mixes songs that fit into the queue (playback/SmartShuffle.kt). Off
+ * until it is turned on, unlike Spotify's: a playlist is what the person put in it (his rule of 5 Dec 2026). Composed
+ * only with the flag on. Turned off, its songs leave every queue, and shuffle stays as it is.
+ */
+@Composable
+fun ColumnScope.SmartShuffleFrag() {
+    val (enabled, onEnabledChange) = rememberPreference(SmartShuffleKey, defaultValue = false)
+
+    ExplainedSwitchPreference(
+        title = stringResource(R.string.smart_shuffle),
+        modifier = Modifier.settingRow(R.string.smart_shuffle),
+        explanation = stringResource(R.string.smart_shuffle_explain),
+        icon = { Icon(painterResource(R.drawable.shuffle_smart), null) },
+        checked = enabled,
+        onCheckedChange = onEnabledChange,
     )
 }
 

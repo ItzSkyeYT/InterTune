@@ -42,7 +42,7 @@ class LongPressLabelTest {
 
     @Test
     fun `the queue's shuffle and repeat say their name and state`() {
-        for (name in listOf("shuffleName(shuffleModeEnabled)", "repeatName(repeatMode)")) {
+        for (name in listOf("shuffleName(shuffleStep)", "repeatName(repeatMode)")) {
             assertTrue(name, queue.contains("LongPressLabel($name, Modifier.align(Alignment.Center)) {"))
             assertTrue("$name is also its accessible name", queue.contains(".named($name)"))
         }

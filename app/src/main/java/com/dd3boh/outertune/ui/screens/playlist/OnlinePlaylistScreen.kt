@@ -104,6 +104,7 @@ import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FailedNote
@@ -543,6 +544,7 @@ fun OnlinePlaylistScreen(
                                 playlistId = playEndpoint.playlistId,
                                 title = playlist.title,
                                 items = songs.map { it.toMediaMetadata() },
+                                smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                             ),
                             origin = PlayOrigin.PLAYLIST,
                         )
@@ -571,6 +573,7 @@ fun OnlinePlaylistScreen(
                                 title = playlist.title,
                                 items = songs.map { it.toMediaMetadata() },
                                 startShuffled = true,
+                                smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                             ),
                             origin = PlayOrigin.PLAYLIST,
                         )
@@ -738,6 +741,7 @@ fun OnlinePlaylistScreen(
                                                             .indexOfFirst { it.first == index }
                                                             .coerceAtLeast(0),
                                                         songPicked = true,
+                                                        smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                                                     ),
                                                     origin = PlayOrigin.PLAYLIST,
                                                 )

@@ -29,6 +29,7 @@ import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.SmartShuffle
 import androidx.compose.ui.graphics.painter.Painter
 
 /**
@@ -90,6 +91,16 @@ internal object ShuffleLook {
         if (on || litBox) R.drawable.shuffle_on else R.drawable.shuffle_off
 
     fun lit(on: Boolean, litBox: Boolean = Unreleased.REPEAT_LIT_BOX): Boolean = litBox && on
+
+    /**
+     * Smart Shuffle's step (Unreleased.SMART_SHUFFLE): its third look is the shuffle arrows with a spark, on the same lit
+     * box, in the same place and size. Off and Shuffle look as they do above.
+     */
+    @DrawableRes
+    fun icon(step: SmartShuffle.Step): Int =
+        if (step == SmartShuffle.Step.SMART) R.drawable.shuffle_smart else icon(on = step != SmartShuffle.Step.OFF)
+
+    fun lit(step: SmartShuffle.Step): Boolean = lit(on = step != SmartShuffle.Step.OFF)
 }
 
 /** The shuffle button of the player and of the queue's bar, in [ShuffleLook]'s look; the rest as [RepeatButton]. */
@@ -101,6 +112,16 @@ internal fun ShuffleButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) = LitIconButton(painterResource(ShuffleLook.icon(on)), ShuffleLook.lit(on), color, enabled, modifier, onClick)
+
+/** The same button for Smart Shuffle's three steps (Unreleased.SMART_SHUFFLE), in [ShuffleLook]'s looks. */
+@Composable
+internal fun ShuffleButton(
+    step: SmartShuffle.Step,
+    color: Color,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) = LitIconButton(painterResource(ShuffleLook.icon(step)), ShuffleLook.lit(step), color, enabled, modifier, onClick)
 
 /** An icon that stands on the lit box while [lit], tinted [offColor] off it, dimmed while not [enabled]. */
 @Composable
