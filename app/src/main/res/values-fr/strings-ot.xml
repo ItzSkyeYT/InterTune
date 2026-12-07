@@ -3410,5 +3410,4 @@
     <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
     <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant. On réessaie au prochain titre.</string>
     <string name="smart_shuffle_offline" translatable="false">Rien à ajouter tant que vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
-    <string name="search_words_smart_shuffle" translatable="false">aléatoire, intelligente, mélange, suggestions</string>
 </resources>

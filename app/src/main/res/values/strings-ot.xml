@@ -3617,5 +3617,4 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="smart_shuffle_drop" translatable="false">Not this one</string>
     <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet. It\'ll try again at the next song.</string>
     <string name="smart_shuffle_offline" translatable="false">Nothing to mix in while you\'re offline. It\'ll try again once you\'re back.</string>
-    <string name="search_words_smart_shuffle" translatable="false">shuffle, smart, mix, suggestions</string>
 </resources>

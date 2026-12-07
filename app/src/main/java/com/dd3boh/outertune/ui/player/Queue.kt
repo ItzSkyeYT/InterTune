@@ -1433,8 +1433,8 @@ fun BoxScope.QueueContent(
         appScope.launch {
             delay(SMART_TICK_MS)
             playerConnection.service.smartKept(song)
-            // Its buttons fade out with the tick still on them.
-            delay(SMART_FADE_MS.toLong())
+            // Its buttons fade out with the tick still on them, and a little after, so the fade is never cut.
+            delay(SMART_FADE_MS + 100L)
             smartTicked = smartTicked - song.id
             smartKeeping = smartKeeping - song.id
         }

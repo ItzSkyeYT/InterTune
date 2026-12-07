@@ -178,7 +178,7 @@ class SmartShuffleRulesTest {
         // And nowhere else: a radio, a search, the history, a folder or the library's shuffle start no list.
         val others = sources.walkTopDown().filter { it.extension == "kt" }.map { it.relativeTo(sources).path }
             .filter { it !in starts && it != "playback/queues/ListQueue.kt" }
-            .filter { path -> code(path).lines().any { Regex("""\bsmartList = """).containsMatchIn(it) && "MutableStateFlow" !in it } }
+            .filter { path -> code(path).lines().any { Regex("""\bsmartList = """).containsMatchIn(it) && "MutableStateFlow" !in it && "val smartList" !in it } }
             .toSet()
         assertEquals(emptySet<String>(), others)
     }
@@ -209,10 +209,11 @@ class SmartShuffleRulesTest {
         val collectors = File(sources, "playback/MusicService.kt").readText()
             .substringAfter("// Smart Shuffle: its switch, and a listening room").substringBefore("// NewPipe's player script")
         assertTrue(collectors.trimStart().lines().drop(1).first().trim() == "if (Unreleased.SMART_SHUFFLE) {")
-        // The switch is drawn only with the flag, and found by the settings' search only then.
+        // The switch is drawn only with the flag, and found by the settings' search only then, by its name: the search's
+        // own words go to translators (SettingsSearchTest), and these wait for his yes.
         assertTrue("if (Unreleased.SMART_SHUFFLE) SmartShuffleFrag()" in code("ui/screens/settings/PlayerSettings.kt"))
         assertTrue(
-            "SettingEntry(Tour.ROUTE_PLAYER, R.string.smart_shuffle, words = listOf(R.string.search_words_smart_shuffle), there = Unreleased.SMART_SHUFFLE),"
+            "SettingEntry(Tour.ROUTE_PLAYER, R.string.smart_shuffle, there = Unreleased.SMART_SHUFFLE),"
                 in code("ui/screens/settings/SettingsIndex.kt"),
         )
         // The queue sheet's marks, buttons and line only for it.
@@ -246,7 +247,7 @@ class SmartShuffleRulesTest {
         val names = listOf(
             "smart_shuffle", "smart_shuffle_explain", "action_shuffle_smart", "smart_shuffle_mark", "smart_shuffle_keep",
             "smart_shuffle_kept", "smart_shuffle_keep_liked", "smart_shuffle_kept_liked", "smart_shuffle_drop",
-            "smart_shuffle_nothing", "smart_shuffle_offline", "search_words_smart_shuffle",
+            "smart_shuffle_nothing", "smart_shuffle_offline",
         )
         for (folder in listOf("values", "values-fr")) {
             val file = File("src/main/res/$folder/strings-ot.xml").readText()

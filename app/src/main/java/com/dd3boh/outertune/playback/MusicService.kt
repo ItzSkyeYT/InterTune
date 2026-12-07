@@ -6250,16 +6250,15 @@ class MusicService : MediaLibraryService(),
     /**
      * The plus on one of its songs in Liked songs: [id] liked, and never a like taken back (likeOn), where the heart's
      * toggle, run twice by a quick double tap, liked the song and then unliked it. A like it gave is heard as the
-     * heart's is, when the song is the one playing. Whether the song is liked now, false when it is not stored. Its row
-     * is written first. Never on the main thread.
+     * heart's is, when the song is the one playing; never in a listening room, which takes Smart Shuffle's songs out of
+     * the queue as it begins. Whether the song is liked now, false when it is not stored. Its row is written first.
+     * Never on the main thread.
      */
     fun smartLike(id: String): Boolean {
         if (!Unreleased.SMART_SHUFFLE) return false
         val turned = database.likeOn(id, downloadUtil) ?: return false
         if (turned && id == currentSong.value?.song?.id) {
             scope.launch {
-                // A song someone else put in a listening room's queue: the like is kept, and the queue takes nothing from it.
-                if (roomTeaches(id) == false) return@launch
                 heard.liked(id)
                 adaptiveChanged()
                 replanQueueTail(strong = true, like = true)
