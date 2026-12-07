@@ -3605,4 +3605,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- Smart Shuffle (Unreleased.SMART_SHUFFLE, #379): the shuffle button's third step, its marks and buttons in the queue, and its switch under Player and audio. Held from translators until he has approved the words, French beside them. -->
+    <string name="smart_shuffle" translatable="false">Smart Shuffle</string>
+    <string name="smart_shuffle_explain" translatable="false">Tap shuffle once more while a playlist or album plays, and songs that fit get mixed into the queue. They\'re marked, and your playlist doesn\'t change.</string>
+    <string name="action_shuffle_smart" translatable="false">Smart Shuffle on</string>
+    <string name="smart_shuffle_mark" translatable="false">Added by Smart Shuffle</string>
+    <string name="smart_shuffle_keep" translatable="false">Add to %1$s</string>
+    <string name="smart_shuffle_kept" translatable="false">Added to %1$s</string>
+    <string name="smart_shuffle_drop" translatable="false">Not this one</string>
+    <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet</string>
+    <string name="smart_shuffle_nothing_why" translatable="false">It\'ll try again at the next song.</string>
+    <string name="smart_shuffle_offline" translatable="false">You\'re offline. It\'ll try again once you\'re back.</string>
+    <string name="search_words_smart_shuffle" translatable="false">shuffle, smart, mix, suggestions</string>
 </resources>

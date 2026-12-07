@@ -3398,4 +3398,16 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- Smart Shuffle (Unreleased.SMART_SHUFFLE, #379): held from translators until he has approved the words, French beside the English. -->
+    <string name="smart_shuffle" translatable="false">Lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_explain" translatable="false">Appuyez encore une fois sur aléatoire quand une playlist ou un album joue, et des titres qui vont bien avec s\'ajoutent à la file d\'attente. Ils sont marqués, et votre playlist ne change pas.</string>
+    <string name="action_shuffle_smart" translatable="false">Lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_mark" translatable="false">Ajouté par la lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_keep" translatable="false">Ajouter à %1$s</string>
+    <string name="smart_shuffle_kept" translatable="false">Ajouté à %1$s</string>
+    <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
+    <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant</string>
+    <string name="smart_shuffle_nothing_why" translatable="false">On réessaie au prochain titre.</string>
+    <string name="smart_shuffle_offline" translatable="false">Vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
+    <string name="search_words_smart_shuffle" translatable="false">aléatoire, intelligente, mélange, suggestions</string>
 </resources>
