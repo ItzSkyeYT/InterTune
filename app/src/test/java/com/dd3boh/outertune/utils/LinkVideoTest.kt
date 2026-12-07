@@ -80,6 +80,19 @@ class LinkVideoTest {
     }
 
     @Test
+    fun `only a live said to be coming hasn't started, and one offline with no start to come is a live`() {
+        val upcoming = answer("upcoming")
+        // The same answer without isUpcoming: a live that ended with no recording, say. Never "hasn't started yet".
+        val ended = upcoming.copy(videoDetails = upcoming.videoDetails!!.copy(isUpcoming = null))
+        assertEquals(LinkVideo.Answer.Refused(LinkVideo.Why.LIVE), LinkVideo.from(ended, signedIn = false))
+        assertEquals(LinkVideo.Answer.Refused(LinkVideo.Why.LIVE), LinkVideo.from(ended.copy(videoDetails = null), signedIn = true))
+        // A premiere still to come, whatever the status says.
+        val lecture = answer("lecture")
+        val premiere = lecture.copy(videoDetails = lecture.videoDetails!!.copy(isUpcoming = true))
+        assertEquals(LinkVideo.Answer.Refused(LinkVideo.Why.NOT_STARTED), LinkVideo.from(premiere, signedIn = false))
+    }
+
+    @Test
     fun `an age-gated video is refused signed out, and offered signed in, where the account may be old enough`() {
         assertEquals(LinkVideo.Why.AGE_CHECK, whyOf("age"))
         val song = songOf("age", signedIn = true)
@@ -134,6 +147,21 @@ class LinkVideoTest {
         assertEquals(R.string.err_song_unavailable, LinkVideo.words(LinkVideo.Why.GONE, signedIn = false))
         // Said as a link that didn't open, with Retry.
         assertNull(LinkVideo.words(LinkVideo.Why.UNKNOWN, signedIn = false))
+    }
+
+    @Test
+    fun `each refusal a sign-in or another try gets past has that button, as the player's error card does`() {
+        // Signed out, the two lines that ask for a sign-in: Log in.
+        assertEquals(LinkVideo.Fix.SIGN_IN, LinkVideo.fix(LinkVideo.Why.AGE_CHECK, signedIn = false))
+        assertEquals(LinkVideo.Fix.SIGN_IN, LinkVideo.fix(LinkVideo.Why.TURNED_AWAY, signedIn = false))
+        // Signed in, a connection turned away passes in a while: Retry. The account was asked for its age already.
+        assertEquals(LinkVideo.Fix.RETRY, LinkVideo.fix(LinkVideo.Why.TURNED_AWAY, signedIn = true))
+        assertNull(LinkVideo.fix(LinkVideo.Why.AGE_CHECK, signedIn = true))
+        // Nothing on the phone changes a live, a video not started or one that's gone; a refusal nobody knows is said as a
+        // link that didn't open, with its own Retry.
+        for (why in listOf(LinkVideo.Why.LIVE, LinkVideo.Why.NOT_STARTED, LinkVideo.Why.GONE, LinkVideo.Why.UNKNOWN)) {
+            for (signedIn in listOf(false, true)) assertNull("$why $signedIn", LinkVideo.fix(why, signedIn))
+        }
     }
 
     @Test

@@ -203,13 +203,18 @@ class ReleasedFlagsTest {
         assertEquals(DEBUG_ONLY, flags["YOUTUBE_LINKS"])
         assertFalse("YOUTUBE_LINKS" in inEveryBuild)
         assertEquals(setOf("MainActivityUtils.kt", "ui/screens/search/SearchScreen.kt"), readers("YOUTUBE_LINKS"))
-        // Without it a link opens what it did (a web address that opens nothing, nothing; no time; a video YouTube Music
-        // doesn't carry, its line), the library's search keeps its rule, and the clipboard is never looked at.
-        assertWritten("MainActivityUtils.kt", "if (!Unreleased.YOUTUBE_LINKS || YouTubeLink.webAddressIn(uri.toString()) == null) return false")
+        // Without it a link opens what it did (a web address that opens nothing or a room's invite in the search, nothing
+        // new; no time; a video YouTube Music doesn't carry, its line), the library's search keeps its rule, and the
+        // clipboard is never looked at.
+        assertWritten("MainActivityUtils.kt", "if (!Unreleased.YOUTUBE_LINKS) return false")
         assertWritten("MainActivityUtils.kt", "val start = if (Unreleased.YOUTUBE_LINKS) YouTubeLink.startIn(uri.toString()) else null")
         assertWritten("MainActivityUtils.kt", "if (Unreleased.YOUTUBE_LINKS) {")
-        assertWritten("ui/screens/search/SearchScreen.kt", "if (Unreleased.YOUTUBE_LINKS && YouTubeLink.webAddressIn(it) != null) {")
-        assertWritten("ui/screens/search/SearchScreen.kt", "val copiedLink = if (Unreleased.YOUTUBE_LINKS) rememberCopiedLink() else null")
+        assertWritten(
+            "ui/screens/search/SearchScreen.kt",
+            "if (Unreleased.YOUTUBE_LINKS && (YouTubeLink.notOpenedIn(it) != null || (togetherAvailable && RoomCode.inviteIn(it) != null))) {",
+        )
+        // The clipboard's row, its look included, only inside this check (CopiedLinkTest).
+        assertWritten("ui/screens/search/SearchScreen.kt", "if (Unreleased.YOUTUBE_LINKS) {")
     }
 
     // ---- what went on for 0.11.5 ----

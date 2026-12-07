@@ -1450,7 +1450,8 @@ object Unreleased {
      * search for 3 minutes after the copy (CopiedLink, Chrome's rule), or shared to the app opens as before, and a video
      * YouTube Music doesn't carry opens the song menu made from YouTube's player answer (LinkVideo): Play, Download and the
      * rest, no Start radio, Share sending the youtube.com link. A time in the link (t=, start=) puts "Play from 1:30" in
-     * Play's place. A live, a video not started yet and a link that opens nothing each say so in one line.
+     * Play's place. A live, a video not started yet and a link that opens nothing each say so in one line, with Log in or
+     * Retry where one gets past it. A room's invite pasted in the search, or copied, joins its room.
      *
      * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside them.
      * Without the flag links do what they did, the clipboard is never looked at and no request is added. To ship: set this to

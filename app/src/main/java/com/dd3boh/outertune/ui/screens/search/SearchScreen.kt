@@ -30,6 +30,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -74,7 +75,9 @@ import com.dd3boh.outertune.constants.SearchSourceKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.entities.SearchHistory
+import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.ui.component.SearchBar
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.screens.Screens
 import com.dd3boh.outertune.utils.dataStore
@@ -91,6 +94,9 @@ import com.dd3boh.outertune.ui.utils.LocalLandscape
 import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Whether the search pill begins with a back arrow, and not with a magnifier.
@@ -202,8 +208,9 @@ fun SearchBarContainer(
     val onSearch: (String) -> Unit = {
         if (it.isNotEmpty()) {
             // A link opens what it links to in either search: in the library's, it searched the library for the address.
-            // Unreleased.YOUTUBE_LINKS: any web address goes the link's way there too, so one that opens nothing says so.
-            if (Unreleased.YOUTUBE_LINKS && YouTubeLink.webAddressIn(it) != null) {
+            // Unreleased.YOUTUBE_LINKS: a web address that opens nothing, and a room's invite, go the link's way there too: the
+            // first says so, the second joins its room. The app's own other pages keep the rule they had.
+            if (Unreleased.YOUTUBE_LINKS && (YouTubeLink.notOpenedIn(it) != null || (togetherAvailable && RoomCode.inviteIn(it) != null))) {
                 searchOnline(it)
             } else if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null) {
                 focusManager.clearFocus(true)
@@ -381,13 +388,37 @@ fun SearchBarContainer(
             focusRequester = searchBarFocusRequester,
         ) {
             Log.v("SearchBarContainer", "SB-2")
-            // A link copied in the last 3 minutes, over both searches while nothing is typed (CopiedLink, Chrome's way):
-            // a tap opens it as a pasted link, the arrow puts it in the field. Without the flag the clipboard is never looked at.
-            val copiedLink = if (Unreleased.YOUTUBE_LINKS) rememberCopiedLink() else null
-            if (copiedLink != null && query.text.isEmpty()) {
-                CopiedLinkRow(
-                    onOpen = { copiedLink.open()?.let(searchOnline) },
-                    onFill = { copiedLink.fill()?.let { onQueryChange(TextFieldValue(it, TextRange(it.length))) } },
+            // A link copied in the last 3 minutes, over both searches while nothing is typed (CopiedLink, Chrome's way): a tap
+            // opens it, the arrow puts it in the field. Without the flag the clipboard is never looked at.
+            if (Unreleased.YOUTUBE_LINKS) {
+                CopiedLinkSlot(
+                    offer = rememberCopiedLink(),
+                    shown = query.text.isEmpty(),
+                    // Read on the tap, a paste the person asked for, off the main thread. A link that opens something goes the
+                    // pasted link's way, an invite to its room. Anything else keeps the search open, the keyboard down so the
+                    // line shows, and says so: it's never searched as words or kept in the history.
+                    onOpen = { offer ->
+                        coroutineScope.launch {
+                            val copied = withContext(Dispatchers.IO) { offer.read() }
+                            val link = copied?.let { CopiedLink.opens(it, rooms = togetherAvailable) }
+                            if (link != null) {
+                                searchOnline(link)
+                            } else {
+                                focusManager.clearFocus()
+                                snackbarHostState.showSnackbar(
+                                    message = context.getString(R.string.link_kind_not_opened),
+                                    withDismissAction = true,
+                                    duration = SnackbarDuration.Long,
+                                )
+                            }
+                        }
+                    },
+                    onFill = { offer ->
+                        coroutineScope.launch {
+                            val copied = withContext(Dispatchers.IO) { offer.read() } ?: return@launch
+                            onQueryChange(TextFieldValue(copied, TextRange(copied.length)))
+                        }
+                    },
                     modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
                 )
             }

@@ -1,9 +1,11 @@
 package com.dd3boh.outertune
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -37,6 +39,8 @@ import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.DownloadUtil
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.together.RoomCode
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
 import com.dd3boh.outertune.ui.utils.MediaPermissionAsk
 import com.dd3boh.outertune.ui.utils.clearDtCache
@@ -81,24 +85,40 @@ fun youtubeNavigator(
     /** Where a song with no album opens: its menu. Without one, such a song plays as before. */
     menuState: MenuState? = null,
 ): Boolean {
-    // One line on the app's snackbar, for what a link can't open.
-    fun say(words: Int) {
+    // One line on the app's snackbar, for what a link can't open, with the button that gets past it when there is one
+    // (his rule: an error says why and offers the fix), as the player's own error card has it.
+    fun say(@StringRes words: Int, @StringRes action: Int? = null, onAction: () -> Unit = {}) {
         coroutineScope.launch {
-            snackbarHostState.showSnackbar(
+            val answer = snackbarHostState.showSnackbar(
                 message = context.getString(words),
+                actionLabel = action?.let { context.getString(it) },
                 withDismissAction = true,
                 duration = SnackbarDuration.Long,
             )
+            if (answer == SnackbarResult.ActionPerformed) onAction()
         }
     }
 
     // Only a YouTube address, and true only when something was opened: see YouTubeLink.parse.
     val link = YouTubeLink.parse(uri.toString())
     if (link == null) {
-        // Unreleased.YOUTUBE_LINKS: a web address that opens nothing (a channel's @handle, a YouTube search, another
-        // site's link) says so. Shared, nothing at all happened; pasted, the address was searched as words. True, so the
-        // search doesn't search it and its history doesn't keep it.
-        if (!Unreleased.YOUTUBE_LINKS || YouTubeLink.webAddressIn(uri.toString()) == null) return false
+        if (!Unreleased.YOUTUBE_LINKS) return false
+        // Unreleased.YOUTUBE_LINKS: a room's invite, pasted in the search or shared with words before it, joins the room as
+        // a tapped one does, through MainActivity's own door (it asks first). Only one whose code reads, which MainActivity
+        // never hands back here, and only where rooms are (Android 8 and later).
+        val invite = if (togetherAvailable) RoomCode.inviteIn(uri.toString()) else null
+        if (invite != null) {
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(invite), context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure(::reportException)
+            return true
+        }
+        // A web address that opens nothing (a channel's @handle, a YouTube search, another site's link) says so. Shared,
+        // nothing at all happened; pasted, the address was searched as words. True, so the search doesn't search it and its
+        // history doesn't keep it. Never the app's own site, whose share page and rooms it opens (YouTubeLink.notOpenedIn).
+        if (YouTubeLink.notOpenedIn(uri.toString()) == null) return false
         say(R.string.link_kind_not_opened)
         return true
     }
@@ -140,7 +160,8 @@ fun youtubeNavigator(
     }
 
     // Unreleased.YOUTUBE_LINKS: a video YouTube Music doesn't carry, made a song from YouTube's own player answer, the
-    // request the player's recovery makes (VISIONOS, hl=en). Its menu opens, or one line says why it can't play.
+    // request the player's recovery makes (VISIONOS, hl=en). Its menu opens, or one line says why it can't play, with the
+    // button the player's error card has for it.
     fun openVideo(video: YouTubeLink.Video, start: Int?) {
         coroutineScope.launch {
             withContext(Dispatchers.IO) {
@@ -149,8 +170,20 @@ fun youtubeNavigator(
                 val signedIn = WhyStopped.signedIn(YouTube.cookie)
                 when (val found = LinkVideo.from(answer, signedIn)) {
                     is LinkVideo.Answer.Song -> offer(found.song, start, plainVideo = true, playNow = video.playNow)
-                    is LinkVideo.Answer.Refused ->
-                        LinkVideo.words(found.why, signedIn)?.let(::say) ?: failed(LinkVideo.NotOpened(answer.playabilityStatus))
+                    is LinkVideo.Answer.Refused -> {
+                        val words = LinkVideo.words(found.why, signedIn)
+                        if (words == null) {
+                            failed(LinkVideo.NotOpened(answer.playabilityStatus))
+                        } else when (LinkVideo.fix(found.why, signedIn)) {
+                            // The age check and a network YouTube wants a sign-in from, signed out: the app's sign-in.
+                            LinkVideo.Fix.SIGN_IN -> say(words, R.string.action_login) { navController.navigate("login") }
+                            // A connection YouTube turned away, signed in: the same link asked again.
+                            LinkVideo.Fix.RETRY -> say(words, R.string.retry) {
+                                youtubeNavigator(context, navController, coroutineScope, playerConnection, snackbarHostState, uri, menuState)
+                            }
+                            null -> say(words)
+                        }
+                    }
                 }
             }.onFailure(::failed)
         }

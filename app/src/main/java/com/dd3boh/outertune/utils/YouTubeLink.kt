@@ -84,14 +84,15 @@ sealed interface YouTubeLink {
          * brackets, a full stop), the first address in them that opens something. The whole text was
          * taken for the address, which it is not, and nothing opened and nothing was said.
          */
-        fun parse(text: String, sharePages: List<String> = AddressBook.sharePages): YouTubeLink? =
-            candidates(text).firstNotNullOfOrNull { address(it, sharePages) }
+        fun parse(text: String, sharePages: List<String> = AddressBook.sharePages): YouTubeLink? {
+            return candidates(text).firstNotNullOfOrNull { address(it, sharePages) }
+        }
 
         /** What [parse] tries, in its order: the whole text, then each web address in it. */
-        private fun candidates(text: String): Sequence<String> {
-            val whole = text.trim()
-            return sequenceOf(whole) + LINK_IN_TEXT.findAll(whole).map { it.value.trimEnd(*SENTENCE_END) }
-        }
+        private fun candidates(text: String): Sequence<String> = sequenceOf(text.trim()) + addressesIn(text)
+
+        /** The web addresses in [text], in their order, each without the end of a sentence after it. */
+        fun addressesIn(text: String): Sequence<String> = LINK_IN_TEXT.findAll(text.trim()).map { it.value.trimEnd(*SENTENCE_END) }
 
         /**
          * Where the link [parse] opens in [text] starts the video, in seconds (Unreleased.YOUTUBE_LINKS): YouTube's t= (90,
@@ -102,11 +103,21 @@ sealed interface YouTubeLink {
         fun startIn(text: String, sharePages: List<String> = AddressBook.sharePages): Int? =
             candidates(text).firstOrNull { address(it, sharePages) != null }?.let(::timeOn)
 
+        /** The first web address in [text], found as [parse] finds them, or null. */
+        fun webAddressIn(text: String): String? = addressesIn(text).firstOrNull()
+
         /**
-         * The first web address in [text], found as [parse] finds them, or null: what a link that opens nothing is told by
-         * (Unreleased.YOUTUBE_LINKS), so that its address isn't searched as words.
+         * The web address in [text] that the app opens nothing for (Unreleased.YOUTUBE_LINKS): a channel's @handle, a YouTube
+         * search, another site's page, which is told so and never searched as words. Null with none, and for the app's own
+         * site ([ownPages]: the share page's and the rooms' hosts, with or without www.), whose links it opens itself.
          */
-        fun webAddressIn(text: String): String? = LINK_IN_TEXT.find(text.trim())?.value?.trimEnd(*SENTENCE_END)
+        fun notOpenedIn(text: String, ownPages: List<String> = AddressBook.sharePages + AddressBook.roomPages): String? {
+            val address = webAddressIn(text) ?: return null
+            val host = hostOf(address) ?: return address
+            return address.takeIf { ownPages.mapNotNull(::hostOf).none { site -> host == site || host == "www.$site" } }
+        }
+
+        private fun hostOf(address: String): String? = runCatching { URI(address).host?.lowercase() }.getOrNull()
 
         /** The longest start a link can ask for: a day. */
         private const val MAX_START_S = 24 * 60 * 60

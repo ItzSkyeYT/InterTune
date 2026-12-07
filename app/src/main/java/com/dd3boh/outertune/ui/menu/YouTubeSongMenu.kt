@@ -207,8 +207,10 @@ fun YouTubeSongMenu(
             title = R.string.play,
             label = playFrom,
         ) {
-            if (startMs > 0 && playerConnection.player.currentMediaItem?.mediaId == song.id) {
-                // Playing already, where loading it again would change nothing: there at once, its queue as it is.
+            if (startMs > 0 && !playerConnection.roomListens.value && playerConnection.player.currentMediaItem?.mediaId == song.id) {
+                // Playing already, where loading it again would change nothing: there at once, its queue as it is. Not on a
+                // phone that only listens in a room, where the seek bar is off and Play asks to leave the room first: that
+                // goes the play's way below (PlayerConnection.playQueue).
                 playerConnection.player.seekTo(startMs)
                 playerConnection.player.playWhenReady = true
             } else {

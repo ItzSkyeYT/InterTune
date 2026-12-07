@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import androidx.annotation.StringRes
 import com.dd3boh.outertune.R
 import com.zionhuang.innertube.models.Artist
 import com.zionhuang.innertube.models.SongItem
@@ -22,7 +23,7 @@ object LinkVideo {
 
     /** Why a link's video isn't offered, each said in one line. */
     enum class Why {
-        /** On air now: the app plays nothing live. */
+        /** On air now, or a live with nothing on air and no start to come: the app plays nothing live. */
         LIVE,
 
         /** A live or a premiere that hasn't started. */
@@ -63,7 +64,10 @@ object LinkVideo {
         // On air now. A past live, a plain video since, keeps isLiveContent alone, and plays.
         if (details?.isLive == true) return Answer.Refused(Why.LIVE)
         // A live or a premiere still to come: its page counts down.
-        if (status.status == "LIVE_STREAM_OFFLINE" || details?.isUpcoming == true) return Answer.Refused(Why.NOT_STARTED)
+        if (details?.isUpcoming == true) return Answer.Refused(Why.NOT_STARTED)
+        // A live with nothing on air that isn't said to be coming: one that ended with no recording, say. Still a live,
+        // and never called not started on a guess.
+        if (status.status == "LIVE_STREAM_OFFLINE") return Answer.Refused(Why.LIVE)
         val reason = status.reason
         if (details != null && details.title.isNotBlank()) {
             if (Throttle.looksLikeAgeGate(reason) && !signedIn) return Answer.Refused(Why.AGE_CHECK)
@@ -103,6 +107,7 @@ object LinkVideo {
      * didn't open, with Retry. [signedIn] as the player reads it: the account was asked already, so what's left is the
      * account's age or the network.
      */
+    @StringRes
     fun words(why: Why, signedIn: Boolean): Int? = when (why) {
         Why.LIVE -> R.string.link_live_video
         Why.NOT_STARTED -> R.string.link_not_started
@@ -110,6 +115,26 @@ object LinkVideo {
         Why.TURNED_AWAY -> if (signedIn) R.string.err_youtube_busy else R.string.err_sign_in_wanted
         Why.GONE -> R.string.err_song_unavailable
         Why.UNKNOWN -> null
+    }
+
+    /** The button beside a refusal's words, the way out of it the player's own error card offers. */
+    enum class Fix {
+        /** Log in: the app's sign-in. */
+        SIGN_IN,
+
+        /** Retry: the same link asked again. */
+        RETRY,
+    }
+
+    /**
+     * The button for [why], or null where nothing on the phone changes it (a live, a video not started, one that's gone).
+     * Signed out, Log in for the age check and for YouTube wanting a sign-in on this network, the two lines that ask for
+     * one; signed in, Retry for YouTube turning this connection away, which passes (ThumbnailPlaybackError's buttons).
+     */
+    fun fix(why: Why, signedIn: Boolean): Fix? = when (why) {
+        Why.AGE_CHECK -> if (signedIn) null else Fix.SIGN_IN
+        Why.TURNED_AWAY -> if (signedIn) Fix.RETRY else Fix.SIGN_IN
+        else -> null
     }
 
     /**

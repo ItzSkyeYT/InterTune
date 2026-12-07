@@ -8,9 +8,13 @@ package com.dd3boh.outertune.ui.screens.search
 
 import android.content.ClipDescription
 import android.content.ClipboardManager
-import android.content.Context
 import android.os.Build
 import android.view.textclassifier.TextClassifier
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.SuggestionItemHeight
+import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.ui.component.SearchBarIconOffsetX
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.utils.YouTubeLink
@@ -52,7 +57,8 @@ import kotlinx.coroutines.withContext
  * when it only asks what kind of thing it is. So as the search opens only the kind is looked at: text Android's own
  * classifier is sure is a link. What was copied is read on a tap, a paste the person asked for. Android 8 to 11 say
  * nothing: the text is read as the search opens, and only a link that opens something is offered. Android 7 doesn't say
- * when something was copied, so nothing is offered there. Looked at only while the search is open, and sent nowhere.
+ * when something was copied, so nothing is offered there. Looked at only while the search is open, read off the main
+ * thread, never a file a clip points at, and sent nowhere.
  */
 object CopiedLink {
     /** How long after the copy a link is offered: Chrome's time on Android. */
@@ -80,7 +86,10 @@ object CopiedLink {
         val text: String? = null,
     )
 
-    /** Whether to offer what [facts] say was copied, at [now], when the copy opened last was made at [usedAt]. */
+    /**
+     * Whether to offer what [facts] say was copied, at [now], when the copy opened last was made at [usedAt]. Before
+     * Android 12, a link a tap opens ([opens]), a room's invite with them: rooms are there on every Android the row is.
+     */
     fun offer(facts: Facts, now: Long, usedAt: Long?): Boolean {
         // Android 7 doesn't say when something was copied: an old link would be offered for ever.
         if (facts.sdk < Build.VERSION_CODES.O || facts.copiedAt <= 0) return false
@@ -91,19 +100,39 @@ object CopiedLink {
         return if (facts.sdk >= Build.VERSION_CODES.S) {
             facts.isLinkType || (facts.isText && (facts.linkScore ?: 0f) > LINK_SCORE)
         } else {
-            (facts.isText || facts.isLinkType) && facts.text?.let { YouTubeLink.parse(it) } != null
+            (facts.isText || facts.isLinkType) && facts.text?.let { opens(it) } != null
         }
+    }
+
+    /** A YouTube address written with no https:// in front, as chats show them: youtu.be/..., www.youtube.com/watch?v=... */
+    private val BARE_YOUTUBE = Regex("""^(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be)/""", RegexOption.IGNORE_CASE)
+
+    /**
+     * What a tap on the row opens for [copied], or null when it opens nothing, which is said and never searched as words:
+     * the text when it holds a link the app opens (YouTubeLink.parse) or, with [rooms], a room's invite (RoomCode.inviteIn);
+     * else the same with https:// in front of a bare YouTube address, which the classifier takes for a link and parse
+     * doesn't.
+     */
+    fun opens(copied: String, rooms: Boolean = true): String? {
+        val text = copied.trim()
+        if (YouTubeLink.parse(text) != null || (rooms && RoomCode.inviteIn(text) != null)) return text
+        if (!BARE_YOUTUBE.containsMatchIn(text)) return null
+        return "https://$text".takeIf { YouTubeLink.parse(it) != null }
     }
 
     /** When the copy opened last was made: kept while the app runs, so it isn't offered again. */
     @Volatile
     var usedAt: Long? = null
 
+    /** The schemes of a clip's address that are read as a link: never content:// or file://, which would open a file. */
+    private val LINK_SCHEMES = setOf("http", "https", YouTubeLink.OWN_SCHEME)
+
     /**
      * What the phone says of what was copied now, as [offer] needs it, or null when nothing was. Asks only what kind of
-     * thing it is from Android 12, where reading it would say so on screen; reads the text before that.
+     * thing it is from Android 12, where reading it would say so on screen; reads the text before that, a text or a
+     * link only. Off the main thread.
      */
-    fun look(clipboard: ClipboardManager, context: Context): Facts? {
+    fun look(clipboard: ClipboardManager): Facts? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         val description = clipboard.primaryClipDescription ?: return null
         val score = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -113,22 +142,32 @@ object CopiedLink {
         } else {
             null
         }
+        val isText = description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)
+        val isLinkType = description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
         return Facts(
             sdk = Build.VERSION.SDK_INT,
             copiedAt = description.timestamp,
-            isText = description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN),
-            isLinkType = description.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST),
+            isText = isText,
+            isLinkType = isLinkType,
             // ClipDescription.EXTRA_IS_SENSITIVE, named from Android 13: apps set it before that too.
             sensitive = description.extras?.getBoolean("android.content.extra.IS_SENSITIVE", false) == true,
             linkScore = score,
-            // Read here before Android 12 only, where the phone says nothing of it.
-            text = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) read(clipboard, context) else null,
+            // Read here before Android 12 only, where the phone says nothing of it, and only a text or a link: a picture
+            // or a file is never read.
+            text = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && (isText || isLinkType)) read(clipboard) else null,
         )
     }
 
-    /** What was copied, read now: before Android 12 as the search opens, from Android 12 only on a tap. */
-    fun read(clipboard: ClipboardManager, context: Context): String? =
-        clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    /**
+     * What was copied, read now: before Android 12 as the search opens, from Android 12 only on a tap; off the main thread
+     * both times. Its text, or the address it is when that's a web or app link: a clip that points at a file is never
+     * opened.
+     */
+    fun read(clipboard: ClipboardManager): String? {
+        val item = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return null
+        val text = item.text?.toString() ?: item.uri?.takeIf { it.scheme?.lowercase() in LINK_SCHEMES }?.toString()
+        return text?.trim()?.takeIf { it.isNotEmpty() }
+    }
 }
 
 /** The link offered, read when it's used: see [CopiedLink]. */
@@ -139,21 +178,19 @@ class CopiedLinkOffer internal constructor(
     /** The text, read already before Android 12; null from Android 12, where it's read on the tap. */
     private val text: String?,
     private val clipboard: ClipboardManager,
-    private val context: Context,
 ) {
-    /** Opened, or found empty: the row goes. */
+    /** Taken by a tap, either way in: the row goes. */
     var gone by mutableStateOf(false)
         private set
 
-    /** What was copied, for the tap that opens it, which isn't offered again after. */
-    fun open(): String? {
+    /** Taken, on the tap, by the arrow as much as the row: the row goes, and this copy isn't offered again. */
+    fun take() {
         CopiedLink.usedAt = copiedAt
         gone = true
-        return text ?: CopiedLink.read(clipboard, context)
     }
 
-    /** What was copied, for the arrow that puts it in the search field. */
-    fun fill(): String? = text ?: CopiedLink.read(clipboard, context)
+    /** What was copied, for the tap: read now from Android 12. Off the main thread. */
+    fun read(): String? = text ?: CopiedLink.read(clipboard)
 }
 
 /**
@@ -169,11 +206,37 @@ fun rememberCopiedLink(): CopiedLinkOffer? {
     LaunchedEffect(focused) {
         if (!focused) return@LaunchedEffect
         val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return@LaunchedEffect
-        val facts = withContext(Dispatchers.IO) { runCatching { CopiedLink.look(clipboard, context) }.getOrNull() }
+        val facts = withContext(Dispatchers.IO) { runCatching { CopiedLink.look(clipboard) }.getOrNull() }
         offer = facts?.takeIf { CopiedLink.offer(it, System.currentTimeMillis(), CopiedLink.usedAt) }
-            ?.let { CopiedLinkOffer(it.copiedAt, it.text, clipboard, context) }
+            ?.let { CopiedLinkOffer(it.copiedAt, it.text, clipboard) }
     }
     return offer?.takeIf { !it.gone }
+}
+
+/**
+ * The row in its place over the search's lists, while [shown] (nothing typed). It comes a moment after the search opens,
+ * so it opens and fades in, and goes the same way: a row that pops in pushes the history down at once. A tap takes the
+ * offer, the row's or the arrow's, then [onOpen] or [onFill] reads it.
+ */
+@Composable
+fun CopiedLinkSlot(
+    offer: CopiedLinkOffer?,
+    shown: Boolean,
+    onOpen: (CopiedLinkOffer) -> Unit,
+    onFill: (CopiedLinkOffer) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = offer != null && shown,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+    ) {
+        CopiedLinkRow(
+            onOpen = { offer?.let { it.take(); onOpen(it) } },
+            onFill = { offer?.let { it.take(); onFill(it) } },
+            modifier = modifier,
+        )
+    }
 }
 
 /** "Link you copied", in the look of the search history's rows: a tap opens it, the arrow puts it in the field. */
@@ -208,9 +271,10 @@ fun CopiedLinkRow(
             onClick = onFill,
             modifier = Modifier.alpha(0.5f)
         ) {
+            // Named for TalkBack, which read it as a bare "Button": it puts the link in the field to edit.
             Icon(
                 Icons.Rounded.ArrowOutward,
-                contentDescription = null
+                contentDescription = stringResource(R.string.edit)
             )
         }
     }

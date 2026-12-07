@@ -14,8 +14,8 @@ import org.junit.Test
  * Where a YouTube link starts its video (YouTubeLink.startIn, Unreleased.YOUTUBE_LINKS): "Play from 1:30" in the song's
  * menu. YouTube writes the time as t= in a watch or youtu.be link (90, 90s, 1m30s, 1h2m3s), start= in an embed,
  * time_continue= where a video went on from a page, and #t= after the address. The share page's #t= is the song's name,
- * never a time. And the first web address in some words (YouTubeLink.webAddressIn), what a link that opens nothing is
- * told by.
+ * never a time. And the first web address in some words (YouTubeLink.webAddressIn), and the one a link that opens nothing
+ * is told by (YouTubeLink.notOpenedIn), never on the app's own site.
  */
 class YouTubeLinkTimeTest {
     private val id = "3dT8Wm5oI_o"
@@ -117,5 +117,28 @@ class YouTubeLinkTimeTest {
         for (words in listOf("lofi hip hop", "youtube.com/watch?v=$id", "vnd.youtube:$id", "intertune://watch?v=$id", "")) {
             assertNull(words, YouTubeLink.webAddressIn(words))
         }
+    }
+
+    @Test
+    fun `a web address that opens nothing is told so, and the app's own site never is`() {
+        for (text in listOf(
+            "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "https://www.youtube.com/@LofiGirl",
+            "https://www.youtube.com/results?search_query=lofi", "Read this: https://news.example.com/story.",
+        )) {
+            assertEquals(text, YouTubeLink.webAddressIn(text), YouTubeLink.notOpenedIn(text))
+        }
+        // Its share page and its rooms are the app's to open, a broken invite too, and the rest of its site is left alone.
+        for (own in listOf(
+            "https://intertune.app/", "https://www.intertune.app/privacy", "https://intertune.app/together/#NOPE",
+            "https://INTERTUNE.app/together/#K7QXM2PA9DTZ", "Join my room on InterTune:\nhttps://intertune.app/together/#K7QXM2PA9DTZ",
+        )) {
+            assertNull(own, YouTubeLink.notOpenedIn(own))
+        }
+        // By the host, not the start of it.
+        assertEquals("https://intertune.app.example.com/x", YouTubeLink.notOpenedIn("https://intertune.app.example.com/x"))
+        // Where the address book says the site is.
+        assertNull(YouTubeLink.notOpenedIn("https://new.example/together/#K7QX", ownPages = listOf("https://new.example/s/")))
+        assertEquals("https://intertune.app/", YouTubeLink.notOpenedIn("https://intertune.app/", ownPages = listOf("https://new.example/s/")))
+        for (words in listOf("lofi hip hop", "youtube.com/watch?v=$id", "")) assertNull(words, YouTubeLink.notOpenedIn(words))
     }
 }
