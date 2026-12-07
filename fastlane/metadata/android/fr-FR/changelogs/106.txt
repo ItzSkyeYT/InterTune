@@ -1,9 +1,11 @@
-- Crash corrigés : appli fermée, certaines ROM Android 15.
-- Connecté, des titres limités par l'âge jouent à nouveau.
-- Lecture même si le premier serveur de YouTube ne répond pas.
-- Supprimer un téléchargement n'efface plus vos fichiers.
-- Corrections : autoradios, montres, écouteurs filaires, DLNA.
+Version 0.13.5
+
+- Corrections de plantages : fermeture de l'application par glissement et certains ROM Android 15 personnalisés.
+- Une fois connecté, certaines chansons soumises à une restriction d'âge peuvent à nouveau être écoutées.
+- Les chansons sont lues même lorsque le premier serveur YouTube ne répond pas.
+- La suppression d’un téléchargement n’efface jamais vos propres fichiers.
+- Corrections pour les autoradios, les montres, les écouteurs filaires et le DLNA.
 - Démarrage plus rapide après une mise à jour.
-- Nouveau, désactivé par défaut : un comptage hebdomadaire des réglages activés.
+- Nouvelle fonctionnalité, désactivée par défaut sauf si vous l’activez : un décompte hebdomadaire des paramètres.
 
 https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.5
