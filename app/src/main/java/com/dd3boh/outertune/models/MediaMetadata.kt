@@ -36,7 +36,8 @@ data class MediaMetadata(
     /**
      * A podcast episode (Unreleased.PODCASTS), as the list it was picked from said: its place is kept, and nothing of
      * it goes to the listen log, the engine or anyone outside. A song's row does not keep it, so the service also
-     * knows an episode from its own table and from the stream's answer (playback/Episodes.kt).
+     * knows an episode by its show standing as its artist, from its own table and from the stream's answer
+     * (podcasts/Episodes.kt).
      */
     val isEpisode: Boolean = false,
 ) : Serializable {

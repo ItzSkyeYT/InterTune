@@ -246,9 +246,9 @@ import com.dd3boh.outertune.playback.sabr.SabrOver
 import com.dd3boh.outertune.playback.sabr.SabrStarts
 import com.dd3boh.outertune.playback.ListenReporting.AddressFrom
 import com.dd3boh.outertune.playback.queues.ListQueue
-import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.AfterRoom
 import com.dd3boh.outertune.together.listensOnly
 import com.dd3boh.outertune.together.RoomListen
@@ -4523,8 +4523,9 @@ class MusicService : MediaLibraryService(),
                     )
                 )
             }
-            // The stream's answer says what it is, before any sound (Unreleased.PODCASTS): an episode reached from anywhere,
-            // a radio, a link, Home, is known as one from its first moment.
+            // The stream's answer, when it says what it is, before any sound (Unreleased.PODCASTS): an episode reached from
+            // a radio, a link or Home is then known as one from its first moment. Not every client's answer carries it;
+            // an episode's own metadata says so on its way to the player too (Episodes.says, onMediaItemTransition).
             if (Unreleased.PODCASTS && playbackData.videoDetails?.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE) episodes.know(mediaId)
             recoverWhenPlaying(mediaId, playbackData)
 
@@ -6636,10 +6637,16 @@ class MusicService : MediaLibraryService(),
         }
         // A podcast episode carries on where it stopped (Unreleased.PODCASTS, EpisodeProgress.resumeAt): on the phone, and
         // not in a listening room led by someone else, where the place is the room's. Before its play is noted below,
-        // as the Recap's slide-in above is, and quiet: the app moving it, not the listener seeking.
+        // as the Recap's slide-in above is, and quiet: the app moving it, not the listener seeking. Not when it comes
+        // round again under repeat: it starts over, and the place in memory is still the last minute's, as its played
+        // mark is written later, by the stats of the play that ended.
         if (Unreleased.PODCASTS && mediaItem != null) {
-            if (mediaItem.metadata?.isEpisode == true) episodes.know(mediaItem.mediaId)
-            if (episode(mediaItem.mediaId, mediaItem.metadata) && !isCasting && together.value?.following != true) {
+            // Known as one before its play opens, from what its metadata says (Episodes.says): a queue read back after a
+            // restart has only the song's row, and an episode never heard has no place in the episode table.
+            if (Episodes.says(mediaItem.metadata)) episodes.know(mediaItem.mediaId)
+            if (episode(mediaItem.mediaId, mediaItem.metadata) && !isCasting && together.value?.following != true &&
+                reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            ) {
                 episodes.resumeAt(mediaItem.mediaId, activePlayer.currentPosition)?.let { at ->
                     Log.i(TAG, "Podcasts: ${mediaItem.mediaId} carries on from $at ms")
                     quietSeek = true
@@ -7661,7 +7668,11 @@ class MusicService : MediaLibraryService(),
                 val leftAt = lastKnownPosition.remove(mediaItem.mediaId)
                 val ended = playbackStats.endedCount > 0
                 if (play != null && play.opened && (leftAt != null || ended)) {
-                    episodes.heard(mediaItem.mediaId, Episodes.showOf(mediaItem.metadata), leftAt ?: 0L, 0L, ended, play.startedAt)
+                    // Its length as its row has it (recoverSong wrote it), as a song's play reads it below: an episode left
+                    // in its first minute, before any checkpoint, still gets its bar.
+                    val lengthSec = mediaItem.metadata?.duration?.takeIf { it > 0 }
+                        ?: database.song(mediaItem.mediaId).first()?.song?.duration?.takeIf { it > 0 }
+                    episodes.heard(mediaItem.mediaId, Episodes.showOf(mediaItem.metadata), leftAt ?: 0L, (lengthSec ?: 0) * 1000L, ended, play.startedAt)
                 }
                 return@launch
             }

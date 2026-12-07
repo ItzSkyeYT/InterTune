@@ -19,11 +19,11 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The podcast episodes the player service knows (Unreleased.PODCASTS): which songs are episodes, and where each one
  * stands. The places are held in memory and written through to the episode table, so a change of song reads nothing
- * on the main thread. Filled from the table as the service starts ([load]), from the list an episode was picked from
- * and from the stream's answer, before any sound ([know]), and as places are written. Mark as played and unplayed come
- * here too, from the menus through the player connection, as a like goes to the service, so a play and a mark never
- * write past each other (EpisodeProgress.playWrites). Thread-safe: the main thread, the resolver and the stats thread
- * all ask.
+ * on the main thread. Filled from the table as the service starts ([load]), from the list an episode was picked from,
+ * from its own metadata as it comes to play ([says]) and from the stream's answer, before any sound ([know]), and as
+ * places are written. Mark as played and unplayed come here too, from the menus through the player connection, as a
+ * like goes to the service, so a play and a mark never write past each other (EpisodeProgress.playWrites).
+ * Thread-safe: the main thread, the resolver and the stats thread all ask.
  */
 class Episodes(private val database: MusicDatabase) {
 
@@ -47,13 +47,13 @@ class Episodes(private val database: MusicDatabase) {
         _known.update { it + 1 }
     }
 
-    /** [id] is an episode: the list it was picked from or the stream's answer said so. */
+    /** [id] is an episode: its own metadata ([says]), the list it was picked from or the stream's answer said so. */
     fun know(id: String) {
         everKnown += id
         if (ids.add(id)) _known.update { it + 1 }
     }
 
-    fun isEpisode(id: String, metadata: MediaMetadata? = null): Boolean = metadata?.isEpisode == true || id in ids
+    fun isEpisode(id: String, metadata: MediaMetadata? = null): Boolean = id in ids || says(metadata)
 
     /** Where episode [id] carries on, starting with the player at [playerAtMs]: see EpisodeProgress.resumeAt. */
     fun resumeAt(id: String, playerAtMs: Long): Long? = EpisodeProgress.resumeAt(places[id], playerAtMs)
@@ -87,6 +87,13 @@ class Episodes(private val database: MusicDatabase) {
 
         /** Whether [id] is an episode this process has known: its list said so, its stream did, or it has a place. */
         fun isKnown(id: String): Boolean = id in everKnown
+
+        /**
+         * Whether [metadata] itself says it is an episode: the list it was picked from marked it, or its artist is a
+         * podcast ([showOf]). A song's row keeps no such mark, but it keeps its artists with their ids, so a queue, a
+         * playlist or a download read back from the database after a restart still says so.
+         */
+        fun says(metadata: MediaMetadata?): Boolean = metadata?.isEpisode == true || showOf(metadata) != null
 
         /** An episode's podcast, from its artist: the show stands as an episode's artist, under its page's id (MPSP). */
         fun showOf(metadata: MediaMetadata?): String? =

@@ -131,6 +131,22 @@ class PodcastsKeptOutTest {
     }
 
     @Test
+    fun `an episode is known by its own metadata as it comes to play, a queue read back after a restart included`() {
+        val transition = body(service, "override fun onMediaItemTransition(")
+        assertBefore(transition, "if (Episodes.says(mediaItem.metadata)) episodes.know(mediaItem.mediaId)", "episodes.resumeAt(", "noteTransition(")
+        val episodes = File(sources, "podcasts/Episodes.kt").readText()
+        assertTrue("fun isEpisode(id: String, metadata: MediaMetadata? = null): Boolean = id in ids || says(metadata)" in episodes)
+        assertTrue("if (Unreleased.PODCASTS) items.forEach { if (Episodes.says(it.metadata)) service.episodes.know(it.mediaId) }" in
+            File(sources, "playback/PlayerConnection.kt").readText())
+    }
+
+    @Test
+    fun `an episode that comes round again under repeat starts over, never from its last checkpoint`() {
+        val transition = body(service, "override fun onMediaItemTransition(")
+        assertBefore(transition, "reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT", "episodes.resumeAt(")
+    }
+
+    @Test
     fun `nothing the listener does about an episode is noted for the engine`() {
         val log = File(sources, "utils/ActivityLog.kt").readText()
         assertBefore(body(log, "fun note(context: Context"), "if (Unreleased.PODCASTS && Episodes.isKnown(songId)) return", "noteSignal(")

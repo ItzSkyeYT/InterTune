@@ -26,10 +26,10 @@ import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.constants.PlayingQueueKey
 import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
 import com.dd3boh.outertune.db.entities.Song
-import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.extensions.currentMetadata
 import com.dd3boh.outertune.extensions.getCurrentQueueIndex
 import com.dd3boh.outertune.extensions.getQueueWindows
@@ -39,6 +39,7 @@ import com.dd3boh.outertune.lyrics.LyricsLookup
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.extensions.nextRepeatMode
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.RoomListen
 import com.dd3boh.outertune.together.RoomPlayNext
 import com.dd3boh.outertune.together.RoomTap
@@ -138,7 +139,7 @@ class PlayerConnection(
      * noted (Unreleased.PODCASTS), so ActivityLog leaves them out: an episode teaches the engine nothing.
      */
     private fun knowEpisodes(items: List<MediaItem>) {
-        if (Unreleased.PODCASTS) items.forEach { if (it.metadata?.isEpisode == true) service.episodes.know(it.mediaId) }
+        if (Unreleased.PODCASTS) items.forEach { if (Episodes.says(it.metadata)) service.episodes.know(it.mediaId) }
     }
 
     private val currentMediaItemIndex = MutableStateFlow(-1)
