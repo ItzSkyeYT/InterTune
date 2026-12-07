@@ -355,7 +355,7 @@ fun BottomSheetPlayer(
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
-    // A podcast episode is played and marked, never liked (Unreleased.PODCASTS): its hearts are greyed, in their places.
+    // A podcast episode is played and marked, never liked (Unreleased.PODCASTS): its hearts are greyed in their places.
     val isEpisode by playerConnection.isEpisode.collectAsState()
 
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
@@ -1162,6 +1162,13 @@ fun BottomSheetPlayer(
                 }
             }
 
+            // The heart on a podcast episode (Unreleased.PODCASTS): greyed in its place, and a tap says why, as a greyed
+            // pin's does; a like it had before podcasts came can still be taken back (MusicService.toggleLike).
+            val likeSong: () -> Unit = {
+                if (isEpisode && currentSong?.song?.liked != true) Toaster.show(context, R.string.pin_not_for_episode)
+                else playerConnection.toggleLike()
+            }
+
             // With the queue on a button, this is the only way the queue sheet comes up.
             val openQueue: () -> Unit = {
                 queueSheetState.expandSoft()
@@ -1196,10 +1203,10 @@ fun BottomSheetPlayer(
                     contentDescription = likeName(currentSong?.song?.liked == true),
                     container = MaterialTheme.colorScheme.primary,
                     content = MaterialTheme.colorScheme.onPrimary,
-                    onClick = playerConnection::toggleLike,
+                    onClick = likeSong,
                     // Under Strong a like is two clicks, taking it back the pop.
                     tap = if (currentSong?.song?.liked == true) Feel.POP else Feel.DOUBLE,
-                    enabled = !isEpisode,
+                    greyed = isEpisode && currentSong?.song?.liked != true,
                 )
             }
             val roomCircle: @Composable () -> Unit = {
@@ -1366,11 +1373,11 @@ fun BottomSheetPlayer(
                         shape = shape,
                         container = MaterialTheme.colorScheme.primary,
                         content = MaterialTheme.colorScheme.onPrimary,
-                        onClick = playerConnection::toggleLike,
+                        onClick = likeSong,
                         backdrop = buttonBackdrop,
                         glassIntensity = glassIntensity,
                         tap = if (liked) Feel.POP else Feel.DOUBLE,
-                        enabled = !isEpisode,
+                        greyed = isEpisode && !liked,
                     )
                     PlayerPin.TIMER -> PlayerActionSegment(
                         painter = rememberVectorPainter(Icons.Rounded.Timer),
@@ -1637,9 +1644,9 @@ fun BottomSheetPlayer(
                                 width = actionWidth,
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
-                                onClick = playerConnection::toggleLike,
+                                onClick = likeSong,
                                 tap = if (liked) Feel.POP else Feel.DOUBLE,
-                                enabled = !isEpisode,
+                                greyed = isEpisode && !liked,
                             )
                             PlayerPin.CAST -> castLook?.let { cast ->
                                 PlayerActionSegment(
@@ -2924,7 +2931,7 @@ private fun Modifier.onOffState(on: Boolean?): Modifier =
         toggleableState = ToggleableState(on)
     }
 
-/** How a button that does nothing here draws its icon: Material's disabled content. */
+/** How a button that can do nothing for the song draws its icon: Material's disabled content, as PinGreyed fades a pin. */
 private const val DISABLED_ICON_ALPHA = 0.38f
 
 @Composable
@@ -2941,8 +2948,8 @@ private fun PlayerCircleButton(
     tap: Feel = buttonFeel(turnsOff = on),
     /** On the circle itself: the tour's mark, for the cast button (Tour.PLAYER_CAST). */
     modifier: Modifier = Modifier,
-    /** Off, it stays in its place at its size, its icon greyed: the heart on a podcast episode. */
-    enabled: Boolean = true,
+    /** Greyed in its place at its size, as a greyed pin is, its tap left to say why: the heart on a podcast episode. */
+    greyed: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     // A long press says the button's own name (LongPressLabel), nothing shown otherwise. The label's box
@@ -2954,7 +2961,7 @@ private fun PlayerCircleButton(
                 .size(36.dp)
                 .clip(CircleShape)
                 .background(container)
-                .clickable(enabled = enabled) {
+                .clickable {
                     haptic.tapTick(tap)
                     onClick()
                 }
@@ -2963,7 +2970,7 @@ private fun PlayerCircleButton(
             Icon(
                 painter = painter,
                 contentDescription = contentDescription,
-                tint = if (enabled) content else content.copy(alpha = DISABLED_ICON_ALPHA),
+                tint = if (greyed) content.copy(alpha = DISABLED_ICON_ALPHA) else content,
                 modifier = Modifier.offset(x = nudge).size(24.dp)
             )
         }
@@ -2995,8 +3002,8 @@ private fun PlayerActionSegment(
     circle: Boolean = false,
     /** On the segment itself: the tour's mark, for the cast button (Tour.PLAYER_CAST). */
     modifier: Modifier = Modifier,
-    /** Off, it stays in its place at its size, its icon greyed: the heart on a podcast episode. */
-    enabled: Boolean = true,
+    /** Greyed in its place at its size, as a greyed pin is, its tap left to say why: the heart on a podcast episode. */
+    greyed: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     // A long press says the button's own name (LongPressLabel), nothing shown otherwise.
@@ -3031,7 +3038,7 @@ private fun PlayerActionSegment(
                         )
                     else Modifier.background(container)
                 )
-                .clickable(enabled = enabled) {
+                .clickable {
                     haptic.tapTick(tap)
                     onClick()
                 }
@@ -3041,7 +3048,7 @@ private fun PlayerActionSegment(
             Icon(
                 painter = painter,
                 contentDescription = contentDescription,
-                tint = if (enabled) content else content.copy(alpha = DISABLED_ICON_ALPHA),
+                tint = if (greyed) content.copy(alpha = DISABLED_ICON_ALPHA) else content,
                 modifier = Modifier.offset(x = nudge).size(22.dp)
             )
             if (label != null) {

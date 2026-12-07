@@ -14,15 +14,20 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryAddCheck
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.RemoveDone
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -33,32 +38,51 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalDatabase
+import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.PlayOrigin
+import com.dd3boh.outertune.constants.SyncMode
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.constants.YtmSyncModeKey
+import com.dd3boh.outertune.db.entities.Event
+import com.dd3boh.outertune.db.entities.Playlist
+import com.dd3boh.outertune.db.entities.PlaylistSong
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.podcasts.PodcastLibrary
+import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.ItemThumbnail
 import com.dd3boh.outertune.ui.component.items.ListItem
+import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
+import com.dd3boh.outertune.ui.player.likeName
 import com.dd3boh.outertune.utils.ShareLink
 import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.utils.makeTimeString
+import com.dd3boh.outertune.utils.rememberEnumPreference
+import com.dd3boh.outertune.utils.removeFromYouTubePlaylist
+import com.dd3boh.outertune.utils.syncCoroutine
+import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.pages.PodcastPage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /**
  * A podcast episode's menu (Unreleased.PODCASTS), in place of a song's wherever one is shown: YouTube Music's own
- * episode menu, without Download and Save to playlist for now, and with Mark as played or unplayed as the podcast apps
- * have it. No like, no library, no radio: an episode is played and marked. Nothing here is noted for the engine.
+ * episode menu (Play next, Add to queue, Add to playlist, Download by hand, Share), with Mark as played or unplayed as
+ * the podcast apps have it. No new like, no library, no radio: an episode is played and marked. What it had before
+ * podcasts came can always be undone here: its like, its place in the library, in a playlist ([playlistSong] in
+ * [playlist], as a song's menu has it) and in History ([event]). Nothing here is noted for the engine.
  *
  * [onItsPage] leaves Go to podcast out, on the podcast's own page.
  */
@@ -68,13 +92,26 @@ fun EpisodeMenu(
     navController: NavController,
     onDismiss: () -> Unit,
     onItsPage: Boolean = false,
+    playlistSong: PlaylistSong? = null,
+    playlist: Playlist? = null,
+    event: Event? = null,
 ) {
+    val database = LocalDatabase.current
+    val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
     // Known as an episode from here on, so nothing done about it from this menu is noted for the engine (ActivityLog).
     LaunchedEffect(episode.id) { playerConnection.service.episodes.know(episode.id) }
     val shareLink = rememberShareLink()
     val played by rememberEpisodePlayed(episode.id)
+    // Its song row, when it has one, as stored now: a like or a library place to take back.
+    val stored by remember(episode.id) { database.song(episode.id) }.collectAsState(initial = null)
+    val liked = stored?.song?.liked == true
+    val download by remember(episode.id) { downloadUtil.getDownload(episode.id) }.collectAsState(initial = null)
+    val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
+    // As a song's menu has it: rememberCoroutineScope is gone with the menu before a removal from YouTube returns.
+    val coroutineScope = remember { CoroutineScope(syncCoroutine) }
     var showChooseQueueDialog by rememberSaveable { mutableStateOf(false) }
+    var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
     ListItem(
         title = episode.title,
@@ -90,6 +127,18 @@ fun EpisodeMenu(
                 shape = RoundedCornerShape(ThumbnailCornerRadius),
                 modifier = Modifier.size(ListThumbnailSize),
             )
+        },
+        // A like it had before podcasts came, to take back: an episode gets no new one, so no heart otherwise.
+        trailingContent = {
+            if (liked) {
+                IconButton(onClick = { playerConnection.service.toggleLike(episode.id) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.favorite),
+                        tint = MaterialTheme.colorScheme.error,
+                        contentDescription = likeName(true),
+                    )
+                }
+            }
         },
     )
 
@@ -118,9 +167,46 @@ fun EpisodeMenu(
         ) {
             showChooseQueueDialog = true
         }
+        // Into a playlist and downloaded by hand, as YouTube Music's episode menu has them: never by itself.
+        GridMenuItem(
+            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            title = R.string.add_to_playlist
+        ) {
+            showChoosePlaylistDialog = true
+        }
+        if (playlistSong != null && (playlist?.playlist?.isLocal == true || playlistSong.song.song.isLocal || syncMode == SyncMode.RW)) {
+            GridMenuItem(
+                icon = Icons.Rounded.PlaylistRemove,
+                title = R.string.remove_from_playlist
+            ) {
+                // By the row's id, as a song's menu removes it (SongMenu).
+                database.transaction { removeFromPlaylist(playlistSong.map.id) }
+                coroutineScope.launch { removeFromYouTubePlaylist(playlist?.playlist?.browseId, playlistSong.map) }
+                onDismiss()
+            }
+        }
+        DownloadGridMenu(
+            localDateTime = download,
+            onDownload = {
+                // The download is written on its row: an episode picked from a page may have none yet.
+                database.transaction { insert(episode) }
+                downloadUtil.download(episode)
+            },
+            onRemoveDownload = { downloadUtil.removeDownload(episode.id) }
+        )
         episodeMarkItem(played) { mark ->
             playerConnection.markEpisode(episode.id, Episodes.showOf(episode), mark)
             onDismiss()
+        }
+        // Put among the songs before podcasts came: it can still come out, never go back in (MusicService.toggleLibrary).
+        if (stored?.song?.inLibrary != null) {
+            GridMenuItem(
+                icon = Icons.Rounded.LibraryAddCheck,
+                title = R.string.remove_from_library
+            ) {
+                playerConnection.service.toggleLibrary(episode.id)
+                onDismiss()
+            }
         }
         if (!onItsPage) {
             goToPodcastItem(episode) { route ->
@@ -133,6 +219,16 @@ fun EpisodeMenu(
             title = R.string.share
         ) {
             shareLink(episodeLink(episode), onDismiss)
+        }
+        // A play of it as a song, from before podcasts came, can leave History as a song's can.
+        if (event != null) {
+            GridMenuItem(
+                icon = Icons.Rounded.Delete,
+                title = R.string.remove_from_history
+            ) {
+                onDismiss()
+                database.query { delete(event) }
+            }
         }
     }
 
@@ -148,14 +244,32 @@ fun EpisodeMenu(
             onDismiss = { showChooseQueueDialog = false }
         )
     }
+
+    if (showChoosePlaylistDialog) {
+        AddToPlaylistDialog(
+            navController = navController,
+            songIds = null,
+            onPreAdd = { playlist ->
+                // Written before this returns: the add needs the row (#62). Noted nowhere, as an episode never is.
+                database.transactionNow { insert(episode) }
+                playlist.playlist.browseId?.let { YouTube.addToPlaylist(it, episode.id) }
+                listOf(episode.id)
+            },
+            onDismiss = { showChoosePlaylistDialog = false }
+        )
+    }
 }
 
-/** Whether episode [id] is played, as its row says, followed. */
+/**
+ * Whether episode [id] is played, as its row says, followed. Read only for an [episode]: the player's menu asks this
+ * of every song it opens on, and a song reads nothing here (Unreleased.PODCASTS off included).
+ */
 @Composable
-fun rememberEpisodePlayed(id: String): State<Boolean> {
+fun rememberEpisodePlayed(id: String, episode: Boolean = true): State<Boolean> {
     val database = LocalDatabase.current
-    return remember(id) { database.episodes(listOf(id)).map { rows -> rows.firstOrNull()?.playedAt != null } }
-        .collectAsState(initial = false)
+    return remember(id, episode) {
+        if (episode) database.episodes(listOf(id)).map { rows -> rows.firstOrNull()?.playedAt != null } else flowOf(false)
+    }.collectAsState(initial = false)
 }
 
 /** Mark as played, or Mark as unplayed on a played episode. */

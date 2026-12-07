@@ -84,11 +84,50 @@ class PodcastsKeptOutTest {
     }
 
     @Test
-    fun `an episode can't be liked or kept among the songs`() {
-        assertBefore(body(service, "fun toggleLike(shown: String? = null)"),
-            "if (Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true) return", "turnLike(")
+    fun `an episode can't be liked or kept among the songs, and what it had before can always be taken back`() {
+        val like = body(service, "fun toggleLike(shown: String? = null)")
+        assertTrue("val anEpisode = Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true" in like)
+        // Refused only when it would give a like: one it has is taken back as a song's is.
+        assertBefore(like, "?.takeUnless { anEpisode && songRow(it)?.liked != true }", "turnLike(")
+        // And the queue learns nothing from it.
+        assertTrue("if (song.id == currentSong.value?.song?.id && !anEpisode) {" in like)
+        // Refused only when it would put it in: one in the library comes out.
         assertBefore(body(service, "fun toggleLibrary(shown: String? = null)"),
-            "if (Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true) return", "toggleLibrary()")
+            "?.takeUnless { Unreleased.PODCASTS && it.inLibrary == null && episode(it.id) }", "toggleLibrary()")
+    }
+
+    @Test
+    fun `an episode keeps Add to playlist and Download by hand, and every way back`() {
+        val menu = code(File(sources, "ui/menu/EpisodeMenu.kt").readText())
+        val episodeMenu = body(menu, "fun EpisodeMenu(")
+        for (entry in listOf("R.string.add_to_playlist", "DownloadGridMenu(", "R.string.remove_from_playlist", "R.string.remove_from_library",
+            "R.string.remove_from_history", "playerConnection.service.toggleLike(episode.id)")) {
+            assertTrue(entry, entry in episodeMenu)
+        }
+        // A song's menu hands an episode's its playlist and its line in History.
+        assertTrue("EpisodeMenu(originalSong.toMediaMetadata(), navController, onDismiss, playlistSong = playlistSong, playlist = playlist, event = event)" in
+            File(sources, "ui/menu/SongMenu.kt").readText())
+        // The player's menu keeps both for an episode, and the pins only grey Radio and putting it in the library.
+        val player = code(File(sources, "ui/menu/PlayerMenu.kt").readText())
+        assertTrue("if (!episode)\n            GridMenuItem(\n                icon = Icons.AutoMirrored.Rounded.PlaylistAdd" !in player)
+        assertTrue("if (!mediaMetadata.isLocal)\n            DownloadGridMenu(" in player)
+        assertTrue("private val NOT_FOR_EPISODES = setOf(PlayerPin.RADIO, PlayerPin.LIBRARY)" in File(sources, "ui/player/PinActions.kt").readText())
+        // The selection's Like all and Add all to library leave its episodes out; taking back, playlists and downloads don't.
+        val selection = code(File(sources, "ui/menu/SelectionSongsMenu.kt").readText())
+        assertTrue("val turned = if (allLiked) selection else songsOnly" in selection)
+        assertTrue("songsOnly.forEach { song ->" in selection)
+        assertTrue("songIds = selection.map { it.id }," in selection)
+        assertTrue("val songs = selection.filterNot { it.isLocal }" in selection)
+    }
+
+    @Test
+    fun `the player's menu reads an episode's played mark only for an episode, and never without the flag`() {
+        val player = code(File(sources, "ui/menu/PlayerMenu.kt").readText())
+        assertTrue("val episode = Unreleased.PODCASTS && playerConnection.service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)" in player)
+        assertTrue("val episodePlayed by rememberEpisodePlayed(mediaMetadata.id, episode)" in player)
+        assertEquals(1, Regex("""rememberEpisodePlayed\(""").findAll(player).count())
+        val read = body(code(File(sources, "ui/menu/EpisodeMenu.kt").readText()), "fun rememberEpisodePlayed(")
+        assertTrue("if (episode) database.episodes(listOf(id)).map { rows -> rows.firstOrNull()?.playedAt != null } else flowOf(false)" in read)
     }
 
     @Test

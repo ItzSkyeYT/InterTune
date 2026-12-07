@@ -1513,8 +1513,10 @@ object Unreleased {
      * episode plays from where it stopped and counts as played with 30 s or less left (EpisodeProgress); Library gets a
      * Podcasts chip with the podcasts added on the phone. An episode writes no listen, event, play count or signal, is
      * sent to nobody (Last.fm, ListenBrainz, YouTube's history, the lyrics sites), looks up no related songs and can't be
-     * liked, so Stats, History, the Recap and every recommendation never see one (PodcastsKeptOutTest). No RSS, no
-     * downloads. Its two tables (podcast, episode, schema 28) exist in every build and stay empty without it.
+     * liked, so Stats, History, the Recap and every recommendation never see one (PodcastsKeptOutTest). It can still be
+     * downloaded and put in a playlist by hand, as today, and a like or a library place it had before can always be
+     * taken back. No RSS, no auto-downloads. Its two tables (podcast, episode, schema 28) exist in every build and stay
+     * empty without it.
      *
      * Debug builds only, to be judged from pictures first. Its texts are held from translators, French beside them.
      * Without the flag no chip, page, menu entry or row appears, an episode in All starts a radio as before, and the

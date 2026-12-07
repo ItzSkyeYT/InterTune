@@ -6,15 +6,14 @@
 
 package com.dd3boh.outertune.utils
 
-import com.dd3boh.outertune.constants.Unreleased
-import com.dd3boh.outertune.podcasts.Episodes
-
 import android.content.Context
 import android.util.Log
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.Converters
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.ListenSignal
+import com.dd3boh.outertune.podcasts.Episodes
 import java.time.LocalDateTime
 
 /**
@@ -69,6 +68,8 @@ object ActivityLog {
      * same switch as [note]. Never throws: a row not written never stops the unlike itself.
      */
     fun unlikeNow(context: Context, database: MusicDatabase, songId: String) {
+        // A like a podcast episode had from before is taken back without a word to the engine (Unreleased.PODCASTS).
+        if (Unreleased.PODCASTS && Episodes.isKnown(songId)) return
         if (context.dataStore.get(PauseListenHistoryKey, false)) return
         runCatching { database.noteUnlike(songId, System.currentTimeMillis(), Converters().dateToTimestamp(LocalDateTime.now())!!) }
             .onFailure { Log.w("ActivityLog", "Could not record an unlike", it) }

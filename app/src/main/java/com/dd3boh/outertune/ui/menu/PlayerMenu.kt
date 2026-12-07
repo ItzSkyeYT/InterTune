@@ -1,7 +1,5 @@
 package com.dd3boh.outertune.ui.menu
 
-import com.dd3boh.outertune.podcasts.Episodes
-
 import com.dd3boh.outertune.constants.PlayerButtonsStyleKey
 import com.dd3boh.outertune.constants.PlayerButtonsStyle
 import com.dd3boh.outertune.constants.PlayerPinsKey
@@ -92,6 +90,7 @@ import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.utils.ShareLinks
+import com.dd3boh.outertune.utils.Toaster
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -137,6 +136,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.playback.PlayerConnection
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.ui.component.items.ItemThumbnail
 import com.dd3boh.outertune.ui.player.likeName
 import com.dd3boh.outertune.utils.makeTimeString
@@ -194,9 +194,12 @@ fun PlayerMenu(
 
     val playerConnection = LocalPlayerConnection.current ?: return
     // A podcast episode (Unreleased.PODCASTS): the player's tools stay, and an episode's own entries take the song's,
-    // played and marked, never liked, kept, put in a playlist, downloaded or made a radio.
+    // played and marked, never liked, kept among the songs or made a radio; a like or a library place it had before
+    // podcasts came can still be taken back. Its played mark is read for an episode only, never for a song.
     val episode = Unreleased.PODCASTS && playerConnection.service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)
-    val episodePlayed by rememberEpisodePlayed(mediaMetadata.id)
+    val episodePlayed by rememberEpisodePlayed(mediaMetadata.id, episode)
+    // Known as one from here on, a queued episode not played yet included: nothing done here is noted for the engine.
+    LaunchedEffect(mediaMetadata.id, episode) { if (episode) playerConnection.service.episodes.know(mediaMetadata.id) }
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
     val currentFormatState = remember(mediaMetadata.id) { database.format(mediaMetadata.id) }.collectAsState(initial = null)
     val currentFormat = currentFormatState.value
@@ -346,10 +349,18 @@ fun PlayerMenu(
                 )
             },
             trailingContent = {
-                IconButton(
-                    onClick = { likeFromQueue(database, playerConnection, mediaMetadata) },
-                    // Greyed in its place on an episode, as the player's own hearts are.
-                    enabled = !episode,
+                // Greyed in its place on an episode, as the player's own hearts are, and a tap says why; a like it had
+                // before podcasts came can still be taken back, with the song's heart below.
+                if (episode && !liked) {
+                    IconButton(onClick = { Toaster.show(context, R.string.pin_not_for_episode) }) {
+                        Icon(
+                            painter = painterResource(R.drawable.favorite_border),
+                            tint = LocalContentColor.current.copy(alpha = 0.38f),
+                            contentDescription = likeName(false)
+                        )
+                    }
+                } else IconButton(
+                    onClick = { likeFromQueue(database, playerConnection, mediaMetadata) }
                 ) {
                     Icon(
                         painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
@@ -415,13 +426,12 @@ fun PlayerMenu(
         ) {
             showChooseQueueDialog = true
         }
-        if (!episode)
-            GridMenuItem(
-                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                title = R.string.add_to_playlist
-            ) {
-                showChoosePlaylistDialog = true
-            }
+        GridMenuItem(
+            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+            title = R.string.add_to_playlist
+        ) {
+            showChoosePlaylistDialog = true
+        }
         // Only when there is somewhere to remove it from. With one playlist it acts straight away;
         // with several it has to ask, because guessing which one somebody meant would be a silent
         // edit to a playlist they were not looking at.
@@ -438,14 +448,15 @@ fun PlayerMenu(
                 }
             }
         }
-        if (!mediaMetadata.isLocal && !episode)
+        if (!mediaMetadata.isLocal)
             DownloadGridMenu(
                 localDateTime = download,
                 onDownload = {
                     database.transaction {
                         insert(mediaMetadata)
                     }
-                    ActivityLog.note(context, database, mediaMetadata.id, SignalKind.DOWNLOAD)
+                    // An episode is downloaded by hand only, and teaches the engine nothing (Unreleased.PODCASTS).
+                    if (!episode) ActivityLog.note(context, database, mediaMetadata.id, SignalKind.DOWNLOAD)
                     downloadUtil.download(mediaMetadata)
                 },
                 onRemoveDownload = {
@@ -457,6 +468,16 @@ fun PlayerMenu(
             episodeMarkItem(episodePlayed) { mark ->
                 playerConnection.markEpisode(mediaMetadata.id, Episodes.showOf(mediaMetadata), mark)
                 onDismiss()
+            }
+            // Put among the songs before podcasts came: it can still come out, never go back in.
+            if (librarySong?.song?.inLibrary != null) {
+                GridMenuItem(
+                    icon = Icons.Rounded.LibraryAddCheck,
+                    title = R.string.remove_from_library,
+                ) {
+                    playerConnection.service.toggleLibrary(mediaMetadata.id)
+                    onDismiss()
+                }
             }
         } else if (librarySong?.song?.inLibrary != null && !librarySong!!.song.isLocal) {
             GridMenuItem(
@@ -704,7 +725,7 @@ fun PlayerMenu(
                 database.transactionNow {
                     insert(mediaMetadata)
                 }
-                ActivityLog.note(context, database, mediaMetadata.id, SignalKind.ADD_TO_PLAYLIST)
+                if (!episode) ActivityLog.note(context, database, mediaMetadata.id, SignalKind.ADD_TO_PLAYLIST)
 
                 playlist.playlist.browseId?.let { YouTube.addToPlaylist(it, mediaMetadata.id) }
 

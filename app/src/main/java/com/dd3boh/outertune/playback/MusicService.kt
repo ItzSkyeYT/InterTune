@@ -2885,39 +2885,44 @@ class MusicService : MediaLibraryService(),
      * player's song as before. The row is read as it is now, so two quick taps are two toggles.
      */
     fun toggleLibrary(shown: String? = null) {
-        // An episode is kept in its podcast, not among the songs (Unreleased.PODCASTS): the library button stops here.
-        if (Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true) return
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }?.let {
-                // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
-                if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
-                update(it.toggleLibrary())
-            }
+            (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }
+                // An episode is kept in its podcast, not among the songs (Unreleased.PODCASTS): the library button puts
+                // none in, and one put in before podcasts came still comes out.
+                ?.takeUnless { Unreleased.PODCASTS && it.inLibrary == null && episode(it.id) }
+                ?.let {
+                    // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                    if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
+                    update(it.toggleLibrary())
+                }
         }
     }
 
     /** See [toggleLibrary] for [shown]. The widget's heart comes here too, naming the song it shows. */
     fun toggleLike(shown: String? = null) {
-        // An episode is played and marked, never liked (Unreleased.PODCASTS): the player's hearts and menu, the
-        // notification, the car and the widget all end here.
-        if (Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true) return
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
-                // A like is the clearest thing anyone says by pressing something, so the far end of
-                // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
-                // puts nothing in, even in the second a pass waits.
-                if (song.id == currentSong.value?.song?.id) {
-                    val liked = song.liked
-                    scope.launch {
-                        // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
-                        // queue takes nothing from it (WhoAdded).
-                        if (roomTeaches(song.id) == false) return@launch
-                        if (liked) heard.liked(song.id) else heard.unliked(song.id)
-                        adaptiveChanged()
-                        if (liked) replanQueueTail(strong = true, like = true)
+            // An episode is played and marked, never liked (Unreleased.PODCASTS): the player's hearts and menu, the
+            // notification, the car and the widget give it none, and a like it had before podcasts came can still be
+            // taken back. That teaches the queue nothing either.
+            val anEpisode = Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true
+            (shown ?: currentSong.value?.song?.id)
+                ?.takeUnless { anEpisode && songRow(it)?.liked != true }
+                ?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
+                    // A like is the clearest thing anyone says by pressing something, so the far end of
+                    // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
+                    // puts nothing in, even in the second a pass waits.
+                    if (song.id == currentSong.value?.song?.id && !anEpisode) {
+                        val liked = song.liked
+                        scope.launch {
+                            // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
+                            // queue takes nothing from it (WhoAdded).
+                            if (roomTeaches(song.id) == false) return@launch
+                            if (liked) heard.liked(song.id) else heard.unliked(song.id)
+                            adaptiveChanged()
+                            if (liked) replanQueueTail(strong = true, like = true)
+                        }
                     }
                 }
-            }
         }
     }
 

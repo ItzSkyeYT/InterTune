@@ -87,7 +87,7 @@ fun YouTubeSongMenu(
     /** Present on a recommendation card: (kind 1 song 2 artist, reason 1 ban 2 snooze). */
     onExclude: ((kind: Int, reason: Int) -> Unit)? = null,
 ) {
-    // A podcast episode has its own menu (Unreleased.PODCASTS): played and marked, never liked, kept or downloaded.
+    // A podcast episode has its own menu (Unreleased.PODCASTS): played and marked, never liked or kept among the songs.
     if (Unreleased.PODCASTS && song.isEpisode) {
         EpisodeMenu(song.toMediaMetadata(), navController, onDismiss)
         return

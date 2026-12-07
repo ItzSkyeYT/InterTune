@@ -70,21 +70,24 @@ fun SelectionMediaMetadataMenu(
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
 
-    // What Like, Add to library, Add to playlist and Download act on: the selection without its podcast episodes, which
-    // are played and marked, never liked, kept among the songs, put in a playlist or downloaded (Unreleased.PODCASTS).
-    val songs = remember(selection) {
+    // A selection's podcast episodes (Unreleased.PODCASTS) are played and marked, never liked or kept among the songs:
+    // Like all and Add all to library act on its songs, and are not there for episodes alone. Taking a like or a place
+    // in the library back, Add to playlist and Download are for every one of them, so an episode's undo is always there.
+    val songsOnly = remember(selection) {
         if (Unreleased.PODCASTS) selection.filterNot { playerConnection.service.episodes.isEpisode(it.id, it) } else selection
     }
+    // What the like and the library entries read: the songs, or the episodes when there are only episodes.
+    val likeable = songsOnly.ifEmpty { selection }
 
-    val allInLibrary by remember(songs) { // exclude local songs
-        mutableStateOf(songs.isNotEmpty() && songs.all { !it.isLocal && it.inLibrary != null })
+    val allInLibrary by remember(likeable) { // exclude local songs
+        mutableStateOf(likeable.isNotEmpty() && likeable.all { !it.isLocal && it.inLibrary != null })
     }
-    val allLocal by remember(songs) { // if only local songs in this selection
-        mutableStateOf(songs.isNotEmpty() && songs.all { it.isLocal })
+    val allLocal by remember(selection) { // if only local songs in this selection
+        mutableStateOf(selection.isNotEmpty() && selection.all { it.isLocal })
     }
 
-    val allLiked by remember(songs) {
-        mutableStateOf(songs.isNotEmpty() && songs.all { it.liked })
+    val allLiked by remember(likeable) {
+        mutableStateOf(likeable.isNotEmpty() && likeable.all { it.liked })
     }
 
     var downloadState by remember {
@@ -108,7 +111,7 @@ fun SelectionMediaMetadataMenu(
         if (selection.isEmpty()) {
             onDismiss()
         } else {
-            val selection = songs.filterNot { it.isLocal }
+            val selection = selection.filterNot { it.isLocal }
             if (selection.isEmpty()) return@LaunchedEffect
             downloadUtil.downloads.collect { downloads ->
                 downloadState = getDownloadState(selection.map { downloads[it.id] })
@@ -173,22 +176,21 @@ fun SelectionMediaMetadataMenu(
             showChooseQueueDialog = true
         }
 
-        // A selection of episodes only has none of these four (Unreleased.PODCASTS); with songs, they act on the songs.
-        if (songs.isNotEmpty()) GridMenuItem(
+        GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
             title = R.string.add_to_playlist
         ) {
             showChoosePlaylistDialog = true
         }
 
-        if (!allLocal && songs.isNotEmpty()) {
+        if (!allLocal) {
             if (allInLibrary) {
                 GridMenuItem(
                     icon = Icons.Rounded.LibraryAddCheck,
                     title = R.string.remove_all_from_library
                 ) {
                     database.transaction {
-                        songs.forEach { song ->
+                        selection.forEach { song ->
                             // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
                             ActivityLog.unlikeNow(context, this, song.id)
                             toggleInLibrary(song.id, null)
@@ -200,12 +202,12 @@ fun SelectionMediaMetadataMenu(
                     clearAction()
                 }
             } else {
-                GridMenuItem(
+                if (songsOnly.isNotEmpty()) GridMenuItem(
                     icon = Icons.Rounded.LibraryAdd,
                     title = R.string.add_all_to_library
                 ) {
                     database.transaction {
-                        songs.forEach { song ->
+                        songsOnly.forEach { song ->
                             if (!song.isLocal) {
                                 // A song InterTune has not stored yet (picked on an online
                                 // playlist or an artist's page) has no row, and toggleInLibrary is
@@ -219,24 +221,26 @@ fun SelectionMediaMetadataMenu(
             }
         }
 
-        if (songs.isNotEmpty()) GridMenuItem(
+        if (allLiked || songsOnly.isNotEmpty()) GridMenuItem(
             icon = if (allLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             tint = { if (allLiked) MaterialTheme.colorScheme.error else LocalContentColor.current },
             title = if (allLiked) R.string.action_remove_like_all else R.string.action_like_all,
         ) {
+            // Remove like takes it from every one of them; Like all likes the songs only, never an episode.
+            val turned = if (allLiked) selection else songsOnly
             database.query {
                 // A song not stored yet has no row, so the update below would land on nothing and
                 // the like would reach YouTube only. insert ignores rows that already exist.
-                songs.filterNot { it.isLocal }.forEach { insert(it) }
+                turned.filterNot { it.isLocal }.forEach { insert(it) }
                 // The stored rows, toggled, and not ones rebuilt from the selection's metadata.
                 // Those have no download date and, for a YouTube song, no library date, so
                 // writing them back took every song liked this way out of the library and made
                 // downloaded ones read as not downloaded. Picked by their stored like as well,
                 // so a selection that has gone stale cannot flip one the wrong way.
-                val stored = songs.map { it.id }.chunked(500)
+                val stored = turned.map { it.id }.chunked(500)
                     .flatMap { songEntitiesByIds(it) }
                     .associateBy { it.id }
-                val songs = songs.map { stored[it.id] ?: it.toSongEntity() }
+                val songs = turned.map { stored[it.id] ?: it.toSongEntity() }
                 // toggleLike sends each like to YouTube itself. A likeSong after it sent it again.
                 if (allLiked) {
                     val unliked = songs.filter { it.liked }.map { it.toggleLike() }
@@ -257,10 +261,10 @@ fun SelectionMediaMetadataMenu(
             }
         }
 
-        if (songs.isNotEmpty()) DownloadGridMenu(
+        DownloadGridMenu(
             state = downloadState,
             onDownload = {
-                val songs = songs.filterNot { it.isLocal }
+                val songs = selection.filterNot { it.isLocal }
                 // A finished download is recorded by an update on the song's row, so a song not
                 // stored yet needs one first, as YouTubePlaylistMenu's Download does.
                 database.transaction {
@@ -350,9 +354,9 @@ fun SelectionMediaMetadataMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = songs.map { it.id },
+            songIds = selection.map { it.id },
             onPreAdd = {
-                songs.forEach { s ->
+                selection.forEach { s ->
                     database.insert(s)
                 }
                 emptyList()
@@ -396,7 +400,7 @@ fun SelectionMediaMetadataMenu(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        songs.forEach { song ->
+                        selection.forEach { song ->
                             downloadUtil.removeDownload(song.id)
                         }
                     }
