@@ -162,23 +162,27 @@ class ScrollbarGeometryTest {
     }
 
     @Test
-    fun `the thumb keeps its size during a drag and is never shorter than a tenth`() {
+    fun `the thumb keeps its size during a drag and is a tenth of the track on every list`() {
         val list = songs(2000)
         settle(list, 0.3f)
         val before = geometry(list)
-        assertEquals(ScrollbarGeometry.MIN_THUMB, before.thumbFrac, 0f)
+        assertEquals(ScrollbarGeometry.THUMB, before.thumbFrac, 0f)
         val drag = ScrollbarDrag(before, 0.3f, list.contentPx.toFloat())
         repeat(200) { drag.moveBy(3f) }
         assertSame(before, drag.geometry)
 
         for (start in listOf(0f, 0.25f, 0.5f, 0.9f)) {
             settle(list, start)
-            assertTrue(geometry(list).thumbFrac >= ScrollbarGeometry.MIN_THUMB)
+            assertEquals(ScrollbarGeometry.THUMB, geometry(list).thumbFrac, 0f)
         }
 
-        // A short list gets a longer thumb: its share of the content (drawn only from four screens on: ScrollbarShortListsTest).
-        val short = FakeList(List(12) { 64f })
-        assertEquals(short.contentPx / (12f * short.sizes[0]), geometry(short).thumbFrac, 0.01f)
+        // A list of four or five screens has the same thumb, not its share of the content (a quarter, a fifth), which
+        // One UI's Scroll capture could not see past (ScrollbarShortListsTest).
+        for (count in listOf(40, 50)) {
+            val medium = songs(count)
+            assertTrue(geometry(medium).offersThumb)
+            assertEquals(ScrollbarGeometry.THUMB, geometry(medium).thumbFrac, 0f)
+        }
     }
 
     @Test

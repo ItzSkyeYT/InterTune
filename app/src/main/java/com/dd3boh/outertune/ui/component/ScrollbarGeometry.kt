@@ -119,8 +119,13 @@ data class ScrollbarGeometry(
     }
 
     companion object {
-        /** The thumb is never shorter than a tenth of the track, so a long list keeps one to grab. */
-        const val MIN_THUMB = 0.1f
+        /**
+         * The thumb's length on every list that has one: a tenth of the track, which a long list's always was, so a long
+         * list keeps one to grab. One size, as Android's own fast scroll draws it. As the list's share of itself, the
+         * thumb of a list of four to ten screens was up to a quarter of the track, and One UI's Scroll capture, which
+         * needs 372 px alike between two screenshots, lost the pages where it stood in the middle of what they share.
+         */
+        const val THUMB = 0.1f
 
         /** The fewest screens a list has for a thumb ([offersThumb]): Android's fast scroll rule (MIN_PAGES). */
         const val MIN_SCREENS = 4
@@ -243,7 +248,7 @@ data class ScrollbarGeometry(
             return ScrollbarGeometry(
                 rowPx = rowPx,
                 endRows = endRows,
-                thumbFrac = ((s.total - endRows) / s.total).coerceIn(MIN_THUMB, 1f),
+                thumbFrac = THUMB,
                 lastIndex = s.total - 1,
                 spacing = s.spacing,
             )

@@ -20,8 +20,10 @@ import kotlin.math.min
  * stitches only where at least 372 px in a row are alike. The scrollbar's thumb is hidden in the first screenshot,
  * taken at rest, and shown in every one after a drag. On a short list it was most of the track, and the album had
  * 240 px alike. A list under four screens now has no thumb (ScrollbarGeometry.offersThumb), as Android's own fast
- * scroll has none. The fakes are in ScrollbarFakes.kt: a Pixel 5's measures, 2340 px tall like his phone, 1619 px
- * of content between the bars.
+ * scroll has none; and every thumb is a tenth of the track (ScrollbarGeometry.THUMB), as a long list's always was: on
+ * a list of four to ten screens it was its share, up to a quarter, and lost the pages where it stood in the middle of
+ * what two screenshots share. The fakes are in ScrollbarFakes.kt: a Pixel 5's measures, 2340 px tall like his phone,
+ * 1619 px of content between the bars.
  */
 class ScrollbarShortListsTest {
 
@@ -45,6 +47,15 @@ class ScrollbarShortListsTest {
         "playlist of 25" to { playlist(25) },
         "Library Songs of 30" to { librarySongs(30) },
         "Albums grid of 8 lines" to { albumsGrid(8) },
+    )
+
+    /** Four to ten screens: a thumb, as long as a long list's. */
+    private val mediumLists = mapOf<String, () -> FakeScrollable>(
+        "playlist of 45" to { playlist(45) },
+        "playlist of 60" to { playlist(60) },
+        "album of 60" to { album(60) },
+        "Library Songs of 70" to { librarySongs(70) },
+        "Albums grid of 15 lines" to { albumsGrid(15) },
     )
 
     private val longLists = mapOf<String, () -> FakeScrollable>(
@@ -104,7 +115,7 @@ class ScrollbarShortListsTest {
     }
 
     @Test
-    fun `a list under four screens has no thumb wherever it is, and a long one keeps it`() {
+    fun `a list under four screens has no thumb wherever it is, and a longer one keeps it`() {
         for ((what, make) in shortLists) {
             val list = make()
             assertTrue("$what is ${"%.1f".format(screens(list))} screens", screens(list) in 1.1..4.0)
@@ -113,8 +124,9 @@ class ScrollbarShortListsTest {
                 assertFalse("$what, ${(at * 100).toInt()}% down, has a thumb", geometry(list).offersThumb)
             }
         }
-        for ((what, make) in longLists) {
+        for ((what, make) in mediumLists + longLists) {
             val list = make()
+            assertTrue("$what is ${"%.1f".format(screens(list))} screens", screens(list) > 4.5)
             for (at in listOf(0.0, 0.3, 0.6, 1.0)) {
                 list.scrollBy((at * list.maxScroll - list.pos).toFloat())
                 assertTrue("$what, ${(at * 100).toInt()}% down, has no thumb", geometry(list).offersThumb)
@@ -123,24 +135,31 @@ class ScrollbarShortListsTest {
     }
 
     @Test
-    fun `One UI finds enough alike on every page of a short list and of a long one`() {
-        for ((what, make) in shortLists + longLists) {
+    fun `One UI finds enough alike on every page of a list of any length`() {
+        for ((what, make) in shortLists + mediumLists + longLists) {
             val worst = worstPage(make())
             assertTrue("$what: $worst px alike on its worst page, One UI needs $NEED", worst >= NEED)
         }
         // A drag that glides on further after the finger leaves: the pages share less.
-        for ((what, make) in shortLists) {
+        for ((what, make) in shortLists + mediumLists) {
             val worst = worstPage(make(), dragPx = 700f)
             assertTrue("$what, 700 px a page: $worst px alike on its worst page, One UI needs $NEED", worst >= NEED)
         }
     }
 
     @Test
-    fun `the thumb as it was spoils the short lists, as on his phone`() {
+    fun `the thumb as it was spoils the short lists, and the longer ones once a drag glides on`() {
         // The arithmetic above against the thumb before this change: it must find what his S25U found, or it proves nothing.
         for ((what, make) in shortLists) {
             val worst = worstPage(make(), thumb = this::asItWas)
             assertTrue("$what with the thumb as it was: $worst px alike on its worst page, not under $NEED", worst < NEED)
+        }
+        // A list of four to ten screens lost a page of its capture once the drag glided on to 700 px (a quarter of the
+        // track for a playlist of 45 lost one at 550 already).
+        assertTrue(worstPage(playlist(45), thumb = this::asItWas) < NEED)
+        for ((what, make) in mediumLists.filterKeys { it != "Library Songs of 70" }) {
+            val worst = worstPage(make(), dragPx = 700f, thumb = this::asItWas)
+            assertTrue("$what with the thumb as it was, 700 px a page: $worst px alike on its worst page, not under $NEED", worst < NEED)
         }
     }
 
