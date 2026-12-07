@@ -32,6 +32,11 @@ import androidx.compose.ui.unit.constrainWidth
 fun ButtonsRow(
     modifier: Modifier = Modifier,
     start: @Composable () -> Unit = {},
+    /**
+     * When not all of it fits on one line: what is at the start on a line of its own, and the buttons at the end
+     * together under it, rather than one of them beside it and the other alone underneath (see [buttonLines]).
+     */
+    answersTogether: Boolean = false,
     content: @Composable () -> Unit,
 ) = Layout(contents = listOf(start, content), modifier = modifier) { (atStart, atEnd), constraints ->
     val measurables = atStart + atEnd
@@ -52,7 +57,7 @@ fun ButtonsRow(
             gap = placeable.height == 0,
         )
     }
-    val lines = buttonLines(parts.take(atStart.size), parts.drop(atStart.size), room)
+    val lines = buttonLines(parts.take(atStart.size), parts.drop(atStart.size), room, answersTogether)
 
     var next = 0
     val heights = lines.map { line ->
@@ -101,11 +106,24 @@ internal data class ButtonsLine(val start: List<Int>, val end: List<Int>) {
  * One line whenever that can be done with every label whole: at their own widths, or closed up
  * (see [onOneLine]). Otherwise as many to a line as fit, in their order and at their own widths,
  * nothing closed up: the next line is there anyway.
+ *
+ * With [answersTogether], what is at the start then takes lines of its own and the buttons at the
+ * end stand together under it, on one line when they can be: a new playlist's dialog in French had
+ * "Importer depuis une autre appli" and Annuler on the first line, and OK alone under them.
  */
-internal fun buttonLines(start: List<RowPart>, end: List<RowPart>, room: Int): List<ButtonsLine> {
+internal fun buttonLines(start: List<RowPart>, end: List<RowPart>, room: Int, answersTogether: Boolean = false): List<ButtonsLine> {
     val all = start + end
     onOneLine(all, room)?.let { return listOf(ButtonsLine(it.take(start.size), it.drop(start.size))) }
+    if (answersTogether && start.isNotEmpty() && end.isNotEmpty()) {
+        val answers = onOneLine(end, room)?.let { listOf(ButtonsLine(emptyList(), it)) } ?: inTurn(emptyList(), end, room)
+        return inTurn(start, emptyList(), room) + answers
+    }
+    return inTurn(start, end, room)
+}
 
+/** As many to a line as fit, in their order and at their own widths, those of [start] kept to the start. */
+private fun inTurn(start: List<RowPart>, end: List<RowPart>, room: Int): List<ButtonsLine> {
+    val all = start + end
     val lines = mutableListOf<ButtonsLine>()
     var atStart = mutableListOf<Int>()
     var atEnd = mutableListOf<Int>()

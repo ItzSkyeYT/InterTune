@@ -1,0 +1,497 @@
+{
+ "en": [
+  "1.1M views",
+  "1.6K plays",
+  "118K views",
+  "170 views",
+  "277 plays",
+  "3.6M plays"
+ ],
+ "fr": [
+  "1,1\u00a0M de vues",
+  "1,6\u00a0k\u00a0lectures",
+  "113\u00a0k\u00a0vues",
+  "124\u00a0lectures",
+  "170\u00a0vues",
+  "1\u00a0lecture",
+  "3,6\u00a0M\u00a0lectures"
+ ],
+ "de": [
+  "1,1\u00a0Mio. Aufrufe",
+  "132.315\u00a0Wiedergaben",
+  "1336 Aufrufe",
+  "3,6\u00a0Mio.\u00a0Wiedergaben"
+ ],
+ "es": [
+  "1,1\u00a0M de visualizaciones",
+  "1,6\u00a0K reproducciones",
+  "222\u00a0K visualizaciones",
+  "236 reproducciones",
+  "246 visualizaciones",
+  "3,6\u00a0M reproducciones"
+ ],
+ "pt": [
+  "1,1\u00a0mi de visualizações",
+  "170 visualizações",
+  "222\u00a0mil visualizações",
+  "Tocou 1,6\u00a0mil vezes",
+  "Tocou 236 vezes",
+  "Tocou 3,6\u00a0mi vezes"
+ ],
+ "it": [
+  "1,1\u00a0Mln di visualizzazioni",
+  "1,6K riproduzioni",
+  "170 visualizzazioni",
+  "222K visualizzazioni",
+  "236 riproduzioni",
+  "3,6\u00a0Mln riproduzioni"
+ ],
+ "nl": [
+  "1,1\u00a0mln. weergaven",
+  "1,6K keer afgespeeld",
+  "118K weergaven",
+  "170 weergaven",
+  "277 keer afgespeeld",
+  "3,6\u00a0mln. keer afgespeeld"
+ ],
+ "pl": [
+  "1,1\u00a0mln wyświetleń",
+  "1,6\u00a0tys.\u00a0odtworzeń",
+  "222\u00a0tys. wyświetleń",
+  "236\u00a0odtworzeń",
+  "246 wyświetleń",
+  "253 wyświetlenia",
+  "3,6\u00a0mln\u00a0odtworzeń",
+  "62\u00a0odtworzenia"
+ ],
+ "ru": [
+  "1,1\u00a0млн просмотров",
+  "103\u00a0тыс. прослушиваний",
+  "170 просмотров",
+  "222\u00a0тыс. просмотров",
+  "236 прослушиваний",
+  "3,6\u00a0млн прослушиваний",
+  "441 прослушивание",
+  "62 прослушивания"
+ ],
+ "uk": [
+  "1,1\u00a0млн переглядів",
+  "1,6\u00a0тис. відтворень",
+  "222\u00a0тис. переглядів",
+  "236 відтворень",
+  "246 переглядів",
+  "253 перегляди",
+  "3,6\u00a0млн відтворень",
+  "441 відтворення"
+ ],
+ "tr": [
+  "1,1\u00a0Mn görüntüleme",
+  "1,5\u00a0Mn dinlenme",
+  "103\u00a0B dinlenme",
+  "118\u00a0B görüntüleme",
+  "126 görüntüleme",
+  "441 dinlenme"
+ ],
+ "ar": [
+  "1.1\u00a0مليون مشاهدة",
+  "1.3\u00a0ألف مشاهدة",
+  "1.6\u00a0ألف عملية تشغيل",
+  "236 عملية تشغيل",
+  "246 مشاهدة",
+  "3.6\u00a0مليون عملية تشغيل"
+ ],
+ "hi": [
+  "1.1\u00a0लाख व्यू",
+  "1.2\u00a0हज़ार बार चलाया गया",
+  "1.3\u00a0लाख बार चलाया गया",
+  "170 व्यू",
+  "17\u00a0हज़ार व्यू",
+  "236 बार चलाया गया"
+ ],
+ "ja": [
+  "119万回視聴",
+  "170回視聴",
+  "再生回数 1.5万 回",
+  "再生回数 236 回"
+ ],
+ "ko": [
+  "1.5만회 재생",
+  "1.6천회 재생",
+  "236회 재생",
+  "조회수 1.3천회",
+  "조회수 119만회",
+  "조회수 246회"
+ ],
+ "zh-CN": [
+  "1.7万次观看",
+  "170次观看",
+  "播放次数：1.5万",
+  "播放次数：1662"
+ ],
+ "zh-TW": [
+  "播放次數：1.5萬",
+  "播放次數：1662",
+  "觀看次數：1.7萬次",
+  "觀看次數：170次"
+ ],
+ "th": [
+  "การดู 1.1 ล้าน ครั้ง",
+  "การดู 1.1 แสน ครั้ง",
+  "การดู 1.7 หมื่น ครั้ง",
+  "การดู 126 ครั้ง",
+  "เล่น 1.3 แสน ครั้ง",
+  "เล่น 1.5 ล้าน ครั้ง",
+  "เล่น 1.5 หมื่น ครั้ง",
+  "เล่น 2.9 พัน ครั้ง"
+ ],
+ "vi": [
+  "1,1\u00a0Tr lượt xem",
+  "1,2\u00a0N lượt phát",
+  "1,5\u00a0Tr lượt phát",
+  "222\u00a0N lượt xem",
+  "236 lượt phát",
+  "246 lượt xem"
+ ],
+ "id": [
+  "1,1\u00a0jt x ditonton",
+  "1,5\u00a0jt pemutaran",
+  "103\u00a0rb pemutaran",
+  "118\u00a0rb x ditonton",
+  "126 x ditonton",
+  "236 pemutaran"
+ ],
+ "sv": [
+  "1,1\u00a0mn visningar",
+  "132\u00a0315 uppspelningar",
+  "170 visningar",
+  "3,6\u00a0mn uppspelningar"
+ ],
+ "cs": [
+  "1,1\u00a0mil. zhlédnutí",
+  "1,6\u00a0tis.\u00a0přehrání",
+  "222\u00a0tis. zhlédnutí",
+  "236\u00a0přehrání",
+  "246 zhlédnutí",
+  "3,6\u00a0mil.\u00a0přehrání"
+ ],
+ "el": [
+  "1,1\u00a0εκ. προβολές",
+  "1,1\u00a0χιλ. αναπαραγωγές",
+  "1,5\u00a0εκ. αναπαραγωγές",
+  "118\u00a0χιλ. προβολές",
+  "126 προβολές",
+  "311 αναπαραγωγές"
+ ],
+ "he": [
+  "\u202b1.1M\u200f\u202c צפיות",
+  "\u202b1.6K\u200f\u202c הפעלות",
+  "\u202b118K\u200f\u202c צפיות",
+  "\u202b170\u202c צפיות",
+  "\u202b236\u202c הפעלות",
+  "\u202b3.6M\u200f\u202c הפעלות"
+ ],
+ "hu": [
+  "1,1\u00a0M megtekintés",
+  "1,6\u00a0E lejátszás",
+  "118\u00a0E megtekintés",
+  "170 megtekintés",
+  "236 lejátszás",
+  "3,6\u00a0M lejátszás"
+ ],
+ "ro": [
+  "1,1\u00a0mil. de vizionări",
+  "1,6\u00a0K de redări",
+  "118\u00a0K de vizionări",
+  "170 de vizionări",
+  "277 de redări",
+  "3,6\u00a0mil. de redări",
+  "7 vizionări"
+ ],
+ "fa": [
+  "1.6\u00a0هزار بار پخش",
+  "236 بار پخش",
+  "3.6\u00a0میلیون بار پخش",
+  "\u200f1.1\u00a0میلیون بازدید",
+  "\u200f222\u00a0هزار بازدید",
+  "\u200f246 بازدید"
+ ],
+ "bn": [
+  "1.1\u00a0লাটি ভিউ",
+  "1.3\u00a0লা বার চালানো হয়েছে",
+  "126টি ভিউ",
+  "15\u00a0হা বার চালানো হয়েছে",
+  "17\u00a0হাটি ভিউ",
+  "236 বার চালানো হয়েছে"
+ ],
+ "ms": [
+  "1.1J tontonan",
+  "222K tontonan",
+  "246 tontonan",
+  "Dimainkan 1.6K kali",
+  "Dimainkan 236 kali",
+  "Dimainkan 3.6J kali"
+ ],
+ "fil": [
+  "1.1M panonood",
+  "1.3K panonood",
+  "1.6K pag-play",
+  "236 na pag-play",
+  "246 panonood",
+  "3.6M pag-play",
+  "441 pag-play"
+ ],
+ "af": [
+  "103\u00a0k kere gespeel",
+  "277 kere gespeel",
+  "3,6\u00a0m. kere gespeel"
+ ],
+ "am": [
+  "103\u00a0ሺ ማጫወቶች",
+  "277 ማጫወቶች",
+  "3.6\u00a0ሚ ማጫወቶች"
+ ],
+ "az": [
+  "132K dəfə oxudulub",
+  "277 dəfə oxudulub",
+  "3,6\u00a0mln dəfə oxudulub"
+ ],
+ "be": [
+  "103\u00a0тыс.\u00a0прайграванняў",
+  "277\u00a0прайграванняў",
+  "3,6\u00a0млн\u00a0прайграванняў",
+  "441\u00a0прайграванне"
+ ],
+ "bg": [
+  "103\u00a0хил. възпроизвеждания",
+  "277 възпроизвеждания",
+  "3,6\u00a0млн. възпроизвеждания"
+ ],
+ "bs": [
+  "103\u00a0hilj. reprodukcija",
+  "277 reprodukcija",
+  "3,6\u00a0mil. reprodukcija"
+ ],
+ "ca": [
+  "132\u00a0k reproduccions",
+  "3,6\u00a0M reproduccions",
+  "441 reproduccions"
+ ],
+ "da": [
+  "132.315 afspilninger",
+  "3,6\u00a0mio. afspilninger"
+ ],
+ "et": [
+  "103\u00a0tuh esituskorda",
+  "277 esituskorda",
+  "3,6\u00a0mln esituskorda"
+ ],
+ "eu": [
+  "103.612 erreprodukzio",
+  "3,6\u00a0M erreprodukzio"
+ ],
+ "fi": [
+  "103\u00a0t. toistoa",
+  "277 toistoa",
+  "3,6\u00a0milj. toistoa"
+ ],
+ "gl": [
+  "103\u00a0612\u00a0reproducións",
+  "3,6\u00a0M\u00a0reproducións"
+ ],
+ "gu": [
+  "1.3\u00a0લાખ વખત ચલાવ્યાં",
+  "15\u00a0હજાર વખત ચલાવ્યાં",
+  "441 વખત ચલાવ્યાં"
+ ],
+ "hr": [
+  "132\u00a0tis. reprodukcija",
+  "3,6\u00a0mil. reprodukcija",
+  "441 reprodukcija"
+ ],
+ "hy": [
+  "103\u00a0հզր նվագարկում",
+  "277 նվագարկում",
+  "3,6\u00a0մլն նվագարկում"
+ ],
+ "is": [
+  "1,6\u00a0þ. spilanir",
+  "3,6\u00a0m. spilanir",
+  "441 spilun",
+  "45 spilanir"
+ ],
+ "ka": [
+  "1,6\u00a0ათ. დაკვრა",
+  "277 დაკვრა",
+  "3,6\u00a0მლნ. დაკვრა"
+ ],
+ "kk": [
+  "1,6\u00a0мың рет ойнатылды.",
+  "132\u00a0м. рет ойнатылды.",
+  "277 рет ойнатылды.",
+  "3,6\u00a0млн рет ойнатылды."
+ ],
+ "km": [
+  "ការចាក់ 103\u00a0ពាន់ ដង",
+  "ការចាក់ 277 ដង",
+  "ការចាក់ 3.6\u00a0លាន ដង"
+ ],
+ "kn": [
+  "1.3\u00a0ಲಕ್ಷ ಪ್ಲೇಗಳು",
+  "15,413 ಪ್ಲೇಗಳು"
+ ],
+ "ky": [
+  "1,6\u00a0миң жолу коюлду",
+  "277 жолу коюлду",
+  "3,6\u00a0млн жолу коюлду"
+ ],
+ "lo": [
+  "ຫຼິ້ນ 103\u00a0ພັນ ຄັ້ງ",
+  "ຫຼິ້ນ 277 ຄັ້ງ",
+  "ຫຼິ້ນ 3,6\u00a0ລ້ານ ຄັ້ງ"
+ ],
+ "lt": [
+  "Paleista 1,6\u00a0tūkst. kartų",
+  "Paleista 277 kartus",
+  "Paleista 3,6\u00a0mln. kartų",
+  "Paleista 441 kartą"
+ ],
+ "lv": [
+  "1,6\u00a0tūkst.\u00a0atskaņošanas reizes",
+  "277\u00a0atskaņošanas reizes",
+  "3,6\u00a0milj.\u00a0atskaņošanas reizes",
+  "441\u00a0atskaņošanas reize"
+ ],
+ "mk": [
+  "103\u00a0илј. пуштања",
+  "277 пуштања",
+  "3,6\u00a0мил. пуштања",
+  "441 пуштање"
+ ],
+ "ml": [
+  "1.3\u00a0ലക്ഷം പ്ലേ ചെയ്യലുകൾ",
+  "15,413 പ്ലേ ചെയ്യലുകൾ"
+ ],
+ "mn": [
+  "132\u00a0мян тоглуулсан",
+  "277 тоглуулсан",
+  "3.6\u00a0сая тоглуулсан"
+ ],
+ "mr": [
+  "1.3\u00a0लाख वेळा प्ले केले आहे",
+  "15\u00a0ह वेळा प्ले केले आहे",
+  "311 वेळा प्ले केले आहे"
+ ],
+ "my": [
+  "1.3\u00a0သိန်း ကြိမ်ဖွင့်သည်",
+  "1.5\u00a0သောင်း ကြိမ်ဖွင့်သည်",
+  "277 ကြိမ်ဖွင့်သည်",
+  "3.6\u00a0သန်း ကြိမ်ဖွင့်သည်",
+  "5.8\u00a0ထောင် ကြိမ်ဖွင့်သည်"
+ ],
+ "ne": [
+  "1.3\u00a0लाख पटक प्ले गरिएको",
+  "15\u00a0हजार पटक प्ले गरिएको",
+  "311 पटक प्ले गरिएको"
+ ],
+ "no": [
+  "103k avspillinger",
+  "277 avspillinger",
+  "3,6\u00a0mill. avspillinger"
+ ],
+ "pa": [
+  "1.3\u00a0ਲੱਖ ਵਾਰ ਚਲਾਇਆ ਗਿਆ",
+  "15\u00a0ਹਜ਼ਾਰ ਵਾਰ ਚਲਾਇਆ ਗਿਆ",
+  "277 ਵਾਰ ਚਲਾਇਆ ਗਿਆ"
+ ],
+ "pt-PT": [
+  "103\u00a0mil reproduções",
+  "277 reproduções",
+  "3,6\u00a0M reproduções"
+ ],
+ "si": [
+  "වාදන 441ක්",
+  "වාදන ද132ක්",
+  "වාදන මි3.6ක්"
+ ],
+ "sk": [
+  "103\u00a0tis.\u00a0prehraní",
+  "3,6\u00a0mil.\u00a0prehraní",
+  "441\u00a0prehraní"
+ ],
+ "sl": [
+  "132\u00a0tis. predvajanj",
+  "3,6\u00a0mio. predvajanj",
+  "441 predvajanj"
+ ],
+ "sq": [
+  "103\u00a0mijë luajtje",
+  "277 luajtje",
+  "3,6\u00a0mln luajtje"
+ ],
+ "sr": [
+  "132\u00a0хиљ. пуштања",
+  "3,6\u00a0мил. пуштања",
+  "441 пуштање",
+  "45 пуштања"
+ ],
+ "sr-Latn": [
+  "103\u00a0hilj. puštanja",
+  "3,6\u00a0mil. puštanja",
+  "441 puštanje",
+  "45 puštanja"
+ ],
+ "sw": [
+  "Umechezwa mara 277",
+  "Umechezwa mara 3.6M",
+  "Umechezwa mara elfu\u00a01.6"
+ ],
+ "ta": [
+  "1.3\u00a0லட்சம் முறை பிளே செய்யப்பட்டது",
+  "15,413 முறை பிளே செய்யப்பட்டது"
+ ],
+ "te": [
+  "1.3\u00a0లక్షలు సార్లు ప్లే అయింది",
+  "15,413 సార్లు ప్లే అయింది"
+ ],
+ "ur": [
+  "\u202b1.3\u00a0لاکھ بار چلائے گئے",
+  "\u202b1.6\u00a0ہزار بار چلائے گئے",
+  "\u202b277 بار چلائے گئے"
+ ],
+ "uz": [
+  "103\u00a0ming marta",
+  "277 marta",
+  "3,6\u00a0mln marta"
+ ],
+ "zh-HK": [
+  "103K 次播放",
+  "277 次播放",
+  "3.6M 次播放"
+ ],
+ "zu": [
+  "1.4K ukudlala",
+  "277 ukudlala",
+  "3.6M ukudlala"
+ ],
+ "es-419": [
+  "1.6\u00a0K\u00a0reproducciones",
+  "132\u00a0k\u00a0reproducciones",
+  "277\u00a0reproducciones",
+  "3.6\u00a0M\u00a0reproducciones"
+ ],
+ "fr-CA": [
+  "1,6\u00a0k\u00a0écoutes",
+  "277\u00a0écoutes",
+  "3,6\u00a0M\u00a0écoutes"
+ ],
+ "en-GB": [
+  "103k\u00a0plays",
+  "277\u00a0plays",
+  "3.6m\u00a0plays"
+ ],
+ "en-IN": [
+  "1.3\u00a0lakh\u00a0plays",
+  "1.6K\u00a0plays",
+  "277\u00a0plays"
+ ]
+}

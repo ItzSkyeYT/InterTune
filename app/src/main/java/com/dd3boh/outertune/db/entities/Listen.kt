@@ -77,4 +77,10 @@ data class Listen(
     @ColumnInfo(defaultValue = "0") val contextChip: Int = 0,
     /** The legacy `event` row this listen was made from, or that this listen wrote; unique, so a backfill can run twice. */
     val sourceEventId: Long? = null,
+    /**
+     * What the sound came out of, an [com.dd3boh.outertune.constants.OutputKind] code, read when the row opened: the
+     * phone's speaker, headphones, Bluetooth, a car, a cast receiver. By kind only, never a device's name. 0 (unknown) on
+     * every row written before 0.13.5, which started recording it for the 0.14 engine; nothing reads it yet.
+     */
+    @ColumnInfo(defaultValue = "0") val output: Int = 0,
 )

@@ -1,6 +1,10 @@
 package com.dd3boh.outertune.viewmodels
 
 import com.dd3boh.outertune.utils.AppLanguage
+import com.dd3boh.outertune.utils.ActivityLog
+import com.dd3boh.outertune.utils.TimeShown
+import com.dd3boh.outertune.utils.VisibleTime
+import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.constants.ContentLanguageKey
 import com.dd3boh.outertune.constants.ContentCountryKey
 import com.dd3boh.outertune.models.AiFilter
@@ -69,6 +73,8 @@ import com.dd3boh.outertune.db.entities.LocalItem
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.SimilarRecommendation
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
+import com.dd3boh.outertune.constants.DataSyncIdKey
+import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.constants.QuickPicksSourceKey
@@ -100,6 +106,7 @@ import com.dd3boh.outertune.widget.WidgetStore
 import com.dd3boh.outertune.utils.RecentlyShown
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
+import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.syncCoroutine
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
@@ -623,19 +630,29 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
             lastEngineBuildAt = 0L
             tidyRows()
+            letKeptRowGo()
             refresh()
         }
     }
 
     fun excludeSong(song: Song, kind: Int, reason: Int) {
+        cardDismissed(song.id, kind, reason)
         if (kind == ExclusionsViewModel.KIND_SONG) exclude(kind, song.id, song.song.title, reason)
         else song.artists.firstOrNull()?.let { exclude(kind, it.id, it.name, reason) }
     }
 
     fun excludeYt(song: SongItem, kind: Int, reason: Int) {
+        cardDismissed(song.id, kind, reason)
         if (kind == ExclusionsViewModel.KIND_SONG) exclude(kind, song.id, song.title, reason)
         else song.artists.firstOrNull()?.let { a -> a.id?.let { exclude(kind, it, a.name, reason) } }
     }
+
+    /**
+     * A card on Home taken away from its menu: recorded for the 0.14 engine (0.13.5), the song with what was picked,
+     * kind times ten plus reason (SignalKind.CARD_DISMISSED).
+     */
+    private fun cardDismissed(songId: String, kind: Int, reason: Int) =
+        ActivityLog.note(context, database, songId, SignalKind.CARD_DISMISSED, (kind * 10 + reason).toFloat())
 
     private val engineInputLock = kotlinx.coroutines.sync.Mutex()
 
@@ -1066,6 +1083,7 @@ class HomeViewModel @Inject constructor(
             ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.let(ai::recommendations)?.take(20)
         }
         leanOnScreen.value = leanOnScreenOf(engineRow, if (ytShown) emptyList() else quickPicks.value.orEmpty(), laneOf, source)
+        LoadTiming.mark("home rows tidied yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size} ytShown=$ytShown")
         // Under Quick picks, so it gives way to it; nothing just played, like Quick picks.
         // Held while a build is running, and claiming nothing then, as it is not what will be shown.
         // ListenBrainz's picks after the engine's own, which keep the first places (LbRecs.intoDiscover).
@@ -1090,9 +1108,19 @@ class HomeViewModel @Inject constructor(
     private val loggedSlots = HashSet<Int>()
     private val impressionIds = HashMap<Int, Long>()
 
-    /** A new set of songs is on screen. Called whenever the shown list changes, including on refresh. */
-    fun quickPicksShown(source: Int, songs: List<MediaMetadata>) {
+    /**
+     * A new set of songs is on screen. Called whenever the shown list changes, including on refresh.
+     *
+     * With Unreleased.KEPT_QUICK_PICKS the row this load settled is also kept for the next start ([keepShown]), YouTube's
+     * from [ytSongs], and a [kept] row, shown from before this start until the new one is ready, is recorded like any
+     * other, except the engine's own and Try both's: their cards' lanes and scores belong to the build they came from,
+     * read back with it when it stands, and a build recorded without them would teach the engine nothing.
+     */
+    fun quickPicksShown(source: Int, songs: List<MediaMetadata>, kept: Boolean = false, ytSongs: List<SongItem>? = null) {
         val ids = songs.map { it.id }
+        if (kept) holdKeptRow()
+        if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)
+        if (kept && (source == 2 || source == 3)) return
         if (ids.isEmpty() || ids == shownBuildIds) return
         shownBuildIds = ids
         // The home screen widget shows the row the app is showing, so it is filled from the same
@@ -1157,6 +1185,30 @@ class HomeViewModel @Inject constructor(
     /** The card's Provenance bits and, since the 0.14 engine's step 3, its origins from 16 up: one writer, CardImpressions. */
     private fun impressionOf(buildId: Long, songId: String, slot: Int, team: Int, at: Long, card: Card?): Impression =
         CardImpressions.shown(buildId, songId, slot, team, at, card)
+
+    /** How long each Quick picks card and each Discover card stays on screen (0.13.5's recorder): see [VisibleTime]. */
+    private val quickPicksTime = VisibleTime()
+    private val discoverTime = VisibleTime()
+
+    /**
+     * The Quick picks cards in [slots] are in view since [at], as Home's settled row says them; none when Home goes out
+     * of sight. The time of every card that left goes onto its impression. On the transaction queue, as the impressions
+     * are written, so the build is the one they are written against and the time lands after the card's insert.
+     */
+    fun quickPicksInView(slots: Set<Int>, at: Long) {
+        database.transaction { addTimeShown(quickPicksTime.update(currentBuildId, slots, at)) }
+    }
+
+    /** The same for the Discover row's cards: see [quickPicksInView]. */
+    fun discoverInView(slots: Set<Int>, at: Long) {
+        database.transaction { addTimeShown(discoverTime.update(discoverBuildId, slots, at)) }
+    }
+
+    private fun MusicDatabase.addTimeShown(times: List<TimeShown>) {
+        if (times.isEmpty() || context.dataStore.get(PauseListenHistoryKey, false)) return
+        runCatching { times.forEach { addVisibleMs(it.buildId, it.slot, it.ms) } }
+            .onFailure { Log.w("HomeViewModel", "Could not keep how long a card was on screen", it) }
+    }
 
     /** A card has been at least half visible for long enough to count as seen. */
     fun quickPickSeen(slot: Int) {
@@ -1232,6 +1284,117 @@ class HomeViewModel @Inject constructor(
      * read the source showed the empty text for a frame on every cold start.
      */
     val quickPicksLoading = MutableStateFlow(true)
+
+    /**
+     * The row Quick picks showed last, from before this start (KeptQuickPicks, Unreleased.KEPT_QUICK_PICKS): what the
+     * screen shows in place of the skeleton until this load's row is ready. Its songs as the row had them, YouTube's
+     * whole and the library's read back from the database, in their order, minus what has been hidden since.
+     * [keptQuickPicksRead] is false only while the file is being read, a few milliseconds after Home opens.
+     */
+    val keptQuickPicks = MutableStateFlow<KeptQuickPicks.Row?>(null)
+    val keptQuickPicksRead = MutableStateFlow(!Unreleased.KEPT_QUICK_PICKS)
+
+    /**
+     * His pick of 4 Dec 2026 (Unreleased.KEPT_QUICK_PICKS): once the kept row is on screen it stays for the whole visit,
+     * and the row this start builds is kept for the next start instead of taking its place (nothing moves; the row is one
+     * visit old). What the listener does to ask for a new row (a pull, a chip, a setting: a forced load; or a song
+     * excluded) lets it go once that load has finished, so the new row comes in one step. Automatic rebuilds never do.
+     */
+    val keptRowHeld = MutableStateFlow(false)
+    private var keptRowLetGo = false
+    private var keptRowGoesAfterLoad = false
+
+    private fun holdKeptRow() {
+        if (Unreleased.KEPT_QUICK_PICKS && !keptRowLetGo) keptRowHeld.value = true
+    }
+
+    private fun letKeptRowGo() {
+        if (keptRowHeld.value) keptRowGoesAfterLoad = true else keptRowLetGo = true
+    }
+
+    /** The row this load settled, kept for the next start while the kept one is held on screen ([keptRowHeld]). */
+    fun keepForNextStart(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
+        if (Unreleased.KEPT_QUICK_PICKS) keepShown(shownSource, ids, ytSongs)
+    }
+
+    /**
+     * The last feed's mood chips (Podcasts, Energize...), drawn above Quick picks until this feed's come, in the same
+     * place, so the row does not drop when they do (KeptQuickPicks.Chips, Unreleased.KEPT_QUICK_PICKS).
+     */
+    val keptChips = MutableStateFlow<List<HomePage.Chip>?>(null)
+
+    init {
+        if (Unreleased.KEPT_QUICK_PICKS) viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val source = quickPicksSource()
+                keptChips.value = KeptQuickPicks.readChips(context.filesDir)?.takeIf { KeptQuickPicks.chipsUsable(it, accountNow(), languageNow()) }?.chips
+                val saved = KeptQuickPicks.read(context.filesDir)
+                if (KeptQuickPicks.usable(saved, source, accountNow())) keptQuickPicks.value = keptRowOf(saved!!)
+                LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${keptQuickPicks.value?.size}")
+            } catch (e: Exception) {
+                Log.w("HomeViewModel", "Could not read the kept Quick picks", e)
+            } finally {
+                keptQuickPicksRead.value = true
+            }
+        }
+    }
+
+    /** The language and country YouTube answers in now, which the feed's chips are written in. */
+    private fun languageNow(): String = YouTube.locale.let { "${it.hl} ${it.gl}" }
+
+    /** The feed's chips, kept for the next start; a feed without them clears what was kept. */
+    private fun keepChips(chips: List<HomePage.Chip>?) {
+        viewModelScope.launch(keepWrites) {
+            runCatching {
+                if (chips.isNullOrEmpty()) KeptQuickPicks.clearChips(context.filesDir)
+                else KeptQuickPicks.writeChips(context.filesDir, KeptQuickPicks.Chips(accountNow(), languageNow(), chips))
+            }.onFailure { Log.w("HomeViewModel", "Could not keep the feed's chips", it) }
+        }
+    }
+
+    /** The account the rows are built for now, as KeptQuickPicks tells them apart: 0 signed out. */
+    private fun accountNow(): Int = KeptQuickPicks.accountOf(
+        cookie = context.dataStore.get(InnerTubeCookieKey, ""),
+        dataSyncId = context.dataStore.get(DataSyncIdKey, ""),
+        email = context.dataStore.get(AccountEmailKey, ""),
+    )
+
+    private suspend fun keptRowOf(saved: KeptQuickPicks.Saved): KeptQuickPicks.Row? {
+        val hidden = ContentFilter.current
+        val ai = AiFilter.current
+        val yt = saved.yt?.let { hidden.apply(it) }?.let(ai::recommendations)
+        val local = saved.localIds?.let { ids ->
+            val byId = database.songsByIds(ids).first().associateBy { it.id }
+            ai.recommendedSongs(hidden.blocked.library(ids.mapNotNull(byId::get)))
+        }.orEmpty()
+        if (yt.isNullOrEmpty() && local.isEmpty()) return null
+        return KeptQuickPicks.Row(yt = yt?.takeIf { it.isNotEmpty() }, local = if (yt.isNullOrEmpty()) local else emptyList(), shownSource = saved.shownSource, engineFallback = saved.engineFallback)
+    }
+
+    /** One write at a time, in the order the rows were shown. */
+    private val keepWrites = Dispatchers.IO.limitedParallelism(1)
+
+    /**
+     * The row on screen, kept for the next start: YouTube's songs whole, the library's by id. A row that settled with
+     * nothing in it clears what was kept, so the next start shows the skeleton rather than a row that is gone, and so
+     * does the library's own source, which keeps nothing (KeptQuickPicks.keeps).
+     */
+    private fun keepShown(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
+        val source = quickPicksSource()
+        val fallback = engineFallback.value
+        viewModelScope.launch(keepWrites) {
+            runCatching {
+                if (ids.isEmpty() || !KeptQuickPicks.keeps(source)) KeptQuickPicks.clear(context.filesDir)
+                else KeptQuickPicks.write(
+                    context.filesDir,
+                    KeptQuickPicks.Saved(
+                        source = source.name, account = accountNow(), shownSource = shownSource, engineFallback = fallback,
+                        savedAt = System.currentTimeMillis(), yt = ytSongs, localIds = if (ytSongs == null) ids else null,
+                    ),
+                )
+            }.onFailure { Log.w("HomeViewModel", "Could not keep the Quick picks row", it) }
+        }
+    }
     val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
     val keepListening = MutableStateFlow<List<LocalItem>?>(null)
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
@@ -1275,6 +1438,7 @@ class HomeViewModel @Inject constructor(
         // ListenBrainz's picks for a connected account (Unreleased.LB_RECS), in the background and only what is due.
         listenBrainzRecs.refresh()
         val source = quickPicksSource()
+        LoadTiming.mark("home load start source=$source force=$force local=$localOnly yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
         foundQuickPicksThisLoad = false
         lifted = null
         ytShelfExtras = emptyList()
@@ -1350,8 +1514,12 @@ class HomeViewModel @Inject constructor(
         snapshotJustPlayed()
         tidyRows()
         // The engine's row is in, or the library standing in for it; only YouTube's still has the
-        // network ahead of it.
-        if (source != QuickPicksSource.YOUTUBE) quickPicksLoading.value = false
+        // network ahead of it. So has YouTube's shelf standing in for an engine with nothing, as on
+        // a new install: with a kept row (Unreleased.KEPT_QUICK_PICKS) the row is not settled until
+        // the feed is in, so the kept row or the skeleton stays, not the empty text for a second
+        // before the songs (Pixel 5, 4 Dec 2026: 1.1 s of it on every cold start of a new install).
+        val waitsOnFeed = Unreleased.KEPT_QUICK_PICKS && ytShelfWanted() && quickPicks.value.isNullOrEmpty()
+        if (source != QuickPicksSource.YOUTUBE && !waitsOnFeed) quickPicksLoading.value = false
 
         allLocalItems.value =
             (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
@@ -1417,7 +1585,9 @@ class HomeViewModel @Inject constructor(
         // await simply drops it.
         val similar = viewModelScope.async(syncCoroutine) { fetchSimilar(fromTimeStamp) }
 
+        LoadTiming.mark("home feed asked")
         YouTube.home().onSuccess { page ->
+            LoadTiming.mark("home feed page 0: ${page.sections.size} sections")
             // Read past the first response, because on its own it is not a home feed.
             //
             // Measured against the live API on 8 Sep, signed out: the first response is 3 sections
@@ -1447,14 +1617,17 @@ class HomeViewModel @Inject constructor(
                     continuation = page2.continuation,
                 )
                 batches++
+                LoadTiming.mark("home feed page $batches: ${page2.sections.size} sections")
             }
             merged = takeQuickPicks(merged)
+            LoadTiming.mark("home feed done, Quick picks found=$foundQuickPicksThisLoad")
             Log.d(
                 "HomeViewModel",
                 "Home loaded: ${merged.sections.size} sections, " +
                         "${merged.sections.sumOf { it.items.size }} items, $batches continuations"
             )
             homePagePool = merged
+            if (Unreleased.KEPT_QUICK_PICKS) keepChips(merged.chips)
             YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
         }.onFailure {
             reportException(it)
@@ -1466,8 +1639,13 @@ class HomeViewModel @Inject constructor(
             ytQuickPicksPool = null
             ytQuickPicks.value = null
         }
+        // A pull's related songs (fetchRelatedToShelf, six requests in a row) held its row for 2.5 to 4.4 s after the
+        // feed was in (Pixel 5, 4 Dec 2026). With Unreleased.PULL_ROW_FIRST the row is made from the feed and what
+        // earlier pulls brought, and the related songs are asked for once it is on screen, for the next pull: the
+        // same requests, none of them in front of the row.
+        val relatedAfter = Unreleased.PULL_ROW_FIRST && moreOnNextLoad
         if (foundQuickPicksThisLoad) {
-            if (moreOnNextLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
+            if (moreOnNextLoad && !relatedAfter && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
             ytQuickPicksPool = ytRowPool()
             rankPools(includeShelf = true)
         }
@@ -1479,6 +1657,7 @@ class HomeViewModel @Inject constructor(
         // Settled either way: found, or looked for and not there. Leaving it true on failure would
         // leave a skeleton shimmering over a row that is never going to fill.
         quickPicksLoading.value = false
+        LoadTiming.mark("home quick picks settled yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
 
         // And the spinner stops here, with the row it was pulled for. What follows is the explore
         // page, the activity sync and the similar lookups, none of which the listener is watching.
@@ -1509,7 +1688,11 @@ class HomeViewModel @Inject constructor(
             similarPool?.flatMap { it.items }.orEmpty() + homePagePool?.sections?.flatMap { it.items }.orEmpty()
         ))
 
+        // Last of all, nothing waiting on them: into the pool the next pull draws from.
+        if (relatedAfter && foundQuickPicksThisLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
+
         isLoading.value = false
+        LoadTiming.mark("home load end")
     }
 
 
@@ -1749,6 +1932,7 @@ class HomeViewModel @Inject constructor(
      * both this watcher and pull to refresh permanently.
      */
     fun refresh(force: Boolean = false, localOnly: Boolean = false) {
+        if (force) letKeptRowGo()
         if (isRefreshing.value) {
             // Force first: the loop reads pendingRefresh and then the force, so written the other way
             // round a pull landing in between ran as an unforced pass, which the back-off can skip.
@@ -1780,6 +1964,12 @@ class HomeViewModel @Inject constructor(
                 } while (pendingRefresh)
             } finally {
                 isRefreshing.value = false
+                // A row the listener asked for has come: the kept one lets go now, in one step (keptRowHeld).
+                if (keptRowGoesAfterLoad) {
+                    keptRowGoesAfterLoad = false
+                    keptRowLetGo = true
+                    keptRowHeld.value = false
+                }
                 // Backstop. load() drops it as soon as Quick picks settles; this catches the
                 // paths that return before reaching that point.
                 refreshIndicator.value = false

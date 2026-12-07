@@ -195,6 +195,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="playback_auth_when_refused">Only when a song is refused</string>
     <string name="playback_auth_always">Always</string>
     <string name="err_age_restricted">YouTube won\'t play this one without an account old enough to see it.</string>
+    <string name="err_age_sign_in">YouTube only plays this one for a signed-in account old enough to see it.</string>
     <string name="err_song_unavailable">YouTube no longer has this song, or not where you are.</string>
     <string name="err_not_audio">What came back for this song is not audio. Something on this connection may be answering in YouTube\'s place, like a VPN or an ad blocker.</string>
     <string name="err_sign_in_wanted">YouTube wants a sign-in to play from this network. VPNs and shared connections are often refused.</string>
@@ -423,6 +424,22 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="usage_count_opt_in_body">Once a day InterTune can send a short message saying it\'s still in use: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives no download figures, so this is the only way to know how many people use InterTune. You can turn it off any time.</string>
     <string name="usage_count_recap">The first time you open each year\'s Recap is counted too, with only its year and the app version.</string>
     <string name="usage_count_opt_in_yes">Yes, count me</string>
+    <!-- The weekly settings count (Unreleased.SETTINGS_COUNT), from 0.13.5. The setup question, after "Count this install?": -->
+    <string name="settings_count_question">Send a weekly settings count?</string>
+    <string name="settings_count_line">Just the settings you changed, with no name or ID.</string>
+    <string name="settings_count_short">Settings count</string>
+    <!-- Under that question and in Settings: opens the page that shows the report word for word. -->
+    <string name="settings_count_see">See what\'s sent</string>
+    <string name="settings_count_see_description">Exactly what goes out, word for word.</string>
+    <!-- The switch under Privacy and history > Anonymous count, and its (i): what is sent, in full. -->
+    <string name="settings_count_enabled">Weekly settings count</string>
+    <string name="settings_count_enabled_description">Just the settings you changed, with no name or ID.</string>
+    <string name="settings_count_enabled_info">Sent once a week:\n• the settings you changed and what they\'re set to, like the theme or audio quality\n• the app version\nNo name, no ID, and never your account, your files or what you play.</string>
+    <!-- See what's sent. %1$s is a day, as the phone writes it: "Thursday, December 3". -->
+    <string name="settings_count_page_title">What\'s sent</string>
+    <string name="settings_count_sent_on">Sent on %1$s, word for word:</string>
+    <string name="settings_count_not_sent">Nothing\'s been sent yet. Right now it would send this, word for word:</string>
+    <string name="settings_count_page_note">The counter adds only the week it arrived and your country. Never your address, and nothing that ties it to \"Count this install\".</string>
     <string name="grp_updates">Updates</string>
     <string name="update_available_title">Available</string>
     <string name="update_available_description">Opens the release page to read what changed and download it yourself.</string>
@@ -459,8 +476,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_available">Version %1$s is available</string>
     <string name="audio_offload">Enable offload</string>
     <string name="audio_offload_description">Can save battery, but may cause playback glitches on some phones.</string>
-    <string name="keep_alive_title">Prevent system killing app</string>
-    <string name="keep_alive_description">Use a persistent foreground service to prevent InterTune from being closed in the background</string>
+    <string name="keep_alive_title">Keep InterTune running in the background</string>
+    <string name="keep_alive_description">A notification stays up so the phone doesn\'t close InterTune while it\'s in the background</string>
     <string name="persistent_queue_desc_ot">Restore previous open queue(s) when the app starts</string>
     <string name="min_playback_duration">Minimum playback duration</string>
     <string name="min_playback_duration_description">How much of a song has to play to count as a play, for play counts, the most played and your YouTube history. This doesn\'t affect InterTune\'s history.</string>
@@ -2366,7 +2383,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="search_words_bluetooth">headphones, car, speaker, autoplay</string>
     <string name="search_words_sleep">sleep timer, bedtime, night</string>
     <string name="search_words_account_playback">account, playback errors, sign in</string>
-    <string name="search_words_keep_alive">battery, background, killed, keep alive</string>
+    <string name="search_words_keep_alive">battery, background, killed, killing, kill, system, prevent, keep alive</string>
     <string name="search_words_battery_use">power saving, energy</string>
     <string name="search_words_recognition">Shazam, identify, what is playing</string>
     <string name="search_words_lyrics_sources">LrcLib, KuGou, providers</string>
@@ -2666,6 +2683,10 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">%1$d could not be converted</item>
         <item quantity="other">%1$d could not be converted</item>
     </plurals>
+    <!-- What's new in 0.13.5 (Walkthrough.kt, V0_13_5): the weekly settings count's card, titled with its switch's label, and its two bubbles, on Settings' row of Privacy and history and on the switch. -->
+    <string name="new_settings_count_body">New, and off until you turn it on: a weekly count of the settings you changed, with no name or ID.</string>
+    <string name="new_settings_count_way">What InterTune keeps of your history, and the anonymous counts it can send, are set in here.</string>
+    <string name="new_settings_count_here">Turn it on to send, once a week, the settings you changed and the app version, with no name or ID. See what\'s sent shows it word for word.</string>
     <!-- What's new in 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_block_artist_title">Block an artist</string>
     <string name="new_block_artist_body">Block artist, in a song\'s menu or on their page, takes their songs, albums and picture out of InterTune.</string>
@@ -2791,6 +2812,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- A toast when Remove download could not delete a song's file from the download folder (DownloadUtil.deleteSong): the song stays listed. -->
     <string name="remove_download_refused">Could not delete the file. Check the download folder.</string>
     <string name="remove_download_read_only">This file is in an extra import folder, only read: delete it there.</string>
+    <string name="remove_download_not_ours">InterTune didn\'t save this file: it stays. Delete it in a files app.</string>
     <!-- Read out by screen readers for the playing song's row held at the top or the foot of the queue while the list is scrolled away from it (#81): a tap puts the list back at the song. -->
     <string name="queue_held_row_label">go back to the song playing</string>
     <!-- Stats, Found with InterTune (his idea of 6 Nov 2026): a card among the findings. %1$s is how many of the songs the listener liked InterTune played them first, in the accent colour; under it the split by where those first plays came from, and "Only known since" the day the app began to note where songs come from. -->
@@ -3240,14 +3262,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <!-- For translators: (lit) and (ringed) name how the slide draws those dots: lit up brighter, and with a ring round them. -->
     <string name="recap_auto_kept">You played %1$s of them three times or more (lit) and liked %2$s (ringed).</string>
-    <plurals name="recap_by_ear">
-        <item quantity="one">%1$s song named by ear</item>
-        <item quantity="other">%1$s songs named by ear</item>
-    </plurals>
     <string name="recap_by_ear_from_to">From %1$s to %2$s</string>
-    <string name="recap_by_ear_on">On %1$s</string>
-    <string name="recap_by_ear_both_on">Both on %1$s</string>
-    <string name="recap_by_ear_all_on">All on %1$s</string>
     <plurals name="recap_rooms">
         <item quantity="one">%1$s room with %2$s</item>
         <item quantity="other">%1$s rooms with %2$s</item>
@@ -3257,6 +3272,33 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="other">%1$s friends</item>
     </plurals>
     <string name="recap_listen_together">Listen together</string>
+    <!-- For translators: the heading over the songs named by ear, each drawn as a ticket. It comes in two parts, this one on a strip ("2 songs"), then recap_by_ear_after ("named by ear"). -->
+    <plurals name="recap_by_ear_strip">
+        <item quantity="one">%1$s song</item>
+        <item quantity="other">%1$s songs</item>
+    </plurals>
+    <!-- For translators: the rest of the heading, after recap_by_ear_strip. The count is on the strip before it. -->
+    <plurals name="recap_by_ear_after">
+        <item quantity="one">named by ear</item>
+        <item quantity="other">named by ear</item>
+    </plurals>
+    <!-- For translators: on a song's ticket, its place among the songs named by ear this year. "No. 2" is the second. -->
+    <string name="recap_ticket_number">No. %1$s</string>
+    <!-- For translators: under "Auto found you" and the song's title. %2$s is a date. -->
+    <plurals name="recap_auto_plays_since_line">
+        <item quantity="one">%1$s play since %2$s</item>
+        <item quantity="other">%1$s plays since %2$s</item>
+    </plurals>
+    <plurals name="recap_own_files">
+        <item quantity="one">%1$s play of your own files</item>
+        <item quantity="other">%1$s plays of your own files</item>
+    </plurals>
+    <string name="recap_own_files_line">Songs on this phone</string>
+    <plurals name="recap_widget_plays">
+        <item quantity="one">%1$s play from the widget</item>
+        <item quantity="other">%1$s plays from the widget</item>
+    </plurals>
+    <string name="recap_widget_line">On your home screen</string>
     <string name="recap_top_songs_kick">Your top songs</string>
     <string name="recap_tap_for_number">Tap for number %1$s</string>
     <string name="recap_tap_for_one">Tap for your number one</string>

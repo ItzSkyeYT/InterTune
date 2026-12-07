@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
-import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +96,7 @@ import com.dd3boh.outertune.viewmodels.LibrarySongsViewModel
 import kotlin.math.roundToInt
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.SideBySide
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -300,20 +299,20 @@ fun LibrarySongsScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullToRefresh(
-                state = pullRefreshState,
-                isRefreshing = isSyncingRemoteLikedSongs || isSyncingRemoteSongs,
-                onRefresh = {
-                    when (filter) {
-                        SongFilter.LIKED -> viewModel.syncLikedSongs(true)
-                        SongFilter.LIBRARY -> viewModel.syncLibrarySongs(true)
-                        else -> return@pullToRefresh
-                    }
-                }
-            ),
+    // The pull stands aside while Android takes a long screenshot, whose scrolling it took for a pull, in a box of
+    // its own so that nothing else is composed again as one starts (LongScreenshots.kt). The indicator is the screen's.
+    QuietPullToRefreshBox(
+        isRefreshing = isSyncingRemoteLikedSongs || isSyncingRemoteSongs,
+        onRefresh = {
+            when (filter) {
+                SongFilter.LIKED -> viewModel.syncLikedSongs(true)
+                SongFilter.LIBRARY -> viewModel.syncLibrarySongs(true)
+                else -> return@QuietPullToRefreshBox
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        state = pullRefreshState,
+        indicator = {},
     ) {
         ScrollToTopManager(navController, lazyListState)
         // Two rows abreast when the phone is on its side, one otherwise (Landscape.kt).

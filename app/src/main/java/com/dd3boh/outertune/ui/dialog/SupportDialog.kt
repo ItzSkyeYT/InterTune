@@ -33,9 +33,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.BuiltInKeys
 import com.dd3boh.outertune.R
-import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.utils.Donors
 
 /**
@@ -62,30 +62,35 @@ fun SupportDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.support_text), style = MaterialTheme.typography.bodyMedium)
-                // InterTune's own Ko-fi and server, not a fork's (FORKS.md).
+                // InterTune's own Ko-fi and server, not a fork's (FORKS.md). The ways to give and the community where
+                // the address book says (AddressBook): Ko-fi, GitHub Sponsors and the Discord server today, each in
+                // the app's own words; another by its name.
                 if (BuiltInKeys.official) {
+                    val book = AddressBook.current
                     Spacer(Modifier.height(16.dp))
-                    FilledTonalButton(
-                        onClick = {
-                            uriHandler.openUri(Links.KOFI)
+                    book.donate.forEachIndexed { i, way ->
+                        val label = when {
+                            AddressBook.isNamed(way, AddressBook.KO_FI) -> stringResource(R.string.support_kofi)
+                            AddressBook.isNamed(way, AddressBook.GITHUB_SPONSORS) -> stringResource(R.string.support_github)
+                            else -> way.name
+                        }
+                        val open = {
+                            uriHandler.openUri(way.url)
                             onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.support_kofi)) }
-                    OutlinedButton(
-                        onClick = {
-                            uriHandler.openUri(Links.GITHUB_SPONSORS)
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.support_github)) }
-                    OutlinedButton(
-                        onClick = {
-                            uriHandler.openUri(Links.DISCORD)
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(stringResource(R.string.support_discord)) }
+                        }
+                        // The first the big one, as Ko-fi has been.
+                        if (i == 0) FilledTonalButton(onClick = open, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                        else OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    }
+                    book.community.forEach { place ->
+                        OutlinedButton(
+                            onClick = {
+                                uriHandler.openUri(place.url)
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(if (AddressBook.isNamed(place, AddressBook.DISCORD)) stringResource(R.string.support_discord) else place.name) }
+                    }
                 }
                 if (donors.isNotEmpty()) {
                     Spacer(Modifier.height(16.dp))

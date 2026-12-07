@@ -123,8 +123,9 @@ class ReportTrail(
     /**
      * The player was started from outside the app's screens and owed Android its notification in Android's time
      * (issues #229 and #232): by a media button (headphones, a car, the widget's Play while the player was not
-     * running), or by Android bringing it back after the app died. [sinceMs] is how much of Android's time had gone
-     * when the player saw it, when that is known. A crash report then says which road it came by, and how late.
+     * running), by Android bringing it back after the app died, or by its own notification as the player before it
+     * stopped (issue #345). [sinceMs] is how much of Android's time had gone when the player saw it, when that is known.
+     * A crash report then says which road it came by, and how late.
      */
     fun startedFromOutside(by: Outside, sinceMs: Long?) =
         add("player started by ${by.words}${sinceMs?.let { ", ${waitText(it)} into Android's time" }.orEmpty()}")
@@ -172,7 +173,11 @@ class ReportTrail(
         FAILED("the room failed here and was left"),
     }
 
-    enum class Outside(val words: String) { MEDIA_BUTTON("a media button"), RESTART("Android after the app died") }
+    enum class Outside(val words: String) {
+        MEDIA_BUTTON("a media button"),
+        RESTART("Android after the app died"),
+        AFTER_STOP("its notification as it stopped"),
+    }
 
     enum class Owed(val words: String, val time: String = "at") {
         PLAYER_UP("player's notification up", "by"),

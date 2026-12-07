@@ -10,7 +10,6 @@ import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.models.clean
-import com.zionhuang.innertube.models.oddElements
 import com.zionhuang.innertube.models.splitBySeparator
 import com.zionhuang.innertube.utils.parseTime
 
@@ -31,19 +30,14 @@ data class SearchSummaryPage(
                         musicVideoType = renderer.musicVideoType,
                         id = renderer.onTap.watchEndpoint.videoId ?: return null,
                         title = renderer.title.runs?.firstOrNull()?.text ?: return null,
-                        artists = subtitle?.getOrNull(1)?.oddElements()?.map {
-                            Artist(
-                                name = it.text,
-                                id = it.navigationEndpoint?.browseEndpoint?.browseId
-                            )
-                        } ?: return null,
-                        album = subtitle.getOrNull(2)?.firstOrNull()?.takeIf { it.navigationEndpoint?.browseEndpoint != null }?.let {
+                        artists = PageHelper.artistsIn(subtitle?.getOrNull(1)) ?: return null,
+                        album = subtitle?.getOrNull(2)?.firstOrNull()?.takeIf { it.navigationEndpoint?.browseEndpoint != null }?.let {
                             Album(
                                 name = it.text,
                                 id = it.navigationEndpoint?.browseEndpoint?.browseId!!
                             )
                         },
-                        duration = subtitle.lastOrNull()?.firstOrNull()?.text?.parseTime(),
+                        duration = subtitle?.lastOrNull()?.firstOrNull()?.text?.parseTime(),
                         thumbnail = renderer.thumbnail.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
                         explicit = renderer.subtitleBadges?.find {
                             it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
@@ -70,12 +64,7 @@ data class SearchSummaryPage(
                         browseId = renderer.onTap.browseEndpoint.browseId,
                         playlistId = renderer.buttons.firstOrNull()?.buttonRenderer?.command?.anyWatchEndpoint?.playlistId ?: return null,
                         title = renderer.title.runs?.firstOrNull()?.text ?: return null,
-                        artists = subtitle?.getOrNull(1)?.oddElements()?.map {
-                            Artist(
-                                name = it.text,
-                                id = it.navigationEndpoint?.browseEndpoint?.browseId
-                            )
-                        } ?: return null,
+                        artists = PageHelper.artistsIn(subtitle?.getOrNull(1)) ?: return null,
                         year = null,
                         thumbnail = renderer.thumbnail.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
                         explicit = renderer.subtitleBadges?.find {
@@ -117,15 +106,24 @@ data class SearchSummaryPage(
          *   Those rows leave the artist out because the card already names it, so their second
          *   column is only "Song • 5:38". With the type label cleaned off, the length was all that
          *   was left in the artist's place, and every one read "5:38 • 5:38" (seen 25 Sep).
+         * @param labelled whether the row's second column starts with the kind of thing it is
+         *   ("Song • rivoices"), as a search result's does. A list shelf on Home (Quick picks)
+         *   has none: "rivoices • 6.5M plays". There the first part, unlinked, was taken for that
+         *   label and dropped, and the play count after it stood where the artist goes: "Bad
+         *   Times" by "70M plays" (19 Nov 2026), "soulless (Slowed)" by "6.5M plays" (2 Dec).
          */
-        fun fromMusicResponsiveListItemRenderer(renderer: MusicResponsiveListItemRenderer, cardArtist: Artist? = null): YTItem? {
+        fun fromMusicResponsiveListItemRenderer(
+            renderer: MusicResponsiveListItemRenderer,
+            cardArtist: Artist? = null,
+            labelled: Boolean = true,
+        ): YTItem? {
             val secondaryLine = renderer.flexColumns.getOrNull(1)
                 ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.splitBySeparator()
                 ?: return null
             val thirdLine = renderer.flexColumns.getOrNull(2)
                 ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.splitBySeparator()
                 ?: emptyList()
-            val listRun = (secondaryLine + thirdLine).clean()
+            val listRun = (secondaryLine + thirdLine).let { if (labelled) it.clean() else it }
             return when {
                 renderer.isSong -> {
                     val first = listRun.getOrNull(0)
@@ -144,14 +142,10 @@ data class SearchSummaryPage(
                                 Artist(name = it.text, id = it.navigationEndpoint?.browseEndpoint?.browseId)
                             }
                             noArtist -> listOfNotNull(cardArtist)
-                            else -> first?.oddElements()?.map {
-                                Artist(
-                                    name = it.text,
-                                    id = it.navigationEndpoint?.browseEndpoint?.browseId
-                                )
-                            } ?: return null
+                            else -> PageHelper.artistsIn(first) ?: return null
                         },
-                        album = listRun.getOrNull(1)?.firstOrNull()?.takeIf { !episode && it.navigationEndpoint?.browseEndpoint != null }?.let {
+                        // The part after the artist, past a count: on Home the count comes first ("rivoices • 6.5M plays").
+                        album = listRun.drop(1).firstOrNull { !PageHelper.isCount(it) }?.firstOrNull()?.takeIf { !episode && it.navigationEndpoint?.browseEndpoint != null }?.let {
                             Album(
                                 name = it.text,
                                 id = it.navigationEndpoint?.browseEndpoint?.browseId!!
@@ -186,12 +180,7 @@ data class SearchSummaryPage(
                         title = renderer.flexColumns.firstOrNull()
                             ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
                             ?.firstOrNull()?.text ?: return null,
-                        artists = secondaryLine.getOrNull(1)?.oddElements()?.map {
-                            Artist(
-                                name = it.text,
-                                id = it.navigationEndpoint?.browseEndpoint?.browseId
-                            )
-                        } ?: return null,
+                        artists = PageHelper.artistsIn(secondaryLine.getOrNull(1)) ?: return null,
                         year = secondaryLine.getOrNull(2)?.firstOrNull()?.text?.toIntOrNull(),
                         thumbnail = renderer.thumbnail?.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
                         explicit = renderer.badges?.find {

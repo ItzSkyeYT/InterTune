@@ -24,6 +24,7 @@ import androidx.compose.material3.AlertDialog
 import com.dd3boh.outertune.viewmodels.CardReason
 import com.dd3boh.outertune.viewmodels.LISTENBRAINZ_REASON
 import com.dd3boh.outertune.viewmodels.ytRowOnScreenFor
+import com.dd3boh.outertune.viewmodels.KeptQuickPicks
 import com.dd3boh.outertune.constants.ShowReasonsKey
 import com.dd3boh.outertune.utils.seenSlots
 import com.dd3boh.outertune.utils.CardBox
@@ -76,13 +77,12 @@ import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +93,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -167,6 +171,9 @@ import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
 import com.dd3boh.outertune.ui.utils.OpensOnScreen
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
+import com.dd3boh.outertune.ui.utils.collectWhileShown
+import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.HomeViewModel
@@ -194,6 +201,36 @@ import com.dd3boh.outertune.ui.dialog.TogetherSheet
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 
 internal enum class QuickPicksLabelKind { NONE, TRY_BOTH, LIBRARY, YOUTUBE, LEAN }
+
+/**
+ * What fills Quick picks' grid: YouTube's songs, else the library's, with the source it records them under and the
+ * engine's fallback it was built with. [kept] is the row shown from before this start (Unreleased.KEPT_QUICK_PICKS).
+ */
+internal data class QuickPicksFill(
+    val yt: List<SongItem>?,
+    val local: List<Song>,
+    val shownSource: Int,
+    val engineFallback: Int,
+    val kept: Boolean,
+) {
+    val ids: List<String> get() = yt?.map { it.id } ?: local.map { it.id }
+    val isEmpty: Boolean get() = yt.isNullOrEmpty() && local.isEmpty()
+}
+
+/** Whether a finger is on what this modifies, watched before its children see the touch and never taken from them. */
+private fun Modifier.fingerOn(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onChange(true)
+        try {
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+        } finally {
+            onChange(false)
+        }
+    }
+}
 
 /**
  * Which label belongs over Quick picks, named after what the row actually draws: YouTube's
@@ -254,20 +291,20 @@ fun HomeScreen(
     val tourAtSheet = TourInSheet.stop?.route == Tour.ROUTE_TOGETHER_SHEET
     LaunchedEffect(tourAtSheet) { if (tourAtSheet) showTogether = true }
 
-    val isPlaying by playerConnection.isPlaying.collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val isPlaying by playerConnection.isPlaying.collectWhileShown()
+    val mediaMetadata by playerConnection.mediaMetadata.collectWhileShown()
 
-    val quickPicks by viewModel.quickPicks.collectAsState()
+    val quickPicks by viewModel.quickPicks.collectWhileShown()
 
     val pollChecker = LocalPollChecker.current
-    val pendingPoll by pollChecker.current.collectAsState()
-    val pendingAnnouncement by pollChecker.currentAnnouncement.collectAsState()
+    val pendingPoll by pollChecker.current.collectWhileShown()
+    val pendingAnnouncement by pollChecker.currentAnnouncement.collectWhileShown()
     var showPoll by rememberSaveable { mutableStateOf(false) }
     var showAnnouncement by rememberSaveable { mutableStateOf(false) }
 
     // Opened from its own notification. Waits for the question to have loaded, since the tap can
     // arrive before the cached document has been read back on a cold start.
-    val openPollRequested by pollChecker.openRequested.collectAsState()
+    val openPollRequested by pollChecker.openRequested.collectWhileShown()
     LaunchedEffect(openPollRequested, pendingPoll) {
         if (openPollRequested && pendingPoll != null) {
             showPoll = true
@@ -275,27 +312,32 @@ fun HomeScreen(
         }
     }
     val recapYear = rememberRecapOnHome()
-    val ytQuickPicks by viewModel.ytQuickPicks.collectAsState()
-    val quickPicksLoading by viewModel.quickPicksLoading.collectAsState()
-    val discover by viewModel.discover.collectAsState()
-    val discoverReasons by viewModel.discoverReasons.collectAsState()
-    val forgottenFavorites by viewModel.forgottenFavorites.collectAsState()
-    val keepListening by viewModel.keepListening.collectAsState()
-    val similarRecommendations by viewModel.similarRecommendations.collectAsState()
-    val accountPlaylists by viewModel.accountPlaylists.collectAsState()
-    val listenBrainzShelf by viewModel.listenBrainzShelf.collectAsState()
-    val homePage by viewModel.homePage.collectAsState()
-    val explorePage by viewModel.explorePage.collectAsState()
+    val ytQuickPicks by viewModel.ytQuickPicks.collectWhileShown()
+    val quickPicksLoading by viewModel.quickPicksLoading.collectWhileShown()
+    // The row Quick picks showed last, until this load's is ready (Unreleased.KEPT_QUICK_PICKS).
+    val keptQuickPicks by viewModel.keptQuickPicks.collectWhileShown()
+    val keptQuickPicksRead by viewModel.keptQuickPicksRead.collectWhileShown()
+    val keptRowHeld by viewModel.keptRowHeld.collectWhileShown()
+    val keptChips by viewModel.keptChips.collectWhileShown()
+    val discover by viewModel.discover.collectWhileShown()
+    val discoverReasons by viewModel.discoverReasons.collectWhileShown()
+    val forgottenFavorites by viewModel.forgottenFavorites.collectWhileShown()
+    val keepListening by viewModel.keepListening.collectWhileShown()
+    val similarRecommendations by viewModel.similarRecommendations.collectWhileShown()
+    val accountPlaylists by viewModel.accountPlaylists.collectWhileShown()
+    val listenBrainzShelf by viewModel.listenBrainzShelf.collectWhileShown()
+    val homePage by viewModel.homePage.collectWhileShown()
+    val explorePage by viewModel.explorePage.collectWhileShown()
 
-    val selectedChip by viewModel.selectedChip.collectAsState()
+    val selectedChip by viewModel.selectedChip.collectWhileShown()
 
-    val allLocalItems by viewModel.allLocalItems.collectAsState()
-    val allYtItems by viewModel.allYtItems.collectAsState()
+    val allLocalItems by viewModel.allLocalItems.collectWhileShown()
+    val allYtItems by viewModel.allYtItems.collectWhileShown()
 
-    val isLoading by viewModel.isLoading.collectAsState()
+    val isLoading by viewModel.isLoading.collectWhileShown()
     // The indicator follows its own flow, which stops when Quick picks settles rather than when
     // the whole page has finished filling. See HomeViewModel.refreshIndicator.
-    val isRefreshing by viewModel.refreshIndicator.collectAsState()
+    val isRefreshing by viewModel.refreshIndicator.collectWhileShown()
     val pullRefreshState = rememberPullToRefreshState()
 
 
@@ -484,8 +526,9 @@ fun HomeScreen(
     }
 
     // Back to the first column whichever list fills the row, or a refresh of the YouTube row
-    // left the reader looking at the middle of the new songs.
-    LaunchedEffect(quickPicks, ytQuickPicks) {
+    // left the reader looking at the middle of the new songs. With a kept row, when the cards on
+    // screen change, and not when the new row only confirms the kept one.
+    if (!Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(quickPicks, ytQuickPicks) {
         quickPicksLazyGridState.scrollToItem(0)
     }
 
@@ -493,24 +536,85 @@ fun HomeScreen(
     // it. Registered as a build whenever it changes, and each card logged once it has been at least
     // half visible for half a second while this screen is resumed: a card under the player sheet
     // or a row scrolled past in a flick is not something the listener passed over.
-    val engineFallback by viewModel.engineFallback.collectAsState()
-    val engineReasons by viewModel.engineReasons.collectAsState()
-    val leanState by viewModel.leanOnScreen.collectAsState()
+    val engineFallback by viewModel.engineFallback.collectWhileShown()
+    val engineReasons by viewModel.engineReasons.collectWhileShown()
+    val leanState by viewModel.leanOnScreen.collectWhileShown()
     val showReasons by rememberPreference(ShowReasonsKey, defaultValue = true)
     // YouTube's shelf is the row when it is the source, or when it stands in for the engine. The
     // view model tidies and logs by the same rule, so the row it tidies is the row drawn here.
     val ytShelfShown = ytRowOnScreenFor(quickPicksSource, engineFallback, ytQuickPicks?.isNotEmpty() == true)
-    val shownPicks: List<MediaMetadata> = remember(ytQuickPicks, quickPicks, quickPicksSource, engineFallback) {
-        ytQuickPicks?.takeIf { ytShelfShown }?.map { it.toMediaMetadata() }
-            ?: quickPicks.orEmpty().map { it.toMediaMetadata() }
-    }
-    val shownSource = when {
+    val liveShownSource = when {
         ytShelfShown -> 1
         quickPicksSource == QuickPicksSource.COMPARE && engineFallback == 0 -> 3
         quickPicksSource == QuickPicksSource.ENGINE && engineFallback == 0 -> 2
         else -> 0
     }
-    LaunchedEffect(shownPicks) { if (quickPicksSource != QuickPicksSource.OFF) viewModel.quickPicksShown(shownSource, shownPicks) }
+    // What fills the grid, null for the skeleton: the row this load has settled, or until then, with
+    // Unreleased.KEPT_QUICK_PICKS, the one kept from before this start. A different row takes the kept
+    // one's place, or any other's, only with no finger on Home and no list moving, so a tap never lands
+    // on a song that was not under it; the same cards take it at once, and nothing moves.
+    // The row this load has settled, null while it loads with nothing to show yet.
+    val settledFill: QuickPicksFill? =
+        if (quickPicksSource == QuickPicksSource.OFF || (quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null)) null
+        else ytQuickPicks?.takeIf { ytShelfShown }.let { yt ->
+            QuickPicksFill(yt, if (yt == null) quickPicks.orEmpty() else emptyList(), liveShownSource, engineFallback, kept = false)
+        }
+    val keptFill: QuickPicksFill? = if (!Unreleased.KEPT_QUICK_PICKS) null
+        else keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }
+    // His pick of 4 Dec 2026: the kept row, once on screen, stays for the whole visit (HomeViewModel.keptRowHeld); the
+    // row this load settled waits for the next start, or for a pull, a chip or a setting, which let the kept one go.
+    val liveFill: QuickPicksFill? = when {
+        quickPicksSource == QuickPicksSource.OFF -> null
+        keptRowHeld && keptFill != null -> keptFill
+        settledFill != null -> settledFill
+        else -> keptFill
+    }
+    if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(keptRowHeld, settledFill?.ids) {
+        val settled = settledFill
+        if (keptRowHeld && settled != null && settled.ids != keptFill?.ids) {
+            viewModel.keepForNextStart(settled.shownSource, settled.ids, settled.yt)
+            LoadTiming.mark("quick picks kept for the next start n=${settled.ids.size} first=${settled.ids.firstOrNull()}")
+        }
+    }
+    var fingerOnHome by remember { mutableStateOf(false) }
+    var heldFill by remember { mutableStateOf(liveFill) }
+    if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(liveFill) {
+        val next = liveFill
+        if (LoadTiming.on && next != null && !next.kept) LoadTiming.mark("quick picks live ready n=${next.ids.size} same=${next.ids == heldFill?.ids} kept=${heldFill?.kept}")
+        if (!KeptQuickPicks.swapsNow(heldFill?.ids, next?.ids, held = true)) {
+            snapshotFlow { fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress }.first { !it }
+            LoadTiming.mark("quick picks swapped n=${next?.ids?.size}")
+        }
+        heldFill = next
+    }
+    // In this very frame when it may be: a row on an empty place, or the same cards.
+    val fill = if (!Unreleased.KEPT_QUICK_PICKS || KeptQuickPicks.swapsNow(heldFill?.ids, liveFill?.ids, held = true)) liveFill else heldFill
+    if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(fill?.ids) { if (fill != null) quickPicksLazyGridState.scrollToItem(0) }
+    val shownPicks: List<MediaMetadata> = if (Unreleased.KEPT_QUICK_PICKS) {
+        remember(fill) { fill?.let { f -> f.yt?.map { it.toMediaMetadata() } ?: f.local.map { it.toMediaMetadata() } }.orEmpty() }
+    } else remember(ytQuickPicks, quickPicks, quickPicksSource, engineFallback) {
+        ytQuickPicks?.takeIf { ytShelfShown }?.map { it.toMediaMetadata() }
+            ?: quickPicks.orEmpty().map { it.toMediaMetadata() }
+    }
+    val shownSource = if (Unreleased.KEPT_QUICK_PICKS) fill?.shownSource ?: liveShownSource else liveShownSource
+    if (Unreleased.KEPT_QUICK_PICKS) {
+        // Only a row on screen, the empty text's included; never the skeleton.
+        LaunchedEffect(fill) { if (fill != null) viewModel.quickPicksShown(fill.shownSource, shownPicks, kept = fill.kept, ytSongs = fill.yt) }
+    } else {
+        LaunchedEffect(shownPicks) { if (quickPicksSource != QuickPicksSource.OFF) viewModel.quickPicksShown(shownSource, shownPicks) }
+    }
+    // For the load timing on a test phone (LoadTiming): the frame Home is first drawn in, and the frames Quick picks'
+    // skeleton and its cards first show in, as the list below decides them.
+    val quickPicksCardsShown = if (Unreleased.KEPT_QUICK_PICKS) fill?.isEmpty == false else quickPicksSource != QuickPicksSource.OFF &&
+        !(quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null) &&
+        (ytQuickPicks?.takeIf { ytShelfShown } != null || quickPicks.orEmpty().isNotEmpty())
+    LaunchedEffect(Unit) { if (LoadTiming.on) { withFrameNanos { }; LoadTiming.mark("home first frame") } }
+    LaunchedEffect(quickPicksCardsShown, quickPicksLoading, fill?.kept) {
+        if (LoadTiming.on) {
+            withFrameNanos { }
+            LoadTiming.mark(if (quickPicksCardsShown) "quick picks shown n=${shownPicks.size} first=${shownPicks.firstOrNull()?.id} kept=${fill?.kept}" else "quick picks not shown, skeleton=$quickPicksLoading kept read=$keptQuickPicksRead")
+        }
+    }
     var showWhyThese by remember { mutableStateOf(false) }
     if (showWhyThese) WhyTheseDialog(viewModel = viewModel, navController = navController, onDismiss = { showWhyThese = false })
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -520,22 +624,30 @@ fun HomeScreen(
     }
     LaunchedEffect(shownPicks, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow {
-                // The grid knows its own viewport; Home's list says how much of the grid is on
-                // screen at all. Both have to agree before a card counts as seen.
-                val outer = lazylistState.layoutInfo
-                val holder = outer.visibleItemsInfo.firstOrNull { it.key == "quick_picks_grid" }
-                    ?: return@snapshotFlow emptySet()
-                val info = quickPicksLazyGridState.layoutInfo
-                seenSlots(
-                    cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
-                    rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
-                    rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
-                )
-            }.collectLatest { slots ->
-                if (slots.isEmpty()) return@collectLatest
-                delay(500)   // cancelled by the next change, so only a settled row counts
-                slots.forEach(viewModel::quickPickSeen)
+            try {
+                snapshotFlow {
+                    // The grid knows its own viewport; Home's list says how much of the grid is on
+                    // screen at all. Both have to agree before a card counts as seen.
+                    val outer = lazylistState.layoutInfo
+                    val holder = outer.visibleItemsInfo.firstOrNull { it.key == "quick_picks_grid" }
+                        ?: return@snapshotFlow emptySet()
+                    val info = quickPicksLazyGridState.layoutInfo
+                    seenSlots(
+                        cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
+                        rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
+                        rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
+                    )
+                }.collectLatest { slots ->
+                    // When the row moved, so a card's time on screen ends where it left (0.13.5's recorder).
+                    val at = System.currentTimeMillis()
+                    if (slots.isEmpty()) { viewModel.quickPicksInView(emptySet(), at); return@collectLatest }
+                    delay(500)   // cancelled by the next change, so only a settled row counts
+                    slots.forEach(viewModel::quickPickSeen)
+                    viewModel.quickPicksInView(slots, at)
+                }
+            } finally {
+                // Home out of sight, or another row: every card's time on screen ends now.
+                viewModel.quickPicksInView(emptySet(), System.currentTimeMillis())
             }
         }
     }
@@ -548,20 +660,26 @@ fun HomeScreen(
     }
     LaunchedEffect(discover, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow {
-                val outer = lazylistState.layoutInfo
-                val holder = outer.visibleItemsInfo.firstOrNull { it.key == "discover_grid" }
-                    ?: return@snapshotFlow emptySet()
-                val info = discoverLazyGridState.layoutInfo
-                seenSlots(
-                    cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
-                    rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
-                    rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
-                )
-            }.collectLatest { slots ->
-                if (slots.isEmpty()) return@collectLatest
-                delay(500)
-                slots.forEach(viewModel::discoverSeen)
+            try {
+                snapshotFlow {
+                    val outer = lazylistState.layoutInfo
+                    val holder = outer.visibleItemsInfo.firstOrNull { it.key == "discover_grid" }
+                        ?: return@snapshotFlow emptySet()
+                    val info = discoverLazyGridState.layoutInfo
+                    seenSlots(
+                        cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
+                        rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
+                        rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
+                    )
+                }.collectLatest { slots ->
+                    val at = System.currentTimeMillis()
+                    if (slots.isEmpty()) { viewModel.discoverInView(emptySet(), at); return@collectLatest }
+                    delay(500)
+                    slots.forEach(viewModel::discoverSeen)
+                    viewModel.discoverInView(slots, at)
+                }
+            } finally {
+                viewModel.discoverInView(emptySet(), System.currentTimeMillis())
             }
         }
     }
@@ -576,7 +694,9 @@ fun HomeScreen(
     // two things animating one value and disagreeing about when to put it away: it would not
     // appear for a refresh nobody pulled for, and once made to appear it would not leave. The
     // library has a composable for exactly this and it should have been used from the start.
-    PullToRefreshBox(
+    // That composable as the library writes it, with the pull standing aside while Android takes a
+    // long screenshot, which took the screenshot's scrolling for a pull (LongScreenshots.kt).
+    QuietPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { viewModel.pullToRefresh() },
         state = pullRefreshState,
@@ -647,7 +767,8 @@ fun HomeScreen(
         val tilesBeside = LocalLandscape.current.active
         LazyColumn(
             state = lazylistState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            modifier = if (Unreleased.KEPT_QUICK_PICKS) Modifier.fingerOn { fingerOnHome = it } else Modifier,
         ) {
             item(key = "tiles", contentType = "tiles") {
                 Row(
@@ -719,8 +840,9 @@ fun HomeScreen(
             }
 
             item(key = "chips", contentType = "chips") {
+                // With a kept row the last feed's chips stand in until this one's, so Quick picks below does not drop.
                 ChipsRow(
-                    chips = homePage?.chips?.mapNotNull { it to it.title } ?: emptyList(),
+                    chips = (homePage?.chips ?: if (Unreleased.KEPT_QUICK_PICKS) keptChips else null)?.mapNotNull { it to it.title } ?: emptyList(),
                     currentValue = selectedChip,
                     onValueUpdate = {
                         viewModel.toggleChip(it)
@@ -828,16 +950,15 @@ fun HomeScreen(
             //
             // The YouTube source does fall back to the local list, because YouTube sends no shelf
             // at all while signed out.
-            val ytPicks = ytQuickPicks
-                ?.takeIf { ytShelfShown }
-            val localPicks = quickPicks.orEmpty()
+            val ytPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.yt else ytQuickPicks?.takeIf { ytShelfShown }
+            val localPicks = if (Unreleased.KEPT_QUICK_PICKS) fill?.local.orEmpty() else quickPicks.orEmpty()
 
             // Skeleton while the answer is still being worked out, including during a pull to
             // refresh, so the row visibly reloads rather than sitting on the previous songs. The
             // same grid, filled with placeholders, so nothing shifts size when the songs arrive.
             if (quickPicksSource == QuickPicksSource.OFF) {
                 // Nothing: the listener turned the row off.
-            } else if (quickPicksLoading && ytPicks == null) {
+            } else if (if (Unreleased.KEPT_QUICK_PICKS) fill == null else quickPicksLoading && ytPicks == null) {
                 item(key = "quick_picks_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.quick_picks),
@@ -854,7 +975,11 @@ fun HomeScreen(
                         )
                     }
                 }
-                item(key = "quick_picks_loading", contentType = "quick_picks_loading") {
+                // While the kept row is read, a few milliseconds as Home opens, the grid's place stays
+                // empty rather than shimmer for a frame or two before the songs.
+                if (Unreleased.KEPT_QUICK_PICKS && !keptQuickPicksRead) item(key = "quick_picks_loading", contentType = "quick_picks_reading") {
+                    Box(modifier = Modifier.fillMaxWidth().height(ListItemHeight * 4).animateItem())
+                } else item(key = "quick_picks_loading", contentType = "quick_picks_loading") {
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(4),
                         userScrollEnabled = false,
@@ -883,7 +1008,7 @@ fun HomeScreen(
                     NavigationTitle(
                         title = stringResource(R.string.quick_picks),
                         onClick = if ((quickPicksSource == QuickPicksSource.ENGINE || quickPicksSource == QuickPicksSource.COMPARE) && engineFallback == 0) ({ showWhyThese = true }) else null,
-                        label = when (quickPicksLabelKind(quickPicksSource, engineFallback, ytPicksShown = ytPicks != null, localPicksNonEmpty = localPicks.isNotEmpty(), leaning = leanState?.heading != null)) {
+                        label = when (quickPicksLabelKind(quickPicksSource, if (Unreleased.KEPT_QUICK_PICKS) fill?.engineFallback ?: engineFallback else engineFallback, ytPicksShown = ytPicks != null, localPicksNonEmpty = localPicks.isNotEmpty(), leaning = leanState?.heading != null)) {
                             QuickPicksLabelKind.TRY_BOTH -> stringResource(R.string.quick_picks_try_both_label)
                             QuickPicksLabelKind.LIBRARY -> stringResource(R.string.quick_picks_showing_library)
                             QuickPicksLabelKind.YOUTUBE -> stringResource(R.string.quick_picks_showing_youtube)
@@ -1570,11 +1695,11 @@ private fun leanHeadingText(state: LeanOnScreen): String? {
 /** Why these? The seeds the row was built around (each can be turned down), the lanes and their quotas, and the exclusions in force. */
 @Composable
 private fun WhyTheseDialog(viewModel: HomeViewModel, navController: NavController, onDismiss: () -> Unit) {
-    val seeds by viewModel.engineSeeds.collectAsState()
-    val quotas by viewModel.engineQuotas.collectAsState()
-    val exclusions by viewModel.activeExclusions.collectAsState(initial = 0)
+    val seeds by viewModel.engineSeeds.collectWhileShown()
+    val quotas by viewModel.engineQuotas.collectWhileShown()
+    val exclusions by viewModel.activeExclusions.collectWhileShown(0)
     val adventurousness by rememberPreference(AdventurousnessKey, defaultValue = DefaultAdventurousness)
-    val leanState by viewModel.leanOnScreen.collectAsState()
+    val leanState by viewModel.leanOnScreen.collectWhileShown()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.why_these)) },
@@ -1618,10 +1743,10 @@ private fun WhyTheseDialog(viewModel: HomeViewModel, navController: NavControlle
 @Composable
 private fun ContextChipRow(viewModel: HomeViewModel, modifier: Modifier = Modifier) {
     val (chip, onChipChange) = rememberPreference(ContextChipKey, defaultValue = ContextChip.AUTO)
-    val tagged by viewModel.engineChipTagged.collectAsState()
+    val tagged by viewModel.engineChipTagged.collectWhileShown()
     // While a lean is chosen the first chip carries its short name, in the same place and at the
     // same size, so "Auto" means one thing on screen at a time.
-    val lean by viewModel.quickPicksLean.collectAsState()
+    val lean by viewModel.quickPicksLean.collectWhileShown()
     val names = listOf(
         ContextChip.AUTO to stringResource(leanChipName(lean)), ContextChip.DISCOVER to stringResource(R.string.chip_discover),
         ContextChip.FAVOURITES to stringResource(R.string.chip_favourites), ContextChip.FOCUS to stringResource(R.string.chip_focus),

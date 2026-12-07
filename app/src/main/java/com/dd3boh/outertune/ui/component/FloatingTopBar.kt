@@ -71,6 +71,7 @@ import com.dd3boh.outertune.ui.utils.rememberGlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.STILL_ALPHA
 import com.dd3boh.outertune.ui.utils.shrinkToFit
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 
 /**
  * The top of a screen the way One UI 8 draws it: no bar at all, just a back circle and the title
@@ -123,7 +124,7 @@ fun FloatingTopBar(
     if (!back && !titled) {
         // No bar at all, beside the list that names this screen: only the fade that keeps the
         // clock readable over what passes under it.
-        Box(modifier.fillMaxWidth().topBarFade().windowInsetsPadding(windowInsets.only(WindowInsetsSides.Top)))
+        Box(modifier.fillMaxWidth().hiddenWhileScrollCapture().topBarFade().windowInsetsPadding(windowInsets.only(WindowInsetsSides.Top)))
         return
     }
 
@@ -146,6 +147,9 @@ fun FloatingTopBar(
             // positioned, which is every frame of a screen transition, and without a layer here
             // that re-recorded both screens, twice each, for the length of the slide.
             .then(if (barGlass != null) Modifier.drawnBy(host!!).graphicsLayer() else Modifier)
+            // Gone from a long screenshot, the fade too: the screenshot is of the list it floats over (LongScreenshots.kt).
+            // After drawnBy, so that what the screen draws for the bar is what goes.
+            .hiddenWhileScrollCapture()
             .topBarFade()
             .dpadOverlay()
             .semantics {

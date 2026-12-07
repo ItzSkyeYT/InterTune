@@ -710,6 +710,10 @@ fun BottomSheetPlayer(
     // Most of the way up over the player, which is then closed to the keys.
     val queueCovers by remember(queueSheetState) { derivedStateOf { queueSheetState.progress >= 0.5f } }
 
+    // Whether the title and artists may scroll to show the rest of themselves: only with the player open and
+    // nothing over it (scrollOnceInSight). The tablet's queue pane never expands the sheet, so it stops nothing.
+    val marqueeRuns = state.isExpanded && !queueCovers
+
     // Focus following the sheet, see playPauseFocus. Not to play and pause when the player opens
     // on the queue, which Back from the queue closing the player leaves open in it: they are
     // closed to the keys under the queue, which asks for focus itself as the player opens.
@@ -749,9 +753,15 @@ fun BottomSheetPlayer(
     // A text field left with the focus under the player kept its cursor's round handle drawn over
     // the player, the handle being a little window of its own (Ti-Die, #167). As soon as the player
     // comes up the focus leaves it; with the keys, the effect above moves it to play and pause.
+    // Only a sheet that has been at rest comes up: a state made anew for new bounds can read above
+    // its collapsed height for a moment with nobody moving it (SheetRise, #351).
     LaunchedEffect(state) {
+        val rise = SheetRise()
         snapshotFlow { state.progress > 0f }
-            .collect { up -> if (up && inputModeManager.inputMode != InputMode.Keyboard) focusManager.clearFocus() }
+            .collect { above ->
+                if (rise.up(above) && inputModeManager.inputMode != InputMode.Keyboard) focusManager.clearFocus()
+                else if (above) Log.d(TAG, "The sheet reads above its collapsed height before it has been at rest: the page keeps its focus")
+            }
     }
 
     // Nothing may move while the queue is on screen. The service does the re-planning on a
@@ -1723,10 +1733,7 @@ fun BottomSheetPlayer(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .fadeWhenClipped()
-                                    .basicMarquee(
-                                        iterations = 1,
-                                        initialDelayMillis = 3000
-                                    )
+                                    .scrollOnceInSight(marqueeRuns, delayMillis = 3000)
                                     .clickable(enabled = mediaMetadata.album != null) {
                                         haptic.tapTick()
                                         navController.navigate("album/${mediaMetadata.album!!.id}")
@@ -1744,10 +1751,7 @@ fun BottomSheetPlayer(
                                     color = onBackgroundColor,
                                     maxLines = 1,
                                     modifier = Modifier
-                                        .basicMarquee(
-                                            iterations = 1,
-                                            initialDelayMillis = 5000
-                                        )
+                                        .scrollOnceInSight(marqueeRuns, delayMillis = 5000)
                                         .clickable(enabled = artist.id != null) {
                                             haptic.tapTick()
                                             mediaMetadata?.id?.let { ActivityLog.note(context, database, it, SignalKind.ARTIST_PAGE) }
@@ -2597,6 +2601,16 @@ internal fun computeQueueSheetOpen(
  */
 internal fun queueHidesBackground(playerExpanded: Boolean, queueSheetExpanded: Boolean): Boolean =
     playerExpanded && queueSheetExpanded
+
+/**
+ * A title or artist too long for its place scrolls once to show the rest of itself, and only while the player is in
+ * sight ([runs]). Under the queue, or with the player folded into the mini player, that one scroll of a long title
+ * redrew the whole window at 90 frames a second for up to 26 s with nobody to see it (Pixel 5, 3 Dec 2026). Back in
+ * sight, it scrolls once again after [delayMillis].
+ */
+@OptIn(ExperimentalFoundationApi::class)
+internal fun Modifier.scrollOnceInSight(runs: Boolean, delayMillis: Int): Modifier =
+    if (runs) basicMarquee(iterations = 1, initialDelayMillis = delayMillis) else this
 
 /**
  * Lays the content out at its natural height, and when that is more than there is room for,

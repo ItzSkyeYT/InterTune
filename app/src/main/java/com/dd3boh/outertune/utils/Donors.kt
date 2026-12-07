@@ -14,6 +14,7 @@ import com.dd3boh.outertune.constants.SignedDonorsSeqKey
 import com.dd3boh.outertune.extensions.isInternetConnected
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -34,13 +35,10 @@ import java.util.concurrent.TimeUnit
  * The README is asked for when the note opens; the last list is kept in the settings store, so it
  * shows offline and while the request is out. The signed donors.json on intertune.app is asked at the
  * same time (SignedDocument), and wins when it adds names to the README's ([newerNames]); when
- * neither answers, the last list stands.
+ * neither answers, the last list stands. Both where the address book says (AddressBook's donorsReadme
+ * and donors), every copy at once.
  */
 object Donors {
-    const val README_URL = "https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/README.md"
-
-    /** The same names, signed (tools/announce/announce.py donors), asked together with the README. */
-    const val SIGNED_URL = "https://intertune.app/news/donors.json"
     private const val TAG = "Donors"
 
     private val heading = Regex("""(?m)^##\s+Donors\s*$""")
@@ -81,17 +79,21 @@ object Donors {
         val last = cached(context)
         if (!context.isInternetConnected()) return@withContext last
         // The README on GitHub and the signed copy on intertune.app (SignedDocument), asked together every
-        // time: a README left behind (an account locked, not closed) cannot hide a newer donor.
+        // time: a README left behind (an account locked, not closed) cannot hide a newer donor. Every copy the
+        // address book names, at once (AddressBook); of the READMEs, the first in its order that answers.
+        val book = AddressBook.current
         val (readme, signed) = coroutineScope {
-            val github = async {
-                runCatching {
-                    client.newCall(Request.Builder().url(README_URL).build()).execute().use { response ->
-                        if (!response.isSuccessful) null else response.body?.string()
-                    }
-                }.getOrNull()
+            val github = book.donorsReadme.map { url ->
+                async {
+                    runCatching {
+                        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                            if (!response.isSuccessful) null else response.body?.string()
+                        }
+                    }.getOrNull()
+                }
             }
-            val site = async { SignedSources.one(context, SIGNED_URL, SignedDocument.DONORS, SignedDonorsSeqKey)?.let(::signedNames) }
-            github.await() to site.await()
+            val site = async { SignedSources.newest(context, book.donors, SignedDocument.DONORS, SignedDonorsSeqKey)?.let(::signedNames) }
+            github.awaitAll().firstOrNull { it != null } to site.await()
         }
         val names = newerNames(readme?.let(::parse), signed) ?: run {
             Log.i(TAG, "Neither the README nor its signed copy was read, keeping the last list of ${last.size}")

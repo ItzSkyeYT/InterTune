@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.menu
 
+import com.dd3boh.outertune.utils.ActivityLog
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -118,7 +119,7 @@ fun toggleDontPlay(
         val row = ExclusionsViewModel.dontPlay(song.id, song.title, at, exclusion(ExclusionsViewModel.KIND_SONG, song.id))
         insert(song)
         insertExclusion(row)
-        if (plan.unlike == DislikePlan.Unlike.NOW) takeLikeBack(song.id, downloadUtil)
+        if (plan.unlike == DislikePlan.Unlike.NOW) takeLikeBack(app, song.id, downloadUtil)
     }
     if (plan.tell != DislikePlan.Tell.DISLIKE) {
         Toaster.show(context, R.string.dont_play_done, Toast.LENGTH_LONG)
@@ -136,7 +137,7 @@ fun toggleDontPlay(
         val stillHeld = database.transactionNow {
             isDontPlay(song.id).also { kept ->
                 // The thumbs down took the like on YouTube Music: it goes here now, and only now.
-                if (sent && kept && plan.unlike == DislikePlan.Unlike.AFTER_DISLIKE) takeLikeBack(song.id, downloadUtil)
+                if (sent && kept && plan.unlike == DislikePlan.Unlike.AFTER_DISLIKE) takeLikeBack(app, song.id, downloadUtil)
                 likedHere = songRow(song.id)?.liked == true
             }
         }
@@ -152,8 +153,10 @@ fun toggleDontPlay(
 }
 
 /** The song's like taken back here and nothing sent, with the download the liked-songs setting made when its switch says so. */
-private fun MusicDatabase.takeLikeBack(id: String, downloadUtil: DownloadUtil?) {
+private fun MusicDatabase.takeLikeBack(context: Context, id: String, downloadUtil: DownloadUtil?) {
     songRow(id)?.takeIf { it.liked }?.localToggleLike()?.let { unliked ->
+        // A Dislike takes the like back: an unlike, recorded for the 0.14 engine before the write (0.13.5).
+        ActivityLog.unlikeNow(context, this, id)
         update(unliked)
         downloadUtil?.autoDownloadOnLike(unliked)
     }

@@ -105,8 +105,8 @@ class AddToPlaylistGuardSqlTest {
     private val playlist = Playlist(PlaylistEntity(id = "P", name = "P"), songCount = 0, downloadCount = 0, songThumbnails = emptyList())
 
     private inner class SqlDao : PlaylistsDao by refusingDao() {
-        override fun addSongToPlaylist(playlist: Playlist, songIds: List<String>): List<String> =
-            super<PlaylistsDao>.addSongToPlaylist(playlist, songIds)
+        override fun addSongToPlaylist(playlist: Playlist, songIds: List<String>, addedAt: Long?): List<String> =
+            super<PlaylistsDao>.addSongToPlaylist(playlist, songIds, addedAt)
 
         override fun playlistExists(playlistId: String): Boolean = exists(playlistId)
 
@@ -116,7 +116,7 @@ class AddToPlaylistGuardSqlTest {
 
         override fun insert(map: PlaylistSongMap) {
             // What Room's insert is, minus the generated id: OR IGNORE, as @Insert says.
-            exec("INSERT OR IGNORE INTO playlist_song_map(playlistId, songId, position) VALUES ('${map.playlistId}', '${map.songId}', ${map.position})")
+            exec("INSERT OR IGNORE INTO playlist_song_map(playlistId, songId, position, addedAt) VALUES ('${map.playlistId}', '${map.songId}', ${map.position}, ${map.addedAt ?: "NULL"})")
         }
     }
 
@@ -166,6 +166,25 @@ class AddToPlaylistGuardSqlTest {
         }
         assertTrue(e.message.orEmpty(), "FOREIGN KEY" in e.message.orEmpty().uppercase())
         assertEquals(emptyList<Pair<String, Int>>(), map())
+    }
+
+    private fun dates(): List<Long?> = db.createStatement().use { st ->
+        st.executeQuery("SELECT addedAt FROM playlist_song_map WHERE playlistId = 'P' ORDER BY position, id").use { rs ->
+            buildList { while (rs.next()) add(rs.getLong(1).takeUnless { rs.wasNull() }) }
+        }
+    }
+
+    @Test
+    fun `a song put in is dated now, and one a caller cannot date is left undated (0_13_5's recorder)`() {
+        val before = System.currentTimeMillis()
+        dao.addSongToPlaylist(playlist, listOf("a", "b"))
+        val after = System.currentTimeMillis()
+        assertTrue(dates().toString(), dates().all { it != null && it in before..after })
+        // Saved twice's Undo puts back a copy that was there already: no new date.
+        dao.addSongToPlaylist(playlist, listOf("c"), addedAt = null)
+        assertEquals(null, dates().last())
+        dao.addSongToPlaylist(playlist, listOf("a"), addedAt = 1_234L)
+        assertEquals(1_234L, dates().last())
     }
 
     @Test

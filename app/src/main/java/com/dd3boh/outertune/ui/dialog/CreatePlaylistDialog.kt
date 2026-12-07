@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,12 @@ fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     initialTextFieldValue: String? = null,
     allowSyncing: Boolean = true,
+    /**
+     * Import from another app, beside the answers: for the Library's plus and menu, where somebody
+     * after more playlists looks. Null from Add to playlist, where the new playlist is for songs on
+     * their way into it, which the import would leave behind.
+     */
+    onImport: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -62,6 +69,19 @@ fun CreatePlaylistDialog(
         title = { Text(text = stringResource(R.string.create_playlist)) },
         initialTextFieldValue = TextFieldValue(initialTextFieldValue ?: ""),
         onDismiss = onDismiss,
+        buttonsStart = onImport?.let { toImport ->
+            {
+                // The name of the screen it opens.
+                TextButton(
+                    onClick = {
+                        onDismiss()
+                        toImport()
+                    }
+                ) {
+                    Text(stringResource(R.string.import_library_title))
+                }
+            }
+        },
         onDone = { playlistName ->
             val appContext = context.applicationContext
             // On a scope of its own: the dialog's goes as soon as it closes, which is now.

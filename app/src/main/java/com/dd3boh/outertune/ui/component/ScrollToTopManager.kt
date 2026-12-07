@@ -15,8 +15,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import com.dd3boh.outertune.constants.Unreleased
 
 @Composable
 fun ScrollToTopManager(navController: NavController, lazyListState : LazyListState) {
@@ -34,7 +37,12 @@ fun ScrollToTopManager(navController: NavController, lazyGridState: LazyGridStat
 
 @Composable
 private fun ScrollToTopManager(navController: NavController, scrollToTop: suspend () -> Unit) {
-    val backStackEntry by navController.currentBackStackEntryAsState()
+    val current by navController.currentBackStackEntryAsState()
+    // A screen's own entry is the one it watches: with Home kept built under the other tabs (Unreleased.HOME_KEPT),
+    // the current entry is another tab's, and Home would have scrolled itself, out of sight, at a tap meant for that
+    // tab, and set the tab's request back before the tab saw it. Inside the nav host a screen's lifecycle is its entry.
+    val own = if (Unreleased.HOME_KEPT) LocalLifecycleOwner.current as? NavBackStackEntry else null
+    val backStackEntry = own ?: current
     val requested = backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState()
     val currentScrollToTop by rememberUpdatedState(scrollToTop)
 

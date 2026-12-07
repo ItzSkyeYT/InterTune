@@ -148,8 +148,13 @@ internal fun settingsGroups(
  * The screens that a screen of the list leads on to. In the two panes they open where the one
  * that led to them was, with a way back to it, and the list stays where it is.
  */
-internal fun settingsFurtherIn(import: Boolean = Unreleased.LIBRARY_IMPORT, engine: Boolean = Unreleased.ENGINE): List<String> = listOfNotNull(
+internal fun settingsFurtherIn(
+    import: Boolean = Unreleased.LIBRARY_IMPORT,
+    engine: Boolean = Unreleased.ENGINE,
+    settingsCount: Boolean = Unreleased.SETTINGS_COUNT,
+): List<String> = listOfNotNull(
     "settings/backup/import".takeIf { import },
+    WHATS_SENT_ROUTE.takeIf { settingsCount },
     "settings/recommendations/doing".takeIf { engine },
     "settings/recommendations/data".takeIf { engine },
     "settings/recommendations/exclusions".takeIf { engine },
@@ -340,6 +345,7 @@ fun SettingsTwoPane(
                                 Tour.ROUTE_BATTERY -> Modifier.tourTarget(Tour.ROW_BATTERY)
                                 Tour.ROUTE_BACKUP -> Modifier.tourTarget(Tour.ROW_BACKUP)
                                 Tour.ROUTE_STORAGE -> Modifier.tourTarget(Tour.ROW_STORAGE)
+                                Tour.ROUTE_PRIVACY -> Modifier.tourTarget(Tour.ROW_PRIVACY)
                                 Tour.ROUTE_ABOUT -> Modifier.tourTarget(Tour.ROW_ABOUT)
                                 else -> Modifier
                             },
@@ -450,6 +456,7 @@ private fun SettingsPane(route: String, navController: NavController, scrollBeha
         Tour.ROUTE_BATTERY -> BatterySettings(navController, scrollBehavior)
         "settings/backup" -> BackupSettings(navController, scrollBehavior)
         "settings/privacy" -> PrivacySettings(navController, scrollBehavior)
+        WHATS_SENT_ROUTE -> WhatsSentScreen(navController, scrollBehavior)
         "settings/updates" -> UpdateSettings(navController, scrollBehavior)
         "settings/recommendations" -> RecommendationsSettings(navController, scrollBehavior)
         "settings/advanced" -> AdvancedSettings(navController, scrollBehavior)

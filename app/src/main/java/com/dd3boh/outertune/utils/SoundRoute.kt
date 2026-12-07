@@ -73,7 +73,14 @@ object SoundRoute {
     fun likeliest(types: List<Int>): Int? = PREFERRED.firstOrNull { it in types } ?: types.firstOrNull()
 
     /** Where music goes now, in words, or null when the phone cannot say. Never throws. */
-    fun read(context: Context): String? = runCatching {
+    fun read(context: Context): String? = type(context)?.let(::kind)
+
+    /**
+     * Where music goes now, as Android's type of output ([AudioDeviceInfo.getType]), or null when the phone cannot say:
+     * on Android 13 and later the output music is routed to, before it the likeliest of those connected. Never throws.
+     * What a play came out of is recorded from it (OutputKind, 0.13.5).
+     */
+    fun type(context: Context): Int? = runCatching {
         val audio = context.getSystemService(AudioManager::class.java) ?: return null
         val routed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val music = AudioAttributes.Builder()
@@ -82,7 +89,6 @@ object SoundRoute {
                 .build()
             audio.getAudioDevicesForAttributes(music).firstOrNull()?.type
         } else null
-        val type = routed ?: likeliest(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }) ?: return null
-        kind(type)
+        routed ?: likeliest(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type })
     }.getOrNull()
 }

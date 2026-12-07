@@ -269,6 +269,8 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.polls_forget, R.string.polls_forget_description, under = R.string.polls_enabled),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.usage_count_enabled, R.string.usage_count_enabled_description, words = listOf(R.string.search_words_usage_count)),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.usage_count_forget, R.string.usage_count_forget_description, under = R.string.usage_count_enabled),
+    SettingEntry(Tour.ROUTE_PRIVACY, R.string.settings_count_enabled, R.string.settings_count_enabled_description, words = listOf(R.string.search_words_usage_count), there = Unreleased.SETTINGS_COUNT),
+    SettingEntry(Tour.ROUTE_PRIVACY, R.string.settings_count_see, R.string.settings_count_see_description, words = listOf(R.string.search_words_usage_count), there = Unreleased.SETTINGS_COUNT),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.enable_proxy, R.string.enable_proxy_description, fold = R.string.advanced, words = listOf(R.string.search_words_proxy)),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.proxy_type, fold = R.string.advanced, under = R.string.enable_proxy),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.proxy_url, fold = R.string.advanced, under = R.string.enable_proxy),

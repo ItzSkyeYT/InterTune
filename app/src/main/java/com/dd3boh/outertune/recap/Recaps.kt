@@ -73,7 +73,7 @@ object Recaps {
     /** How many more skipped songs are listed under the one skipped most. */
     const val SKIPPED_MORE = 3
 
-    /** Recognised songs shown as covers beside their line. */
+    /** Songs named by ear shown on Only on InterTune, each a ticket: the latest. */
     const val RECOGNISED_SHOWN = 3
 
     /** One listen with its local times worked out once. */
@@ -188,7 +188,27 @@ object Recaps {
             onRepeat = RecapMoments.onRepeat(moments, lastDay),
             nightAndMorning = RecapMoments.nightAndMorning(moments),
             cameBack = RecapMoments.cameBack(moments),
+            localPlays = localPlays(plays, input.credits),
+            widgetPlays = plays.count { it.l.origin == PlayOrigin.WIDGET.code }.takeIf { it > 0 },
         )
+    }
+
+    /**
+     * A file on this phone, by its song's id: "LS" and eight letters (SongEntity.generateSongId), "LA" before April 2025.
+     * Never a YouTube id, which has eleven characters. It tells a file whose tags name no artist, which has no credit.
+     */
+    private val LOCAL_SONG_ID = Regex("L[AS][A-Za-z0-9]{8}")
+
+    fun isLocalSongId(id: String) = LOCAL_SONG_ID.matches(id)
+
+    /**
+     * The year's plays of the phone's own files: songs credited to an artist of the files (RecapCredit.local), songs with a
+     * file's id, and plays started from the files' own screen. Null where there were none.
+     */
+    private fun localPlays(plays: List<Row>, credits: List<RecapCredit>): Int? {
+        val files = credits.filter { it.local }.mapTo(HashSet()) { it.songId }
+        return plays.count { it.l.songId in files || isLocalSongId(it.l.songId) || it.l.origin == PlayOrigin.LOCAL_FILES.code }
+            .takeIf { it > 0 }
     }
 
     /**
@@ -494,7 +514,8 @@ object Recaps {
 
     /**
      * What recognition named in the year, from its history. A history that was cleared leaves the
-     * plays started from a recognition, which the log keeps: those songs, then.
+     * plays started from a recognition, which the log keeps: those songs, then. The latest ones each
+     * with their place among the year's namings, the first being 1, for their tickets.
      */
     private fun recognitions(rows: List<Row>, input: RecapInput, firstDayOfYear: Long, lastDay: Long): Recognitions? {
         val heard = input.heard
@@ -507,16 +528,20 @@ object Recaps {
                 firstDay = days.min(),
                 lastDay = days.max(),
                 songIds = heard.mapNotNull { it.videoId }.distinct().take(RECOGNISED_SHOWN),
+                latest = heard.take(RECOGNISED_SHOWN).mapIndexed { i, h -> HeardSong(h.title, h.artist, days[i], h.videoId, heard.size - i) },
             )
         }
         val started = rows.filter { it.l.origin == PlayOrigin.RECOGNISED.code }
         if (started.isEmpty()) return null
+        // Each song's first play from a recognition, the earliest first: the rows are in the order they began.
         val firsts = started.groupBy { it.l.songId }.mapValues { (_, own) -> own.first() }
+        val order = firsts.values.toList()
         return Recognitions(
             count = firsts.size,
             firstDay = firsts.values.minOf { it.day },
             lastDay = firsts.values.maxOf { it.day },
             songIds = firsts.values.sortedByDescending { it.start }.map { it.l.songId }.take(RECOGNISED_SHOWN),
+            latest = order.indices.reversed().take(RECOGNISED_SHOWN).map { i -> HeardSong("", "", order[i].day, order[i].l.songId, i + 1) },
         )
     }
 

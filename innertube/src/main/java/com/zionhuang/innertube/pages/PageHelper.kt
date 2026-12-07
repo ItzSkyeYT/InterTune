@@ -128,6 +128,79 @@ object PageHelper {
         Artist(name = it.text, id = it.navigationEndpoint?.browseEndpoint?.browseId)
     }
 
+    /** A number as YouTube writes one in a count: digits, with the marks and spaces that group them or set off decimals. */
+    private const val NUMBER = """\p{Nd}(?:[\p{Nd}.,'’ ]*\p{Nd})?"""
+
+    /**
+     * A count that starts with its number: "6.5M plays", "2,345 plays", "1 view", "6,6 Mln riproduzioni",
+     * "132 315 uppspelningar", "660万回視聴", "660만회 재생", "126টি ভিউ". The number, then a space and a word, or a
+     * magnitude and then a space and a word, or at once a letter of a script written without spaces. Not "2Pac",
+     * "6LACK", "4K", "1991" or "19:26".
+     */
+    private val NUMBER_FIRST = Regex("""^$NUMBER(?: \S|[\p{L}.]{1,6} \S|[\p{L}&&[^\p{IsLatin}]])""")
+
+    /**
+     * A count that starts with a word: "再生回数 660万 回", "播放次数：660万", "เล่น 6.6 ล้าน ครั้ง", "Dimainkan 6.6J kali",
+     * "Paleista 1,6 tūkst. kartų", "Umechezwa mara 3.6M", "වාදන මි3.6ක්". Its number comes after a colon, or after a
+     * space with a magnitude or a word straight after it, or inside a word of a script other than Latin. Not
+     * "Maroon 5", "Sum 41", "Blink-182" or "乃木坂46".
+     */
+    private val NUMBER_AFTER = Regex("""^[^\p{Nd}]*\p{L}[^\p{Nd}]*?(?:[:：] ?$NUMBER| $NUMBER ?\p{L}|[\p{L}\p{M}&&[^\p{IsLatin}]]$NUMBER\p{L})""")
+
+    /**
+     * A count that ends with its number after a word in small letters: "Umechezwa mara 277", "Umechezwa mara elfu
+     * 1.6". A band's name ending in a number has a capital there: "Galaxie 500", "S Club 7", "The 1975".
+     */
+    private val NUMBER_LAST = Regex("""(?:^| )\p{Ll}+ $NUMBER$""")
+
+    /**
+     * Whether [text] is a play, view or other count as YouTube writes one, in any of the languages it answers in:
+     * "6.5M plays", "1.2K views", "2,345 plays", "6,6 M de lectures", "再生回数 660万 回". Read by its shape, as
+     * [statesAFact] reads, since the words change with the language and a list of them would go quietly wrong. The
+     * marks that set the direction of right-to-left text round the number (Hebrew wraps "6.6M" in them) are
+     * left out first, and every kind of space is read as one.
+     */
+    fun readsAsCount(text: String): Boolean {
+        val plain = buildString {
+            for (c in text) {
+                if (Character.getType(c) == Character.FORMAT.toInt()) continue
+                append(if (c.isWhitespace()) ' ' else c)
+            }
+        }.trim()
+        return NUMBER_FIRST.containsMatchIn(plain) || NUMBER_AFTER.containsMatchIn(plain) || NUMBER_LAST.containsMatchIn(plain)
+    }
+
+    /**
+     * Whether [part], one part of a byline between its " • ", is a count and names nobody: one run, with no link,
+     * that reads as a count. A name with a number in it stands among other names or has a link: "Eminem & 50
+     * Cent" is no count, nor is a linked "21 Savage".
+     */
+    fun isCount(part: List<Run>): Boolean =
+        part.singleOrNull()?.let { it.navigationEndpoint == null && readsAsCount(it.text) } == true
+
+    private val BULLET = Run(" • ", null)
+
+    /**
+     * The runs that name somebody in [runs], read by place as this module's parsers read a credit: every other run,
+     * the ones between being the separators, with every part between " • " that is a play or view count left out.
+     * YouTube puts one where the artist goes ("6.5M plays" under a song, Dec 2026) or after it in the same column
+     * ("Lagui • 2.8M views"), and read by place it was an artist. Null for null, so a parser that gives up on a row
+     * with no byline still does.
+     */
+    fun credit(runs: List<Run>?): List<Run>? {
+        if (runs == null) return null
+        val parts = runs.splitBySeparator()
+        if (parts.none { isCount(it) }) return runs.oddElements()
+        return parts.filterNot { isCount(it) }
+            .flatMapIndexed { i, part -> if (i == 0) part else listOf(BULLET) + part }
+            .oddElements()
+    }
+
+    /** The artists [runs] credit: see [credit]. */
+    fun artistsIn(runs: List<Run>?): List<Artist>? = credit(runs)?.map {
+        Artist(name = it.text, id = it.navigationEndpoint?.browseEndpoint?.browseId)
+    }
+
     /**
      * The artists of a list row.
      *

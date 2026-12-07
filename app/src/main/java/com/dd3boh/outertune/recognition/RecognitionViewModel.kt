@@ -134,8 +134,9 @@ class RecognitionViewModel @Inject constructor(
                 // any that already are.
                 songs.forEach { insert(it.toMediaMetadata()) }
                 insert(playlist)
+                val at = System.currentTimeMillis()
                 QueueToPlaylist.positions(songs.map { it.id }).forEach { (songId, position) ->
-                    insert(PlaylistSongMap(playlistId = playlist.id, songId = songId, position = position))
+                    insert(PlaylistSongMap(playlistId = playlist.id, songId = songId, position = position, addedAt = at))
                 }
             }
         }.onFailure {

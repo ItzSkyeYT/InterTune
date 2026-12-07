@@ -27,7 +27,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import com.dd3boh.outertune.ui.utils.collectWhileShown
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -144,7 +144,7 @@ fun SongListItem(
                     // Kept for the row, as in MediaMetadataListItem: with a new flow each time the
                     // row was composed, its watch on the download started over every time.
                     val downloadUtil = LocalDownloadUtil.current
-                    val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectAsState(initial = null)
+                    val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectWhileShown(null)
                     Icon.Download(download)
                 }
             },
@@ -381,7 +381,7 @@ fun SongGridItem(
         }
         if (showDownloadIcon) {
             val downloadUtil = LocalDownloadUtil.current
-            val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectAsState(initial = null)
+            val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectWhileShown(null)
             Icon.Download(download)
         }
     },

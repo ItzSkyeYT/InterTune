@@ -15,6 +15,8 @@ room = "2.8.3"
 hilt = "2.57.2"
 ktor = "3.3.1"
 ksp = "2.3.1"
+# The baseline profile: its Gradle plugin and the library its generator (the :baselineprofile module) runs on.
+benchmark = "1.5.0"
 
 [libraries]
 kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "kyant-backdrop" }
@@ -31,6 +33,14 @@ coroutines-guava = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines
 concurrent-futures = { group = "androidx.concurrent", name = "concurrent-futures-ktx", version = "1.3.0" }
 
 gradle = { group = "com.android.tools.build", name = "gradle", version.ref = "androidGradlePlugin" }
+baselineprofile-gradle-plugin = { group = "androidx.benchmark", name = "benchmark-baseline-profile-gradle-plugin", version.ref = "benchmark" }
+# Puts the app's baseline profile where Android compiles it from, on the app's first start after an install or an
+# update from anywhere but Play (GitHub, F-Droid, Obtainium). Compose brings it too; named here so it stays.
+profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version = "1.4.1" }
+# The generator only (:baselineprofile), never the app.
+benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
+uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version = "2.3.0" }
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version = "1.3.0" }
 activity = { group = "androidx.activity", name = "activity-compose", version = "1.11.0" }
 hilt-navigation = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.3.0" }
 navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version = "2.9.8" }

@@ -89,6 +89,8 @@ import com.dd3boh.outertune.ui.screens.settings.LyricsSettings
 import com.dd3boh.outertune.ui.screens.settings.EqualizerSettings
 import com.dd3boh.outertune.ui.screens.settings.PlayerSettings
 import com.dd3boh.outertune.ui.screens.settings.PrivacySettings
+import com.dd3boh.outertune.ui.screens.settings.WHATS_SENT_ROUTE
+import com.dd3boh.outertune.ui.screens.settings.WhatsSentScreen
 import com.dd3boh.outertune.ui.screens.settings.ListenTogetherSettings
 import com.dd3boh.outertune.ui.screens.settings.RecognitionSettings
 import com.dd3boh.outertune.ui.screens.settings.RecommendationsDataSettings
@@ -139,18 +141,27 @@ fun NavGraphBuilder.appDestinations(
     onAutoBlockerNoteDone: () -> Unit,
     /** Outlives every destination, for work a destination starts and then pops itself before. */
     appScope: CoroutineScope,
+    /**
+     * Home kept built beside the nav host (KeptHome, Unreleased.HOME_KEPT): the destination then shows Home's last
+     * drawing, and has nothing floating of its own, Home's own glass being in the kept layer. Null: Home built here.
+     */
+    keptHome: KeptHome? = null,
 ) {
-        screen(Screens.Home.route) {
-            HomeScreen(
-                navController,
-                welcomeCard = welcomeCard(),
-                onWelcomeSee = onWelcomeSee,
-                onWelcomeDismiss = onWelcomeDismiss,
-                autoBlockerNote = autoBlockerNote(),
-                onAutoBlockerNoteShown = onAutoBlockerNoteShown,
-                onAutoBlockerNoteOpen = onAutoBlockerNoteOpen,
-                onAutoBlockerNoteDone = onAutoBlockerNoteDone,
-            )
+        screen(Screens.Home.route, floating = keptHome == null) {
+            if (keptHome != null) {
+                KeptHomeSlot(keptHome)
+            } else {
+                HomeScreen(
+                    navController,
+                    welcomeCard = welcomeCard(),
+                    onWelcomeSee = onWelcomeSee,
+                    onWelcomeDismiss = onWelcomeDismiss,
+                    autoBlockerNote = autoBlockerNote(),
+                    onAutoBlockerNoteShown = onAutoBlockerNoteShown,
+                    onAutoBlockerNoteOpen = onAutoBlockerNoteOpen,
+                    onAutoBlockerNoteDone = onAutoBlockerNoteDone,
+                )
+            }
         }
         screen(Screens.Songs.route, floating = false) {
             LibrarySongsScreen(navController)
@@ -510,6 +521,11 @@ fun NavGraphBuilder.appDestinations(
         }
         screen("settings/privacy") {
             PrivacySettings(navController, scrollBehavior)
+        }
+        if (Unreleased.SETTINGS_COUNT) {
+            screen(WHATS_SENT_ROUTE) {
+                WhatsSentScreen(navController, scrollBehavior)
+            }
         }
         screen("settings/together") {
             ListenTogetherSettings(navController, scrollBehavior)

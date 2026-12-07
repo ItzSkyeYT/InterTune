@@ -61,7 +61,8 @@ class ListenBrainzWiringTest {
 
     @Test
     fun `a counted play with history on is handed to the scrobbler`() {
-        assertTrue("scrobbler.scrobble(" in body(service, "if (counted && !historyPaused) {"))
+        // The phone's own play, closed by its stats; a cast play's close (logCastListen, 0.13.5) has the same test and sends nothing.
+        assertTrue("scrobbler.scrobble(" in body(body(service, "override fun onPlaybackStatsReady("), "if (counted && !historyPaused) {"))
         assertEquals(1, Regex("""scrobbler\.scrobble\(""").findAll(service).count())
     }
 

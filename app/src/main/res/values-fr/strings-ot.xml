@@ -83,12 +83,12 @@
     <string name="scanner_warning">Les titres déjà dans votre bibliothèque gardent leurs infos, sauf si vous choisissez de les réanalyser ci-dessus. Cela peut prendre un moment.</string>
     <string name="slim_navbar_description">Supprimer les étiquettes de texte pour réduire la hauteur de la barre de navigation</string>
     <string name="show_liked_and_downloaded_playlist">Afficher les playlists des titres appréciés et téléchargés dans la bibliothèque</string>
-    <string name="keep_alive_title">Empêcher le système de tuer l\'application</string>
+    <string name="keep_alive_title">Garder InterTune actif en arrière-plan</string>
     <string name="lyrics_prefer_local_description">Donnez la priorité à la résolution des fichiers de paroles locaux avant d\'utiliser tous les fournisseurs de cloud. Désactivez cette option pour donner la priorité aux fournisseurs de cloud</string>
     <string name="persistent_queue_desc_ot">Restaurer les précédentes files d\'attente ouvertes au démarrage de l\'application</string>
     <string name="lyrics_multiline_title">Lire les paroles sur plusieurs lignes</string>
     <string name="m3u_import_playlist">Importer une playlist (m3u)</string>
-    <string name="keep_alive_description">Utilisez un service de premier plan persistant pour empêcher la fermeture d\'InterTune en arrière-plan</string>
+    <string name="keep_alive_description">Une notification reste affichée pour que le téléphone ne ferme pas InterTune en arrière-plan</string>
     <string name="lyrics_multiline_description">Traitez toutes les lignes entre les points de synchronisation comme un seul texte lyrique</string>
     <string name="local_library_enable_description">La désactivation masquera la bibliothèque locale de l\'application</string>
     <string name="lyrics_font_Size">Taille de la police</string>
@@ -592,6 +592,7 @@
     <string name="playback_auth_when_refused">Seulement quand un titre est refusé</string>
     <string name="playback_auth_always">Toujours</string>
     <string name="err_age_restricted">YouTube ne lira pas ce titre sans un compte ayant l\'âge requis.</string>
+    <string name="err_age_sign_in">YouTube ne lit ce titre que pour un compte connecté ayant l\'âge requis.</string>
     <string name="err_song_unavailable">YouTube n\'a plus ce titre, ou pas là où vous êtes.</string>
     <string name="err_not_audio">Ce qui est arrivé pour ce titre n\'est pas de l\'audio. Quelque chose sur cette connexion répond peut-être à la place de YouTube, comme un VPN ou un bloqueur de pubs.</string>
     <string name="err_sign_in_wanted">YouTube demande de se connecter pour lire depuis ce réseau. Les VPN et les connexions partagées sont souvent refusés.</string>
@@ -631,6 +632,18 @@
     <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
     <string name="usage_count_recap">La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l\'application.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
+    <string name="settings_count_question">Envoyer un comptage des réglages chaque semaine ?</string>
+    <string name="settings_count_line">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_short">Comptage des réglages</string>
+    <string name="settings_count_see">Voir ce qui est envoyé</string>
+    <string name="settings_count_see_description">Exactement ce qui part, mot pour mot.</string>
+    <string name="settings_count_enabled">Comptage hebdomadaire des réglages</string>
+    <string name="settings_count_enabled_description">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_enabled_info">Envoyé une fois par semaine :\n• les réglages que vous avez changés et leur valeur, comme le thème ou la qualité audio\n• la version de l\'application\nPas de nom, pas d\'identifiant, et jamais votre compte, vos fichiers ni ce que vous écoutez.</string>
+    <string name="settings_count_page_title">Ce qui est envoyé</string>
+    <string name="settings_count_sent_on">Envoyé le %1$s, mot pour mot :</string>
+    <string name="settings_count_not_sent">Rien n\'a encore été envoyé. Pour l\'instant, ce serait ceci, mot pour mot :</string>
+    <string name="settings_count_page_note">Le compteur n\'y ajoute que la semaine de son arrivée et votre pays. Jamais votre adresse, ni rien qui le relie à « Compter cette installation ».</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
     <string name="update_fdroid_source">Les mises à jour viennent de F-Droid</string>
@@ -2158,7 +2171,7 @@
     <string name="search_words_bluetooth">casque, voiture, enceinte, lecture automatique</string>
     <string name="search_words_sleep">minuterie de sommeil, coucher, nuit</string>
     <string name="search_words_account_playback">compte, erreurs de lecture, connexion</string>
-    <string name="search_words_keep_alive">batterie, arrière-plan, fermée, maintenir actif</string>
+    <string name="search_words_keep_alive">batterie, arrière-plan, fermée, tuer, système, empêcher, maintenir actif</string>
     <string name="search_words_battery_use">économie d\'énergie, énergie</string>
     <string name="search_words_recognition">Shazam, identifier, quel est ce titre</string>
     <string name="search_words_lyrics_sources">LrcLib, KuGou, fournisseurs</string>
@@ -2500,6 +2513,9 @@
     <string name="widgets_all_options_shelf">Arrière-plan, boutons, lignes</string>
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
+    <string name="new_settings_count_body">Nouveau, et désactivé tant que vous ne l\'activez pas : un comptage hebdomadaire des réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="new_settings_count_way">Ce qu\'InterTune garde de votre historique, et les comptages anonymes qu\'elle peut envoyer, se règlent ici.</string>
+    <string name="new_settings_count_here">Activez-le pour envoyer, une fois par semaine, les réglages que vous avez changés et la version de l\'application, sans nom ni identifiant. Voir ce qui est envoyé le montre mot pour mot.</string>
     <string name="new_block_artist_title">Bloquer un artiste</string>
     <string name="new_block_artist_body">Bloquer l\'artiste, dans le menu d\'un titre ou sur sa page, retire ses titres, ses albums et son visage d\'InterTune.</string>
     <string name="new_block_artist_way">Les artistes que vous avez bloqués sont listés ici.</string>
@@ -2579,6 +2595,7 @@
     <string name="remove_download_selection_confirm">Supprimer les téléchargements des titres choisis ?</string>
     <string name="remove_download_refused">Fichier non supprimé. Vérifiez le dossier de téléchargement.</string>
     <string name="remove_download_read_only">Dans un emplacement d’importation, en lecture seule : supprimez-le là.</string>
+    <string name="remove_download_not_ours">InterTune n\'a pas créé ce fichier : il reste. Supprimez-le vous-même.</string>
     <string name="queue_held_row_label">revenir au titre en cours</string>
     <string name="stats_found">InterTune vous a fait découvrir %1$s des titres que vous aimez.</string>
     <string name="found_way_radios">Radios</string>
@@ -3026,15 +3043,7 @@
         <item quantity="other">Auto vous a apporté %1$s nouveaux titres, un point chacun.</item>
     </plurals>
     <string name="recap_auto_kept">Vous en avez écouté %1$s trois fois ou plus (allumés) et aimé %2$s (cerclés).</string>
-    <plurals name="recap_by_ear">
-        <item quantity="one">%1$s titre reconnu à l\'oreille</item>
-        <item quantity="many">%1$s titres reconnus à l\'oreille</item>
-        <item quantity="other">%1$s titres reconnus à l\'oreille</item>
-    </plurals>
     <string name="recap_by_ear_from_to">Du %1$s au %2$s</string>
-    <string name="recap_by_ear_on">Le %1$s</string>
-    <string name="recap_by_ear_both_on">Tous les deux le %1$s</string>
-    <string name="recap_by_ear_all_on">Tous, le %1$s</string>
     <plurals name="recap_rooms">
         <item quantity="one">%1$s salon avec %2$s</item>
         <item quantity="many">%1$s salons avec %2$s</item>
@@ -3046,6 +3055,34 @@
         <item quantity="other">%1$s amis</item>
     </plurals>
     <string name="recap_listen_together">Écouter ensemble</string>
+    <plurals name="recap_by_ear_strip">
+        <item quantity="one">%1$s titre</item>
+        <item quantity="many">%1$s titres</item>
+        <item quantity="other">%1$s titres</item>
+    </plurals>
+    <plurals name="recap_by_ear_after" tools:ignore="ImpliedQuantity">
+        <item quantity="one">reconnu à l\'oreille</item>
+        <item quantity="many">reconnus à l\'oreille</item>
+        <item quantity="other">reconnus à l\'oreille</item>
+    </plurals>
+    <string name="recap_ticket_number">N° %1$s</string>
+    <plurals name="recap_auto_plays_since_line">
+        <item quantity="one">%1$s lecture depuis le %2$s</item>
+        <item quantity="many">%1$s lectures depuis le %2$s</item>
+        <item quantity="other">%1$s lectures depuis le %2$s</item>
+    </plurals>
+    <plurals name="recap_own_files">
+        <item quantity="one">%1$s lecture de vos propres fichiers</item>
+        <item quantity="many">%1$s lectures de vos propres fichiers</item>
+        <item quantity="other">%1$s lectures de vos propres fichiers</item>
+    </plurals>
+    <string name="recap_own_files_line">Les titres de ce téléphone</string>
+    <plurals name="recap_widget_plays">
+        <item quantity="one">%1$s lecture depuis le widget</item>
+        <item quantity="many">%1$s lectures depuis le widget</item>
+        <item quantity="other">%1$s lectures depuis le widget</item>
+    </plurals>
+    <string name="recap_widget_line">Sur votre écran d\'accueil</string>
     <string name="recap_top_songs_kick">Vos titres préférés</string>
     <string name="recap_tap_for_number">Touchez pour le numéro %1$s</string>
     <string name="recap_tap_for_one">Touchez pour votre numéro un</string>

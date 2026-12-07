@@ -48,8 +48,11 @@ sealed interface ShareAction {
  * song was shared, nothing more (his yes, 1 Nov 2026).
  */
 object ShareLinks {
-    /** Where the share page lives: on the site since 20 Oct 2026, offered in every build from 0.12.5 (Unreleased.SHARE_PAGE). */
-    const val PAGE = "https://intertune.app/s/"
+    /**
+     * Where the share page lives: on the site since 20 Oct 2026, offered in every build from 0.12.5 (Unreleased.SHARE_PAGE).
+     * Where the address book says (AddressBook), ending with a slash.
+     */
+    val PAGE: String get() = AddressBook.current.share
 
     /**
      * What "Links you share" says until somebody picks: nothing yet, so the next share asks

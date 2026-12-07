@@ -214,22 +214,21 @@ class MediaButtonStartTest {
         assertTrue(early, "MediaButtonStart.EarlyLook.AGAIN -> mediaButtonHandler.postDelayed(this, MediaButtonStart.EARLY_LOOK_MS)" in early)
         assertTrue(early, "MediaButtonStart.EarlyLook.MEET -> meetPressThatPlaysNothing()" in early)
 
-        // Met and let go: the player's own notification into the foreground and out again as media3 leaves it after a
-        // pause (DETACH, the notification stays); the plain one, up and away, when none shows. The service is not
-        // stopped here: Android may stop it now, which is an ordinary stop.
+        // Met and let go: the plain notification into the foreground under an id of its own and out again at once, as
+        // after a restart, so the player's notification, if one shows, stays as media3 left it. Never Android's copy of
+        // the player's notification posted again (#350, ForegroundNotificationsTest). The service is not stopped here:
+        // Android may stop it now, which is an ordinary stop.
         val met = body(service, "private fun meetPressThatPlaysNothing()")
         val settled = met.indexOf("mediaButtonPending = false")
         assertTrue(met, settled >= 0 && settled < met.indexOf("ServiceCompat.startForeground("))
         assertTrue(met, "mediaButtonHandler.removeCallbacks(mediaButtonGuard)" in met)
         assertTrue(met, "ReportTrail.thisRun.owedStart(ReportTrail.Owed.NOTHING_PLAYS, owedFor())" in met)
-        val up = met.indexOf("ServiceCompat.startForeground(this, NOTIFICATION_ID, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)")
-        val away = met.indexOf("ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)")
+        val up = met.indexOf("RESTART_NOTIFICATION_ID,\n                MediaButtonStart.placeholder(this, CHANNEL_ID),\n                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,")
+        val away = met.indexOf("ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)")
         assertTrue(met, up >= 0 && away > up)
-        assertTrue(met, "if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)" in met)
         assertTrue("a refusal is caught: Android drops its demand before it decides", "} catch (e: Exception) {" in met)
         assertFalse(met, "stopSelf()" in met)
-        val shown = service.substringAfter("private fun playerNotification(): Notification? = runCatching {").substringBefore("}.getOrNull()")
-        assertTrue(shown, "activeNotifications?.firstOrNull { it.id == NOTIFICATION_ID }?.notification" in shown)
+        assertFalse("Android's copies of the notifications are not read", ".activeNotifications" in service)
     }
 
     @Test
@@ -448,6 +447,77 @@ class MediaButtonStartTest {
         assertTrue("nothing to meet when media3 or the plain notification holds the foreground", "if (holdingForMediaButton || foregroundNow()) return" in settle)
         val hold = settle.indexOf("if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)")
         assertTrue(settle, hold > settle.indexOf("mediaButtonHandler.removeCallbacks(mediaButtonGuard)"))
+    }
+
+    @Test
+    fun `a start with nothing in it is media3's own start of the service, and none the app sends`() {
+        // media3 1.8.0's MediaNotificationManager starts its own service with the service's name and nothing else
+        // (startSelfIntent = new Intent(service, service.getClass())), then calls startForeground in the same call.
+        assertTrue(MediaButtonStart.isStartSelf(null, null, null))
+        assertTrue(MediaButtonStart.isStartSelf(null, null, emptySet()))
+        // A media button, the receiver's and the widget's, and the notification's plain play press.
+        assertFalse(MediaButtonStart.isStartSelf(android.content.Intent.ACTION_MEDIA_BUTTON, null, setOf(android.content.Intent.EXTRA_KEY_EVENT)))
+        assertFalse(MediaButtonStart.isStartSelf(android.content.Intent.ACTION_MEDIA_BUTTON, null, null))
+        // A song tapped on the widget.
+        assertFalse(MediaButtonStart.isStartSelf(com.dd3boh.outertune.widget.WidgetSongStart.ACTION, null, setOf("widget_tap")))
+        // The debug build's AutoMix trial from the shell, and anything with an address.
+        assertFalse(MediaButtonStart.isStartSelf(null, null, setOf("mixtrial")))
+        assertFalse(MediaButtonStart.isStartSelf(null, "androidx://media3-session/1", null))
+        // Every start of the service the app makes says what it is for.
+        val widget = File("src/main/java/com/dd3boh/outertune/widget/WidgetSongStart.kt").readText()
+        assertTrue(widget, "Intent(context, MusicService::class.java).setAction(ACTION)" in widget)
+        assertTrue("Intent(Intent.ACTION_MEDIA_BUTTON)" in File("src/main/java/com/dd3boh/outertune/widget/WidgetActions.kt").readText())
+        assertTrue("Intent(Intent.ACTION_MEDIA_BUTTON)" in source("PlainPlayNotifications.kt"))
+    }
+
+    @Test
+    fun `a start with nothing in it that finds the service out of the foreground is met at once, and a service made for it alone stops`() {
+        // Issue #345: the app swiped away, onTaskRemoved paused and stopped the service, and a notification update that
+        // came before media3's controller had heard of the pause had media3 start its own service again, with
+        // startForegroundService. That service was gone: Android made a new one and waited on it, the old one's
+        // startForeground went nowhere, and the app was closed 30 s later with no caller in its trace.
+        val service = source("MusicService.kt")
+        val start = body(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
+        val route = start.indexOf("else if (MediaButtonStart.isStartSelf(intent)) settleStartSelf(startId)")
+        assertTrue(start, route >= 0 && route < start.indexOf("firstStart = false") && route < start.indexOf("return super.onStartCommand("))
+        // After the starts that say what they are for.
+        assertTrue(start, start.indexOf("holdForegroundForMediaButton(") in 0 until route && start.indexOf("playWidgetSong(intent, flags)") in 0 until route)
+        val settle = body(service, "private fun settleStartSelf(startId: Int)")
+        // media3's own start is met in the same call, and a press already being seen to is the guard's.
+        assertTrue(settle, "if (mediaButtonPending || foregroundNow()) return" in settle)
+        // Met and taken away in one go, under the restart's id, which leaves media3's own notification alone.
+        val meet = settle.indexOf("RESTART_NOTIFICATION_ID,\n                MediaButtonStart.placeholder(this, CHANNEL_ID),\n                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,")
+        val leave = settle.indexOf("ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)")
+        assertTrue(settle, meet in 0 until leave)
+        assertTrue("refused from the background, it is a line in the log", "} catch (e: Exception) {" in settle)
+        assertFalse("no look later: Android's time may be short", "postDelayed" in settle)
+        // Stopped only when the service was made for this start alone, and by this start, so a start after it keeps it.
+        assertTrue(settle, "val strayed = firstStart && !foregroundAsked" in settle)
+        val stop = settle.indexOf("stopSelf(startId)")
+        assertTrue(settle, settle.indexOf("if (!strayed) return") in leave until stop)
+        assertFalse(settle, "stopSelf()" in settle)
+        // That service played nothing and may end before it has read the saved queues: the widget keeps the song the
+        // service before it left there, rather than "Nothing playing".
+        assertTrue(settle, settle.indexOf("madeForStrayStart = true") in settle.indexOf("if (!strayed) return") until stop)
+        assertEquals("set nowhere else", 1, Regex("""madeForStrayStart = true""").findAll(service).count())
+        val destroy = body(service, "override fun onDestroy()")
+        assertTrue(destroy, "if (!madeForStrayStart || currentMediaMetadata.value != null) updateWidget(stopped = true)" in destroy)
+        assertEquals("the widget written once at the end", 1, Regex("""updateWidget\(stopped = true\)""").findAll(destroy).count())
+        // The service's own media3 asking for the foreground is what makes such a start its own, set before it asks.
+        val update = body(service, "override fun onUpdateNotification(")
+        val asked = update.indexOf("if (startInForegroundRequired || isCasting) foregroundAsked = true")
+        assertTrue(update, asked >= 0 && asked < update.indexOf("super.onUpdateNotification(session, startInForegroundRequired || isCasting)"))
+        assertEquals("set nowhere else", 1, Regex("""foregroundAsked = true""").findAll(service).count())
+    }
+
+    @Test
+    fun `the debug build can send the notification's buttons again just after the swipe's stop, and only there`() {
+        // How #345 is made on an emulator (FaultInjection "refreshonstop"): after the stop, never in place of it.
+        val removed = body(source("MusicService.kt"), "override fun onTaskRemoved(rootIntent: Intent?)")
+        val fault = removed.indexOf("if (FaultInjection.resumeFault(this)?.refreshOnStop == true) refreshNotificationAfterStop()")
+        assertTrue(removed, fault > removed.indexOf("pauseAllPlayersAndStopSelf()") && fault < removed.indexOf("super.onTaskRemoved(rootIntent)"))
+        assertEquals("called there alone", 1, Regex("""(?<!fun )refreshNotificationAfterStop\(\)""").findAll(source("MusicService.kt")).count())
+        assertTrue("read only by a debug build", "internal var enabled: Boolean = BuildConfig.DEBUG" in File("src/main/java/com/dd3boh/outertune/utils/FaultInjection.kt").readText())
     }
 
     @Test

@@ -92,6 +92,7 @@ import com.dd3boh.outertune.playback.downloadManager.SongFiles
 import com.dd3boh.outertune.playback.downloadManager.SongTags
 import com.dd3boh.outertune.playback.downloadManager.knownPaths
 import com.dd3boh.outertune.utils.StreamFamily
+import com.dd3boh.outertune.utils.StreamNodes
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.dd3boh.outertune.utils.codecsOrEmpty
 import com.dd3boh.outertune.utils.contentLengthOrZero
@@ -227,6 +228,8 @@ class DownloadUtil @Inject constructor(
                             StreamFamily.Calls(
                                 OkHttpClient.Builder()
                                     .proxy(YouTube.proxy)
+                                    // A server that gives no answer: the address's second server instead (StreamNodes, #353).
+                                    .addInterceptor(StreamNodes.interceptor)
                                     .build()
                             )
                         )
@@ -1202,6 +1205,9 @@ class DownloadUtil @Inject constructor(
     // caller returns at once.
     private val readOnlyNote = OnceInAWhile(10_000)
 
+    /** Said once for a burst of removals of files the app did not write (FileRemoval.NOT_OURS, #348). */
+    private val notOursNote = OnceInAWhile(10_000)
+
     private fun deleteSong(id: String) {
         CoroutineScope(dlCoroutine).launch {
             val removal = localMgr.deleteFile(id)
@@ -1215,6 +1221,11 @@ class DownloadUtil @Inject constructor(
             // whole album's removal, with where to remove it instead.
             if (removal == FileRemoval.READ_ONLY && readOnlyNote.due(System.currentTimeMillis())) {
                 withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_read_only, Toast.LENGTH_LONG) }
+            }
+            // A file the app did not write stays, whatever is asked (#348): the person is told it is theirs, once for
+            // a whole album's removal, and the song stays listed with its file.
+            if (removal == FileRemoval.NOT_OURS && notOursNote.due(System.currentTimeMillis())) {
+                withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_not_ours, Toast.LENGTH_LONG) }
             }
             // A file gone already (deleted in a file manager) ends the song's download as a deleted
             // one does. It used to give up here and leave the song listed with its download state
@@ -2067,6 +2078,8 @@ class DownloadUtil @Inject constructor(
                     }
                     // For Report a problem's trail: that one failed, never which.
                     if (download.state == Download.STATE_FAILED) ReportTrail.thisRun.downloadFailed()
+                    // And in the log, why: how far it got, the HTTP code, the causes, never the address (failedLine).
+                    if (download.state == Download.STATE_FAILED) Log.w(TAG, failedLine(download.request.id, download.bytesDownloaded, download.contentLength, finalException))
                     // The map's removal below is all it ever shows of a failure, which looks the
                     // same as a song media3 has not been handed yet. The catch up needs the
                     // difference, so the ending is recorded for it here.
@@ -2413,4 +2426,23 @@ internal fun landedLine(id: String, bytes: Long, askedAtMs: Long, landedAtMs: Lo
     val size = if (bytes > 0) String.format(java.util.Locale.ROOT, "%.2f MB", bytes / 1e6) else "its size not known"
     val seconds = String.format(java.util.Locale.ROOT, "%.1f", (landedAtMs - askedAtMs).coerceAtLeast(0L) / 1000.0)
     return "Download of $id landed: $size, $seconds s after it was asked for"
+}
+
+/**
+ * The log's line for a download that failed: how far it got, YouTube's HTTP code when one is on the way, and each
+ * cause in its own words. A failure left only "Invalid download state for <id>. Removing download", and #355's report
+ * (4 Dec 2026, a signed-in download at max quality) could not say what had refused it. A stream address in a message
+ * is never written: it carries the song's tokens, and Report a problem sends this log to a public page.
+ */
+internal fun failedLine(id: String, bytes: Long, length: Long, error: Throwable?): String {
+    val got = if (bytes > 0) String.format(java.util.Locale.ROOT, "%.2f MB", bytes / 1e6) else "nothing"
+    val of = if (length > 0) String.format(java.util.Locale.ROOT, " of %.2f MB", length / 1e6) else ""
+    val causes = generateSequence(error) { it.cause?.takeIf { cause -> cause !== it } }.take(6).toList()
+    val code = causes.firstNotNullOfOrNull { (it as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode }
+    val why = causes.joinToString(" <- ") { cause ->
+        val name = cause.javaClass.simpleName.ifEmpty { cause.javaClass.superclass?.simpleName.orEmpty() }
+        val words = cause.message?.replace(Regex("""https?://\S+"""), "<an address>")?.take(160)
+        listOfNotNull(name.ifEmpty { null }, words).joinToString(": ")
+    }.ifEmpty { "no reason given" }
+    return "Download of $id failed after $got$of" + (code?.let { ", HTTP $it" } ?: "") + ": $why"
 }

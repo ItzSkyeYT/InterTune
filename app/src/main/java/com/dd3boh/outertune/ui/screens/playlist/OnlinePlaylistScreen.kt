@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.playlist
 
+import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -187,6 +188,7 @@ fun OnlinePlaylistScreen(
     val mutableSongs = remember { mutableStateListOf<SongItem>() }
 
     val isLoading by viewModel.isLoading.collectAsState()
+    LoadTimingShown("playlist", ready = playlist != null)
     val failedKind by viewModel.failedKind.collectAsState()
     // Signed in again from the note: the page the old sign-in failed is asked again.
     RetryWhenSignInChanges(failed = failedKind != null, retry = viewModel::retry)

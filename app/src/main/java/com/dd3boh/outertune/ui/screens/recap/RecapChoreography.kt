@@ -45,6 +45,23 @@ internal object Spot {
     const val WEEK = "week"
     const val NIGHT = "night"
     const val BACK = "back"
+
+    /** 12 dp under the foot of the tickets' heading: what hangs under it does from there (Choreography.under). */
+    const val UNDER_HEADING = "underHeading"
+
+    /** Where the tickets' flower goes beside their lines, as measured (Choreography.clearOf). */
+    const val TICKETS_FLOWER = "ticketsFlower"
+
+    /** The thank-you page's burst and squiggle, by its card and its signature (ThanksPieces): a box each, as big as the piece. */
+    const val THANKS_BURST = "thanksBurst"
+    const val THANKS_SQUIGGLE = "thanksSquiggle"
+}
+
+/** The tickets' flower beside their one line, where the mock has it: its place and size, the design's pixels. */
+internal object TicketsFlower {
+    const val X = 410f
+    const val Y = 618f
+    const val SIZE = 120f
 }
 
 /** How a slide's sheet comes in over the last one. */
@@ -116,8 +133,67 @@ internal object Choreography {
         SlideKind.THANKS -> Sheet.Grow(Paper.BLOB2, at = 207f to 780f)
     }
 
-    /** The pieces' places on a slide: the first set at once, any others later. */
-    fun of(kind: SlideKind, step: Int): List<Poses> = when (kind) {
+    /** The tickets' burst, its size in the design's pixels: smaller where the lines under the tickets are many. */
+    fun ticketBurst(fewLines: Boolean): Float = if (fewLines) 56f else 40f
+
+    /**
+     * How far under a spot the shape of [paper] at [size], the piece [id], has its middle, in the design's pixels: its reach,
+     * whatever its turn, and as far again as it drifts down at rest. Hung so from a spot 12 dp under the tickets' heading
+     * (Spot.UNDER_HEADING), no letter of the heading comes nearer to it than that, in any language and at any text size.
+     * Beside the heading's last line, as the mock had the burst, "reconnus à l'oreille" ran into it in French (3 Dec 2026).
+     */
+    fun under(paper: Paper, size: Float, id: ActorId): Float = PaperShapes.reach(paper) * size + RecapMotion.Rest.drift.getValue(id).ay
+
+    /** The thank-you page's play triangle, high on the left (C): its middle 98 down of the design's 736, 78 across. Its title starts under it. */
+    const val THANKS_TRI_Y = 98f
+    const val THANKS_TRI_SIZE = 78f
+
+    /**
+     * Where a shape of [reach] stands down the page, all in px: at [y], its place, unless the words of what stands beside it
+     * ([top] to [bottom], its words ending at [wordsRight]) would come within [air] of it, its drift ([driftX], [driftY])
+     * counted; then under those, as far as its reach, its drift and [air] need. The tickets' flower beside their one line:
+     * at text size 2.0 the line's words ran under it.
+     */
+    fun clearOf(x: Float, y: Float, reach: Float, driftX: Float, driftY: Float, air: Float, top: Float, bottom: Float, wordsRight: Float): Float {
+        val across = x - reach - driftX < wordsRight + air
+        val down = y - reach - driftY < bottom + air && y + reach + driftY > top - air
+        return if (across && down) bottom + air + reach + driftY else y
+    }
+
+    /**
+     * Only on InterTune with its tickets (3 Dec 2026, the mock's A): the flower leaves the middle to them. With one line or
+     * none under the tickets it sits low on the right, beside that line, and the pill by the tickets; with more lines, which
+     * fill the foot, it goes up by the first ticket's end and the pill is put away. Across, each stands where the mock has it;
+     * down, what could meet words is measured: the burst, the triangle and the upper flower hang 12 dp and their own reach
+     * under the heading's foot (Spot.UNDER_HEADING, [under]), and the flower beside the one line keeps clear of its words
+     * ([clearOf]), at any text size and in any language.
+     */
+    private fun onlyTickets(fewLines: Boolean) = listOf(
+        Poses(
+            0f, if (fewLines) mapOf(
+                A to pose(Paper.FLOWER, x = TicketsFlower.X, s = TicketsFlower.SIZE, r = 8f, c = listOf(Blue, Sky), k = listOf(1f, 0f), at = Spot.TICKETS_FLOWER),
+                B to pose(Paper.BURST, x = 372f, s = ticketBurst(true), c = listOf(Lemon), spin = 60f, at = Spot.UNDER_HEADING, dy = under(Paper.BURST, ticketBurst(true), B)),
+                C to pose(Paper.TRI, x = 24f, s = 50f, r = 12f, c = listOf(Ink, Cream), k = listOf(1f, 0.42f), at = Spot.UNDER_HEADING, dy = under(Paper.TRI, 50f, C)),
+                D to hide,
+                F to pose(Paper.PILL, 416f, 350f, 92f, 28f, listOf(Blue)),
+                R to hide,
+                Q to hide,
+                H to hide,
+            ) else mapOf(
+                A to pose(Paper.FLOWER, x = 414f, s = 116f, r = 8f, c = listOf(Blue, Sky), k = listOf(1f, 0f), at = Spot.UNDER_HEADING, dy = under(Paper.FLOWER, 116f, A)),
+                B to pose(Paper.BURST, x = 380f, s = ticketBurst(false), c = listOf(Lemon), spin = 60f, at = Spot.UNDER_HEADING, dy = under(Paper.BURST, ticketBurst(false), B)),
+                C to pose(Paper.TRI, x = 14f, s = 44f, r = 12f, c = listOf(Ink, Cream), k = listOf(1f, 0.42f), at = Spot.UNDER_HEADING, dy = under(Paper.TRI, 44f, C)),
+                D to hide,
+                F to hide,
+                R to hide,
+                Q to hide,
+                H to hide,
+            )
+        )
+    )
+
+    /** The pieces' places on a slide: the first set at once, any others later. [only]: Only on InterTune's parts, on its slide. */
+    fun of(kind: SlideKind, step: Int, only: OnlyPlan? = null): List<Poses> = when (kind) {
         SlideKind.SINCE -> listOf(
             Poses(
                 0f, mapOf(
@@ -250,7 +326,7 @@ internal object Choreography {
                 )
             )
         )
-        SlideKind.ONLY_HERE -> listOf(
+        SlideKind.ONLY_HERE -> if (only?.top == OnlyTop.TICKETS) onlyTickets(fewLines = only.lines.size <= 1) else listOf(
             Poses(
                 0f, mapOf(
                     A to pose(Paper.FLOWER, at = Spot.FOUND, dx = -4f, dy = -10f, s = 206f, r = 8f, c = listOf(Cream, Lemon), k = listOf(1f, 0f)),
@@ -406,12 +482,14 @@ internal object Choreography {
             Poses(
                 0f, mapOf(
                     A to pose(Paper.BLOB2, 350f, 2f, 296f, -20f, listOf(Pink, Orange, Lemon), listOf(1f, 0.72f, 0.44f)),
-                    B to pose(Paper.BURST, 352f, 506f, 92f, c = listOf(Lemon), spin = 60f),
-                    C to pose(Paper.TRI, 42f, 98f, 78f, 16f, listOf(Cream, Ink), listOf(1f, 0.44f)),
+                    // By the card (ThanksPieces): placed on the design's 736, at text size 2.0 on a small phone the burst
+                    // covered the see-you line and the squiggle the words' last line (4 Dec 2026).
+                    B to pose(Paper.BURST, s = ThanksPieces.BURST, c = listOf(Lemon), spin = 60f, at = Spot.THANKS_BURST, fit = 1f),
+                    C to pose(Paper.TRI, 42f, THANKS_TRI_Y, THANKS_TRI_SIZE, 16f, listOf(Cream, Ink), listOf(1f, 0.44f)),
                     D to hide,
                     F to pose(Paper.PILL, 400f, 690f, 140f, -20f, listOf(Blue)),
                     R to hide,
-                    Q to pose(x = 110f, y = 498f, s = 90f, r = -8f, c = listOf(Lemon)),
+                    Q to pose(s = ThanksPieces.SQUIGGLE, r = -8f, c = listOf(Lemon), at = Spot.THANKS_SQUIGGLE, fit = 1f),
                     H to pose(x = 24f, y = 410f, s = 96f, c = listOf(Ink), o = 0.18f),
                 )
             )

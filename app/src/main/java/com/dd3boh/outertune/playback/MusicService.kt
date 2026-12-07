@@ -21,8 +21,6 @@ import com.dd3boh.outertune.constants.RelatedRefreshCountKey
 import com.dd3boh.outertune.constants.RelatedRefreshDayKey
 import com.dd3boh.outertune.engine.DatabaseBackfillIo
 import com.dd3boh.outertune.engine.LegacyBackfill
-import android.app.Notification
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -82,6 +80,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioOffloadSupportProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.CommandButton
@@ -213,6 +212,7 @@ import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.ListenSignal
 import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.constants.OutputKind
 import com.dd3boh.outertune.db.entities.Listen
 import com.dd3boh.outertune.constants.EndReason
 import com.dd3boh.outertune.constants.PlayOrigin
@@ -267,6 +267,7 @@ import com.dd3boh.outertune.ui.dialog.togetherRelays
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.PhoneState
 import com.dd3boh.outertune.utils.SoundRoute
+import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.SessionBitmapLoader
 import com.dd3boh.outertune.utils.ErrorText
 import com.dd3boh.outertune.utils.LoudnessRepair
@@ -1512,6 +1513,8 @@ class MusicService : MediaLibraryService(),
         // (MediaButtonStart.sinceStart). The app's own starts carry the moment they were handed on.
         processStartedAt = android.os.Process.getStartUptimeMillis()
         createdAt = SystemClock.uptimeMillis()
+        // A fault set from the shell, debug builds only: see FaultInjection.modeFromFile.
+        FaultInjection.modeFromFile(this)
         // The developer's songs set aside as gone, debug builds only: see FaultInjection.setAside.
         FaultInjection.setAside(this).forEach { id ->
             StandInMemory.set(StandInMemory.remember(StandInMemory.current, id, null, System.currentTimeMillis()))
@@ -1595,7 +1598,7 @@ class MusicService : MediaLibraryService(),
             .setAnalyticsCollector(UniqueQueueAnalytics())
             .setRenderersFactory(createRenderersFactory(isGaplessOffloadAllowed))
             .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setWakeMode(PlayerWakeMode.initial(mayHoldWakeLock))
             .setAudioAttributes(
                 musicAudioAttributes,
                 // handleAudioFocus. On, InterTune claims audio focus, which is what silences
@@ -1915,6 +1918,13 @@ class MusicService : MediaLibraryService(),
             offloadScope.launch {
                 runCatching { LegacyBackfill(DatabaseBackfillIo(database)).run() }
                     .onFailure { Log.w(TAG, "Could not backfill the play log", it) }
+            }
+            // What 0.13.5's recorder notes of its own (Play next, Add to queue, unlikes, cards taken away) kept to the
+            // newest 180 days and a few megabytes (ListenDao.trimRecorded), with the rest of the log's upkeep.
+            offloadScope.launch {
+                runCatching { database.trimRecorded(System.currentTimeMillis()) }
+                    .onSuccess { if (it > 0) Log.i(TAG, "Recorder: $it rows past 180 days or the cap let go") }
+                    .onFailure { Log.w(TAG, "Could not trim the recorder's rows", it) }
             }
 
             // With AutoMix there is one more reason to work the volume out again: its stage joining
@@ -2618,10 +2628,13 @@ class MusicService : MediaLibraryService(),
         /** The open listen row for this play: 0 until its insert has run, and completed for whoever waits. */
         @Volatile var rowId: Long = 0L
         val rowReady = kotlinx.coroutines.CompletableDeferred<Long>()
+        /** What its sound came out of, an OutputKind code, read when its row opened (0.13.5's recorder). */
+        @Volatile var output: Int = OutputKind.UNKNOWN
     }
     /** The plays being followed, by song, and how each one is being left. */
     private val plays = PlayBook<StartInfo>()
-    private fun currentStart(mediaId: String): StartInfo? = plays.current(mediaId)
+    private fun currentStart(mediaId: String): StartInfo? =
+        castPlay?.takeIf { isCasting && it.songId == mediaId }?.info ?: plays.current(mediaId)
 
     /** Set by anything that is the listener choosing a song, read and cleared by the next transition. */
     @Volatile var userChoicePending = false
@@ -2846,6 +2859,8 @@ class MusicService : MediaLibraryService(),
     fun toggleLibrary(shown: String? = null) {
         database.query {
             (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }?.let {
+                // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
                 update(it.toggleLibrary())
             }
         }
@@ -2854,7 +2869,7 @@ class MusicService : MediaLibraryService(),
     /** See [toggleLibrary] for [shown]. The widget's heart comes here too, naming the song it shows. */
     fun toggleLike(shown: String? = null) {
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil) }?.let { song ->
+            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
                 // A like is the clearest thing anyone says by pressing something, so the far end of
                 // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
                 // puts nothing in, even in the second a pass waits.
@@ -3934,6 +3949,7 @@ class MusicService : MediaLibraryService(),
     private val offloadOutputs = object : android.media.AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
             if (!destroyed) applyOffload()
+            if (!destroyed) wiredOutputsAdded(addedDevices)
         }
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
@@ -4257,7 +4273,12 @@ class MusicService : MediaLibraryService(),
                 startedInDownload.remove(mediaId)
                 if (known != null) Log.i(TAG, "$said: remote song (the address kept is another stream than the download this song began from, not taken)")
             }
-            known?.takeIf { !staleQuality && !notTheDownloads }?.let { address ->
+            // A song's start on an Opus stream kept from before this phone's Opus decoder failed: not
+            // taken, so that the song is fetched again in AAC, as every song is now (#381, DecoderDeath).
+            // Further in, the player reads on in the encoding it has bytes of.
+            val keptOpus = position == 0L && DecoderDeath.refetches(formats[mediaId]?.mimeType)
+            if (keptOpus && known != null) Log.i(TAG, "$said: remote song (the address kept is Opus, which this phone's decoder failed on: fetched again)")
+            known?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }?.let { address ->
                 formats[mediaId]?.let { format ->
                     Log.i(TAG, "$said: remote song (temp cache)")
                     recoverWhenPlaying(mediaId, null)
@@ -4267,7 +4288,7 @@ class MusicService : MediaLibraryService(),
             // Read ahead over SABR and held from here, its address forgotten since: a change of
             // network forgets them all, and the song needs no network to play. The start of the
             // format the player was given, whose file the bytes are. See SabrAhead.
-            formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads }?.let { format ->
+            formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }?.let { format ->
                 SabrStarts.heldAt(mediaId, position, format.itag, format.lastModified)?.let { address ->
                     Log.i(TAG, "$said: remote song (held, read ahead over SABR)")
                     return ResolvedSong.KnownStream(address, format)
@@ -4617,9 +4638,14 @@ class MusicService : MediaLibraryService(),
         proximityVolume.stop()
         routed.routeTo(remote)
         remote.addListener(this)
+        // Where the phone's play stopped, for its row: the receiver's play carries it on from there (0.13.5).
+        exo.currentMediaItem?.mediaId?.let { lastKnownPosition[it] = exo.currentPosition }
         exo.stop()
         exo.clearMediaItems()
         remote.prepare()
+        // The song carries on on the receiver: its play there begins as a new queue's would (0.13.5's cast listens),
+        // and its row, opened at the receiver's first sound, carries on the one the phone just stopped.
+        castTransition(remote.currentMediaItem, Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         return remote
     }
 
@@ -4634,6 +4660,8 @@ class MusicService : MediaLibraryService(),
         val items = List(remote.mediaItemCount) { remote.getMediaItemAt(it) }
         val index = remote.currentMediaItemIndex
         val position = remote.positionNow
+        // The play on the receiver ends where it was, as a stop: the phone's, which carries it on, links to it.
+        closeCastPlay(null, positionNow = position)
         remote.removeListener(this)
         // Loaded before anything is routed to it, so the screens and the session go straight from
         // the receiver's song to the same song here, never through an empty player.
@@ -4676,13 +4704,17 @@ class MusicService : MediaLibraryService(),
      *
      * Delegates to isStaleQualityTier (DownloadUtil.kt), the same rank rule a download's own
      * resolver uses to decide whether to copy a cached file or fetch fresh.
+     *
+     * Also a copy in Opus once this phone's Opus decoder has failed in this run: fetched again the
+     * same way, in AAC, rather than played through a decoder that died (#381, DecoderDeath).
      */
     private fun shouldUpgradeCached(mediaId: String): Boolean {
         // A database that does not answer is taken as a copy of unknown quality, so the copy plays
         // as it is. Given up: the better copy, until the song is next started with the database
         // answering.
         val stored = runCatching { database.readOrNull { formatRow(mediaId) } }.getOrNull()
-        return isStaleQualityTier(stored?.qualityTier, audioQualityNow(), metered = metered(), storedBitrate = stored?.bitrate)
+        return isStaleQualityTier(stored?.qualityTier, audioQualityNow(), metered = metered(), storedBitrate = stored?.bitrate) ||
+            DecoderDeath.refetches(stored?.mimeType)
     }
 
     /** Whether the connection is metered now, as Auto's choice of stream reads it (AudioPick); metered when it cannot be told. */
@@ -4753,6 +4785,10 @@ class MusicService : MediaLibraryService(),
     private fun createRenderersFactory(gaplessOffloadAllowed: Boolean): DefaultRenderersFactory {
         if (ENABLE_FFMETADATAEX) {
             return object : NextRenderersFactory(this@MusicService) {
+                // An Opus decoder made to die on purpose, in a debug build only: see FaultInjection.codecs.
+                override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
+                    super.getCodecAdapterFactory().let { if (FaultInjection.enabled) FaultInjection.codecs(it) else it }
+
                 override fun buildAudioSink(
                     context: Context,
                     enableFloatOutput: Boolean,
@@ -4792,6 +4828,10 @@ class MusicService : MediaLibraryService(),
                 .setExtensionRendererMode(audioDecoder)
         } else {
             return object : DefaultRenderersFactory(this) {
+                // An Opus decoder made to die on purpose, in a debug build only: see FaultInjection.codecs.
+                override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
+                    super.getCodecAdapterFactory().let { if (FaultInjection.enabled) FaultInjection.codecs(it) else it }
+
                 override fun buildAudioSink(
                     context: Context,
                     enableFloatOutput: Boolean,
@@ -6091,6 +6131,8 @@ class MusicService : MediaLibraryService(),
         // the one of the item the error names, the current one when it names none. Before
         // skipOnError below, which makes the next song current.
         plays.playerError(PlayBook.itemOf(error, player.currentTimeline), player.currentMediaItem?.mediaId)
+        // A song the receiver could not play ended in that error, however it is left (0.13.5's cast listens).
+        if (isCasting) castPlay?.takeIf { it.songId == player.currentMediaItem?.mediaId }?.info?.fail()
 
         // The stream address the song was being fetched from goes with the failure, so that the
         // next try asks for one afresh: Play, the retries of the wait below, the radio's answer
@@ -6116,6 +6158,20 @@ class MusicService : MediaLibraryService(),
             }
         }
         PlayHealth.thisRun.failed()
+        // The phone's own decoder failed on Opus (#381: c2.android.opus.decoder died mid-song on a
+        // Redmi 9, and the song stopped). The song goes on from where it stopped, fetched again in
+        // AAC, as every song is for the rest of this run. Its address went above, and any cached copy
+        // of it with badCachedCopy. Before the copy's own go-on below, which would fetch Opus again.
+        // Once a song, and never a file on the phone or a download: see DecoderDeath.
+        if (failedId != null && failedId == player.currentMediaItem?.mediaId && !isCasting) {
+            val song = queueBoard.getCurrentQueue()?.findSong(failedId)
+            val refetchable = song?.isLocal != true && song?.localPath == null && !downloadUtil.isDownloaded(failedId)
+            if (DecoderDeath.goesOnInAac(failedId, error, refetchable)) {
+                Log.w(TAG, StepLog.decoderDied(failedId, DecoderDeath.decoderOf(error), player.currentPosition))
+                player.prepare()
+                return
+            }
+        }
         // What failed was the song's cached copy, and it is gone: the song goes on from where it
         // stopped, read from YouTube, instead of ending on an error that will not come again.
         // Once: see BadCachedCopy.
@@ -6386,7 +6442,40 @@ class MusicService : MediaLibraryService(),
         // Why the music stopped, for Resume when Bluetooth connects. Kept with the setting off as
         // well: it is three fields, and the setting can be turned on after the stop.
         bluetoothResume.playWhenReadyChanged(playWhenReady, reason, SystemClock.elapsedRealtime())
+        // And for wired headphones that blink: always on, for the few seconds after such a stop (WiredBlink).
+        wiredBlink.playWhenReadyChanged(playWhenReady, reason, SystemClock.elapsedRealtime())
     }
+
+    /** Wired headphones that blink (WiredBlink): what stopped the music last. Main thread, as the player and the output watch report there. */
+    private val wiredBlink = WiredBlink()
+
+    /** The music starting again, a moment after wired headphones came back. */
+    private var wiredBlinkJob: Job? = null
+
+    /**
+     * Wired headphones arrived: if they went a moment ago and their going stopped the music, it plays again once
+     * the sound has had [WiredBlink.SETTLE_MS] to move to them. Asked again then: anything that played or paused
+     * meanwhile, or the headphones going again, leaves it.
+     */
+    private fun wiredOutputsAdded(added: Array<out AudioDeviceInfo>?) {
+        if (added.orEmpty().none { WiredBlink.isWiredOutput(it.type, it.isSink) } || !wiredBlinkWanted()) return
+        wiredBlinkJob?.cancel()
+        wiredBlinkJob = scope.launch {
+            delay(WiredBlink.SETTLE_MS)
+            if (!wiredBlinkWanted(grace = WiredBlink.SETTLE_MS)) return@launch
+            Log.i(TAG, "PLAYING: the wired headphones were back within ${WiredBlink.WITHIN_MS / 1000} s, and the music their going stopped plays again")
+            wiredBlink.resumed()
+            player.play()
+        }
+    }
+
+    private fun wiredBlinkWanted(grace: Long = 0L): Boolean = wiredBlink.shouldResume(
+        now = SystemClock.elapsedRealtime(),
+        playWhenReady = player.playWhenReady,
+        playbackState = player.playbackState,
+        hasSong = player.currentMediaItem != null,
+        grace = grace,
+    )
 
     /**
      * Starts or stops watching the Bluetooth outputs, as Resume when Bluetooth connects is turned
@@ -6467,8 +6556,9 @@ class MusicService : MediaLibraryService(),
             headTracking.stop(glideHome = true)
         }
         // The proximity scan follows onEvents instead; see ProximityVolume.shouldScan.
-        if (isPlaying && !isCasting) {
-            activePlayer.currentMediaItem?.mediaId?.let { id -> currentStart(id)?.takeIf { !it.opened }?.let { openListen(id, it) } }
+        if (isPlaying) {
+            // A cast play's row too, at the receiver's first sound (0.13.5): see castTransition.
+            activePlayer.currentMediaItem?.mediaId?.let { id -> currentStart(id)?.takeIf { !it.opened }?.let { openListen(id, it, cast = isCasting) } }
         }
         if (!isPlaying) {
             val pos = activePlayer.currentPosition
@@ -6476,7 +6566,7 @@ class MusicService : MediaLibraryService(),
             // learns the position at once rather than at the next minute mark.
             activePlayer.currentMediaItem?.mediaId?.let { id ->
                 lastKnownPosition[id] = pos
-                currentStart(id)?.let { checkpointListen(it, pos) }
+                currentStart(id)?.let { if (isCasting) { if (it.opened) castTick(it, pos, write = true) } else checkpointListen(it, pos) }
             }
             // Only while the player holds a song. Emptied while playing, it reports the stop once
             // the song has gone and reads 0:00, which is not where the queue stopped.
@@ -6511,10 +6601,10 @@ class MusicService : MediaLibraryService(),
             PlayHealth.thisRun.song(if (isCasting) "a cast receiver" else SoundRoute.read(this))
             Log.i(TAG, "health: ${PlayHealth.thisRun.describe(SystemClock.elapsedRealtime())}")
         }
-        // A cast play records nothing in the listening history for now. A row is closed by what the
-        // phone's own player reports, and it reports nothing while casting, so a row opened here
-        // would never be closed. Whether cast plays should count at all is still to be decided.
-        if (!isCasting) noteTransition(mediaItem, reason)
+        // A play on the phone is closed by what the phone's own player reports, and it reports nothing while casting:
+        // a cast play is followed and closed by the service itself (castTransition, 0.13.5). Before, a cast left no
+        // listen at all.
+        if (!isCasting) noteTransition(mediaItem, reason) else castTransition(mediaItem, reason)
         // Whatever the change, a queue just loaded included: see refreshAdaptiveTail.
         refreshAdaptiveTail()
         // The car's tabs each show what is playing across their top, and the car keeps what it
@@ -6854,8 +6944,13 @@ class MusicService : MediaLibraryService(),
      * Wi-Fi is kept at full power only while the player loads: see PlayerWakeMode. The phone's
      * player is asked, not the one that called: while casting this hears the receiver's.
      */
+    /** Whether the app may hold a wake lock: granted at install, taken away on one phone by something else (#356). */
+    private val mayHoldWakeLock: Boolean by lazy {
+        checkSelfPermission(android.Manifest.permission.WAKE_LOCK) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
     override fun onIsLoadingChanged(isLoading: Boolean) {
-        exoPlayer.setWakeMode(PlayerWakeMode.forLoading(exoPlayer.isLoading))
+        exoPlayer.setWakeMode(PlayerWakeMode.forLoading(exoPlayer.isLoading, mayHoldWakeLock))
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
@@ -6876,6 +6971,7 @@ class MusicService : MediaLibraryService(),
             // Music is coming out of the speaker again, so whatever stopped it is history.
             if (player.playbackState == Player.STATE_READY) stoppedByError = false
             if (!isCasting) plays.playbackState(player.currentMediaItem?.mediaId, player.playbackState)
+            else if (player.playbackState == Player.STATE_READY) castPlay?.takeIf { it.songId == player.currentMediaItem?.mediaId }?.info?.recover()
             // Announced to the phone's equalizer apps at each play, and not taken back at a
             // pause, the end of the queue or a stop: their effects would leave with it and come
             // back a moment into the music at the next play (#133). See EffectsSession.
@@ -6990,42 +7086,7 @@ class MusicService : MediaLibraryService(),
      * played sixth in a radio queue is not weighed like one the listener chose.
      */
     private fun noteTransition(mediaItem: MediaItem?, reason: Int) {
-        // Depth resets when the listener chose this song (a new queue, or a tap in the queue sheet,
-        // both of which set the mark) and grows otherwise: a song reached by the next button was not
-        // chosen, it was the one after the one rejected. A repeat is the same choice again, and a
-        // playlist change with no mark is a queue restored at launch or switched to by hand.
-        val chosen = userChoicePending
-        userChoicePending = false
-        val tap = pendingTap.takeIf { chosen }
-        pendingTap = null
-        val origin = pendingOrigin
-        pendingOrigin = null
-        // Going back is a choice, and it used to be counted as the opposite of one. See
-        // AutoplayDepth, which holds the rule so a test can hold it to account.
-        val wentBack = AutoplayDepth.wentBack(reason, lastQueueIndex, activePlayer.currentMediaItemIndex)
-        transitionWentBack = wentBack
-        transitionChosen = chosen
-        autoplayRun = AutoplayDepth.next(autoplayRun, chosen, wentBack, reason)
-        lastQueueIndex = activePlayer.currentMediaItemIndex
-        checkpointJob?.cancel()
-        val q = queueBoard.getCurrentQueue()
-        val id = mediaItem?.mediaId ?: run { plays.transition(reason, null, null); return }
-        // In a listening room, a song someone else put in the queue is heard, and written to the history, Stats and the
-        // Recap as ever, but it teaches nothing (WhoAdded): his word of 23 Nov 2026.
-        val roomLearns = roomTeaches(id)
-        if (roomLearns != null) {
-            Log.i(TAG, if (roomLearns) "Room: $id was put in by this phone, learned from as ever" else "Room: $id was put in by someone else, heard but not learned from")
-        }
-        val info = StartInfo(
-            origin = origin?.code ?: q?.origin ?: PlayOrigin.UNKNOWN.code,
-            originSlot = q?.originSlot ?: -1,
-            queueId = q?.id ?: 0L,
-            learn = (q?.learn ?: true) && roomLearns != false,
-            autoplayDepth = autoplayRun,
-            runId = q?.runId ?: 0L,
-            tappedAt = tap,
-            someoneElses = roomLearns == false,
-        )
+        val (id, info) = startOf(mediaItem, reason) ?: run { plays.transition(reason, null, null); return }
         // The play in progress was left for this reason, and this one begins.
         plays.transition(reason, id, info)
         if (!volumeReceiverRegistered) registerVolumeReceiver()
@@ -7058,6 +7119,173 @@ class MusicService : MediaLibraryService(),
         }
     }
 
+    /**
+     * What a play beginning at [mediaItem] is, for the transition that brings it ([reason]): where it was started from,
+     * how far autoplay carried it, whether it teaches. Reads and clears the marks a choice left. Null with no item. The
+     * same for a play on the phone ([noteTransition]) and on a cast receiver ([castTransition]).
+     */
+    private fun startOf(mediaItem: MediaItem?, reason: Int): Pair<String, StartInfo>? {
+        // Depth resets when the listener chose this song (a new queue, or a tap in the queue sheet,
+        // both of which set the mark) and grows otherwise: a song reached by the next button was not
+        // chosen, it was the one after the one rejected. A repeat is the same choice again, and a
+        // playlist change with no mark is a queue restored at launch or switched to by hand.
+        val chosen = userChoicePending
+        userChoicePending = false
+        val tap = pendingTap.takeIf { chosen }
+        pendingTap = null
+        val origin = pendingOrigin
+        pendingOrigin = null
+        // Going back is a choice, and it used to be counted as the opposite of one. See
+        // AutoplayDepth, which holds the rule so a test can hold it to account.
+        val wentBack = AutoplayDepth.wentBack(reason, lastQueueIndex, activePlayer.currentMediaItemIndex)
+        transitionWentBack = wentBack
+        transitionChosen = chosen
+        autoplayRun = AutoplayDepth.next(autoplayRun, chosen, wentBack, reason)
+        lastQueueIndex = activePlayer.currentMediaItemIndex
+        checkpointJob?.cancel()
+        val q = queueBoard.getCurrentQueue()
+        val id = mediaItem?.mediaId ?: return null
+        // In a listening room, a song someone else put in the queue is heard, and written to the history, Stats and the
+        // Recap as ever, but it teaches nothing (WhoAdded): his word of 23 Nov 2026.
+        val roomLearns = roomTeaches(id)
+        if (roomLearns != null) {
+            Log.i(TAG, if (roomLearns) "Room: $id was put in by this phone, learned from as ever" else "Room: $id was put in by someone else, heard but not learned from")
+        }
+        return id to StartInfo(
+            origin = origin?.code ?: q?.origin ?: PlayOrigin.UNKNOWN.code,
+            originSlot = q?.originSlot ?: -1,
+            queueId = q?.id ?: 0L,
+            learn = (q?.learn ?: true) && roomLearns != false,
+            autoplayDepth = autoplayRun,
+            runId = q?.runId ?: 0L,
+            tappedAt = tap,
+            someoneElses = roomLearns == false,
+        )
+    }
+
+    /**
+     * The play on a cast receiver (0.13.5's recorder): a listen like a play on the phone, opened at its first sound by
+     * [openListen] and closed here ([closeCastPlay]), where a play on the phone is closed by the player's own stats,
+     * which say nothing while casting. Before 0.13.5 a cast left no listen at all, and those hours were missing from
+     * History, Stats and the Recap. Main thread.
+     */
+    private class CastPlay(val songId: String, val info: StartInfo) {
+        /** Where the receiver was in the song when the change that left it came, as that change said. */
+        var leftAtMs: Long? = null
+    }
+
+    private var castPlay: CastPlay? = null
+    private var castTicker: Job? = null
+
+    /**
+     * A change of song while casting: the play it left is closed as the change says ([CastPlays.endReason]), and the
+     * new song's begins. The row opens at its first sound, now if the receiver is playing, else in onIsPlayingChanged.
+     */
+    private fun castTransition(mediaItem: MediaItem?, reason: Int) {
+        closeCastPlay(reason)
+        val (id, info) = startOf(mediaItem, reason) ?: return
+        val play = CastPlay(id, info)
+        castPlay = play
+        if (activePlayer.isPlaying) openListen(id, info, cast = true)
+        castTicker = scope.launch {
+            var ticks = 0
+            while (true) {
+                delay(CastPlays.TICK_MS)
+                if (castPlay !== play) break
+                if (!info.opened || !activePlayer.isPlaying || activePlayer.currentMediaItem?.mediaId != id) continue
+                // Every few seconds in memory, so the time heard is close however the play ends; once a minute on the row.
+                castTick(info, activePlayer.currentPosition, write = ++ticks % CastPlays.TICKS_A_CHECKPOINT == 0)
+            }
+        }
+    }
+
+    /**
+     * The time a cast play has been heard, brought up to [positionMs]: forward only, as a play on the phone is checkpointed
+     * ([ListenProgress.accumulate]), and onto its row when [write].
+     */
+    private fun castTick(info: StartInfo, positionMs: Long, write: Boolean) {
+        info.accumulatedPlayedMs = ListenProgress.accumulate(info.accumulatedPlayedMs, info.lastCheckpointPositionMs, positionMs)
+        info.lastCheckpointPositionMs = positionMs
+        if (!write) return
+        val rowId = info.rowId.takeIf { it > 0 } ?: return
+        val playedMs = info.accumulatedPlayedMs
+        database.query {
+            runCatching { checkpoint(rowId, playedMs, positionMs) }
+                .onFailure { Log.w(TAG, "Could not checkpoint a cast listen", it) }
+        }
+    }
+
+    /**
+     * What the receiver's player says of a jump (0.13.5's cast listens): leaving the song, where it was then, for the
+     * close that follows; a seek inside it, the time heard up to where it left from and none of the jump. No signal is
+     * noted for a seek while casting, as before.
+     */
+    private fun castDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        val play = castPlay?.takeIf { it.songId == oldPosition.mediaItem?.mediaId } ?: return
+        val itemChanged = oldPosition.mediaItemIndex != newPosition.mediaItemIndex ||
+            oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId ||
+            reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
+        if (itemChanged) {
+            play.leftAtMs = oldPosition.positionMs
+        } else if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            val info = play.info
+            info.accumulatedPlayedMs = ListenProgress.creditBeforeSeek(info.opened, info.accumulatedPlayedMs, info.lastCheckpointPositionMs, oldPosition.positionMs)
+            info.lastCheckpointPositionMs = newPosition.positionMs
+        }
+    }
+
+    /**
+     * The cast play in progress, closed: left by a change of song for [reason] (a Player transition reason), or with
+     * none when the cast ends or stops ([positionNow], where the receiver was then). A play that never sounded wrote
+     * nothing and is let go, as a song the phone only loaded is. Main thread; the row is written on the offload scope.
+     */
+    private fun closeCastPlay(reason: Int?, positionNow: Long? = null) {
+        val play = castPlay ?: return
+        castPlay = null
+        castTicker?.cancel()
+        castTicker = null
+        val info = play.info
+        if (!info.opened) return
+        val end = CastPlays.endPosition(play.leftAtMs, positionNow, info.lastCheckpointPositionMs)
+        castTick(info, end, write = false)
+        val endReason = CastPlays.endReason(reason, info.failed)
+        val playedMs = info.accumulatedPlayedMs
+        offloadScope.launch {
+            runCatching { logCastListen(play.songId, info, endReason, playedMs, end) }
+                .onFailure { Log.w(TAG, "Could not close a cast listen", it) }
+        }
+    }
+
+    /**
+     * Closes a cast play's row as [logListen] closes a play on the phone's, from what the cast side counted: and a play
+     * past Minimum playback duration counts, in the play counts and Most played, as one on the phone does. Nothing goes
+     * to Last.fm, ListenBrainz or YouTube's history: cast plays never did, and the recorder sends nothing anywhere.
+     */
+    private suspend fun logCastListen(songId: String, info: StartInfo, endReason: Int, playedMs: Long, endPositionMs: Long) {
+        val openId = kotlinx.coroutines.withTimeoutOrNull(2_000) { info.rowReady.await() } ?: 0L
+        // History paused, or the row never written: there is nothing to close, and nothing is written after the fact.
+        if (openId <= 0L) return
+        val endedAt = System.currentTimeMillis()
+        val durationMs = (database.songDurationSec(songId)?.takeIf { it > 0 } ?: -1).let { if (it > 0) it * 1000L else -1L }
+        val ratio = if (durationMs > 0) playedMs.toFloat() / durationMs else -1f
+        val counted = CastPlays.counted(ratio, dataStore.get(minPlaybackDurKey, 30))
+        val historyPaused = dataStore.get(PauseListenHistoryKey, false)
+        database.transaction {
+            runCatching {
+                val open = openListens().firstOrNull { it.id == openId } ?: return@transaction
+                update(open.copy(
+                    endedAt = endedAt, playedMs = playedMs, durationMs = durationMs, ratio = ratio,
+                    endReason = endReason, counted = counted, endPositionMs = endPositionMs,
+                ))
+                if (counted && !historyPaused) {
+                    incrementPlayCount(songId)
+                    val eventId = insert(Event(songId = songId, timestamp = LocalDateTime.now(), playTime = playedMs))
+                    if (eventId > 0L) setListenSource(openId, eventId)
+                }
+            }.onFailure { Log.w(TAG, "Could not close a cast listen", it) }
+        }
+    }
+
     /** One of the day's ten related refreshes, if any are left; the count starts over each day. */
     private suspend fun takeRelatedRefreshBudget(): Boolean {
         val today = System.currentTimeMillis() / 86_400_000L
@@ -7082,17 +7310,21 @@ class MusicService : MediaLibraryService(),
      * back to where they left off: same song, resumed within five seconds of where it stopped, in
      * the last day. A stop is not a verdict; the chain is graded once, as one listen.
      */
-    private fun openListen(mediaId: String, info: StartInfo) {
+    private fun openListen(mediaId: String, info: StartInfo, cast: Boolean = false) {
         info.opened = true
         info.startedAt = System.currentTimeMillis()
         info.startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
         info.lastCheckpointPositionMs = info.startPositionMs
+        // What the sound comes out of, by kind only (0.13.5's recorder): a cast receiver, a car, or the phone's own
+        // output as Android routes music now.
+        info.output = if (cast) OutputKind.CAST else OutputKind.of(SoundRoute.type(this), inCar, false)
         if (listenHistoryPaused) { info.rowReady.complete(0L); return }
         val metadata = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
         // "Playing now" on Last.fm and ListenBrainz, at the song's first sound. Not a scrobble, not
         // kept, and allowed to fail quietly. It went at every change of song, which also told them
-        // of the queue put back paused when the app opens.
-        metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }
+        // of the queue put back paused when the app opens. Not for a cast play: those were never
+        // told to anyone, and being written down now (0.13.5) sends nothing anywhere either.
+        if (!cast) metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }
         database.transaction {
             runCatching {
                 // The row points at the song table, and recoverSong may still be fetching the
@@ -7129,6 +7361,7 @@ class MusicService : MediaLibraryService(),
                         // on this same serial executor, so it is there to be found.
                         impressionId = info.tappedAt?.let { impressionIdByTap(it) },
                         tappedAt = info.tappedAt,
+                        output = info.output,
                     )
                 )
                 info.rowId = rowId
@@ -7213,7 +7446,7 @@ class MusicService : MediaLibraryService(),
      */
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
         super.onPositionDiscontinuity(oldPosition, newPosition, reason)
-        if (isCasting) return
+        if (isCasting) { castDiscontinuity(oldPosition, newPosition, reason); return }
         val itemChanged = oldPosition.mediaItemIndex != newPosition.mediaItemIndex ||
             oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId ||
             reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION
@@ -7312,6 +7545,8 @@ class MusicService : MediaLibraryService(),
                     sessionId = sessionId,
                     counted = counted,
                     learn = info?.learn ?: true,
+                    // As read when the play opened, or now for a play that never did (0.13.5's recorder).
+                    output = info?.takeIf { it.opened }?.output ?: OutputKind.of(SoundRoute.type(this@MusicService), inCar, false),
                 )
             )
             written.complete(rowId)
@@ -7556,6 +7791,19 @@ class MusicService : MediaLibraryService(),
     /** No start has reached the service yet: the first may be the one it was created for. */
     private var firstStart = true
 
+    /**
+     * This service's own media3 has asked for the foreground ([onUpdateNotification]): a start with nothing in it may
+     * then be its own ([settleStartSelf]).
+     */
+    private var foregroundAsked = false
+
+    /**
+     * This service was made for a start the one before it sent as it stopped, and stops again at once
+     * ([settleStartSelf]): it plays nothing and may not have read the saved queues by its end, so it leaves the widget
+     * as the service before it left it ([onDestroy]).
+     */
+    private var madeForStrayStart = false
+
     private val mediaButtonHandler = Handler(Looper.getMainLooper())
 
     /** A resumption media3 asked for is being read (MediaLibrarySessionCallback). */
@@ -7631,35 +7879,32 @@ class MusicService : MediaLibraryService(),
     /**
      * A play press that plays nothing (a queue at its end that the press paused, a song whose sound Android refused):
      * what Android waits for is met now and let go at once, so a stop that comes after, Android's own for an idle app
-     * included, is an ordinary stop. The player's own notification takes the foreground and leaves it again, shown as
-     * it was, as media3 leaves it after a pause; with none showing, the plain one, up and away at once.
+     * included, is an ordinary stop. The plain notification takes the foreground under an id of its own and leaves it
+     * at once, as after a restart ([settleAfterRestart]): the player's notification, if one shows, stays as media3 left
+     * it. That one took the foreground itself until 4 Dec 2026, posted again as Android handed it back
+     * (activeNotifications), which is Android's copy with whatever the phone's system put in it and not a notification
+     * the app built: every startForeground now gets one the app made, on a channel made just before (#350).
      */
     private fun meetPressThatPlaysNothing() {
         mediaButtonPending = false
         widgetSongOwed = null
         mediaButtonHandler.removeCallbacks(mediaButtonGuard)
         ReportTrail.thisRun.owedStart(ReportTrail.Owed.NOTHING_PLAYS, owedFor())
-        val shown = playerNotification()
-        if (shown == null) {
-            Log.i(TAG, "Media button start: the press plays nothing, and no player notification shows: the plain one, up and away")
-            if (holdForeground()) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            holdingForMediaButton = false
-            return
-        }
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, shown, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            Log.i(TAG, "Media button start: the press plays nothing, so the player's notification took the foreground and let it go")
+            ServiceCompat.startForeground(
+                this,
+                RESTART_NOTIFICATION_ID,
+                MediaButtonStart.placeholder(this, CHANNEL_ID),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            Log.i(TAG, "Media button start: the press plays nothing, so the plain notification took the foreground for an instant and let it go")
         } catch (e: Exception) {
             // Asking is enough: Android drops its demand before it decides whether to refuse (settleAfterRestart).
             Log.i(TAG, "Media button start: the press plays nothing; the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
         }
+        holdingForMediaButton = false
     }
-
-    /** The player's notification as it shows now, media3's under [NOTIFICATION_ID]; null when none shows. */
-    private fun playerNotification(): Notification? = runCatching {
-        getSystemService<NotificationManager>()?.activeNotifications?.firstOrNull { it.id == NOTIFICATION_ID }?.notification
-    }.getOrNull()
 
     /**
      * The service is about to stop while a media button's start may still be owed: Android closes
@@ -7708,6 +7953,49 @@ class MusicService : MediaLibraryService(),
             // Asking is enough: Android drops its demand before it decides whether to refuse.
             Log.i(TAG, "Brought back by Android with no intent: the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
         }
+    }
+
+    /**
+     * A start with nothing in it ([MediaButtonStart.isStartSelf]) that finds the service out of the foreground. media3
+     * sends it to its own service and calls startForeground in the same breath, which meets what Android waits for,
+     * unless the service that sent it had already stopped: Android then makes a new service for the start and waits on
+     * that one, and the old one's startForeground goes nowhere (ActiveServices.findServiceLocked wants the same
+     * service). The app swiped away is such a stop: onTaskRemoved pauses and stops the service, and a notification
+     * update that comes before media3's own controller has heard of the pause still asks for the foreground. Nothing
+     * plays in the new service, so Android closed the app 30 s later, with no caller in its trace (issue #345; media3
+     * 1.10.0 settles the same start: "Handle start intent from previous service instance").
+     *
+     * What may be owed is met at once and taken away, as after a restart ([settleAfterRestart], under the same id), and
+     * a service made for that start alone, its own media3 never having asked for anything, stops again. Its stop names
+     * this start, so a start that came after it keeps the service.
+     */
+    private fun settleStartSelf(startId: Int) {
+        // media3's own start, met in the same call, or a press already being seen to.
+        if (mediaButtonPending || foregroundNow()) return
+        if (FaultInjection.resumeFault(this)?.noHold == true) {
+            Log.w(TAG, "A start with nothing in it, out of the foreground: left alone (fault injection)")
+            return
+        }
+        val strayed = firstStart && !foregroundAsked
+        if (strayed) ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.AFTER_STOP, null)
+        try {
+            ServiceCompat.startForeground(
+                this,
+                RESTART_NOTIFICATION_ID,
+                MediaButtonStart.placeholder(this, CHANNEL_ID),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+            )
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            Log.i(TAG, "A start with nothing in it, out of the foreground: in the foreground for an instant, which meets its demand if it had one")
+        } catch (e: Exception) {
+            // Asking is enough: Android drops its demand before it decides whether to refuse.
+            Log.i(TAG, "A start with nothing in it, out of the foreground: the foreground asked for and refused (${e.javaClass.simpleName}), which meets its demand all the same")
+        }
+        if (!strayed) return
+        Log.i(TAG, "A start with nothing in it made this service, for the one before it that had stopped: it stops again (#345)")
+        ReportTrail.thisRun.owedStart(ReportTrail.Owed.MET_BEFORE_STOP, null)
+        madeForStrayStart = true
+        stopSelf(startId)
     }
 
     /** The plain notification, under media3's notification id, in the foreground. */
@@ -7868,6 +8156,8 @@ class MusicService : MediaLibraryService(),
         // A cast keeps it in the foreground, paused too: the receiver fetches every song from the
         // server here, and a service out of the foreground loses the network in Doze.
         if (startInForegroundRequired || activePlayer.isPlaying || isCasting || !dataStore.get(KeepAliveKey, false)) {
+            // media3 sends its own service a start with nothing in it as it goes into the foreground: see settleStartSelf.
+            if (startInForegroundRequired || isCasting) foregroundAsked = true
             super.onUpdateNotification(session, startInForegroundRequired || isCasting)
         }
     }
@@ -7948,6 +8238,8 @@ class MusicService : MediaLibraryService(),
             holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))
         // A song tapped on the widget, which plays here without the app (WidgetSongStart).
         else if (intent.action == WidgetSongStart.ACTION) playWidgetSong(intent, flags)
+        // media3's own start, or one the service before this one sent as it stopped (#345).
+        else if (MediaButtonStart.isStartSelf(intent)) settleStartSelf(startId)
         // Only the start the service was created for began with the process.
         firstStart = false
         return super.onStartCommand(intent, flags, startId)
@@ -8010,8 +8302,10 @@ class MusicService : MediaLibraryService(),
         if (instance?.get() === this) instance = null
         // The widget keeps the song and loses the pause: its play button then resumes the queue
         // through the same receiver a headset button uses. Read as stopped rather than from the
-        // player, which is about to be released.
-        updateWidget(stopped = true)
+        // player, which is about to be released. A service made only for a stray start, which
+        // played nothing, may end before it has read the saved queues: it would write "Nothing
+        // playing" over the song the service before it left there (settleStartSelf, #345).
+        if (!madeForStrayStart || currentMediaMetadata.value != null) updateWidget(stopped = true)
         if (volumeReceiverRegistered) runCatching { unregisterReceiver(volumeReceiver) }
         // The audio manager holds the callback, and through it this instance, until it is let go.
         if (resumeOnBluetooth) runCatching { getSystemService<AudioManager>()?.unregisterAudioDeviceCallback(bluetoothOutputs) }
@@ -8156,10 +8450,23 @@ class MusicService : MediaLibraryService(),
         if (dataStore.get(StopMusicOnTaskClearKey, true) && !dataStore.get(KeepAliveKey, false)) {
             Log.i(TAG, "onTaskRemoved kill")
             pauseAllPlayersAndStopSelf()
+            // Debug builds: a notification update at once, before media3's controller has heard of the pause (#345).
+            if (FaultInjection.resumeFault(this)?.refreshOnStop == true) refreshNotificationAfterStop()
         } else {
             Log.i(TAG, "onTaskRemoved def")
             super.onTaskRemoved(rootIntent)
         }
+    }
+
+    /**
+     * The notification's buttons sent again, in another order, as a button that changes sends them (FaultInjection's
+     * "refreshonstop", debug builds only): media3 updates its notification at once, with what its controller knows,
+     * the music still playing, and asks a service that is no longer there for the foreground ([settleStartSelf]).
+     */
+    private fun refreshNotificationAfterStop() {
+        val layout = sentLayout ?: return
+        Log.w(TAG, "fault injection: the notification's buttons sent again just after the stop")
+        mediaSession.setCustomLayout(layout.reversed())
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession

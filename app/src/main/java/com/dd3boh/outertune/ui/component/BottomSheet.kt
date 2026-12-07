@@ -79,6 +79,7 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.constants.MinMiniPlayerHeight
 import com.dd3boh.outertune.constants.MiniPlayerHeight
 import com.dd3boh.outertune.constants.NavigationBarAnimationSpec
+import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
@@ -325,6 +326,8 @@ fun BottomSheet(
                     .graphicsLayer {
                         alpha = 1f - (state.progress * 4).coerceAtMost(1f)
                     }
+                    // The mini player is gone from a long screenshot of the page under it (LongScreenshots.kt).
+                    .hiddenWhileScrollCapture()
                     .dpadOverlay()
                     // Not a stop for the arrow keys itself. It spans the navigation bar as well
                     // as the mini player, so as one focusable box it could only be left upwards,

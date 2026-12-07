@@ -315,4 +315,33 @@ class StreamCheckTest {
             )
         )
     }
+    @Test
+    fun `a turned-away connection's web client is asked at once, then once every three minutes`() {
+        // Issues #376 and #380: every other client called song after song gone, and the web client was never asked.
+        assertFalse("one song gone is a song gone", StreamCheck.webProbeDue(othersGoneInARow = 0, sinceLastProbeMs = null))
+        assertFalse(StreamCheck.webProbeDue(othersGoneInARow = 1, sinceLastProbeMs = null))
+        assertTrue("two in a row: the connection", StreamCheck.webProbeDue(othersGoneInARow = 2, sinceLastProbeMs = null))
+        assertTrue(StreamCheck.webProbeDue(othersGoneInARow = 15, sinceLastProbeMs = null))
+        assertFalse("just asked", StreamCheck.webProbeDue(othersGoneInARow = 2, sinceLastProbeMs = 0))
+        assertFalse(StreamCheck.webProbeDue(othersGoneInARow = 9, sinceLastProbeMs = StreamCheck.WEB_PROBE_EVERY_MS - 1))
+        assertTrue(StreamCheck.webProbeDue(othersGoneInARow = 9, sinceLastProbeMs = StreamCheck.WEB_PROBE_EVERY_MS))
+        assertFalse("a clock that went back: as if just asked", StreamCheck.webProbeDue(othersGoneInARow = 2, sinceLastProbeMs = -5))
+    }
+
+    @Test
+    fun `the probe asks the web client only of a song every client called gone, once a walk, and never for another copy`() {
+        val gone = listOf(said("UNPLAYABLE", "This video is not available"), said("UNPLAYABLE", "This video is not available"))
+        fun asks(statuses: List<PlayerResponse.PlayabilityStatus> = gone, askedAlready: Boolean = false, ofAnotherCopy: Boolean = false, probeDue: Boolean = true) =
+            StreamCheck.asksWebBeforeGone(statuses, unreached = false, askedAlready = askedAlready, ofAnotherCopy = ofAnotherCopy,
+                othersGoneInARow = 5, probeDue = probeDue)
+        assertTrue(asks())
+        // Spared as before when the probe is not due, the account's terms.
+        assertFalse(asks(probeDue = false))
+        assertFalse(asks(askedAlready = true))
+        assertFalse(asks(ofAnotherCopy = true))
+        // The bot check is no song gone: its own ways (a new visitorData, the throttle) keep it.
+        assertFalse(asks(statuses = listOf(said("UNPLAYABLE", "This video is not available"), said("LOGIN_REQUIRED", "Sign in to confirm you’re not a bot"))))
+        // Under two in a row the usual rule asks it, probe or not.
+        assertTrue(StreamCheck.asksWebBeforeGone(gone, unreached = false, askedAlready = false, ofAnotherCopy = false, othersGoneInARow = 1))
+    }
 }

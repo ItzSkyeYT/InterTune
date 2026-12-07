@@ -26,6 +26,49 @@ The payload is the same document plus `kind` (`news`), `seq` (when it was signed
 - **Builds before 0.13** read the gist alone, and only its old fields, so they hear from the app only while the gist lives. Their pictures come from GitHub alone too.
 - **Checking a host's copy**: `announce.py verify https://intertune.app/news/polls.json` reads it the way the app does.
 
+## The address book: leaving a platform in one signed edit
+
+The app reads every outside address it uses from one signed document, `addresses.json` (kind `addresses`), beside `polls.json` on each host of the news (the gist as a second file, `intertune.app/news/`, the worker's `/news/`, and GitLab only when those give nothing). It is fetched with the news, as often, by phones with news or questions on. The newest book signed with Mel's key wins, is kept, and stands from then on at every start, even when every host of it is gone later; a book past its expiry is not taken, but the one already taken stays. A phone with no book uses the addresses built into its version, exactly as before the book.
+
+A book holds only what moves. A field left out keeps the built-in address; a field the app cannot use (an address that is not `https://`, a relay that is not `wss://`, a folder with a `?`) keeps it too, and the rest of the book still counts. `announce.py addresses` refuses such a field, so what is signed is what phones do.
+
+```json
+{ "code": "https://codeberg.org/intertune/InterTune",
+  "issues": "https://codeberg.org/intertune/InterTune/issues",
+  "releasesApi": [],
+  "community": [{ "name": "Matrix", "url": "https://matrix.to/#/#intertune:matrix.org" }] }
+```
+
+| Field | What the app does with it | Built in |
+|---|---|---|
+| `news` | the news and questions, every copy asked at once | the gist, intertune.app, the worker (services.properties) |
+| `newsLastResort` | asked only when `news` gives nothing; `[]` for none | GitLab |
+| `addresses` | the book itself, asked at once with the news | `addresses.json` beside each of `news` |
+| `addressesLastResort` | asked only when `addresses` gives nothing, then the built-in hosts not asked yet, so a book never strands a phone; `[]` for none | GitLab's `addresses.json` |
+| `update` | the signed `latest.json`, every copy asked at once | intertune.app/news/latest.json |
+| `releasesApi` | GitHub's API for the latest release (or one shaped like it, Forgejo's), asked at once with `update`; `[]` to stop asking | api.github.com/repos/ItzSkyeYT/InterTune/releases/latest |
+| `donors` | the signed `donors.json`, every copy at once | intertune.app/news/donors.json |
+| `donorsReadme` | README > Donors, unsigned, the first that answers; `[]` to stop asking | the README on raw.githubusercontent.com |
+| `report` | Send to InterTune, tried in order: the next only when one is not there (no such name, refused, 404, a server error page), never after one answered or timed out | intertune.app/api/report |
+| `count` | the counter (answers, the daily count), no `/` at the end | the worker |
+| `community` | About's community row and Support InterTune's button, one per entry; `[]` hides them | Discord |
+| `forum` | Help and support | GitHub Discussions |
+| `code` | About's and setup's code button (GitHub's name and logo while on GitHub, else the site's name) | github.com/ItzSkyeYT/InterTune |
+| `releases` | the releases' page | its /releases |
+| `issues` | the tracker: the crash and problem forms and the head tracking link add `/new`, no `/` at the end | its /issues |
+| `donate` | Support InterTune's buttons, the first the big one; `[]` hides them | Ko-fi, GitHub Sponsors |
+| `wiki` | the wiki, its pages under it, ending with `/` | intertune.app/wiki/ |
+| `translate` | Help translate | Weblate |
+| `mail` | the address About shows and copies | intertune.dev@gmail.com |
+| `share` | the share page, ending with `/`; links to the built-in page still open in the app | intertune.app/s/ |
+| `room` | a room's web link, ending with `/`; invites to the built-in one still join | intertune.app/together/ |
+| `nostr` | relays asked for the book, once there is a `nostrKey` | Listen together's relays |
+| `nostrKey` | the project's Nostr key (64 hex): with one, the relays are asked for its kind 30078 event with d tag `intertune/addresses`, whose content is this same signed file | none: nothing is asked of Nostr |
+
+A list keeps its order, drops repeats and is read up to 8 addresses (12 relays, 6 named entries). `community` and `donate` show the app's own words for Discord, Ko-fi and GitHub Sponsors, and any other entry by its `name`.
+
+Sign it with `announce.py addresses <book.json>` (a year by default, `--days`), which writes `site/news/addresses.json` and prints each host's command, the gist's included (`gist.py addresses <file>`). Each is yours to run. `announce.py verify --kind addresses <file or address>` reads a copy as the app does. What a book cannot move: the share page's and rooms' verified links in the manifest (a new domain opens in the browser until a build names it), and the words of the screens that name a platform (the privacy notes, "Via GitHub", "For crypto, message the developer on Discord").
+
 ## Example
 
 ```json

@@ -9,6 +9,7 @@
 
 package com.dd3boh.outertune
 
+import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.recap.RecapAlert
 import com.dd3boh.outertune.ui.component.Haptics
 import com.dd3boh.outertune.utils.AppLanguage
@@ -95,6 +96,7 @@ import com.dd3boh.outertune.utils.YouTubeRegion
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.StreamOrder
 import com.dd3boh.outertune.utils.RemoteRoutes
+import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.CheckedPictureFetcher
 import com.dd3boh.outertune.utils.CheckedPictureKeyer
 import com.dd3boh.outertune.utils.CheckedPictures
@@ -154,6 +156,8 @@ class App : Application(), SingletonImageLoader.Factory {
         CrashLog.install(this)
         // Before there is a player: what Media3 logs for itself names the phone's address too.
         PlayerLogger.install()
+        // Before any request: how long loading takes, in the log on a test phone that asks for it (LoadTiming).
+        LoadTiming.install()
         // This run's own lines, kept for Report a problem after the phone's log has moved on. See RunLogs.
         if (Unreleased.PREVIOUS_LOGS) GlobalScope.launch(Dispatchers.IO) { RunLogs.start(this@App) }
         // What Report a problem tells of the last few minutes: the app in front or not, the settings changed.
@@ -162,6 +166,8 @@ class App : Application(), SingletonImageLoader.Factory {
         Haptics.start(this)
         // Before anything can read a built-in key: until it has run they all read as empty.
         BuiltInKeys.verify(this)
+        // And the signed address book taken before, so every address read from here on is where it is now.
+        AddressBook.load(this)
         // Before anything reads Battery use: the phone's battery saver can turn Saver on (PhoneBatterySaver).
         PhoneBatterySaver.start(this)
         // Plays still waiting for ListenBrainz go once there is a connection: a look for the file, off the main thread.

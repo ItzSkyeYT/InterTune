@@ -269,7 +269,7 @@ class ReportTrailTest {
         t.signedIn(true)
         t.songStarted(Player.MEDIA_ITEM_TRANSITION_REASON_SEEK, true, false, false)
         t.seeked(61_000)
-        t.paused(); t.paused("the headphones or the speaker went away"); t.resumed()
+        t.paused(); t.paused("the headphones or speaker disconnected"); t.resumed()
         t.playbackError("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED")
         t.playbackError("ERROR_CODE_IO_BAD_HTTP_STATUS", 403)
         t.gaveUp(3)
@@ -277,7 +277,7 @@ class ReportTrailTest {
         t.waited(7_200)
         t.network(ReportTrail.Network.LOST); t.network(ReportTrail.Network.BACK); t.networkChangedTo("mobile data")
         t.app(ReportTrail.App.IN_BACKGROUND)
-        t.startedFromOutside(ReportTrail.Outside.MEDIA_BUTTON, 12_400); t.startedFromOutside(ReportTrail.Outside.RESTART, null)
+        for (o in ReportTrail.Outside.entries) { t.startedFromOutside(o, 12_400); t.startedFromOutside(o, null) }
         for (o in ReportTrail.Owed.entries) t.owedStart(o, 27_000)
         t.swipedAway()
         val everything = t.steps().joinToString("\n") { it.text }
@@ -321,6 +321,7 @@ class ReportTrailTest {
         t.startedFromOutside(ReportTrail.Outside.RESTART, null)
         t.swipedAway()
         t.owedStart(ReportTrail.Owed.MET_BEFORE_STOP, null)
+        t.startedFromOutside(ReportTrail.Outside.AFTER_STOP, null)
         assertEquals(
             listOf(
                 "player started by a media button, 12 s into Android's time",
@@ -328,6 +329,7 @@ class ReportTrailTest {
                 "player started by Android after the app died",
                 "app swiped away",
                 "notification put up before a stop",
+                "player started by its notification as it stopped",
             ),
             t.steps().map { it.text },
         )
@@ -339,6 +341,8 @@ class ReportTrailTest {
         fun body(name: String) = service.substringAfter(name).substringBefore("\n    }\n")
         assertTrue("the press", "startedFromOutside(ReportTrail.Outside.MEDIA_BUTTON" in body("private fun holdForegroundForMediaButton("))
         assertTrue("Android's restart", "startedFromOutside(ReportTrail.Outside.RESTART" in body("private fun settleAfterRestart("))
+        val late = body("private fun settleStartSelf(")
+        assertTrue("a start the stopped player sent (#345)", "startedFromOutside(ReportTrail.Outside.AFTER_STOP" in late && "Owed.MET_BEFORE_STOP" in late)
         assertTrue("a stop while owed", "Owed.MET_BEFORE_STOP" in body("private fun meetMediaButtonStartBeforeStop("))
         assertTrue("nothing to play", "Owed.GAVE_UP" in body("private fun giveUpMediaButtonStart("))
         assertTrue("the swipe", "swipedAway()" in body("override fun onTaskRemoved("))

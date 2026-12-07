@@ -8,6 +8,7 @@ package com.dd3boh.outertune.db.daos
 
 import com.dd3boh.outertune.db.entities.EngineWeight
 import com.dd3boh.outertune.db.ListenSql
+import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.RelatedSql
 import com.dd3boh.outertune.db.HistorySql
@@ -89,6 +90,42 @@ interface ListenDao {
     fun noteSignal(songId: String, kind: Int, value: Float) {
         insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = kind, value = value, at = System.currentTimeMillis()))
     }
+
+    // ---- 0.13.5's recorder (ListenSql): kept on the phone for the 0.14 engine, read by nothing yet.
+
+    @Query(ListenSql.LIKE_OF)
+    fun likeOf(songId: String): LikeState?
+
+    /**
+     * An UNLIKE for [songId] at [at], if it is liked now, with how many days its like had stood at [nowStored] (the
+     * clock as Converters stores a date). Called before the write that takes the like back: see ActivityLog.unlikeNow.
+     * Not a transaction of its own: it runs inside the one that takes the like back, where a nested transaction that
+     * failed would roll that one back too, and the unlike would be lost for a row of the log.
+     */
+    fun noteUnlike(songId: String, at: Long, nowStored: Long) {
+        val like = likeOf(songId) ?: return
+        if (!like.liked) return
+        insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = SignalKind.UNLIKE,
+            value = ListenSql.daysLiked(like.likedDate, nowStored), at = at))
+    }
+
+    @Query(ListenSql.ADD_VISIBLE_MS)
+    fun addVisibleMs(buildId: Long, slot: Int, ms: Long)
+
+    @Query(ListenSql.TRIM_OLD_RECORDED)
+    fun trimOldRecorded(before: Long): Int
+
+    @Query(ListenSql.TRIM_RECORDED_OVER_CAP)
+    fun trimRecordedOverCap(cap: Int): Int
+
+    /**
+     * The rows of the recorder's own kinds ([ListenSql.RECORDED_KINDS]) kept to the newest [ListenSql.RECORDED_DAYS]
+     * days and at most [ListenSql.RECORDED_CAP] of them; nothing else of the log goes, and never a card
+     * (ListenSql.RECORDED_DAYS says why): how many went. On the service's start, with the other upkeep of the log.
+     */
+    @Transaction
+    fun trimRecorded(now: Long): Int =
+        trimOldRecorded(now - ListenSql.RECORDED_DAYS * 86_400_000L) + trimRecordedOverCap(ListenSql.RECORDED_CAP)
 
     @Query("UPDATE impression SET tappedAt = :at WHERE id = :id")
     fun markImpressionTapped(id: Long, at: Long)
@@ -528,3 +565,6 @@ data class CardTrendRow(
     val recentAny: Int = recentSeen,
     val earlierAny: Int = earlierSeen,
 )
+
+/** A song's like as stored ([ListenSql.LIKE_OF]): whether it is liked, and its date as Converters stores it. */
+data class LikeState(val liked: Boolean, val likedDate: Long?)

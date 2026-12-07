@@ -4,11 +4,11 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Input
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.runtime.mutableStateListOf
@@ -38,12 +39,13 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
-import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +111,26 @@ import com.dd3boh.outertune.ui.utils.SameTextSize
 import com.dd3boh.outertune.ui.utils.SideBySide
 import com.dd3boh.outertune.ui.utils.itemsInColumns
 import com.dd3boh.outertune.ui.utils.rememberListColumns
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
+
+/**
+ * Import from another app from the Library: the screen Settings > Backup and restore opens, for more
+ * playlists after the ones brought over in setup. After setup it was only in Settings, where two
+ * people with a CSV for more playlists never looked (#340). Null in a build without the import
+ * (Unreleased.LIBRARY_IMPORT), whose graph has no such screen to go to.
+ */
+internal fun libraryImport(navController: NavController): (() -> Unit)? =
+    if (Unreleased.LIBRARY_IMPORT) ({ navController.navigate("settings/backup/import") }) else null
+
+/** The Library's way to Import from another app where it has no playlists: setup's kind of button for it. */
+@Composable
+private fun ImportButton(onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, contentPadding = ButtonDefaults.ButtonWithIconContentPadding) {
+        Icon(Icons.Rounded.LibraryAdd, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(stringResource(R.string.import_library_title))
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -218,12 +240,15 @@ fun LibraryPlaylistsScreen(
 
     var showImportM3uDialog by rememberSaveable { mutableStateOf(false) }
     var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+    // Beside every way to make a playlist here: the plus's dialog, the menu, and the page with none.
+    val importPlaylists = remember(navController) { libraryImport(navController) }
 
     LaunchedEffect(Unit) { viewModel.syncPlaylists() }
 
     if (showCreatePlaylistDialog) {
         CreatePlaylistDialog(
-            onDismiss = { showCreatePlaylistDialog = false }
+            onDismiss = { showCreatePlaylistDialog = false },
+            onImport = importPlaylists,
         )
     }
 
@@ -318,7 +343,7 @@ fun LibraryPlaylistsScreen(
                 }
                 Spacer(Modifier.width(4.dp))
                 ActionDropdown(
-                    actions = listOf(
+                    actions = listOfNotNull(
                         DropdownItem(
                             title = stringResource(R.string.library_filter),
                             leadingIcon = { Icon(Icons.Rounded.FilterAlt, null) },
@@ -342,6 +367,14 @@ fun LibraryPlaylistsScreen(
                             leadingIcon = { Icon(Icons.Rounded.Add, null) },
                             action = { showCreatePlaylistDialog = true }
                         ),
+                        // Under the name of the screen it opens, with the icon of its row in Settings.
+                        importPlaylists?.let { open ->
+                            DropdownItem(
+                                title = stringResource(R.string.import_library_title),
+                                leadingIcon = { Icon(Icons.Rounded.LibraryAdd, null) },
+                                action = open
+                            )
+                        },
                         DropdownItem(
                             title = stringResource(R.string.import_playlist),
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Input, null) },
@@ -353,16 +386,16 @@ fun LibraryPlaylistsScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullToRefresh(
-                state = pullRefreshState,
-                isRefreshing = isSyncingRemotePlaylists,
-                onRefresh = {
-                    viewModel.syncPlaylists(true)
-                }
-            ),
+    // The pull stands aside while Android takes a long screenshot, whose scrolling it took for a pull, in a box of
+    // its own so that nothing else is composed again as one starts (LongScreenshots.kt). The indicator is the screen's.
+    QuietPullToRefreshBox(
+        isRefreshing = isSyncingRemotePlaylists,
+        onRefresh = {
+            viewModel.syncPlaylists(true)
+        },
+        modifier = Modifier.fillMaxSize(),
+        state = pullRefreshState,
+        indicator = {},
     ) {
         when (viewType) {
             LibraryViewType.LIST -> ScrollToTopManager(navController, lazyListState)
@@ -450,7 +483,8 @@ fun LibraryPlaylistsScreen(
                                 EmptyPlaceholder(
                                     icon = Icons.AutoMirrored.Rounded.QueueMusic,
                                     text = stringResource(R.string.library_playlist_empty),
-                                    modifier = Modifier.animateItem()
+                                    modifier = Modifier.animateItem(),
+                                    action = importPlaylists?.let { open -> { ImportButton(open) } },
                                 )
                             }
                         }
@@ -591,7 +625,8 @@ fun LibraryPlaylistsScreen(
                                 EmptyPlaceholder(
                                     icon = R.drawable.queue_music,
                                     text = stringResource(R.string.library_playlist_empty),
-                                    modifier = Modifier.animateItem()
+                                    modifier = Modifier.animateItem(),
+                                    action = importPlaylists?.let { open -> { ImportButton(open) } },
                                 )
                             }
                         }

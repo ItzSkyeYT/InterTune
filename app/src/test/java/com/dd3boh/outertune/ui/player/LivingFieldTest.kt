@@ -1271,11 +1271,71 @@ class LivingFieldTest {
         assertTrue(motion.colors[0] != green && motion.colors[0] != blue)
     }
 
+    // His report of 6 Dec 2026: "when changing app and coming back, the living blur disappears and reappears". Nothing
+    // is measured while the picture is off screen, and the first fresh level comes a moment after it is back (what the
+    // output held, Bluetooth's delay). Stepped as music with nothing to go by, every patch fell back to rest meanwhile.
+
+    /** A picture that has been showing a loud passage, kick and voice, the song building up and driven. */
+    private fun loud() = motion().apply {
+        repeat(Math.round(2f / frame)) { step(frame, floatArrayOf(1f, 0.8f, 0.4f, 1f, 0.6f, 0f, 0.8f), true) }
+    }
+
+    @Test
+    fun `back on screen, the music is held as it was shown until what is heard is measured again`() {
+        val motion = loud()
+        val shown = motion.shown.copyOf()
+        val shape = floatArrayOf(motion.gathered, motion.driven, motion.burst)
+        val light = motion.color(0)
+        val drift = motion.drift
+        // off screen nothing steps; back, and for 0.8 s nothing measured yet of what is heard
+        motion.arrive(hold = true)
+        motion.run(0.8f, measured = false)
+        assertArrayEquals("the levels as they were shown", shown, motion.shown, 0f)
+        assertArrayEquals("and the song's shape", shape, floatArrayOf(motion.gathered, motion.driven, motion.burst), 0f)
+        assertEquals("as lit", light, motion.color(0))
+        assertTrue("the drift goes on: it does not stand still meanwhile", motion.drift > drift + 0.5f)
+        // the first levels: it breathes with them again, from where it was
+        motion.run(0.4f, bass = 0.1f)
+        assertTrue("now ${motion.shown[MusicLevels.BASS]}", motion.shown[MusicLevels.BASS] < shown[MusicLevels.BASS] * 0.7f)
+    }
+
+    @Test
+    fun `not held, as before the fix, it fell to rest in the same moment`() {
+        val motion = loud()
+        val shown = motion.shown[MusicLevels.BASS]
+        motion.arrive()
+        motion.run(0.8f, measured = false)
+        assertTrue("fell from $shown to ${motion.shown[MusicLevels.BASS]}", motion.shown[MusicLevels.BASS] < shown * 0.1f)
+    }
+
+    @Test
+    fun `the hold ends for good with the first levels, a pause or after its longest`() {
+        // levels, then a gap in them: a gap later on is music with nothing to go by, as it always was
+        val gap = loud().apply { arrive(hold = true); run(0.2f, measured = false); run(0.1f, bass = 1f, mid = 0.8f, high = 0.4f) }
+        val before = gap.shown[MusicLevels.BASS]
+        gap.run(0.8f, measured = false)
+        assertTrue("after the first levels: ${gap.shown[MusicLevels.BASS]}", gap.shown[MusicLevels.BASS] < before * 0.1f)
+        // paused: nothing is held, the picture comes to rest as a paused one does
+        val paused = loud().apply { arrive(hold = true) }
+        val shown = paused.shown[MusicLevels.BASS]
+        paused.run(0.8f, playing = false, measured = false)
+        assertTrue("paused: ${paused.shown[MusicLevels.BASS]}", paused.shown[MusicLevels.BASS] < shown * 0.1f)
+        // audio that is never measured (handed over still encoded): held at most HOLD_SECONDS, then let go
+        val never = loud().apply { arrive(hold = true) }
+        never.run(LivingField.HOLD_SECONDS - 0.2f, measured = false)
+        assertEquals("held all along", shown, never.shown[MusicLevels.BASS], 0f)
+        never.run(1.2f, measured = false)
+        assertTrue("then let go: ${never.shown[MusicLevels.BASS]}", never.shown[MusicLevels.BASS] < shown * 0.1f)
+        // and a picture that comes back on screen for the first time, never having had any levels, holds its rest
+        val fresh = motion().apply { arrive(hold = true); run(0.8f, measured = false) }
+        assertEquals(0f, fresh.shown.sum(), 0f)
+    }
+
     @Test
     fun `the background settles its colours when its frames start again`() {
         val source = java.io.File("src/main/java/com/dd3boh/outertune/ui/player/LivingBackground.kt").readText()
         val frames = source.substringAfter("repeatOnLifecycle(Lifecycle.State.STARTED) {").substringBefore("withFrameNanos")
-        assertTrue("before the first frame of a new run", frames.contains("motion.arrive()"))
+        assertTrue("before the first frame of a new run", frames.contains("motion.arrive(hold = tap != null)"))
         assertTrue("told that it was off screen by the player closing, or hidden by the queue opening over it", source.substringAfter("if (!onScreen || covered) {").substringBefore("}").contains("look.unseen = true"))
         assertTrue("and by the app leaving the screen", source.substringAfter("} finally {").substringBefore("The one pace every living picture").contains("look.unseen = true"))
     }

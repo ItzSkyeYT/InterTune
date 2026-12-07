@@ -1280,6 +1280,7 @@ class RecognitionEngine @Inject constructor(
                             songId = song.id,
                             playlistId = playlist.id,
                             position = nextPlaylistPosition(playlist.id),
+                            addedAt = System.currentTimeMillis(),
                         )
                     )
                     synchronized(written) { written += song.id to playlist.id }
@@ -1325,6 +1326,7 @@ class RecognitionEngine @Inject constructor(
                             songId = song.id,
                             playlistId = target.id,
                             position = nextPlaylistPosition(target.id),
+                            addedAt = System.currentTimeMillis(),
                         )
                     )
                     synchronized(written) { written += song.id to target.id }

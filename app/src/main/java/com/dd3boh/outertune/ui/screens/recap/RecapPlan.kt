@@ -32,6 +32,8 @@ class Slide(
     val steps: Int = 1,
     private val songAt: (Int) -> RecapSongShown?,
     private val coverAt: (Int) -> Any? = { songAt(it)?.cover },
+    /** Only on InterTune's parts, on its slide: what it holds decides where its shapes go too (Choreography.of). */
+    val only: OnlyPlan? = null,
 ) {
     fun song(step: Int): RecapSongShown? = songAt(step)
     fun cover(step: Int): Any? = coverAt(step)
@@ -73,9 +75,10 @@ fun planSlides(shown: RecapShown): List<Slide> {
                 )
             )
         }
-        if (r.auto != null || r.recognition != null || r.rooms != null) {
+        val only = onlyPlan(shown)
+        if (only != null) {
             val song = r.auto?.stuck?.songId ?: r.recognition?.songIds?.firstOrNull()
-            add(Slide(SlideKind.ONLY_HERE, 12_000, songAt = { shown.song(song) ?: shown.song(top.songId) }))
+            add(Slide(SlideKind.ONLY_HERE, 12_000, songAt = { shown.song(song) ?: shown.song(top.songId) }, only = only))
         } else r.whereFrom?.let { f ->
             // Nothing only InterTune does: where the songs came from takes its place (22 Nov 2026), the first source's song under it.
             add(Slide(SlideKind.WHERE_FROM, 11_000, songAt = { shown.song(f.rows.first().songId) ?: shown.song(top.songId) }))
@@ -93,6 +96,61 @@ fun planSlides(shown: RecapShown): List<Slide> {
         add(Slide(SlideKind.NOTE_WRITE, 12_000, songAt = { shown.song((r.topSongs.getOrNull(1) ?: top).songId) }, coverAt = { null }))
         add(Slide(SlideKind.THANKS, 0, songAt = { shown.song(r.firstSong.songId) }, coverAt = { null }))
     }
+}
+
+/** What stands at the top of Only on InterTune. */
+enum class OnlyTop {
+    /** The songs named by ear, each a ticket stub, under a heading that counts them (his pick of 3 Dec 2026). */
+    TICKETS,
+
+    /** Auto's find on its flower with its plays counted up, and a dot for every song Auto brought. */
+    AUTO,
+
+    /** The rooms' huddle on the flower. */
+    ROOMS,
+}
+
+/** One more thing only InterTune did in the year, on a line of its own under the top. */
+enum class OnlyLine { AUTO, ROOMS, OWN_FILES, WIDGET }
+
+/** A song named by ear on its ticket: its place among the year's namings, its title and artist, and its day. */
+data class Ticket(val number: Int, val title: String, val artist: String, val day: Long)
+
+/**
+ * Only on InterTune's parts, top to bottom: what leads, the tickets (only when they lead) and the lines under them, each
+ * only where the year has it. Tickets need a song named by ear; Auto's find leads where there is none, the rooms where
+ * there is neither. Plays of the phone's own files and from the widget only join a slide that is there: a year with only
+ * those gets Where your songs came from, which shows the library.
+ */
+data class OnlyPlan(val top: OnlyTop, val tickets: List<Ticket>, val lines: List<OnlyLine>) {
+    /** Two tickets or fewer with two lines or fewer under them stand big, under a big heading; otherwise all are smaller. */
+    val big: Boolean get() = tickets.size <= 2 && lines.size <= 2
+}
+
+/**
+ * [shown]'s Only on InterTune, or null when the year has nothing for it. A ticket has the names recognition gave, or the
+ * song's own where only the plays started from a recognition are left; one with no title at all is left out.
+ */
+fun onlyPlan(shown: RecapShown): OnlyPlan? {
+    val r = shown.recap
+    val top = when {
+        r.recognition != null -> OnlyTop.TICKETS
+        r.auto != null -> OnlyTop.AUTO
+        r.rooms != null -> OnlyTop.ROOMS
+        else -> return null
+    }
+    val tickets = r.recognition?.latest.orEmpty().mapNotNull { heard ->
+        val song = shown.song(heard.songId)
+        val title = heard.title.ifBlank { song?.title.orEmpty() }
+        if (title.isBlank()) null else Ticket(heard.number, title, heard.artist.ifBlank { song?.artists.orEmpty() }, heard.day)
+    }
+    val lines = buildList {
+        if (r.auto != null && top != OnlyTop.AUTO) add(OnlyLine.AUTO)
+        if (r.rooms != null) add(OnlyLine.ROOMS)
+        if (r.localPlays != null) add(OnlyLine.OWN_FILES)
+        if (r.widgetPlays != null) add(OnlyLine.WIDGET)
+    }
+    return OnlyPlan(top, tickets, lines)
 }
 
 /**

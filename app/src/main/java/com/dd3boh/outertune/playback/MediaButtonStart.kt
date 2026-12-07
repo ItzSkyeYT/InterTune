@@ -175,6 +175,21 @@ internal object MediaButtonStart {
     fun isPlain(intent: Intent?): Boolean = runCatching { intent?.getBooleanExtra(EXTRA_PLAIN, false) == true }.getOrDefault(false)
 
     /**
+     * Whether a start of the service is the one media3 1.8.0 sends its own service as it goes into the foreground
+     * (MediaNotificationManager.startForeground: startForegroundService with the service's name and nothing else, then
+     * startForeground in the same call): no action, no address, no extras. Every start the app makes has an action (a
+     * media button, a song tapped on the widget), and so has the notification's play button. [action] and [data] are
+     * the intent's, [extraKeys] the names of its extras, null for none.
+     */
+    fun isStartSelf(action: String?, data: String?, extraKeys: Set<String>?): Boolean =
+        action == null && data == null && extraKeys.isNullOrEmpty()
+
+    /** [isStartSelf] of [intent]: false when its extras cannot be read. */
+    fun isStartSelf(intent: Intent): Boolean = runCatching {
+        isStartSelf(intent.action, intent.dataString, intent.extras?.keySet())
+    }.getOrDefault(false)
+
+    /**
      * How long since the app's process started, for the guard of the first start of a service
      * created with its process ([sinceStart]); null when the service was not, or when this start
      * came long after its creation (a service a screen had bound and a press that came later).
@@ -289,17 +304,7 @@ internal object MediaButtonStart {
      * finds it and keeps it.
      */
     fun placeholder(context: Context, channelId: String): Notification {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.getSystemService<NotificationManager>()?.let { manager ->
-                // Made each time: a channel that is there keeps what the listener set and takes the
-                // name in the app's language now (ChannelNames).
-                manager.createNotificationChannel(
-                    NotificationChannel(channelId, context.getString(R.string.music_player), NotificationManager.IMPORTANCE_LOW).apply {
-                        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) setShowBadge(false)
-                    }
-                )
-            }
-        }
+        channel(context, channelId)
         return NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.small_icon)
             .setContentTitle(context.getString(R.string.media_button_resuming))
@@ -308,5 +313,22 @@ internal object MediaButtonStart {
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .build()
+    }
+
+    /**
+     * The player's channel, made right before a notification goes on it, as media3 makes it when it
+     * is not there yet. Android posts a foreground service's notification a moment after
+     * startForeground, on its own thread, and closes the app when the channel is not there
+     * (ServiceRecord.postNotification, "invalid channel for service notification": #350). Made each
+     * time: a channel that is there keeps what the listener set and takes the name in the app's
+     * language now (ChannelNames).
+     */
+    fun channel(context: Context, channelId: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        context.getSystemService<NotificationManager>()?.createNotificationChannel(
+            NotificationChannel(channelId, context.getString(R.string.music_player), NotificationManager.IMPORTANCE_LOW).apply {
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) setShowBadge(false)
+            }
+        )
     }
 }

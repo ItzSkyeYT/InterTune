@@ -12,6 +12,7 @@ import io.ktor.client.plugins.*
 import io.ktor.client.plugins.compression.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.HttpResponsePipeline
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.util.encodeBase64
@@ -115,6 +116,9 @@ class InnerTube {
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun createClient(policy: AddressPolicy? = null, fresh: Boolean = false) = HttpClient(OkHttp) {
+        // The app's timing of the requests (NetHooks), on a test phone only: nothing otherwise.
+        engine { config { eventListenerFactory(NetHooks.factory) } }
+
         expectSuccess = true
 
         install(ContentNegotiation) {
@@ -180,6 +184,20 @@ class InnerTube {
 
         defaultRequest {
             url(YouTubeClient.API_URL_YOUTUBE_MUSIC)
+        }
+    }.also { client ->
+        // How long an answer takes to read and turn into objects, for the app's timing (NetHooks.decoded).
+        client.responsePipeline.intercept(HttpResponsePipeline.Receive) {
+            val hook = NetHooks.decoded
+            if (hook == null) {
+                proceed()
+                return@intercept
+            }
+            val start = System.nanoTime()
+            proceed()
+            runCatching {
+                hook(context.request.url.encodedPath, NetHooks.keyOf(context.request), start, System.nanoTime(), Thread.currentThread().name)
+            }
         }
     }
 

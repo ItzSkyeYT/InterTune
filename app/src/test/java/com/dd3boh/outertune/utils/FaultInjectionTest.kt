@@ -6,12 +6,26 @@
 
 package com.dd3boh.outertune.utils
 
+import android.media.MediaCodec
+import android.media.MediaFormat
+import android.os.Bundle
+import android.os.Handler
+import android.os.PersistableBundle
+import android.view.Surface
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.decoder.CryptoInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
 
 /**
  * Faults made on purpose belong to debug builds and nowhere else. Read from the source, as the
@@ -95,6 +109,12 @@ class FaultInjectionTest {
         assertEquals(25_000L, both.delayMs)
         assertEquals(0L, both.createDelayMs)
         assertTrue(both.noHold)
+        assertFalse("the swipe's refresh only when asked for", both.refreshOnStop)
+        // #345: the notification sent again just after the swipe's stop, with the guard of what comes of it or without.
+        val refresh = FaultInjection.resumeFaultOf("refreshonstop nohold")!!
+        assertTrue(refresh.refreshOnStop && refresh.noHold)
+        assertEquals("no slow resumption with it", 0L, refresh.delayMs)
+        assertTrue(FaultInjection.resumeFaultOf("refreshonstop")!!.let { it.refreshOnStop && !it.noHold && !it.empty })
         assertEquals(null, FaultInjection.resumeFaultOf("  \n"))
     }
 
@@ -119,5 +139,92 @@ class FaultInjectionTest {
         val onCreate = service.substringAfter("override fun onCreate() {").substringBefore("super.onCreate()")
         assertTrue("held first, before media3 or Hilt run", "FaultInjection.resumeFault(this)?.createDelayMs" in onCreate)
         assertEquals("the one sleep before super.onCreate is the fault's", 1, Regex("""Thread\.sleep\(""").findAll(onCreate).count())
+    }
+
+    /** A codec that hands out its buffers at the times given, and notes what is asked of it. */
+    private class FakeCodec(private val times: ArrayDeque<Long>) : MediaCodecAdapter {
+        val calls = mutableListOf<String>()
+        override fun dequeueInputBufferIndex(): Int = -1
+        override fun dequeueOutputBufferIndex(bufferInfo: MediaCodec.BufferInfo): Int {
+            bufferInfo.presentationTimeUs = times.removeFirst()
+            return 0
+        }
+        override fun getOutputFormat(): MediaFormat = throw UnsupportedOperationException()
+        override fun getInputBuffer(index: Int): ByteBuffer? = null
+        override fun getOutputBuffer(index: Int): ByteBuffer? = null
+        override fun queueInputBuffer(index: Int, offset: Int, size: Int, presentationTimeUs: Long, flags: Int) = Unit
+        override fun queueSecureInputBuffer(index: Int, offset: Int, info: CryptoInfo, presentationTimeUs: Long, flags: Int) = Unit
+        override fun releaseOutputBuffer(index: Int, render: Boolean) {
+            calls += "buffer back"
+        }
+        override fun releaseOutputBuffer(index: Int, renderTimeStampNs: Long) = Unit
+        override fun flush() {
+            calls += "flush"
+        }
+        override fun release() {
+            calls += "release"
+        }
+        override fun setOnFrameRenderedListener(listener: MediaCodecAdapter.OnFrameRenderedListener, handler: Handler) = Unit
+        override fun setOutputSurface(surface: Surface) = Unit
+        override fun detachOutputSurface() = Unit
+        override fun setParameters(params: Bundle) = Unit
+        override fun setVideoScalingMode(scalingMode: Int) = Unit
+        override fun needsReconfiguration(): Boolean = false
+        override fun getMetrics(): PersistableBundle = PersistableBundle()
+    }
+
+    /** One buffer out and given back, as the audio renderer does with each. */
+    private fun MediaCodecAdapter.oneBuffer() {
+        dequeueOutputBufferIndex(MediaCodec.BufferInfo())
+        releaseOutputBuffer(0, false)
+    }
+
+    @Test
+    fun `an Opus decoder made to die dies once 15 s of its sound are out, as MediaCodec itself fails (#381)`() {
+        FaultInjection.enabled = true
+        FaultInjection.set(FaultInjection.Mode.DECODER_DIES)
+        // media3's first renderer offset: a decoder's times are not the song's own, so the 15 s are counted from its first.
+        val start = 1_000_000_000_000L
+        val real = FakeCodec(ArrayDeque(listOf(start, start + 5_000_000, start + 14_990_000, start + 15_000_000)))
+        val codec = FaultInjection.DyingDecoder(real)
+        repeat(3) { codec.oneBuffer() }
+        val died = assertThrows(IllegalStateException::class.java) { codec.oneBuffer() }
+        // How media3 tells a codec's own failure, which it turns into its error 4003 (MediaCodecRenderer.isMediaCodecException).
+        assertEquals("android.media.MediaCodec", died.stackTrace.first().className)
+        assertEquals("the buffer was given back first", 4, real.calls.count { it == "buffer back" })
+        assertThrows("dead, it cannot be flushed either, as the issue's could not", IllegalStateException::class.java) { codec.flush() }
+        assertFalse(real.calls.contains("flush"))
+        codec.release()
+        assertTrue("and it is let go of", real.calls.contains("release"))
+    }
+
+    @Test
+    fun `a decoder dies only in that mode, and a seek's flush starts its 15 s again`() {
+        FaultInjection.enabled = true
+        val real = FakeCodec(ArrayDeque(listOf(0L, 20_000_000L, 30_000_000L, 44_990_000L, 45_000_000L)))
+        val codec = FaultInjection.DyingDecoder(real)
+        codec.oneBuffer()
+        codec.oneBuffer()
+        codec.flush()
+        FaultInjection.set(FaultInjection.Mode.DECODER_DIES)
+        codec.oneBuffer()
+        codec.oneBuffer()
+        assertThrows(IllegalStateException::class.java) { codec.oneBuffer() }
+    }
+
+    @Test
+    fun `only an Opus decoder is made mortal, and only in a debug build's renderers`() {
+        val format = { mime: String -> Format.Builder().setSampleMimeType(mime).build() }
+        fun configuration(mime: String) = MediaCodecAdapter.Configuration.createForAudioDecoding(
+            MediaCodecInfo.newInstance("c2.android.test.decoder", mime, mime, null, false, true, false, false, false),
+            MediaFormat(), format(mime), null, null,
+        )
+        val made = FakeCodec(ArrayDeque())
+        val codecs = FaultInjection.codecs { made }
+        assertTrue(codecs.createAdapter(configuration(MimeTypes.AUDIO_OPUS)) is FaultInjection.DyingDecoder)
+        assertSame(made, codecs.createAdapter(configuration(MimeTypes.AUDIO_AAC)))
+        val service = source("playback/MusicService.kt")
+        val wrapped = Regex("""override fun getCodecAdapterFactory\(\): MediaCodecAdapter\.Factory =\s+super\.getCodecAdapterFactory\(\)\.let \{ if \(FaultInjection\.enabled\) FaultInjection\.codecs\(it\) else it \}""")
+        assertEquals("both of the service's renderer factories", 2, wrapped.findAll(service).count())
     }
 }

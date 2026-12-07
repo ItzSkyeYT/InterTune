@@ -6,8 +6,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +29,7 @@ import com.dd3boh.outertune.utils.joinByBullet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.time.ZoneOffset
+import com.dd3boh.outertune.ui.utils.collectWhileShown
 
 @Composable
 fun AlbumListItem(
@@ -96,7 +97,7 @@ fun AlbumGridItem(
         val database = LocalDatabase.current
         val downloadUtil = LocalDownloadUtil.current
         // As AlbumListItem's: the ids of its songs that can be downloaded, and nothing else.
-        val toDownload by remember(album.id) { database.albumSongsToDownload(album.id) }.collectAsState(initial = emptyList())
+        val toDownload by remember(album.id) { database.albumSongsToDownload(album.id) }.collectWhileShown(emptyList())
 
         var downloadState by remember {
             mutableIntStateOf(Download.STATE_STOPPED)

@@ -105,7 +105,7 @@ object WidgetCommands {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         val app = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
-                        app.database().turnLike(id, app.downloadUtil())?.liked
+                        app.database().turnLike(id, app.downloadUtil(), context = context)?.liked
                     }.onFailure { Log.w(TAG, "Could not like the song from the widget", it) }.getOrNull()
                 }
             },

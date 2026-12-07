@@ -58,15 +58,17 @@ object Unreleased {
      * Import from another app, under Settings > Backup and restore: an export file from
      * Exportify, TuneMyMusic, Soundiiz or Apple Music, matched against YouTube with TrackMatch,
      * with a review screen for what it is unsure of, made into local playlists. Setup's first
-     * page leads to it too, beside "I have a backup".
+     * page leads to it too, beside "I have a backup", and so does the Library, beside making a
+     * playlist: the Playlists menu, the plus's dialog and the page with no playlists (#340).
      *
      * On in every build from 0.11.5. Tried end to end on a Pixel 5 on 12 Oct 2026 with a file of 25
      * songs: looked up, checked by hand, the app killed twice in the middle, the playlists made.
      * And the same day on an emulator with files of 497 and of 493 songs, the second with no
      * lengths and sixteen playlists: about 0.9 s a song, a kill half way survived, and one search
      * that YouTube answered with an error for some seconds, which the matcher now waits out.
-     * Not tried: a large import while signed in. Left to tidy: this flag and the four checks that
-     * read it, in BackupSettings, the nav graph, SettingsTwoPane and ShortSetup.
+     * Not tried: a large import while signed in. Left to tidy: this flag and the five checks that
+     * read it, in BackupSettings, the nav graph, SettingsTwoPane, ShortSetup and
+     * LibraryPlaylistsScreen (libraryImport, which LibraryScreen's plus uses too).
      */
     val LIBRARY_IMPORT = true
 
@@ -1441,4 +1443,67 @@ object Unreleased {
      * the pages are what they were.
      */
     val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
+     * "the quick picks loading is painfully slow and just shows the shadow layout". On YouTube's source the row waited
+     * for YouTube's home feed and its continuations, the shelf being in the second answer, and every start showed the
+     * skeleton meanwhile, the feed living only in memory (experiments/features/speed-1203/LOADING.md). The row on screen
+     * is kept in a small file, under its source and its account; the next start shows it at once, the same cards in the
+     * same order, while the new one is built underneath as before, and takes its place only if its cards differ, with
+     * no finger on Home and nothing scrolling. The skeleton is left for a phone that has never shown a row.
+     *
+     * A kept row is recorded as shown like any other, except the engine's and Try both's, whose cards' lanes and scores
+     * are their build's. Held back for him to see; without the flag nothing is kept or read and the row is today's.
+     */
+    val KEPT_QUICK_PICKS = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Home kept built while another tab shows (ui/navigation/KeptHome.kt), his priority of 2 Dec 2026, a faster app.
+     * Going back to Home from another tab built Home again from nothing: traced on the Pixel 5 on 4 Dec 2026, one frame
+     * of 119 to 162 ms as installed and 42 to 51 compiled, nearly all of it Compose composing and measuring Home's
+     * visible rows again (experiments/features/speed-1203/BASELINE.md, "Back to Home, traced 4 Dec"). Kept, Home only
+     * shows again, as it does when the player closes over it. Only while Home is the tab the app opens on.
+     *
+     * Out of sight, Home is neither measured, placed, drawn nor read by TalkBack; its Backs, what it records as seen
+     * and what it collects, its own rows and its cards' (collectWhileShown), wait for it to show again; the playing
+     * bars hold still. The tabs' rules, Back and the back stack are the nav host's, untouched. With the flag the
+     * screens' collectors also wait while the app is in the background, and a screen tapped again scrolls itself by
+     * its own entry (ScrollToTopManager). Held back for him to see; without it Home is built in the nav host as ever.
+     */
+    val HOME_KEPT = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * A pull to refresh shows its new Quick picks from the feed, without waiting for the songs related to the shelf
+     * (HomeViewModel.fetchRelatedToShelf), which are asked for once the row is on screen and join the pool the next pull
+     * draws from. Measured 4 Dec 2026 (experiments/features/speed-1203/LOADING.md): a pull's row came 5.0 s after the
+     * pull, the feed in at 1.7 to 1.9 s and the other 2.5 to 4.4 s six related lookups one after another. The same
+     * requests, none in front of the row. Held back for him to see.
+     */
+    val PULL_ROW_FIRST = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * An artist's page and a search, opened again while the app runs, show YouTube's last answer at once and are
+     * brought up to date by the request that follows, as an album in the database already is (utils/PageMemory.kt).
+     * Measured 4 Dec 2026: 0.9 to 1.1 s from the link to the content on every visit, nearly all of it YouTube's one
+     * answer. In memory only, under the language, country and account asked in; a failed update leaves the kept answer
+     * up. Held back for him to see.
+     */
+    val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
+     * if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after "Count this
+     * install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count, with See
+     * what's sent beside it, the last report word for word or the next one before any has gone (WhatsSentScreen). A
+     * report is the settings of a short list that are not at their default, and the app version (SettingsCount); no id
+     * of any kind, at a random moment of the week and never near the daily count (SettingsCountTiming), to the counter's
+     * own table (POST /api/settings), which adds the week and the country.
+     *
+     * On for everyone from 0.13.5 (his "good" on its texts, 5 Dec 2026), its texts open to translators, with a card on the
+     * welcome back page that leads an update to the switch (Walkthrough.kt, "settings_count"). The counter's
+     * side is deployed at the release's steps; until then a report is turned away (404) and the app tries again the next
+     * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
+     */
+    val SETTINGS_COUNT = true
 }

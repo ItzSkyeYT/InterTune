@@ -10,7 +10,9 @@
 
 package com.dd3boh.outertune.utils
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -66,8 +68,22 @@ class SessionBitmapLoader(
 
     private val density get() = context.resources.displayMetrics.density
 
-    /** The longest side the system keeps of the cover it is handed, in pixels on this screen. */
-    private val artPx get() = sessionArtPx(density)
+    /**
+     * The most this phone's media session keeps of a cover, in pixels, read once as the session
+     * reads it when it is made (see [sessionCoverLimitPx]), or null when the phone names no limit.
+     */
+    private val systemKeeps: Int? by lazy {
+        sessionCoverLimitPx(context.resources).also { limit ->
+            Log.i(TAG, "The media session keeps covers up to ${limit ?: "?"} pixels; covers handed to it are at most ${coverPx(sessionArtPx(density), limit)}")
+        }
+    }
+
+    /**
+     * The longest side of a cover handed to the system, in pixels on this screen: 320 dp, or less
+     * when this phone's media session keeps less. Never more than it keeps, so that the session has
+     * nothing to scale (#108, #299, #363).
+     */
+    private val artPx get() = coverPx(sessionArtPx(density), systemKeeps)
 
     /**
      * Told when a better cover is in hand for the playing song than the one the system was given:
@@ -92,14 +108,14 @@ class SessionBitmapLoader(
 
     /**
      * What the system is given of the cover kept for the playing song: a copy of its own at each
-     * ask. The kept one used to go out itself, at every song change and every play and pause, and a
-     * phone whose system frees a cover once it has scaled it down (#108, an Android 15 build for an
-     * older phone) was then handed a freed cover, which closes the app. One found freed all the
-     * same is never handed out: the stand-in goes instead.
+     * ask, never larger than the session keeps. The kept one used to go out itself, at every song
+     * change and every play and pause (#108). One found freed all the same is never handed out: the
+     * stand-in goes instead.
      */
     private fun forTheSystem(kept: Bitmap): Bitmap =
         if (kept.isRecycled) noCover(context, artPx)
-        else kept.copy(kept.config ?: Bitmap.Config.ARGB_8888, false) ?: kept
+        else systemCoverSize(kept.width, kept.height, artPx)?.let { (w, h) -> Bitmap.createScaledBitmap(kept, w, h, true) }
+            ?: kept.copy(kept.config ?: Bitmap.Config.ARGB_8888, false) ?: kept
 
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
         covers.ask(SessionCover(sessionArtwork(unmarkedCover(uri.toString()), artPx)))
@@ -256,6 +272,49 @@ private val SCREEN_COVER_PX = listOf(128, 100)
 fun sessionArtPx(density: Float): Int = (SESSION_ART_DP * density + 0.5f).toInt()
 
 /**
+ * The longest side of a cover handed to the system: what the app asks for ([wanted]), and never more
+ * than the phone's media session keeps ([keeps], when it names it).
+ */
+internal fun coverPx(wanted: Int, keeps: Int?): Int = if (keeps != null && keeps in 1 until wanted) keeps else wanted
+
+/**
+ * The names under which phones give the most their media session keeps of a cover. AOSP's session
+ * reads [AOSP_SESSION_COVER_LIMIT], a dimension (320 dp). Custom Android 15 builds that carry the patch
+ * "Media: Limit Max album artwork bitmap size" (RisingOS, Lunaris, AxionOS and others; it is what the
+ * Redmi Note 8 of #108, the Redmi Note 5 Pro of #299 and the edge 30 of #363 run: their
+ * MediaMetadata.java lines 970 and 996 are its lines) read [ROM_SESSION_COVER_LIMIT] instead, an
+ * integer in pixels (480), and their MediaMetadata.Builder frees the cover after scaling it down.
+ * media3 puts one bitmap under two keys (DISPLAY_ICON and ALBUM_ART), so the session scaled the
+ * first, freed it, and closed the app scaling the second: "cannot use a recycled source in
+ * createBitmap". A cover no larger than the session keeps is never scaled, so never freed.
+ */
+internal const val ROM_SESSION_COVER_LIMIT = "config_maxBitmapSizePx"
+internal const val AOSP_SESSION_COVER_LIMIT = "config_mediaMetadataBitmapMaxSize"
+
+/**
+ * The most this phone's media session keeps of a cover, in pixels: the smaller of the limits the
+ * phone names ([integer] and [dimensionPx] read Android's own resources by name, null for one it
+ * does not have), or null when it names neither.
+ */
+internal fun sessionCoverLimitPx(integer: (String) -> Int?, dimensionPx: (String) -> Int?): Int? =
+    listOfNotNull(integer(ROM_SESSION_COVER_LIMIT), dimensionPx(AOSP_SESSION_COVER_LIMIT))
+        .filter { it > 0 }
+        .minOrNull()
+
+/** [sessionCoverLimitPx] read from Android's own resources, as MediaSession reads it when it is made. */
+@SuppressLint("DiscouragedApi") // Android's own, not public: by name is the only way to read them
+internal fun sessionCoverLimitPx(resources: Resources): Int? = sessionCoverLimitPx(
+    integer = { name ->
+        resources.getIdentifier(name, "integer", "android").takeIf { it != 0 }
+            ?.let { runCatching { resources.getInteger(it) }.getOrNull() }
+    },
+    dimensionPx = { name ->
+        resources.getIdentifier(name, "dimen", "android").takeIf { it != 0 }
+            ?.let { runCatching { resources.getDimensionPixelSize(it) }.getOrNull() }
+    },
+)
+
+/**
  * The addresses to try for the cover handed to the system, best first: its media player in the
  * shade and on the lock screen, the notification, a watch, a car. They all get the one bitmap the
  * session holds, and the system player stretches it across its whole width.
@@ -360,7 +419,8 @@ private const val NO_COVER_NOTE = 0.26f
  * cover: a large dark red logo where the cover should have been (23 Oct 2026).
  */
 internal fun noCover(context: Context, px: Int): Bitmap {
-    val side = px.coerceIn(96, 1024)
+    // never larger than [px], what the session keeps: a stand-in it scales would be freed as a cover is
+    val side = px.coerceIn(1, 1024)
     val (ground, ink) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         context.getColor(android.R.color.system_neutral2_800) to context.getColor(android.R.color.system_neutral2_400)
     } else {

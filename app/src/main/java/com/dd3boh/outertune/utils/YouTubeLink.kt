@@ -38,9 +38,16 @@ sealed interface YouTubeLink {
         /**
          * The share page's site. A link to the page tapped in a chat opens the app (the manifest's
          * verified filter for intertune.app/s), and only the page is a link to open: the rest of
-         * the site is not.
+         * the site is not. Where the address book says the page is, and where it was before a move
+         * (AddressBook.sharePages), each with or without www.: the host, and the page's folders on it.
          */
-        private val SITE_HOSTS = setOf("intertune.app", "www.intertune.app")
+        private fun sharePagesOn(host: String, pages: List<String>): List<List<String>> =
+            pages.mapNotNull { page ->
+                val uri = runCatching { URI(page) }.getOrNull() ?: return@mapNotNull null
+                val site = uri.host?.lowercase() ?: return@mapNotNull null
+                if (host != site && host != "www.$site") null
+                else uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }.map(::decode)
+            }
 
         /**
          * The characters of YouTube's ids. Anything else is not one, and would not survive a route. Nor would the
@@ -77,16 +84,17 @@ sealed interface YouTubeLink {
          * brackets, a full stop), the first address in them that opens something. The whole text was
          * taken for the address, which it is not, and nothing opened and nothing was said.
          */
-        fun parse(text: String): YouTubeLink? {
+        fun parse(text: String, sharePages: List<String> = AddressBook.sharePages): YouTubeLink? {
             val whole = text.trim()
-            return address(whole) ?: LINK_IN_TEXT.findAll(whole).firstNotNullOfOrNull { address(it.value.trimEnd(*SENTENCE_END)) }
+            return address(whole, sharePages)
+                ?: LINK_IN_TEXT.findAll(whole).firstNotNullOfOrNull { address(it.value.trimEnd(*SENTENCE_END), sharePages) }
         }
 
         /** What one address opens, or null. */
-        private fun address(text: String): YouTubeLink? {
+        private fun address(text: String, sharePages: List<String>): YouTubeLink? {
             val uri = runCatching { URI(text) }.getOrNull() ?: return null
             val scheme = uri.scheme?.lowercase()
-            if (scheme in APP_SCHEMES) return youtubeApp(uri.rawSchemeSpecificPart)
+            if (scheme in APP_SCHEMES) return youtubeApp(uri.rawSchemeSpecificPart, sharePages)
             if (scheme != OWN_SCHEME && scheme !in setOf("http", "https")) return null
             val host = uri.host?.lowercase() ?: return null
             val path = uri.rawPath.orEmpty().split('/').filter { it.isNotEmpty() }.map(::decode)
@@ -96,7 +104,7 @@ sealed interface YouTubeLink {
             if (scheme != OWN_SCHEME && host == SHORT_HOST) {
                 return path.singleOrNull()?.takeIf { it.matches(ID) }?.let { Video(it, list) }
             }
-            if (scheme != OWN_SCHEME && host in SITE_HOSTS) return sharePage(path, uri.rawFragment)
+            if (scheme != OWN_SCHEME) sharePagesOn(host, sharePages).takeIf { it.isNotEmpty() }?.let { return sharePage(it, path, uri.rawFragment) }
             if (scheme != OWN_SCHEME && host !in HOSTS) return null
             // On the app's own links the page's name stands where YouTube's host would be.
             val segments = if (scheme == OWN_SCHEME) listOf(host) + path else path
@@ -128,11 +136,11 @@ sealed interface YouTubeLink {
          * The YouTube app's links (vnd.youtube:<id>, vnd.youtube://<id>), which the manifest takes and which opened
          * nothing: the video, or the YouTube address one carries after the scheme.
          */
-        private fun youtubeApp(rest: String?): YouTubeLink? {
+        private fun youtubeApp(rest: String?, sharePages: List<String>): YouTubeLink? {
             val part = rest.orEmpty().removePrefix("//")
             val id = part.substringBefore('?').substringBefore('&').substringBefore('#').substringBefore('/')
             if (id.matches(VIDEO_ID)) return Video(id, null)
-            return if ('/' in part) address("https://$part") else null
+            return if ('/' in part) address("https://$part", sharePages) else null
         }
 
         /**
@@ -142,9 +150,12 @@ sealed interface YouTubeLink {
          * one. The name, the artists, the length and the kind beside them (t=, a=, d=, k=) are for
          * the page to show. With both, it is the song, as on the page.
          */
-        private fun sharePage(path: List<String>, fragment: String?): YouTubeLink? {
-            if (path.size == 3 && path[0] == "s" && path[1] == "v") return path[2].takeIf { it.matches(PAGE_SONG) }?.let { Video(it, null) }
-            if (path != listOf("s")) return null
+        private fun sharePage(pages: List<List<String>>, whole: List<String>, fragment: String?): YouTubeLink? {
+            // The path after the page's own folder (s/ on intertune.app), the longest that fits.
+            val path = pages.sortedByDescending { it.size }.firstOrNull { whole.size >= it.size && whole.subList(0, it.size) == it }
+                ?.let { whole.drop(it.size) } ?: return null
+            if (path.size == 2 && path[0] == "v") return path[1].takeIf { it.matches(PAGE_SONG) }?.let { Video(it, null) }
+            if (path.isNotEmpty()) return null
             // Split before anything is decoded: a name can hold an & or an = of its own.
             val keys = pairs(fragment)
             // The first of a key, as the page's URLSearchParams.get takes it.

@@ -4,6 +4,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.FileInputStream
 import java.util.Properties
+import java.util.zip.ZipFile
 
 
 plugins {
@@ -13,6 +14,8 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.aboutlibraries)
+    // The app's baseline profile: what Android compiles ahead of time. See the baselineProfile block below.
+    id("androidx.baselineprofile")
 }
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -161,6 +164,9 @@ android {
             // What is held back in Unreleased.kt is off. BuildConfig.PREVIEW_FEATURES, and not BuildConfig.DEBUG, is
             // what a held-back flag reads: DEBUG says the build is debuggable, which the Tester app no longer is.
             buildConfigField("boolean", "PREVIEW_FEATURES", "false")
+            // A release build under another name, to time on a test phone beside the apps already there:
+            // -PreleaseAppSuffix=.speed installs as dev.skye.intertune.speed. Without the property nothing changes.
+            providers.gradleProperty("releaseAppSuffix").orNull?.let { applicationIdSuffix = it }
         }
         debug {
             // A debug build under another name for test runs on a phone whose debug app holds another line (the
@@ -342,6 +348,76 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+/**
+ * The app's own baseline profile: the classes and methods its start, its tabs, search, the player, the queue and a long
+ * playlist run, which Android then compiles ahead of time instead of interpreting them. The rules are written by the
+ * generator in :baselineprofile, walked on a device (`./gradlew :app:generateBaselineProfile`, see its build file), kept in
+ * src/main/generated/baselineProfiles: committed, so a build (F-Droid's too) reads them and needs no device.
+ * The APK carries them compiled in assets/dexopt (BaselineProfileTest guards both).
+ */
+baselineProfile {
+    // One profile for every variant: core and full run the same screens.
+    mergeIntoMain = true
+    // Never during a build: a release must build where there is no device.
+    automaticGenerationDuringBuild = false
+    // R8 puts the classes the start needs first in the first dex file (src/main/generated/baselineProfiles/startup-prof.txt):
+    // a start reads fewer pages of it, compiled or not.
+    dexLayoutOptimization = true
+}
+
+androidComponents {
+    // The plugin's own build types, which the generator installs (nonMinifiedRelease) or which time the app
+    // (benchmarkRelease): signed with the machine's debug key, never the release key, whatever a release is signed with.
+    onVariants(selector().withBuildType("nonMinifiedRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+    onVariants(selector().withBuildType("benchmarkRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
+}
+
+/**
+ * Android 15 and later compile an app at its install or update from a profile inside the APK itself
+ * (assets/art-profile/baseline.prof, in Android's own format) when the installer brings none of its own: Play brings
+ * one, GitHub, F-Droid and Obtainium don't. Without it the app runs uncompiled until the phone's idle maintenance,
+ * usually the next night, profileinstaller or not. AGP writes that format already, for its own installs (the dex
+ * metadata for Android 12 and later), but doesn't put it in the APK: this does. Android's side: artd's
+ * copyAndRewriteEmbeddedProfile, which ART Service tries from Android 15 on (Utils.initReferenceProfile). Older
+ * versions get assets/dexopt instead, from profileinstaller on the first start, compiled at the next idle maintenance.
+ */
+abstract class EmbedArtProfile : DefaultTask() {
+    /** AGP's dex metadata for the variant: dex-metadata-map.properties, and a .dm for each range of Android versions. */
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val dexMetadata: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun embed() {
+        val folder = dexMetadata.get().asFile
+        val map = Properties().apply { FileInputStream(folder.resolve("dex-metadata-map.properties")).use { load(it) } }
+        // The one for Android 12 and later, in format 015: the format Android 15 reads.
+        val dm = folder.resolve(map.getProperty("31") ?: throw GradleException("No dex metadata for Android 12 in $folder"))
+        val out = assets.get().asFile.resolve("art-profile")
+        out.deleteRecursively()
+        out.mkdirs()
+        ZipFile(dm).use { zip ->
+            val entry = zip.getEntry("primary.prof") ?: throw GradleException("No primary.prof in $dm")
+            zip.getInputStream(entry).use { input -> out.resolve("baseline.prof").outputStream().use { input.copyTo(it) } }
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        val name = variant.name.replaceFirstChar { it.uppercase() }
+        val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
+            // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
+            dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
+            dependsOn("compile${name}ArtProfile")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
+    }
+}
+
 dependencies {
     implementation(libs.kyant.backdrop)
     implementation(libs.guava)
@@ -449,6 +525,11 @@ dependencies {
 
     // misc
     implementation(libs.aboutlibraries.compose.m3)
+
+    // The baseline profile (baselineProfile block above): installed on the first start by profileinstaller, written by
+    // :baselineprofile. That module is only where the rules come from: nothing of it goes into the app.
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     // sdk24 support
     // Support for N is officially unsupported even it the app should still work. Leave this outside of the version catalog.
