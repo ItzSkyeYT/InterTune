@@ -40,6 +40,7 @@ class LatinLettersSwitchTest {
     @Test
     fun `the lyrics view asks the same, and works the lines out off the main thread`() {
         assertTrue("val tools = latinTools()" in view)
-        assertTrue("withContext(Dispatchers.Default) { LyricsLatin.of(sung, tools) }" in view)
+        // Kana and hangul as they are said with Translate lyrics' flag (LyricsLatin's asSaid).
+        assertTrue("withContext(Dispatchers.Default) { LyricsLatin.of(sung, tools, asSaid = Unreleased.LYRICS_TRANSLATE) }" in view)
     }
 }

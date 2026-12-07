@@ -1182,6 +1182,24 @@ object Unreleased {
     val LYRICS_UNISON = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * Lyrics translated by an AI with the listener's own key (Ti-Die's #177, his yes of 14 Nov 2026; Zahir's request of
+     * 7 Dec 2026 on Discord). Translate lyrics in Settings > Lyrics, off by default, takes an OpenAI-compatible provider
+     * (a preset or an address), a key and a model, and a language, the app's by default (LyricsTranslateRows). A
+     * Translate button left of the lyrics' close and menu buttons then shows each line's translation under it, asked
+     * once per lyrics and language and kept on the phone (lyrics/translate, LyricsTranslateView). The key is sealed by
+     * the phone's keystore in a file of its own, out of the settings, backups and transfers, never logged or shown.
+     * Nothing is sent without the switch, a key and the lyrics on screen. Show in Latin letters also writes づ and ぢ as
+     * they are said, the long vowel mark as a doubled vowel, ジャ as ja, and 밟 as bap (LyricsLatin, HangulLatin: asSaid).
+     *
+     * Without the flag: no row, no button, no menu entry, no request, no file, Latin letters as before. To drop it:
+     * delete lyrics/translate, LyricsTranslateRows.kt and LyricsTranslateView.kt, its lines in Lyrics.kt,
+     * LyricsMenu.kt, LyricFrag.kt and SettingsIndex.kt, its keys in PreferenceKeys.kt, its texts and this flag.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_TRANSLATE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
      * "allow swiping away an entire selection, the same way you'd do with one song"). The picked rows on screen move
      * under the finger as one, each with the bin behind it, and go only when the finger lets go past the line, as one

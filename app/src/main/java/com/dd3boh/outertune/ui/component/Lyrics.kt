@@ -135,6 +135,8 @@ import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.lyrics.LyricsLatin
 import com.dd3boh.outertune.lyrics.latinTools
 import com.dd3boh.outertune.lyrics.LyricsVideoPlan
+import com.dd3boh.outertune.lyrics.translate.LyricsTranslation
+import com.dd3boh.outertune.ui.screens.settings.fragments.LyricsTranslateProviderDialog
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.playback.MusicLevels
@@ -360,9 +362,18 @@ fun Lyrics(
         } else {
             model.unsyncedText.map { it.first }
         }
-        latin = model to withContext(Dispatchers.Default) { LyricsLatin.of(sung, tools) }
+        // With Translate lyrics' flag, kana and hangul as they are said (LyricsLatin's asSaid).
+        latin = model to withContext(Dispatchers.Default) { LyricsLatin.of(sung, tools, asSaid = Unreleased.LYRICS_TRANSLATE) }
     }
     val latinLines = latin?.takeIf { it.first === lyricsModel }?.second
+
+    // Translate lyrics (Unreleased.LYRICS_TRANSLATE): the AI's translation of the lyrics on screen, asked only while
+    // they are seen; null without the flag, the switch or a key (LyricsTranslateView). While it shows, a translation
+    // that came in the file steps aside, so that a line never carries two.
+    val translation = if (Unreleased.LYRICS_TRANSLATE) rememberLyricsTranslation(lyricsModel, mediaMetadata) else null
+    val translatedLines = translation?.lines?.takeIf { it.isNotEmpty() }
+    val translationFade: () -> Float = translation?.fade ?: NoTranslationFade
+    var translateProviderOpen by remember { mutableStateOf(false) }
 
     val textColor = MaterialTheme.colorScheme.secondary
     val prevTextColor = MaterialTheme.colorScheme.primary
@@ -750,6 +761,8 @@ fun Lyrics(
                     items = lines,
                     contentType = { _, _ -> LYRICS_LINE },
                 ) { index, item ->
+                    // A translation that came in the file steps aside while the AI's shows (LYRICS_TRANSLATE).
+                    if (item.isTranslated && translatedLines != null) return@itemsIndexed
                     var lyricFontSizeAdjusted = lyricsFontSize
                     if (item.speaker?.isBackground == true) {
                         lyricFontSizeAdjusted = (lyricFontSizeAdjusted * 0.75).toInt()
@@ -762,6 +775,10 @@ fun Lyrics(
                         if (item.isTranslated) null else latinLines?.let { LyricsLatin.under(item.text, it) }
                     }
                     val latinSize = (lyricFontSizeAdjusted * 0.75).toInt()
+                    // Its translation goes under it and its Latin version, at the same size (LYRICS_TRANSLATE).
+                    val itemTranslation = remember(item.text, item.isTranslated, translatedLines) {
+                        if (item.isTranslated) null else translatedLines?.let { LyricsTranslation.under(item.text, it)?.joinToString("\n") }
+                    }
 
                     // Whether the song is in this line, and whether it is done with it. Worked out
                     // from where the lines are, but kept as those two alone, so that a line is
@@ -968,6 +985,21 @@ fun Lyrics(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
+                            // Its translation stays whole under it too.
+                            itemTranslation?.let { translated ->
+                                LyricsTranslationLine(
+                                    text = translated,
+                                    fontSize = latinSize.sp,
+                                    color = textColor,
+                                    textAlign = when (lyricsTextPosition) {
+                                        LyricsPosition.LEFT -> TextAlign.Left
+                                        LyricsPosition.CENTER -> TextAlign.Center
+                                        LyricsPosition.RIGHT -> TextAlign.Right
+                                    },
+                                    dimmed = 1f,
+                                    fade = translationFade,
+                                )
+                            }
 
 
                         } else { // regular
@@ -1005,6 +1037,20 @@ fun Lyrics(
                                     Modifier.lyricsLineBlur({ lineBlur.value }, lineAlpha, lineColor) { laidOut.value }
                                 }
                             )
+                            itemTranslation?.let { translated ->
+                                LyricsTranslationLine(
+                                    text = translated,
+                                    fontSize = latinSize.sp,
+                                    color = lineColor,
+                                    textAlign = when (lyricsTextPosition) {
+                                        LyricsPosition.LEFT -> TextAlign.Left
+                                        LyricsPosition.CENTER -> TextAlign.Center
+                                        LyricsPosition.RIGHT -> TextAlign.Right
+                                    },
+                                    dimmed = lineAlpha,
+                                    fade = translationFade,
+                                )
+                            }
                         }
                     }
                 }
@@ -1090,6 +1136,8 @@ fun Lyrics(
                     .align(Alignment.BottomEnd)
                     .padding(end = 12.dp, bottom = bottomPadding)
             ) {
+                // Translate lyrics' button, left of the two below, which keep their place (LYRICS_TRANSLATE).
+                if (translation != null) LyricsTranslateButton(translation, textColor)
                 IconButton(
                     onClick = {
                         haptic.tapTick()
@@ -1137,6 +1185,7 @@ fun Lyrics(
                                 picksForVideo = isSynced,
                                 onAdjustTiming = if (isSynced && lyricsSong == mediaMetadata.id) ({ startTiming(mediaMetadata.id) }) else null,
                                 onOtherLyrics = ::forgetTiming,
+                                onTranslateAgain = translation?.again,
                             )
                         }
                     }
@@ -1148,6 +1197,20 @@ fun Lyrics(
                     )
                 }
             }
+
+            // Why the translation did not come, over the foot of the lyrics and clear of the buttons (LYRICS_TRANSLATE).
+            val translateFailure = translation?.failure
+            if (translation != null && translateFailure != null && !picking && !timingOpen) {
+                LyricsTranslateNote(
+                    failure = translateFailure,
+                    onProvider = { translateProviderOpen = true },
+                    onRetry = translation.retry,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = bottomPadding + 48.dp),
+                )
+            }
+            if (translateProviderOpen) LyricsTranslateProviderDialog(onDismiss = { translateProviderOpen = false })
 
             cardLines?.let { chosen ->
                 LyricsCardDialog(

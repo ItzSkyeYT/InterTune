@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +65,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.MultilineLrcKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.extensions.isInternetConnected
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.isNoLyrics
@@ -108,6 +110,8 @@ fun LyricsMenu(
     onAdjustTiming: (() -> Unit)? = null,
     /** The lyrics of the song with this id were replaced: picked in Search, refetched as other lyrics, or deleted. */
     onOtherLyrics: (String) -> Unit = {},
+    /** Asks the AI provider again for the lyrics on screen, which have a translation shown; null otherwise (Unreleased.LYRICS_TRANSLATE). */
+    onTranslateAgain: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
@@ -577,6 +581,14 @@ fun LyricsMenu(
         ) {
             onDismiss()
             onAdjustTiming()
+        }
+        // Translate lyrics: another model, or an answer that went wrong, past the translation kept.
+        if (Unreleased.LYRICS_TRANSLATE && onTranslateAgain != null) GridMenuItem(
+            icon = Icons.Rounded.Translate,
+            title = R.string.lyrics_translate_again,
+        ) {
+            onDismiss()
+            onTranslateAgain()
         }
     }
 }

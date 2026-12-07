@@ -108,6 +108,10 @@ fun ColumnScope.LyricFormatFrag() {
             onCheckedChange = onLyricLatinChange
         )
     }
+    // Translate lyrics, by an AI with the listener's own key, under Show in Latin letters (LyricsTranslateRows).
+    if (Unreleased.LYRICS_TRANSLATE) {
+        LyricsTranslateRows()
+    }
 
 
     /**

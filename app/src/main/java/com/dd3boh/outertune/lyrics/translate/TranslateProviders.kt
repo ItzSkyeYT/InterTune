@@ -1,0 +1,132 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ */
+
+package com.dd3boh.outertune.lyrics.translate
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.util.Locale
+
+/**
+ * A provider with an OpenAI-compatible API, as the AI provider dialog offers it (Unreleased.LYRICS_TRANSLATE).
+ *
+ * @param address where its API is: chat/completions and models are under it.
+ * @param keyPage its page to make a key on, which Get a key opens.
+ * @param keyCheck where a key is checked, for a provider whose list of models answers without one (OpenRouter's).
+ * @param badKeyIs400 it turns a key down with 400 where the others say 401 (Google's).
+ */
+data class TranslateProvider(
+    val id: String,
+    val name: String,
+    val address: String,
+    val keyPage: String,
+    val keyCheck: String? = null,
+    val badKeyIs400: Boolean = false,
+)
+
+/**
+ * The providers offered, and Other address for any other OpenAI-compatible one. The presets are the ones SimpMusic
+ * and Metrolist offer and the big ones a listener is likely to have a key for already; OpenRouter first, as Metrolist
+ * has it, since one key there reaches most models. Plain Kotlin, tested on the JVM.
+ */
+object TranslateProviders {
+    const val OTHER = "other"
+
+    val PRESETS = listOf(
+        TranslateProvider(
+            id = "openrouter",
+            name = "OpenRouter",
+            address = "https://openrouter.ai/api/v1",
+            keyPage = "https://openrouter.ai/settings/keys",
+            // Its models answer without a key: the key is checked here (openrouter.ai/docs, "Limits").
+            keyCheck = "https://openrouter.ai/api/v1/key",
+        ),
+        TranslateProvider("openai", "OpenAI", "https://api.openai.com/v1", "https://platform.openai.com/api-keys"),
+        TranslateProvider(
+            id = "gemini",
+            name = "Google Gemini",
+            address = "https://generativelanguage.googleapis.com/v1beta/openai",
+            keyPage = "https://aistudio.google.com/apikey",
+            badKeyIs400 = true,
+        ),
+        TranslateProvider("groq", "Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
+        TranslateProvider("mistral", "Mistral", "https://api.mistral.ai/v1", "https://console.mistral.ai/api-keys"),
+        TranslateProvider("deepseek", "DeepSeek", "https://api.deepseek.com", "https://platform.deepseek.com/api_keys"),
+    )
+
+    fun byId(id: String): TranslateProvider? = PRESETS.firstOrNull { it.id == id }
+
+    /** Where the requests of the provider [id] go: a preset's address, or [other] for Other address; null for none. */
+    fun addressOf(id: String, other: String): String? =
+        if (id == OTHER) (tidy(other) as? Address.Ok)?.url else byId(id)?.address
+
+    /** What [tidy] made of an address typed for Other address. */
+    sealed interface Address {
+        data class Ok(val url: String) : Address
+
+        /** Not https: plain http is off in the whole app (network_security_config). */
+        data object NotHttps : Address
+
+        data object Invalid : Address
+    }
+
+    /**
+     * An address typed or pasted for Other address, made the one requests go under: spaces and the last slash taken
+     * off, and a pasted chat/completions or models too, which providers' own pages often show whole.
+     */
+    fun tidy(typed: String): Address {
+        val trimmed = typed.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return Address.NotHttps
+        var url = trimmed.trimEnd('/')
+        for (end in listOf("/chat/completions", "/completions", "/models")) {
+            if (url.endsWith(end, ignoreCase = true)) url = url.dropLast(end.length).trimEnd('/')
+        }
+        val parsed = url.toHttpUrlOrNull() ?: return Address.Invalid
+        if (parsed.host.isBlank() || ' ' in url) return Address.Invalid
+        return Address.Ok("https://" + url.substring("https://".length))
+    }
+
+    // Models that cannot answer a chat: embeddings, speech, pictures, moderation. Each starts a word of the model's
+    // name: text-embedding-3-small, tts-1, gpt-image-1, imagen-4.0, omni-moderation-latest.
+    private val NOT_CHAT = listOf(
+        "embed", "tts", "whisper", "transcribe", "dall", "image", "veo", "moderation", "realtime",
+        "audio", "speech", "rerank", "guard", "ocr",
+    )
+
+    private val WORDS = Regex("[^a-z0-9]+")
+
+    /** Whether the model [id] can answer a chat, as far as its name says. */
+    fun forChat(id: String): Boolean =
+        id.lowercase(Locale.ROOT).split(WORDS).none { word -> NOT_CHAT.any { word.startsWith(it) } }
+
+    /**
+     * The models in a provider's answer [json] to GET models, those that can answer a chat, sorted; null when the
+     * answer is no list. Google writes its ids "models/gemini-...", and its chat takes them without that.
+     */
+    fun modelsOf(json: String): List<String>? = runCatching {
+        val list = when (val root: JsonElement = Json.parseToJsonElement(json)) {
+            is JsonObject -> root["data"] as JsonArray
+            // Some OpenAI-compatible servers answer with the bare list.
+            is JsonArray -> root
+            else -> return null
+        }
+        list.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull?.trim()?.removePrefix("models/") }
+            .filter { it.isNotEmpty() && forChat(it) }
+            .distinct()
+            .sortedWith(String.CASE_INSENSITIVE_ORDER)
+    }.getOrNull()
+
+    /** The row's line under AI provider: the provider and the model, "OpenRouter · model". */
+    fun line(id: String, otherAddress: String, model: String): String {
+        val name = byId(id)?.name ?: otherAddress.substringAfter("://").substringBefore('/').ifBlank { id }
+        return "$name · $model"
+    }
+}
