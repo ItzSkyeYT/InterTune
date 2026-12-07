@@ -208,6 +208,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
+import com.dd3boh.outertune.ui.utils.plainPanel
 import com.dd3boh.outertune.ui.utils.STILL_ALPHA
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -1851,14 +1853,18 @@ fun BoxScope.QueueContent(
         }
     }
 
-    // With glass, the list runs on under the bar: it is the picture the bar's pane looks through,
-    // and the bar's height is the room left under its last row. Upright that list is the songs, on
-    // its side the queues, which is what the bar stands under there.
-    val listBackdrop = if (backdrop != null) rememberLayerBackdrop() else null
+    // With Liquid glass on (a backdrop handed in), the list runs on under the bar: it is the picture
+    // the bar's pane looks through, and the bar's height is the room left under its last row.
+    // Upright that list is the songs, on its side the queues, which is what the bar stands under
+    // there. Where the bar stands goes by Liquid glass alone, whatever the pane is drawn as.
+    val listUnderBar = backdrop != null
+    val listBackdrop = if (listUnderBar) rememberLayerBackdrop() else null
     // Battery use on Saver: the pane keeps its shape and place, frosted still, and the list is not
     // recorded for it (LocalGlassStill).
     val glassStill = LocalGlassStill.current
-    val listUnderBar = listBackdrop != null
+    // Liquid glass drawn without the glass (LocalGlassPlain): the same pane in the same place, a plain
+    // panel as the dock is, and the list is not recorded for it either.
+    val glassPlain = LocalGlassPlain.current
     var barHeight by remember { mutableStateOf(0.dp) }
 
 // queue info + player controls
@@ -1886,7 +1892,10 @@ fun BoxScope.QueueContent(
                         Modifier
                             .windowInsetsPadding(barInsets)
                             .padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 8.dp)
-                            .glassPane(paneBackdrop, glassIntensity, barShape, barTint, glassStill, MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp).copy(alpha = STILL_ALPHA))
+                            .then(
+                                if (glassPlain) Modifier.plainPanel(barShape)
+                                else Modifier.glassPane(paneBackdrop, glassIntensity, barShape, barTint, glassStill, MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp).copy(alpha = STILL_ALPHA))
+                            )
                             .clip(barShape)
                             .fillMaxWidth()
                     } else {
@@ -2234,8 +2243,8 @@ fun BoxScope.QueueContent(
                     // As upright: what the pane looks through, the fill in the picture, the pane outside it.
                     .then(
                         if (listBackdrop != null) Modifier
-                            // Not recorded while the glass is still: the pane does not read it then.
-                            .then(if (glassStill) Modifier else Modifier.layerBackdrop(listBackdrop))
+                            // Not recorded while the glass is still, or drawn plain: the pane does not read it then.
+                            .then(if (glassStill || glassPlain) Modifier else Modifier.layerBackdrop(listBackdrop))
                             .background(MaterialTheme.colorScheme.surfaceColorAtElevation(NavigationBarDefaults.Elevation))
                         else Modifier
                     )
@@ -2286,7 +2295,7 @@ fun BoxScope.QueueContent(
                 // pane is not in this column, which a layer's own reader must never be.
                 .then(
                     if (listBackdrop != null) Modifier
-                        .then(if (glassStill) Modifier else Modifier.layerBackdrop(listBackdrop))
+                        .then(if (glassStill || glassPlain) Modifier else Modifier.layerBackdrop(listBackdrop))
                         .background(MaterialTheme.colorScheme.surfaceColorAtElevation(NavigationBarDefaults.Elevation))
                     else Modifier
                 )

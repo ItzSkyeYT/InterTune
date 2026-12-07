@@ -1506,4 +1506,19 @@ object Unreleased {
      * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
      */
     val SETTINGS_COUNT = true
+
+    /**
+     * Liquid glass's layout drawn without the glass, his ask of 21 Nov 2026 (README, After 0.13, his yes that evening). A
+     * switch under Liquid glass in Look and feel, there while Liquid glass is on. On, every panel keeps the place and size
+     * Liquid glass gives it (the floating dock and mini player, the player's bar of five buttons, the queue's bar with the
+     * songs under it) and is drawn as a plain panel in the theme's colours, the song's in the player (plainPanel), the way
+     * Android 11 and 12 draw the dock, on every Android; nothing is recorded for glass (GlassPlaces). Every other glass
+     * piece takes its look with Liquid glass off. The colours behind the player stay, and the intensity still sets them.
+     * Stored under his lane's key (glassLayoutSolid, GLASS_LAYOUT_SOLID of 23 Nov 2026), so his Preview keeps his choice.
+     *
+     * Debug builds only, to be seen and judged from pictures first. Without the flag the switch is never read and Liquid
+     * glass is drawn as today. To drop it: this flag, the row in ThemeFrag and its SETTINGS_INDEX entry, GlassLayoutPlainKey,
+     * LocalGlassPlain and its reads, GlassPlaces' plainSwitch, two strings. plainPanel stays: the plain dock draws with it.
+     */
+    val GLASS_LAYOUT_PLAIN = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 }
