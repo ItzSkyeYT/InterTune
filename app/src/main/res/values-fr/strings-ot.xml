@@ -3403,6 +3403,7 @@
     <string name="filter_episodes" translatable="false">Épisodes</string>
     <string name="podcast_minutes" translatable="false">%1$d min</string>
     <string name="podcast_hours_minutes" translatable="false">%1$d h %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d h</string>
     <string name="podcast_time_left" translatable="false">Il reste %1$s</string>
     <string name="podcast_played" translatable="false">Écouté</string>
     <string name="podcast_mark_played" translatable="false">Marquer comme écouté</string>

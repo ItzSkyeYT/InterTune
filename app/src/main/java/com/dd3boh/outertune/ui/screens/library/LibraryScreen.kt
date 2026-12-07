@@ -328,7 +328,8 @@ fun LibraryScreen(
             else -> LibraryFilter.ALL to stringResource(R.string.home) // there is no all filter, use as null value
         }
     }.filterNot { it.first == LibraryFilter.ALL } +
-        // Podcasts after the others whenever there are podcasts (Unreleased.PODCASTS), not in the chips setting yet.
+        // Podcasts after the others whenever the flag is on (Unreleased.PODCASTS), empty or not, and not in the chips
+        // setting yet: it can't be hidden for now.
         if (Unreleased.PODCASTS) listOf(LibraryFilter.PODCASTS to stringResource(R.string.podcasts)) else emptyList()
 
     val chips = remember { SnapshotStateList<Pair<LibraryFilter, String>>() }

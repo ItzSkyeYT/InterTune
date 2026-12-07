@@ -108,8 +108,10 @@ fun EpisodeListItem(
                     )
                     Spacer(Modifier.width(4.dp))
                 }
+                // Where it stands first, then when it came out: on a narrow line the date is what gets cut, never the
+                // time left ("Il reste 1 h 16 min" at font 1.3).
                 Text(
-                    text = joinByBullet(episode.date, stateLine(state, episode.durationText)),
+                    text = joinByBullet(stateLine(state, episode.durationText), episode.date),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.secondary,
                     maxLines = 1,
@@ -141,9 +143,13 @@ private fun stateLine(state: EpisodeProgress.State, durationText: String?): Stri
     is EpisodeProgress.State.Started -> state.minutesLeft?.let { stringResource(R.string.podcast_time_left, minutesText(it)) } ?: durationText
 }
 
-/** "24 min", "1 hr 16 min": in YouTube's own way in each language. */
+/** "24 min", "1 hr 16 min", "2 hr" on the hour: in YouTube's own way in each language. */
 @Composable
 fun minutesText(minutes: Int): String {
     val (hours, rest) = EpisodeProgress.hoursAndMinutes(minutes)
-    return if (hours > 0) stringResource(R.string.podcast_hours_minutes, hours, rest) else stringResource(R.string.podcast_minutes, rest)
+    return when {
+        hours == 0 -> stringResource(R.string.podcast_minutes, rest)
+        rest == 0 -> stringResource(R.string.podcast_hours, hours)
+        else -> stringResource(R.string.podcast_hours_minutes, hours, rest)
+    }
 }

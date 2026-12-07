@@ -3610,6 +3610,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="filter_episodes" translatable="false">Episodes</string>
     <string name="podcast_minutes" translatable="false">%1$d min</string>
     <string name="podcast_hours_minutes" translatable="false">%1$d hr %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d hr</string>
     <string name="podcast_time_left" translatable="false">%1$s left</string>
     <string name="podcast_played" translatable="false">Played</string>
     <string name="podcast_mark_played" translatable="false">Mark as played</string>

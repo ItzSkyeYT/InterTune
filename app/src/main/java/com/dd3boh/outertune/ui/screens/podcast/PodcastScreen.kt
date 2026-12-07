@@ -81,6 +81,7 @@ import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.FontSizeRange
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
+import com.dd3boh.outertune.ui.component.LoadFailed
 import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
 import com.dd3boh.outertune.ui.component.ScrollToTopManager
 import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
@@ -130,6 +131,7 @@ fun PodcastScreen(
     val episodes by viewModel.episodes.collectAsState()
     val places by viewModel.places.collectAsState()
     val continuation by viewModel.continuation.collectAsState()
+    val moreFailed by viewModel.moreFailed.collectAsState()
     val saved by viewModel.saved.collectAsState()
     val failedKind by viewModel.failedKind.collectAsState()
     // Signed in again from the note: the page the old sign-in failed is asked again.
@@ -285,7 +287,9 @@ fun PodcastScreen(
                 }
                 if (continuation != null) {
                     item(key = "loading") {
-                        ShimmerHost { repeat(2) { ListItemPlaceHolder() } }
+                        // The next hundred did not come: why, and Retry, never loading rows for good.
+                        if (moreFailed) LoadFailed(onRetry = viewModel::retryMore)
+                        else ShimmerHost { repeat(2) { ListItemPlaceHolder() } }
                     }
                 }
             } else if (failedKind != null) {

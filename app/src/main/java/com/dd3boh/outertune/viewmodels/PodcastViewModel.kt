@@ -22,6 +22,7 @@ import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.pages.PodcastEpisode
 import com.zionhuang.innertube.pages.PodcastPage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -63,6 +64,12 @@ class PodcastViewModel @Inject constructor(
     /** Why the first page did not come, when that is clear (WhyStopped), for the page's note with Retry. */
     val failedKind = MutableStateFlow<WhyStopped.Kind?>(null)
 
+    /**
+     * The next hundred did not come: the list's end says so with Retry in place of its loading rows, which otherwise
+     * stayed for as long as the page was open. Not asked again by itself, only by Retry.
+     */
+    val moreFailed = MutableStateFlow(false)
+
     /** Its row when it is in the library on this phone, followed. */
     val saved: StateFlow<PodcastEntity?> = database.podcast(showId)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -95,6 +102,7 @@ class PodcastViewModel @Inject constructor(
         loadJob = viewModelScope.launch(Dispatchers.IO) {
             isLoading.value = true
             failedKind.value = null
+            moreFailed.value = false
             YouTube.podcast(showId)
                 .onSuccess { page ->
                     YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
@@ -113,7 +121,7 @@ class PodcastViewModel @Inject constructor(
 
     /** The next hundred, as the list nears its end. One page at a time. */
     fun loadMore() {
-        if (loadJob?.isActive == true) return
+        if (loadJob?.isActive == true || moreFailed.value) return
         val token = continuation.value ?: return
         val show = podcast.value?.let { PodcastPage.showArtist(showId, it.title) }
         loadJob = viewModelScope.launch(Dispatchers.IO) {
@@ -125,9 +133,21 @@ class PodcastViewModel @Inject constructor(
                     // A page that came back empty ends the list rather than being asked for again and again.
                     continuation.value = page.continuation?.takeIf { page.episodes.isNotEmpty() && it != token }
                 }
-                .onFailure { reportException(it) }
+                .onFailure {
+                    reportException(it)
+                    // Cancelled by the page asked again (another language for YouTube): no failure to show.
+                    if (it is CancellationException) return@onFailure
+                    YouTubeTrouble.failed(it)
+                    moreFailed.value = true
+                }
             isLoading.value = false
         }
+    }
+
+    /** The list end's Retry, after the next hundred did not come. */
+    fun retryMore() {
+        moreFailed.value = false
+        loadMore()
     }
 
     /** Add to library, or take it out: on this phone only, nothing sent to the account. */
