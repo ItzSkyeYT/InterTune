@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -126,6 +127,7 @@ import com.dd3boh.outertune.ui.component.rememberHeaderGone
 import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
+import com.dd3boh.outertune.ui.component.items.LocalPlainHearts
 import com.dd3boh.outertune.ui.component.shimmer.ButtonPlaceholder
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
@@ -155,7 +157,7 @@ import com.dd3boh.outertune.ui.screens.rememberCoverColours
 import com.dd3boh.outertune.ui.screens.rememberCoverPageBackdrop
 import com.dd3boh.outertune.ui.utils.artSizeBucket
 import com.dd3boh.outertune.ui.utils.resize
-import com.dd3boh.outertune.utils.joinByBullet
+import com.dd3boh.outertune.ui.screens.coverFacts
 import com.dd3boh.outertune.ui.screens.CoverColours
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -337,6 +339,8 @@ fun OnlinePlaylistScreen(
     val coverColours = if (Unreleased.COVER_PAGES) rememberCoverColours(playlist?.thumbnail?.resize(100, 100)) else CoverColours.NONE
     val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null
     CoverPageTheme(coverColours.seed) {
+    // Under its big cover, its hearts in the colour of the icons beside them, as #289 asks (LocalPlainHearts).
+    CompositionLocalProvider(LocalPlainHearts provides Unreleased.COVER_PAGES) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -431,7 +435,8 @@ fun OnlinePlaylistScreen(
                             if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border
                         ),
                         contentDescription = likeName(dbPlaylist?.playlist?.bookmarkedAt != null),
-                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current
+                        // In the colour of the icons beside it under the big cover (LocalPlainHearts), else red.
+                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null && !LocalPlainHearts.current) MaterialTheme.colorScheme.error else LocalContentColor.current
                     )
                 }
             }
@@ -651,9 +656,13 @@ fun OnlinePlaylistScreen(
                 },
                 title = playlist.title,
                 byline = if (playlist.author != null) { { authorLine(playlist, MaterialTheme.colorScheme.primary, TextAlign.Center) } } else null,
-                facts = joinByBullet(
-                    playlist.songCountText,
-                    songs.sumOf { (it.duration ?: 0).toLong() }.takeIf { it > 0 && viewModel.continuation == null }?.let { statsFormat.duration(it * 1000L) },
+                // As an album's line, and like it broken only between two facts. The length once every song is loaded.
+                facts = coverFacts(
+                    year = null,
+                    genre = null,
+                    songs = playlist.songCountText,
+                    seconds = if (viewModel.continuation == null) songs.sumOf { (it.duration ?: 0).toLong() } else 0L,
+                    format = statsFormat,
                 ),
                 actions = { playlistActions(playlist) },
                 buttons = { playlistButtons(playlist) },
@@ -921,6 +930,7 @@ fun OnlinePlaylistScreen(
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
                 .align(Alignment.BottomCenter)
         )
+    }
     }
     }
 }

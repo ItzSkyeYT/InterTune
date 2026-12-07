@@ -3605,4 +3605,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- The album pages under a big cover (Unreleased.COVER_PAGES, #289): over each disc's songs on an album of files on more than one, and what TalkBack says on the dot beside one of an album's most played songs. Held from translators until he says yes to the words, French beside them. -->
+    <string name="cover_page_disc" translatable="false">Disc %1$d</string>
+    <string name="cover_page_most_played" translatable="false">One of the most played</string>
 </resources>

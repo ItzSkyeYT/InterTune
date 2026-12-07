@@ -63,6 +63,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -155,6 +156,7 @@ import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.PlaylistThumbnail
 import com.dd3boh.outertune.ui.component.items.SongListItem
+import com.dd3boh.outertune.ui.component.items.LocalPlainHearts
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.dialog.PlaylistCoverEditor
 import com.dd3boh.outertune.ui.dialog.PlaylistCoverSheet
@@ -192,7 +194,7 @@ import com.dd3boh.outertune.ui.screens.StatsFormat
 import com.dd3boh.outertune.ui.screens.headerScrolled
 import com.dd3boh.outertune.ui.screens.rememberCoverColours
 import com.dd3boh.outertune.ui.screens.rememberCoverPageBackdrop
-import com.dd3boh.outertune.utils.joinByBullet
+import com.dd3boh.outertune.ui.screens.coverFacts
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.paneInsets
@@ -608,6 +610,8 @@ fun LocalPlaylistScreen(
     } else CoverColours.NONE
     val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null
     CoverPageTheme(coverColours.seed) {
+    // Under its big cover, the hearts of its rows in the colour of the icons beside them, as #289 asks (LocalPlainHearts).
+    CompositionLocalProvider(LocalPlainHearts provides Unreleased.COVER_PAGES) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1114,6 +1118,7 @@ fun LocalPlaylistScreen(
         )
     }
     }
+    }
 }
 
 
@@ -1351,9 +1356,13 @@ fun LocalPlaylistHeader(
             cover = { side -> cover(side, RoundedCornerShape(ThumbnailCornerRadius * 2)) },
             title = playlist.playlist.name,
             byline = null,
-            facts = joinByBullet(
-                getNSongsString(songs.size, playlist.downloadCount),
-                playlistLength.toLong().takeIf { it > 0 }?.let { format.duration(it * 1000L) },
+            // As an album's line, and like it broken only between two facts.
+            facts = coverFacts(
+                year = null,
+                genre = null,
+                songs = getNSongsString(songs.size, playlist.downloadCount),
+                seconds = playlistLength.toLong(),
+                format = format,
             ),
             actions = actions,
             buttons = playButtons,

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +98,7 @@ import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.SwipeToQueueKey
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.Album
+import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.AsyncImageLocal
@@ -113,6 +116,7 @@ import com.dd3boh.outertune.ui.component.NavigationTitle
 import com.dd3boh.outertune.ui.component.SelectHeader
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.SongListItem
+import com.dd3boh.outertune.ui.component.items.LocalPlainHearts
 import com.dd3boh.outertune.ui.component.items.YouTubeGridItem
 import com.dd3boh.outertune.ui.component.shimmer.ButtonPlaceholder
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
@@ -144,6 +148,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.dd3boh.outertune.ui.utils.artSizeBucket
 import com.dd3boh.outertune.ui.utils.resize
 import com.dd3boh.outertune.utils.AlbumPopular
+import com.dd3boh.outertune.utils.AlbumNumbers
 import com.dd3boh.outertune.utils.getThumbnailModel
 import kotlinx.coroutines.delay
 
@@ -193,6 +198,13 @@ fun AlbumScreen(
     // Signed in again from the note: the album the old sign-in failed is asked again.
     RetryWhenSignInChanges(failed = failedKind != null, retry = viewModel::retry)
 
+    // Under its big cover (Unreleased.COVER_PAGES): the songs with their numbers, a file's own, and a heading over each
+    // disc of an album of files on more than one (AlbumNumbers).
+    val rows = remember(albumWithSongs) {
+        if (!Unreleased.COVER_PAGES) emptyList<AlbumNumbers.Row>()
+        else AlbumNumbers.rows(albumWithSongs?.songs.orEmpty().map { AlbumNumbers.Track(it.song.isLocal, it.song.trackNumber, it.song.discNumber) })
+    }
+
     // The song a link opened the album on (youtubeNavigator): brought into view once, under the
     // header and a third of the way down, and lit for a moment, so it is clear which one it was.
     var shownDone by rememberSaveable { mutableStateOf(false) }
@@ -201,7 +213,9 @@ fun AlbumScreen(
         val index = albumWithSongs?.songs?.indexOfFirst { it.id == viewModel.shownSong } ?: -1
         if (shownDone || index < 0) return@LaunchedEffect
         shownDone = true
-        state.animateScrollToItem(index + 1, -state.layoutInfo.viewportSize.height / 3)
+        // Its row in the list, after the header, and under its big cover after the disc headings above it too.
+        val item = if (Unreleased.COVER_PAGES) rows.indexOfFirst { it is AlbumNumbers.Row.Song && it.index == index } else index
+        state.animateScrollToItem(item + 1, -state.layoutInfo.viewportSize.height / 3)
         shownLight.snapTo(1f)
         delay(1200)
         shownLight.animateTo(0f, tween(900))
@@ -275,7 +289,8 @@ fun AlbumScreen(
             Icon(
                 painter = painterResource(if (albumWithSongsLocal.album.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
                 contentDescription = likeName(albumWithSongsLocal.album.bookmarkedAt != null),
-                tint = if (albumWithSongsLocal.album.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current
+                // In the colour of the download and the menu beside it under the big cover (LocalPlainHearts), else red.
+                tint = if (albumWithSongsLocal.album.bookmarkedAt != null && !LocalPlainHearts.current) MaterialTheme.colorScheme.error else LocalContentColor.current
             )
         }
 
@@ -490,7 +505,8 @@ fun AlbumScreen(
     }
 
     // #289's way (Unreleased.COVER_PAGES): the cover big and centred, then the title, the artists, the year, the genre
-    // when the files say it and the album's length, the buttons under them.
+    // when the files say it, the songs (with how many are downloaded, as the old header had them) and the album's
+    // length, the buttons under them.
     val configuration = LocalConfiguration.current
     val statsFormat = remember(configuration) { StatsFormat(context.resources, configuration.locales[0], false) }
     val bigHeader: @Composable (AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
@@ -524,6 +540,7 @@ fun AlbumScreen(
                 // Only files say a genre: YouTube Music's album page has none.
                 genre = songs.flatMap { song -> song.genre.orEmpty().map { it.title } }
                     .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+                songs = getNSongsString(album.songCount, albumWithSongsLocal.downloadCount),
                 seconds = songs.sumOf { it.song.duration.coerceAtLeast(0).toLong() },
                 format = statsFormat,
             ),
@@ -552,6 +569,10 @@ fun AlbumScreen(
     }
     // A picture behind the page: its rows are then drawn on nothing.
     val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null
+    // Room for the album's widest number at the phone's text size, the same on every row so the titles line up.
+    val numberWidth = if (Unreleased.COVER_PAGES) {
+        rememberNumberWidth(rows.maxOfOrNull { (it as? AlbumNumbers.Row.Song)?.number ?: 0 } ?: 0)
+    } else 0.dp
 
     val listContent: LazyListScope.() -> Unit = {
         val albumWithSongsLocal = albumWithSongs
@@ -578,10 +599,8 @@ fun AlbumScreen(
             }
 
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
-            itemsIndexed(
-                items = albumWithSongs!!.songs,
-                key = { _, song -> song.id }
-            ) { index, song ->
+            // The song at [index] in the album's order, with its [number] beside it under the big cover.
+            val songRow: @Composable LazyItemScope.(index: Int, song: Song, number: Int?) -> Unit = { index, song, number ->
                 SongListItem(
                     song = song,
                     albumIndex = index + 1,
@@ -622,10 +641,11 @@ fun AlbumScreen(
                     leading = if (Unreleased.COVER_PAGES) {
                         {
                             TrackNumber(
-                                number = index + 1,
+                                number = number,
                                 mark = AlbumPopular.mark(song.song.liked, song.song.inLibrary != null, song.song.isLocal, index in picks),
                                 isActive = song.id == mediaMetadata?.id,
                                 isPlaying = song.id == mediaMetadata?.id && isPlaying,
+                                numberWidth = numberWidth,
                             )
                         }
                     } else null,
@@ -641,6 +661,26 @@ fun AlbumScreen(
                             else Modifier
                         )
                 )
+            }
+            if (Unreleased.COVER_PAGES) {
+                // Each song with its number, a file's own, and over each disc of an album of files on more than one its
+                // heading, an item of its own that is not a song to pick (AlbumNumbers).
+                val songs = albumWithSongsLocal.songs
+                for (row in rows) when (row) {
+                    is AlbumNumbers.Row.Disc -> item(key = "disc-${row.disc}", contentType = "disc heading") {
+                        DiscHeading(row.disc, Modifier.animateItem())
+                    }
+                    is AlbumNumbers.Row.Song -> songs.getOrNull(row.index)?.let { song ->
+                        item(key = song.id) { songRow(row.index, song, row.number) }
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = albumWithSongs!!.songs,
+                    key = { _, song -> song.id }
+                ) { index, song ->
+                    songRow(index, song, index + 1)
+                }
             }
 
             shelf?.let { shelf ->
@@ -801,9 +841,12 @@ fun AlbumScreen(
         val colours = rememberCoverColours(cover)
         val playingHere = mediaMetadata?.takeIf { playing -> albumWithSongs?.songs?.any { it.id == playing.id } == true }
         CoverPageTheme(colours.seed) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                CoverPageBackground(backdrop, colours, { state.headerScrolled() }, playingHere)
-                page()
+            // Its hearts in the colour of the icons beside them, as #289 asks (LocalPlainHearts).
+            CompositionLocalProvider(LocalPlainHearts provides Unreleased.COVER_PAGES) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                    CoverPageBackground(backdrop, colours, { state.headerScrolled() }, playingHere)
+                    page()
+                }
             }
         }
     } else {

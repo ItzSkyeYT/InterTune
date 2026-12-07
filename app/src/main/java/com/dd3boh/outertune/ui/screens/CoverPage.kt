@@ -55,12 +55,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,6 +81,7 @@ import coil3.request.transformations
 import coil3.toBitmap
 import com.dd3boh.outertune.LocalBatteryMode
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.DEFAULT_PLAYER_BACKGROUND
 import com.dd3boh.outertune.constants.DarkMode
 import com.dd3boh.outertune.constants.DarkModeKey
@@ -108,7 +115,7 @@ import com.dd3boh.outertune.ui.utils.CoverBlur
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
 import com.dd3boh.outertune.utils.AlbumPopular
 import com.dd3boh.outertune.utils.coilCoroutine
-import com.dd3boh.outertune.utils.joinByBullet
+import com.dd3boh.outertune.utils.joinFacts
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import kotlinx.coroutines.withContext
@@ -139,6 +146,30 @@ data class CoverColours(val seed: Color?, val gradient: List<Color>) {
     }
 }
 
+/**
+ * The colours of the last [kept] covers whose pages were opened, for the app's run (nothing on disk), so that a page you
+ * go back to or open again has its colours from its first frame. Read before the picture is, they spare it the theme
+ * change that came a moment later, which rebuilds the whole page and showed the app's own colours first.
+ */
+class CoverColoursMemory(private val kept: Int = 32) {
+    private val colours = object : LinkedHashMap<Any, CoverColours>(kept, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Any, CoverColours>?): Boolean = size > kept
+    }
+
+    @Synchronized
+    operator fun get(cover: Any): CoverColours? = colours[cover]
+
+    @Synchronized
+    operator fun set(cover: Any, value: CoverColours) {
+        colours[cover] = value
+    }
+
+    companion object {
+        /** The app's, kept for its run. */
+        val app = CoverColoursMemory()
+    }
+}
+
 /** The dark theme as the app has it: the setting, or the phone's, and always on Battery use's Saver (BatteryUse.darkTheme). */
 @Composable
 private fun rememberAppDark(): Boolean {
@@ -149,23 +180,32 @@ private fun rememberAppDark(): Boolean {
 
 /**
  * [cover]'s colours, from its 100 px picture as the app takes the playing song's: the theme's colour as MainActivity
- * reads it and the gradient's as the player does. None with Dynamic theme off, and none until the picture is there.
+ * reads it and the gradient's as the player does. None with Dynamic theme off. A cover seen before in this run has
+ * them from the first frame (CoverColoursMemory); another, once its picture is there. They are read again each time,
+ * so a cover whose picture changed takes its new ones.
  */
 @Composable
 fun rememberCoverColours(cover: Any?): CoverColours {
     val context = LocalContext.current
     val dynamic by rememberPreference(DynamicThemeKey, defaultValue = true)
-    var colours by remember(cover) { mutableStateOf(CoverColours.NONE) }
+    var colours by remember(cover, dynamic) {
+        mutableStateOf(cover?.takeIf { dynamic }?.let { CoverColoursMemory.app[it] } ?: CoverColours.NONE)
+    }
     LaunchedEffect(cover, dynamic) {
         if (!dynamic || cover == null) {
             colours = CoverColours.NONE
             return@LaunchedEffect
         }
-        colours = withContext(coilCoroutine) {
+        val read = withContext(coilCoroutine) {
             val bitmap = context.imageLoader.execute(
                 ImageRequest.Builder(context).data(cover).allowHardware(false).build()
             ).image?.toBitmap()
-            if (bitmap == null) CoverColours.NONE else CoverColours(bitmap.extractThemeSource(), bitmap.extractGradientColors())
+            bitmap?.let { CoverColours(it.extractThemeSource(), it.extractGradientColors()) }
+        }
+        // A picture that can't be read now (offline, say) keeps the colours remembered for it, if it has any.
+        if (read != null) {
+            colours = read
+            CoverColoursMemory.app[cover] = read
         }
     }
     return colours
@@ -377,7 +417,8 @@ private fun bigCoverSide(width: Dp): Dp {
 /**
  * The head of an album's or a playlist's page under its big cover (#289): the cover big and centred ([cover], told its
  * side), then the [title], the [byline] (the artists, the author), the [facts] line, the page's own buttons in a row
- * ([actions]: like, download, its menu), and Play and Shuffle ([buttons]) as the page draws them.
+ * ([actions]: like, download, its menu), what the page keeps above Play ([aboveButtons]: the favourite artists' list's
+ * switch), and Play and Shuffle ([buttons]) as the page draws them.
  */
 @Composable
 fun BigCoverHeader(
@@ -388,6 +429,7 @@ fun BigCoverHeader(
     actions: @Composable RowScope.() -> Unit,
     buttons: @Composable RowScope.() -> Unit,
     modifier: Modifier = Modifier,
+    aboveButtons: @Composable ColumnScope.() -> Unit = {},
     below: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(
@@ -429,6 +471,7 @@ fun BigCoverHeader(
             content = actions,
         )
         Spacer(Modifier.height(8.dp))
+        aboveButtons()
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -489,37 +532,92 @@ fun BigCover(small: Any?, sharp: Any?, side: Dp, placeholder: (@Composable () ->
     }
 }
 
-/** The facts under a page's title: the year, the genre when known, the length (StatsFormat's words for it). */
-fun coverFacts(year: Int?, genre: String?, seconds: Long, format: StatsFormat?): String =
-    joinByBullet(year?.toString(), genre, if (seconds > 0 && format != null) format.duration(seconds * 1000L) else null)
+/**
+ * The picture of a list the app makes itself (Liked songs, Downloaded, the favourite artists' list), which has no cover:
+ * its [icon] drawn big on its tile, [side] square, as the Library draws it small. For BigCover's placeholder.
+ */
+@Composable
+fun ListPictureTile(icon: ImageVector, side: Dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(side)
+            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = LocalContentColor.current.copy(alpha = 0.8f),
+            modifier = Modifier.size(side / 2),
+        )
+    }
+}
+
+/**
+ * The facts under a page's title, in #289's order: the year, the genre when known, then as on a playlist's line its
+ * [songs] (with how many are downloaded) and its length (StatsFormat's words for it). The line breaks only between two
+ * facts (joinFacts).
+ */
+fun coverFacts(year: Int?, genre: String?, songs: String?, seconds: Long, format: StatsFormat?): String =
+    joinFacts(year?.toString(), genre, songs, if (seconds > 0 && format != null) format.duration(seconds * 1000L) else null)
 
 /** What stands in a song's row in place of its cover on an album's page: the mark beside its number (TrackNumber). */
 private val MarkWidth = 14.dp
 private val NumberWidth = 30.dp
 
+/** Where a row's content starts: the list item's own padding (8 dp) and its picture's (6 dp). */
+private val RowContentStart = 14.dp
+
 /**
- * In place of a song's cover on an album's page under its big cover: its [mark] (AlbumPopular.Mark: the heart, the
- * library mark or the dot, all in one colour, as #289 asks for the heart), then its [number], or the playing bars while
- * it is the song playing.
+ * The width of the numbers beside an album's songs: [NumberWidth], or more where the album's [widest] number needs it
+ * at a large text size, so that no number is cut and every title still starts on the same line.
  */
 @Composable
-fun TrackNumber(number: Int, mark: AlbumPopular.Mark, isActive: Boolean, isPlaying: Boolean) {
+fun rememberNumberWidth(widest: Int): Dp {
+    val style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(widest, style, density) {
+        // Each digit is as wide as any other in "tnum", so a row of zeros is as wide as any number of that length.
+        val zeros = "0".repeat(widest.coerceAtLeast(1).toString().length)
+        val measured = with(density) { measurer.measure(zeros, style).size.width.toDp() }
+        maxOf(NumberWidth, measured + 8.dp)
+    }
+}
+
+/**
+ * In place of a song's cover on an album's page under its big cover: its [mark] (AlbumPopular.Mark: the heart, the
+ * library mark or the dot, all in one colour, as #289 asks for the heart), then its [number] (none for a file with no
+ * number of its own: AlbumNumbers), or the playing bars while it is the song playing. [numberWidth]: the album's, from
+ * rememberNumberWidth.
+ */
+@Composable
+fun TrackNumber(number: Int?, mark: AlbumPopular.Mark, isActive: Boolean, isPlaying: Boolean, numberWidth: Dp = NumberWidth) {
     val tint = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .width(MarkWidth + NumberWidth)
+            .width(MarkWidth + numberWidth)
             .height(ListThumbnailSize)
     ) {
         Box(Modifier.width(MarkWidth), contentAlignment = Alignment.Center) {
             when (mark) {
                 AlbumPopular.Mark.HEART -> Icon(Icons.Rounded.Favorite, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
                 AlbumPopular.Mark.LIBRARY -> Icon(Icons.Rounded.LibraryAddCheck, contentDescription = null, tint = tint, modifier = Modifier.size(14.dp))
-                AlbumPopular.Mark.DOT -> Box(Modifier.size(6.dp).background(tint, CircleShape))
+                AlbumPopular.Mark.DOT -> {
+                    // Heard with the row by TalkBack, which has no dot to see.
+                    val said = stringResource(R.string.cover_page_most_played)
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .background(tint, CircleShape)
+                            .semantics { contentDescription = said }
+                    )
+                }
                 AlbumPopular.Mark.NONE -> {}
             }
         }
-        Box(Modifier.width(NumberWidth), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(numberWidth), contentAlignment = Alignment.Center) {
             if (isActive) {
                 PlayingIndicator(
                     color = MaterialTheme.colorScheme.primary,
@@ -527,14 +625,34 @@ fun TrackNumber(number: Int, mark: AlbumPopular.Mark, isActive: Boolean, isPlayi
                     barWidth = 3.dp,
                     isPlaying = isPlaying,
                 )
-            } else {
+            } else if (number != null) {
                 Text(
                     text = number.toString(),
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                     color = tint,
                     maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
     }
+}
+
+/**
+ * Over the songs of one disc of an album of files on more than one ("Disc 2"), as Apple Music heads them: a quiet label
+ * in the numbers' colour, starting where the rows' marks and numbers start. A heading for TalkBack too.
+ */
+@Composable
+fun DiscHeading(disc: Int, modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.cover_page_disc, disc),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = RowContentStart, end = RowContentStart, top = 12.dp, bottom = 4.dp)
+            .semantics { heading() }
+    )
 }
