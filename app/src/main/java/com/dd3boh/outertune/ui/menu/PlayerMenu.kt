@@ -1,5 +1,7 @@
 package com.dd3boh.outertune.ui.menu
 
+import com.dd3boh.outertune.podcasts.Episodes
+
 import com.dd3boh.outertune.constants.PlayerButtonsStyleKey
 import com.dd3boh.outertune.constants.PlayerButtonsStyle
 import com.dd3boh.outertune.constants.PlayerPinsKey
@@ -191,6 +193,10 @@ fun PlayerMenu(
     val castLook = if (castInMenu) rememberCastLook() else null
 
     val playerConnection = LocalPlayerConnection.current ?: return
+    // A podcast episode (Unreleased.PODCASTS): the player's tools stay, and an episode's own entries take the song's,
+    // played and marked, never liked, kept, put in a playlist, downloaded or made a radio.
+    val episode = Unreleased.PODCASTS && playerConnection.service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)
+    val episodePlayed by rememberEpisodePlayed(mediaMetadata.id)
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
     val currentFormatState = remember(mediaMetadata.id) { database.format(mediaMetadata.id) }.collectAsState(initial = null)
     val currentFormat = currentFormatState.value
@@ -341,7 +347,9 @@ fun PlayerMenu(
             },
             trailingContent = {
                 IconButton(
-                    onClick = { likeFromQueue(database, playerConnection, mediaMetadata) }
+                    onClick = { likeFromQueue(database, playerConnection, mediaMetadata) },
+                    // Greyed in its place on an episode, as the player's own hearts are.
+                    enabled = !episode,
                 ) {
                     Icon(
                         painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
@@ -393,7 +401,7 @@ fun PlayerMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        if (!mediaMetadata.isLocal)
+        if (!mediaMetadata.isLocal && !episode)
             GridMenuItem(
                 icon = Icons.Rounded.Radio,
                 title = R.string.start_radio
@@ -407,12 +415,13 @@ fun PlayerMenu(
         ) {
             showChooseQueueDialog = true
         }
-        GridMenuItem(
-            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-            title = R.string.add_to_playlist
-        ) {
-            showChoosePlaylistDialog = true
-        }
+        if (!episode)
+            GridMenuItem(
+                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                title = R.string.add_to_playlist
+            ) {
+                showChoosePlaylistDialog = true
+            }
         // Only when there is somewhere to remove it from. With one playlist it acts straight away;
         // with several it has to ask, because guessing which one somebody meant would be a silent
         // edit to a playlist they were not looking at.
@@ -429,7 +438,7 @@ fun PlayerMenu(
                 }
             }
         }
-        if (!mediaMetadata.isLocal)
+        if (!mediaMetadata.isLocal && !episode)
             DownloadGridMenu(
                 localDateTime = download,
                 onDownload = {
@@ -443,7 +452,13 @@ fun PlayerMenu(
                     downloadUtil.removeDownload(mediaMetadata.id)
                 }
             )
-        if (librarySong?.song?.inLibrary != null && !librarySong!!.song.isLocal) {
+        if (episode) {
+            // Its own two in place of the library's: Mark as played or unplayed, and its podcast in place of its artist.
+            episodeMarkItem(episodePlayed) { mark ->
+                playerConnection.markEpisode(mediaMetadata.id, Episodes.showOf(mediaMetadata), mark)
+                onDismiss()
+            }
+        } else if (librarySong?.song?.inLibrary != null && !librarySong!!.song.isLocal) {
             GridMenuItem(
                 icon = Icons.Rounded.LibraryAddCheck,
                 title = R.string.remove_from_library,
@@ -465,7 +480,13 @@ fun PlayerMenu(
                 }
             }
         }
-        if (artists.isNotEmpty()) {
+        if (episode) {
+            goToPodcastItem(mediaMetadata) { route ->
+                navController.navigate(route)
+                playerBottomSheetState.collapseSoft()
+                onDismiss()
+            }
+        } else if (artists.isNotEmpty()) {
             GridMenuItem(
                 icon = R.drawable.artist,
                 title = R.string.view_artist,
@@ -495,8 +516,11 @@ fun PlayerMenu(
                 icon = Icons.Rounded.Share,
                 title = R.string.share
             ) {
-                ActivityLog.note(context, database, mediaMetadata.id, SignalKind.SHARE)
-                shareLink(ShareLinks.song(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.map { it.name }, mediaMetadata.duration, mediaMetadata.album != null), onDismiss)
+                // An episode's own link, noted nowhere (Unreleased.PODCASTS).
+                if (episode) shareLink(episodeLink(mediaMetadata), onDismiss) else {
+                    ActivityLog.note(context, database, mediaMetadata.id, SignalKind.SHARE)
+                    shareLink(ShareLinks.song(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.map { it.name }, mediaMetadata.duration, mediaMetadata.album != null), onDismiss)
+                }
             }
         // A local file's folder, in the file manager (#150).
         if (mediaMetadata.isLocal && !mediaMetadata.localPath.isNullOrBlank())

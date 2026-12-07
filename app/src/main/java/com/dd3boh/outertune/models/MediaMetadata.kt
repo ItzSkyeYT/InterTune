@@ -32,7 +32,13 @@ data class MediaMetadata(
     val liked: Boolean = false,
     val composeUidWorkaround: Double = Math.random(), // compose will crash without this hax
 
-    var shuffleIndex: Int = -1
+    var shuffleIndex: Int = -1,
+    /**
+     * A podcast episode (Unreleased.PODCASTS), as the list it was picked from said: its place is kept, and nothing of
+     * it goes to the listen log, the engine or anyone outside. A song's row does not keep it, so the service also
+     * knows an episode from its own table and from the stream's answer (playback/Episodes.kt).
+     */
+    val isEpisode: Boolean = false,
 ) : Serializable {
     data class Artist(
         val id: String?,
@@ -181,5 +187,6 @@ fun SongItem.toMediaMetadata() = MediaMetadata(
         )
     },
     genre = null,
-    setVideoId = setVideoId
+    setVideoId = setVideoId,
+    isEpisode = isEpisode,
 )

@@ -9,7 +9,9 @@ package com.dd3boh.outertune.ui.screens.search
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_EPISODE
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
 import org.junit.Assert.assertEquals
@@ -37,6 +39,14 @@ class SearchFiltersTest {
             assertEquals(filter, SearchFilters.of(name))
         }
         assertEquals(chips.size, chips.mapNotNull(SearchFilters::nameOf).toSet().size)
+    }
+
+    @Test
+    fun `Podcasts and Episodes go into a route by name too, in the debug app (Unreleased_PODCASTS)`() {
+        for ((filter, name) in listOf(FILTER_PODCAST to "podcasts", FILTER_EPISODE to "episodes")) {
+            assertEquals(name, SearchFilters.nameOf(filter))
+            assertEquals(filter, SearchFilters.of(name))
+        }
     }
 
     @Test

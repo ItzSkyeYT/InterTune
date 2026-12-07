@@ -123,6 +123,12 @@ fun SongMenu(
     val clipboardManager = LocalClipboard.current
     val playerConnection = LocalPlayerConnection.current ?: return
 
+    // A podcast episode has its own menu (Unreleased.PODCASTS): played and marked, never liked, kept or downloaded.
+    if (Unreleased.PODCASTS && playerConnection.service.episodes.isEpisode(originalSong.id)) {
+        EpisodeMenu(originalSong.toMediaMetadata(), navController, onDismiss)
+        return
+    }
+
     val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
 
     /**

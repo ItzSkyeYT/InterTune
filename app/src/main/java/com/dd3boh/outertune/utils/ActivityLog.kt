@@ -6,6 +6,9 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.podcasts.Episodes
+
 import android.content.Context
 import android.util.Log
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
@@ -22,6 +25,8 @@ import java.time.LocalDateTime
  */
 object ActivityLog {
     fun note(context: Context, database: MusicDatabase, songId: String, kind: Int, value: Float = 0f) {
+        // Nothing done about a podcast episode teaches the engine (Unreleased.PODCASTS).
+        if (Unreleased.PODCASTS && Episodes.isKnown(songId)) return
         if (context.dataStore.get(PauseListenHistoryKey, false)) return
         database.query {
             runCatching { noteSignal(songId, kind, value) }
@@ -47,6 +52,8 @@ object ActivityLog {
      * tied to a listen: the songs are only going into the queue. Under the same switch as [note].
      */
     fun noteAll(context: Context, database: MusicDatabase, songIds: List<String>, kind: Int) {
+        // Not a podcast episode's (Unreleased.PODCASTS), as in [note].
+        val songIds = if (Unreleased.PODCASTS) songIds.filterNot(Episodes::isKnown) else songIds
         if (songIds.isEmpty() || context.dataStore.get(PauseListenHistoryKey, false)) return
         val at = System.currentTimeMillis()
         val together = songIds.size.toFloat()

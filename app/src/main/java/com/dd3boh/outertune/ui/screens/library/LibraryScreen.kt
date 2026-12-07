@@ -313,6 +313,7 @@ fun LibraryScreen(
         LibraryFilter.SONGS -> stringResource(R.string.songs)
         LibraryFilter.FOLDERS -> stringResource(R.string.folders)
         LibraryFilter.CACHED -> stringResource(R.string.filter_cached)
+        LibraryFilter.PODCASTS -> stringResource(R.string.podcasts)
         LibraryFilter.ALL -> ""
     }
 
@@ -326,7 +327,9 @@ fun LibraryScreen(
             LibraryFilter.FOLDERS -> LibraryFilter.FOLDERS to stringResource(R.string.folders)
             else -> LibraryFilter.ALL to stringResource(R.string.home) // there is no all filter, use as null value
         }
-    }.filterNot { it.first == LibraryFilter.ALL }
+    }.filterNot { it.first == LibraryFilter.ALL } +
+        // Podcasts after the others whenever there are podcasts (Unreleased.PODCASTS), not in the chips setting yet.
+        if (Unreleased.PODCASTS) listOf(LibraryFilter.PODCASTS to stringResource(R.string.podcasts)) else emptyList()
 
     val chips = remember { SnapshotStateList<Pair<LibraryFilter, String>>() }
 
@@ -455,6 +458,11 @@ fun LibraryScreen(
         }
     }
 
+    // A Podcasts chip kept from a build with podcasts, in one without them (Unreleased.PODCASTS): the Library as a whole.
+    LaunchedEffect(filter) {
+        if (!Unreleased.PODCASTS && filter == LibraryFilter.PODCASTS) filter = LibraryFilter.ALL
+    }
+
     // scroll to top
     LaunchedEffect(scrollToTop?.value) {
         if (scrollToTop?.value == true) {
@@ -515,6 +523,14 @@ fun LibraryScreen(
                     scrollBehavior,
                     filterContent = filterContent
                 )
+
+            // Never kept without the flag: see the effect above.
+            LibraryFilter.PODCASTS -> if (Unreleased.PODCASTS) {
+                LibraryPodcastsScreen(
+                    navController,
+                    libraryFilterContent = filterContent
+                )
+            }
 
             LibraryFilter.ALL -> {
                 when (viewType) {

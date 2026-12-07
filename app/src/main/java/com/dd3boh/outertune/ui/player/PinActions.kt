@@ -91,6 +91,7 @@ import com.dd3boh.outertune.utils.getDownloadState
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.Toaster
 import com.zionhuang.innertube.YouTube
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import java.time.LocalDateTime
 
@@ -186,6 +187,9 @@ internal fun pinOffered(pin: PlayerPin): Boolean = when (pin) {
     PlayerPin.CAST -> Unreleased.CASTING
     else -> true
 }
+
+/** The pins that cannot act for a podcast episode, played and marked, never made a radio, downloaded, kept or put in a playlist. */
+private val NOT_FOR_EPISODES = setOf(PlayerPin.RADIO, PlayerPin.DOWNLOAD, PlayerPin.LIBRARY, PlayerPin.ADD_TO_PLAYLIST, PlayerPin.REMOVE_FROM_PLAYLIST)
 
 /**
  * The menu's entries for the player's pinned buttons, watching in the database only what one of
@@ -315,11 +319,16 @@ internal fun rememberPinActions(
     }
 
     val local = mediaMetadata?.isLocal == true
+    // A podcast episode (Unreleased.PODCASTS): no radio, download, library or playlist for one, its pins greyed in place.
+    val noEpisode = remember { MutableStateFlow(false) }
+    val isEpisode by (playerConnection?.isEpisode ?: noEpisode).collectAsState()
     // A button that cannot act for this song keeps its place, greyed: hidden, it left a gap that moved the row from
     // song to song, and Niko took six pins for broken on a local song (#testers, 18 Nov 2026).
     val why: (PlayerPin) -> Int? = { pin ->
         // With no song there is none to say anything of: "Not for a local file" was said then (review of 29 Nov 2026).
-        if (mediaMetadata == null) null else when (pin) {
+        if (mediaMetadata == null) null
+        else if (isEpisode && pin in NOT_FOR_EPISODES) R.string.pin_not_for_episode
+        else when (pin) {
             PlayerPin.SHARE, PlayerPin.RADIO, PlayerPin.DOWNLOAD, PlayerPin.LIBRARY -> R.string.pin_not_for_local.takeIf { local }
             PlayerPin.ALBUM -> when {
                 local -> R.string.pin_not_for_local

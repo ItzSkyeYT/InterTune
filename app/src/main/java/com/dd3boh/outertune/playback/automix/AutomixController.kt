@@ -141,6 +141,8 @@ class AutomixController(
     private val loadPace: () -> AutomixPace? = { null },
     /** Keeps this phone's pace for the next start. Blocking, so called on IO. */
     private val savePace: (AutomixPace) -> Unit = {},
+    /** Whether a song is a podcast episode, which no change is mixed into or out of (AutomixGuards.Snapshot.episode). */
+    private val episode: (String) -> Boolean = { false },
 ) : Player.Listener, AutomixAudioProcessor.Events {
 
     /**
@@ -1506,6 +1508,7 @@ class AutomixController(
             ambience = c.ambience,
             ffmpeg = c.ffmpeg,
             sleepTimer = c.sleepTimer,
+            episode = episode(t.a.id) || t.b?.id?.let(episode) == true,
         )
     }
 

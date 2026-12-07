@@ -95,6 +95,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.GridThumbnailHeight
 import com.dd3boh.outertune.constants.ListItemHeight
 import com.dd3boh.outertune.constants.ListThumbnailSize
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.RecentActivityEntity
@@ -549,7 +550,11 @@ fun YouTubeListItem(
     ListItem(
         title = item.title,
         subtitle = when (item) {
-            is SongItem -> joinByBullet(
+            // A podcast episode by when it came out and its show, as YouTube Music lists one (Unreleased.PODCASTS).
+            is SongItem -> if (Unreleased.PODCASTS && item.isEpisode) joinByBullet(
+                item.published,
+                item.artists.joinToString { it.name }
+            ) else joinByBullet(
                 item.artists.joinToString { it.name },
                 makeTimeString(item.duration?.times(1000L))
             )

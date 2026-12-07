@@ -12,6 +12,7 @@ import com.dd3boh.outertune.constants.HideExplicitKey
 import com.dd3boh.outertune.constants.HideVideoSongsKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.zionhuang.innertube.models.AlbumItem
+import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.pages.ArtistPage
@@ -44,15 +45,22 @@ data class ContentFilter(
     val videoSongs: Boolean = false,
     val blocked: ArtistBlock = ArtistBlock.NONE,
     val dontPlay: DontPlay = DontPlay.NONE,
+    /**
+     * Whether podcasts are shown (Unreleased.PODCASTS). A podcast is a playlist to YouTube, and search, Home and an
+     * artist's page now read its row as one marked [PlaylistItem.podcast], where no parser knew it and it was dropped:
+     * without the feature it is hidden here, the one door a podcast has into today's lists.
+     */
+    val podcasts: Boolean = Unreleased.PODCASTS,
 ) {
     /** Nothing hidden from the pages. A radio may still leave a song out: see [dontPlay]. */
     val isOff: Boolean
-        get() = !explicit && !videoSongs && blocked.isEmpty
+        get() = !explicit && !videoSongs && blocked.isEmpty && podcasts
 
     /** Whether [item] is one the switches or a block keep out. A song of unknown kind is kept. */
     fun hides(item: YTItem): Boolean = blocked.hides(item) || when (item) {
         is SongItem -> (explicit && item.explicit) || (videoSongs && item.isVideoSong)
         is AlbumItem -> explicit && item.explicit
+        is PlaylistItem -> !podcasts && item.podcast
         else -> false
     }
 

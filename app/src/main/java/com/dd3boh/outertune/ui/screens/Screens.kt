@@ -37,7 +37,12 @@ sealed class Screens(
     data object Library : Screens(R.string.library, Icons.Rounded.LibraryMusic, "library")
 
     enum class LibraryFilter {
-        ALL, ALBUMS, ARTISTS, PLAYLISTS, SONGS, FOLDERS, CACHED
+        ALL, ALBUMS, ARTISTS, PLAYLISTS, SONGS, FOLDERS, CACHED,
+        /**
+         * The podcasts added on the phone (Unreleased.PODCASTS): a chip after the others whenever the flag is on, not in
+         * the chips setting yet, so never in [filterPairs].
+         */
+        PODCASTS,
     }
 
     companion object {

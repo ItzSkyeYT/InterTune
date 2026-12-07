@@ -3398,4 +3398,16 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators, French beside the English. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Épisodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d h %2$d min</string>
+    <string name="podcast_time_left" translatable="false">Il reste %1$s</string>
+    <string name="podcast_played" translatable="false">Écouté</string>
+    <string name="podcast_mark_played" translatable="false">Marquer comme écouté</string>
+    <string name="podcast_mark_unplayed" translatable="false">Marquer comme non écouté</string>
+    <string name="podcast_go_to" translatable="false">Voir le podcast</string>
+    <string name="podcasts_empty" translatable="false">Les podcasts que vous ajoutez apparaissent ici.</string>
+    <string name="pin_not_for_episode" translatable="false">Pas pour un épisode de podcast</string>
 </resources>

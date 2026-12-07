@@ -3605,4 +3605,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators until he has read them, French beside them. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Episodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d hr %2$d min</string>
+    <string name="podcast_time_left" translatable="false">%1$s left</string>
+    <string name="podcast_played" translatable="false">Played</string>
+    <string name="podcast_mark_played" translatable="false">Mark as played</string>
+    <string name="podcast_mark_unplayed" translatable="false">Mark as unplayed</string>
+    <string name="podcast_go_to" translatable="false">Go to podcast</string>
+    <string name="podcasts_empty" translatable="false">Podcasts you add show up here.</string>
+    <string name="pin_not_for_episode" translatable="false">Not for a podcast episode</string>
 </resources>

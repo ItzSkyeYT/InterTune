@@ -29,6 +29,7 @@ import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
 import com.dd3boh.outertune.db.entities.Song
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.extensions.currentMetadata
 import com.dd3boh.outertune.extensions.getCurrentQueueIndex
 import com.dd3boh.outertune.extensions.getQueueWindows
@@ -114,8 +115,30 @@ class PlayerConnection(
     }
     /** The playing song's lyrics, with the id of the song they are of: the last song's stay up while the next one's are looked up. */
     val currentLyrics: Flow<Pair<String, SemanticLyrics>> = LyricsLookup.bySong(mediaMetadata) { mediaMetadata ->
-        mediaMetadata.id to (service.lyricsHelper.getLyrics(mediaMetadata) ?: uninitializedLyric)
+        mediaMetadata.id to (
+            // None looked up for a podcast episode (Unreleased.PODCASTS): the lyrics sites hear nothing of one.
+            if (Unreleased.PODCASTS && service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)) uninitializedLyric
+            else service.lyricsHelper.getLyrics(mediaMetadata) ?: uninitializedLyric
+        )
     }
+
+    /**
+     * Whether the song on screen is a podcast episode (Unreleased.PODCASTS; always false without it): its list said so,
+     * or the service knows it as one (Episodes), told again as the service learns of one from its stream.
+     */
+    val isEpisode: StateFlow<Boolean> = if (!Unreleased.PODCASTS) MutableStateFlow(false) else
+        combine(mediaMetadata, service.episodes.known) { metadata, _ -> metadata != null && service.episodes.isEpisode(metadata.id, metadata) }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Mark as played or unplayed (Unreleased.PODCASTS), kept by the service as a like is (MusicService.markEpisode). */
+    fun markEpisode(id: String, showId: String?, played: Boolean) = service.markEpisode(id, showId, played)
+
+    /**
+     * What the listener's Play next and Add to queue record for the engine: not a podcast episode's (Unreleased.PODCASTS),
+     * which teaches nothing.
+     */
+    private fun noted(items: List<MediaItem>): List<String> =
+        items.filterNot { Unreleased.PODCASTS && it.metadata?.isEpisode == true }.map { it.mediaId }
 
     private val currentMediaItemIndex = MutableStateFlow(-1)
 
@@ -349,7 +372,7 @@ class PlayerConnection(
     fun enqueueNext(items: List<MediaItem>) {
         // The listener's Play next, wherever it goes: recorded for the 0.14 engine (0.13.5), and never a room's song
         // that someone else put in, which reaches the service without passing here (TogetherSession).
-        ActivityLog.noteAll(service, database, items.map { it.mediaId }, SignalKind.PLAY_NEXT)
+        ActivityLog.noteAll(service, database, noted(items), SignalKind.PLAY_NEXT)
         // A guest following a room has one Play next: it goes to the room (the person in control puts it next),
         // as the queue here is only a copy of theirs.
         if (toRoom(items, atEnd = false)) return
@@ -365,7 +388,7 @@ class PlayerConnection(
      * Add items to end of current queue
      */
     fun enqueueEnd(items: List<MediaItem>) {
-        ActivityLog.noteAll(service, database, items.map { it.mediaId }, SignalKind.ADD_TO_QUEUE)
+        ActivityLog.noteAll(service, database, noted(items), SignalKind.ADD_TO_QUEUE)
         // The same for Add to queue: the end of the room's queue, not of this phone's copy.
         if (toRoom(items, atEnd = true)) return
         service.enqueueEnd(items)
