@@ -1445,6 +1445,20 @@ object Unreleased {
     val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * YouTube links play and download like songs (his word of 15 Nov 2026, from Ti-Die's idea: "keep it youtube only"; built
+     * for 0.14 on his go of 7 Dec 2026). A link pasted in either search, offered as "Link you copied" at the top of an empty
+     * search for 3 minutes after the copy (CopiedLink, Chrome's rule), or shared to the app opens as before, and a video
+     * YouTube Music doesn't carry opens the song menu made from YouTube's player answer (LinkVideo): Play, Download and the
+     * rest, no Start radio, Share sending the youtube.com link. A time in the link (t=, start=) puts "Play from 1:30" in
+     * Play's place. A live, a video not started yet and a link that opens nothing each say so in one line.
+     *
+     * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside them.
+     * Without the flag links do what they did, the clipboard is never looked at and no request is added. To ship: set this to
+     * true, or delete it with its checks in MainActivityUtils.youtubeNavigator and SearchScreen, and make its texts translatable.
+     */
+    val YOUTUBE_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
      * "the quick picks loading is painfully slow and just shows the shadow layout". On YouTube's source the row waited
      * for YouTube's home feed and its continuations, the shelf being in the second answer, and every start showed the

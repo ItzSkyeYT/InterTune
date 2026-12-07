@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -71,6 +72,7 @@ import com.dd3boh.outertune.constants.PauseSearchHistoryKey
 import com.dd3boh.outertune.constants.SearchSource
 import com.dd3boh.outertune.constants.SearchSourceKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.entities.SearchHistory
 import com.dd3boh.outertune.ui.component.SearchBar
 import com.dd3boh.outertune.ui.component.button.IconButton
@@ -200,7 +202,10 @@ fun SearchBarContainer(
     val onSearch: (String) -> Unit = {
         if (it.isNotEmpty()) {
             // A link opens what it links to in either search: in the library's, it searched the library for the address.
-            if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null) {
+            // Unreleased.YOUTUBE_LINKS: any web address goes the link's way there too, so one that opens nothing says so.
+            if (Unreleased.YOUTUBE_LINKS && YouTubeLink.webAddressIn(it) != null) {
+                searchOnline(it)
+            } else if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null) {
                 focusManager.clearFocus(true)
             } else {
                 searchOnline(it)
@@ -376,6 +381,16 @@ fun SearchBarContainer(
             focusRequester = searchBarFocusRequester,
         ) {
             Log.v("SearchBarContainer", "SB-2")
+            // A link copied in the last 3 minutes, over both searches while nothing is typed (CopiedLink, Chrome's way):
+            // a tap opens it as a pasted link, the arrow puts it in the field. Without the flag the clipboard is never looked at.
+            val copiedLink = if (Unreleased.YOUTUBE_LINKS) rememberCopiedLink() else null
+            if (copiedLink != null && query.text.isEmpty()) {
+                CopiedLinkRow(
+                    onOpen = { copiedLink.open()?.let(searchOnline) },
+                    onFill = { copiedLink.fill()?.let { onQueryChange(TextFieldValue(it, TextRange(it.length))) } },
+                    modifier = Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
+                )
+            }
             Crossfade(
                 targetState = searchSource,
                 label = "",

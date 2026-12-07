@@ -8,6 +8,7 @@ class ListQueue(
     val items: List<MediaMetadata>,
     override val startShuffled: Boolean = false,
     val startIndex: Int = 0,
+    /** Where the song at [startIndex] starts, in ms, when the list is played resuming (QueueStart): a link's time. */
     val position: Long = 0L,
     /**
      * The library playlist this queue is started from, for Mix (Unreleased.AUTOMIX_EDITOR): that

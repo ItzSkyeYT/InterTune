@@ -345,6 +345,9 @@ internal class QueueStart(private val service: Target) {
             if (full != null && waiting != null) service.keepPlayNext(full, waiting)
             // Noted before the load as well, which is the first of them becoming current.
             if (full != null && byHand) service.putInByHand(full, items.map { it.id })
+            // A list that starts its song part way in, a link's time (Play from 1:30, Unreleased.YOUTUBE_LINKS), played
+            // resuming: from there, and not from where a queue of the same title stopped last.
+            if (full != null && initialStatus.position > 0) full.lastSongPos = initialStatus.position
             service.setCurrQueue(full, shouldResume)
             if (full != null && initialStatus.fromInterTune) service.pickedByInterTune(full)
             // After the load, so the song is never without a queue.

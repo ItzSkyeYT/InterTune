@@ -3605,4 +3605,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- YouTube links that play and download like songs (Unreleased.YOUTUBE_LINKS): "Link you copied" over an empty search, Play from a link's time in Play's place, and what a link that can't play says. Held from translators until he has seen them, French beside them. -->
+    <string name="copied_link" translatable="false">Link you copied</string>
+    <string name="play_from_time" translatable="false">Play from %1$s</string>
+    <string name="link_live_video" translatable="false">InterTune can\'t play live videos.</string>
+    <string name="link_not_started" translatable="false">This video hasn\'t started yet.</string>
+    <string name="link_kind_not_opened" translatable="false">InterTune can\'t open this kind of link.</string>
 </resources>

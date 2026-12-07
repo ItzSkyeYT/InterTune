@@ -36,8 +36,9 @@ class LinkSaysWhyTest {
     @Test
     fun `a link YouTube didn't answer for says so, with Retry, wherever it came from`() {
         assertFalse("nothing only goes to the log", Regex("""onFailure\s*\{\s*reportException\(it\)\s*}""").containsMatchIn(navigator))
-        // The album link and the song link both.
-        assertEquals(2, Regex("""\.onFailure\(::failed\)""").findAll(navigator).count())
+        // The album link and the song link both, and the player's answer for a video YouTube Music doesn't carry
+        // (Unreleased.YOUTUBE_LINKS).
+        assertEquals(3, Regex("""\.onFailure\(::failed\)""").findAll(navigator).count())
         val failed = navigator.substring(navigator.indexOf("fun failed("), navigator.indexOf("when (link)"))
         assertTrue("showSnackbar" in failed)
         assertTrue("actionLabel = context.getString(R.string.retry)" in failed)
