@@ -469,8 +469,11 @@ class CastSession(
 
         /** Takes both, or renews them; the wake lock ends by itself after [HOLD_MS] if never renewed. */
         fun hold() {
-            wake?.acquire(HOLD_MS)
-            wifi?.takeIf { !it.isHeld }?.acquire()
+            // A phone can refuse the wake lock (#356: its WAKE_LOCK permission taken away by the system or an app
+            // manager). The cast goes on without it, as playback does (MusicService.mayHoldWakeLock), instead of the
+            // SecurityException closing the app as soon as a cast connects.
+            runCatching { wake?.acquire(HOLD_MS) }
+            runCatching { wifi?.takeIf { !it.isHeld }?.acquire() }
         }
 
         fun release() {

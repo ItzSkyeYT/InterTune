@@ -1,0 +1,9 @@
+- Crash corrigés : appli fermée, certaines ROM Android 15.
+- Connecté, des titres limités par l'âge jouent à nouveau.
+- Lecture même si le premier serveur de YouTube ne répond pas.
+- Supprimer un téléchargement n'efface plus vos fichiers.
+- Corrections : autoradios, montres, écouteurs filaires, DLNA.
+- Démarrage plus rapide après une mise à jour.
+- Nouveau, désactivé par défaut : un comptage hebdomadaire des réglages activés.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.5
