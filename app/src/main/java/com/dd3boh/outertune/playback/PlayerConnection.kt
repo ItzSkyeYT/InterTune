@@ -129,11 +129,14 @@ class PlayerConnection(
 
     /**
      * The shuffle buttons' step: off, Shuffle, or Smart Shuffle on in the queue playing (Unreleased.SMART_SHUFFLE), whose
-     * look is the third. Without the flag only the first two, as [shuffleModeEnabled] says.
+     * look is the third. Made at its first read, which only the buttons make, and only with the flag: without it nothing
+     * here runs, and the buttons take their two looks from [shuffleModeEnabled] alone.
      */
-    internal val shuffleStep: StateFlow<SmartShuffle.Step> = combine(shuffleModeEnabled, service.smartOn) { shuffled, smart ->
-        SmartShuffle.step(shuffled, Unreleased.SMART_SHUFFLE && smart)
-    }.stateIn(scope, SharingStarted.Eagerly, SmartShuffle.Step.OFF)
+    internal val shuffleStep: StateFlow<SmartShuffle.Step> by lazy {
+        combine(shuffleModeEnabled, service.smartOn) { shuffled, smart ->
+            SmartShuffle.step(shuffled, Unreleased.SMART_SHUFFLE && smart)
+        }.stateIn(scope, SharingStarted.Eagerly, SmartShuffle.step(shuffleModeEnabled.value, Unreleased.SMART_SHUFFLE && service.smartOn.value))
+    }
 
     /**
      * Where the restored song stopped, until it is loaded into the player; null once it is.

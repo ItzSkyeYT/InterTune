@@ -260,6 +260,7 @@ import com.dd3boh.outertune.constants.LivingColoursKey
 import com.dd3boh.outertune.constants.LivingSmoothingKey
 import com.dd3boh.outertune.constants.LivingStrengthKey
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.constants.PlayerHorizontalPadding
 import com.dd3boh.outertune.constants.QueuePeekHeight
 import com.dd3boh.outertune.constants.SeekIncrement
@@ -1889,8 +1890,10 @@ fun BottomSheetPlayer(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
-                            // With Smart Shuffle (Unreleased.SMART_SHUFFLE) a third look, in the same place and size.
-                            val shuffleStep by playerConnection.shuffleStep.collectAsState()
+                            // With Smart Shuffle (Unreleased.SMART_SHUFFLE) a third look, in the same place and size;
+                            // without it, Shuffle's two, from the player's shuffle alone.
+                            val shuffleStep = if (Unreleased.SMART_SHUFFLE) playerConnection.shuffleStep.collectAsState().value
+                                else SmartShuffle.step(shuffleModeEnabled, smart = false)
                             // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
                             val orderHeld by rememberOrderHeld(playerConnection)
 

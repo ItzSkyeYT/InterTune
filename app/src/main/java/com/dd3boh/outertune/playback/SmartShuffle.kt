@@ -72,13 +72,13 @@ internal object SmartShuffle {
         else -> Step.SHUFFLE
     }
 
-    // ---- The list a queue was started from (ListQueue.smartList), which the plus keeps a song in.
+    // ---- The list a queue was started from (ListQueue.smartList), which the plus keeps a song in. Only these: the
+    // library's other lists (Downloaded songs, played offline or to save data, and the like) keep the two steps.
 
     fun playlistList(id: String) = "playlist:$id"
     const val LIKED = "liked"
     fun albumList(id: String) = "album:$id"
     fun onlineList(browseId: String) = "online:$browseId"
-    fun autoList(name: String) = "auto:$name"
 
     /** What the plus on a suggestion does. */
     sealed interface Keep {

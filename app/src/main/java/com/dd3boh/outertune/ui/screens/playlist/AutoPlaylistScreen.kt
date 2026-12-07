@@ -234,8 +234,9 @@ fun AutoPlaylistScreen(
         "favourites" -> PlaylistType.FAVOURITES
         else -> PlaylistType.OTHER
     }
-    // Smart Shuffle's list (Unreleased.SMART_SHUFFLE): Liked songs, whose plus likes, or another of these lists.
-    val smartList = (if (playlistType == PlaylistType.LIKE) SmartShuffle.LIKED else SmartShuffle.autoList(playlistId))
+    // Smart Shuffle's list (Unreleased.SMART_SHUFFLE): Liked songs only, whose plus likes. Downloaded songs, played
+    // offline or to save data, and the other lists here keep the shuffle button's two steps.
+    val smartList = SmartShuffle.LIKED.takeIf { playlistType == PlaylistType.LIKE }
         .takeIf { Unreleased.SMART_SHUFFLE }
     val playlist = PlaylistEntity(
         id = playlistId,

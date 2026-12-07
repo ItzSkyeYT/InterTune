@@ -3405,9 +3405,10 @@
     <string name="smart_shuffle_mark" translatable="false">Ajouté par la lecture aléatoire intelligente</string>
     <string name="smart_shuffle_keep" translatable="false">Ajouter à %1$s</string>
     <string name="smart_shuffle_kept" translatable="false">Ajouté à %1$s</string>
+    <string name="smart_shuffle_keep_liked" translatable="false">Ajouter aux titres aimés</string>
+    <string name="smart_shuffle_kept_liked" translatable="false">Ajouté aux titres aimés</string>
     <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
-    <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant</string>
-    <string name="smart_shuffle_nothing_why" translatable="false">On réessaie au prochain titre.</string>
-    <string name="smart_shuffle_offline" translatable="false">Vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
+    <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant. On réessaie au prochain titre.</string>
+    <string name="smart_shuffle_offline" translatable="false">Rien à ajouter tant que vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
     <string name="search_words_smart_shuffle" translatable="false">aléatoire, intelligente, mélange, suggestions</string>
 </resources>

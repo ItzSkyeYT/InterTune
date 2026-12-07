@@ -67,7 +67,7 @@ class SmartShuffleTest {
         assertEquals(SmartShuffle.Keep.Like, SmartShuffle.keep(SmartShuffle.LIKED))
         assertEquals(SmartShuffle.Keep.Picker, SmartShuffle.keep(SmartShuffle.albumList("MPREb_1")))
         assertEquals(SmartShuffle.Keep.Picker, SmartShuffle.keep(SmartShuffle.onlineList("VLPL1")))
-        assertEquals(SmartShuffle.Keep.Picker, SmartShuffle.keep(SmartShuffle.autoList("downloaded")))
+        assertEquals(SmartShuffle.Keep.Picker, SmartShuffle.keep("auto:downloaded"))
         assertEquals(SmartShuffle.Keep.Picker, SmartShuffle.keep("playlist:"))
         assertEquals(SmartShuffle.Keep.Picker, SmartShuffle.keep(null))
         // One tap only into a playlist the picker offers: the phone's own while YouTube Music is synced read only, else

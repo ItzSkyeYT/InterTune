@@ -3612,9 +3612,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="smart_shuffle_mark" translatable="false">Added by Smart Shuffle</string>
     <string name="smart_shuffle_keep" translatable="false">Add to %1$s</string>
     <string name="smart_shuffle_kept" translatable="false">Added to %1$s</string>
+    <string name="smart_shuffle_keep_liked" translatable="false">Add to Liked songs</string>
+    <string name="smart_shuffle_kept_liked" translatable="false">Added to Liked songs</string>
     <string name="smart_shuffle_drop" translatable="false">Not this one</string>
-    <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet</string>
-    <string name="smart_shuffle_nothing_why" translatable="false">It\'ll try again at the next song.</string>
-    <string name="smart_shuffle_offline" translatable="false">You\'re offline. It\'ll try again once you\'re back.</string>
+    <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet. It\'ll try again at the next song.</string>
+    <string name="smart_shuffle_offline" translatable="false">Nothing to mix in while you\'re offline. It\'ll try again once you\'re back.</string>
     <string name="search_words_smart_shuffle" translatable="false">shuffle, smart, mix, suggestions</string>
 </resources>

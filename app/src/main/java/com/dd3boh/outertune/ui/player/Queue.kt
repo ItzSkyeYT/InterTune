@@ -23,6 +23,10 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -176,6 +180,10 @@ import com.dd3boh.outertune.constants.YtmSyncModeKey
 import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.addAndSay
+import com.dd3boh.outertune.extensions.toEnum
+import com.dd3boh.outertune.utils.NotSaved
+import com.dd3boh.outertune.utils.dataStore
+import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.ui.component.BottomSheet
 import com.dd3boh.outertune.ui.component.BottomSheetState
@@ -211,6 +219,7 @@ import com.dd3boh.outertune.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.STILL_ALPHA
@@ -253,6 +262,13 @@ private fun adaptiveNoteText(note: AdaptiveNote.Note): String = when (note.kind)
  * and nothing listed can be taken away while somebody is looking at it.
  */
 private const val ADAPTIVE_VISIBLE_AHEAD = 4
+
+/** What Smart Shuffle's one-tap keep did (Unreleased.SMART_SHUFFLE): kept in the playlist [Kept.name], not, or the picker instead. */
+private sealed interface SmartOneTap {
+    data class Kept(val name: String) : SmartOneTap
+    data object NotKept : SmartOneTap
+    data object Picker : SmartOneTap
+}
 
 /**
  * What one removal by hand (a swipe, or the pill's Remove from queue) told the rest of the app, for its Undo to
@@ -504,8 +520,10 @@ fun BoxScope.QueueContent(
 
     // player controls
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
-    // With Smart Shuffle (Unreleased.SMART_SHUFFLE) the button's third look, and its name.
-    val shuffleStep by playerConnection.shuffleStep.collectAsState()
+    // With Smart Shuffle (Unreleased.SMART_SHUFFLE) the button's third look, and its name; without it, Shuffle's two,
+    // from the player's shuffle alone, and nothing of Smart Shuffle's is read.
+    val shuffleStep = if (Unreleased.SMART_SHUFFLE) playerConnection.shuffleStep.collectAsState().value
+        else SmartShuffle.step(shuffleModeEnabled, smart = false)
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
     // A guest who listens in a room: the bar's transport shown disabled, its play button a mute (RoomListen).
@@ -983,13 +1001,15 @@ fun BoxScope.QueueContent(
     val previewOfPlaying = detachedQueue != null && detachedQueue?.id == qb.getCurrentQueue()?.id
     val foldTail = adaptiveTailActive && !isSearching && (detachedQueue == null || previewOfPlaying)
     // Smart Shuffle (Unreleased.SMART_SHUFFLE): its songs in the queue playing, marked, each with a plus to keep it and a
-    // minus for Not this one, and a line under the songs when it found nothing to mix in. For the queue playing, and for
-    // the one that will play before play after a restart, which comes back marked.
-    val smartPicks by playerConnection.service.smartPicks.collectAsState()
-    val smartOn by playerConnection.service.smartOn.collectAsState()
-    val smartList by playerConnection.service.smartList.collectAsState()
-    val smartNothing by playerConnection.service.smartNothing.collectAsState()
+    // minus for Not this one, and a line under the song playing when it found nothing to mix in. For the queue playing,
+    // and for the one that will play before play after a restart, which comes back marked. Read only with the flag.
+    val smartPicks = if (Unreleased.SMART_SHUFFLE) playerConnection.service.smartPicks.collectAsState().value else emptySet()
+    val smartOn = Unreleased.SMART_SHUFFLE && playerConnection.service.smartOn.collectAsState().value
+    val smartList = if (Unreleased.SMART_SHUFFLE) playerConnection.service.smartList.collectAsState().value else null
+    val smartNothing = if (Unreleased.SMART_SHUFFLE) playerConnection.service.smartNothing.collectAsState().value else null
     val smartSaying = Unreleased.SMART_SHUFFLE && !isSearching && (detachedQueue == null || previewOfPlaying)
+    // Why it found nothing to mix in, while it is on: said under the song playing.
+    val smartNone = smartNothing.takeIf { smartSaying && smartOn }
     // The songs the list shows. mutableSongs is filled from the player's list by the effect below,
     // which runs only once the frame the player's list changed in has been drawn. In that frame the
     // song playing, what the queue has reached and so the fold were new already, and the songs
@@ -1395,68 +1415,93 @@ fun BoxScope.QueueContent(
 
     // Smart Shuffle's plus (SmartShuffle.keep): its song kept in the list the queue came from, in one tap where the Add to
     // playlist picker would offer that playlist, liked for Liked songs, and through the picker anywhere else. The only way
-    // a song goes into a playlist from the queue, and only on the listener's tap: a tick for a moment, then a plain row
-    // where it stands (MusicService.smartKept).
-    val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
-    var smartTicked by remember { mutableStateOf(emptySet<String>()) }
+    // a song goes into a playlist from the queue, and only on the listener's tap: a tick for a moment, said to a screen
+    // reader, then a plain row where it stands (MusicService.smartKept). Only a keep that landed ticks: a write that
+    // failed, or a song left out, is said by the add itself, and the song stays Smart Shuffle's, its plus there to try
+    // again. From the app's scope, so a sheet put down meanwhile still leaves the song kept.
+    //
+    // What each tick says, by song, from the keep until its buttons have faded out.
+    var smartTicked by remember { mutableStateOf(emptyMap<String, String>()) }
+    // The songs whose plus was tapped and whose keep has not landed: marked in the tap itself, before anything is
+    // launched, so that a second quick tap does nothing. Run twice, a keep put the song in the playlist twice, or liked
+    // it and took the like back. Let go of when the picker opens instead, or the keep fails.
+    var smartKeeping by remember { mutableStateOf(emptySet<String>()) }
     var smartPickerFor by remember { mutableStateOf<MediaMetadata?>(null) }
-    val smartKeptNow: (MediaMetadata) -> Unit = { song ->
-        smartTicked = smartTicked + song.id
+    val smartKeptNow: (MediaMetadata, String) -> Unit = { song, said ->
+        smartTicked = smartTicked + (song.id to said)
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-        // From the app's scope: a sheet put down meanwhile still leaves the song kept.
         appScope.launch {
             delay(SMART_TICK_MS)
             playerConnection.service.smartKept(song)
+            // Its buttons fade out with the tick still on them.
+            delay(SMART_FADE_MS.toLong())
             smartTicked = smartTicked - song.id
+            smartKeeping = smartKeeping - song.id
         }
     }
-    val keepSmart: (MediaMetadata) -> Unit = { song ->
+    val keepSmart: (MediaMetadata) -> Unit = tap@{ song ->
+        if (song.id in smartKeeping) return@tap
+        smartKeeping = smartKeeping + song.id
+        val notKept = { smartKeeping = smartKeeping - song.id }
         when (val keep = SmartShuffle.keep(smartList)) {
             SmartShuffle.Keep.Picker -> {
+                notKept()
                 smartPickerFor = song
             }
-            SmartShuffle.Keep.Like -> {
-                coroutineScope.launch {
-                    // Its row first, which the like is kept on, as the player's menu writes a song before adding it.
-                    val liked = withContext(Dispatchers.IO) {
+            SmartShuffle.Keep.Like -> appScope.launch {
+                val liked = withContext(Dispatchers.IO) {
+                    try {
+                        // Its row first, which the like is kept on, as the player's menu writes a song before liking it.
                         database.transactionNow { insert(song) }
-                        database.songRow(song.id)?.liked == true
+                        // Liked, and never a like taken back as the heart's toggle would.
+                        playerConnection.service.smartLike(song.id)
+                    } catch (e: Exception) {
+                        NotSaved.say(context, e)
+                        false
                     }
-                    if (!liked) playerConnection.service.toggleLike(song.id)
-                    smartKeptNow(song)
                 }
+                if (liked) smartKeptNow(song, context.getString(R.string.smart_shuffle_kept_liked)) else notKept()
             }
-            is SmartShuffle.Keep.IntoPlaylist -> {
-                coroutineScope.launch {
-                    val added = withContext(Dispatchers.IO) {
-                        val playlist = database.playlist(keep.id).first() ?: return@withContext false
+            is SmartShuffle.Keep.IntoPlaylist -> appScope.launch {
+                // As the picker reads it: with YouTube Music synced read only it offers the phone's own playlists alone.
+                val readOnlySync = context.dataStore[YtmSyncModeKey].toEnum(defaultValue = SyncMode.RW) == SyncMode.RO
+                val done = withContext(Dispatchers.IO) {
+                    try {
+                        val playlist = database.playlist(keep.id).first() ?: return@withContext SmartOneTap.Picker
                         val entity = playlist.playlist
-                        if (!SmartShuffle.oneTap(entity.bookmarkedAt != null, entity.isLocal, entity.isEditable, syncMode == SyncMode.RO)) return@withContext false
+                        if (!SmartShuffle.oneTap(entity.bookmarkedAt != null, entity.isLocal, entity.isEditable, readOnlySync)) return@withContext SmartOneTap.Picker
                         database.transactionNow { insert(song) }
-                        ActivityLog.note(context, database, song.id, SignalKind.ADD_TO_PLAYLIST)
                         // In it already (the listener added it elsewhere meanwhile): kept all the same, and not twice.
-                        if (database.playlistDuplicates(playlist.id, listOf(song.id)).isEmpty()) {
-                            addAndSay(context, database, playlist, listOf(song.id), null)
-                        }
-                        true
+                        val already = database.playlistDuplicates(playlist.id, listOf(song.id)).isNotEmpty()
+                        // Else kept only once it is written: addAndSay calls onAdded only then.
+                        var wrote = false
+                        if (!already) addAndSay(context, database, playlist, listOf(song.id), onAdded = { wrote = true })
+                        if (wrote) ActivityLog.note(context, database, song.id, SignalKind.ADD_TO_PLAYLIST)
+                        if (already || wrote) SmartOneTap.Kept(entity.name) else SmartOneTap.NotKept
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        NotSaved.say(context, e)
+                        SmartOneTap.NotKept
                     }
-                    if (added) {
-                        smartKeptNow(song)
-                    } else {
+                }
+                when (done) {
+                    is SmartOneTap.Kept -> smartKeptNow(song, context.getString(R.string.smart_shuffle_kept, done.name))
+                    SmartOneTap.NotKept -> notKept()
+                    SmartOneTap.Picker -> {
+                        notKept()
                         smartPickerFor = song
                     }
                 }
             }
         }
     }
-    // What the plus says to a screen reader, and the tick after it.
-    val smartKeepWhere = when (SmartShuffle.keep(smartList)) {
-        is SmartShuffle.Keep.IntoPlaylist -> qb.getCurrentQueue()?.title.orEmpty()
-        SmartShuffle.Keep.Like -> stringResource(R.string.liked_songs)
-        SmartShuffle.Keep.Picker -> null
+    // What the plus says to a screen reader: where it keeps the song.
+    val smartKeepName = if (!Unreleased.SMART_SHUFFLE) "" else when (SmartShuffle.keep(smartList)) {
+        is SmartShuffle.Keep.IntoPlaylist -> stringResource(R.string.smart_shuffle_keep, qb.getCurrentQueue()?.title.orEmpty())
+        SmartShuffle.Keep.Like -> stringResource(R.string.smart_shuffle_keep_liked)
+        SmartShuffle.Keep.Picker -> stringResource(R.string.add_to_playlist)
     }
-    val smartKeepName = smartKeepWhere?.let { stringResource(R.string.smart_shuffle_keep, it) } ?: stringResource(R.string.add_to_playlist)
-    val smartKeptName = smartKeepWhere?.let { stringResource(R.string.smart_shuffle_kept, it) } ?: stringResource(R.string.add_to_playlist)
     smartPickerFor?.let { song ->
         AddToPlaylistDialog(
             navController = navController,
@@ -1467,8 +1512,11 @@ fun BoxScope.QueueContent(
                 ActivityLog.note(context, database, song.id, SignalKind.ADD_TO_PLAYLIST)
                 listOf(song.id)
             },
-            // Called on the database's thread once it is in.
-            onAdded = { appScope.launch(Dispatchers.Main) { smartKeptNow(song) } },
+            // Called on the database's thread once it is in, and only then.
+            onAdded = { playlist ->
+                val said = context.getString(R.string.smart_shuffle_kept, playlist.playlist.name)
+                appScope.launch(Dispatchers.Main) { smartKeptNow(song, said) }
+            },
             onDismiss = { smartPickerFor = null },
         )
     }
@@ -1671,16 +1719,26 @@ fun BoxScope.QueueContent(
                                         onCheckedChange = onCheckedChange
                                     )
                                 } else {
-                                    if (smartSaying && window.id in smartPicks) {
-                                        SmartShuffleButtons(
-                                            ticked = window.id in smartTicked,
-                                            keepName = smartKeepName,
-                                            keptName = smartKeptName,
-                                            // Hidden as the handles are, where a swipe could not take it either.
-                                            dropShown = !lockQueue && !roomFixed && (!detachedHead || movesStoredQueue),
-                                            onKeep = { keepSmart(window) },
-                                            onDrop = { removeSwiped() },
-                                        )
+                                    // While it is Smart Shuffle's, and while its tick fades out once kept: no other row
+                                    // has any of it.
+                                    if (smartSaying && (window.id in smartPicks || window.id in smartTicked)) {
+                                        val isPick = window.id in smartPicks
+                                        AnimatedVisibility(
+                                            visible = isPick,
+                                            enter = fadeIn(),
+                                            exit = fadeOut(tween(SMART_FADE_MS)) + shrinkHorizontally(tween(SMART_FADE_MS)),
+                                        ) {
+                                            SmartShuffleButtons(
+                                                kept = smartTicked[window.id],
+                                                keeping = window.id in smartKeeping,
+                                                keepName = smartKeepName,
+                                                // Hidden as the handles are, where a swipe could not take it either.
+                                                dropShown = !lockQueue && !roomFixed && (!detachedHead || movesStoredQueue),
+                                                onKeep = { keepSmart(window) },
+                                                // Not while its keep is on its way, nor once kept, as the buttons fade out.
+                                                onDrop = { if (isPick && window.id !in smartKeeping) removeSwiped() },
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = { showSongMenu(window) }
@@ -1781,6 +1839,11 @@ fun BoxScope.QueueContent(
                         }
                         if (Unreleased.AUTOMIX_EDITOR && index == currentWindowIndex && !detachedHead && !isSearching) {
                             MixNextLine(songs = mutableSongs, index = index, navController = navController)
+                        }
+                        // Smart Shuffle found nothing to mix in: said under the song playing, where the sheet opens, and
+                        // not at the foot of the list, hundreds of rows down in a long playlist (SmartShuffleNothingLine).
+                        if (smartNone != null && index == currentWindowIndex && !detachedHead && !isSearching) {
+                            SmartShuffleNothingLine(smartNone)
                         }
                     }
                 }
@@ -1890,14 +1953,6 @@ fun BoxScope.QueueContent(
                             }
                         }
                     }
-                }
-            }
-
-            // Smart Shuffle found nothing to mix in: said once, quietly, under the songs, with why (SmartShuffleNothingLine).
-            val smartNone = smartNothing.takeIf { smartSaying && smartOn }
-            if (smartNone != null) {
-                item(key = "smart-shuffle-nothing", contentType = "smart-shuffle-nothing") {
-                    SmartShuffleNothingLine(smartNone)
                 }
             }
         }

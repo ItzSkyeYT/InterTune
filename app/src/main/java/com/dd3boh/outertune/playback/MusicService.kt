@@ -5786,8 +5786,10 @@ class MusicService : MediaLibraryService(),
 
     /**
      * The queue a tap has just started is linked to [list], the list it came from, or to none when that is null, and
-     * Smart Shuffle is on in its run only when [keep]: a song picked out of a list while it showed. A song of its own
-     * left to leave another queue leaves it now. Main thread.
+     * Smart Shuffle is on in its run only when [keep], a song picked out of a list while it showed, and only where the
+     * tap could have turned it on ([smartOfferedFor]): a song picked from an album of three keeps shuffle and leaves
+     * Smart Shuffle behind, as the button would never have offered it there. A song of its own left to leave another
+     * queue leaves it now. Main thread.
      */
     private fun linkSmartQueue(list: String?, keep: Boolean) {
         if (!Unreleased.SMART_SHUFFLE) return
@@ -5798,7 +5800,9 @@ class MusicService : MediaLibraryService(),
             smartMarks = smartMarks.unpicked(queueId, listOf(song.id))
         }
         val alive = queueBoard.getAllQueues().mapTo(HashSet()) { it.id }
-        smartMarks = smartMarks.started(q.id, q.runId, list, keepOn = keep && smartSwitch, alive = alive)
+        // A run just begun has no songs of Smart Shuffle's yet: every song is the listener's.
+        val keepOn = keep && smartOfferedFor(q, list, picks = emptySet())
+        smartMarks = smartMarks.started(q.id, q.runId, list, keepOn = keepOn, alive = alive)
         smartNothing.value = null
         saveSmartMarks()
         refreshSmart()
@@ -5810,11 +5814,19 @@ class MusicService : MediaLibraryService(),
     fun smartShuffleOffered(): Boolean {
         if (!Unreleased.SMART_SHUFFLE) return false
         val q = queueBoard.getCurrentQueue() ?: return false
+        return smartOfferedFor(q, smartMarks.lists[q.id], smartMarks.picksOf(q.id, q.runId))
+    }
+
+    /**
+     * SmartShuffle.offered for [q], linked to [list], whose songs but [picks] are the listener's: the switch on, a list
+     * of [SmartShuffle.MIN_SONGS] of them or more, no room and no cast. One rule for the tap and for a pick that would
+     * keep it on ([linkSmartQueue]). Main thread.
+     */
+    private fun smartOfferedFor(q: MultiQueueObject, list: String?, picks: Set<String>): Boolean {
         // A queue that became a radio at its end (EndlessQueue) plays on as the app picks: two steps.
-        val list = smartMarks.lists[q.id]?.takeIf { q.playlistId == null }
-        val picks = smartMarks.picksOf(q.id, q.runId)
+        val linked = list?.takeIf { q.playlistId == null }
         val yours = q.queue.count { it.id !in picks }
-        return SmartShuffle.offered(smartSwitch, list, yours, inRoom = together.value != null, casting = isCasting)
+        return SmartShuffle.offered(smartSwitch, linked, yours, inRoom = together.value != null, casting = isCasting)
     }
 
     /**
@@ -5854,7 +5866,8 @@ class MusicService : MediaLibraryService(),
             val loaded = activePlayer.currentMediaItem != null
             val holds = loaded && playerHolds(order)
             val current = if (holds) activePlayer.currentMediaItemIndex else q.getQueuePosShuffled()
-            val off = SmartShuffle.off(SmartShuffle.kinds(order.map { it.id }, picks, heard.byHand), current)
+            // The songs put in by hand in this queue's run, wherever that run is kept: the run playing may be another's.
+            val off = SmartShuffle.off(SmartShuffle.kinds(order.map { it.id }, picks, heard.byHandIn(q.id, q.runId)), current)
             val playing = order.getOrNull(current)?.takeIf { off.playingLeaves }
             when {
                 unshuffling -> {
@@ -5902,11 +5915,19 @@ class MusicService : MediaLibraryService(),
         smartOff(q, unshuffling = false)
     }
 
+    /** The song at the last song change, so that the same song loaded again is not noted as a play again. Main thread. */
+    private var smartBegun: String? = null
+
     /**
      * After every song change: its song left playing as it went off leaves the queue once another plays, a song of its
-     * own that begins is noted for the engine, and the songs ahead are topped up. Main thread.
+     * own that begins is noted for the engine, and the songs ahead are topped up. [reloaded]: the change came from the
+     * player's list being loaded, which under the song already playing (shuffle turned, Smart Shuffle going off) is
+     * the same play going on. Main thread.
      */
-    private fun smartAfterSongChange(mediaItem: MediaItem?) {
+    private fun smartAfterSongChange(mediaItem: MediaItem?, reloaded: Boolean) {
+        val begun = mediaItem?.mediaId
+        val sameSong = begun != null && begun == smartBegun
+        smartBegun = begun
         smartLeaving?.takeIf { (_, song) -> mediaItem?.mediaId != song.id }?.let { (queueId, song) ->
             smartLeaving = null
             // A turn of the main loop later, out of the player's own call.
@@ -5932,8 +5953,9 @@ class MusicService : MediaLibraryService(),
         }
         val q = queueBoard.getCurrentQueue() ?: return
         val id = mediaItem?.mediaId ?: return
-        // A song of its own begins: noted for the 0.14 engine to tell its songs from the list's, read by nothing yet.
-        if (!isCasting && id in smartMarks.picksOf(q.id, q.runId)) noteSignal(id, SignalKind.SMART_SHUFFLE_PICK, 0L)
+        // A song of its own begins: noted for the 0.14 engine to tell its songs from the list's, read by nothing yet. Once
+        // a play: the queue loaded again under it wrote a second row for the same play.
+        if (!(reloaded && sameSong) && !isCasting && id in smartMarks.picksOf(q.id, q.runId)) noteSignal(id, SignalKind.SMART_SHUFFLE_PICK, 0L)
         if (smartSwitch && smartMarks.isOn(q.id, q.runId)) askSmartPass(asked = false)
     }
 
@@ -6223,6 +6245,27 @@ class MusicService : MediaLibraryService(),
         noteByHand(q, listOf(song.id))
         saveSmartMarks()
         refreshSmart()
+    }
+
+    /**
+     * The plus on one of its songs in Liked songs: [id] liked, and never a like taken back (likeOn), where the heart's
+     * toggle, run twice by a quick double tap, liked the song and then unliked it. A like it gave is heard as the
+     * heart's is, when the song is the one playing. Whether the song is liked now, false when it is not stored. Its row
+     * is written first. Never on the main thread.
+     */
+    fun smartLike(id: String): Boolean {
+        if (!Unreleased.SMART_SHUFFLE) return false
+        val turned = database.likeOn(id, downloadUtil) ?: return false
+        if (turned && id == currentSong.value?.song?.id) {
+            scope.launch {
+                // A song someone else put in a listening room's queue: the like is kept, and the queue takes nothing from it.
+                if (roomTeaches(id) == false) return@launch
+                heard.liked(id)
+                adaptiveChanged()
+                replanQueueTail(strong = true, like = true)
+            }
+        }
+        return true
     }
 
     /**
@@ -7243,7 +7286,7 @@ class MusicService : MediaLibraryService(),
             replanQueueTail(strong = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !transitionWentBack, skip = leftAs == AdaptiveQueue.Leave.SKIPPED)
         }
         // Smart Shuffle tops its songs up at every song change, a queue just loaded included: they were asked for.
-        if (Unreleased.SMART_SHUFFLE) smartAfterSongChange(mediaItem)
+        if (Unreleased.SMART_SHUFFLE) smartAfterSongChange(mediaItem, reloaded = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         // +2 when and error happens, and -1 when transition. Thus when error, number increments by 1, else doesn't change
         if (consecutivePlaybackErr > 0) {
             consecutivePlaybackErr--
