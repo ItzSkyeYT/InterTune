@@ -3417,4 +3417,17 @@
     <string name="podcast_go_to" translatable="false">Voir le podcast</string>
     <string name="podcasts_empty" translatable="false">Les podcasts que vous ajoutez apparaissent ici.</string>
     <string name="pin_not_for_episode" translatable="false">Pas pour un épisode de podcast</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (Unreleased.TAGS_KEEP_AMPERSAND): held from translators, French beside the English. -->
+    <string name="tag_names_split" translatable="false">Séparateurs d\'artistes</string>
+    <string name="tag_names_none" translatable="false">Aucun</string>
+    <string name="tag_names_feat" translatable="false">feat. et ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Vos fichiers sont réanalysés quand vous enregistrez.</string>
+    <string name="tag_names_keep_hint" translatable="false">Pour que %1$s reste un seul artiste, ajoutez-le à la liste « Ne jamais séparer ».</string>
+    <string name="tag_names_keep" translatable="false">Ne jamais séparer</string>
+    <string name="tag_names_keep_empty" translatable="false">Aucun nom pour l\'instant</string>
+    <string name="tag_names_keep_field" translatable="false">Nom de l\'artiste</string>
+    <string name="tag_names_add" translatable="false">Ajouter</string>
+    <string name="tag_names_remove" translatable="false">Retirer %1$s</string>
+    <string name="tag_names_rescan_start" translatable="false">Vos fichiers sont réanalysés avec les nouveaux réglages…</string>
+    <string name="tag_names_search_words" translatable="false">séparateur, esperluette, virgule, feat, séparer les artistes</string>
 </resources>

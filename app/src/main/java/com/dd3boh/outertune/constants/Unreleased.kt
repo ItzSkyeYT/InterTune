@@ -1539,4 +1539,20 @@ object Unreleased {
      * files), the podcast screens and menu, the strings; the tables stay, since a schema step is never taken back.
      */
     val PODCASTS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Local files' artist and genre tags kept whole at "&" and "," (his plan of 14 Nov 2026, after PhatDawg's duplicates:
+     * R&B was two genres, Simon & Garfunkel two artists). An artist tag is cut at ";" and feat. or ft. by default, at the
+     * marks ticked under Settings > Local media > Split artists at, names under Never split kept whole; a genre at ";" only;
+     * a file that lists its artists one by one is read as it is (TagNames, Navidrome's and Auxio's way). Saving either
+     * owes a full rescan of the files (TagRescanOwedKey), which the Local media page runs at once, and the next visit or the
+     * scan at launch when it is cut short; a rescan links a song to an artist or genre of the very same name only. Its
+     * texts are held from translators, French beside them.
+     *
+     * Debug builds only, kept out of the previews that testers get. Without the flag the scanners cut as before
+     * (ArtistCredit.fromTag), the two rows are not there, the three settings are never read and no rescan is owed. To drop
+     * it: this flag, TagNames, TagNamesFrag, its reads in LocalMediaScanner, MainActivityUtils, LocalPlayerSettings and
+     * SettingsIndex, LocalScannerFrag's rescanOwed, the three keys and the tag_names_ texts.
+     */
+    val TAGS_KEEP_AMPERSAND = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 }

@@ -490,6 +490,19 @@ val ScannerImplKey = stringPreferencesKey("scannerImpl")
 val ScannerStrictFilePathsKey = booleanPreferencesKey("scannerStrictFilePaths")
 val ScannerStrictExtKey = booleanPreferencesKey("scannerStrictExt")
 val LookupYtmArtistsKey = booleanPreferencesKey("lookupYtmArtists")
+/**
+ * Where a local file's artist tag of one value is cut (TagNames, Unreleased.TAGS_KEEP_AMPERSAND): the marks ticked
+ * under Split artists at, a space between ("; feat"). Never set means TagNames' defaults; empty, nothing ticked.
+ */
+val TagSplitMarksKey = stringPreferencesKey("tagSplitMarks")
+/** The artist names never cut, one a line (TagNames, Never split). */
+val TagKeepWholeKey = stringPreferencesKey("tagKeepWhole")
+/**
+ * A full rescan owed by a save of either of the two above, its moment (TagNames.owedAfter): a file is read again only
+ * at a full rescan. Removed by the full rescan that read it before the settings, once that has been through every
+ * file (TagNames.rescanDone); until then the Local media page runs one, and so does the scan at launch.
+ */
+val TagRescanOwedKey = longPreferencesKey("tagRescanOwed")
 
 val ScanPathsKey = stringPreferencesKey("inclScanPaths") // previously "scanPaths"
 val ExcludedScanPathsKey = stringPreferencesKey("exclScanPaths") // previously "excludedScanPaths"

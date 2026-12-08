@@ -3624,4 +3624,19 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="podcast_go_to" translatable="false">Go to podcast</string>
     <string name="podcasts_empty" translatable="false">Podcasts you add show up here.</string>
     <string name="pin_not_for_episode" translatable="false">Not for a podcast episode</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (TagNamesFrag, Unreleased.TAGS_KEEP_AMPERSAND): the two rows under Settings > Local media > Additional scanner settings and their dialogs. Held from translators until his yes on the words, French beside them in values-fr. The marks themselves (; & , / +), the example under each and the band in the hint are in the code: they are written the same in every language. Cancel and Save are the app's own. tag_names_search_words is the search's words for the two rows, named search_words_ once they go to translators (SettingsSearchTest). -->
+    <string name="tag_names_split" translatable="false">Split artists at</string>
+    <string name="tag_names_none" translatable="false">None</string>
+    <string name="tag_names_feat" translatable="false">feat. and ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Your files are scanned again when you save.</string>
+    <string name="tag_names_keep_hint" translatable="false">To keep %1$s as one artist, add it to \"Never split\".</string>
+    <string name="tag_names_keep" translatable="false">Never split</string>
+    <string name="tag_names_keep_empty" translatable="false">No names yet</string>
+    <string name="tag_names_keep_field" translatable="false">Artist name</string>
+    <string name="tag_names_add" translatable="false">Add</string>
+    <!-- The remove button of a name under Never split, as TalkBack says it: %1$s is the name. -->
+    <string name="tag_names_remove" translatable="false">Remove %1$s</string>
+    <!-- Said as the full rescan a save of Split artists at or Never split owes starts. -->
+    <string name="tag_names_rescan_start" translatable="false">Scanning your files again with the new settings…</string>
+    <string name="tag_names_search_words" translatable="false">separator, ampersand, comma, feat, split artists</string>
 </resources>
