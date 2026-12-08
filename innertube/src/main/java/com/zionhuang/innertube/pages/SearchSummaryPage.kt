@@ -16,7 +16,14 @@ import com.zionhuang.innertube.utils.parseTime
 data class SearchSummary(
     val title: String,
     val items: List<YTItem>,
-)
+) {
+    companion object {
+        /** The titles YouTube.searchSummary gives the rows of a flat answer, by kind; a titled shelf keeps YouTube's own. */
+        const val SONGS = "Songs"
+        const val VIDEOS = "Videos"
+        const val EPISODES = "Episodes"
+    }
+}
 
 data class SearchSummaryPage(
     val summaries: List<SearchSummary>,
