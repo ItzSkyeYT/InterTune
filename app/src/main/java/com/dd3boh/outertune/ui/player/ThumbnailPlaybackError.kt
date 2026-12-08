@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -67,7 +68,9 @@ import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.dd3boh.outertune.playback.StreamAnswer
 import com.dd3boh.outertune.playback.DownloadNotOnPhone
+import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.utils.installedFrom
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
@@ -96,8 +99,9 @@ fun ThumbnailPlaybackError(
 ) {
     val clipboardManager = LocalClipboard.current
     val context = LocalContext.current
+    val playerConnection = LocalPlayerConnection.current
     // The song the error is about, for what its stream's server sent at its start (StreamAnswer).
-    val song = LocalPlayerConnection.current?.player?.currentMediaItem?.mediaId
+    val song = playerConnection?.player?.currentMediaItem?.mediaId
 
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -141,6 +145,11 @@ fun ThumbnailPlaybackError(
     // And a song counted as downloaded that is not all there on the phone, offline: it said "No
     // network connection", which was true and told nothing (#179).
     val isDownloadNotOnPhone = remember(error) { DownloadNotOnPhone.isIt(error) }
+    // And a download the player cannot read, as 0.12.11 could make them (#327, #397): it read as not audio, blaming a VPN
+    // or an ad blocker for a song that never left the phone. Said so, with Download again (DamagedDownload).
+    val isDamagedDownload = remember(error, song) { playerConnection?.service?.isDamagedDownload(song, error) == true }
+    // Download again is tapped once for this error: what it asked for is under way.
+    var askedAgain by remember(error) { mutableStateOf(false) }
 
     var showStackTrace by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
@@ -174,6 +183,8 @@ fun ThumbnailPlaybackError(
                     stringResource(R.string.err_song_unavailable)
                 } else if (isPrivate) {
                     stringResource(R.string.err_private_song)
+                } else if (isDamagedDownload) {
+                    stringResource(R.string.err_download_damaged)
                 } else if (isNotAudio) {
                     stringResource(R.string.err_not_audio)
                 } else if (isDownloadNotOnPhone) {
@@ -225,6 +236,41 @@ fun ThumbnailPlaybackError(
                         )
                     }
                 }
+            }
+        }
+        // The way out of a damaged download, and the only place one is ever removed for it: Download again, tapped. The
+        // download goes as Remove download takes it (a file in a download folder only when proven InterTune's, its toast
+        // saying why one stays), the song is downloaded again, and it plays once that is under way, if it is still the
+        // song stopped on here.
+        if (isDamagedDownload) {
+            val downloadUtil = LocalDownloadUtil.current
+            // Faded once tapped, as a button that is off: its colours are the player's own, which the button's off look leaves alone.
+            val againColor = textColor.copy(alpha = if (askedAgain) 0.38f else 1f)
+            TextButton(
+                enabled = !askedAgain,
+                onClick = {
+                    val player = playerConnection?.player
+                    val damaged = player?.currentMediaItem?.metadata
+                    if (player != null && damaged != null) {
+                        askedAgain = true
+                        downloadUtil.downloadAgain(damaged) {
+                            if (player.currentMediaItem?.mediaId == damaged.id && player.playerError != null) retry()
+                        }
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = null,
+                    tint = againColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.download_again),
+                    color = againColor,
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
         // The retry this screen is handed was never drawn: the play button was the only way to try
