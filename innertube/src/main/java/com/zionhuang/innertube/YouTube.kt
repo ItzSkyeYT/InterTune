@@ -16,6 +16,7 @@ import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.Tabs
 import com.zionhuang.innertube.models.WatchEndpoint
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
+import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 import com.zionhuang.innertube.models.YouTubeClient
 import com.zionhuang.innertube.models.YouTubeClient.Companion.ANDROID_VR_NO_AUTH
 import com.zionhuang.innertube.models.YouTubeClient.Companion.WEB
@@ -155,7 +156,14 @@ object YouTube {
     }
 
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatching {
-        val response = innerTube.search(WEB_REMIX, query).body<SearchResponse>()
+        searchSummaryOf(innerTube.search(WEB_REMIX, query).body<SearchResponse>())
+    }
+
+    /** A kept answer of [searchSummary]'s read back as it reads it, for a test to parse YouTube's real answer offline. */
+    fun decodeSearchSummary(text: String): SearchSummaryPage =
+        searchSummaryOf(answerJson.decodeFromString<SearchResponse>(text))
+
+    private fun searchSummaryOf(response: SearchResponse): SearchSummaryPage {
         val sections = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
             ?.tabRenderer?.content?.sectionListRenderer?.contents.orEmpty()
 
@@ -212,13 +220,23 @@ object YouTube {
             .groupBy { it.title }
             .map { (title, group) -> SearchSummary(title = title, items = group.flatMap { it.items }.distinctBy { it.id }) }
 
-        SearchSummaryPage(summaries = merged)
+        return SearchSummaryPage(summaries = merged)
     }
 
+    /**
+     * The kind each row of the flat answer is, as YouTube labels it ("Song •", "Video •", "Episode •"): a music video
+     * or an upload is a video and a podcast episode an episode, not a song. All of them were "Songs", so the section
+     * under that title held the uploads and episodes too ("sharp dressed man", 8 Dec 2026: three uploads right under
+     * the 2008 Remaster), and SongsFirst found no section of songs to put first.
+     */
     private fun groupSearchItemsByType(items: List<YTItem>): List<SearchSummary> =
         items.groupBy { item ->
             when (item) {
-                is SongItem -> "Songs"
+                is SongItem -> when {
+                    item.isVideoSong -> SearchSummary.VIDEOS
+                    item.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE -> SearchSummary.EPISODES
+                    else -> SearchSummary.SONGS
+                }
                 is AlbumItem -> "Albums"
                 is ArtistItem -> "Artists"
                 is PlaylistItem -> "Playlists"
