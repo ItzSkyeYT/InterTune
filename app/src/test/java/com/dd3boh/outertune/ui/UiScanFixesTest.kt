@@ -27,7 +27,7 @@ class UiScanFixesTest {
         assertTrue("selection.addAll(shownSongs.map { it.map.id.toString() })" in page)
         assertTrue("Remove from playlist takes the rows picked, not every copy", ".filter { it.map.id.toString() in selection }" in page)
         // And leaves selection mode: the bar stayed up over nothing picked.
-        val remove = page.substringAfter("onRemoveFromPlaylist = if (!editable) null else {").substringBefore("SnackbarHost(")
+        val remove = page.substringAfter("onRemoveFromPlaylist = if (!editable) null else {").substringBefore("fun LocalPlaylistHeader(")
         assertTrue("onExitSelectionMode()" in remove)
     }
 
