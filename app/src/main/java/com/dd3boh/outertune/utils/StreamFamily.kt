@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.utils.cipher.StreamCipher
 import com.zionhuang.innertube.AddressPolicy
 import com.zionhuang.innertube.IpFamily
 import com.zionhuang.innertube.keepToFamily
@@ -123,9 +124,21 @@ object StreamFamily {
          */
         private val alongside = java.util.concurrent.ConcurrentHashMap.newKeySet<java.io.Closeable>()
 
-        override fun newCall(request: Request): Call =
-            clientFor(request.url.toString()).newCall(WebStreamHeaders.on(request))
+        override fun newCall(request: Request): Call {
+            val client = clientFor(request.url.toString())
+            // An upload's fetch carries the account's cookie, put on at each hop that is to such
+            // an address and no other: see WebStreamHeaders.accountCookie.
+            val calling = if (StreamCipher.isUploadAddress(request.url.toString())) withAccountCookie(client) else client
+            return calling.newCall(WebStreamHeaders.on(request))
                 .also { synchronized(made) { made += it } }
+        }
+
+        /** [client] with the account's cookie for uploads, made once for each client: it shares their connections. */
+        private val cookieClients = java.util.concurrent.ConcurrentHashMap<OkHttpClient, OkHttpClient>()
+        private val accountCookie by lazy { WebStreamHeaders.accountCookie() }
+
+        private fun withAccountCookie(client: OkHttpClient): OkHttpClient =
+            cookieClients.getOrPut(client) { client.newBuilder().addNetworkInterceptor(accountCookie).build() }
 
         /** [cut] is called by [cancelInFlight] until the handle returned is closed, which a read does at its own close. */
         fun cutAlongside(cut: java.io.Closeable): java.io.Closeable {

@@ -169,7 +169,12 @@ object ProblemLog {
 
     private val FRAME_MESSAGE = Regex("""^\s*(?:at [\w$.<>/]+\(|\.\.\. (\d+) more)""")
 
-    private val STREAM_HOST = Regex("""[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.googlevideo\.com""")
+    /**
+     * A stream server's name: under googlevideo.com, or under c.youtube.com for a song somebody
+     * uploaded to YouTube Music (StreamCipher.isUploadAddress), whose servers are named the same
+     * way. YouTube Music's own address, music.youtube.com, says nothing of the phone and stays.
+     */
+    private val STREAM_HOST = Regex("""[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:googlevideo|c\.youtube)\.com""")
 
     /**
      * A file's folders on the phone, up to its name: a folder can be named after whoever owns the

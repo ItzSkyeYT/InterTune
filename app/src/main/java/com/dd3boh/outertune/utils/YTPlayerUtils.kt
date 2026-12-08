@@ -930,8 +930,10 @@ object YTPlayerUtils {
     /**
      * The walk found no stream because the song is private to the account: every other client
      * turned it down, and the account's web client was given it at an address on none of
-     * YouTube's stream hosts, which is where a song uploaded to YouTube Music is served from (see
-     * [StreamCipher.onStreamHost]). The app does not fetch from there, so no retry helps.
+     * YouTube's stream hosts ([StreamCipher.onStreamHost]), and that gave nothing either. An
+     * upload's address on YouTube's own site is fetched with the account's cookie
+     * ([StreamCipher.isUploadAddress]), and this is the end when its host refused it; any other
+     * such address is on no host the app fetches from.
      *
      * Issue #400, 0.13.5 signed in: song after song every client answered LOGIN_REQUIRED (to a
      * visitor YouTube calls it "This video is private"), the account's web client answered OK,
@@ -2060,15 +2062,21 @@ object YTPlayerUtils {
                     ) ?: continue
                 // What kept a web client's address from being deciphered, for the log: see StreamCipher.whyNotSolved.
                 var notDeciphered: String? = null
+                // The account's own web client given an upload's address: see StreamCipher.isUploadAddress.
+                var accountUpload = false
                 val address =
                     if (isWeb) {
                         // A web client's address is read here and solved by the solver, in what
                         // is left of its time: see TRIAL_CLIENT.
                         val asIssued = StreamCipher.read(format.url, format.signatureCipher)
-                        // An address on none of the stream hosts is never fetched, so it is not
-                        // solved either: the song fails at once, and for that reason (#400).
+                        // An upload's address is taken from the account's own web client and from
+                        // no other client (#282, #400).
+                        val forTheAccount = client === ACCOUNT_WEB_CLIENT
                         val onStreamHost = asIssued?.let { StreamCipher.onStreamHost(it) } == true
-                        val answers = asIssued?.takeIf { it.needsSolving && onStreamHost }?.let {
+                        accountUpload = forTheAccount && asIssued != null && StreamCipher.isUploadAddress(asIssued.url)
+                        // An address that is not fetched is not solved either: the song fails at
+                        // once, and for that reason (#400).
+                        val answers = asIssued?.takeIf { it.needsSolving && (onStreamHost || accountUpload) }?.let {
                             withinTrialTime {
                                 runCatchingCancellable { wire.solve(checkNotNull(playerScript()), listOfNotNull(it.signature), listOfNotNull(it.n)) }
                                     // Only what kind of failure: its words are the solver's own.
@@ -2082,14 +2090,14 @@ object YTPlayerUtils {
                         } else {
                             // Not before a song is called gone, where what the account says counts only
                             // if it plays the song or calls it gone too: see AccountBeforeGone.
-                            if (client === ACCOUNT_WEB_CLIENT && !beforeGone && !onStreamHost) accountOffStreamHost = true
+                            if (forTheAccount && !beforeGone && !onStreamHost) accountOffStreamHost = true
                             val signature = asIssued.signature?.let { answers?.signatures?.get(it) }
                             val n = asIssued.n?.let { answers?.ns?.get(it) }
-                            StreamCipher.solved(asIssued, signature = signature, n = n).also { solvedAddress ->
+                            StreamCipher.solved(asIssued, signature = signature, n = n, forTheAccount = forTheAccount).also { solvedAddress ->
                                 if (solvedAddress == null) {
                                     notDeciphered =
-                                        if (onStreamHost && asIssued.needsSolving && answers == null) "the solver gave no answer"
-                                        else StreamCipher.whyNotSolved(asIssued, signature, n)
+                                        if ((onStreamHost || accountUpload) && asIssued.needsSolving && answers == null) "the solver gave no answer"
+                                        else StreamCipher.whyNotSolved(asIssued, signature, n, forTheAccount)
                                 }
                             }
                         }
@@ -2109,7 +2117,9 @@ object YTPlayerUtils {
                         decipherUnanswered = got == null
                         if (got == null && needsScript) nStepUnanswered = true
                         steps += StepLog.deciphered(msSince(decipheredAt), answered = got != null)
-                        got?.address
+                        // An upload's address goes with the account's cookie, so it is never taken
+                        // from a client asked as a visitor: see StreamCipher.isUploadAddress.
+                        got?.address?.takeUnless { StreamCipher.isUploadAddress(it) }
                     }
                 if (address == null) {
                     // Playable, and nothing the player could fetch. Said in the trail, where this
@@ -2238,11 +2248,14 @@ object YTPlayerUtils {
                 // the way of the others calling it gone. IOS answers OK for songs every other client
                 // calls unavailable, then has its address refused (issue #29, 19 Oct 2026), and the
                 // song failed with YouTube's raw words instead of being looked for under another id.
-                if (saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
+                // Not so the account's upload refused by its host: the song is the account's, and
+                // the walk ends as a private song (see privateSong after the loop), not in the words
+                // of the clients that were never to have it.
+                if (!accountUpload && saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
                     fallbackSaid.removeAt(saidOkAt)
                     saidOkAt = -1
                 }
-                if (!isTrial && !beforeGone) {
+                if (!isTrial && !beforeGone && !accountUpload) {
                     refusedStatus = status
                     if (isVisionos) notes.visionosRefused = true
                 }
@@ -2265,17 +2278,19 @@ object YTPlayerUtils {
             watchLate(videoId, songId, kept)
         }
 
-        // The account was given the song at an address on none of the stream hosts, and nobody
-        // else gave one: a private song, one uploaded to YouTube Music above all (issue #400). Not
-        // over the bot check, which is the network's (#124), nor over the endings said before it
-        // below. Known before what was asked is remembered: the routes' sign-ins asked for it were
-        // the song's, and are no strike (#400's log: after three private songs VISIONOS's other
-        // identities rested 6 h). The bot check, the main client's included, is one as always.
-        val privateSong = streamUrl == null && accountOffStreamHost &&
-            fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) } &&
+        // The account was given the song at an address on none of the stream hosts: the song is
+        // private to it, one uploaded to YouTube Music above all (issues #282 and #400). Not over
+        // the bot check, which is the network's (#124). Known before what was asked is remembered:
+        // the routes' sign-ins asked for it were the song's, and are no strike, whether the upload
+        // then played or not (#400's log: after three private songs VISIONOS's other identities
+        // rested 6 h). The bot check, the main client's included, is one as always.
+        val privateToTheAccount = accountOffStreamHost && fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) }
+        if (privateToTheAccount) asked.removeAll { !it.worked && it.client in askedForSignIn }
+        // And nothing played: the host refused the account's upload, or the address was on no host
+        // the app fetches from. A private song, unless one of the endings said before it below.
+        val privateSong = privateToTheAccount && streamUrl == null &&
             StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen) == null &&
             refusedStatus == null && !checkUnanswered && !nStepUnanswered
-        if (privateSong) asked.removeAll { !it.worked && it.client in askedForSignIn }
 
         // Written before the throws below, so a failure is reported with the client that failed.
         chainDone()

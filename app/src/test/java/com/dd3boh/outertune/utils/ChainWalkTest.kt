@@ -3008,12 +3008,8 @@ class ChainWalkTest {
     private val pleaseSignIn = "Please sign in"
     private val privateVideo = "This video is private"
 
-    /**
-     * The account's answer for a song private to it: OK, its address in a cipher as every web
-     * client's is, and on YouTube's own site, where no stream host is.
-     */
-    private fun privateToTheAccount() = playable("WEB_REMIX", loudness = 4.0, seconds = "200").let { answer ->
-        val inner = "https://rr1---sn-test.c.youtube.com/videoplayback?itag=251&n=ISSUED"
+    /** The account's answer for a song private to it: OK, and its address in a cipher as every web client's is, at [inner]. */
+    private fun accountAnswerAt(inner: String) = playable("WEB_REMIX", loudness = 4.0, seconds = "200").let { answer ->
         val cipher = "s=SCRAMBLED&sp=sig&url=" + URLEncoder.encode(inner, "UTF-8")
         answer.copy(
             streamingData = answer.streamingData?.let { data ->
@@ -3021,6 +3017,16 @@ class ChainWalkTest {
             },
         )
     }
+
+    /** The account's address for a private song on no host the app fetches from: neither a stream host nor an upload's. */
+    private fun privateToTheAccount() = accountAnswerAt("https://rr1---sn-test.example.org/videoplayback?itag=251&n=ISSUED")
+
+    /** The account's address for a song somebody uploaded to YouTube Music, on YouTube's own site, as InnerTubeX finds them (#282). */
+    private fun uploadForTheAccount() = accountAnswerAt("https://rr1---sn-test.c.youtube.com/videoplayback?itag=251&n=ISSUED")
+
+    /** [uploadForTheAccount] solved, with the account's video token and the play's name on it, as it is fetched. */
+    private val uploadAsked =
+        "https://rr1---sn-test.c.youtube.com/videoplayback?itag=251&n=SOLVED&sig=UNSCRAMBLED&pot=${Script.VIDEO_TOKEN}&cpn=${Script.CPN}"
 
     /**
      * #400's walk: every route turns the song down in [routes]' words, the web client as a visitor
@@ -3129,13 +3135,13 @@ class ChainWalkTest {
     }
 
     @Test
-    fun `signed out, a web client's address off the stream hosts is not a private song, only the account's is`() {
+    fun `signed out, the web client given an upload's address neither fetches it nor calls the song private, only the account's does`() {
         remembering("VISIONOS", "ANDROID_VR")
         val script = Script(
             says = mapOf(
                 "VISIONOS" to listOf(refused(pleaseSignIn)),
                 "ANDROID_VR" to listOf(refused(bot)),
-                "WEB_REMIX" to listOf(privateToTheAccount()),
+                "WEB_REMIX" to listOf(uploadForTheAccount()),
                 "IOS" to listOf(refused(pleaseSignIn)),
             ),
             playerScript = playerScript,
@@ -3145,6 +3151,28 @@ class ChainWalkTest {
         val failure = walk(script).exceptionOrNull()
 
         assertFalse(failure.toString(), YTPlayerUtils.isPrivateSong(failure))
+        assertEquals("an upload's address goes with the account's cookie, so a visitor's is never fetched", emptyList<String>(), script.checked)
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty(), YTPlayerUtils.lastStreamTrail.orEmpty().contains("WEB_REMIX OK, address not deciphered"))
+    }
+
+    @Test
+    fun `an app client given an upload's address does not take it either`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val upload = playable("VISIONOS", loudness = 5.0, seconds = "200").let { a ->
+            a.copy(streamingData = a.streamingData!!.copy(adaptiveFormats = a.streamingData!!.adaptiveFormats.map { it.copy(url = "https://rr1---sn-test.c.youtube.com/videoplayback?itag=251") }))
+        }
+        val script = Script(
+            says = mapOf(
+                "VISIONOS" to listOf(upload),
+                "ANDROID_VR" to listOf(refused(bot)),
+                "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+            ),
+        )
+        val data = walk(script).getOrThrow()
+
+        assertTrue(data.streamUrl.startsWith("https://IOS.example/"))
+        assertTrue("never fetched: ${script.checked}", script.checked.none { "youtube.com" in it })
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty(), YTPlayerUtils.lastStreamTrail.orEmpty().startsWith("VISIONOS OK, address not deciphered"))
     }
 
     // #400's log after the private song: "routes: ANDROID_VR rests until 02:57 (4 strikes: refused)",
@@ -3156,15 +3184,16 @@ class ChainWalkTest {
      * and OUTPUT-3.txt): VISIONOS under its three names and the main client "Please sign in", the
      * web client as a visitor and IOS "This video is private", the account's address off the stream hosts.
      */
-    private fun privateSongAsLogged() = Script(
+    private fun privateSongAsLogged(account: Any = privateToTheAccount(), heads: Map<String, Int?> = emptyMap()) = Script(
         says = mapOf(
             "VISIONOS" to listOf(refused(pleaseSignIn)),
             "ANDROID_VR" to listOf(refused(pleaseSignIn)),
             "VISIONOS_104" to listOf(refused(pleaseSignIn)),
             "VISIONOS_SAFARI" to listOf(refused(pleaseSignIn)),
-            "WEB_REMIX" to listOf(refused(privateVideo), privateToTheAccount()),
+            "WEB_REMIX" to listOf(refused(privateVideo), account),
             "IOS" to listOf(refused(privateVideo)),
         ),
+        heads = heads,
         playerScript = playerScript,
         solver = solving,
         canSolve = true,
@@ -3210,6 +3239,48 @@ class ChainWalkTest {
         assertEquals("VISIONOS OK, HEAD failed, played unchecked", YTPlayerUtils.lastStreamTrail)
         assertTrue(data.streamUrl.startsWith("https://VISIONOS.example/"))
         assertEquals(0, next.webWarmed)
+    }
+
+    // --- Issue #282: a song somebody uploaded to YouTube Music, played as the account. ---
+
+    @Test
+    fun `signed in, an upload the account is given on YouTube's own site plays from there, and no route takes a strike for it`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        val before = YTPlayerUtils.streamMemory
+        val script = privateSongAsLogged(account = uploadForTheAccount())
+        val data = walk(script).getOrThrow()
+
+        assertEquals(
+            "VISIONOS LOGIN_REQUIRED, ANDROID_VR LOGIN_REQUIRED, VISIONOS_104 LOGIN_REQUIRED, VISIONOS_SAFARI LOGIN_REQUIRED, " +
+                "WEB_REMIX LOGIN_REQUIRED, IOS LOGIN_REQUIRED, WEB_REMIX (account) OK, HEAD 200 with the video's token",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals("solved as any web client's address", listOf(listOf("SCRAMBLED") to listOf("ISSUED")), script.solved)
+        assertEquals(listOf(uploadAsked), script.checked)
+        assertEquals(uploadAsked, data.streamUrl)
+        assertTrue(data.validated)
+        assertEquals("the routes' sign-ins were the song's, and nothing is remembered of the account", before, YTPlayerUtils.streamMemory)
+    }
+
+    @Test
+    fun `an upload its host refuses still ends as a private song, and no route takes a strike for it`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        val before = YTPlayerUtils.streamMemory
+        val script = privateSongAsLogged(account = uploadForTheAccount(), heads = mapOf("rr1---sn-test" to 403))
+        val failure = walk(script).exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is YTPlayerUtils.PrivateSong)
+        assertTrue(
+            YTPlayerUtils.lastStreamTrail.orEmpty(),
+            YTPlayerUtils.lastStreamTrail.orEmpty().endsWith("IOS LOGIN_REQUIRED, WEB_REMIX (account) OK, HEAD 403 with no token, after 6 s"),
+        )
+        assertTrue("its address was asked for, with the tokens a web address is tried with", script.checked.isNotEmpty() && script.checked.all { it.startsWith("https://rr1---sn-test.c.youtube.com/") })
+        assertFalse("not in the words of the clients that were never to have it", YTPlayerUtils.isSignInWanted(failure))
+        assertEquals(before, YTPlayerUtils.streamMemory)
     }
 
     @Test

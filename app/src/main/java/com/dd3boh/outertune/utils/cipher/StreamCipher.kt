@@ -38,6 +38,10 @@ object StreamCipher {
 
     private const val STREAM_HOST_SUFFIX = ".googlevideo.com"
 
+    /** YouTube's own site, and the one path a song is streamed from there: see [isUploadAddress]. */
+    private const val UPLOAD_DOMAIN = "youtube.com"
+    private const val STREAM_PATH = "/videoplayback"
+
     /** Far above any signature or n seen (about a hundred characters and about twenty). */
     private const val MAX_ANSWER_LENGTH = 2048
 
@@ -68,10 +72,11 @@ object StreamCipher {
     /**
      * [address] with the solved [signature] and [n] in it, or null when it is not to be fetched:
      * an answer is missing for something that needed one, an answer cannot be one, or the address
-     * is not on a stream host of YouTube's.
+     * is not on a stream host of YouTube's. [forTheAccount]: the account's own web client asked,
+     * whose address may also be an upload's ([isUploadAddress]); never any other client's.
      */
-    fun solved(address: Address, signature: String?, n: String?): String? {
-        if (!isStreamHost(address.url)) return null
+    fun solved(address: Address, signature: String?, n: String?, forTheAccount: Boolean = false): String? {
+        if (!fetched(address.url, forTheAccount)) return null
         var url = address.url
         if (address.n != null) {
             val answer = n?.takeIf { isAnswer(it, address.n) } ?: return null
@@ -85,16 +90,42 @@ object StreamCipher {
     }
 
     /**
-     * Whether [address] is on one of YouTube's stream hosts, the only kind [solved] gives.
+     * Whether [address] is on one of YouTube's stream hosts, where every song but a private one
+     * is streamed from.
      *
      * Not so for the address the account is given for a private song, one uploaded to YouTube
      * Music above all (issue #400, and #282 before it): every visitor is told the song is private,
-     * the account's web client answers OK, and its address was refused here as "not on a stream
-     * host". InnerTubeX, which plays such songs, takes them from YouTube's own site
-     * (rrN---sn-....c.youtube.com/videoplayback) and fetches them with the account's cookie (its
-     * commits 0db1a75 and e36acbb, 31 Aug 2026). The app fetches from the stream hosts only.
+     * the account's web client answers OK, and its address used to be refused here as "not on a
+     * stream host". It is an upload's ([isUploadAddress]), which [solved] gives for the account
+     * alone, or on a host the app fetches nothing from.
      */
     fun onStreamHost(address: Address): Boolean = isStreamHost(address.url)
+
+    /**
+     * Whether [url] is where YouTube streams a song somebody uploaded to YouTube Music, to the
+     * account it belongs to: YouTube's own site (rrN---sn-....c.youtube.com) and the stream's own
+     * path, over https on its usual port and with no user part. Nothing else of the site is a song.
+     *
+     * InnerTubeX, which plays uploads, takes them from there and fetches them with the account's
+     * cookie (its commits 0db1a75 and e36acbb, 31 Aug 2026), as the page's browser does: the
+     * cookie is YouTube's own. Here it goes on the fetch at each hop that is to such an address
+     * and to no other (WebStreamHeaders.accountCookie), and only an address the account's own web
+     * client was given ever gets that far: [solved] takes one for nobody else.
+     */
+    fun isUploadAddress(url: String): Boolean {
+        val host = hostOf(url) ?: return false
+        if (host != UPLOAD_DOMAIN && !host.endsWith(".$UPLOAD_DOMAIN")) return false
+        val rest = url.substring("https://".length)
+        val authority = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        val port = authority.substringAfter(':', "")
+        if (port.isNotEmpty() && port != "443") return false
+        val path = rest.dropWhile { it != '/' && it != '?' && it != '#' }.substringBefore('?').substringBefore('#')
+        return path == STREAM_PATH
+    }
+
+    /** Whether [solved] gives an address at [url]: a stream host's, or for the account an upload's. */
+    private fun fetched(url: String, forTheAccount: Boolean): Boolean =
+        isStreamHost(url) || (forTheAccount && isUploadAddress(url))
 
     /**
      * Why [solved] gives no address for [address] with these answers, in a few words for the log, or
@@ -105,8 +136,8 @@ object StreamCipher {
      * script from YouTube sending something new. An address off the stream hosts says where it is
      * instead, by its domain alone ([whereItIs]): #400's said only that it was elsewhere.
      */
-    fun whyNotSolved(address: Address, signature: String?, n: String?): String? = when {
-        !isStreamHost(address.url) -> "the address is not on a stream host: ${whereItIs(address.url)}"
+    fun whyNotSolved(address: Address, signature: String?, n: String?, forTheAccount: Boolean = false): String? = when {
+        !fetched(address.url, forTheAccount) -> "the address is not on a stream host: ${whereItIs(address.url)}"
         address.n != null && n == null -> "no answer for n"
         address.n != null && n != null && !isAnswer(n, address.n) ->
             if (n == address.n) "n came back as it was asked" else "an answer for n that cannot be one"
