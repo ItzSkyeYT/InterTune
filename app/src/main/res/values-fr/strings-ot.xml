@@ -3307,6 +3307,9 @@
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>
     <string name="restore_is_metrolist">C\'est une sauvegarde de Metrolist. Importez-la pour récupérer vos j\'aime, vos playlists et vos écoutes.</string>
     <string name="err_download_not_on_phone">Ce titre est marqué comme téléchargé, mais son fichier manque ou est incomplet sur ce téléphone. Téléchargez-le à nouveau une fois en ligne.</string>
+    <!-- A damaged download (#327, DamagedDownload): held from translators until his yes on the words, as in values. -->
+    <string name="err_download_damaged" translatable="false">Téléchargement corrompu, impossible de le jouer. Retéléchargez-le.</string>
+    <string name="download_again" translatable="false">Retélécharger</string>
     <!-- The library search when it finds nothing (#200), under "No results found", held from translators. -->
     <string name="library_search_none">Pas dans votre bibliothèque</string>
     <string name="menu_dislike" translatable="false">Je n\'aime pas</string>
