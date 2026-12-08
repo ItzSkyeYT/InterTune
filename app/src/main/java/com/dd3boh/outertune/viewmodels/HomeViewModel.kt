@@ -31,7 +31,6 @@ import com.dd3boh.outertune.engine.LeanRow
 import com.dd3boh.outertune.engine.storedLocalToInstant
 import kotlinx.coroutines.flow.StateFlow
 import com.dd3boh.outertune.models.toMediaMetadata
-import com.dd3boh.outertune.engine.versionKey
 import com.dd3boh.outertune.constants.RestsEverywhereKey
 import kotlinx.coroutines.sync.withLock
 import com.dd3boh.outertune.constants.ShadowComparisonKey
@@ -108,6 +107,9 @@ import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.syncCoroutine
+import com.dd3boh.outertune.home.QuickPicksRules
+import com.dd3boh.outertune.home.TryBoth
+import com.dd3boh.outertune.home.YouTubeRow
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.WatchEndpoint
@@ -305,27 +307,11 @@ class HomeViewModel @Inject constructor(
             val heard = lastEngineHeard ?: knownNow().also { lastEngineHeard = it }
             other = other.filter { !heard.knows(it.id, it.song.title, it.artists.firstOrNull()?.name) }
         }
-        val engine = enginePoolForCompare
+        // Drawn alternately by version group, up to sixty: one draft for this load and the runner's Try both (TryBoth).
+        val draft = TryBoth.draft(enginePoolForCompare, other, otherTeam)
         compareTeams.clear()
-        val taken = HashSet<String>()
-        val drafted = ArrayList<Song>()
-        val a = engine.iterator(); val b = other.iterator()
-        fun take(from: Iterator<Song>, team: Int): Boolean {
-            while (from.hasNext()) {
-                val song = from.next()
-                val key = versionKey(song.song.title, song.artists.firstOrNull()?.name)
-                if (!taken.add(key)) continue
-                compareTeams[song.id] = team; drafted += song; return true
-            }
-            return false
-        }
-        var turn = 0
-        while (drafted.size < 60) {
-            val got = if (turn % 2 == 0) take(a, 1) else take(b, otherTeam)
-            if (!got && !a.hasNext() && !b.hasNext()) break
-            turn++
-        }
-        quickPicksPool = drafted
+        compareTeams.putAll(draft.teams)
+        quickPicksPool = draft.songs
         ytQuickPicksPool = null
         ytQuickPicks.value = null
     }
@@ -923,9 +909,21 @@ class HomeViewModel @Inject constructor(
         val src = quickPicksSource()
         // The engine's row is in the order it was built in and has its own way of varying.
         if ((src == QuickPicksSource.ENGINE || src == QuickPicksSource.COMPARE) && engineFallback.value == 0) return
+        val (ranked, shelf) = rankedPools(quickPicksPool, if (includeShelf) ytQuickPicksPool else null, ytTier)
+        quickPicksPool = ranked
+        if (includeShelf) ytQuickPicksPool = shelf
+    }
+
+    /**
+     * [local] and YouTube's [yt] pool in the engine's order (Rank with your listening), YouTube's inside each of its
+     * [tier]s, then what each row has shown lately at the back: [rankPools], and the runner's Quick picks
+     * (Unreleased.HOME_PIPELINE).
+     */
+    private suspend fun rankedPools(local: List<Song>, yt: List<SongItem>?, tier: Map<String, Int>): Pair<List<Song>, List<SongItem>?> {
+        var ranked = local
+        var shelf = yt
         if (context.dataStore.get(RankWithListeningKey, true)) {
-            val shelf = if (includeShelf) ytQuickPicksPool else null
-            val ids = quickPicksPool.map { it.id } + shelf.orEmpty().map { it.id }
+            val ids = ranked.map { it.id } + shelf.orEmpty().map { it.id }
             val order = if (ids.isEmpty()) null else runCatching { withContext(Dispatchers.Default) {
                 val input = engineInput(System.currentTimeMillis())
                 runCatching { learning.run() }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
@@ -933,17 +931,20 @@ class HomeViewModel @Inject constructor(
                 EngineRow.rankSampled(input, ids, weightsInUse).withIndex().associate { it.value to it.index }
             } }.onFailure { reportException(it) }.getOrNull()
             if (order != null) {
-                quickPicksPool = quickPicksPool.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+                ranked = ranked.sortedBy { order[it.id] ?: Int.MAX_VALUE }
                 // Ranked inside each tier: the shelf's own songs first however they score, so the
                 // row as it opens is YouTube's Quick picks and the other tiers are what a refresh
                 // reaches for.
-                if (includeShelf) ytQuickPicksPool = ytQuickPicksPool?.sortedWith(compareBy({ ytTier[it.id] ?: 9 }, { order[it.id] ?: Int.MAX_VALUE }))
+                shelf = shelf?.sortedWith(compareBy({ tier[it.id] ?: 9 }, { order[it.id] ?: Int.MAX_VALUE }))
             }
         }
         // Whatever the order so far, what the row has shown lately goes to the back, so that a
         // refresh is new songs and not the same ones again.
-        quickPicksPool = recentlyShown.order("lib", quickPicksPool) { it.id }
-        if (includeShelf) ytQuickPicksPool = ytQuickPicksPool?.let { pool -> recentlyShown.order("yt", pool) { it.id } }
+        synchronized(recentlyShown) {
+            ranked = recentlyShown.order("lib", ranked) { it.id }
+            shelf = shelf?.let { pool -> recentlyShown.order("yt", pool) { it.id } }
+        }
+        return ranked to shelf
     }
 
     /** One of the widget's lists, filled from the row the app is showing. Cheap when no widget exists. */
@@ -1380,8 +1381,11 @@ class HomeViewModel @Inject constructor(
      * does the library's own source, which keeps nothing (KeptQuickPicks.keeps).
      */
     private fun keepShown(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
-        val source = quickPicksSource()
-        val fallback = engineFallback.value
+        writeKept(quickPicksSource(), shownSource, ids, ytSongs, engineFallback.value)
+    }
+
+    /** [ids] (YouTube's [ytSongs] whole) kept as the row of [source], shown at [fallback], for the next start. */
+    private fun writeKept(source: QuickPicksSource, shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?, fallback: Int) {
         viewModelScope.launch(keepWrites) {
             runCatching {
                 if (ids.isEmpty() || !KeptQuickPicks.keeps(source)) KeptQuickPicks.clear(context.filesDir)
@@ -1484,12 +1488,9 @@ class HomeViewModel @Inject constructor(
             // Under Discover nothing stands in: the library's row and YouTube's shelf are songs
             // heard, so a Discover row with nothing yet stays empty, the chips above it to leave by.
             val discover = context.dataStore.get(ContextChipKey, ContextChip.AUTO) == ContextChip.DISCOVER
-            quickPicksPool = engine.ifEmpty { if (discover) emptyList() else libraryPicks }
-            engineFallback.value = when {
-                engine.isNotEmpty() || discover -> 0
-                libraryPicks.size >= EngineParams.DEFAULT.minCards -> 1
-                else -> 2
-            }
+            val (pool, fallback) = QuickPicksRules.engineFallback(engine, libraryPicks, discover)
+            quickPicksPool = pool
+            engineFallback.value = fallback
         } else {
             quickPicksPool = libraryPicks
             engineFallback.value = 0
@@ -1822,13 +1823,11 @@ class HomeViewModel @Inject constructor(
 
     /** The YouTube row's pool, tier by tier, no song twice. */
     private fun ytRowPool(): List<SongItem> {
-        val seen = HashSet<String>()
-        val out = ArrayList<SongItem>()
+        val row = YouTubeRow.pool(ytShelfSongs, ytShelfExtras, ytRelated)
         ytTier.clear()
-        fun add(items: Collection<SongItem>, tier: Int) = items.forEach { if (seen.add(it.id)) { out += it; ytTier[it.id] = tier } }
-        add(ytShelfSongs, 0); add(ytShelfExtras, 1); add(ytRelated, 2)
-        Log.d("HomeViewModel", "YouTube row pool: ${ytShelfSongs.size} from the shelf, ${ytShelfExtras.size} from the feed's other song shelves, ${ytRelated.size} related, ${out.size} in all")
-        return out
+        ytTier.putAll(row.tier)
+        Log.d("HomeViewModel", "YouTube row pool: ${ytShelfSongs.size} from the shelf, ${ytShelfExtras.size} from the feed's other song shelves, ${ytRelated.size} related, ${row.pool.size} in all")
+        return row.pool
     }
 
     /**
@@ -1838,17 +1837,27 @@ class HomeViewModel @Inject constructor(
      * the oldest out first. Two seeds is four requests, about what the Similar to rows already
      * spend on every load.
      */
-    private suspend fun fetchRelatedToShelf() {
-        val seeds = ytShelfSongs.filter { it.id !in ytRelatedSeeds }.shuffled().take(RELATED_SEEDS_PER_PULL)
+    private suspend fun fetchRelatedToShelf() = relatedTo(ytShelfSongs, ytShelfSongs + ytShelfExtras)
+
+    /**
+     * Two of [shelf]'s songs not yet used as seeds, and what YouTube lists as related to them, songs only, into the pool
+     * the next fill draws from, none of [around] or of what is in it already: [fetchRelatedToShelf], and the runner's
+     * related shelf (Unreleased.HOME_PIPELINE), whose asks can overlap, hence the lock on the pool.
+     */
+    private suspend fun relatedTo(shelf: List<SongItem>, around: Collection<SongItem>) {
+        val seeds = synchronized(ytRelated) { shelf.filter { it.id !in ytRelatedSeeds }.shuffled().take(RELATED_SEEDS_PER_PULL) }
         for (seed in seeds) {
-            ytRelatedSeeds += seed.id
+            synchronized(ytRelated) { ytRelatedSeeds += seed.id }
             val endpoint = YouTube.next(WatchEndpoint(videoId = seed.id)).getOrNull()?.relatedEndpoint ?: continue
             val songs = YouTube.related(endpoint).getOrNull()?.songs.orEmpty().filter { (it.duration ?: 0) <= QuickPicksShelf.SONG_MAX_SEC }
-            val known = HashSet<String>()
-            ytRelated.forEach { known += it.id }; ytShelfSongs.forEach { known += it.id }; ytShelfExtras.forEach { known += it.id }
-            songs.filter { known.add(it.id) }.forEach { ytRelated.addLast(it) }
-            while (ytRelated.size > RELATED_POOL_MAX) ytRelated.removeFirst()
-            Log.d("HomeViewModel", "related to ${seed.title}: ${songs.size} songs, ${ytRelated.size} related in the pool")
+            val inPool = synchronized(ytRelated) {
+                val known = HashSet<String>()
+                ytRelated.forEach { known += it.id }; around.forEach { known += it.id }
+                songs.filter { known.add(it.id) }.forEach { ytRelated.addLast(it) }
+                while (ytRelated.size > RELATED_POOL_MAX) ytRelated.removeFirst()
+                ytRelated.size
+            }
+            Log.d("HomeViewModel", "related to ${seed.title}: ${songs.size} songs, $inPool related in the pool")
         }
     }
 
