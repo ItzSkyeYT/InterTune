@@ -16,6 +16,7 @@ import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import java.io.StringReader
 import java.nio.charset.Charset
+import java.text.Normalizer
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.min
 
@@ -721,16 +722,19 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
     out.sortBy { it.start }
     val invalidLines = ArrayList<LyricLine>()
     var previousLyric: LyricLine? = null
+    // The line the translations at its time are of: the last one that is none.
+    var sungLyric: LyricLine? = null
     val defaultIsWalaokeM = out.find { it.speaker?.isWalaoke == true } != null &&
             out.find { it.speaker?.isWalaoke == false } == null
     out.forEachIndexed { i, lyric ->
         val isTranslated = lyric.start == previousLyric?.start
                 && (previousLyric.text.isNotBlank() || lyric.text.isBlank())
-        // mark blank translations for deletion
-        if (isTranslated && lyric.text.isBlank()) {
+        // mark blank translations for deletion, and those that only say their line again (sameWords)
+        if (isTranslated && (lyric.text.isBlank() || sungLyric?.let { sameWords(it.text, lyric.text) } == true)) {
             invalidLines.add(lyric)
             return@forEachIndexed
         }
+        if (!isTranslated) sungLyric = lyric
         if (defaultIsWalaokeM && lyric.speaker == null)
             lyric.speaker = SpeakerEntity.Male
         lyric.end = lyric.end.takeIf { it != 0uL }
@@ -1054,6 +1058,36 @@ private val itunesInternal = "http://music.apple.com/lyric-ttml-internal"
  */
 internal fun isLyricTtmlInternal(uri: String?): Boolean =
     uri == itunesInternal || uri?.endsWith("/lyric-ttml-internal") == true
+
+/**
+ * Whether two lines say the same words: their letters, digits and marks in order, whatever their
+ * case, spaces, punctuation and character widths. Nothing to compare is never the same.
+ *
+ * A translation that only says its line again is left out, in TTML and in LRC. Apple's lyrics, as
+ * Better Lyrics hands them on, translate every line of a song not sung in English, and a line already
+ * in English comes back as itself, which the lyrics view drew twice, the second time smaller (a
+ * tester's screenshot of 8 Dec 2026; 57 of the 327 translated lines of the 23 Nov 2026 measurement).
+ * Marks count, so that two Hindi words told apart only by a vowel sign stay two.
+ */
+internal fun sameWords(a: CharSequence, b: CharSequence): Boolean {
+    val words = wordsOf(a)
+    return words.isNotEmpty() && words == wordsOf(b)
+}
+
+private fun wordsOf(text: CharSequence): String {
+    val n = Normalizer.normalize(text, Normalizer.Form.NFKC)
+    val out = StringBuilder(n.length)
+    var i = 0
+    while (i < n.length) {
+        val cp = n.codePointAt(i)
+        i += Character.charCount(cp)
+        val type = Character.getType(cp)
+        if (Character.isLetterOrDigit(cp) || type == Character.NON_SPACING_MARK.toInt() || type == Character.COMBINING_SPACING_MARK.toInt()) {
+            out.appendCodePoint(Character.toLowerCase(cp))
+        }
+    }
+    return out.toString()
+}
 private fun XmlPullParser.skipToEndOfTag() {
     if (eventType != XmlPullParser.START_TAG)
         throw XmlPullParserException("expected start tag in skipToEndOfTag()")
@@ -1065,6 +1099,53 @@ private fun XmlPullParser.skipToEndOfTag() {
             throw XmlPullParserException("expected start tag or text in skipToEndOfTag()")
         // else: we have some text, boring
     }
+}
+/**
+ * The words of one line of an iTunes translation, read from its `<text>` to that tag's end. Apple puts
+ * the translation of the line's backing vocals in it as a `<span ttm:role="x-bg">`, before or after the
+ * rest; reading only plain text there threw, and the whole answer was refused for one line. The backing
+ * part goes in brackets where it stands, as the sung line has it. A `<text>` with no words gives null.
+ */
+private fun XmlPullParser.translationText(): String? {
+    val textDepth = depth
+    val out = StringBuilder()
+    var backing: StringBuilder? = null
+    var backingDepth = -1
+    var afterBacking = false
+    var event = next()
+    while (event != XmlPullParser.END_DOCUMENT) {
+        when (event) {
+            XmlPullParser.TEXT -> {
+                val words = text.orEmpty()
+                val inBacking = backing
+                if (inBacking != null) inBacking.append(words)
+                else if (words.isNotEmpty()) {
+                    if (afterBacking && words[0].isLetterOrDigit()) out.append(' ')
+                    out.append(words)
+                    afterBacking = false
+                }
+            }
+            XmlPullParser.START_TAG -> if (backing == null && getAttributeValue(ttm, "role") == "x-bg") {
+                backing = StringBuilder()
+                backingDepth = depth
+            }
+            XmlPullParser.END_TAG -> when (depth) {
+                backingDepth -> {
+                    val words = backing?.toString()?.trim().orEmpty()
+                    if (words.isNotEmpty()) {
+                        if (out.isNotEmpty() && !out.last().isWhitespace()) out.append(' ')
+                        out.append(if (words.startsWith('(') && words.endsWith(')')) words else "($words)")
+                        afterBacking = true
+                    }
+                    backing = null
+                    backingDepth = -1
+                }
+                textDepth -> return out.toString().trim().takeIf { it.isNotEmpty() }
+            }
+        }
+        event = next()
+    }
+    throw XmlPullParserException("the lyrics ended inside a translation's <text>")
 }
 private fun XmlPullParser.nextAndThrowIfNotEnd() {
     if (next() != XmlPullParser.END_TAG)
@@ -1374,9 +1455,7 @@ fun parseTtml(
                                             if (`for` == null) {
                                                 throw XmlPullParserException("missing attribute for at $parser")
                                             }
-                                            parser.nextAndThrowIfNotText()
-                                            out[`for`] = parser.text
-                                            parser.nextAndThrowIfNotEnd()
+                                            parser.translationText()?.let { out[`for`] = it }
                                         } else {
                                             throw XmlPullParserException(
                                                 "expected <text>, got " +
@@ -1409,9 +1488,10 @@ fun parseTtml(
     itunesTranslations.forEach { lang ->
         lang.value.forEach { line ->
             val lastIdx = state.paragraphs.indexOfLast { it.key == line.key }
-            if (lastIdx != -1) {
-                state.paragraphs.add(lastIdx + 1, state.paragraphs
-                    .find { it.key == line.key }!!.copy(texts = listOf(TtmlParserState.Text(
+            val sung = state.paragraphs.find { it.key == line.key }
+            // A line already in the translation's language comes back as itself: left out (sameWords).
+            if (lastIdx != -1 && sung != null && !sameWords(sung.texts.joinToString("") { it.text }, line.value)) {
+                state.paragraphs.add(lastIdx + 1, sung.copy(texts = listOf(TtmlParserState.Text(
                         line.value, time = null, role = null)), translated = true))
             }
         }
