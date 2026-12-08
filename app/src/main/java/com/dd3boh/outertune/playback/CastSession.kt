@@ -349,7 +349,10 @@ class CastSession(
     private suspend fun followLyrics(link: ReceiverLink) {
         val open = service.dataStore.data.map { it[ShowLyricsKey] ?: false }.distinctUntilChanged()
         val timing = service.dataStore.data.map { it[LyricsTimingKey] ?: "" }.distinctUntilChanged()
-        val lyrics = LyricsLookup.bySong(service.currentMediaMetadata) { song -> song.id to service.lyricsHelper.getLyrics(song) }
+        // None looked up for a podcast episode (Unreleased.PODCASTS): the lyrics sites hear nothing of one.
+        val lyrics = LyricsLookup.bySong(service.currentMediaMetadata) { song ->
+            song.id to if (Unreleased.PODCASTS && service.episodes.isEpisode(song.id, song)) null else service.lyricsHelper.getLyrics(song)
+        }
         combine(open, lyrics, timing) { on, (id, lines), saved ->
             if (on) LyricsForCast.of(id, lines, LyricsTiming.shiftOf(saved, id)) else null
         }.distinctUntilChanged().collectLatest { shown ->

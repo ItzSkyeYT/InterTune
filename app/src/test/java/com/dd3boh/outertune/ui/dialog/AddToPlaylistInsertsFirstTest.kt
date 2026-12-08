@@ -43,6 +43,8 @@ class AddToPlaylistInsertsFirstTest {
         "ui/menu/YouTubeAlbumMenu.kt" to 1,
         "ui/menu/QueueMenu.kt" to 1,
         "ui/menu/SelectionSongsMenu.kt" to 1,
+        // A podcast episode picked from its podcast's page or a search (Unreleased.PODCASTS).
+        "ui/menu/EpisodeMenu.kt" to 1,
         "ui/screens/RecognitionScreen.kt" to 2,
         "ui/dialog/ImportM3uDialog.kt" to 1,
     )

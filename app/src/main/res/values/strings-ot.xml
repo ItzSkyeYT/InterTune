@@ -3611,4 +3611,17 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="link_live_video" translatable="false">InterTune can\'t play live videos.</string>
     <string name="link_not_started" translatable="false">This video hasn\'t started yet.</string>
     <string name="link_kind_not_opened" translatable="false">InterTune can\'t open this kind of link.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators until he has read them, French beside them. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Episodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d hr %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d hr</string>
+    <string name="podcast_time_left" translatable="false">%1$s left</string>
+    <string name="podcast_played" translatable="false">Played</string>
+    <string name="podcast_mark_played" translatable="false">Mark as played</string>
+    <string name="podcast_mark_unplayed" translatable="false">Mark as unplayed</string>
+    <string name="podcast_go_to" translatable="false">Go to podcast</string>
+    <string name="podcasts_empty" translatable="false">Podcasts you add show up here.</string>
+    <string name="pin_not_for_episode" translatable="false">Not for a podcast episode</string>
 </resources>

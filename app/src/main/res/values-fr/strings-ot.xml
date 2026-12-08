@@ -3404,4 +3404,17 @@
     <string name="link_live_video" translatable="false">InterTune ne peut pas lire les vidéos en direct.</string>
     <string name="link_not_started" translatable="false">Cette vidéo n\'a pas encore commencé.</string>
     <string name="link_kind_not_opened" translatable="false">InterTune ne peut pas ouvrir ce type de lien.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators, French beside the English. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Épisodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d h %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d h</string>
+    <string name="podcast_time_left" translatable="false">Il reste %1$s</string>
+    <string name="podcast_played" translatable="false">Écouté</string>
+    <string name="podcast_mark_played" translatable="false">Marquer comme écouté</string>
+    <string name="podcast_mark_unplayed" translatable="false">Marquer comme non écouté</string>
+    <string name="podcast_go_to" translatable="false">Voir le podcast</string>
+    <string name="podcasts_empty" translatable="false">Les podcasts que vous ajoutez apparaissent ici.</string>
+    <string name="pin_not_for_episode" translatable="false">Pas pour un épisode de podcast</string>
 </resources>

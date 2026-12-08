@@ -90,6 +90,7 @@ import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.utils.ShareLinks
+import com.dd3boh.outertune.utils.Toaster
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -135,6 +136,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.playback.PlayerConnection
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.ui.component.items.ItemThumbnail
 import com.dd3boh.outertune.ui.player.likeName
 import com.dd3boh.outertune.utils.makeTimeString
@@ -191,6 +193,13 @@ fun PlayerMenu(
     val castLook = if (castInMenu) rememberCastLook() else null
 
     val playerConnection = LocalPlayerConnection.current ?: return
+    // A podcast episode (Unreleased.PODCASTS): the player's tools stay, and an episode's own entries take the song's,
+    // played and marked, never liked, kept among the songs or made a radio; a like or a library place it had before
+    // podcasts came can still be taken back. Its played mark is read for an episode only, never for a song.
+    val episode = Unreleased.PODCASTS && playerConnection.service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)
+    val episodePlayed by rememberEpisodePlayed(mediaMetadata.id, episode)
+    // Known as one from here on, a queued episode not played yet included: nothing done here is noted for the engine.
+    LaunchedEffect(mediaMetadata.id, episode) { if (episode) playerConnection.service.episodes.know(mediaMetadata.id) }
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
     val currentFormatState = remember(mediaMetadata.id) { database.format(mediaMetadata.id) }.collectAsState(initial = null)
     val currentFormat = currentFormatState.value
@@ -340,7 +349,17 @@ fun PlayerMenu(
                 )
             },
             trailingContent = {
-                IconButton(
+                // Greyed in its place on an episode, as the player's own hearts are, and a tap says why; a like it had
+                // before podcasts came can still be taken back, with the song's heart below.
+                if (episode && !liked) {
+                    IconButton(onClick = { Toaster.show(context, R.string.pin_not_for_episode) }) {
+                        Icon(
+                            painter = painterResource(R.drawable.favorite_border),
+                            tint = LocalContentColor.current.copy(alpha = 0.38f),
+                            contentDescription = likeName(false)
+                        )
+                    }
+                } else IconButton(
                     onClick = { likeFromQueue(database, playerConnection, mediaMetadata) }
                 ) {
                     Icon(
@@ -393,7 +412,7 @@ fun PlayerMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        if (!mediaMetadata.isLocal)
+        if (!mediaMetadata.isLocal && !episode)
             GridMenuItem(
                 icon = Icons.Rounded.Radio,
                 title = R.string.start_radio
@@ -436,14 +455,31 @@ fun PlayerMenu(
                     database.transaction {
                         insert(mediaMetadata)
                     }
-                    ActivityLog.note(context, database, mediaMetadata.id, SignalKind.DOWNLOAD)
+                    // An episode is downloaded by hand only, and teaches the engine nothing (Unreleased.PODCASTS).
+                    if (!episode) ActivityLog.note(context, database, mediaMetadata.id, SignalKind.DOWNLOAD)
                     downloadUtil.download(mediaMetadata)
                 },
                 onRemoveDownload = {
                     downloadUtil.removeDownload(mediaMetadata.id)
                 }
             )
-        if (librarySong?.song?.inLibrary != null && !librarySong!!.song.isLocal) {
+        if (episode) {
+            // Its own two in place of the library's: Mark as played or unplayed, and its podcast in place of its artist.
+            episodeMarkItem(episodePlayed) { mark ->
+                playerConnection.markEpisode(mediaMetadata.id, Episodes.showOf(mediaMetadata), mark)
+                onDismiss()
+            }
+            // Put among the songs before podcasts came: it can still come out, never go back in.
+            if (librarySong?.song?.inLibrary != null) {
+                GridMenuItem(
+                    icon = Icons.Rounded.LibraryAddCheck,
+                    title = R.string.remove_from_library,
+                ) {
+                    playerConnection.service.toggleLibrary(mediaMetadata.id)
+                    onDismiss()
+                }
+            }
+        } else if (librarySong?.song?.inLibrary != null && !librarySong!!.song.isLocal) {
             GridMenuItem(
                 icon = Icons.Rounded.LibraryAddCheck,
                 title = R.string.remove_from_library,
@@ -465,7 +501,13 @@ fun PlayerMenu(
                 }
             }
         }
-        if (artists.isNotEmpty()) {
+        if (episode) {
+            goToPodcastItem(mediaMetadata) { route ->
+                navController.navigate(route)
+                playerBottomSheetState.collapseSoft()
+                onDismiss()
+            }
+        } else if (artists.isNotEmpty()) {
             GridMenuItem(
                 icon = R.drawable.artist,
                 title = R.string.view_artist,
@@ -495,8 +537,11 @@ fun PlayerMenu(
                 icon = Icons.Rounded.Share,
                 title = R.string.share
             ) {
-                ActivityLog.note(context, database, mediaMetadata.id, SignalKind.SHARE)
-                shareLink(ShareLinks.song(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.map { it.name }, mediaMetadata.duration, mediaMetadata.album != null), onDismiss)
+                // An episode's own link, noted nowhere (Unreleased.PODCASTS).
+                if (episode) shareLink(episodeLink(mediaMetadata), onDismiss) else {
+                    ActivityLog.note(context, database, mediaMetadata.id, SignalKind.SHARE)
+                    shareLink(ShareLinks.song(mediaMetadata.id, mediaMetadata.title, mediaMetadata.artists.map { it.name }, mediaMetadata.duration, mediaMetadata.album != null), onDismiss)
+                }
             }
         // A local file's folder, in the file manager (#150).
         if (mediaMetadata.isLocal && !mediaMetadata.localPath.isNullOrBlank())
@@ -680,7 +725,7 @@ fun PlayerMenu(
                 database.transactionNow {
                     insert(mediaMetadata)
                 }
-                ActivityLog.note(context, database, mediaMetadata.id, SignalKind.ADD_TO_PLAYLIST)
+                if (!episode) ActivityLog.note(context, database, mediaMetadata.id, SignalKind.ADD_TO_PLAYLIST)
 
                 playlist.playlist.browseId?.let { YouTube.addToPlaylist(it, mediaMetadata.id) }
 

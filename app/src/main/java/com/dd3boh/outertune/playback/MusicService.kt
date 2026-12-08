@@ -248,6 +248,7 @@ import com.dd3boh.outertune.playback.ListenReporting.AddressFrom
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.AfterRoom
 import com.dd3boh.outertune.together.listensOnly
 import com.dd3boh.outertune.together.RoomListen
@@ -309,6 +310,7 @@ import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.BrowseEndpoint
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.WatchEndpoint
+import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 import dagger.hilt.android.AndroidEntryPoint
 import io.ktor.client.plugins.ResponseException
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
@@ -421,6 +423,18 @@ class MusicService : MediaLibraryService(),
 
     @Inject
     lateinit var database: MusicDatabase
+
+    /**
+     * The podcast episodes this service knows and their places (Unreleased.PODCASTS): never asked without the flag.
+     * Every change for an episode reads [episode].
+     */
+    val episodes by lazy { Episodes(database) }
+
+    /**
+     * Whether [mediaId] is a podcast episode: its list said so ([metadata]), its stream's answer did, or it has a place
+     * (Episodes). Asked only behind Unreleased.PODCASTS. Reads no player, so any thread may ask.
+     */
+    private fun episode(mediaId: String, metadata: MediaMetadata? = null): Boolean = episodes.isEpisode(mediaId, metadata)
 
     /**
      * Lives exactly as long as this instance, and onDestroy cancels it. Every settings observer
@@ -1508,6 +1522,8 @@ class MusicService : MediaLibraryService(),
         super.onCreate()
         isRunning = true
         instance = WeakReference(this)
+        // The episodes' places, read once on the database's thread, so a change of song reads nothing (Episodes).
+        if (Unreleased.PODCASTS) episodes.load()
         // For the guard of a media button's start from outside the app: Android's time for the first
         // start of a service created with its process has run since the process began
         // (MediaButtonStart.sinceStart). The app's own starts carry the moment they were handed on.
@@ -1675,6 +1691,8 @@ class MusicService : MediaLibraryService(),
                             // A change far from the end forced on every pair while its file is there: the debug app only, for trying the engine.
                             entryTrial = { if (BuildConfig.BUILD_TYPE == "debug") EntryTrial.read(java.io.File(filesDir, EntryTrial.FILE)) else null },
                             loadAhead = { on -> automixLoadControl?.ahead = on },
+                            // A change into or out of a podcast episode is a plain cut (Unreleased.PODCASTS).
+                            episode = { id -> Unreleased.PODCASTS && episode(id) },
                             // This phone's pace for far changes, kept between starts in a few lines of its own.
                             loadPace = { AutomixPace.read(filesDir) },
                             savePace = { pace -> AutomixPace.write(filesDir, pace) },
@@ -2787,6 +2805,14 @@ class MusicService : MediaLibraryService(),
             if (existing == null) insert(mediaMetadata.copy(duration = duration))
             else if (existing == -1 && duration != -1) setSongDuration(mediaId, duration)
         }
+        // A podcast episode (Unreleased.PODCASTS): its length and its row, and no similar songs from Last.fm or
+        // ListenBrainz and no related lookup. It is recommended from nothing, and with nothing.
+        if (Unreleased.PODCASTS && (episode(mediaId, mediaMetadata) ||
+                playbackData?.videoDetails?.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE)
+        ) {
+            if (duration != -1) recoverySettled.add(mediaId)
+            return
+        }
         // Last.fm's similar tracks, when similar songs come from Both or Last.fm only. Asked first
         // because YouTube's lookup below returns early when it fails, and the two do not depend on
         // each other. YouTube's is still fetched either way: Quick picks and the version links
@@ -2819,6 +2845,8 @@ class MusicService : MediaLibraryService(),
             val related = relatedPage.songs
                 .distinctBy { it.id }
                 .filterNot { it.id == mediaId || SongVersions.isVersionOf(it.title, seedTitle) }
+                // Never an episode (Unreleased.PODCASTS): this list is what Quick picks is built from.
+                .filterNot { Unreleased.PODCASTS && it.isEpisode }
             database.transaction {
                 // Checked again here, on the serial transaction executor, so two lookups that
                 // raced past the check above still write the list once. The in-flight set stops
@@ -2858,33 +2886,43 @@ class MusicService : MediaLibraryService(),
      */
     fun toggleLibrary(shown: String? = null) {
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }?.let {
-                // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
-                if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
-                update(it.toggleLibrary())
-            }
+            (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }
+                // An episode is kept in its podcast, not among the songs (Unreleased.PODCASTS): the library button puts
+                // none in, and one put in before podcasts came still comes out.
+                ?.takeUnless { Unreleased.PODCASTS && it.inLibrary == null && episode(it.id) }
+                ?.let {
+                    // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                    if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
+                    update(it.toggleLibrary())
+                }
         }
     }
 
     /** See [toggleLibrary] for [shown]. The widget's heart comes here too, naming the song it shows. */
     fun toggleLike(shown: String? = null) {
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
-                // A like is the clearest thing anyone says by pressing something, so the far end of
-                // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
-                // puts nothing in, even in the second a pass waits.
-                if (song.id == currentSong.value?.song?.id) {
-                    val liked = song.liked
-                    scope.launch {
-                        // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
-                        // queue takes nothing from it (WhoAdded).
-                        if (roomTeaches(song.id) == false) return@launch
-                        if (liked) heard.liked(song.id) else heard.unliked(song.id)
-                        adaptiveChanged()
-                        if (liked) replanQueueTail(strong = true, like = true)
+            // An episode is played and marked, never liked (Unreleased.PODCASTS): the player's hearts and menu, the
+            // notification, the car and the widget give it none, and a like it had before podcasts came can still be
+            // taken back. That teaches the queue nothing either.
+            val anEpisode = Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true
+            (shown ?: currentSong.value?.song?.id)
+                ?.takeUnless { anEpisode && songRow(it)?.liked != true }
+                ?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
+                    // A like is the clearest thing anyone says by pressing something, so the far end of
+                    // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
+                    // puts nothing in, even in the second a pass waits.
+                    if (song.id == currentSong.value?.song?.id && !anEpisode) {
+                        val liked = song.liked
+                        scope.launch {
+                            // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
+                            // queue takes nothing from it (WhoAdded).
+                            if (roomTeaches(song.id) == false) return@launch
+                            if (liked) heard.liked(song.id) else heard.unliked(song.id)
+                            adaptiveChanged()
+                            if (liked) replanQueueTail(strong = true, like = true)
+                        }
                     }
                 }
-            }
         }
     }
 
@@ -4485,6 +4523,10 @@ class MusicService : MediaLibraryService(),
                     )
                 )
             }
+            // The stream's answer, when it says what it is, before any sound (Unreleased.PODCASTS): an episode reached from
+            // a radio, a link or Home is then known as one from its first moment. Not every client's answer carries it;
+            // an episode's own metadata says so on its way to the player too (Episodes.says, onMediaItemTransition).
+            if (Unreleased.PODCASTS && playbackData.videoDetails?.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE) episodes.know(mediaId)
             recoverWhenPlaying(mediaId, playbackData)
 
             // The developer's "Stream over SABR only": the same answer over SABR instead of its
@@ -6567,6 +6609,8 @@ class MusicService : MediaLibraryService(),
             activePlayer.currentMediaItem?.mediaId?.let { id ->
                 lastKnownPosition[id] = pos
                 currentStart(id)?.let { if (isCasting) { if (it.opened) castTick(it, pos, write = true) } else checkpointListen(it, pos) }
+                // An episode's place, at every pause (Unreleased.PODCASTS): and so at its end, where the player stops.
+                if (Unreleased.PODCASTS && !isCasting) keepEpisodePlace(id, currentStart(id), pos)
             }
             // Only while the player holds a song. Emptied while playing, it reports the stop once
             // the song has gone and reads 0:00, which is not where the queue stopped.
@@ -6589,6 +6633,25 @@ class MusicService : MediaLibraryService(),
                 Log.i(TAG, "Recap: $id carries on from $at ms, after the song slid in front of it")
                 quietSeek = true
                 activePlayer.seekTo(activePlayer.currentMediaItemIndex, at)
+            }
+        }
+        // A podcast episode carries on where it stopped (Unreleased.PODCASTS, EpisodeProgress.resumeAt): on the phone, and
+        // not in a listening room led by someone else, where the place is the room's. Before its play is noted below,
+        // as the Recap's slide-in above is, and quiet: the app moving it, not the listener seeking. Not when it comes
+        // round again under repeat: it starts over, and the place in memory is still the last minute's, as its played
+        // mark is written later, by the stats of the play that ended.
+        if (Unreleased.PODCASTS && mediaItem != null) {
+            // Known as one before its play opens, from what its metadata says (Episodes.says): a queue read back after a
+            // restart has only the song's row, and an episode never heard has no place in the episode table.
+            if (Episodes.says(mediaItem.metadata)) episodes.know(mediaItem.mediaId)
+            if (episode(mediaItem.mediaId, mediaItem.metadata) && !isCasting && together.value?.following != true &&
+                reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            ) {
+                episodes.resumeAt(mediaItem.mediaId, activePlayer.currentPosition)?.let { at ->
+                    Log.i(TAG, "Podcasts: ${mediaItem.mediaId} carries on from $at ms")
+                    quietSeek = true
+                    activePlayer.seekTo(activePlayer.currentMediaItemIndex, at)
+                }
             }
         }
         songChanges.value += 1
@@ -7111,7 +7174,12 @@ class MusicService : MediaLibraryService(),
                     when {
                         activePlayer.currentMediaItem?.mediaId != id -> true
                         !activePlayer.isPlaying -> false
-                        else -> { checkpointListen(info, activePlayer.currentPosition); false }
+                        else -> {
+                            checkpointListen(info, activePlayer.currentPosition)
+                            // An episode's place, each minute it plays (Unreleased.PODCASTS), as AntennaPod writes it.
+                            if (Unreleased.PODCASTS) keepEpisodePlace(id, info, activePlayer.currentPosition)
+                            false
+                        }
                     }
                 }
                 if (finished) break
@@ -7262,6 +7330,8 @@ class MusicService : MediaLibraryService(),
      * to Last.fm, ListenBrainz or YouTube's history: cast plays never did, and the recorder sends nothing anywhere.
      */
     private suspend fun logCastListen(songId: String, info: StartInfo, endReason: Int, playedMs: Long, endPositionMs: Long) {
+        // An episode cast (Unreleased.PODCASTS): no row was opened, and no play count or event is written either.
+        if (Unreleased.PODCASTS && episode(songId)) return
         val openId = kotlinx.coroutines.withTimeoutOrNull(2_000) { info.rowReady.await() } ?: 0L
         // History paused, or the row never written: there is nothing to close, and nothing is written after the fact.
         if (openId <= 0L) return
@@ -7318,6 +7388,9 @@ class MusicService : MediaLibraryService(),
         // What the sound comes out of, by kind only (0.13.5's recorder): a cast receiver, a car, or the phone's own
         // output as Android routes music now.
         info.output = if (cast) OutputKind.CAST else OutputKind.of(SoundRoute.type(this), inCar, false)
+        // A podcast episode (Unreleased.PODCASTS): no listen row and no "playing now", on a cast receiver too. Its place
+        // is kept instead (keepEpisodePlace), so History, Stats, the Recap and the engine never see one.
+        if (Unreleased.PODCASTS && episode(mediaId)) { info.rowReady.complete(0L); return }
         if (listenHistoryPaused) { info.rowReady.complete(0L); return }
         val metadata = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
         // "Playing now" on Last.fm and ListenBrainz, at the song's first sound. Not a scrobble, not
@@ -7388,6 +7461,28 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
+     * A podcast episode's place, from the player now (Unreleased.PODCASTS): at each minute's checkpoint and at every
+     * pause, so its end, where the player stops, is written too. Only for a play that sounded ([StartInfo.opened]); the
+     * play's start is what a mark made during it is weighed against (EpisodeProgress.playWrites). Main thread.
+     */
+    private fun keepEpisodePlace(mediaId: String, info: StartInfo?, positionMs: Long) {
+        if (info == null || !info.opened) return
+        val item = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId } ?: return
+        if (!episode(mediaId, item.metadata)) return
+        val length = activePlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        episodes.heard(mediaId, Episodes.showOf(item.metadata), positionMs, length, activePlayer.playbackState == Player.STATE_ENDED, info.startedAt)
+    }
+
+    /**
+     * Mark as played or unplayed (Unreleased.PODCASTS), from the menus by way of the player connection, as a like comes
+     * here: the place in memory and the play's writes after it are this service's (Episodes).
+     */
+    fun markEpisode(id: String, showId: String?, played: Boolean) {
+        if (!Unreleased.PODCASTS) return
+        episodes.mark(id, showId, played)
+    }
+
+    /**
      * Rows left open by a death are closed as stopped, from their last checkpoint, at the next
      * start. The length comes from the song table, so the ratio and the counted flag mean the same
      * as on a row the player closed itself.
@@ -7409,6 +7504,8 @@ class MusicService : MediaLibraryService(),
     }
 
     private fun noteSignal(mediaId: String, kind: Int, positionMs: Long = -1L, value: Float = 0f) {
+        // Nothing an episode does teaches the engine (Unreleased.PODCASTS).
+        if (Unreleased.PODCASTS && episode(mediaId)) return
         if (dataStore.get(PauseListenHistoryKey, false)) return
         val now = System.currentTimeMillis()
         val listenId = currentStart(mediaId)?.rowId?.takeIf { it > 0 }
@@ -7558,6 +7655,27 @@ class MusicService : MediaLibraryService(),
     override fun onPlaybackStatsReady(eventTime: AnalyticsListener.EventTime, playbackStats: PlaybackStats) {
         offloadScope.launch {
             val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
+            // A podcast episode (Unreleased.PODCASTS): where it was left, or played, and nothing else. Its play leaves the
+            // book as one under paused history does, before the listen, the rest of a skip, the play count, the event,
+            // the scrobble and YouTube's history: Stats, History, the Recap and the engine never see an episode.
+            if (Unreleased.PODCASTS && episode(mediaItem.mediaId, mediaItem.metadata)) {
+                val sounded = playbackStats.totalPlayTimeMs > 0L
+                if (!sounded) {
+                    plays.takeUnplayed(mediaItem.mediaId)?.let { lastKnownPosition.remove(mediaItem.mediaId) }
+                    return@launch
+                }
+                val play = plays.takeOldest(mediaItem.mediaId)
+                val leftAt = lastKnownPosition.remove(mediaItem.mediaId)
+                val ended = playbackStats.endedCount > 0
+                if (play != null && play.opened && (leftAt != null || ended)) {
+                    // Its length as its row has it (recoverSong wrote it), as a song's play reads it below: an episode left
+                    // in its first minute, before any checkpoint, still gets its bar.
+                    val lengthSec = mediaItem.metadata?.duration?.takeIf { it > 0 }
+                        ?: database.song(mediaItem.mediaId).first()?.song?.duration?.takeIf { it > 0 }
+                    episodes.heard(mediaItem.mediaId, Episodes.showOf(mediaItem.metadata), leftAt ?: 0L, (lengthSec ?: 0) * 1000L, ended, play.startedAt)
+                }
+                return@launch
+            }
             var minPlaybackDur = (dataStore.get(minPlaybackDurKey, 30).toFloat() / 100)
             // ensure within bounds
             if (minPlaybackDur >= 1f) {
@@ -8294,6 +8412,10 @@ class MusicService : MediaLibraryService(),
         // receiver's song and position, and the release below reaches the phone's own player.
         castSession?.release()
         castSession = null
+        // An episode's place as the service goes (Unreleased.PODCASTS): its last minute's checkpoint can be a minute behind.
+        if (Unreleased.PODCASTS) runCatching {
+            activePlayer.currentMediaItem?.mediaId?.let { id -> keepEpisodePlace(id, currentStart(id), activePlayer.currentPosition) }
+        }
         automix?.release()
         if (Unreleased.AUTO_REWORK) carType.removeObserver(carWatch)
         headTracking.stop(glideHome = false)

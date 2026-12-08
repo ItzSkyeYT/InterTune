@@ -1521,4 +1521,22 @@ object Unreleased {
      * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
      */
     val SETTINGS_COUNT = true
+
+    /**
+     * Podcasts from YouTube Music, lean first (his "Sure" of 4 Dec 2026 on #354, Ti-Die's #177; after 0.14 on the
+     * roadmap). Search gets Podcasts and Episodes chips; a podcast's page lists its episodes with how far you got; an
+     * episode plays from where it stopped and counts as played with 30 s or less left (EpisodeProgress); Library gets a
+     * Podcasts chip with the podcasts added on the phone. An episode writes no listen, event, play count or signal, is
+     * sent to nobody (Last.fm, ListenBrainz, YouTube's history, the lyrics sites), looks up no related songs and can't be
+     * liked, so Stats, History, the Recap and every recommendation never see one (PodcastsKeptOutTest). It can still be
+     * downloaded and put in a playlist by hand, as today, and a like or a library place it had before can always be
+     * taken back. No RSS, no auto-downloads. Its two tables (podcast, episode, schema 28) exist in every build and stay
+     * empty without it.
+     *
+     * Debug builds only, to be judged from pictures first. Its texts are held from translators, French beside them.
+     * Without the flag no chip, page, menu entry or row appears, an episode in All starts a radio as before, and the
+     * service never asks whether a song is an episode. To drop it: this flag and its reads (PodcastsKeptOutTest lists the
+     * files), the podcast screens and menu, the strings; the tables stay, since a schema step is never taken back.
+     */
+    val PODCASTS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 }

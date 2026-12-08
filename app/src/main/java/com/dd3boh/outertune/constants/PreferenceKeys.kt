@@ -648,6 +648,9 @@ val PlaylistSortTypeKey = stringPreferencesKey("playlistSortType")
 val PlaylistSortDescendingKey = booleanPreferencesKey("playlistSortDescending")
 val LibrarySortTypeKey = stringPreferencesKey("librarySortType")
 val LibrarySortDescendingKey = booleanPreferencesKey("librarySortDescending")
+/** Library's Podcasts chip (Unreleased.PODCASTS), its own: Date added or Name, never the sort of the whole Library. */
+val PodcastSortTypeKey = stringPreferencesKey("podcastSortType")
+val PodcastSortDescendingKey = booleanPreferencesKey("podcastSortDescending")
 val ArtistSongSortTypeKey = stringPreferencesKey("artistSongSortType")
 val ArtistSongSortDescendingKey = booleanPreferencesKey("artistSongSortDescending")
 

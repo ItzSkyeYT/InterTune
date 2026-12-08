@@ -99,6 +99,11 @@ fun YouTubeSongMenu(
      */
     plainVideo: Boolean = false,
 ) {
+    // A podcast episode has its own menu (Unreleased.PODCASTS): played and marked, never liked or kept among the songs.
+    if (Unreleased.PODCASTS && song.isEpisode) {
+        EpisodeMenu(song.toMediaMetadata(), navController, onDismiss)
+        return
+    }
     val context = LocalContext.current
     val shareLink = rememberShareLink()
     val coroutineScope = rememberCoroutineScope()
