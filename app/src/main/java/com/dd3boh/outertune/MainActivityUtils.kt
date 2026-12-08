@@ -1,12 +1,15 @@
 package com.dd3boh.outertune
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.core.net.toUri
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
 import com.dd3boh.outertune.constants.PlayOrigin
@@ -30,12 +33,15 @@ import com.dd3boh.outertune.constants.ScannerSensitivityKey
 import com.dd3boh.outertune.constants.ScannerStrictExtKey
 import com.dd3boh.outertune.constants.ScannerStrictFilePathsKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.extensions.isInternetConnected
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.DownloadUtil
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.together.RoomCode
+import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
 import com.dd3boh.outertune.ui.utils.MediaPermissionAsk
 import com.dd3boh.outertune.ui.utils.clearDtCache
@@ -45,6 +51,9 @@ import com.dd3boh.outertune.utils.enumPreference
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.YouTubeLink
+import com.dd3boh.outertune.utils.LinkVideo
+import com.dd3boh.outertune.utils.WhyStopped
+import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner.Companion.destroyScanner
@@ -54,6 +63,7 @@ import com.dd3boh.outertune.utils.scanners.uriListFromString
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.SongItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -76,8 +86,43 @@ fun youtubeNavigator(
     /** Where a song with no album opens: its menu. Without one, such a song plays as before. */
     menuState: MenuState? = null,
 ): Boolean {
+    // One line on the app's snackbar, for what a link can't open, with the button that gets past it when there is one
+    // (his rule: an error says why and offers the fix), as the player's own error card has it.
+    fun say(@StringRes words: Int, @StringRes action: Int? = null, onAction: () -> Unit = {}) {
+        coroutineScope.launch {
+            val answer = snackbarHostState.showSnackbar(
+                message = context.getString(words),
+                actionLabel = action?.let { context.getString(it) },
+                withDismissAction = true,
+                duration = SnackbarDuration.Long,
+            )
+            if (answer == SnackbarResult.ActionPerformed) onAction()
+        }
+    }
+
     // Only a YouTube address, and true only when something was opened: see YouTubeLink.parse.
-    val link = YouTubeLink.parse(uri.toString()) ?: return false
+    val link = YouTubeLink.parse(uri.toString())
+    if (link == null) {
+        if (!Unreleased.YOUTUBE_LINKS) return false
+        // Unreleased.YOUTUBE_LINKS: a room's invite, pasted in the search or shared with words before it, joins the room as
+        // a tapped one does, through MainActivity's own door (it asks first). Only one whose code reads, which MainActivity
+        // never hands back here, and only where rooms are (Android 8 and later).
+        val invite = if (togetherAvailable) RoomCode.inviteIn(uri.toString()) else null
+        if (invite != null) {
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, invite.toUri(), context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }.onFailure(::reportException)
+            return true
+        }
+        // A web address that opens nothing (a channel's @handle, a YouTube search, another site's link) says so. Shared,
+        // nothing at all happened; pasted, the address was searched as words. True, so the search doesn't search it and its
+        // history doesn't keep it. Never the app's own site, whose share page and rooms it opens (YouTubeLink.notOpenedIn).
+        if (YouTubeLink.notOpenedIn(uri.toString()) == null) return false
+        say(R.string.link_kind_not_opened)
+        return true
+    }
 
     // No answer from YouTube: the link looked like it did nothing, offline above all. Said, with Retry.
     fun failed(error: Throwable) {
@@ -93,6 +138,55 @@ fun youtubeNavigator(
             if (answer == SnackbarResult.ActionPerformed) {
                 youtubeNavigator(context, navController, coroutineScope, playerConnection, snackbarHostState, uri, menuState)
             }
+        }
+    }
+
+    // A song in its menu, from a link: [start] puts "Play from 1:30" in Play's place; [plainVideo] is a video YouTube
+    // Music doesn't carry. The app's own play link, and a caller with no menu, play it at once, as before.
+    fun offer(song: SongItem, start: Int?, plainVideo: Boolean, playNow: Boolean) {
+        if (!playNow && menuState != null) {
+            menuState.show {
+                YouTubeSongMenu(
+                    song = song, navController = navController, onDismiss = menuState::dismiss,
+                    startSeconds = start, plainVideo = plainVideo,
+                )
+            }
+        } else {
+            playerConnection?.playQueue(
+                queue = ListQueue(title = song.title, items = listOf(song.toMediaMetadata())),
+                // A link opened from another app.
+                origin = PlayOrigin.EXTERNAL,
+            )
+        }
+    }
+
+    // Unreleased.YOUTUBE_LINKS: a video YouTube Music doesn't carry, made a song from YouTube's own player answer, the
+    // request the player's recovery makes (VISIONOS, hl=en). Its menu opens, or one line says why it can't play, with the
+    // button the player's error card has for it.
+    fun openVideo(video: YouTubeLink.Video, start: Int?) {
+        coroutineScope.launch {
+            withContext(Dispatchers.IO) {
+                YTPlayerUtils.playerResponseForMetadata(video.id)
+            }.onSuccess { answer ->
+                val signedIn = WhyStopped.signedIn(YouTube.cookie)
+                when (val found = LinkVideo.from(answer, signedIn)) {
+                    is LinkVideo.Answer.Song -> offer(found.song, start, plainVideo = true, playNow = video.playNow)
+                    is LinkVideo.Answer.Refused -> {
+                        val words = LinkVideo.words(found.why, signedIn)
+                        if (words == null) {
+                            failed(LinkVideo.NotOpened(answer.playabilityStatus))
+                        } else when (LinkVideo.fix(found.why, signedIn)) {
+                            // The age check and a network YouTube wants a sign-in from, signed out: the app's sign-in.
+                            LinkVideo.Fix.SIGN_IN -> say(words, R.string.action_login) { navController.navigate("login") }
+                            // A connection YouTube turned away, signed in: the same link asked again.
+                            LinkVideo.Fix.RETRY -> say(words, R.string.retry) {
+                                youtubeNavigator(context, navController, coroutineScope, playerConnection, snackbarHostState, uri, menuState)
+                            }
+                            null -> say(words)
+                        }
+                    }
+                }
+            }.onFailure(::failed)
         }
     }
 
@@ -118,16 +212,27 @@ fun youtubeNavigator(
                 YouTube.queue(listOf(link.id), link.playlistId)
             }.onSuccess {
                 val s = it.firstOrNull()
+                // Where the link starts the video (t=, start=), read with Unreleased.YOUTUBE_LINKS only.
+                val start = if (Unreleased.YOUTUBE_LINKS) YouTubeLink.startIn(uri.toString()) else null
                 if (s == null) {
-                    // YouTube Music answers for a video it doesn't carry (a lecture, a Short, a live) with no title, artist
-                    // or length, and there is no song to open: said in plain words.
-                    coroutineScope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.err_invalid_ytm_song),
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
+                    if (Unreleased.YOUTUBE_LINKS) {
+                        // A lecture, a Short, a documentary: YouTube's own answer has the title, the channel and the length.
+                        openVideo(link, start)
+                    } else {
+                        // YouTube Music answers for a video it doesn't carry (a lecture, a Short, a live) with no title, artist
+                        // or length, and there is no song to open: said in plain words.
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(
+                                message = context.getString(R.string.err_invalid_ytm_song),
+                                withDismissAction = true,
+                                duration = SnackbarDuration.Long
+                            )
+                        }
                     }
+                } else if (start != null && !link.playNow && menuState != null) {
+                    // A link with a time opens the song's menu, an album's song too, so the time isn't lost: Play starts
+                    // there (Unreleased.YOUTUBE_LINKS).
+                    offer(s, start, plainVideo = false, playNow = false)
                 } else if (!link.playNow && s.album != null) {
                     // A song link opens the song in its album, brought into view and lit, and the
                     // listener chooses: play it, queue it, add it to a playlist (his ask, 21 Oct 2026).

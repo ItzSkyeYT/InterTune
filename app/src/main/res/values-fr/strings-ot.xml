@@ -3398,4 +3398,10 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- YouTube links (Unreleased.YOUTUBE_LINKS): held from translators, French beside the English. -->
+    <string name="copied_link" translatable="false">Lien copié</string>
+    <string name="play_from_time" translatable="false">Lire à partir de %1$s</string>
+    <string name="link_live_video" translatable="false">InterTune ne peut pas lire les vidéos en direct.</string>
+    <string name="link_not_started" translatable="false">Cette vidéo n\'a pas encore commencé.</string>
+    <string name="link_kind_not_opened" translatable="false">InterTune ne peut pas ouvrir ce type de lien.</string>
 </resources>
