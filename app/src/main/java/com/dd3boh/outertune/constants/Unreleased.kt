@@ -1492,6 +1492,19 @@ object Unreleased {
     val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * Home loaded in one run (home/HomeRunner.kt), the rewrite of Home's loading he asked for on 4 Dec 2026, when a pull
+     * on his phone still took 5 s or more, for 0.14, its "fast" part. Home is a list of shelves: every shelf shows the
+     * copy it showed last at once, every source is asked at once, each shelf takes its own answer when it comes, and
+     * every way in (a start, a return to Home, a pull, a mood chip) runs the same, a pull being a start that asks again
+     * (experiments/features/speed-1203/HOME-PATHS.md, "Proposal: one pipeline"; what is built so far: STEP1.md there).
+     *
+     * Step 1: the shelves' contract and the runner, with their tests. Nothing reads this yet, so with or without it Home
+     * loads as before. Debug builds only, kept out of the previews testers get, until it is measured on the Pixel
+     * against today's numbers and on his kind of setup (signed in, the engine's row, a large library).
+     */
+    val HOME_PIPELINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
      * if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after "Count this
      * install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count, with See

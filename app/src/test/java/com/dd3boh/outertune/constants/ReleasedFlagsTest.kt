@@ -161,6 +161,16 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `Home's one run stays in the debug app, and nothing reads it yet`() {
+        // Step 1 of the rewrite of Home's loading for 0.14 (home/HomeRunner.kt): the shelves' contract and the runner,
+        // wired to nothing, so with or without the flag Home loads as before. The step that moves the shelves onto it
+        // names its readers here. Named here so that shipping it takes more than adding a name to the list above.
+        assertEquals(DEBUG_ONLY, flags["HOME_PIPELINE"])
+        assertFalse("HOME_PIPELINE" in inEveryBuild)
+        assertEquals(emptySet<String>(), readers("HOME_PIPELINE"))
+    }
+
+    @Test
     fun `the developer's switch for the web client is not a flag to ship`() {
         // Its doc comment says never in a release. Named here so that shipping it takes more
         // than adding a name to the list above.
