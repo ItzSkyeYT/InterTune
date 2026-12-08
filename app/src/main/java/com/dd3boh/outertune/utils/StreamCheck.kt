@@ -314,7 +314,28 @@ object StreamCheck {
         askedAlready: Boolean,
         ofAnotherCopy: Boolean,
         othersGoneInARow: Int,
-    ): Boolean = asksAccountBeforeGone(anonymous, unreached, askedAlready, ofAnotherCopy, othersGoneInARow)
+        /** Whether the visitor's probe of a turned-away connection is due: see [webProbeDue]. */
+        probeDue: Boolean = false,
+    ): Boolean = asksAccountBeforeGone(anonymous, unreached, askedAlready, ofAnotherCopy, othersGoneInARow) ||
+        (probeDue && !askedAlready && !ofAnotherCopy && unavailableSong(anonymous, unreached) != null)
+
+    /**
+     * Whether YouTube Music's web client is asked, as a visitor, of a song every client before it called gone while the
+     * connection is being turned away ([othersGoneInARow] at [ACCOUNT_SPARED_AFTER] or more), where it used to be
+     * spared as the account is: once, then once every [WEB_PROBE_EVERY_MS] ([sinceLastProbeMs], null when it has not
+     * been asked so in this run). The account stays spared.
+     *
+     * On 5 Dec 2026 two phones were turned away by every other client, "This video is not available" song after song
+     * (issues #376 and #380, 11 of 12 songs and 46 of 103 failing), and the web client, the rung kept for the day
+     * YouTube stops serving the others, was not asked once two songs in a row had failed. One that serves ends the
+     * run: a stream clears the count, and the songs after ask it again by the usual rule.
+     */
+    fun webProbeDue(othersGoneInARow: Int, sinceLastProbeMs: Long?): Boolean =
+        // A clock that went back (elapsed realtime cannot on a phone; a test's frozen clock reads 0) counts as just asked.
+        othersGoneInARow >= ACCOUNT_SPARED_AFTER && (sinceLastProbeMs == null || sinceLastProbeMs >= WEB_PROBE_EVERY_MS)
+
+    /** How often a turned-away connection's web client is asked at most: see [webProbeDue]. */
+    const val WEB_PROBE_EVERY_MS = 3 * 60_000L
 
     /**
      * Whether a fallback client's failed request leaves it open what has become of the song, for

@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import com.dd3boh.outertune.viewmodels.CardReason
+import com.dd3boh.outertune.viewmodels.LISTENBRAINZ_REASON
 import com.dd3boh.outertune.viewmodels.ytRowOnScreenFor
 import com.dd3boh.outertune.viewmodels.KeptQuickPicks
 import com.dd3boh.outertune.constants.ShowReasonsKey
@@ -76,7 +77,6 @@ import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -171,6 +171,7 @@ import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.SnapLayoutInfoProvider
 import com.dd3boh.outertune.ui.utils.OpensOnScreen
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
 import com.dd3boh.outertune.ui.utils.collectWhileShown
 import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.rememberEnumPreference
@@ -316,6 +317,7 @@ fun HomeScreen(
     // The row Quick picks showed last, until this load's is ready (Unreleased.KEPT_QUICK_PICKS).
     val keptQuickPicks by viewModel.keptQuickPicks.collectWhileShown()
     val keptQuickPicksRead by viewModel.keptQuickPicksRead.collectWhileShown()
+    val keptRowHeld by viewModel.keptRowHeld.collectWhileShown()
     val keptChips by viewModel.keptChips.collectWhileShown()
     val discover by viewModel.discover.collectWhileShown()
     val discoverReasons by viewModel.discoverReasons.collectWhileShown()
@@ -323,6 +325,7 @@ fun HomeScreen(
     val keepListening by viewModel.keepListening.collectWhileShown()
     val similarRecommendations by viewModel.similarRecommendations.collectWhileShown()
     val accountPlaylists by viewModel.accountPlaylists.collectWhileShown()
+    val listenBrainzShelf by viewModel.listenBrainzShelf.collectWhileShown()
     val homePage by viewModel.homePage.collectWhileShown()
     val explorePage by viewModel.explorePage.collectWhileShown()
 
@@ -550,13 +553,28 @@ fun HomeScreen(
     // Unreleased.KEPT_QUICK_PICKS, the one kept from before this start. A different row takes the kept
     // one's place, or any other's, only with no finger on Home and no list moving, so a tap never lands
     // on a song that was not under it; the same cards take it at once, and nothing moves.
-    val liveFill: QuickPicksFill? = when {
-        quickPicksSource == QuickPicksSource.OFF -> null
-        !(quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null) -> ytQuickPicks?.takeIf { ytShelfShown }.let { yt ->
+    // The row this load has settled, null while it loads with nothing to show yet.
+    val settledFill: QuickPicksFill? =
+        if (quickPicksSource == QuickPicksSource.OFF || (quickPicksLoading && ytQuickPicks?.takeIf { ytShelfShown } == null)) null
+        else ytQuickPicks?.takeIf { ytShelfShown }.let { yt ->
             QuickPicksFill(yt, if (yt == null) quickPicks.orEmpty() else emptyList(), liveShownSource, engineFallback, kept = false)
         }
-        Unreleased.KEPT_QUICK_PICKS -> keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }
-        else -> null
+    val keptFill: QuickPicksFill? = if (!Unreleased.KEPT_QUICK_PICKS) null
+        else keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }
+    // His pick of 4 Dec 2026: the kept row, once on screen, stays for the whole visit (HomeViewModel.keptRowHeld); the
+    // row this load settled waits for the next start, or for a pull, a chip or a setting, which let the kept one go.
+    val liveFill: QuickPicksFill? = when {
+        quickPicksSource == QuickPicksSource.OFF -> null
+        keptRowHeld && keptFill != null -> keptFill
+        settledFill != null -> settledFill
+        else -> keptFill
+    }
+    if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(keptRowHeld, settledFill?.ids) {
+        val settled = settledFill
+        if (keptRowHeld && settled != null && settled.ids != keptFill?.ids) {
+            viewModel.keepForNextStart(settled.shownSource, settled.ids, settled.yt)
+            LoadTiming.mark("quick picks kept for the next start n=${settled.ids.size} first=${settled.ids.firstOrNull()}")
+        }
     }
     var fingerOnHome by remember { mutableStateOf(false) }
     var heldFill by remember { mutableStateOf(liveFill) }
@@ -676,7 +694,9 @@ fun HomeScreen(
     // two things animating one value and disagreeing about when to put it away: it would not
     // appear for a refresh nobody pulled for, and once made to appear it would not leave. The
     // library has a composable for exactly this and it should have been used from the start.
-    PullToRefreshBox(
+    // That composable as the library writes it, with the pull standing aside while Android takes a
+    // long screenshot, which took the screenshot's scrolling for a pull (LongScreenshots.kt).
+    QuietPullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = { viewModel.pullToRefresh() },
         state = pullRefreshState,
@@ -1290,6 +1310,33 @@ fun HomeScreen(
                 }
             }
 
+            // The playlists ListenBrainz made for the connected account (Unreleased.LB_RECS), under the rows made
+            // from the listener's own listening here, each played from its first song.
+            listenBrainzShelf.takeIf { Unreleased.LB_RECS && it.isNotEmpty() }?.let { shelf ->
+                item(key = "listenbrainz_title", contentType = HOME_TITLE) {
+                    NavigationTitle(
+                        title = stringResource(R.string.listenbrainz_recs_title),
+                        modifier = Modifier.animateItem()
+                    )
+                }
+
+                item(key = "listenbrainz_row", contentType = HOME_ROW) {
+                    ListenBrainzShelf(
+                        playlists = shelf,
+                        onPlay = { playlist ->
+                            playerConnection.playQueue(
+                                ListQueue(
+                                    title = playlist.name,
+                                    items = playlist.songs.map { it.toMediaMetadata() },
+                                ),
+                                origin = PlayOrigin.HOME_ROW,
+                            )
+                        },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+
             accountPlaylists?.takeIf { it.isNotEmpty() }?.let { accountPlaylists ->
                 item(key = "account_title", contentType = HOME_TITLE) {
                     NavigationTitle(
@@ -1597,6 +1644,7 @@ private fun reasonText(reason: CardReason): String = when (reason.key) {
     "x_co" -> stringResource(R.string.reason_co)
     "new_to_you" -> stringResource(R.string.reason_new)
     "wildcard" -> stringResource(R.string.reason_wildcard)
+    LISTENBRAINZ_REASON -> stringResource(R.string.reason_listenbrainz)
     else -> stringResource(R.string.reason_activation)
 }
 

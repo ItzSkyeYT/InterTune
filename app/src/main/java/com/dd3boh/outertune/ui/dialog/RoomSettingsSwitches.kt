@@ -90,3 +90,22 @@ private fun SettingSwitch(title: String, explain: String?, on: Boolean, onChange
         Switch(checked = on, onCheckedChange = null)
     }
 }
+
+/**
+ * The host's lock (Unreleased.ROOM_LOCK, RoomLock), last in the room's settings: the room under way's alone, never kept
+ * for the next one as the switches above are, so it is not in Settings > Listen together. On, no one new can join, even
+ * with the code; off, they can again.
+ */
+@Composable
+internal fun RoomLockSwitch(locked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    SettingSwitch(
+        title = stringResource(R.string.together_lock),
+        explain = stringResource(R.string.together_lock_explain),
+        on = locked,
+        onChange = {
+            haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+            onChange(it)
+        },
+    )
+}

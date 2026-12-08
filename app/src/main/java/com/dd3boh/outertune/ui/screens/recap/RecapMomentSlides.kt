@@ -132,7 +132,8 @@ internal fun dayRange(w: RecapWords, from: Long, to: Long): Pair<String, String>
 internal fun SeasonsSlide(s: SlideScope) {
     val seasons = s.shown.recap.seasons?.seasons ?: return
     val south = remember { RecapSeasonNames.south(RecapSeasonNames.regionOf(TimeZone.getDefault().id)) }
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): a long title or line at large text ran its last words under the screen.
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_seasons_kick), s)
         SeasonMonths(s, south, Modifier.padding(top = 6.dp).fillMaxWidth().height(44.dp))
         val few = seasons.size <= 2
@@ -275,7 +276,8 @@ internal fun NightSlide(s: SlideScope) {
     val w = s.words
     val song = s.shown.song(main.songId)
     val both = night != null && n.morning != null
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): a long title or line at large text ran its last words under the screen.
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(if (night != null) R.string.recap_night_kick else R.string.recap_morning_kick), s)
         val side = minOf(196.dp, room.width * 0.52f, room.height * (if (both) 0.3f else 0.36f))
         Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp).height(side + 22.dp)) {
@@ -368,7 +370,8 @@ internal fun WeekSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     val song = s.shown.song(week.songId)
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): a long title or line at large text ran its last words under the screen.
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_week_kick), s, at = 0.6f)
         val side = minOf(136.dp, room.width * 0.38f, room.height * 0.24f)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
@@ -502,7 +505,8 @@ internal fun CameBackSlide(s: SlideScope) {
     val c = s.paper
     val w = s.words
     val song = s.shown.song(back.songId)
-    SlideColumn { room ->
+    // Measured to fit (SlideColumn's fitContent): a long title or line at large text ran its last words under the screen.
+    SlideColumn(fitContent = true) { room ->
         Kick(stringResource(R.string.recap_back_kick), s, at = 0.6f)
         val side = minOf(230.dp, room.width * 0.6f, room.height * 0.34f)
         Box(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp).height(side + 26.dp), contentAlignment = Alignment.Center) {

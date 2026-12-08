@@ -150,10 +150,12 @@ object RelatedSql {
      * list until it has one of its own.
      *
      * The chosen source is Last.fm's (1) or, in its place, ListenBrainz's (2, Unreleased.LB_SIMILAR):
-     * either one's edge carries bit 2, the second source's, and YouTube's bit 1.
+     * Last.fm's edge carries bit 2, ListenBrainz's its own bit 8 (Provenance.LISTENBRAINZ, the 0.14
+     * engine's Origin.LISTENBRAINZ_SIMILAR), so the impression log tells the two apart, and YouTube's
+     * bit 1.
      */
     const val ENGINE_EDGES = """
-        SELECT songId, relatedSongId, CASE r.source WHEN 0 THEN 1 ELSE 2 END AS sources FROM related_song_map r
+        SELECT songId, relatedSongId, CASE r.source WHEN 0 THEN 1 WHEN 1 THEN 2 WHEN 2 THEN 8 ELSE 0 END AS sources FROM related_song_map r
         WHERE r.source = :source
            OR (r.source = 0 AND NOT EXISTS
                 (SELECT 1 FROM related_song_map c WHERE c.songId = r.songId AND c.source = :source))
@@ -171,11 +173,12 @@ object RelatedSql {
 
     /**
      * Both with ListenBrainz in Last.fm's place (Unreleased.LB_SIMILAR): YouTube's and ListenBrainz's
-     * lists merged the same way, bit 2 for ListenBrainz's, and Last.fm's kept from before left out.
+     * lists merged the same way, bit 8 for ListenBrainz's (Provenance.LISTENBRAINZ), and Last.fm's kept
+     * from before left out.
      */
     const val ENGINE_EDGES_ALL_LISTENBRAINZ = """
         SELECT songId, relatedSongId,
-            MAX(CASE source WHEN 0 THEN 1 ELSE 0 END) + MAX(CASE source WHEN 2 THEN 2 ELSE 0 END) AS sources
+            MAX(CASE source WHEN 0 THEN 1 ELSE 0 END) + MAX(CASE source WHEN 2 THEN 8 ELSE 0 END) AS sources
         FROM related_song_map WHERE source IN (0, 2) GROUP BY songId, relatedSongId
     """
 }

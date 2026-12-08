@@ -26,19 +26,6 @@ object EngineSql {
     """
 
     /**
-     * The cards a build counts as seen (x_imp, through SeenCard): shown and not tapped, and also
-     * tapped and left at once, graded as a play heard under a tenth (outcome 1, Outcome.PLAYED). A
-     * tap abandoned in seconds says no to that card at least as plainly as passing it over; left
-     * out, such a card came back the next day as if never shown (on one real history, 16 Oct 2026,
-     * 52% of 230 of them did).
-     */
-    const val SEEN = """
-        SELECT songId, visibleAt FROM impression
-        WHERE visibleAt >= :since AND visibleAt > 0
-          AND (tappedAt IS NULL OR (outcome = 1 AND y < 0.1))
-    """
-
-    /**
      * [SONGS], cut down to the songs the adaptive queue can need to know about: those the listen
      * log names, the liked ones and the songs an exclusion names (to match a ban's other uploads
      * by title and artist). EngineLoader.loadHeard reads this in the service, where reading every
@@ -55,6 +42,19 @@ object EngineSql {
             OR s.id IN (SELECT songId FROM listen)
             OR s.id IN (SELECT targetId FROM recommendation_exclusion WHERE kind = 1)
         GROUP BY s.id
+    """
+
+    /**
+     * The cards a build counts as seen (x_imp, through SeenCard): shown and not tapped, and also
+     * tapped and left at once, graded as a play heard under a tenth (outcome 1, Outcome.PLAYED). A
+     * tap abandoned in seconds says no to that card at least as plainly as passing it over; left
+     * out, such a card came back the next day as if never shown (on one real history, 16 Oct 2026,
+     * 52% of 230 of them did).
+     */
+    const val SEEN = """
+        SELECT songId, visibleAt FROM impression
+        WHERE visibleAt >= :since AND visibleAt > 0
+          AND (tappedAt IS NULL OR (outcome = 1 AND y < 0.1))
     """
 
     /**
@@ -94,11 +94,13 @@ object EngineSql {
      * for, pending or graded as played, played elsewhere or ignored. A card waiting on a resume of
      * its failed play (outcome 8, Outcome.WAITING) is not among them: it decides nothing until it
      * is graded. SourceMix.share applies the same filter again, so the query can be widened
-     * without the share changing meaning.
+     * without the share changing meaning. The one source is YouTube (1), Last.fm (2), or
+     * ListenBrainz in Last.fm's place (8, Provenance.LISTENBRAINZ); rows written before that bit
+     * have none of it, so (sources & 11) reads them as (sources & 3) did.
      */
     const val SOURCE_EVIDENCE = """
         SELECT songId, team, lane, sources, visibleAt, outcome, y FROM impression
-        WHERE team IN (1, 4) AND slot >= 0 AND lane IN (1, 4) AND (sources & 4) != 0 AND (sources & 3) IN (1, 2)
+        WHERE team IN (1, 4) AND slot >= 0 AND lane IN (1, 4) AND (sources & 4) != 0 AND (sources & 11) IN (1, 2, 8)
           AND outcome IN (0, 1, 2, 3) AND visibleAt >= :since
     """
 

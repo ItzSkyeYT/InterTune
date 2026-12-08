@@ -110,11 +110,15 @@ class ChainWalkTest {
         NetworkPace.forget()
     }
 
+    /** The probe's own clock, put back after each test that moves it. */
+    private val realProbeClock = YTPlayerUtils.probeClock
+
     /** What the checks that answered after the walk went on reported: "video client". */
     private val lateRefusals = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     @After
     fun leaveNothingBehind() {
+        YTPlayerUtils.probeClock = realProbeClock
         YouTube.cookie = null
         YouTube.dataSyncId = null
         YouTube.visitorData = null
@@ -2356,7 +2360,9 @@ class ChainWalkTest {
     }
 
     @Test
-    fun `signed out, the web client is asked once in a walk before a song is called gone, and not while two other songs in a row were`() {
+    fun `signed out, the web client is asked once in a walk before a song is called gone, and once every few minutes while songs in a row are`() {
+        var now = 1_000_000L
+        YTPlayerUtils.probeClock = { now }
         val gone = refused("Video unavailable", status = "UNPLAYABLE")
         assertTrue(walkSong("TESTVIDEO01", goneButFor(gone)).exceptionOrNull() is YTPlayerUtils.SongUnavailable)
         // The second song in a row called gone is walked twice (issue #28): the web client once.
@@ -2364,10 +2370,26 @@ class ChainWalkTest {
         assertTrue(walkSong("TESTVIDEO02", second).exceptionOrNull() is YTPlayerUtils.SongUnavailable)
         assertTrue("walked again with a new visitorData: ${second.askedOf}", "ANDROID_VR as a new visitor" in second.askedOf)
         assertEquals("the web client once, in the first pass: ${second.askedOf}", 1, second.askedOf.count { it == "WEB_REMIX" })
-        // A connection YouTube turns away calls every song gone: not asked once more for each.
-        val third = goneButFor(ciphered())
+        // A connection YouTube turns away calls every song gone (issues #28, #376, #380). The web client, the rung kept
+        // for that day, is asked of the third song once,
+        val third = goneButFor(gone)
         assertTrue(walkSong("TESTVIDEO03", third).exceptionOrNull() is YTPlayerUtils.SongUnavailable)
-        assertFalse("the web client was asked: ${third.askedOf}", "WEB_REMIX" in third.askedOf)
+        assertEquals("the web client once: ${third.askedOf}", 1, third.askedOf.count { it == "WEB_REMIX" })
+        // not of every song after it,
+        now += StreamCheck.WEB_PROBE_EVERY_MS - 1
+        val fourth = goneButFor(ciphered())
+        assertTrue(walkSong("TESTVIDEO04", fourth).exceptionOrNull() is YTPlayerUtils.SongUnavailable)
+        assertFalse("the web client was asked again too soon: ${fourth.askedOf}", "WEB_REMIX" in fourth.askedOf)
+        // and again once the time has passed: it serves, as a visitor, and the run is over.
+        now += 1
+        val fifth = goneButFor(ciphered())
+        val data = walkSong("TESTVIDEO05", fifth).getOrThrow()
+        assertEquals("as a visitor", listOf("WEB_REMIX" to false), fifth.carriedInOrder.filter { it.first == "WEB_REMIX" })
+        assertTrue(data.validated)
+        // The songs after ask it by the usual rule, at once.
+        val sixth = goneButFor(ciphered())
+        walkSong("TESTVIDEO06", sixth).getOrThrow()
+        assertEquals(sixth.askedOf.toString(), 1, sixth.askedOf.count { it == "WEB_REMIX" })
     }
 
     @Test
@@ -2422,24 +2444,88 @@ class ChainWalkTest {
     }
 
     @Test
-    fun `signed in, the account is not asked while two other songs in a row were called gone, and is again once a song plays`() {
-        // A connection YouTube turns away (issue #28) calls every song gone: the account is not
-        // asked once more for each of them.
+    fun `signed in, the account is not asked while two other songs in a row were called gone, the visitor's web client is, and the account is again once a song plays`() {
+        // A connection YouTube turns away (issues #28, #376, #380) calls every song gone: the account is not asked once
+        // more for each of them, and the web client as a visitor is, now and then (StreamCheck.webProbeDue).
         signedIn()
         walkSong("TESTVIDEO01", goneButFor(goneWords))
         walkSong("TESTVIDEO02", goneButFor(goneWords))
         val third = goneButFor(ciphered())
-        val failure = walkSong("TESTVIDEO03", third).exceptionOrNull()
+        walkSong("TESTVIDEO03", third).getOrThrow()
 
-        assertTrue(failure.toString(), failure is YTPlayerUtils.SongUnavailable)
         assertFalse("the account was asked: ${third.carriedInOrder}", third.carriedInOrder.any { it.second })
-        assertFalse((failure as YTPlayerUtils.SongUnavailable).byTheAccountToo)
+        assertTrue("the visitor's web client was not asked: ${third.carriedInOrder}", ("WEB_REMIX" to false) in third.carriedInOrder)
 
         // A song that plays ends the run, and the account is asked again.
-        walkSong("TESTVIDEO04", Script(today)).getOrThrow()
         val after = goneButFor(ciphered())
-        walkSong("TESTVIDEO05", after).getOrThrow()
+        walkSong("TESTVIDEO04", after).getOrThrow()
         assertTrue(after.carriedInOrder.toString(), ("WEB_REMIX" to true) in after.carriedInOrder)
+    }
+
+    // --- The developer's "YouTube turns the connection away" (FaultInjection.Mode.TURNED_AWAY): the day of issues #376 and #380, played out. ---
+
+    @Test
+    fun `with the connection turned away on purpose every client answers the song is gone, and the web client asked for real plays it`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        FaultInjection.enabled = true
+        FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
+        try {
+            // Every client would serve; the walk may use only the web client's answer, asked for real.
+            val script = Script(
+                says = mapOf(
+                    "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200")),
+                    "ANDROID_VR" to listOf(playable("ANDROID_VR", loudness = 3.0, seconds = "201")),
+                    "WEB_REMIX" to listOf(ciphered()),
+                    "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+                ),
+                playerScript = playerScript,
+                solver = solving,
+                canSolve = true,
+            )
+            val data = walk(script).getOrThrow()
+
+            assertEquals(listOf("VISIONOS", "ANDROID_VR", "WEB_REMIX"), script.askedOf)
+            assertEquals("as a visitor, and for real", listOf("WEB_REMIX" to false), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+            assertEquals("VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, WEB_REMIX OK, HEAD 200 with the video's token", YTPlayerUtils.lastStreamTrail)
+            assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+            assertTrue(data.validated)
+            assertEquals("one song the web client played teaches StreamOrder nothing", "VISIONOS", YTPlayerUtils.streamMemory.worked)
+        } finally {
+            FaultInjection.set(FaultInjection.Mode.NONE)
+        }
+    }
+
+    @Test
+    fun `with the connection turned away on purpose, signed in, the account's web client is the one asked for real`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        FaultInjection.enabled = true
+        FaultInjection.set(FaultInjection.Mode.TURNED_AWAY)
+        try {
+            val script = Script(
+                says = mapOf(
+                    "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200")),
+                    "ANDROID_VR" to listOf(playable("ANDROID_VR", loudness = 3.0, seconds = "201")),
+                    "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+                    "WEB_REMIX" to listOf(ciphered()),
+                ),
+                playerScript = playerScript,
+                solver = solving,
+                canSolve = true,
+            )
+            val data = walk(script).getOrThrow()
+
+            assertEquals(listOf("VISIONOS", "ANDROID_VR", "IOS", "WEB_REMIX"), script.askedOf)
+            assertEquals("the account's, not the visitor's", listOf("WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+            assertEquals("with tokens made for the account", listOf<String?>("ACCOUNT-DATASYNC-ID"), script.tokensMadeFor)
+            assertEquals(
+                "VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, IOS UNPLAYABLE, WEB_REMIX (account) OK, HEAD 200 with the video's token",
+                YTPlayerUtils.lastStreamTrail,
+            )
+            assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+        } finally {
+            FaultInjection.set(FaultInjection.Mode.NONE)
+        }
     }
 
     @Test

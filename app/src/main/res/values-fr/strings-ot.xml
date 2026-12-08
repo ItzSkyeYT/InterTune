@@ -463,7 +463,15 @@
     <string name="lyrics_source_lrclib">LRCLIB</string>
     <string name="lyrics_source_better_lyrics">Better Lyrics</string>
     <string name="lyrics_source_better_lyrics_line">Paroles mot à mot, mais leur catalogue est plus petit.</string>
+    <!-- NetEase Cloud Music (Unreleased.LYRICS_NETEASE): held from translators until his go. -->
+    <string name="lyrics_source_netease" translatable="false">NetEase Cloud Music</string>
+    <string name="lyrics_source_netease_line" translatable="false">Utilisé seulement quand il a les paroles mot à mot.</string>
     <string name="lyrics_source_kugou">KuGou</string>
+    <!-- Unison (Unreleased.LYRICS_UNISON): held from translators until his go. -->
+    <string name="lyrics_source_unison" translatable="false">Unison</string>
+    <string name="lyrics_source_unison_line" translatable="false">Paroles de la communauté, souvent mot à mot.</string>
+    <string name="lyrics_unison_credit" translatable="false">Paroles d\'Unison</string>
+    <string name="lyrics_unison_submitted_by" translatable="false">ajoutées par %1$s</string>
     <string name="lyrics_source_move">Déplacer %1$s</string>
     <string name="audio_normalization_description">Égalise le volume pour qu\'aucun titre ne soit soudain beaucoup plus fort.</string>
     <string name="skip_silence_description">Passer les blancs au début et à la fin d\'un morceau.</string>
@@ -624,6 +632,18 @@
     <string name="usage_count_opt_in_body">Une fois par jour, InterTune peut envoyer un court message pour dire qu\'elle est toujours utilisée : un nom aléatoire qui change chaque mois, si vous avez installé depuis F-Droid, et les versions de l\'application et d\'Android. Jamais ce que vous écoutez, votre compte ni rien de lié à votre appareil. F-Droid ne donne aucun chiffre de téléchargement, c\'est donc le seul moyen de savoir combien de personnes utilisent InterTune. Vous pouvez le désactiver à tout moment.</string>
     <string name="usage_count_recap">La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l\'application.</string>
     <string name="usage_count_opt_in_yes">Oui, comptez-moi</string>
+    <string name="settings_count_question">Envoyer un comptage des réglages chaque semaine ?</string>
+    <string name="settings_count_line">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_short">Comptage des réglages</string>
+    <string name="settings_count_see">Voir ce qui est envoyé</string>
+    <string name="settings_count_see_description">Exactement ce qui part, mot pour mot.</string>
+    <string name="settings_count_enabled">Comptage hebdomadaire des réglages</string>
+    <string name="settings_count_enabled_description">Juste les réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="settings_count_enabled_info">Envoyé une fois par semaine :\n• les réglages que vous avez changés et leur valeur, comme le thème ou la qualité audio\n• la version de l\'application\nPas de nom, pas d\'identifiant, et jamais votre compte, vos fichiers ni ce que vous écoutez.</string>
+    <string name="settings_count_page_title">Ce qui est envoyé</string>
+    <string name="settings_count_sent_on">Envoyé le %1$s, mot pour mot :</string>
+    <string name="settings_count_not_sent">Rien n\'a encore été envoyé. Pour l\'instant, ce serait ceci, mot pour mot :</string>
+    <string name="settings_count_page_note">Le compteur n\'y ajoute que la semaine de son arrivée et votre pays. Jamais votre adresse, ni rien qui le relie à « Compter cette installation ».</string>
     <string name="update_prompt_fdroid">Mettre à jour dans F-Droid</string>
     <string name="update_fdroid_note">Cette copie vient de F-Droid, les mises à jour viennent donc de là. F-Droid compile chaque version lui-même, une nouvelle peut donc mettre un peu de temps.</string>
     <string name="update_fdroid_source">Les mises à jour viennent de F-Droid</string>
@@ -803,6 +823,12 @@
     <string name="discover_something_new">Découvrir du nouveau</string>
     <string name="discover_row_description">Une rangée sous la Sélection Rapide, de titres que vous n\'avez jamais écoutés</string>
     <string name="discover_row_info">Des titres que vous n\'avez jamais écoutés, choisis d\'après ce que vous écoutez. Tirez vers le bas pour en voir d\'autres.</string>
+    <string name="listenbrainz_recs_title" translatable="false">De ListenBrainz</string>
+    <plurals name="listenbrainz_recs_missing" translatable="false">
+        <item quantity="one">%1$d introuvable</item>
+        <item quantity="many">%1$d introuvables</item>
+        <item quantity="other">%1$d introuvables</item>
+    </plurals>
     <string name="recognition_service_none_heard">Rien de reconnu pour l\'instant</string>
     <string name="recognition_service_stop">Arrêter</string>
     <plurals name="recognition_service_added">
@@ -980,6 +1006,7 @@
     <string name="chip_learning">Écoutez quelques titres en mode %1$s et cette rangée l\'apprendra : %2$d sur %3$d pour l\'instant.</string>
     <string name="reason_new">Nouveau pour vous</string>
     <string name="reason_wildcard">Un joker parmi vos titres proches</string>
+    <string name="reason_listenbrainz" translatable="false">Choisi pour vous par ListenBrainz</string>
     <string name="quick_picks_try_both_label">Essayer les deux : Meilleures recommandations et l\'autre source, l\'une après l\'autre</string>
     <string name="quick_picks_showing_library">Sélection de votre bibliothèque affichée : pas encore assez d\'écoute pour Meilleures recommandations</string>
     <string name="quick_picks_showing_youtube">Sélection de YouTube affichée : pas encore assez d\'écoute pour Meilleures recommandations</string>
@@ -2327,6 +2354,7 @@
     <string name="album_not_loaded_body">YouTube ne l\'a pas envoyé, donc seuls les titres qu\'InterTune avait déjà sont affichés.</string>
     <string name="lyrics_refetch_failed">Paroles non récupérées. Vérifiez la connexion.</string>
     <string name="lyrics_refetch_none">Pas d\'autres paroles trouvées, celles-ci restent donc.</string>
+    <string name="lyrics_instrumental">Pas de paroles, c\'est un instrumental</string>
     <string name="play_search_failed">La recherche n\'a pas abouti, rien n\'a été lancé.</string>
     <string name="proxy_address_format">Saisissez l\'adresse au format hôte:port, par exemple 127.0.0.1:8118.</string>
     <string name="proxy_address_missing">Aucun proxy n\'est utilisé tant qu\'aucune adresse n\'est réglée ici.</string>
@@ -2485,6 +2513,9 @@
     <string name="widgets_all_options_shelf">Arrière-plan, boutons, lignes</string>
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
+    <string name="new_settings_count_body">Nouveau, et désactivé tant que vous ne l\'activez pas : un comptage hebdomadaire des réglages que vous avez changés, sans nom ni identifiant.</string>
+    <string name="new_settings_count_way">Ce qu\'InterTune garde de votre historique, et les comptages anonymes qu\'elle peut envoyer, se règlent ici.</string>
+    <string name="new_settings_count_here">Activez-le pour envoyer, une fois par semaine, les réglages que vous avez changés et la version de l\'application, sans nom ni identifiant. Voir ce qui est envoyé le montre mot pour mot.</string>
     <string name="new_block_artist_title">Bloquer un artiste</string>
     <string name="new_block_artist_body">Bloquer l\'artiste, dans le menu d\'un titre ou sur sa page, retire ses titres, ses albums et son visage d\'InterTune.</string>
     <string name="new_block_artist_way">Les artistes que vous avez bloqués sont listés ici.</string>
@@ -2599,6 +2630,7 @@
     <string name="together_walk_leave_host">Partez quand vous voulez. Vous pouvez confier le salon à quelqu\'un pour que tout le monde continue d\'écouter, ou le fermer.</string>
     <string name="together_start">Créer un salon</string>
     <string name="together_code">Code du salon</string>
+    <string name="together_locked_line">Le salon est verrouillé, plus personne ne peut entrer.</string>
     <string name="together_join">Rejoindre</string>
     <string name="together_copy">Copier</string>
     <string name="together_waiting">En attente de l\'hôte</string>
@@ -2669,7 +2701,7 @@
     <string name="together_role_guest">%1$s choisit la musique. Vous pouvez ajouter des titres, et couper le son juste pour vous.</string>
     <string name="together_role_guest_controls">%1$s a la main, et tout le monde peut contrôler la musique.</string>
     <string name="together_control_older">%1$s a une version plus ancienne d\'InterTune : lui seul contrôle la musique.</string>
-    <string name="together_take_back">Reprendre la main</string>
+    <string name="together_take_back">Choisir la musique</string>
     <string name="together_give_control">Donner la main</string>
     <string name="together_give_control_to">Donner la main à %1$s</string>
     <string name="together_control_yours">Vous avez la main : vous choisissez la musique pour tout le monde.</string>
@@ -2695,17 +2727,22 @@
     <string name="together_take_to_play">Reprendre la main pour écouter ceci ?</string>
     <string name="together_take_to_play_body">Il passe pour tout le monde dans le salon.</string>
     <string name="together_take_and_play">Reprendre la main et écouter</string>
+    <string name="together_lock">Verrouiller le salon</string>
+    <string name="together_lock_explain">Plus personne ne peut entrer, même avec le code.</string>
+    <string name="together_unlock">Déverrouiller</string>
     <string name="together_arranged">%1$s a modifié la file d\'attente</string>
     <string name="together_kicked">Vous avez été retiré du salon</string>
     <string name="together_closed">Le salon a été fermé</string>
     <string name="together_host_away">L\'hôte est absent</string>
     <string name="together_host_gone">L\'hôte n\'est pas revenu, le salon est terminé.</string>
     <string name="together_nobody">Personne n\'a répondu dans ce salon. Il est peut-être fermé, ou le code est faux.</string>
+    <string name="together_locked_out">Ce salon est verrouillé. Demandez à l\'hôte de le déverrouiller, puis réessayez.</string>
     <string name="together_failed">Un problème est survenu dans le salon, vous l\'avez donc quitté. Rejoignez-le pour continuer.</string>
     <string name="together_joining">Connexion au salon</string>
     <string name="together_youre_in">Vous êtes dans le salon</string>
     <string name="together_someone_joined">%1$s a rejoint le salon</string>
     <string name="together_dev_joined">%1$s, le développeur d\'InterTune, a rejoint le salon</string>
+    <string name="together_knocked">%1$s a essayé d\'entrer, mais le salon est verrouillé</string>
     <string name="together_someone">Quelqu\'un</string>
     <string name="together_close_room">Fermer le salon</string>
     <string name="together_song_unavailable">Ce titre n\'est pas disponible pour vous. Vous entendrez le suivant de l\'hôte.</string>
@@ -2716,6 +2753,12 @@
     <string name="together_paused_here">En pause ici. Appuyez sur lecture pour revenir où en est le salon.</string>
     <string name="together_catch_up_after_cast">Vous reviendrez avec le salon à la fin du cast.</string>
     <string name="together_in_room">Dans un salon</string>
+    <string name="together_react">Réagir</string>
+    <string name="together_reaction_heart">Cœur</string>
+    <string name="together_reaction_fire">Feu</string>
+    <string name="together_reaction_laugh">Rire</string>
+    <string name="together_reaction_wow">Surprise</string>
+    <string name="together_reaction_clap">Applaudissements</string>
     <string name="settings_together_description">Votre nom dans les salons, et à quel point les téléphones restent synchronisés</string>
     <string name="together_settings_you">Vous</string>
     <string name="together_settings_step">Rester synchronisé</string>
@@ -3359,4 +3402,7 @@
     <string name="vibration_step">%1$d sur 5</string>
     <string name="vibration_strong">Forte</string>
     <string name="search_words_vibration">haptique, retour haptique, vibrer, vibreur, retour tactile</string>
+    <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
+    <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
+    <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
 </resources>

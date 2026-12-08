@@ -6,9 +6,9 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.constants.Links
 import android.os.SystemClock
 import com.dd3boh.outertune.BuildConfig
-import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.engine.SimilarMatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -102,7 +102,7 @@ internal object LbLabs {
     private val MBID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** What ListenBrainz asks every caller to send: the app, its version and where to find it (the address book's). */
+    /** What ListenBrainz asks every caller to send: the app, its version and where to find it. */
     fun userAgent(version: String) = "InterTune/$version ( ${Links.REPO} )"
 
     fun lookupAddress(artist: String, title: String): HttpUrl =

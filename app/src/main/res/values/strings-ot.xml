@@ -424,6 +424,22 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="usage_count_opt_in_body">Once a day InterTune can send a short message saying it\'s still in use: a random name that changes every month, whether you installed from F-Droid, and the app and Android versions. Never what you play, your account or anything tied to your device. F-Droid gives no download figures, so this is the only way to know how many people use InterTune. You can turn it off any time.</string>
     <string name="usage_count_recap">The first time you open each year\'s Recap is counted too, with only its year and the app version.</string>
     <string name="usage_count_opt_in_yes">Yes, count me</string>
+    <!-- The weekly settings count (Unreleased.SETTINGS_COUNT), from 0.13.5. The setup question, after "Count this install?": -->
+    <string name="settings_count_question">Send a weekly settings count?</string>
+    <string name="settings_count_line">Just the settings you changed, with no name or ID.</string>
+    <string name="settings_count_short">Settings count</string>
+    <!-- Under that question and in Settings: opens the page that shows the report word for word. -->
+    <string name="settings_count_see">See what\'s sent</string>
+    <string name="settings_count_see_description">Exactly what goes out, word for word.</string>
+    <!-- The switch under Privacy and history > Anonymous count, and its (i): what is sent, in full. -->
+    <string name="settings_count_enabled">Weekly settings count</string>
+    <string name="settings_count_enabled_description">Just the settings you changed, with no name or ID.</string>
+    <string name="settings_count_enabled_info">Sent once a week:\n• the settings you changed and what they\'re set to, like the theme or audio quality\n• the app version\nNo name, no ID, and never your account, your files or what you play.</string>
+    <!-- See what's sent. %1$s is a day, as the phone writes it: "Thursday, December 3". -->
+    <string name="settings_count_page_title">What\'s sent</string>
+    <string name="settings_count_sent_on">Sent on %1$s, word for word:</string>
+    <string name="settings_count_not_sent">Nothing\'s been sent yet. Right now it would send this, word for word:</string>
+    <string name="settings_count_page_note">The counter adds only the week it arrived and your country. Never your address, and nothing that ties it to \"Count this install\".</string>
     <string name="grp_updates">Updates</string>
     <string name="update_available_title">Available</string>
     <string name="update_available_description">Opens the release page to read what changed and download it yourself.</string>
@@ -843,7 +859,15 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_source_lrclib">LRCLIB</string>
     <string name="lyrics_source_better_lyrics">Better Lyrics</string>
     <string name="lyrics_source_better_lyrics_line">Word-by-word lyrics, though their collection is smaller.</string>
+    <!-- NetEase Cloud Music among the lyrics sources (Unreleased.LYRICS_NETEASE): held from translators until his go, French beside them in values-fr. -->
+    <string name="lyrics_source_netease" translatable="false">NetEase Cloud Music</string>
+    <string name="lyrics_source_netease_line" translatable="false">Only used when it has word-by-word lyrics.</string>
     <string name="lyrics_source_kugou">KuGou</string>
+    <!-- Unison among the lyrics sources, and the credit its licence asks for under its lyrics (Unreleased.LYRICS_UNISON): held from translators until his go, French beside them in values-fr. "Lyrics from Unison" is the licence's own words. -->
+    <string name="lyrics_source_unison" translatable="false">Unison</string>
+    <string name="lyrics_source_unison_line" translatable="false">Community lyrics, often word by word.</string>
+    <string name="lyrics_unison_credit" translatable="false">Lyrics from Unison</string>
+    <string name="lyrics_unison_submitted_by" translatable="false">submitted by %1$s</string>
     <string name="lyrics_source_move">Move %1$s</string>
     <string name="audio_normalization_description">Evens out the volume so no song is suddenly much louder.</string>
     <string name="skip_silence_description">Skip silent gaps at the start and end of a track.</string>
@@ -1160,6 +1184,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="discover_something_new">Discover something new</string>
     <string name="discover_row_description">A row under Quick picks of songs you have never played</string>
     <string name="discover_row_info">Songs you\'ve never played, picked from what you listen to. Pull down to get others.</string>
+    <!-- Home's shelf of the playlists ListenBrainz makes for a connected account (Unreleased.LB_RECS), held from translators until it ships. -->
+    <string name="listenbrainz_recs_title" translatable="false">From ListenBrainz</string>
+    <plurals name="listenbrainz_recs_missing" translatable="false">
+        <item quantity="one">%1$d not found</item>
+        <item quantity="other">%1$d not found</item>
+    </plurals>
     <string name="recognition_service_none_heard">Nothing recognised yet</string>
     <string name="recognition_service_stop">Stop</string>
     <plurals name="recognition_service_added">
@@ -1328,6 +1358,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="chip_learning">Play a few things while %1$s is on and this row will learn it: %2$d of %3$d so far.</string>
     <string name="reason_new">New to you</string>
     <string name="reason_wildcard">A wildcard from your related songs</string>
+    <!-- A Discover card ListenBrainz picked (Unreleased.LB_RECS), held from translators until it ships. -->
+    <string name="reason_listenbrainz" translatable="false">Picked for you by ListenBrainz</string>
     <string name="quick_picks_try_both_label">Try both: Best recommendations and the other source, one after the other</string>
     <string name="quick_picks_showing_library">Showing your library\'s picks: not enough listening yet for Best recommendations</string>
     <string name="quick_picks_showing_youtube">Showing YouTube\'s picks: not enough listening yet for Best recommendations</string>
@@ -2523,6 +2555,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="album_not_loaded_body">YouTube did not send it, so only the songs InterTune already had are shown.</string>
     <string name="lyrics_refetch_failed">Lyrics could not be fetched. Check the connection.</string>
     <string name="lyrics_refetch_none">No other lyrics were found, so these stay.</string>
+    <string name="lyrics_instrumental">No lyrics, this one\'s instrumental</string>
     <string name="play_search_failed">The search did not work, so nothing was played.</string>
     <string name="proxy_address_format">Type the address as host:port, for example 127.0.0.1:8118.</string>
     <string name="proxy_address_missing">No proxy is used until an address is set here.</string>
@@ -2650,6 +2683,10 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">%1$d could not be converted</item>
         <item quantity="other">%1$d could not be converted</item>
     </plurals>
+    <!-- What's new in 0.13.5 (Walkthrough.kt, V0_13_5): the weekly settings count's card, titled with its switch's label, and its two bubbles, on Settings' row of Privacy and history and on the switch. -->
+    <string name="new_settings_count_body">New, and off until you turn it on: a weekly count of the settings you changed, with no name or ID.</string>
+    <string name="new_settings_count_way">What InterTune keeps of your history, and the anonymous counts it can send, are set in here.</string>
+    <string name="new_settings_count_here">Turn it on to send, once a week, the settings you changed and the app version, with no name or ID. See what\'s sent shows it word for word.</string>
     <!-- What's new in 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_block_artist_title">Block an artist</string>
     <string name="new_block_artist_body">Block artist, in a song\'s menu or on their page, takes their songs, albums and picture out of InterTune.</string>
@@ -2815,6 +2852,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_walk_leave_host">Leave whenever you want. You can hand the room on so everyone keeps listening, or close it.</string>
     <string name="together_start">Start a room</string>
     <string name="together_code">Room code</string>
+    <!-- In place of the room's code while its host has it locked (RoomLock): no one's sheet shows the code then. -->
+    <string name="together_locked_line">The room is locked, so no one new can join.</string>
     <string name="together_join">Join</string>
     <string name="together_copy">Copy</string>
     <string name="together_waiting">Waiting for the host</string>
@@ -2917,6 +2956,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_take_to_play">Take control back to play this?</string>
     <string name="together_take_to_play_body">It plays for everyone in the room.</string>
     <string name="together_take_and_play">Take control and play</string>
+    <!-- The host's lock, last in Room settings (RoomLock): the people in the room stay, and no one new can join. -->
+    <string name="together_lock">Lock the room</string>
+    <string name="together_lock_explain">No one new can join, even with the code.</string>
+    <string name="together_unlock">Unlock</string>
     <!-- Said to the person in control when a guest moved or took out a song in the room's queue (Arrange): the guest's name. -->
     <string name="together_arranged">%1$s changed the queue</string>
     <string name="together_kicked">You were removed from the room</string>
@@ -2924,12 +2967,15 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_host_away">The host is away</string>
     <string name="together_host_gone">The host didn\'t come back, so the room ended.</string>
     <string name="together_nobody">Nobody answered in this room. It may be closed, or the code may be wrong.</string>
+    <string name="together_locked_out">This room is locked. Ask the host to unlock it, then try again.</string>
     <string name="together_failed">Something went wrong in the room, so you left it. Join again to carry on.</string>
     <string name="together_joining">Joining the room</string>
     <string name="together_youre_in">You\'re in the room</string>
     <string name="together_someone_joined">%1$s joined the room</string>
     <!-- Said to the host when the app's developer joins, proven by his key (DevBadge): his name. -->
     <string name="together_dev_joined">%1$s, InterTune\'s developer, joined the room</string>
+    <!-- Said to the host when someone tried to join its locked room: the name they chose. -->
+    <string name="together_knocked">%1$s tried to join, but the room is locked</string>
     <string name="together_someone">Someone</string>
     <string name="together_close_room">Close the room</string>
     <string name="together_song_unavailable">This song isn\'t available to you. You\'ll hear the host\'s next one.</string>
@@ -2940,6 +2986,13 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_paused_here">Paused here. Press play to go back to where the room is.</string>
     <string name="together_catch_up_after_cast">You\'ll be back with the room when the cast ends.</string>
     <string name="together_in_room">In a room</string>
+    <!-- Reactions in a room (Unreleased.ROOM_REACTIONS): held from translators while the flag holds them back. Only TalkBack reads these. -->
+    <string name="together_react" translatable="false">React</string>
+    <string name="together_reaction_heart" translatable="false">Heart</string>
+    <string name="together_reaction_fire" translatable="false">Fire</string>
+    <string name="together_reaction_laugh" translatable="false">Laughing</string>
+    <string name="together_reaction_wow" translatable="false">Surprised</string>
+    <string name="together_reaction_clap" translatable="false">Clapping</string>
     <string name="settings_together_description">Your name in rooms, and how closely phones keep in step</string>
     <string name="together_settings_you">You</string>
     <string name="together_settings_step">Keeping in step</string>
@@ -3547,13 +3600,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- A DLNA speaker that played a song in none of the forms it takes (CastLadder, Unreleased.CAST_LADDER), and one that never fetched it at all. Toasts: two lines at most, so no speaker name. Held from translators until his go, their French beside them in values-fr. -->
     <string name="casting_refused_every_form" translatable="false">The speaker cannot play this song. Play it on this phone.</string>
     <string name="casting_never_asked" translatable="false">The speaker cannot reach this phone. Put both on the same Wi-Fi.</string>
-    <!-- Familiar first, a test of Quick picks in debug builds: not for translators -->
-    <string name="familiar_first" translatable="false">Familiar first (test)</string>
-    <string name="familiar_mix" translatable="false">Familiar first learns the mix (test)</string>
-    <string name="familiar_mix_description" translatable="false">Under Familiar first, as many new songs as you usually play (4 to 10 of 20), your songs in the order of a ranker learned on other listeners, up to 3 songs an artist.</string>
-    <string name="new_auto_new_songs" translatable="false">New songs (test)</string>
-    <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
-    <string name="familiar_first_description" translatable="false">Quick picks leads with songs you have heard well, recent plays counting most, the rest of the row as usual. Overrides the lean chosen in Recommendations.</string>
     <string name="together_show_timing">Show how close you follow</string>
     <string name="together_show_timing_description">A meter under the room\'s song says how far behind or ahead this phone plays.</string>
     <string name="together_tv_room">%1$s\'s room</string>
@@ -3567,4 +3613,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="vibration_step">%1$d of 5</string>
     <string name="vibration_strong">Strong</string>
     <string name="search_words_vibration">haptics, haptic feedback, vibrate, buzz, touch feedback</string>
+    <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
+    <string name="new_auto_new_songs" translatable="false">New songs</string>
+    <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
 </resources>

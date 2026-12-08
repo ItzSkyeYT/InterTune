@@ -46,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
-import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
@@ -147,6 +146,7 @@ import com.dd3boh.outertune.savedtwice.likedCopies
 import com.dd3boh.outertune.ui.screens.SavedTwiceButton
 import com.dd3boh.outertune.ui.screens.rememberSavedTwiceCount
 import com.dd3boh.outertune.utils.Toaster
+import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
 
 enum class PlaylistType {
     LIKE, DOWNLOAD, FAVOURITES, OTHER
@@ -362,18 +362,18 @@ fun AutoPlaylistScreen(
     // Once the header has left the screen, not as soon as it is under the bar (rememberHeaderGone).
     val showTopBarTitle by rememberHeaderGone(lazyListState)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .pullToRefresh(
-                state = pullRefreshState,
-                isRefreshing = isSyncingRemoteLikedSongs,
-                onRefresh = {
-                    coroutineScope.launch {
-                        syncUtils.syncRemoteLikedSongs(true)
-                    }
-                }
-            ),
+    // The pull stands aside while Android takes a long screenshot, whose scrolling it took for a pull, in a box of
+    // its own so that nothing else is composed again as one starts (LongScreenshots.kt). The indicator is the screen's.
+    QuietPullToRefreshBox(
+        isRefreshing = isSyncingRemoteLikedSongs,
+        onRefresh = {
+            coroutineScope.launch {
+                syncUtils.syncRemoteLikedSongs(true)
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        state = pullRefreshState,
+        indicator = {},
     ) {
         ScrollToTopManager(navController, lazyListState)
         // On a phone on its side the header is not the first row of the list, where it was all

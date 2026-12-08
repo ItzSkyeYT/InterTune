@@ -245,6 +245,7 @@ fun SettingsScreen(
                 onClick = { navController.navigate("settings/backup") }
             )
             PreferenceEntry(
+                modifier = Modifier.tourTarget(Tour.ROW_PRIVACY),
                 title = { Text(stringResource(R.string.grp_privacy_and_history)) },
                 icon = { Icon(Icons.Rounded.Shield, null) },
                 onClick = { navController.navigate("settings/privacy") }

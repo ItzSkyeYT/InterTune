@@ -64,16 +64,18 @@ data class Impression(
     val appliedAt: Long? = null,
     /**
      * [com.dd3boh.outertune.engine.Provenance] bits of the card: 1 YouTube's list proposed it, 2
-     * Last.fm's, 4 a song that proposed it had both. 0 for other cards and for rows written before
-     * version 24.
+     * Last.fm's, 8 ListenBrainz's in Last.fm's place (since 3 Dec 2026; Last.fm's 2 on the tester line
+     * before), 4 a song that proposed it had both. 0 for other cards and for rows written before
+     * version 24. From 16 up, since the 0.14 engine's step 3, the card's origins: 16 a YouTube radio
+     * page, 32 the library, 64 the listen log, 128 a played artist's songs, 256 a new release
+     * (com.dd3boh.outertune.recs.Origin), none on a row written before. Written only through
+     * [com.dd3boh.outertune.engine.CardImpressions]; every reader masks the bits it means.
      */
     @ColumnInfo(defaultValue = "0") val sources: Int = 0,
     /**
-     * What the 0.14 engine would have known of the card when it was shown: the new Auto's ranker signals for a song of
-     * the ranker's pool, and step 4's vote of the songs heard lately that name it, as
-     * [com.dd3boh.outertune.engine.CardSignals] writes them. Null where the engine's input was not at hand, on every
-     * row from before 0.13.5, which started recording it, and once the card is past 90 days or the newest 20,000
-     * (ListenDao.trimCardSignals); nothing reads it yet.
+     * Schema 27's column for the ranking signals 0.13.5's first builds kept with each card for the 0.14 engine. Nothing
+     * writes it since 5 Dec 2026, and nothing ever read it: the 0.14 engine's learned order works its own features out
+     * from the listen log. It stays, null on every new card, so a database at 27 opens as it did.
      */
     val signals: String? = null,
 )

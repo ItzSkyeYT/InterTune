@@ -54,13 +54,19 @@ object LyricsMatch {
      * Bracket or dash-suffix contents that describe the upload or the edit rather than the song:
      * "Video Edit", "Radio Edit", "7" Edit", "Official Music Video", "Lyrics", "Remastered 2011",
      * "feat. Someone". Checked against the whole contents, so "(It Goes Like)" stays.
+     *
+     * With what music videos add on YouTube (23 Nov 2026): "Official MV", "M/V", "Lyrical",
+     * "Full Video Song 4K", "(Song)", and "Премьера клипа" (a video's premiere, in Russian).
      */
     private val VERSION_TAG = Regex(
         "^(?:" +
-            "(?:official\\s+)?(?:(?:hd|hq|4k)\\s+)?(?:(?:music|lyrics?)\\s+)?(?:video|audio|visuali[sz]er|videoclip|clip)" +
-            "(?:\\s+(?:officiel(?:le)?|oficial|ufficiale))?(?:\\s+(?:hd|hq|4k))?" +
+            "(?:official\\s+)?(?:(?:hd|hq|4k|8k)\\s+)?(?:(?:music|lyrics?|lyrical|full)\\s+)?" +
+            "(?:video|audio|visuali[sz]er|videoclip|clip|lyrical|mv|m/v)(?:\\s+song)?" +
+            "(?:\\s+(?:officiel(?:le)?|oficial|ufficiale))?(?:\\s+(?:hd|hq|4k|8k))?" +
+            "|(?:full\\s+|video\\s+|audio\\s+)?song" +
+            "|премьера(?:\\s+клипа)?|(?:официальн(?:ое|ый)\\s+)?(?:видео|клип|видеоклип)" +
             "|official|lyrics?|with\\s+lyrics|letra|paroles|hd|hq|4k|mono|stereo|explicit|clean|edit" +
-            "|(?:\\d{4}\\s+)?(?:digital(?:ly)?\\s+)?remaster(?:ed)?(?:\\s+version)?(?:\\s+\\d{4})?" +
+            "|(?:\\d{4}\\s+)?(?:digital(?:ly)?\\s+)?remaster(?:ed)?(?:\\s+(?:version|edition))?(?:\\s+\\d{4})?" +
             "|remasterizad[oa]|remasteris[ée]e?|rimasterizzat[oa]" +
             "|(?:radio|video|single|album|clean|explicit|short|original|7\\s*(?:\"|'|_|in|inch)?)\\s+(?:edit|version|mix|cut)" +
             "|(?:feat\\.?|ft\\.?|featuring|with)\\s+.+" +
@@ -117,11 +123,20 @@ object LyricsMatch {
         return title
     }
 
-    /** Whether two titles name the same song, recorded the same way. */
+    /**
+     * Whether two titles name the same song, recorded the same way: [a] the song's own, [b] a
+     * source's.
+     *
+     * An edition named only in the source's title is another release of the song: "Barsaat" took
+     * "Barsaat (Brand New Day Edition)" as an addition the song's title happened to leave off, and
+     * Unison's plain words with it (23 Nov 2026). An edition the song's own title names may still be
+     * missing from the source's, as a remix name often is from LRCLIB's.
+     */
     fun titleMatches(a: String, b: String): Boolean {
         val ca = cleanTitle(a)
         val cb = cleanTitle(b)
         if (markers(ca) != markers(cb)) return false
+        if (!editions(ca).containsAll(editions(cb))) return false
         val (wholeA, baseA) = keys(ca)
         val (wholeB, baseB) = keys(cb)
         if (wholeA.isEmpty() || wholeB.isEmpty()) return false
@@ -134,29 +149,51 @@ object LyricsMatch {
     /**
      * Whether a provider's artist string names one of the song's artists. A song with no artist, or
      * names written in scripts that share nothing, cannot be checked this way, so the title and the
-     * length have to decide on their own.
+     * length have to decide on their own; [ranked] asks more of those.
      */
-    fun artistMatches(artists: List<String>, candidate: String): Boolean {
+    fun artistMatches(artists: List<String>, candidate: String): Boolean =
+        namesArtist(artists, candidate) || writtenOtherwise(artists, candidate)
+
+    /** Whether [candidate] names one of the song's artists the way the song writes them. */
+    private fun namesArtist(artists: List<String>, candidate: String): Boolean {
         if (artists.none { it.isNotBlank() }) return true
         val whole = normaliseArtist(candidate)
         val parts = splitArtists(candidate).let { it + it.flatMap(::scriptParts) }
-        val wanted = (artists + artists.flatMap { it.split(ARTIST_SEPARATOR) } + artists.joinToString(", "))
+        return wantedArtists(artists).any { it == whole || it in parts }
+    }
+
+    /**
+     * Whether [candidate] and the song's artists are written in scripts that share nothing, so that
+     * neither can be checked against the other.
+     *
+     * KuGou names artists in their own script: 米津玄師 where YouTube Music has Kenshi Yonezu, and
+     * 周杰伦 for Jay Chou. Rejecting those threw away the right song whenever the player had the name
+     * in Latin letters. The title is still checked, which keeps out the artist's other songs.
+     */
+    private fun writtenOtherwise(artists: List<String>, candidate: String): Boolean {
+        val ours = scripts(wantedArtists(artists))
+        val theirs = scripts(splitArtists(candidate) + normaliseArtist(candidate))
+        return ours.isNotEmpty() && theirs.isNotEmpty() && ours.none { it in theirs }
+    }
+
+    private fun wantedArtists(artists: List<String>): List<String> =
+        (artists + artists.flatMap { it.split(ARTIST_SEPARATOR) } + artists.joinToString(", "))
             .map(::normaliseArtist)
             .filter { it.isNotEmpty() }
             .let { it + it.flatMap(::scriptParts) }
-        if (wanted.any { it == whole || it in parts }) return true
-        // KuGou names artists in their own script: 米津玄師 where YouTube Music has Kenshi Yonezu, and
-        // 周杰伦 for Jay Chou. Rejecting those threw away the right song whenever the player had the name
-        // in Latin letters. The title is still checked, which keeps out the artist's other songs.
-        val ours = scripts(wanted)
-        val theirs = scripts(parts + whole)
-        return ours.isNotEmpty() && theirs.isNotEmpty() && ours.none { it in theirs }
-    }
 
     /**
      * The items that are this song by this artist, closest in length first, and only those within
      * [tolerance] seconds. With no length known, every match is kept in the provider's order, and
      * it is up to the caller not to trust any timings.
+     *
+     * An artist written in a script that shares nothing with the song's is taken for theirs only
+     * with the same title once cleaned, and only from a provider that names none of the song's
+     * artists the song's way anywhere in its answer: one that does knows them by that name, and the
+     * other name is someone else's. NetEase gave BTS's "Dynamite" Mai Kuraki's "DYNAMITE" (倉木麻衣,
+     * 200.5 s against 200), listed beside "Dynamite (Live)" by "BTS (防弹少年团)", and gave Jay Chou's
+     * 晴天 GYBeat's "晴天 (女声版)", a cover (the 23 Nov 2026 measurement). KuGou's 米津玄師 for
+     * Kenshi Yonezu and 宇多田ヒカル for Hikaru Utada still pass: it names neither in Latin letters.
      */
     fun <T> ranked(
         items: List<T>,
@@ -166,7 +203,13 @@ object LyricsMatch {
         artist: (T) -> String,
         duration: (T) -> Double?,
     ): List<T> {
-        val matching = items.filter { titleMatches(query.searchTitle, title(it)) && artistMatches(query.artists, artist(it)) }
+        val knowsTheName = items.any { namesArtist(query.artists, artist(it)) }
+        val matching = items.filter { item ->
+            val itemTitle = title(item)
+            val itemArtist = artist(item)
+            titleMatches(query.searchTitle, itemTitle) && (namesArtist(query.artists, itemArtist) ||
+                (!knowsTheName && writtenOtherwise(query.artists, itemArtist) && sameTitle(query.searchTitle, itemTitle)))
+        }
         if (!query.knowsDuration) return matching
         return matching
             .mapNotNull { item -> duration(item)?.let { abs(it - query.duration) to item } }
@@ -175,21 +218,37 @@ object LyricsMatch {
             .map { it.second }
     }
 
+    /** Whether two titles are the same once cleaned, with nothing added to either. */
+    private fun sameTitle(a: String, b: String): Boolean {
+        val whole = keys(cleanTitle(a)).first
+        return whole.isNotEmpty() && whole == keys(cleanTitle(b)).first
+    }
+
     /**
      * LRCLIB's best answer for the song: timed lyrics from the closest entry within a few seconds,
      * or failing that plain words from one within [PLAIN_TOLERANCE_SEC]. With no length to check
      * against, plain words only, because timings from an unknown version are as likely wrong as
      * right.
+     *
+     * Ranked over every entry LRCLIB gave, so that [ranked] sees how it names the artist, and only
+     * then narrowed to the entries with words.
      */
     fun chooseLrcLib(tracks: List<Track>, query: LyricsQuery): String? {
-        val usable = tracks.filter { !it.instrumental }
         if (query.knowsDuration) {
-            ranked(usable.filter { !it.syncedLyrics.isNullOrBlank() }, query, SYNCED_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
-                .firstOrNull()?.let { return it.syncedLyrics }
+            ranked(tracks, query, SYNCED_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
+                .firstOrNull { !it.instrumental && !it.syncedLyrics.isNullOrBlank() }?.let { return it.syncedLyrics }
         }
-        return ranked(usable.filter { !it.plainLyrics.isNullOrBlank() }, query, PLAIN_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
-            .firstOrNull()?.plainLyrics
+        return ranked(tracks, query, PLAIN_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration)
+            .firstOrNull { !it.instrumental && !it.plainLyrics.isNullOrBlank() }?.plainLyrics
     }
+
+    /**
+     * Whether LRCLIB marks this song as having no words: an entry for it, matched as plain words are
+     * (title, artist, within [PLAIN_TOLERANCE_SEC]), flagged instrumental, as Strobe, Cornfield Chase
+     * and Gymnopédie No. 1 are. The lookup used to say only that it had found nothing for them.
+     */
+    fun saysInstrumental(tracks: List<Track>, query: LyricsQuery): Boolean =
+        ranked(tracks, query, PLAIN_TOLERANCE_SEC, Track::trackName, Track::artistName, Track::duration).any { it.instrumental }
 
     /** Whether lyrics carry timings, as LRC lines like "[00:29.59]Si señor" do. */
     fun isSynced(text: String): Boolean =
@@ -215,7 +274,7 @@ object LyricsMatch {
             .trim()
             .replace(SPACES, " ")
 
-    private fun isVersionTag(contents: String): Boolean {
+    internal fun isVersionTag(contents: String): Boolean {
         val t = contents.trim()
             .replace("’’", "\"").replace("''", "\"")
             .replace('″', '"').replace('“', '"').replace('”', '"').replace('’', '\'')
@@ -229,6 +288,12 @@ object LyricsMatch {
         DASH_SUFFIX.find(base)?.let { m -> held += m.groupValues[1]; base = base.substring(0, m.range.first) }
         return base to held
     }
+
+    private val EDITION = Regex("""\b(?:edition|edicion|edizione)\b""")
+
+    /** The brackets and dash suffix of a cleaned title that name an edition, normalised: "brand new day edition". */
+    private fun editions(cleaned: String): Set<String> =
+        split(cleaned).second.map(::normalise).filter { EDITION.containsMatchIn(it) }.toSet()
 
     private fun markers(cleaned: String): Set<String> =
         split(cleaned).second
@@ -246,7 +311,7 @@ object LyricsMatch {
         return whole to normalise(split(cleaned).first).ifEmpty { whole }
     }
 
-    private fun normaliseArtist(s: String): String {
+    internal fun normaliseArtist(s: String): String {
         val n = normalise(BRACKET.replace(s, " ").replace(Regex("""\s+-\s+topic$""", RegexOption.IGNORE_CASE), ""))
         return if (n.endsWith("vevo") && n.length > 4) n.removeSuffix("vevo").trim() else n
     }

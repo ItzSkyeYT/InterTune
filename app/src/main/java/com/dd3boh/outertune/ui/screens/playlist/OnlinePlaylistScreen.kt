@@ -140,6 +140,25 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.OnlinePlaylistViewModel
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.ui.screens.BigCover
+import com.dd3boh.outertune.ui.screens.BigCoverPlaceholder
+import com.dd3boh.outertune.ui.screens.BigCoverHeader
+import com.dd3boh.outertune.ui.screens.CoverPageBackground
+import com.dd3boh.outertune.ui.screens.CoverPageTheme
+import com.dd3boh.outertune.ui.screens.StatsFormat
+import com.dd3boh.outertune.ui.screens.headerScrolled
+import com.dd3boh.outertune.ui.screens.rememberCoverColours
+import com.dd3boh.outertune.ui.screens.rememberCoverPageBackdrop
+import com.dd3boh.outertune.ui.utils.artSizeBucket
+import com.dd3boh.outertune.ui.utils.resize
+import com.dd3boh.outertune.utils.joinByBullet
+import com.dd3boh.outertune.ui.screens.CoverColours
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
@@ -313,14 +332,263 @@ fun OnlinePlaylistScreen(
             }
     }
 
+    // Under its big cover (Unreleased.COVER_PAGES): in the cover's colours, on its gradient, and on the player's own
+    // background while one of its songs plays (CoverPage), as an album's page.
+    val coverColours = if (Unreleased.COVER_PAGES) rememberCoverColours(playlist?.thumbnail?.resize(100, 100)) else CoverColours.NONE
+    val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null
+    CoverPageTheme(coverColours.seed) {
     Box(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (Unreleased.COVER_PAGES) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
     ) {
+        if (Unreleased.COVER_PAGES) {
+            CoverPageBackground(
+                style = backdrop,
+                colours = coverColours,
+                scrolled = { lazyListState.headerScrolled() },
+                playing = mediaMetadata?.takeIf { playing -> songs.any { it.id == playing.id } },
+            )
+        }
         ScrollToTopManager(navController, lazyListState)
         // On a phone on its side the header is not the first row of the list, where it was all
         // the window showed, but stands beside the list in a half of its own (Landscape.kt).
         val twoPanes = rememberHeaderBeside()
-        val header: @Composable (PlaylistItem) -> Unit = { playlist ->
+        // The author, a link to their page when YouTube says who.
+        val authorLine: @Composable (PlaylistItem, androidx.compose.ui.graphics.Color, TextAlign) -> Unit = { playlist, color, align ->
+            playlist.author?.let { artist ->
+                val linkStyles = linkStylesWithFocus()
+                val annotatedString = buildAnnotatedString {
+                    withStyle(
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Normal,
+                            color = color
+                        ).toSpanStyle()
+                    ) {
+                        if (artist.id != null) {
+                            withLink(
+                                LinkAnnotation.Clickable(artist.id!!, linkStyles) {
+                                    navController.navigate("artist/${artist.id}")
+                                }
+                            ) { append(artist.name) }
+                        } else append(artist.name)
+                    }
+                }
+
+                Text(annotatedString, textAlign = align)
+            }
+        }
+        // Like, download, load the rest, the menu: beside the title, or under it below the big cover.
+        val playlistActions: @Composable RowScope.(PlaylistItem) -> Unit = { playlist ->
+            if (playlist.id != "LM") {
+                IconButton(
+                    onClick = {
+                        if (dbPlaylist?.playlist == null) {
+                            val playlistEntity = PlaylistEntity(
+                                // A playlist with no Music header parses with a blank
+                                // title (see YouTube.playlist()); saving that gives an
+                                // unnamed row in Library.
+                                name = playlist.title.ifEmpty { playlist.id },
+                                browseId = playlist.id,
+                                isEditable = playlist.isEditable,
+                                playEndpointParams = playlist.playEndpoint?.params,
+                                shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                radioEndpointParams = playlist.radioEndpoint?.params
+                            ).toggleLike()
+                            database.transaction {
+                                insert(playlistEntity)
+                                songs.map(SongItem::toMediaMetadata)
+                                    .onEach(::insert)
+                                    .mapIndexed { index, song ->
+                                        PlaylistSongMap(
+                                            songId = song.id,
+                                            playlistId = playlistEntity.id,
+                                            position = index
+                                        )
+                                    }
+                                    .forEach(::insert)
+                            }
+                            // The songs above are only the pages loaded so far,
+                            // about a hundred, and a saved playlist opens from the
+                            // database from then on. Fetch the whole of it, on
+                            // SyncUtils' own scope: viewModelScope goes as soon as
+                            // this screen is popped, which used to cut the fetch
+                            // short and leave the saved copy at its first page for
+                            // good. The transaction above is also queued first on
+                            // the same executor, so syncPlaylist's own clear and
+                            // insert cannot run before this playlist and its first
+                            // page exist to be synced.
+                            syncUtils.syncPlaylistDetached(playlist.id, playlistEntity.id)
+                        } else {
+                            database.transaction {
+                                update(dbPlaylist!!.playlist.toggleLike())
+                            }
+                        }
+                    }
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border
+                        ),
+                        contentDescription = likeName(dbPlaylist?.playlist?.bookmarkedAt != null),
+                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current
+                    )
+                }
+            }
+
+            if (dbPlaylist != null) {
+                when (downloadState) {
+                    Download.STATE_COMPLETED -> {
+                        IconButton(
+                            onClick = {
+                                showRemoveDownloadDialog = true
+                            }
+                        ) {
+                            Icon(
+                                Icons.Rounded.OfflinePin,
+                                contentDescription = stringResource(R.string.remove_download)
+                            )
+                        }
+                    }
+
+                    Download.STATE_DOWNLOADING -> {
+                        IconButton(
+                            onClick = {
+                                songs.forEach { song ->
+                                    downloadUtil.removeDownload(song.id)
+                                }
+                            },
+                            // The wheel has no words of its own, so the button says what a tap on it does.
+                            modifier = Modifier.named(stringResource(R.string.cancel_download))
+                        ) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    else -> {
+                        IconButton(
+                            onClick = {
+                                viewModel.viewModelScope.launch(Dispatchers.IO) {
+                                    syncUtils.syncPlaylist(
+                                        playlist.id,
+                                        dbPlaylist!!.id
+                                    )
+                                }
+                                val _songs = songs.map { it.toMediaMetadata() }
+                                downloadUtil.download(_songs)
+                            }
+                        ) {
+                            Icon(
+                                Icons.Rounded.Download,
+                                contentDescription = stringResource(R.string.action_download)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Allow the user to load the entire playlist
+            // Actions such as play, menu, etc will not fetch the entire playlist. By
+            // design, this will be at the user's discretion
+            IconButton(
+                onClick = {
+                    viewModel.loadRemainingSongs()
+                },
+                enabled = !isLoading,
+                // On the button, not on its picture, which gives way to a wheel while it loads.
+                modifier = Modifier.named(stringResource(R.string.playlist_load_all)),
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Sync,
+                        contentDescription = null
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = {
+                    menuState.show {
+                        YouTubePlaylistMenu(
+                            navController = navController,
+                            playlist = playlist,
+                            songs = songs,
+                            coroutineScope = coroutineScope,
+                            onDismiss = menuState::dismiss
+                        )
+                    }
+                }
+            ) {
+                Icon(
+                    Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.options)
+                )
+            }
+        }
+        // Play and Shuffle.
+        val playlistButtons: @Composable RowScope.(PlaylistItem) -> Unit = { playlist ->
+            playlist.playEndpoint?.let { playEndpoint ->
+                Button(
+                    onClick = {
+                        playerConnection.playQueue(
+                            ListQueue(
+                                playlistId = playEndpoint.playlistId,
+                                title = playlist.title,
+                                items = songs.map { it.toMediaMetadata() },
+                            ),
+                            origin = PlayOrigin.PLAYLIST,
+                        )
+                    },
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.play))
+                }
+            }
+
+            playlist.shuffleEndpoint?.let { shuffleEndpoint ->
+                OutlinedButton(
+                    onClick = {
+                        playerConnection.playQueue(
+                            ListQueue(
+                                // A page can give Shuffle without Play (each is read from its
+                                // own button), and `!!` here closed the app; as the menu does.
+                                playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
+                                title = playlist.title,
+                                items = songs.map { it.toMediaMetadata() },
+                                startShuffled = true,
+                            ),
+                            origin = PlayOrigin.PLAYLIST,
+                        )
+                    },
+                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.shuffle))
+                }
+            }
+        }
+        val oldHeader: @Composable (PlaylistItem) -> Unit = { playlist ->
             Column(
                 modifier = Modifier.padding(12.dp)
             ) {
@@ -348,27 +616,7 @@ fun OnlinePlaylistScreen(
                             fontSizeRange = FontSizeRange(16.sp, 22.sp)
                         )
 
-                        playlist.author?.let { artist ->
-                            val linkStyles = linkStylesWithFocus()
-                            val annotatedString = buildAnnotatedString {
-                                withStyle(
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Normal,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    ).toSpanStyle()
-                                ) {
-                                    if (artist.id != null) {
-                                        withLink(
-                                            LinkAnnotation.Clickable(artist.id!!, linkStyles) {
-                                                navController.navigate("artist/${artist.id}")
-                                            }
-                                        ) { append(artist.name) }
-                                    } else append(artist.name)
-                                }
-                            }
-
-                            Text(annotatedString)
-                        }
+                        authorLine(playlist, MaterialTheme.colorScheme.onBackground, TextAlign.Start)
 
                         playlist.songCountText?.let { songCountText ->
                             Text(
@@ -379,158 +627,7 @@ fun OnlinePlaylistScreen(
                         }
 
                         Row {
-                            if (playlist.id != "LM") {
-                                IconButton(
-                                    onClick = {
-                                        if (dbPlaylist?.playlist == null) {
-                                            val playlistEntity = PlaylistEntity(
-                                                // A playlist with no Music header parses with a blank
-                                                // title (see YouTube.playlist()); saving that gives an
-                                                // unnamed row in Library.
-                                                name = playlist.title.ifEmpty { playlist.id },
-                                                browseId = playlist.id,
-                                                isEditable = playlist.isEditable,
-                                                playEndpointParams = playlist.playEndpoint?.params,
-                                                shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                                radioEndpointParams = playlist.radioEndpoint?.params
-                                            ).toggleLike()
-                                            database.transaction {
-                                                insert(playlistEntity)
-                                                songs.map(SongItem::toMediaMetadata)
-                                                    .onEach(::insert)
-                                                    .mapIndexed { index, song ->
-                                                        PlaylistSongMap(
-                                                            songId = song.id,
-                                                            playlistId = playlistEntity.id,
-                                                            position = index
-                                                        )
-                                                    }
-                                                    .forEach(::insert)
-                                            }
-                                            // The songs above are only the pages loaded so far,
-                                            // about a hundred, and a saved playlist opens from the
-                                            // database from then on. Fetch the whole of it, on
-                                            // SyncUtils' own scope: viewModelScope goes as soon as
-                                            // this screen is popped, which used to cut the fetch
-                                            // short and leave the saved copy at its first page for
-                                            // good. The transaction above is also queued first on
-                                            // the same executor, so syncPlaylist's own clear and
-                                            // insert cannot run before this playlist and its first
-                                            // page exist to be synced.
-                                            syncUtils.syncPlaylistDetached(playlist.id, playlistEntity.id)
-                                        } else {
-                                            database.transaction {
-                                                update(dbPlaylist!!.playlist.toggleLike())
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (dbPlaylist?.playlist?.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border
-                                        ),
-                                        contentDescription = likeName(dbPlaylist?.playlist?.bookmarkedAt != null),
-                                        tint = if (dbPlaylist?.playlist?.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current
-                                    )
-                                }
-                            }
-
-                            if (dbPlaylist != null) {
-                                when (downloadState) {
-                                    Download.STATE_COMPLETED -> {
-                                        IconButton(
-                                            onClick = {
-                                                showRemoveDownloadDialog = true
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.OfflinePin,
-                                                contentDescription = stringResource(R.string.remove_download)
-                                            )
-                                        }
-                                    }
-
-                                    Download.STATE_DOWNLOADING -> {
-                                        IconButton(
-                                            onClick = {
-                                                songs.forEach { song ->
-                                                    downloadUtil.removeDownload(song.id)
-                                                }
-                                            },
-                                            // The wheel has no words of its own, so the button says what a tap on it does.
-                                            modifier = Modifier.named(stringResource(R.string.cancel_download))
-                                        ) {
-                                            CircularProgressIndicator(
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(24.dp)
-                                            )
-                                        }
-                                    }
-
-                                    else -> {
-                                        IconButton(
-                                            onClick = {
-                                                viewModel.viewModelScope.launch(Dispatchers.IO) {
-                                                    syncUtils.syncPlaylist(
-                                                        playlist.id,
-                                                        dbPlaylist!!.id
-                                                    )
-                                                }
-                                                val _songs = songs.map { it.toMediaMetadata() }
-                                                downloadUtil.download(_songs)
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Rounded.Download,
-                                                contentDescription = stringResource(R.string.action_download)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Allow the user to load the entire playlist
-                            // Actions such as play, menu, etc will not fetch the entire playlist. By
-                            // design, this will be at the user's discretion
-                            IconButton(
-                                onClick = {
-                                    viewModel.loadRemainingSongs()
-                                },
-                                enabled = !isLoading,
-                                // On the button, not on its picture, which gives way to a wheel while it loads.
-                                modifier = Modifier.named(stringResource(R.string.playlist_load_all)),
-                            ) {
-                                if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Sync,
-                                        contentDescription = null
-                                    )
-                                }
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    menuState.show {
-                                        YouTubePlaylistMenu(
-                                            navController = navController,
-                                            playlist = playlist,
-                                            songs = songs,
-                                            coroutineScope = coroutineScope,
-                                            onDismiss = menuState::dismiss
-                                        )
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MoreVert,
-                                    contentDescription = stringResource(R.string.options)
-                                )
-                            }
+                            playlistActions(playlist)
                         }
                     }
                 }
@@ -538,61 +635,31 @@ fun OnlinePlaylistScreen(
                 Spacer(Modifier.height(12.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    playlist.playEndpoint?.let { playEndpoint ->
-                        Button(
-                            onClick = {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        playlistId = playEndpoint.playlistId,
-                                        title = playlist.title,
-                                        items = songs.map { it.toMediaMetadata() },
-                                    ),
-                                    origin = PlayOrigin.PLAYLIST,
-                                )
-                            },
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(stringResource(R.string.play))
-                        }
-                    }
-
-                    playlist.shuffleEndpoint?.let { shuffleEndpoint ->
-                        OutlinedButton(
-                            onClick = {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        // A page can give Shuffle without Play (each is read from its
-                                        // own button), and `!!` here closed the app; as the menu does.
-                                        playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
-                                        title = playlist.title,
-                                        items = songs.map { it.toMediaMetadata() },
-                                        startShuffled = true,
-                                    ),
-                                    origin = PlayOrigin.PLAYLIST,
-                                )
-                            },
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                Icons.Rounded.Shuffle,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(stringResource(R.string.shuffle))
-                        }
-                    }
+                    playlistButtons(playlist)
                 }
             }
         }
+        // #289's way (Unreleased.COVER_PAGES): the cover big and centred, as an album's, so the two match.
+        val configuration = LocalConfiguration.current
+        val statsFormat = remember(configuration) { StatsFormat(context.resources, configuration.locales[0], false) }
+        val bigHeader: @Composable (PlaylistItem) -> Unit = { playlist ->
+            val density = LocalDensity.current
+            BigCoverHeader(
+                cover = { side ->
+                    val px = artSizeBucket(with(density) { side.roundToPx() })
+                    BigCover(small = playlist.thumbnail?.resize(100, 100), sharp = playlist.thumbnail?.resize(px, px), side = side)
+                },
+                title = playlist.title,
+                byline = if (playlist.author != null) { { authorLine(playlist, MaterialTheme.colorScheme.primary, TextAlign.Center) } } else null,
+                facts = joinByBullet(
+                    playlist.songCountText,
+                    songs.sumOf { (it.duration ?: 0).toLong() }.takeIf { it > 0 && viewModel.continuation == null }?.let { statsFormat.duration(it * 1000L) },
+                ),
+                actions = { playlistActions(playlist) },
+                buttons = { playlistButtons(playlist) },
+            )
+        }
+        val header = if (Unreleased.COVER_PAGES) bigHeader else oldHeader
         val listContent: LazyListScope.() -> Unit = {
             playlist.let { playlist ->
                 if (playlist != null) {
@@ -618,7 +685,8 @@ fun OnlinePlaylistScreen(
                         SwipeToQueueBox(
                             item = song.toMediaItem(),
                             swipeEnabled = swipeEnabled,
-                            snackbarHostState = snackbarHostState
+                            snackbarHostState = snackbarHostState,
+                            fill = if (backdrop != null) Color.Transparent else MaterialTheme.colorScheme.surface,
                         ) {
                             YouTubeListItem(
                                 item = song,
@@ -710,7 +778,7 @@ fun OnlinePlaylistScreen(
                 } else {
                     item {
                         ShimmerHost {
-                            Column(Modifier.padding(12.dp)) {
+                            if (Unreleased.COVER_PAGES) BigCoverPlaceholder() else Column(Modifier.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Spacer(
                                         modifier = Modifier
@@ -853,5 +921,6 @@ fun OnlinePlaylistScreen(
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
                 .align(Alignment.BottomCenter)
         )
+    }
     }
 }

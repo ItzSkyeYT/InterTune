@@ -41,6 +41,19 @@ class RefetchKeepsLyricsTest {
     }
 
     @Test
+    fun `a song is kept as instrumental only where no lyrics are kept, never over them`() {
+        // A source saying the song has no words is not lyrics in hand: it takes the place of
+        // nothing or of "not found", and never of lyrics, those picked in Search included.
+        val helper = File(src, "lyrics/LyricsHelper.kt").readText()
+        val refetch = helper.substringAfter("suspend fun refetch(").substringBefore("\n    }\n")
+        val instrumental = refetch.substringAfter("if (remote.instrumental", missingDelimiterValue = "")
+        assertTrue(refetch, instrumental.isNotEmpty())
+        val before = instrumental.substringBefore("upsert(")
+        assertTrue(before, before.contains("LyricsEntity.holdsNoLyrics(database.lyrics(mediaMetadata.id).first()?.lyrics)"))
+        assertTrue(instrumental, instrumental.substringAfter("upsert(").startsWith("LyricsEntity(id = mediaMetadata.id, lyrics = LYRICS_INSTRUMENTAL)"))
+    }
+
+    @Test
     fun `the view is never handed nothing, so the placeholder never stays`() {
         val menu = File(src, "ui/menu/LyricsMenu.kt").readText()
         val call = menu.substringAfter("viewModel.refetchLyrics(song) {").substringBefore("GridMenuItem(")

@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.engine
 
+import com.dd3boh.outertune.recs.RecentReferrers
+import com.dd3boh.outertune.recs.rank.TreeEnsemble
 import kotlin.math.ln
 import kotlin.math.ceil
 import kotlin.random.Random
@@ -157,15 +159,26 @@ object EngineRow {
         lastFmShare: Double? = null,
         /** The stored Quick picks lean; [Lean.applied] decides whether this build follows it. */
         stored: Lean = Lean.AUTO,
+        /** Told what the lanes held before the assembly, for the judges; null, as everywhere in the app, tells nobody. */
+        trace: LaneTrace? = null,
+        /**
+         * The learned ranker's model (LearnedOrder): with [EngineParams.learnedOrder] the new Auto's row is ordered by it
+         * where [LearnedOrder.applies]; null, as for every row but the new Auto's, or a learned row too short to show,
+         * builds the row below.
+         */
+        learned: TreeEnsemble? = null,
     ): BuiltRow {
+        if (learned != null && LearnedOrder.applies(input, p, Lean.applied(stored, input.chip, neverPlayed), neverPlayed)) {
+            LearnedOrder.build(input, weights, p, dial, random, learned)?.let { return it }
+        }
         val stats = LibraryStats(input, p)
         val groups = VersionGroups(input.songs.values, input.versionLinks)
+        val heard = heardOf(input)
         val share = if (p.mixLearned && stored == Lean.FAMILIAR) MixShare.of(input, groups, p) else null
         val mixNew = share?.let { MixShare.newCards(it, p) }
-        val heard = heardOf(input)
         val shape = shape(p, dial, neverPlayed, input.chip, stored, mixNew)
         // No lean to follow: the ordinary row, from the caller's dice as they come.
-        if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, weights, p, shape, random, lastFmShare))
+        if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, weights, p, shape, random, lastFmShare, trace))
 
         // A lean never leaves the listener with less than Auto would. When its lane has nothing to
         // give, the row is Auto's, whole: built from the same dice, so it is the very row a build
@@ -173,14 +186,34 @@ object EngineRow {
         // leaned row comes out too short to be shown and Auto's does not, Auto's is the row as well.
         // A leaned row long enough to show stands, even where Auto's would have been longer.
         val dice = RememberedDice(random)
-        val leaned = row(input, stats, groups, heard, weights, p, shape, dice, lastFmShare)
+        val leaned = row(input, stats, groups, heard, weights, p, shape, dice, lastFmShare, trace)
         if (leaned != null && leaned.cards.size >= p.minCards) return if (share != null && leaned.lean == Lean.FAMILIAR) leaned.copy(mixShare = share) else leaned
-        val auto = checkNotNull(row(input, stats, groups, heard, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare))
+        val auto = checkNotNull(row(input, stats, groups, heard, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare, trace))
         return when {
             leaned == null -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = true))
             auto.cards.size >= p.minCards -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = leaned.cards.isEmpty()))
             else -> leaned
         }
+    }
+
+    /** The lanes whose songs may be new to the listener: where step 4's lift ([EngineParams.newRecent]) applies. */
+    private val NEW_SONG_LANES = setOf(Lane.RELATED, Lane.ARTIST, Lane.EXPLORE)
+
+    /**
+     * What a build's lanes held just before the assembly, each lane's candidates in the order the assembly reads them,
+     * with the build's seeds: for the judges' look at why a song was placed or not (the 0.14 engine's step 4). A build
+     * whose lean gives way builds twice and tells both.
+     */
+    fun interface LaneTrace {
+        fun lanes(seeds: List<String>, lanes: Map<Lane, List<Candidate>>)
+
+        /**
+         * One pick of the assembly that follows (the 0.14 engine's step 7): the candidates of [lane] it could take for
+         * [slot] ([open]), the one it took ([chosen], null when it could take none), whether that one was drawn at random
+         * among the first [breadth] of [open] ([sampled]) rather than taken best first, the cards placed before it, and,
+         * for any candidate, the rule that kept it out of [open] at that moment ([blockedBy]). Nothing by default.
+         */
+        fun pick(lane: Lane, slot: Int, open: List<Candidate>, chosen: Candidate?, sampled: Boolean, breadth: Int, placed: List<Candidate>, blockedBy: (Candidate) -> Assembly.Block?) {}
     }
 
     /**
@@ -233,6 +266,7 @@ object EngineRow {
         shape: Shape,
         random: Random,
         lastFmShare: Double?,
+        trace: LaneTrace?,
     ): BuiltRow? {
         val day = 86_400_000.0
         val lean = shape.lean
@@ -253,12 +287,12 @@ object EngineRow {
         // that says anything about which one the listener prefers. In YouTube only and Last.fm
         // only no seed has both, so no card is ever marked contested.
         val listsOf = HashMap<String, Int>()
-        for (e in input.edges) listsOf[e.seedId] = (listsOf[e.seedId] ?: 0) or (e.sources and Provenance.SOURCES)
+        for (e in input.edges) listsOf[e.seedId] = (listsOf[e.seedId] ?: 0) or (e.sources and Provenance.LISTS)
         fun proposedBy(from: Iterable<String>): Map<String, Int> {
             val out = HashMap<String, Int>()
             for (s in from) {
-                val c = if (listsOf[s] == Provenance.SOURCES) Provenance.CONTESTED else 0
-                for (e in edgesBySeed[s].orEmpty()) out[e.songId] = (out[e.songId] ?: 0) or (e.sources and Provenance.SOURCES) or c
+                val c = if (Provenance.both(listsOf[s] ?: 0)) Provenance.CONTESTED else 0
+                for (e in edgesBySeed[s].orEmpty()) out[e.songId] = (out[e.songId] ?: 0) or (e.sources and Provenance.LISTS) or c
             }
             return out
         }
@@ -281,42 +315,13 @@ object EngineRow {
                 if (Signals.engagement(l, liked, p) >= p.justPlayedEngagement) excludedGroups += groups.groupOf(l.songId)
             }
         }
-        val bannedArtists = input.exclusions.filter { it.kind == 2 }.mapTo(HashSet()) { it.targetId }
+        // The rules every surface shares, the candidate pool's door (bans by song, by its title and
+        // artist, and by artist; songs that cannot play), then this build's own exclusions above.
+        val door = PoolDoor(input)
+        val bannedArtists = door.bannedArtists
+        fun keyOf(s: SongRow): String = door.keyOf(s)
 
-        // A permanent ban is matched by title AND artist, not by version group.
-        //
-        // The exclusions above are all about this build: a seed, something just played, something
-        // in the current session. For those, VersionGroups ignoring the artist is right, and it
-        // says why: a false merge costs one card for one build, a false split puts two versions of
-        // a song side by side. But a kind-1 exclusion is "not this song", ever, and it never
-        // expires. At that lifetime a false merge costs a song the listener never banned, hidden
-        // from every lane of every future row, with one entry in the Exclusions screen naming the
-        // other song and no way to tell what else went with it.
-        //
-        // Groups union on equal base titles with no artist term, and titles recur across artists
-        // constantly: Alone, Home, Angel, Runaway, Faded, Paradise, Sunflower. Banning one
-        // Sunflower banned the other. TidyPass has always used versionKey, which carries the
-        // artist, for exactly this, so the two halves of Home disagreed about what one tap meant.
-        // They agree now.
-        val bannedKeys = (input.exclusions.filter { it.kind == 1 }.map { it.targetId } + input.banned)
-            .mapNotNullTo(HashSet()) { id ->
-                input.songs[id]?.let { versionKey(it.title, it.artistName) }
-            }
-        val bannedIds = (input.exclusions.filter { it.kind == 1 }.map { it.targetId } + input.banned)
-            .toHashSet()
-
-        // Each song's key worked out once, for the bans and for what the listener knows.
-        val keys = HashMap<String, String>()
-        fun keyOf(s: SongRow): String = keys.getOrPut(s.id) { versionKey(s.title, s.artistName) }
-
-        fun eligible(id: String): Boolean {
-            val s = input.songs[id] ?: return false
-            if (!s.playable) return false
-            if (s.artistId != null && s.artistId in bannedArtists) return false
-            // By id as well as by key, so a ban still holds on a song whose row has since gone.
-            if (id in bannedIds || keyOf(s) in bannedKeys) return false
-            return groups.groupOf(id) !in excludedGroups
-        }
+        fun eligible(id: String): Boolean = door.keeps(id) && groups.groupOf(id) !in excludedGroups
 
         /** Never heard, by [HeardSet]'s rule: no play at all, not liked, saved, in a playlist, downloaded or a local file, nor another upload of one. */
         fun neverHeard(id: String): Boolean {
@@ -331,6 +336,20 @@ object EngineRow {
         val cache = HashMap<String, DoubleArray>()
         fun x(id: String) = cache.getOrPut(id) { Features.of(id, ctx) }
 
+        // The 0.14 engine's step 4, on in the new Auto (NewAuto): how many songs heard well since each song heard well was
+        // last heard, for the lift a new song gets from the recent songs whose related lists name it. With newRecent at 0,
+        // as for every other row, nothing is worked out and every score is as it was.
+        val heardSince: Map<String, Int> = if (p.newRecent == 0.0) emptyMap() else RecentReferrers.since(
+            input.listens.filter { l ->
+                l.learn && Signals.engagement(l, input.songs[l.songId]?.likedAt?.takeIf { l.songId !in stats.bulkLikeSongIds }, p) >= p.justPlayedEngagement
+            }.sortedByDescending { it.startedAt }.map { it.songId }
+        )
+        fun score(id: String, lane: Lane, f: DoubleArray): Double {
+            val z = Scorer.z(f, weights)
+            if (p.newRecent == 0.0 || lane !in NEW_SONG_LANES || f[Features.NOVEL] < 0.5) return z
+            return z + p.newRecent * RecentReferrers.vote(referrersAll[id].orEmpty(), heardSince)
+        }
+
         fun candidate(id: String, lane: Lane): Candidate? {
             if (!eligible(id)) return null
             val f = x(id)
@@ -343,7 +362,7 @@ object EngineRow {
                 Lane.EXPLORE -> exploreBits[id] ?: 0
                 else -> 0
             }
-            return Candidate(id, lane, f, Scorer.z(f, weights), seed, input.songs[id]?.artistId, groups.groupOf(id), sources)
+            return Candidate(id, lane, f, score(id, lane, f), seed, input.songs[id]?.artistId, groups.groupOf(id), sources)
         }
 
         // Related: the seeds' candidates, distinct. Under Playing now only what the session under
@@ -452,7 +471,7 @@ object EngineRow {
                 val f = stats.songs[e.seedId]?.familiarScore ?: continue
                 if (f <= 0) continue
                 score.merge(e.songId, f, Double::plus)
-                bits[e.songId] = (bits[e.songId] ?: 0) or (e.sources and Provenance.SOURCES)
+                bits[e.songId] = (bits[e.songId] ?: 0) or (e.sources and Provenance.LISTS)
                 if ((bestSeed[e.songId]?.second ?: 0.0) < f) bestSeed[e.songId] = e.seedId to f
             }
             // New by version group, as x_novel counts it, checked before any features are worked out.
@@ -463,8 +482,8 @@ object EngineRow {
                 }.take(p.leanLaneTrim).toList()
         }
 
-        // Discover's rows take no Again, Your artists or Rediscover, whose songs are known by what
-        // they are: related songs never heard fill in where the new-to-you lane runs short.
+        // Never Again, Your artists or Rediscover there, whose songs are known by what they are:
+        // related songs never heard fill in where the new-to-you lane runs short, and nothing else.
         val lanes = when {
             shape.onlyNew -> mapOf(Lane.EXPLORE to explore, Lane.RELATED to related.filter { neverHeard(it.songId) })
             // Familiar first with the mix learned: the songs heard well are the lead lane's, so the
@@ -477,12 +496,13 @@ object EngineRow {
         }.let { m -> if (lead == null) m else m + (lead to m[lead].orEmpty().take(p.leanLaneTrim)) }
         // The lean has nothing to give: the caller builds Auto's row instead.
         if (lead != null && lanes[lead].isNullOrEmpty()) return null
-        // A graph with nothing from Last.fm in the similar-song lanes draws exactly as it would
-        // without a split: no ledger and no extra draw.
-        val split = lastFmShare?.takeIf { (lanes[Lane.RELATED].orEmpty() + lanes[Lane.EXPLORE].orEmpty()).any { it.sources and Provenance.LASTFM != 0 } }
+        trace?.lanes(seeds, lanes)
+        // A graph with nothing from Last.fm, or ListenBrainz in its place, in the similar-song lanes
+        // draws exactly as it would without a split: no ledger and no extra draw.
+        val split = lastFmShare?.takeIf { (lanes[Lane.RELATED].orEmpty() + lanes[Lane.EXPLORE].orEmpty()).any { it.sources and Provenance.SECOND != 0 } }
         // Under Playing now a seed may refer more than three, so twelve cards can come from a short session.
         val ap = if (lean == Lean.SIMILAR && lead != null) p.copy(maxPerSeed = maxOf(p.leanSimilarMaxPerSeed, ceil((quotasNow[Lane.RELATED] ?: 0).toDouble() / maxOf(1, nowSeeds.size)).toInt())) else p
-        val placed = Assembly(lanes, quotasNow, weights, ap, random, split, lead, leadArtistCap).run()
+        val placed = Assembly(lanes, quotasNow, weights, ap, random, split, lead, leadArtistCap, trace).run()
         val inRow = placed.mapTo(HashSet()) { it.first.songId }
         fun reasonsOf(c: Candidate, sampled: Boolean): List<String> {
             // A lead card says first why it is the lean's, in its own lane's words.
@@ -497,8 +517,11 @@ object EngineRow {
                 else -> Scorer.reasons(c.x, weights)
             }
         }
+        // Every card says where its song came from, by the candidate pool's rules and behind its door: worked out for
+        // these cards alone from what this build already holds, so the pool itself is never gathered for a row.
+        val origins = SongOrigins(input, stats, door, referrersAll, edgesBySeed)
         val cards = placed.mapIndexed { slot, (c, sampled) ->
-            Card(c.songId, c.lane, c.z, Scorer.p(c.x, weights, c.lane, slot, p.columns), c.x, reasonsOf(c, sampled), c.seedId, sampled, c.sources)
+            Card(c.songId, c.lane, c.z, Scorer.p(c.x, weights, c.lane, slot, p.columns), c.x, reasonsOf(c, sampled), c.seedId, sampled, c.sources, origins.of(c.songId))
         }
         // Survivors, best first, one per version group, for replacements between builds.
         val poolGroups = HashSet<String>(placed.map { it.first.group })
@@ -512,7 +535,7 @@ object EngineRow {
             lanes[lead].orEmpty().filter { it.songId !in inRow && taken.add(it.group) }.take(p.leanSpares)
         }
         fun poolCard(c: Candidate) = Card(c.songId, c.lane, c.z, Scorer.p(c.x, weights, c.lane, p.rowSize, p.columns), c.x,
-            if (lead != null && c.lane == lead) reasonsOf(c, false) else Scorer.reasons(c.x, weights), c.seedId, false, c.sources)
+            if (lead != null && c.lane == lead) reasonsOf(c, false) else Scorer.reasons(c.x, weights), c.seedId, false, c.sources, origins.of(c.songId))
         val pool = (pool40 + spares).map(::poolCard)
         return BuiltRow(
             cards, seeds, pool, quotasNow, split,

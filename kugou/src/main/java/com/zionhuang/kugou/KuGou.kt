@@ -95,10 +95,22 @@ object KuGou {
     suspend fun candidatesForKeyword(title: String, artist: String, duration: Int): List<SearchLyricsResponse.Candidate> =
         searchLyricsByKeyword(generateKeyword(title, artist), duration).candidates
 
-    /** One candidate's lyrics, or null when they are empty or only KuGou's note that the track has no words. */
+    /**
+     * One candidate's lyrics, or KuGou's note that the track has no words ([isInstrumentalNote],
+     * which the caller tells apart and never shows), or null when they are empty or KuGou's advert.
+     */
     suspend fun download(candidate: SearchLyricsResponse.Candidate): String? =
         downloadLyrics(candidate.id, candidate.accesskey).content.decodeBase64String().normalize()
-            .takeUnless { it.isBlank() || "纯音乐，请欣赏" in it || "酷狗音乐  就是歌多" in it }
+            .takeUnless { it.isBlank() || "酷狗音乐  就是歌多" in it }
+
+    /**
+     * Whether KuGou's lyrics are its note in place of words: 纯音乐，请欣赏 ("pure music, please
+     * enjoy"), or DJ音乐，请欣赏 for a DJ track, which Darude's Sandstorm had as its one line of
+     * lyrics (23 Nov 2026).
+     */
+    fun isInstrumentalNote(lyrics: String): Boolean = INSTRUMENTAL_NOTE.containsMatchIn(lyrics)
+
+    private val INSTRUMENTAL_NOTE = Regex("""(?:纯|DJ)音乐[，,]\s*请您?欣赏""")
 
     suspend fun getLyricsCandidate(
         keyword: Keyword, duration: Int

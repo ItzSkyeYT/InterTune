@@ -66,8 +66,6 @@ import com.dd3boh.outertune.ui.component.ProblemReportDialog
 import com.dd3boh.outertune.ui.screens.settings.ExtraSettingsPage
 import com.dd3boh.outertune.ui.screens.settings.SettingEntry
 import com.dd3boh.outertune.ui.screens.settings.SettingsCategory
-import com.dd3boh.outertune.ui.screens.settings.fragments.FamiliarFirstRows
-import com.dd3boh.outertune.ui.screens.settings.fragments.familiarFirstOffered
 import com.dd3boh.outertune.ui.screens.settings.settingRow
 import java.time.ZoneId
 
@@ -90,8 +88,6 @@ internal object TestersPage : ExtraSettingsPage {
 
     /** The rows a search finds. The readings (version, dates, the code, the rules) are left out: they are not settings. */
     override val entries = listOf(
-        SettingEntry(ROUTE, R.string.familiar_first, R.string.familiar_first_description, there = familiarFirstOffered),
-        SettingEntry(ROUTE, R.string.familiar_mix, R.string.familiar_mix_description, under = R.string.familiar_first, there = familiarFirstOffered),
         SettingEntry(ROUTE, R.string.problem_report_title, R.string.testers_page_report_description, words = listOf(R.string.search_words_bug)),
         SettingEntry(ROUTE, R.string.testers_page_check_now, words = listOf(R.string.testers_page_code)),
         SettingEntry(ROUTE, R.string.testers_page_channel, R.string.testers_page_channel_description),
@@ -173,15 +169,6 @@ private fun Testers(navController: NavController) {
                 ) {
                     for (line in tryLines) TryLine(line)
                 }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        // The developer block's own rows, drawn by the code it draws them with.
-        if (familiarFirstOffered) {
-            PreferenceGroupTitle(title = stringResource(R.string.testers_page_switches))
-            ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                FamiliarFirstRows()
             }
             Spacer(modifier = Modifier.height(16.dp))
         }

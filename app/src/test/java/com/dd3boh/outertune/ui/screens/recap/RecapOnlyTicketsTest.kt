@@ -299,7 +299,10 @@ class RecapOnlyTicketsTest {
         // The gap is the one Words leaves between its words (one function for both), rounded as FlowRow rounds it; the
         // strip's padding is Strip's.
         assertTrue(code.contains("val gap = with(LocalDensity.current) { wordGap(style) }"))
-        assertTrue(code.contains("internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize * 0.24f).toDp()"))
+        // A quarter of the type as drawn: from its size in sp, Android 14's larger text made it about twice as wide at text
+        // size 2.0 while the type grew about 1.2 times ("named  by  ear", 3 Dec 2026). The Thanks slide measures with it.
+        assertTrue(code.contains("internal fun Density.wordGap(style: TextStyle): Dp = (style.fontSize.toPx() * 0.24f).toDp()"))
+        assertTrue(code.contains("val gap = with(density) { wordGap(big).toPx() }"))
         assertTrue(body("internal fun wordsAcross(").contains(
             "words.sumOf { measurer.measure(it, style, softWrap = false).size.width } + wordGap(style).roundToPx() * (words.size - 1).coerceAtLeast(0)"
         ))
@@ -353,13 +356,13 @@ class RecapOnlyTicketsTest {
         assertTrue(body("internal fun ColumnScope.Grow(").contains("Spacer(Modifier.height(if (room.tall) 8.dp else 18.dp))"))
         // The slide: one step fewer where it has three tickets, the two newest (latest first), numbered as they were.
         val only = body("internal fun OnlySlide(")
-        assertTrue(only.contains("SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0) { room ->"))
+        assertTrue(only.contains("SlideColumn(fitContent = true, fewest = if (plan.tickets.size > 2) 1 else 0, slack = RecapFit.SLACK) { room ->"))
         assertTrue(only.contains("Tickets(if (room.fewer > 0) plan.tickets.take(2) else plan.tickets, plan.big, s)"))
         val fitted = body("private fun FittedSlide(")
-        assertTrue(fitted.contains("RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest, RecapFit.SLACK.toPx()) { step, at ->"))
-        assertTrue(fitted.contains("subcompose(\"need\$step@\$at\") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content) }"))
-        assertTrue(fitted.contains("SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, content)"))
-        assertTrue(body("private fun SlideBody(").contains("SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer)"))
+        assertTrue(fitted.contains("RecapFit.fitFewer(zoom, maxWidth < maxHeight, constraints.maxHeight.toFloat(), fontScale, fewest, slack.toPx(), need)"))
+        assertTrue(fitted.contains("subcompose(\"need\$step@\$at\") { SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, 0.dp, content) }"))
+        assertTrue(fitted.contains("SlideBody(measured.zoom, maxWidth, maxHeight, fontScale, measuring = false, measured.fewer, measured.spare, content)"))
+        assertTrue(body("private fun SlideBody(").contains("SlideRoom(minOf(width, 480.dp) - 48.dp, height, 540.dp * maxOf(1f, fontScale), fewer, measuring, spare)"))
     }
 
     @Test
@@ -374,7 +377,7 @@ class RecapOnlyTicketsTest {
         // Measured once for each size of room, with nothing spread out and nothing scrolling.
         val fitted = body("private fun FittedSlide(")
         assertTrue(fitted.contains("if (measured.room != room) {"))
-        assertTrue(fitted.contains("SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, content)"))
+        assertTrue(fitted.contains("SlideBody(at, maxWidth, maxHeight, fontScale, measuring = true, step, 0.dp, content)"))
         assertTrue(body("private fun SlideBody(").contains("if (measuring) Modifier else Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).heightIn(min = height)"))
     }
 

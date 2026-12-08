@@ -6,19 +6,19 @@
 
 package com.dd3boh.outertune.db
 
-import com.dd3boh.outertune.engine.CardSignals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.sql.Connection
 
 /**
- * What 0.13.5's recorder adds to the database, measured on real SQLite files made from the exported schema (the plan's
- * promise: "the newest 90 days, a few megabytes at most"). Ten thousand plays with what goes with them, in the kind of
- * use the notes counted on one phone (about one card seen for two plays: some 7,000 cards for 15,000 plays from September
- * to November), once with the recorder's fields as an older version leaves them and once filled; each file vacuumed, and
- * the difference per thousand plays. What the recorder writes besides a card's signals is a guess, written below: no
- * phone has recorded it yet. Prints its numbers (RECORDER.md has them).
+ * What 0.13.5's recorder adds to the database, measured on real SQLite files made from the exported schema. Ten thousand
+ * plays with what goes with them, in the kind of use the notes counted on one phone (about one card seen for two plays:
+ * some 7,000 cards for 15,000 plays from September to November), once with the recorder's fields as an older version
+ * leaves them and once filled; each file vacuumed, and the difference per thousand plays. A card keeps no ranking signals
+ * (their column stays empty, as an older version leaves it), only its time on screen. The rows besides the cards are
+ * guesses, written below: no phone has recorded them yet. And what the recorder's own rows come to in the 180 days it
+ * keeps them, and at their cap (ListenSql.RECORDED_DAYS, RECORDED_CAP). Prints its numbers (RECORDER.md has them).
  */
 class RecorderSizeTest {
     private val plays = 10_000
@@ -60,14 +60,11 @@ class RecorderSizeTest {
         }
 
     private fun cards(db: Connection, recorder: Boolean) {
-        val ranker = DoubleArray(18) { -2.0 + it * 0.37 + 0.00123 }
-        db.prepareStatement("""INSERT INTO impression(buildId, songId, slot, lane, team, p, features, reasons, visibleAt, visibleMs, outcome, sources, signals)
-            VALUES (?, ?, ?, 2, 1, 0.123, '0.6931,0.0000,0.1234,0.0000,1.0000,0.4100,0.5523,0.0000,0.2835,0.0000,0.0000,0.0000,-0.1250', 'x_act,x_art', ?, ?, 3, 1, ?)""").use { st ->
+        db.prepareStatement("""INSERT INTO impression(buildId, songId, slot, lane, team, p, features, reasons, visibleAt, visibleMs, outcome, sources)
+            VALUES (?, ?, ?, 2, 1, 0.123, '0.6931,0.0000,0.1234,0.0000,1.0000,0.4100,0.5523,0.0000,0.2835,0.0000,0.0000,0.0000,-0.1250', 'x_act,x_art', ?, ?, 3, 1)""").use { st ->
             for (c in 0 until cards) {
                 st.setInt(1, c / 20 + 1); st.setString(2, song(c)); st.setInt(3, c % 20); st.setLong(4, t0 + c * 480_000L)
                 st.setLong(5, if (recorder) 1_500L + c % 9_000 else 0L)
-                // Two cards in three are familiar songs, with the ranker's signals; every one has a vote.
-                st.setString(6, if (recorder) CardSignals.encode(ranker.takeIf { c % 3 != 0 }, (c % 97) / 97.0) else null)
                 st.addBatch()
             }
             st.executeBatch()
@@ -108,23 +105,47 @@ class RecorderSizeTest {
     }
 
     @Test
-    fun `the recorder adds about a hundred kilobytes a thousand plays, and the cards' log stays at a few megabytes`() {
+    fun `the recorder adds a few kilobytes a thousand plays, and next to nothing to a card`() {
         val without = bytes("without") { db -> listens(db, false); cards(db, false); playlistRows(db, false) }
         val with = bytes("with") { db -> listens(db, true); cards(db, true); signals(db); playlistRows(db, true) }
         val perThousand = (with - without) * 1_000 / plays
         println("RECORDER SIZE: $plays plays, $cards cards: $without bytes as an older version leaves them, $with with the recorder's; " +
             "$perThousand bytes a thousand plays")
-        // A card as 0.13 keeps it, and what the recorder adds to it (its signals and its time on screen): the part the
-        // upkeep holds to 90 days and the cap (ListenDao.trimCardSignals).
+        // A card as 0.13 keeps it, and what the recorder adds to it: its time on screen.
         val noCards = bytes("no-cards") { }
         val plainCards = bytes("cards-before") { db -> cards(db, false) }
         val withCards = bytes("cards") { db -> cards(db, true) }
         val perCard = (plainCards - noCards) / cards
         val added = (withCards - plainCards) / cards
-        println("RECORDER SIZE: a card as 0.13 keeps it, with its indices: $perCard bytes; what the recorder adds to it: $added bytes; " +
-            "at the cap of ${ListenSql.IMPRESSION_CAP} cards with signals, %.1f MB".format(added * ListenSql.IMPRESSION_CAP / 1e6))
+        println("RECORDER SIZE: a card as 0.13 keeps it, with its indices: $perCard bytes; what the recorder adds to it: $added bytes")
         assertTrue("a card takes $perCard bytes", perCard in 50..600)
-        assertTrue("the recorder adds $added bytes a card", added in 20..300)
-        assertTrue("the recorder takes $perThousand bytes a thousand plays", perThousand in 10_000..400_000)
+        assertTrue("the recorder adds $added bytes a card", added in 0..16)
+        assertTrue("the recorder takes $perThousand bytes a thousand plays", perThousand in 2_000..40_000)
+    }
+
+    @Test
+    fun `the recorder's own rows come to a few hundred kilobytes in 180 days, and a few megabytes at their cap`() {
+        // A row of the recorder's own (Play next, Add to queue, an unlike, a card taken away) with its three indices.
+        val rows = 20_000
+        val empty = bytes("no-rows") { }
+        val filled = bytes("recorded-rows") { db ->
+            db.prepareStatement("INSERT INTO listen_signal(listenId, songId, kind, positionMs, value, at) VALUES (NULL, ?, ?, -1, ?, ?)").use { st ->
+                for (i in 0 until rows) {
+                    st.setString(1, song(i)); st.setInt(2, listOf(15, 16, 17, 13)[i % 4]); st.setFloat(3, (i % 7).toFloat())
+                    st.setLong(4, t0 + i * 60_000L); st.addBatch()
+                }
+                st.executeBatch()
+            }
+        }
+        val perRow = (filled - empty) / rows
+        // 180 days at the notes' rate on one phone: some 15,000 plays from September to November, about 167 a day.
+        val playsIn180Days = 167 * ListenSql.RECORDED_DAYS
+        val rowsIn180Days = (queueRows + unlikes + dismissals) * playsIn180Days / 1_000
+        val atCap = perRow * ListenSql.RECORDED_CAP
+        println("RECORDER SIZE: a row of the recorder's own, with its indices: $perRow bytes; in ${ListenSql.RECORDED_DAYS} days " +
+            "at about $playsIn180Days plays, $rowsIn180Days rows, %.0f KB; at the cap of ${ListenSql.RECORDED_CAP} rows, %.1f MB"
+                .format(rowsIn180Days * perRow / 1e3, atCap / 1e6))
+        assertTrue("a row takes $perRow bytes", perRow in 20..200)
+        assertTrue("the cap comes to $atCap bytes", atCap in 1_000_000..6_000_000)
     }
 }

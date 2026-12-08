@@ -264,8 +264,8 @@ class EngineRowTest {
     fun `another version of a song heard well is not new to you`() {
         // The live takes of the songs heard well were offered as new, since novelty was counted by
         // song id: on one real history (16 Oct 2026) 36 of 533 explore cards were another version
-        // of a song the listener had heard well. A row of new songs only, Discover's now, would show
-        // them most readily.
+        // of a song the listener had heard well. Discover, every card new, shows them most readily
+        // (New songs only did, until it was folded into Discover on 21 Nov 2026).
         val w = bigWorld()
         // YouTube lists the live takes as related, as it does: each favourite points at the next
         // artist's live version of a song already heard well.
@@ -274,8 +274,8 @@ class EngineRowTest {
         val heardWell = w.listens.filter { it.playedMs >= it.durationMs / 2 }.mapTo(HashSet()) { groups.groupOf(it.songId) }
         assertTrue("the live takes are versions of songs heard well", (1..7).all { groups.groupOf("a${it}live") in heardWell })
         repeat(10) { attempt ->
-            for (discover in listOf(false, true)) {
-                val row = EngineRow.build(if (discover) w.input().copy(chip = ContextChip.DISCOVER) else w.input(), random = Random(attempt.toLong()))
+            for (chip in listOf(ContextChip.AUTO, ContextChip.DISCOVER)) {
+                val row = EngineRow.build(w.input().copy(chip = chip), random = Random(attempt.toLong()))
                 (row.cards + row.pool).forEach { c ->
                     if (groups.groupOf(c.songId) in heardWell) {
                         assertEquals("${c.songId} is a version of a song heard well", 0.0, c.features[Features.NOVEL], 0.0)

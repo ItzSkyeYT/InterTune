@@ -430,11 +430,11 @@ val ContextChipKey = intPreferencesKey("contextChip")
  */
 val QuickPicksLeanKey = stringPreferencesKey("quickPicksLean")
 
-/** The developer's switch that builds Quick picks under Familiar first (Lean.FAMILIAR), a test: debug builds only. */
-val FamiliarFirstKey = booleanPreferencesKey("familiarFirst")
-/** With [FamiliarFirstKey]: the new Auto under test (EngineParams.mixLearned, familiarRanker, three an artist): debug builds only. */
-val FamiliarMixKey = booleanPreferencesKey("familiarMix")
-/** The share of new songs the last build under the new Auto was given (BuiltRow.mixShare), for the Recommendations page's picture; debug builds only. */
+/**
+ * The share of new songs the last build under the new Auto was given (BuiltRow.mixShare), for the Recommendations
+ * page's picture. Written only where Unreleased.NEW_ENGINE is on. "familiarFirst" and "familiarMix", the developer's
+ * two switches for that Auto until 20 Nov 2026, are no longer read: never reuse the two names.
+ */
 val MixShareKey = floatPreferencesKey("mixShare")
 /** Developer overrides of EngineParams, as one JSON object of name to value. */
 val EngineOverridesKey = stringPreferencesKey("engineOverrides")
@@ -457,8 +457,12 @@ val PauseSearchHistoryKey = booleanPreferencesKey("pauseSearchHistory")
 val EnableKugouKey = booleanPreferencesKey("enableKugou")
 val EnableLrcLibKey = booleanPreferencesKey("enableLrcLib")
 val EnableBetterLyricsKey = booleanPreferencesKey("enableBetterLyrics")
+/** NetEase Cloud Music among the lyrics sources (Unreleased.LYRICS_NETEASE). */
+val EnableNetEaseKey = booleanPreferencesKey("enableNetEase")
 val EnableYouTubeLyricsKey = booleanPreferencesKey("enableYouTubeLyrics")
 val EnableYouTubeCaptionsKey = booleanPreferencesKey("enableYouTubeCaptions")
+/** Unison among the lyrics sources (Unreleased.LYRICS_UNISON). */
+val EnableUnisonKey = booleanPreferencesKey("enableUnison")
 
 /** The order the lyrics sources are asked in: their ids joined by commas. See LyricsSources. */
 val LyricsSourceOrderKey = stringPreferencesKey("lyricsSourceOrder")
@@ -1109,6 +1113,29 @@ val UsageCountPeriodKey = stringPreferencesKey("usageCountPeriod")
 
 /** The last local day counted, which is what keeps this to once a day however often the app opens. */
 val UsageCountLastDayKey = stringPreferencesKey("usageCountLastDay")
+
+/**
+ * When the daily count last went, as this phone's clock had it. Never sent: the weekly settings
+ * count reads it to keep its distance (SettingsCountTiming), so that the two cannot be joined by
+ * the time they arrive.
+ */
+val UsageCountLastAtKey = longPreferencesKey("usageCountLastAt")
+
+/**
+ * The weekly settings count (SettingsCount, Unreleased.SETTINGS_COUNT): whether it is on. Unset is
+ * never asked, which is off, as for the daily count.
+ */
+val SettingsCountEnabledKey = booleanPreferencesKey("settingsCountEnabled")
+
+/** The last report as it went, word for word, for See what's sent; never anything but what was sent. */
+val SettingsCountSentTextKey = stringPreferencesKey("settingsCountSentText")
+
+/** When that report went, and the week it was filed under ("2026-W49", SettingsCountTiming.week). */
+val SettingsCountSentAtKey = longPreferencesKey("settingsCountSentAt")
+val SettingsCountSentWeekKey = stringPreferencesKey("settingsCountSentWeek")
+
+/** The moment planned for the next report: a random one of its week (SettingsCountTiming.plan). */
+val SettingsCountDueKey = longPreferencesKey("settingsCountDue")
 
 /** The receivers cast to before, the latest first, as cast/RecentReceivers writes them. */
 val CastRecentKey = stringPreferencesKey("castRecent")

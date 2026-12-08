@@ -77,6 +77,25 @@ data class EngineParams(
     val mixNudge: Int = 0,
     /** The share is read over this many of the latest listens heard well, those started from the engine's own rows left out. */
     val mixWindowListens: Int = 300,
+    /**
+     * The 0.14 engine's step 4: in the lanes that hold new songs, a song never heard well gains this times the vote of
+     * the songs heard well whose related lists name it, each by how recently it was heard (RecentReferrers in :recs).
+     * NewAuto sets it (NEW_RECENT) for Auto under Unreleased.NEW_ENGINE; 0, as for every other row, leaves the row as it
+     * was. TrialArm's recent<N> tries other weights.
+     */
+    val newRecent: Double = 0.0,
+    /**
+     * The 0.14 engine's step 7: the assembly counts an artist's new cards apart from its familiar ones (Again and
+     * Rediscover) under the cap of cards an artist and the rule of one artist a column, so a familiar card never takes a
+     * new card's place. NewAuto sets it for Auto under Unreleased.NEW_ENGINE; off, as for every other row, they share them.
+     */
+    val newApart: Boolean = false,
+    /**
+     * Track B of the 0.14 engine (STEP-LTR.md): the new Auto's order is a learned ranker's (LearnedOrder), given the
+     * model its build is handed (EngineRow.build's learned); with no model, or off, as for every other row, EngineRow's
+     * lanes order it. NewAuto sets it for Auto under Unreleased.NEW_ENGINE.
+     */
+    val learnedOrder: Boolean = false,
     /** Where the share starts on a new install, and how many listens that start counts as. */
     val mixPrior: Double = 0.25,
     val mixPriorListens: Double = 30.0,

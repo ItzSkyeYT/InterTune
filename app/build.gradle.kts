@@ -75,8 +75,8 @@ android {
         applicationId = "dev.skye.intertune"
         minSdk = 24
         targetSdk = 36
-        versionCode = 105
-        versionName = "0.13.1"
+        versionCode = 106
+        versionName = "0.13.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Obfuscated, not encrypted, and the difference matters. Anything the app can read, so
@@ -631,6 +631,8 @@ dependencies {
     implementation(project(":fingerprint"))
     // AutoMix's analysis, planning and mixing, pure Kotlin like the fingerprint code (Unreleased.AUTOMIX).
     implementation(project(":mix"))
+    // The 0.14 recommendations engine's new code, plain Kotlin with no Android (recs/build.gradle.kts).
+    implementation(project(":recs"))
     implementation(project(":innertube"))
     implementation(project(":sabr"))
     implementation(libs.ktor.client.okhttp)

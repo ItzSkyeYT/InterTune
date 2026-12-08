@@ -179,7 +179,8 @@ class RoomControlTest {
         // The service gives it back to the session, the host's control included, and keeps it as it changes.
         assertTrue("lead = saved.lead," in body(service, "private fun rejoinSavedRoom()"))
         val start = body(service, "fun startTogether(")
-        assertTrue(start, "hostHeardAt = hostHeardAt ?: 0L, lead = lead, way = way)" in start)
+        // The session made with the room's own key (a room that comes back, or with locks one that moves) takes the lead.
+        assertTrue(start, "identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, carried = carried, way = way," in start)
         // With how this phone listened beside it (RoomWayTest).
         assertTrue(start, "roomMemory.save(code, owner, session.identityHex, roomTouchedAt, lead, session.way())" in start)
         assertTrue("scope.launch(Dispatchers.IO) { roomMemory.lead(code, key) }" in body(service, "fun roomLead("))

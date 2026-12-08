@@ -33,7 +33,6 @@ class TestersPageBuildTest {
     private val page = File("$dir/TestersPage.kt").readText()
     private val lock = File("$dir/TesterLock.kt").readText()
     private val model = File("src/preview/jvm/com/dd3boh/outertune/testerlock/TestersPageScreen.kt").readText()
-    private val developer = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/fragments/DeveloperFrag.kt").readText()
     private val build = File("build.gradle.kts").readText()
 
     private fun main(path: String) = File("src/main/java/com/dd3boh/outertune/$path").readText()
@@ -217,7 +216,6 @@ class TestersPageBuildTest {
         assertEquals("#testers", french.getValue("testers_page_channel"))
         assertEquals("Check now", english.getValue("testers_page_check_now"))
         assertEquals("Used on this device", english.getValue("testers_page_code_used"))
-        assertEquals("Test switches", english.getValue("testers_page_switches"))
         assertEquals("What to try", english.getValue("testers_page_try"))
         assertEquals("Your tester code", english.getValue("testers_page_code"))
         assertTrue(english.getValue("testers_page_report_description"), "never your code" in english.getValue("testers_page_report_description"))
@@ -238,7 +236,7 @@ class TestersPageBuildTest {
     fun `the page has its parts in the order the design gave`() {
         val body = page.substringAfter("private fun Testers(")
         val order = listOf(
-            "R.string.testers_page_build)", "R.string.testers_page_try", "R.string.testers_page_switches", "R.string.problem_report_title",
+            "R.string.testers_page_build)", "R.string.testers_page_try", "R.string.problem_report_title",
             "R.string.testers_page_code)", "R.string.testers_page_channel", "R.string.testers_page_rules", "R.string.testers_page_give_back",
         )
         val at = order.map { body.indexOf(it) }
@@ -255,21 +253,15 @@ class TestersPageBuildTest {
     }
 
     @Test
-    fun `the test switches are the developer block's own rows, and the page makes no switch of its own`() {
-        assertEquals(1, Regex("fun FamiliarFirstRows\\(").findAll(developer).count())
-        assertTrue("internal val familiarFirstOffered: Boolean get() = BuildConfig.PREVIEW_FEATURES" in developer)
-        assertTrue("if (familiarFirstOffered) {\n            FamiliarFirstRows()\n        }" in developer)
-        assertTrue("if (familiarFirstOffered) {\n            PreferenceGroupTitle(title = stringResource(R.string.testers_page_switches))" in page)
-        assertEquals(1, Regex("FamiliarFirstRows\\(\\)").findAll(page).count())
-        // The developer block holds one copy of each row, in that function.
-        assertEquals(1, Regex("title = \\{ Text\\(stringResource\\(R\\.string\\.familiar_first\\)\\) \\}").findAll(developer).count())
-        assertEquals(1, Regex("title = \\{ Text\\(stringResource\\(R\\.string\\.familiar_mix\\)\\) \\}").findAll(developer).count())
+    fun `the page makes no switch of its own, and the new Auto needs none under the 0.14 engine`() {
+        // Until 8 Dec 2026 the page showed the developer block's two "Familiar first" test switches. Under the 0.14
+        // engine (Unreleased.NEW_ENGINE, on in every tester build) Auto is that new Auto by itself, so they are gone
+        // with their card and its title, as from the developer block (NewAutoTest).
+        for (gone in listOf("FamiliarFirstRows", "familiarFirstOffered", "testers_page_switches")) assertFalse(gone, gone in page)
+        assertFalse("testers_page_switches" in english)
         // No new switch, no new key, no new flag.
         for (invented in listOf("SwitchPreference(", "booleanPreferencesKey", "rememberPreference", "Unreleased.")) assertFalse(invented, invented in page)
         assertFalse(Regex("val .* = BuildConfig\\.(DEBUG|PREVIEW_FEATURES)").containsMatchIn(page))
-        // The same two keys the home screen reads under the same test.
-        val home = main("viewmodels/HomeViewModel.kt")
-        assertTrue("BuildConfig.PREVIEW_FEATURES && context.dataStore[FamiliarFirstKey] == true" in home)
     }
 
     @Test
@@ -334,12 +326,7 @@ class TestersPageBuildTest {
         assertTrue("rows with no mark and no reason: " + unmarked.map { it.title }, unmarked.isEmpty())
         // The mark is made from the row's own title: that is how a result finds it.
         for (row in onPage.filter { it.mark.isNotEmpty() }) assertEquals(row.title.toString(), row.title, row.mark)
-        // The developer block's rows that the page draws are marked in the code both draw them with.
-        val shared = rows(developer.substringAfter("internal fun FamiliarFirstRows() {").substringBefore("\n}\n"))
-        assertEquals(listOf("familiar_first", "familiar_mix"), shared.flatMap { it.mark })
-        for (row in shared) assertEquals(row.title.toString(), row.title, row.mark)
-
-        val marked = (onPage + shared).flatMap { it.mark }.toSet()
+        val marked = onPage.flatMap { it.mark }.toSet()
         val entries = page.substringAfter("override val entries = listOf(").substringBefore("\n    )\n").lines()
             .mapNotNull { Regex("""SettingEntry\(ROUTE, R\.string\.(\w+)(?:, R\.string\.(\w+))?""").find(it) }
         val indexed = entries.map { it.groupValues[1] }
@@ -348,13 +335,8 @@ class TestersPageBuildTest {
         // An entry's description is the row's own.
         for (entry in entries) {
             val described = entry.groupValues[2]
-            val row = (onPage + shared).first { entry.groupValues[1] in it.mark }
+            val row = onPage.first { entry.groupValues[1] in it.mark }
             if (described.isNotEmpty()) assertTrue("${entry.value}: the row has ${row.description}", described in row.description)
-        }
-        // The search is not to find what is not on the screen: the test switches are there only where the page draws them.
-        for (name in listOf("familiar_first", "familiar_mix")) {
-            assertTrue(name, entries.first { it.groupValues[1] == name }.value.isNotEmpty())
-            assertTrue(name, "there = familiarFirstOffered" in page.lines().first { "R.string.$name," in it && "SettingEntry" in it })
         }
     }
 
@@ -362,7 +344,7 @@ class TestersPageBuildTest {
     fun `the page is reached by the route the entry and the index name, from one place`() {
         assertEquals(1, Regex("\"settings/testers\"").findAll(page).count())
         assertTrue("private const val ROUTE = \"settings/testers\"" in page)
-        assertEquals(6, Regex("SettingEntry\\(ROUTE").findAll(page).count())
+        assertEquals(4, Regex("SettingEntry\\(ROUTE").findAll(page).count())
         assertTrue("override val category = SettingsCategory(ROUTE, R.string.testers_page_title, Icons.Rounded.Science)" in page)
         assertTrue("onClick = { navController.navigate(ROUTE) }," in page)
     }

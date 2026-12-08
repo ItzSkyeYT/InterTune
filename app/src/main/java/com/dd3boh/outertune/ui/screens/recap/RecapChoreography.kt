@@ -51,6 +51,10 @@ internal object Spot {
 
     /** Where the tickets' flower goes beside their lines, as measured (Choreography.clearOf). */
     const val TICKETS_FLOWER = "ticketsFlower"
+
+    /** The thank-you page's burst and squiggle, by its card and its signature (ThanksPieces): a box each, as big as the piece. */
+    const val THANKS_BURST = "thanksBurst"
+    const val THANKS_SQUIGGLE = "thanksSquiggle"
 }
 
 /** The tickets' flower beside their one line, where the mock has it: its place and size, the design's pixels. */
@@ -139,6 +143,10 @@ internal object Choreography {
      * Beside the heading's last line, as the mock had the burst, "reconnus à l'oreille" ran into it in French (3 Dec 2026).
      */
     fun under(paper: Paper, size: Float, id: ActorId): Float = PaperShapes.reach(paper) * size + RecapMotion.Rest.drift.getValue(id).ay
+
+    /** The thank-you page's play triangle, high on the left (C): its middle 98 down of the design's 736, 78 across. Its title starts under it. */
+    const val THANKS_TRI_Y = 98f
+    const val THANKS_TRI_SIZE = 78f
 
     /**
      * Where a shape of [reach] stands down the page, all in px: at [y], its place, unless the words of what stands beside it
@@ -474,12 +482,14 @@ internal object Choreography {
             Poses(
                 0f, mapOf(
                     A to pose(Paper.BLOB2, 350f, 2f, 296f, -20f, listOf(Pink, Orange, Lemon), listOf(1f, 0.72f, 0.44f)),
-                    B to pose(Paper.BURST, 352f, 506f, 92f, c = listOf(Lemon), spin = 60f),
-                    C to pose(Paper.TRI, 42f, 98f, 78f, 16f, listOf(Cream, Ink), listOf(1f, 0.44f)),
+                    // By the card (ThanksPieces): placed on the design's 736, at text size 2.0 on a small phone the burst
+                    // covered the see-you line and the squiggle the words' last line (4 Dec 2026).
+                    B to pose(Paper.BURST, s = ThanksPieces.BURST, c = listOf(Lemon), spin = 60f, at = Spot.THANKS_BURST, fit = 1f),
+                    C to pose(Paper.TRI, 42f, THANKS_TRI_Y, THANKS_TRI_SIZE, 16f, listOf(Cream, Ink), listOf(1f, 0.44f)),
                     D to hide,
                     F to pose(Paper.PILL, 400f, 690f, 140f, -20f, listOf(Blue)),
                     R to hide,
-                    Q to pose(x = 110f, y = 498f, s = 90f, r = -8f, c = listOf(Lemon)),
+                    Q to pose(s = ThanksPieces.SQUIGGLE, r = -8f, c = listOf(Lemon), at = Spot.THANKS_SQUIGGLE, fit = 1f),
                     H to pose(x = 24f, y = 410f, s = 96f, c = listOf(Ink), o = 0.18f),
                 )
             )

@@ -143,6 +143,8 @@ fun DefaultDialog(
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
     /** At the other end of the buttons' row, for what is not an answer: a time picker's switch between the clock and the keyboard. */
     buttonsStart: (@Composable () -> Unit)? = null,
+    /** Where [buttonsStart] and the buttons do not fit on one line, the buttons stay together under it (ButtonsRow). */
+    answersTogether: Boolean = false,
     /**
      * Whether what the dialog says scrolls when it is taller than the room the buttons leave it.
      *
@@ -219,6 +221,7 @@ fun DefaultDialog(
                     ButtonsRow(
                         modifier = if (buttonsStart != null) Modifier.fillMaxWidth() else Modifier.align(Alignment.End),
                         start = { buttonsStart?.invoke() },
+                        answersTogether = answersTogether,
                     ) {
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
                             ProvideTextStyle(
@@ -288,6 +291,11 @@ fun TextFieldDialog(
      * an error once something is typed, so an empty field starts with the hint and not a fault.
      */
     inputHint: ((String) -> String?)? = null,
+    /**
+     * Another way to the same end, not an answer: at the other end of the buttons' row, as in
+     * DefaultDialog. On a phone on its side, where the buttons stand beside the field, under it all.
+     */
+    buttonsStart: (@Composable () -> Unit)? = null,
 ) {
     val (textFieldValue, onTextFieldValueChange) = remember {
         mutableStateOf(initialTextFieldValue)
@@ -367,6 +375,10 @@ fun TextFieldDialog(
             }
 
             extraContent?.invoke()
+
+            if (buttonsStart != null) {
+                Box(Modifier.align(Alignment.Start)) { buttonsStart() }
+            }
         }
         return
     }
@@ -376,9 +388,19 @@ fun TextFieldDialog(
         modifier = modifier,
         icon = icon,
         title = title,
-        buttons = buttons
+        buttons = buttons,
+        buttonsStart = buttonsStart,
+        // A long way in at the start (Import from another app in French) never leaves OK alone under Cancel.
+        answersTogether = true,
     ) {
-        field(Modifier.weight(weight = 1f, fill = false), null)
+        // With something at each end, the buttons' row is as wide as the dialog can be: the field
+        // takes the same width, so that their edges line up.
+        field(
+            Modifier
+                .weight(weight = 1f, fill = false)
+                .then(if (buttonsStart != null) Modifier.fillMaxWidth() else Modifier),
+            null,
+        )
 
         extraContent?.invoke()
     }

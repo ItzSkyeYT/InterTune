@@ -1,0 +1,314 @@
+{
+ "payload": {
+  "count": 60,
+  "entity": "recording",
+  "last_updated": 1787653608,
+  "mbids": [
+   {
+    "latest_listened_at": "2025-10-10T21:01:44.000Z",
+    "recording_mbid": "5b44c236-cbb0-4e54-a8b1-c344b76e1b8f",
+    "score": 0.08296605944633484
+   },
+   {
+    "latest_listened_at": "2025-10-14T12:59:39.000Z",
+    "recording_mbid": "72d364a2-3cfc-432d-8430-1b45efb99bca",
+    "score": 0.08006444573402405
+   },
+   {
+    "latest_listened_at": "2025-07-14T14:40:45.000Z",
+    "recording_mbid": "c38a92e1-8c57-45cf-a34c-6db24cdf3407",
+    "score": 0.07896046340465546
+   },
+   {
+    "latest_listened_at": "2025-12-14T16:27:12.000Z",
+    "recording_mbid": "b9a7e199-effd-4abf-98a2-74f17f1b8974",
+    "score": 0.07772912085056305
+   },
+   {
+    "latest_listened_at": "2025-09-30T11:08:52.000Z",
+    "recording_mbid": "40232262-f725-4897-b918-7c582a1686eb",
+    "score": 0.07600073516368866
+   },
+   {
+    "latest_listened_at": "2025-12-14T16:31:57.000Z",
+    "recording_mbid": "23d34049-8cfb-4da9-9824-f90c14c4402c",
+    "score": 0.07436170428991318
+   },
+   {
+    "latest_listened_at": "2026-02-05T14:58:49.000Z",
+    "recording_mbid": "8c53e45f-c0e9-4e66-887a-aa9f798a6018",
+    "score": 0.0742090716958046
+   },
+   {
+    "latest_listened_at": "2025-12-14T19:39:17.000Z",
+    "recording_mbid": "9fae3570-3ec3-46d4-a90b-3b0443e19137",
+    "score": 0.07383126765489578
+   },
+   {
+    "latest_listened_at": "2026-02-05T15:01:53.000Z",
+    "recording_mbid": "3c525387-0f7e-47e4-a731-64ce87819717",
+    "score": 0.0733630359172821
+   },
+   {
+    "latest_listened_at": "2025-10-16T11:22:50.000Z",
+    "recording_mbid": "597ddd71-6b49-44d0-b1a9-4c35d644824e",
+    "score": 0.07326484471559525
+   },
+   {
+    "latest_listened_at": "2025-12-14T20:03:05.000Z",
+    "recording_mbid": "24913c07-f285-4bd8-bf56-02d563cb88c9",
+    "score": 0.07195068150758743
+   },
+   {
+    "latest_listened_at": "2026-01-28T11:28:37.000Z",
+    "recording_mbid": "d579116d-ea8e-4430-b403-c57c44156252",
+    "score": 0.07171642035245895
+   },
+   {
+    "latest_listened_at": "2026-02-05T15:04:52.000Z",
+    "recording_mbid": "544b758f-8e52-4433-bace-5bc8aa6cbc85",
+    "score": 0.07115834951400757
+   },
+   {
+    "latest_listened_at": "2025-10-28T12:51:40.000Z",
+    "recording_mbid": "604c41ad-e33e-451d-bb91-bddd8dfb453c",
+    "score": 0.07091786712408066
+   },
+   {
+    "latest_listened_at": "2025-06-16T10:17:13.000Z",
+    "recording_mbid": "7aa3af75-2641-460a-98d0-d88badf91a6b",
+    "score": 0.07091260701417923
+   },
+   {
+    "latest_listened_at": "2025-11-09T16:36:36.000Z",
+    "recording_mbid": "e25061c8-2b07-46f5-88b7-4d7b9a31b2a6",
+    "score": 0.07073009014129639
+   },
+   {
+    "latest_listened_at": "2025-11-11T12:56:18.000Z",
+    "recording_mbid": "dcb587df-513b-4279-9ffb-c7df943bbd10",
+    "score": 0.07037171721458435
+   },
+   {
+    "latest_listened_at": "2025-07-14T15:28:20.000Z",
+    "recording_mbid": "50d06859-a535-4bf9-ac01-77a960e1b590",
+    "score": 0.06933794170618057
+   },
+   {
+    "latest_listened_at": "2026-02-05T15:40:26.000Z",
+    "recording_mbid": "6e2bdba2-3884-48fd-b082-61c3fb332c73",
+    "score": 0.06924504786729813
+   },
+   {
+    "latest_listened_at": "2025-07-03T15:03:41.000Z",
+    "recording_mbid": "be8a4025-164b-458d-a0ef-5e6a54a597d3",
+    "score": 0.0685558095574379
+   },
+   {
+    "latest_listened_at": "2025-10-04T10:21:12.000Z",
+    "recording_mbid": "e7cf115c-72b1-4f69-ae64-4d2c8856bb19",
+    "score": 0.0685032531619072
+   },
+   {
+    "latest_listened_at": "2026-02-05T15:28:02.000Z",
+    "recording_mbid": "01ab236d-00ad-4f1e-ad0e-0ba83be215be",
+    "score": 0.06819794327020645
+   },
+   {
+    "latest_listened_at": "2025-12-21T20:12:58.000Z",
+    "recording_mbid": "55ae2a14-acdc-4a9d-9888-1cf548964d17",
+    "score": 0.06799618899822235
+   },
+   {
+    "latest_listened_at": "2025-09-30T13:34:42.000Z",
+    "recording_mbid": "325735b0-a7a7-4193-83a7-25ec0c856c06",
+    "score": 0.06796756386756897
+   },
+   {
+    "latest_listened_at": "2025-08-02T21:04:03.000Z",
+    "recording_mbid": "085ec47a-16e7-458f-9d1f-03d047e816a4",
+    "score": 0.06775618344545364
+   },
+   {
+    "latest_listened_at": "2025-10-23T07:37:29.000Z",
+    "recording_mbid": "d916853e-8aeb-48f2-96d6-4bd202b40d63",
+    "score": 0.06739021837711334
+   },
+   {
+    "latest_listened_at": "2025-11-14T11:59:39.000Z",
+    "recording_mbid": "f1ff69d8-0ee1-4978-a194-2725659ea543",
+    "score": 0.0664442628622055
+   },
+   {
+    "latest_listened_at": null,
+    "recording_mbid": "3f483b9f-ce72-431e-b0f3-b1042459d462",
+    "score": 0.06627069413661957
+   },
+   {
+    "latest_listened_at": null,
+    "recording_mbid": "db66924f-49ee-4d86-b565-2d86b82fed2d",
+    "score": 0.06589411199092865
+   },
+   {
+    "latest_listened_at": "2026-02-05T15:21:07.000Z",
+    "recording_mbid": "40869e31-0265-4b17-bd36-f4dc6c5b5f86",
+    "score": 0.06581901013851166
+   },
+   {
+    "latest_listened_at": "2025-07-14T13:24:54.000Z",
+    "recording_mbid": "441a8f72-cff4-40c5-9054-790f450aa3da",
+    "score": 0.06577789783477783
+   },
+   {
+    "latest_listened_at": "2025-10-28T14:19:41.000Z",
+    "recording_mbid": "7133862a-0fd3-4d1c-9cb6-3be5e051af13",
+    "score": 0.06541496515274048
+   },
+   {
+    "latest_listened_at": "2025-10-23T09:01:54.000Z",
+    "recording_mbid": "c59e84b2-65cc-49c8-bdd0-4dd8fe616eca",
+    "score": 0.06504853069782257
+   },
+   {
+    "latest_listened_at": "2025-10-30T20:31:48.000Z",
+    "recording_mbid": "418bce6c-1195-4cf2-b5c0-4cf163acbd46",
+    "score": 0.06496702879667282
+   },
+   {
+    "latest_listened_at": "2025-10-16T11:42:20.000Z",
+    "recording_mbid": "a377f10c-6457-4bf8-b792-9a4cf6925e15",
+    "score": 0.06426886469125748
+   },
+   {
+    "latest_listened_at": "2026-01-28T11:42:23.000Z",
+    "recording_mbid": "22c7fa7f-2404-4103-8267-6a98b4b1f8ee",
+    "score": 0.06421147286891937
+   },
+   {
+    "latest_listened_at": "2026-02-04T16:45:37.000Z",
+    "recording_mbid": "e9958c16-b961-4f49-a595-74cab94dbe64",
+    "score": 0.06414374709129333
+   },
+   {
+    "latest_listened_at": "2026-02-04T15:38:33.000Z",
+    "recording_mbid": "da6a1fc4-8dd5-487e-b5fe-b3e38f5c0dea",
+    "score": 0.06402476876974106
+   },
+   {
+    "latest_listened_at": "2026-01-28T11:33:43.000Z",
+    "recording_mbid": "ee406fd4-5c81-4e24-8932-efcb4c5928d0",
+    "score": 0.06346549838781357
+   },
+   {
+    "latest_listened_at": "2025-10-28T13:58:00.000Z",
+    "recording_mbid": "5f4e240a-8769-4033-ad2f-bbe9314b2932",
+    "score": 0.06302639842033386
+   },
+   {
+    "latest_listened_at": "2025-09-26T16:57:33.000Z",
+    "recording_mbid": "92c6672d-fdf6-4fcc-8cc0-fd8be263e17a",
+    "score": 0.06301359087228775
+   },
+   {
+    "latest_listened_at": "2025-08-13T14:37:51.000Z",
+    "recording_mbid": "9f171ebd-9b95-4e41-891e-2a92a24351e4",
+    "score": 0.06287248432636261
+   },
+   {
+    "latest_listened_at": "2025-07-08T00:56:46.000Z",
+    "recording_mbid": "5eb8a3b8-d79f-4d4e-bc4e-20e049005dac",
+    "score": 0.06278905272483826
+   },
+   {
+    "latest_listened_at": "2025-06-17T08:46:58.000Z",
+    "recording_mbid": "ff1e4cc1-9049-4e48-bbdf-d5f3ade6d110",
+    "score": 0.06276509165763855
+   },
+   {
+    "latest_listened_at": null,
+    "recording_mbid": "4a8392cc-1594-41ab-88fe-2437663668ed",
+    "score": 0.06264937669038773
+   },
+   {
+    "latest_listened_at": "2026-02-05T15:44:09.000Z",
+    "recording_mbid": "10b8b705-bfc6-4227-898d-300dc104bc6d",
+    "score": 0.0625765472650528
+   },
+   {
+    "latest_listened_at": "2025-10-16T12:40:22.000Z",
+    "recording_mbid": "7d0d3c38-4417-481c-a212-e735e1c50585",
+    "score": 0.06256332993507385
+   },
+   {
+    "latest_listened_at": "2025-12-14T17:46:45.000Z",
+    "recording_mbid": "56ac9e2f-8b30-4b67-b5ec-c24251a5cb44",
+    "score": 0.06205373257398605
+   },
+   {
+    "latest_listened_at": "2025-10-26T18:34:35.000Z",
+    "recording_mbid": "68d791bd-30a2-480c-89f9-caffc9491aa2",
+    "score": 0.0618513822555542
+   },
+   {
+    "latest_listened_at": "2025-11-16T17:28:08.000Z",
+    "recording_mbid": "41efd3f2-e9b6-4911-ac1c-fea150a2bd3c",
+    "score": 0.06143837794661522
+   },
+   {
+    "latest_listened_at": "2026-02-04T15:43:03.000Z",
+    "recording_mbid": "59feedf2-8212-4352-80c9-820b00bd36ce",
+    "score": 0.061360280960798264
+   },
+   {
+    "latest_listened_at": "2023-12-07T10:12:42.000Z",
+    "recording_mbid": "5110a252-eb1d-4e95-8c28-f1b7e5ec79f9",
+    "score": 0.061348333954811096
+   },
+   {
+    "latest_listened_at": "2025-12-14T13:17:24.000Z",
+    "recording_mbid": "feb5eb5c-30d8-4736-b5e0-0d538c76eea1",
+    "score": 0.0611477866768837
+   },
+   {
+    "latest_listened_at": "2026-02-05T13:17:00.000Z",
+    "recording_mbid": "1f382787-1857-4e79-8560-131ca0c9cf79",
+    "score": 0.060823146253824234
+   },
+   {
+    "latest_listened_at": "2026-02-18T10:57:03.000Z",
+    "recording_mbid": "d1d936eb-fef3-4d19-8b73-419b978ede6a",
+    "score": 0.06078086048364639
+   },
+   {
+    "latest_listened_at": "2025-06-06T12:18:29.000Z",
+    "recording_mbid": "c706e3f6-1fa9-400c-8dda-30fb2bc6ca6b",
+    "score": 0.06050670146942139
+   },
+   {
+    "latest_listened_at": "2025-12-16T11:25:23.000Z",
+    "recording_mbid": "c3f54bc5-cb55-4daa-b318-e5cf5d5ff083",
+    "score": 0.06037592515349388
+   },
+   {
+    "latest_listened_at": "2025-10-10T21:11:54.000Z",
+    "recording_mbid": "318824ca-76bf-4f86-82ec-fb1a857a3c3f",
+    "score": 0.06034945324063301
+   },
+   {
+    "latest_listened_at": "2025-09-03T10:19:27.000Z",
+    "recording_mbid": "c2f571e1-f7ac-4592-b1fa-ececdc1ff196",
+    "score": 0.060234878212213516
+   },
+   {
+    "latest_listened_at": "2026-01-28T11:53:44.000Z",
+    "recording_mbid": "d0690ccb-75af-41a0-93a1-009f8c5bc25e",
+    "score": 0.060044754296541214
+   }
+  ],
+  "model_id": "listenbrainz-recommendation-model-a4b920af-33ad-4c01-8683-96609b3d8382",
+  "model_url": "http://michael.metabrainz.org/Model-2026-08-25-08:46-f9a0468a-efeb-4d68-bd8c-7a0683f63721.html",
+  "offset": 0,
+  "total_mbid_count": 1000,
+  "user_name": "example_listener"
+ }
+}

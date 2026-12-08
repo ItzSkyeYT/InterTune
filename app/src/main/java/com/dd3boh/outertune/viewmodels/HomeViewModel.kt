@@ -4,7 +4,6 @@ import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.TimeShown
 import com.dd3boh.outertune.utils.VisibleTime
-import com.dd3boh.outertune.engine.CardSignals
 import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.constants.ContentLanguageKey
 import com.dd3boh.outertune.constants.ContentCountryKey
@@ -15,15 +14,14 @@ import com.dd3boh.outertune.constants.EngineOverridesKey
 import com.dd3boh.outertune.engine.EngineTuning
 import com.dd3boh.outertune.engine.ContextChip
 import com.dd3boh.outertune.constants.ContextChipKey
-import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.constants.BatteryMode
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.playback.batteryModeNow
 import com.dd3boh.outertune.constants.QuickPicksLeanKey
-import com.dd3boh.outertune.constants.FamiliarFirstKey
-import com.dd3boh.outertune.constants.FamiliarMixKey
 import com.dd3boh.outertune.constants.MixShareKey
-import com.dd3boh.outertune.engine.MixShare
+import com.dd3boh.outertune.engine.NewAuto
+import com.dd3boh.outertune.engine.LearnedOrder
+import com.dd3boh.outertune.recs.rank.TreeEnsemble
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.db.Converters
 import com.dd3boh.outertune.engine.Lean
@@ -57,6 +55,7 @@ import com.dd3boh.outertune.engine.EngineLoader
 import com.dd3boh.outertune.engine.EngineInput
 import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.Card
+import com.dd3boh.outertune.engine.CardImpressions
 import com.dd3boh.outertune.engine.BuiltRow
 import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.constants.TidyHomeRowsKey
@@ -88,6 +87,8 @@ import com.dd3boh.outertune.utils.similarSourceOf
 import com.dd3boh.outertune.utils.LastFmSimilar
 import com.dd3boh.outertune.utils.LbSimilar
 import com.dd3boh.outertune.utils.ListenBrainzSimilar
+import com.dd3boh.outertune.listenbrainz.LbRecs
+import com.dd3boh.outertune.listenbrainz.ListenBrainzRecs
 import com.dd3boh.outertune.constants.ListenBrainzSimilarSinceKey
 import com.dd3boh.outertune.constants.orOffered
 import com.dd3boh.outertune.models.MediaMetadata
@@ -136,9 +137,6 @@ private const val SESSION_GAP_MS = 30L * 60 * 1000
 /** How long the engine's input is kept before being read again. */
 private const val ENGINE_INPUT_TTL_MS = 5L * 60 * 1000
 
-/** The builds whose cards' signals are kept for impressions still to come (HomeViewModel.recordSignals). */
-private const val KEPT_SIGNAL_BUILDS = 4
-
 /** Discover something new's own team beside 1 to 3. Its row key is DISCOVER_ROW_KEY, with the others in RowKeys. */
 const val DISCOVER_TEAM = 4
 
@@ -147,6 +145,9 @@ private const val SIMILAR_WAIT_MS = 20_000L
 
 /** One line under a card: a feature name and, for the seed and artist reasons, what it names. */
 data class CardReason(val key: String, val arg: String?)
+
+/** The reason of a Discover card ListenBrainz picked (Unreleased.LB_RECS). */
+const val LISTENBRAINZ_REASON = "lb"
 
 /**
  * Whether YouTube's row is the Quick picks row on screen: on the YouTube source, or when the
@@ -175,6 +176,7 @@ class HomeViewModel @Inject constructor(
     val syncUtils: SyncUtils,
     private val lastFmSimilar: LastFmSimilar,
     private val listenBrainzSimilar: ListenBrainzSimilar,
+    private val listenBrainzRecs: ListenBrainzRecs,
 ) : ViewModel() {
 
     // ---- Impressions: what Quick picks showed, so the engine can learn from what was passed over.
@@ -262,6 +264,19 @@ class HomeViewModel @Inject constructor(
     /** The similar-songs mode the cached input was read with; a different one reads it again. */
     private var engineInputMode: SimilarSource? = null
     private val learning by lazy { EngineLearning(context, database) }
+
+    /**
+     * The new Auto's learned order (LearnedOrder): its model, read from the app's assets the first time a build under
+     * Unreleased.NEW_ENGINE asks for it. Null where it cannot be read, and the new Auto is then EngineRow's own.
+     */
+    private val learnedModel: TreeEnsemble? by lazy {
+        runCatching { context.assets.open(LearnedOrder.ASSET).bufferedReader().use { it.readText() } }
+            .onFailure { Log.w("HomeViewModel", "learned order's model not read", it) }
+            .getOrNull()?.let(LearnedOrder::read)
+    }
+
+    /** The learned order's model for Auto's builds: only under the 0.14 engine, which alone sets the learned order. */
+    private fun learnedForAuto(): TreeEnsemble? = if (Unreleased.NEW_ENGINE) learnedModel else null
     /** The weights the last build or ranking used, for the build record. */
     private var weightsInUse: Weights = Weights.PRIORS
     /** Try both: which team each card of the drafted row came from (1 engine, 2 library, 3 YouTube). */
@@ -343,12 +358,11 @@ class HomeViewModel @Inject constructor(
     /** Playing now built with no session under way: when the latest session's last listen ended. */
     private var lastEngineSimilarLastAt: Long? = null
 
-    /** What Best recommendations leans toward, as chosen: Auto unless the listener picked one. */
-    private fun storedLean(): Lean =
-        // The developer's Familiar first, a test of a row that leads with the familiar; never read
-        // in a release, where a restored backup could otherwise bring it.
-        if (BuildConfig.PREVIEW_FEATURES && context.dataStore[FamiliarFirstKey] == true) Lean.FAMILIAR
-        else Lean.ofName(context.dataStore[QuickPicksLeanKey])
+    /**
+     * What Best recommendations is built under: the lean chosen, Auto unless the listener picked one, and under the
+     * 0.14 engine Auto is the new Auto, built as Familiar first (NewAuto).
+     */
+    private fun storedLean(): Lean = NewAuto.lean(Lean.ofName(context.dataStore[QuickPicksLeanKey]), Unreleased.NEW_ENGINE)
 
     /** The choice as it stands, for the first chip's label (and the settings line under it). */
     val quickPicksLean: StateFlow<Lean> = context.dataStore.data
@@ -366,13 +380,12 @@ class HomeViewModel @Inject constructor(
     /** The engine's parameters as the developer page and Familiarity leave them. */
     private fun engineParams(familiarity: Int = context.dataStore.get(FamiliarityKey, 25)): EngineParams =
         EngineTuning.params(EngineTuning.parse(context.dataStore.get(EngineOverridesKey, ""))).withFamiliarity(familiarity / 100.0)
-            // The new Auto as measured on 467 Last.fm listeners: the mix learned, the familiar songs
-            // in the ranker's order, three cards an artist (his choice of 16 Oct 2026).
+            // Under the 0.14 engine, Auto's row as measured on 467 Last.fm listeners: the mix learned and nudged by the
+            // slider, the familiar songs in the ranker's order, three cards an artist, new songs lifted by the last songs
+            // heard, and an artist's new cards counted apart from its familiar ones (NewAuto).
             .let {
-                if (BuildConfig.PREVIEW_FEATURES && context.dataStore.get(FamiliarMixKey, false)) it.copy(mixLearned = true, familiarRanker = true, maxPerArtist = 3,
-                    // The slider nudges the learned mix there, fewer new songs to the left, more to the right.
-                    mixNudge = MixShare.nudge(context.dataStore.get(AdventurousnessKey, DefaultAdventurousness)))
-                else it
+                NewAuto.params(it, Lean.ofName(context.dataStore[QuickPicksLeanKey]), Unreleased.NEW_ENGINE,
+                    context.dataStore.get(AdventurousnessKey, DefaultAdventurousness))
             }
     /** How many listens carry the current mood chip; below the threshold the row says it is still learning. */
     val engineChipTagged = MutableStateFlow(-1)
@@ -404,6 +417,10 @@ class HomeViewModel @Inject constructor(
     /** Which played song led to each Discover card, where one did: "New to you" would only repeat the heading. */
     val discoverReasons = MutableStateFlow<Map<String, CardReason>>(emptyMap())
     private var discoverPool: List<Song> = emptyList()
+    /** ListenBrainz's picks for the end of the Discover row (Unreleased.LB_RECS), read at its builds. */
+    private var listenBrainzPool: List<Song> = emptyList()
+    /** How many Discover builds have turned ListenBrainz's picks, so each build shows the next ones. */
+    private var listenBrainzTurn = 0
     private var lastDiscoverRow: BuiltRow? = null
     private var lastDiscoverBuildAt = 0L
     private var lastDiscoverSession = -1L
@@ -488,17 +505,39 @@ class HomeViewModel @Inject constructor(
         if (!discoverWanted()) {
             lastDiscoverRow = null
             discoverPool = emptyList()
+            listenBrainzPool = emptyList()
             discover.value = null
             return
         }
         discoverBuilding.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
             discoverLock.withLock {
+                val builtBefore = lastDiscoverBuildAt
                 discoverPool = runCatching { buildDiscoverRow(force) }.onFailure { reportException(it) }.getOrDefault(emptyList())
+                listenBrainzPool = runCatching { listenBrainzPicks(turn = lastDiscoverBuildAt != builtBefore) }.onFailure { reportException(it) }.getOrDefault(emptyList())
             }
             discoverBuilding.decrementAndGet()
             tidyRows()
         }
+    }
+
+    /**
+     * ListenBrainz's picks for Discover (Unreleased.LB_RECS): the songs it recommends that were never played there,
+     * none heard here either, as Discover's own rule has it, each with its caption. A new build of the row [turn]s
+     * them, so it shows the next ones; a row that stands keeps its own.
+     */
+    private suspend fun listenBrainzPicks(turn: Boolean): List<Song> {
+        if (!Unreleased.LB_RECS) return emptyList()
+        val ids = listenBrainzRecs.picks.value
+        if (ids.isEmpty()) return emptyList()
+        val heard = knownNow()
+        val byId = database.songsByIds(ids).first().associateBy { it.id }
+        val songs = ids.mapNotNull { byId[it] }.filterNot { heard.knows(it.id, it.song.title, it.artists.firstOrNull()?.name) }
+        if (songs.isEmpty()) return emptyList()
+        discoverReasons.value = discoverReasons.value + songs.associate { it.id to CardReason(LISTENBRAINZ_REASON, null) }
+        if (turn) listenBrainzTurn++
+        val from = (listenBrainzTurn * LbRecs.DISCOVER_SHARE) % songs.size
+        return songs.drop(from) + songs.take(from)
     }
 
     private var discoverShownIds: List<String> = emptyList()
@@ -532,7 +571,6 @@ class HomeViewModel @Inject constructor(
                 discoverBuildSongs = ids
                 discoverLogged.clear()
                 discoverImpressionIds.clear()
-                recordSignals(discoverBuildId, ids)
             }.onFailure { Log.w("HomeViewModel", "Could not record the Discover build", it) }
         }
     }
@@ -592,6 +630,7 @@ class HomeViewModel @Inject constructor(
             }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
             lastEngineBuildAt = 0L
             tidyRows()
+            letKeptRowGo()
             refresh()
         }
     }
@@ -767,7 +806,7 @@ class HomeViewModel @Inject constructor(
                 val mode = similarMode()
                 val input = engineInput(now, mode)
                 val weights = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
-                val row = EngineRow.build(input, weights = weights, p = engineParams(), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = stored)
+                val row = EngineRow.build(input, weights = weights, p = engineParams(), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = stored, learned = learnedForAuto())
                 if (row.cards.isEmpty()) return@launch
                 database.transactionNow {
                     insert(RowBuild(
@@ -848,7 +887,7 @@ class HomeViewModel @Inject constructor(
         engineChipTagged.value = if (chip in ContextChip.MOODS) input.listens.count { it.contextChip == chip } else -1
         val row = if (standing != null && !force && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
-        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow).also {
+        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow, learned = learnedForAuto()).also {
             lastEngineRow = it; lastEngineBuildAt = now; lastEngineSession = session; lastEngineBucket = input.bucket; lastEngineFamiliarity = familiarity; lastEngineChip = chip
             // The share the row was given, for the Recommendations page's picture of the new Auto.
             it.mixShare?.let { share -> viewModelScope.launch(Dispatchers.IO) { context.dataStore.edit { prefs -> prefs[MixShareKey] = share.toFloat() } } }
@@ -971,6 +1010,7 @@ class HomeViewModel @Inject constructor(
         val block = hidden.blocked
         val quickPicksPool = block.library(quickPicksPool)
         val discoverPool = block.library(discoverPool)
+        val listenBrainzPool = block.library(listenBrainzPool)
         val forgottenPool = block.library(forgottenPool)
         val keepListeningPool = block.library(keepListeningPool)
         // And AI songs, out of every row, the library's too, but never a song of the library itself
@@ -1046,7 +1086,11 @@ class HomeViewModel @Inject constructor(
         LoadTiming.mark("home rows tidied yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size} ytShown=$ytShown")
         // Under Quick picks, so it gives way to it; nothing just played, like Quick picks.
         // Held while a build is running, and claiming nothing then, as it is not what will be shown.
-        if (discoverBuilding.get() == 0) discover.value = if (discoverWanted()) songs(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).take(20) else null
+        // ListenBrainz's picks after the engine's own, which keep the first places (LbRecs.intoDiscover).
+        if (discoverBuilding.get() == 0) discover.value = if (discoverWanted()) LbRecs.intoDiscover(
+            songs(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST),
+            songs(listenBrainzPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST),
+        ) else null
         forgottenFavorites.value = songs(forgottenPool).take(20)
         keepListening.value = local(keepListeningPool)
         // Nor a row "Similar to" a blocked artist, or a song of theirs, which would show their face.
@@ -1074,6 +1118,7 @@ class HomeViewModel @Inject constructor(
      */
     fun quickPicksShown(source: Int, songs: List<MediaMetadata>, kept: Boolean = false, ytSongs: List<SongItem>? = null) {
         val ids = songs.map { it.id }
+        if (kept) holdKeptRow()
         if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)
         if (kept && (source == 2 || source == 3)) return
         if (ids.isEmpty() || ids == shownBuildIds) return
@@ -1118,7 +1163,6 @@ class HomeViewModel @Inject constructor(
                 currentTeam = rowKey
                 loggedSlots.clear()
                 impressionIds.clear()
-                recordSignals(currentBuildId, ids)
             }.onFailure { Log.w("HomeViewModel", "Could not record the Quick picks build", it) }
         }
     }
@@ -1138,46 +1182,9 @@ class HomeViewModel @Inject constructor(
         return impressionOf(currentBuildId, songId, slot, team, at, card)
     }
 
-    private fun impressionOf(buildId: Long, songId: String, slot: Int, team: Int, at: Long, card: Card?): Impression = Impression(
-        buildId = buildId, songId = songId, slot = slot, team = team, visibleAt = at,
-        lane = card?.lane?.ordinal?.plus(1) ?: 0, sampled = card?.sampled ?: false, p = card?.p?.toFloat(),
-        features = card?.features?.joinToString(",") { String.format(java.util.Locale.ROOT, "%.4f", it) },
-        reasons = card?.reasons?.joinToString(","),
-        sources = card?.sources ?: 0,
-        // What the 0.14 engine would have known of the card (0.13.5's recorder), when worked out in time; set later
-        // for a card seen before they were (recordSignals).
-        signals = buildSignals[buildId]?.get(songId),
-    )
-
-    /**
-     * The signals of a recent build's cards (CardSignals), by build and song: for impressions written after they were
-     * worked out. Only the last few builds: a card is seen within seconds of its build.
-     */
-    private val buildSignals = java.util.concurrent.ConcurrentHashMap<Long, Map<String, String>>()
-
-    /**
-     * Works out, off the main thread, what the 0.14 engine would have known of each card of build [buildId] (0.13.5's
-     * recorder): from the engine's input Home holds for its own builds, never read for this alone, so a build made
-     * while none is at hand goes without. Kept for the impressions to come, and written into those already there.
-     * Nothing reads them on the 0.13 line.
-     */
-    private fun recordSignals(buildId: Long, ids: List<String>) {
-        if (buildId == 0L || ids.isEmpty()) return
-        if (context.dataStore.get(PauseListenHistoryKey, false) || !context.dataStore.get(LearnFromListeningKey, true)) return
-        viewModelScope.launch(Dispatchers.Default) {
-            runCatching {
-                val now = System.currentTimeMillis()
-                val input = engineInputLock.withLock { engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS }?.second } ?: return@launch
-                val signals = CardSignals.of(input, ids)
-                buildSignals[buildId] = signals
-                while (buildSignals.size > KEPT_SIGNAL_BUILDS) buildSignals.keys.minOrNull()?.let { buildSignals.remove(it) }
-                database.transaction {
-                    runCatching { signals.forEach { (id, s) -> setImpressionSignals(buildId, id, s) } }
-                        .onFailure { Log.w("HomeViewModel", "Could not keep a card's signals", it) }
-                }
-            }.onFailure { Log.w("HomeViewModel", "Could not work out the cards' signals", it) }
-        }
-    }
+    /** The card's Provenance bits and, since the 0.14 engine's step 3, its origins from 16 up: one writer, CardImpressions. */
+    private fun impressionOf(buildId: Long, songId: String, slot: Int, team: Int, at: Long, card: Card?): Impression =
+        CardImpressions.shown(buildId, songId, slot, team, at, card)
 
     /** How long each Quick picks card and each Discover card stays on screen (0.13.5's recorder): see [VisibleTime]. */
     private val quickPicksTime = VisibleTime()
@@ -1288,6 +1295,29 @@ class HomeViewModel @Inject constructor(
     val keptQuickPicksRead = MutableStateFlow(!Unreleased.KEPT_QUICK_PICKS)
 
     /**
+     * His pick of 4 Dec 2026 (Unreleased.KEPT_QUICK_PICKS): once the kept row is on screen it stays for the whole visit,
+     * and the row this start builds is kept for the next start instead of taking its place (nothing moves; the row is one
+     * visit old). What the listener does to ask for a new row (a pull, a chip, a setting: a forced load; or a song
+     * excluded) lets it go once that load has finished, so the new row comes in one step. Automatic rebuilds never do.
+     */
+    val keptRowHeld = MutableStateFlow(false)
+    private var keptRowLetGo = false
+    private var keptRowGoesAfterLoad = false
+
+    private fun holdKeptRow() {
+        if (Unreleased.KEPT_QUICK_PICKS && !keptRowLetGo) keptRowHeld.value = true
+    }
+
+    private fun letKeptRowGo() {
+        if (keptRowHeld.value) keptRowGoesAfterLoad = true else keptRowLetGo = true
+    }
+
+    /** The row this load settled, kept for the next start while the kept one is held on screen ([keptRowHeld]). */
+    fun keepForNextStart(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
+        if (Unreleased.KEPT_QUICK_PICKS) keepShown(shownSource, ids, ytSongs)
+    }
+
+    /**
      * The last feed's mood chips (Podcasts, Energize...), drawn above Quick picks until this feed's come, in the same
      * place, so the row does not drop when they do (KeptQuickPicks.Chips, Unreleased.KEPT_QUICK_PICKS).
      */
@@ -1369,6 +1399,8 @@ class HomeViewModel @Inject constructor(
     val keepListening = MutableStateFlow<List<LocalItem>?>(null)
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
     val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
+    /** The playlists ListenBrainz made for the connected account (Unreleased.LB_RECS), ready to play. */
+    val listenBrainzShelf = listenBrainzRecs.shelf
     val homePage = MutableStateFlow<HomePage?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
 
@@ -1403,6 +1435,8 @@ class HomeViewModel @Inject constructor(
      */
     private suspend fun load(force: Boolean, localOnly: Boolean = false) {
         isLoading.value = true
+        // ListenBrainz's picks for a connected account (Unreleased.LB_RECS), in the background and only what is due.
+        listenBrainzRecs.refresh()
         val source = quickPicksSource()
         LoadTiming.mark("home load start source=$source force=$force local=$localOnly yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
         foundQuickPicksThisLoad = false
@@ -1898,6 +1932,7 @@ class HomeViewModel @Inject constructor(
      * both this watcher and pull to refresh permanently.
      */
     fun refresh(force: Boolean = false, localOnly: Boolean = false) {
+        if (force) letKeptRowGo()
         if (isRefreshing.value) {
             // Force first: the loop reads pendingRefresh and then the force, so written the other way
             // round a pull landing in between ran as an unforced pass, which the back-off can skip.
@@ -1929,6 +1964,12 @@ class HomeViewModel @Inject constructor(
                 } while (pendingRefresh)
             } finally {
                 isRefreshing.value = false
+                // A row the listener asked for has come: the kept one lets go now, in one step (keptRowHeld).
+                if (keptRowGoesAfterLoad) {
+                    keptRowGoesAfterLoad = false
+                    keptRowLetGo = true
+                    keptRowHeld.value = false
+                }
                 // Backstop. load() drops it as soon as Quick picks settles; this catches the
                 // paths that return before reaching that point.
                 refreshIndicator.value = false
@@ -2034,6 +2075,11 @@ class HomeViewModel @Inject constructor(
                 lastDiscoverBuildAt = 0L
                 refresh(force = true)
             }
+        }
+        // ListenBrainz's picks as they come (Unreleased.LB_RECS): a Discover row with nothing to show takes them at
+        // once; one on screen keeps its songs until its next build, as it does for its own.
+        if (Unreleased.LB_RECS) viewModelScope.launch {
+            listenBrainzRecs.picks.drop(1).collect { if (discover.value.isNullOrEmpty()) refreshDiscover(force = false) }
         }
     }
 }

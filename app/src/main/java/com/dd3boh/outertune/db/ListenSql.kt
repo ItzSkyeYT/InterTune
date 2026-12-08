@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.db
 
+import com.dd3boh.outertune.constants.SignalKind
+
 /**
  * Reads of the listen log that decide what a play is, kept as constants so ListenDao and
  * ListenSqlTest run the same text, the way [StatsSql] is.
@@ -65,30 +67,36 @@ object ListenSql {
      */
     const val ADD_VISIBLE_MS = "UPDATE impression SET visibleMs = visibleMs + :ms WHERE buildId = :buildId AND slot = :slot AND :ms > 0"
 
-    /** The signals of a card of build [buildId] whose impression was written before they were worked out. */
-    const val SET_SIGNALS = "UPDATE impression SET signals = :signals WHERE buildId = :buildId AND songId = :songId AND signals IS NULL"
+    /**
+     * The kinds of listen_signal that only the recorder writes, from 0.13.5 on: a card taken away, Play next, Add to
+     * queue, an unlike. Its upkeep lets go of these and of nothing else of the log.
+     */
+    const val RECORDED_KINDS = "${SignalKind.CARD_DISMISSED}, ${SignalKind.PLAY_NEXT}, ${SignalKind.ADD_TO_QUEUE}, ${SignalKind.UNLIKE}"
 
     /**
-     * How long a card keeps what the recorder adds to it, its signals: the newest 90 days (the plan for 0.13.5: "the
-     * newest 90 days, a few megabytes at most"). The card itself stays, as it always has: How it's doing counts every
-     * card ever seen, and Rebuild, Forget this session and Forget today replay every card the learning took in, so a
-     * card let go would take those numbers and that learning with it.
+     * How long the recorder keeps the rows of its own kinds: the newest 180 days (his word of 5 Dec 2026 on the plan's
+     * "the newest 90 days, a few megabytes at most": "I think it should be 180 days instead"). What it adds to rows the
+     * app always kept, a play's output, a card's time on screen, a playlist entry's date, lives as long as that row, as
+     * the rest of the log does. And no card ever goes: How it's doing counts every card ever seen, and Rebuild, Forget
+     * this session and Forget today replay every card the learning took in.
      */
-    const val IMPRESSION_DAYS = 90
+    const val RECORDED_DAYS = 180
 
     /**
-     * And at most this many cards keep their signals, whatever their age, so a phone that shows hundreds of cards a day
-     * stays at a few megabytes: about 110 bytes of signals a card (RecorderSizeTest), some 2.2 MB at the cap.
+     * And at most this many of those rows, whatever their age, so a phone that puts whole playlists in the queue every
+     * day (a row a song) stays at a few megabytes: about 74 bytes a row with its indices (RecorderSizeTest), some 3.7 MB
+     * at the cap. One phone at the notes' rate writes about 2,000 in 180 days, some 150 KB.
      */
-    const val IMPRESSION_CAP = 20_000
+    const val RECORDED_CAP = 50_000
 
-    /** The signals of the cards shown before :before. A pool pick is dated by its build, as it is written. */
-    const val TRIM_OLD_SIGNALS = "UPDATE impression SET signals = NULL WHERE signals IS NOT NULL AND visibleAt IS NOT NULL AND visibleAt < :before"
+    /** The recorder's rows noted before :before (the index on `at` finds them). */
+    const val TRIM_OLD_RECORDED = "DELETE FROM listen_signal WHERE kind IN ($RECORDED_KINDS) AND at < :before"
 
-    /** The signals of the cards beyond the newest :cap, by id (ids only grow). With fewer, the inner select is empty. */
-    const val TRIM_SIGNALS_OVER_CAP = """
-        UPDATE impression SET signals = NULL
-        WHERE signals IS NOT NULL AND id <= (SELECT id FROM impression ORDER BY id DESC LIMIT 1 OFFSET :cap)
+    /** The recorder's rows beyond the newest :cap of them, by id (ids only grow). With fewer, the inner select is empty. */
+    const val TRIM_RECORDED_OVER_CAP = """
+        DELETE FROM listen_signal
+        WHERE kind IN ($RECORDED_KINDS)
+          AND id <= (SELECT id FROM listen_signal WHERE kind IN ($RECORDED_KINDS) ORDER BY id DESC LIMIT 1 OFFSET :cap)
     """
 
     /** How many days a like stored at [likedDate] had stood at [nowStored], both as Converters stores them; -1 with no date. */

@@ -11,7 +11,9 @@ import com.dd3boh.outertune.constants.EnableBetterLyricsKey
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -40,7 +42,19 @@ object BetterLyricsProvider : LyricsProvider {
             .build()
     }
 
-    override suspend fun getLyrics(query: LyricsQuery): Result<String> = withContext(Dispatchers.IO) {
+    /**
+     * Its answer, refused when its length says it is another recording (see [BetterLyrics.checked]):
+     * it used to be taken unchecked, and IU's "Good day" came with the words of its Japanese version.
+     */
+    override suspend fun getLyrics(query: LyricsQuery): Result<String> =
+        fetch(query).mapCatching { BetterLyrics.checked(it, query) }
+
+    /** The lyrics search offers its answer whatever its length, as it does LRCLIB's: the listener chooses. */
+    override suspend fun getAllLyrics(query: LyricsQuery, callback: (String) -> Unit) {
+        fetch(query).onSuccess(callback)
+    }
+
+    private suspend fun fetch(query: LyricsQuery): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val address = BetterLyrics.address(query.searchTitle, query.artists.firstOrNull() ?: query.artist, query.duration, query.album)
             val request = Request.Builder().url(address).header("Accept", "application/json").header("User-Agent", "InterTune").build()
@@ -75,4 +89,40 @@ internal object BetterLyrics {
     fun ttmlOf(json: String): String? = runCatching {
         Json.parseToJsonElement(json).jsonObject["ttml"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
     }.getOrNull()
+
+    /**
+     * [ttml] when it is the song asked for as far as its length tells, or a failure that says it is
+     * another recording: timed lyrics more than [LyricsMatch.SYNCED_TOLERANCE_SEC] off the song, the
+     * rule every other source's timed lyrics follow. Its answer names no title or artist, only the
+     * length on its body, which 106 of the 107 answers of the 23 Nov 2026 measurement had; 13 were
+     * more than 3 s off, IU's "Good day" 11 s (the Japanese version), and LRCLIB had 11 of those
+     * timed at the right length. With no length on either side there is nothing to hold against it.
+     */
+    fun checked(ttml: String, query: LyricsQuery): String {
+        val length = lengthOf(ttml)
+        if (query.knowsDuration && length != null && abs(length - query.duration) > LyricsMatch.SYNCED_TOLERANCE_SEC) {
+            throw NoSuchElementException("Better Lyrics has another recording of this song: ${"%.1f".format(Locale.ROOT, length)} s, not ${query.duration} s")
+        }
+        return ttml
+    }
+
+    /** The length of the song the TTML is for, in seconds, from its body (`<body dur="4:05.506">`), or null when it gives none. */
+    fun lengthOf(ttml: String): Double? = BODY_DUR.find(ttml)?.groupValues?.get(1)?.let(::seconds)
+
+    private val BODY_DUR = Regex("""<body\b[^>]*?\sdur="([^"]+)"""")
+    private val CLOCK = Regex("""(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)""")
+    private val OFFSET = Regex("""(\d+(?:\.\d+)?)(h|ms|m|s)?""")
+
+    /** A TTML time: "4:05.506" and "00:03:43.950" as Apple Music writes them, or "245.5s". */
+    private fun seconds(time: String): Double? {
+        val t = time.trim()
+        CLOCK.matchEntire(t)?.let { m ->
+            return (m.groupValues[1].toIntOrNull() ?: 0) * 3600.0 + m.groupValues[2].toInt() * 60.0 + m.groupValues[3].toDouble()
+        }
+        OFFSET.matchEntire(t)?.let { m ->
+            val unit = when (m.groupValues[2]) { "h" -> 3600.0; "m" -> 60.0; "ms" -> 0.001; else -> 1.0 }
+            return m.groupValues[1].toDouble() * unit
+        }
+        return null
+    }
 }

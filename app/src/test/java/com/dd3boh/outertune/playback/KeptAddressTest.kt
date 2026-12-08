@@ -67,8 +67,9 @@ class KeptAddressTest {
         val check = known.substringAfter("val notTheDownloads =").substringBefore("if (notTheDownloads")
         assertTrue("position > 0L && mediaId in startedInDownload" in check)
         assertTrue("keptAddressGoesOn(row?.itag, row?.contentLength, recordedLength(downloadCache, mediaId), format.itag, format.contentLengthOrZero())" in check)
-        assertTrue("known?.takeIf { !staleQuality && !notTheDownloads }" in known)
-        assertTrue("formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads }" in known)
+        // And at a song's start not an Opus one once this phone's Opus decoder has failed (#381): see DecoderDeathTest.
+        assertTrue("known?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }" in known)
+        assertTrue("formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }" in known)
         // Asked once: what the fetch brings is what the song goes on with, or every reopen would walk again.
         val once = known.substringAfter("if (notTheDownloads) {").substringBefore("known?.takeIf")
         assertTrue("startedInDownload.remove(mediaId)" in once)

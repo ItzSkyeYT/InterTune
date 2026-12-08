@@ -127,7 +127,9 @@ import com.dd3boh.outertune.constants.LyricsTimingKey
 import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.Speed
 import com.dd3boh.outertune.db.entities.LyricsEntity
-import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.instrumentalLyric
+import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.isNoLyrics
+import com.dd3boh.outertune.lyrics.KeptCredits
 import com.dd3boh.outertune.lyrics.LyricsShare
 import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.lyrics.LyricsLatin
@@ -242,6 +244,8 @@ fun Lyrics(
     val isSynced = remember(lyricsModel) {
         lyricsModel is SemanticLyrics.SyncedLyrics
     }
+    // Who to thank for these lyrics, when they are Unison's (UnisonCredit): shown under their last line.
+    val credit = remember(lyricsModel) { KeptCredits.of(lyricsModel) }
 
     LaunchedEffect(playerLyrics) {
         lyricsModel = playerLyrics?.second
@@ -347,7 +351,7 @@ fun Lyrics(
     LaunchedEffect(lyricsModel, showLatin) {
         val model = lyricsModel
         val tools = latinTools()
-        if (!showLatin || tools == null || model == null || model == uninitializedLyric) {
+        if (!showLatin || tools == null || model == null || isNoLyrics(model)) {
             latin = null
             return@LaunchedEffect
         }
@@ -739,7 +743,7 @@ fun Lyrics(
                         }
                     }
                 }
-            } else if (lyricsModel != uninitializedLyric) {
+            } else if (!isNoLyrics(lyricsModel)) {
                 val maxW = maxWidth - 48.dp
                 val blurFontPx = with(density) { lyricsFontSize.sp.toPx() }
                 itemsIndexed(
@@ -1004,10 +1008,26 @@ fun Lyrics(
                         }
                     }
                 }
+                // Unison's credit, under the last line: its licence asks for it wherever its lyrics show.
+                // After the lines, so each line keeps its place in the list.
+                if (credit != null && lines.isNotEmpty()) {
+                    item(contentType = "credit") {
+                        LyricsCreditLine(
+                            credit = credit,
+                            color = textColor.copy(alpha = 0.6f),
+                            fontSize = (lyricsFontSize * 0.6f).sp,
+                            textAlign = when (lyricsTextPosition) {
+                                LyricsPosition.LEFT -> TextAlign.Left
+                                LyricsPosition.CENTER -> TextAlign.Center
+                                LyricsPosition.RIGHT -> TextAlign.Right
+                            },
+                        )
+                    }
+                }
             }
         }
 
-        if (lyricsModel == uninitializedLyric) {
+        if (isNoLyrics(lyricsModel)) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -1023,7 +1043,10 @@ fun Lyrics(
                     )
             ) {
                 Text(
-                    text = stringResource(R.string.lyrics_not_found),
+                    // A source says the song has no words: say so, where the others say none were found.
+                    text = stringResource(
+                        if (lyricsModel == instrumentalLyric && Unreleased.INSTRUMENTAL_LINE) R.string.lyrics_instrumental else R.string.lyrics_not_found
+                    ),
                     fontSize = lyricsFontSize.sp,
                     color = textColor,
                     textAlign = when (lyricsTextPosition) {
@@ -1105,7 +1128,7 @@ fun Lyrics(
                                 },
                                 onDismiss = menuState::dismiss,
                                 shownLines = {
-                                    lines.map { it.text }.takeIf { lyricsModel != null && lyricsModel != uninitializedLyric }
+                                    lines.map { it.text }.takeIf { lyricsModel != null && !isNoLyrics(lyricsModel) }
                                 },
                                 onPickLines = {
                                     picked.clear()

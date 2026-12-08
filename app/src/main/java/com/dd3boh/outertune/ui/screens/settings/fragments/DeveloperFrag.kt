@@ -83,8 +83,6 @@ import com.dd3boh.outertune.constants.VisitorDataKey
 import com.dd3boh.outertune.constants.OwnVisionosRefusedKey
 import com.dd3boh.outertune.constants.VisionosRefusedKey
 import com.dd3boh.outertune.constants.WebClientFirstKey
-import com.dd3boh.outertune.constants.FamiliarFirstKey
-import com.dd3boh.outertune.constants.FamiliarMixKey
 import com.dd3boh.outertune.constants.SabrOnlyKey
 import com.dd3boh.outertune.constants.EveryDirectRefusedKey
 import com.dd3boh.outertune.playback.HistoryAddressCheck
@@ -96,7 +94,6 @@ import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.screens.OptInCatchUp
 import com.dd3boh.outertune.ui.screens.settings.SETTINGS_TAG
-import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.FaultInjection
 import com.dd3boh.outertune.utils.Throttle
@@ -295,9 +292,6 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                     onVisionosRefusedChange(it.all)
                 },
             )
-        }
-        if (familiarFirstOffered) {
-            FamiliarFirstRows()
         }
         if (Unreleased.WEB_CLIENT_FIRST) {
             SwitchPreference(
@@ -788,40 +782,6 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
             )
         }
     
-}
-
-/**
- * Whether this build has the two "Familiar first" test switches: the debug and the preview builds, which are debug builds.
- * A release ignores the keys and has no row to turn them off (HomeViewModel reads them under the same test).
- */
-internal val familiarFirstOffered: Boolean get() = BuildConfig.PREVIEW_FEATURES
-
-/**
- * The two "Familiar first" test switches, the new Auto under test: Familiar first, and, under it, learning the mix.
- * They are in the developer block and, in a build for testers, on the Testers page of Settings too, where a tester does
- * not have to switch developer settings on to find them. One piece of code, so that the two places cannot differ.
- */
-@Composable
-internal fun FamiliarFirstRows() {
-    val (familiarFirst, onFamiliarFirstChange) = rememberPreference(key = FamiliarFirstKey, defaultValue = false)
-    val (familiarMix, onFamiliarMixChange) = rememberPreference(key = FamiliarMixKey, defaultValue = false)
-    SwitchPreference(
-        modifier = Modifier.settingRow(R.string.familiar_first),
-        title = { Text(stringResource(R.string.familiar_first)) },
-        description = stringResource(R.string.familiar_first_description),
-        icon = { Icon(Icons.Rounded.Science, null) },
-        checked = familiarFirst,
-        onCheckedChange = onFamiliarFirstChange,
-    )
-    SwitchPreference(
-        modifier = Modifier.settingRow(R.string.familiar_mix),
-        title = { Text(stringResource(R.string.familiar_mix)) },
-        description = stringResource(R.string.familiar_mix_description),
-        icon = { Icon(Icons.Rounded.Science, null) },
-        checked = familiarMix,
-        onCheckedChange = onFamiliarMixChange,
-        isEnabled = familiarFirst,
-    )
 }
 
 /**

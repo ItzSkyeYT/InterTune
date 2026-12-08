@@ -180,6 +180,19 @@ import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.ui.screens.BigCoverHeader
+import com.dd3boh.outertune.ui.screens.CoverColours
+import com.dd3boh.outertune.ui.screens.CoverPageBackground
+import com.dd3boh.outertune.ui.screens.CoverPageTheme
+import com.dd3boh.outertune.ui.screens.StatsFormat
+import com.dd3boh.outertune.ui.screens.headerScrolled
+import com.dd3boh.outertune.ui.screens.rememberCoverColours
+import com.dd3boh.outertune.ui.screens.rememberCoverPageBackdrop
+import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.paneInsets
@@ -586,9 +599,28 @@ fun LocalPlaylistScreen(
 
     // Once the header has left the screen, not as soon as it is under the bar (rememberHeaderGone).
     val showTopBarTitle by rememberHeaderGone(lazyListState)
+    // Under its big cover (Unreleased.COVER_PAGES): in the cover's colours, on its gradient, and on the player's own
+    // background while one of its songs plays (CoverPage), as an album's page.
+    val coverColours = if (Unreleased.COVER_PAGES) {
+        val files = context.filesDir
+        val first = playlistWithSongs.first
+        rememberCoverColours(first?.let { PlaylistCovers.model(files, it.playlist.thumbnailUrl, it.thumbnails.firstOrNull(), 100) })
+    } else CoverColours.NONE
+    val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null
+    CoverPageTheme(coverColours.seed) {
     Box(
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .then(if (Unreleased.COVER_PAGES) Modifier.background(MaterialTheme.colorScheme.surface) else Modifier)
     ) {
+        if (Unreleased.COVER_PAGES) {
+            CoverPageBackground(
+                style = backdrop,
+                colours = coverColours,
+                scrolled = { lazyListState.headerScrolled() },
+                playing = mediaMetadata?.takeIf { playing -> playlistWithSongs.second.any { it.song.id == playing.id } },
+            )
+        }
         Log.v("LocalPlaylistScreen", "P_RC-2.1")
         ScrollToTopManager(navController, lazyListState)
         // On a phone on its side the header is not the first row of the list, where it was all
@@ -616,6 +648,7 @@ fun LocalPlaylistScreen(
                             onChangeCover = onChangeCover,
                             modifier = Modifier,
                             navController = navController,
+                            bigCover = Unreleased.COVER_PAGES,
                         )
                     }
 
@@ -751,6 +784,7 @@ fun LocalPlaylistScreen(
                                 onChangeCover = onChangeCover,
                                 modifier = Modifier, // .animateItem()
                                 navController = navController,
+                                bigCover = Unreleased.COVER_PAGES,
                             )
                         }
                     }
@@ -857,7 +891,7 @@ fun LocalPlaylistScreen(
                     state = reorderableState,
                     key = song.map.id,
                     enabled = editable
-                ) {
+                ) { isDragging ->
                     // The item lays its content over itself, so a column: Mix's line sits under
                     // the row and moves with it.
                     Column {
@@ -900,9 +934,11 @@ fun LocalPlaylistScreen(
                                 )
                             },
                             dragHandleModifier = if (sortType == PlaylistSongSortType.CUSTOM && !locked && !isSearching && editable) Modifier.draggableHandle() else null,
+                            // On nothing over the picture behind a page under its big cover, but while it is dragged.
+                            swipeFill = if (backdrop != null) Color.Transparent else MaterialTheme.colorScheme.surface,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.background),
+                                .background(if (backdrop != null && !isDragging) Color.Transparent else MaterialTheme.colorScheme.background),
                         )
                         val next = mutableSongs.getOrNull(index + 1)
                         if (showPills && next != null) {
@@ -941,6 +977,7 @@ fun LocalPlaylistScreen(
                             onChangeCover = onChangeCover,
                             modifier = Modifier,
                             navController = navController,
+                            bigCover = Unreleased.COVER_PAGES,
                         )
                     }
                 },
@@ -1076,6 +1113,7 @@ fun LocalPlaylistScreen(
                 .align(Alignment.BottomCenter)
         )
     }
+    }
 }
 
 
@@ -1094,6 +1132,8 @@ fun LocalPlaylistHeader(
     /** Opens the choice of the cover when a tap on it should (PlaylistCovers.canChoose), else null and the cover is a picture. */
     onChangeCover: (() -> Unit)? = null,
     navController: NavController? = null,
+    /** Under a big cover, as an album's page (Unreleased.COVER_PAGES, BigCoverHeader). */
+    bigCover: Boolean = false,
 ) {
     Log.v("LocalPlaylistScreen", "P_H_RC-1")
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -1139,6 +1179,194 @@ fun LocalPlaylistHeader(
     val coverSize = LocalLandscape.current.headerCover(upright = AlbumThumbnailSize, room = coverRoom)
     val onOneLine = coverRoom.isSpecified && coverSize <= coverRoom
 
+    // The cover, a tap on it choosing another where it may.
+    val cover: @Composable (Dp, androidx.compose.ui.graphics.Shape) -> Unit = { size, shape ->
+        val picture: @Composable () -> Unit = {
+            PlaylistThumbnail(
+                playlist = playlist.playlist,
+                thumbnails = playlist.thumbnails,
+                size = size,
+                shape = shape,
+                iconPadding = size / 16,
+                iconTint = LocalContentColor.current.copy(alpha = 0.8f),
+            )
+        }
+        if (onChangeCover != null) {
+            Box(
+                modifier = Modifier
+                    .clip(shape)
+                    .clickable(onClick = onChangeCover)
+                    .named(stringResource(R.string.playlist_cover_change))
+            ) { picture() }
+        } else {
+            picture()
+        }
+    }
+    // Edit, identify a song, sync, download: beside the title, or under it below the big cover.
+    val actions: @Composable RowScope.() -> Unit = {
+        IconButton(
+            onClick = onShowEditDialog
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = stringResource(R.string.edit_playlist)
+            )
+        }
+
+        // On every playlist, not only empty ones: recognising something playing near
+        // you is how you fill a playlist you already started, not just a new one.
+        IconButton(onClick = onIdentifySong) {
+            Icon(
+                imageVector = Icons.Rounded.GraphicEq,
+                contentDescription = stringResource(R.string.recognition_identify_song),
+            )
+        }
+
+        if (playlist.playlist.browseId != null) {
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        val synced = syncUtils.syncPlaylist(playlist.playlist.browseId, playlist.id)
+                        snackbarHostState.showSnackbar(
+                            message = context.getString(
+                                if (synced) R.string.playlist_synced else R.string.playlist_sync_failed
+                            ),
+                            withDismissAction = true
+                        )
+                    }
+                },
+                enabled = isNetworkConnected
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Sync,
+                    contentDescription = stringResource(R.string.action_sync)
+                )
+            }
+        }
+
+        if (songs.any { !it.song.song.isLocal }) {
+            when (downloadState) {
+                Download.STATE_COMPLETED -> {
+                    IconButton(
+                        onClick = onShowRemoveDownloadDialog
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OfflinePin,
+                            contentDescription = stringResource(R.string.remove_download)
+                        )
+                    }
+                }
+
+                Download.STATE_DOWNLOADING -> {
+                    IconButton(
+                        onClick = {
+                            songs.forEach { song ->
+                                downloadUtil.removeDownload(song.song.id)
+                            }
+                        },
+                        // The wheel has no words of its own, so the button says what a tap on it does.
+                        modifier = Modifier.named(stringResource(R.string.cancel_download))
+                    ) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                else -> {
+                    IconButton(
+                        onClick = {
+                            downloadUtil.download(songs.map { it.song.toMediaMetadata() })
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = stringResource(R.string.action_download)
+                        )
+                    }
+                }
+            }
+        }
+    }
+    // Play, Shuffle, and Saved twice while there are songs in it twice.
+    val playButtons: @Composable RowScope.() -> Unit = {
+        Button(
+            onClick = {
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = playlist.playlist.name,
+                        items = songs.map { it.song.toMediaMetadata() }.toList(),
+                        mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                    ),
+                    origin = PlayOrigin.PLAYLIST,
+                )
+            },
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.play))
+        }
+
+        OutlinedButton(
+            onClick = {
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = playlist.playlist.name,
+                        items = songs.map { it.song.toMediaMetadata() },
+                        startShuffled = true,
+                        mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                    ),
+                    origin = PlayOrigin.PLAYLIST,
+                )
+            },
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.shuffle))
+        }
+
+        if (savedTwice > 0) {
+            SavedTwiceButton(savedTwice, onClick = onSavedTwice)
+        }
+    }
+
+    if (bigCover) {
+        // #289's way (Unreleased.COVER_PAGES): the cover big and centred, as an album's, so the two match.
+        val configuration = LocalConfiguration.current
+        val format = remember(configuration) { StatsFormat(context.resources, configuration.locales[0], false) }
+        BigCoverHeader(
+            cover = { side -> cover(side, RoundedCornerShape(ThumbnailCornerRadius * 2)) },
+            title = playlist.playlist.name,
+            byline = null,
+            facts = joinByBullet(
+                getNSongsString(songs.size, playlist.downloadCount),
+                playlistLength.toLong().takeIf { it > 0 }?.let { format.duration(it * 1000L) },
+            ),
+            actions = actions,
+            buttons = playButtons,
+            modifier = modifier,
+            below = {
+                if (Unreleased.AUTOMIX_EDITOR && navController != null) {
+                    MixRow(playlistId = playlist.id, songCount = songs.size)
+                }
+            },
+        )
+        return
+    }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.padding(12.dp)
@@ -1148,26 +1376,7 @@ fun LocalPlaylistHeader(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            val cover: @Composable () -> Unit = {
-                PlaylistThumbnail(
-                    playlist = playlist.playlist,
-                    thumbnails = playlist.thumbnails,
-                    size = coverSize,
-                    shape = RoundedCornerShape(AlbumCornerRadius),
-                    iconPadding = coverSize / 16,
-                    iconTint = LocalContentColor.current.copy(alpha = 0.8f),
-                )
-            }
-            if (onChangeCover != null) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(AlbumCornerRadius))
-                        .clickable(onClick = onChangeCover)
-                        .named(stringResource(R.string.playlist_cover_change))
-                ) { cover() }
-            } else {
-                cover()
-            }
+            cover(coverSize, RoundedCornerShape(AlbumCornerRadius))
 
             Column(
                 verticalArrangement = Arrangement.Center,
@@ -1206,90 +1415,7 @@ fun LocalPlaylistHeader(
                 )
 
                 Row {
-                    IconButton(
-                        onClick = onShowEditDialog
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = stringResource(R.string.edit_playlist)
-                        )
-                    }
-
-                    // On every playlist, not only empty ones: recognising something playing near
-                    // you is how you fill a playlist you already started, not just a new one.
-                    IconButton(onClick = onIdentifySong) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = stringResource(R.string.recognition_identify_song),
-                        )
-                    }
-
-                    if (playlist.playlist.browseId != null) {
-                        IconButton(
-                            onClick = {
-                                scope.launch {
-                                    val synced = syncUtils.syncPlaylist(playlist.playlist.browseId, playlist.id)
-                                    snackbarHostState.showSnackbar(
-                                        message = context.getString(
-                                            if (synced) R.string.playlist_synced else R.string.playlist_sync_failed
-                                        ),
-                                        withDismissAction = true
-                                    )
-                                }
-                            },
-                            enabled = isNetworkConnected
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Sync,
-                                contentDescription = stringResource(R.string.action_sync)
-                            )
-                        }
-                    }
-
-                    if (songs.any { !it.song.song.isLocal }) {
-                        when (downloadState) {
-                            Download.STATE_COMPLETED -> {
-                                IconButton(
-                                    onClick = onShowRemoveDownloadDialog
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.OfflinePin,
-                                        contentDescription = stringResource(R.string.remove_download)
-                                    )
-                                }
-                            }
-
-                            Download.STATE_DOWNLOADING -> {
-                                IconButton(
-                                    onClick = {
-                                        songs.forEach { song ->
-                                            downloadUtil.removeDownload(song.song.id)
-                                        }
-                                    },
-                                    // The wheel has no words of its own, so the button says what a tap on it does.
-                                    modifier = Modifier.named(stringResource(R.string.cancel_download))
-                                ) {
-                                    CircularProgressIndicator(
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-
-                            else -> {
-                                IconButton(
-                                    onClick = {
-                                        downloadUtil.download(songs.map { it.song.toMediaMetadata() })
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Download,
-                                        contentDescription = stringResource(R.string.action_download)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    actions()
                 }
             }
         }
@@ -1298,56 +1424,7 @@ fun LocalPlaylistHeader(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
-                onClick = {
-                    playerConnection.playQueue(
-                        ListQueue(
-                            title = playlist.playlist.name,
-                            items = songs.map { it.song.toMediaMetadata() }.toList(),
-                            mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
-                        ),
-                        origin = PlayOrigin.PLAYLIST,
-                    )
-                },
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.play))
-            }
-
-            OutlinedButton(
-                onClick = {
-                    playerConnection.playQueue(
-                        ListQueue(
-                            title = playlist.playlist.name,
-                            items = songs.map { it.song.toMediaMetadata() },
-                            startShuffled = true,
-                            mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
-                        ),
-                        origin = PlayOrigin.PLAYLIST,
-                    )
-                },
-                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Shuffle,
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.shuffle))
-            }
-
-            if (savedTwice > 0) {
-                SavedTwiceButton(savedTwice, onClick = onSavedTwice)
-            }
+            playButtons()
         }
 
         if (Unreleased.AUTOMIX_EDITOR && navController != null) {

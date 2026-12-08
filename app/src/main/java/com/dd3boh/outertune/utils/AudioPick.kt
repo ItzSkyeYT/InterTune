@@ -36,6 +36,10 @@ import com.zionhuang.innertube.models.response.PlayerResponse
  * A video offered in several languages comes as these same streams once for each language, and
  * every tier chooses among the ones in the language it was made in ([OriginalAudio], #151). The
  * largest of them all was a dub.
+ *
+ * Once the phone's own Opus decoder has failed in this run (#381, DecoderDeath), every tier chooses
+ * as it does among the AAC streams alone: 141 or 140 where Auto would have taken Opus. A song with
+ * no AAC stream still plays its Opus.
  */
 internal object AudioPick {
     const val OPUS_WORTH = 1.5
@@ -55,13 +59,16 @@ internal object AudioPick {
         formats: List<PlayerResponse.StreamingData.Format>,
         quality: AudioQuality,
         metered: Boolean,
+        /** The phone's Opus decoder failed in this run: AAC wherever the song has it (DecoderDeath.aacFirst). */
+        aacFirst: Boolean = false,
     ): PlayerResponse.StreamingData.Format? {
         // Here, so that nothing can choose a stream without it.
         val original = OriginalAudio.of(formats)
+        val offered = if (aacFirst) original.filter { !it.isOpus }.ifEmpty { original } else original
         return when {
-            quality == AudioQuality.LOW -> smallest(original)
-            quality == AudioQuality.AUTO && metered -> middle(original)
-            else -> original.maxWithOrNull(byWorth)
+            quality == AudioQuality.LOW -> smallest(offered)
+            quality == AudioQuality.AUTO && metered -> middle(offered)
+            else -> offered.maxWithOrNull(byWorth)
         }
     }
 

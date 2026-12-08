@@ -72,6 +72,38 @@ class AudioPickTest {
         assertEquals(251, pick(quiet, AudioQuality.MAX))
     }
 
+    /** What #381's phone was offered, signed in with Premium: "141 (AAC 258 kbps), 774 (Opus 245 kbps)" with the five. */
+    private val issue381 = logged + listOf(stream(141, aac, 258_000, 44100), stream(774, opus, 245_000))
+
+    private fun afterDeath(offer: List<PlayerResponse.StreamingData.Format>, quality: AudioQuality, metered: Boolean = false) =
+        AudioPick.choose(offer, quality, metered, aacFirst = true)?.itag
+
+    @Test
+    fun `#381's phone took the Premium Opus, and after its Opus decoder died it takes the Premium AAC`() {
+        assertEquals("as it played", 774, pick(issue381, AudioQuality.AUTO))
+        assertEquals(141, afterDeath(issue381, AudioQuality.AUTO))
+        assertEquals(141, afterDeath(issue381, AudioQuality.MAX))
+    }
+
+    @Test
+    fun `after an Opus decoder died, every tier chooses as it does, among the AAC streams`() {
+        assertEquals(251, pick(free, AudioQuality.AUTO))
+        assertEquals(140, afterDeath(free, AudioQuality.AUTO))
+        assertEquals(140, afterDeath(free, AudioQuality.MAX))
+        assertEquals(140, afterDeath(free, AudioQuality.HIGH))
+        assertEquals("Low takes the smallest", 139, afterDeath(free, AudioQuality.LOW))
+        assertEquals("Auto on metered data, of two streams Low's", 139, afterDeath(free, AudioQuality.AUTO, metered = true))
+        assertEquals("Auto on metered data, the middle of three", 140, afterDeath(issue381, AudioQuality.AUTO, metered = true))
+    }
+
+    @Test
+    fun `a song with no AAC stream still plays its Opus after a death`() {
+        val opusOnly = free.filter { it.mimeType.startsWith("audio/webm") }
+        assertEquals(251, afterDeath(opusOnly, AudioQuality.AUTO))
+        assertEquals(249, afterDeath(opusOnly, AudioQuality.LOW))
+        assertNull(afterDeath(emptyList(), AudioQuality.AUTO))
+    }
+
     @Test
     fun `Highest still takes a Premium account's 256 kbps AAC over the 160 kbps Opus`() {
         val premium = listOf(stream(141, aac, 256_000, 44100), stream(140, aac, 130_000, 44100), stream(251, opus, 160_000))

@@ -132,10 +132,19 @@ import com.dd3boh.outertune.viewmodels.AlbumViewModel
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
 import com.dd3boh.outertune.db.entities.AlbumWithSongs
+import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.paneTop
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
+import com.dd3boh.outertune.ui.utils.artSizeBucket
+import com.dd3boh.outertune.ui.utils.resize
+import com.dd3boh.outertune.utils.AlbumPopular
+import com.dd3boh.outertune.utils.getThumbnailModel
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
@@ -230,10 +239,177 @@ fun AlbumScreen(
         }
     }
 
+    // The album's artists, each a link to the artist's page.
+    val artistLinks: @Composable (List<ArtistEntity>, androidx.compose.ui.graphics.Color) -> androidx.compose.ui.text.AnnotatedString = { artists, color ->
+        val linkStyles = linkStylesWithFocus()
+        buildAnnotatedString {
+            withStyle(
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Normal,
+                    color = color
+                ).toSpanStyle()
+            ) {
+                artists.fastForEachIndexed { index, artist ->
+                    withLink(
+                        LinkAnnotation.Clickable(artist.id, linkStyles) {
+                            navController.navigate("artist/${artist.id}")
+                        }
+                    ) { append(artist.name) }
+                    if (index != artists.lastIndex) {
+                        append(", ")
+                    }
+                }
+            }
+        }
+    }
+
+    // The heart, the download and the menu: beside the title, or under it on the page under its big cover.
+    val albumActions: @Composable RowScope.(AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
+        IconButton(
+            onClick = {
+                database.query {
+                    update(albumWithSongsLocal.album.toggleLike())
+                }
+            }
+        ) {
+            Icon(
+                painter = painterResource(if (albumWithSongsLocal.album.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
+                contentDescription = likeName(albumWithSongsLocal.album.bookmarkedAt != null),
+                tint = if (albumWithSongsLocal.album.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current
+            )
+        }
+
+        if (albumWithSongsLocal.album.isLocal == false) {
+            when (downloadState) {
+                Download.STATE_COMPLETED -> {
+                    IconButton(
+                        onClick = {
+                            albumWithSongsLocal.songs.forEach { song ->
+                                downloadUtil.removeDownload(song.id)
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OfflinePin,
+                            contentDescription = stringResource(R.string.remove_download)
+                        )
+                    }
+                }
+
+                Download.STATE_DOWNLOADING -> {
+                    IconButton(
+                        onClick = {
+                            albumWithSongsLocal.songs.forEach { song ->
+                                downloadUtil.removeDownload(song.id)
+                            }
+                        },
+                        // The wheel has no words of its own, so the button says what a tap on it does.
+                        modifier = Modifier.named(stringResource(R.string.cancel_download))
+                    ) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                else -> {
+                    IconButton(
+                        onClick = {
+                            val songs =
+                                albumWithSongsLocal.songs.map { it.toMediaMetadata() }
+                            downloadUtil.download(songs)
+                        }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Download,
+                            contentDescription = stringResource(R.string.action_download)
+                        )
+                    }
+                }
+            }
+        }
+
+        IconButton(
+            onClick = {
+                menuState.show {
+                    AlbumMenu(
+                        originalAlbum = Album(
+                            albumWithSongsLocal.album,
+                            albumWithSongsLocal.downloadCount,
+                            albumWithSongsLocal.artists
+                        ),
+                        navController = navController,
+                        onDismiss = menuState::dismiss,
+                    )
+                }
+            }
+        ) {
+            Icon(
+                Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.options)
+            )
+        }
+    }
+
+    // Play and Shuffle.
+    val albumButtons: @Composable RowScope.(AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
+        Button(
+            onClick = {
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = albumWithSongsLocal.album.title,
+                        items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
+                            ?: emptyList(),
+                        playlistId = albumWithSongsLocal.album.playlistId
+                    ),
+                    origin = PlayOrigin.ALBUM,
+                )
+            },
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.play),
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(
+                text = stringResource(R.string.play)
+            )
+        }
+
+        OutlinedButton(
+            onClick = {
+                playerConnection.playQueue(
+                    ListQueue(
+                        title = albumWithSongsLocal.album.title,
+                        items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
+                            ?: emptyList(),
+                        playlistId = albumWithSongsLocal.album.playlistId,
+                        startShuffled = true,
+                    ),
+                    origin = PlayOrigin.ALBUM,
+                )
+            },
+            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.shuffle_on),
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+            Text(stringResource(R.string.shuffle))
+        }
+    }
+
     // The cover, the title and the buttons. Upright they are the first row of the list. On a
     // phone on its side that row is all the window shows, and the songs start below its edge, so
     // there it stands beside the list in a half of its own (Landscape.kt).
-    val header: @Composable (AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
+    val oldHeader: @Composable (AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
         Column(
             modifier = Modifier.padding(12.dp)
         ) {
@@ -278,28 +454,7 @@ fun AlbumScreen(
                         fontSizeRange = FontSizeRange(16.sp, 22.sp)
                     )
 
-                    val linkStyles = linkStylesWithFocus()
-                    val annotatedString = buildAnnotatedString {
-                        withStyle(
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onBackground
-                            ).toSpanStyle()
-                        ) {
-                            albumWithSongsLocal.artists.fastForEachIndexed { index, artist ->
-                                withLink(
-                                    LinkAnnotation.Clickable(artist.id, linkStyles) {
-                                        navController.navigate("artist/${artist.id}")
-                                    }
-                                ) { append(artist.name) }
-                                if (index != albumWithSongsLocal.artists.lastIndex) {
-                                    append(", ")
-                                }
-                            }
-                        }
-                    }
-
-                    Text(annotatedString)
+                    Text(artistLinks(albumWithSongsLocal.artists, MaterialTheme.colorScheme.onBackground))
 
                     Text(
                         text = if (albumWithSongsLocal.album.year != null) {
@@ -321,91 +476,7 @@ fun AlbumScreen(
                     )
 
                     Row {
-                        IconButton(
-                            onClick = {
-                                database.query {
-                                    update(albumWithSongsLocal.album.toggleLike())
-                                }
-                            }
-                        ) {
-                            Icon(
-                                painter = painterResource(if (albumWithSongsLocal.album.bookmarkedAt != null) R.drawable.favorite else R.drawable.favorite_border),
-                                contentDescription = likeName(albumWithSongsLocal.album.bookmarkedAt != null),
-                                tint = if (albumWithSongsLocal.album.bookmarkedAt != null) MaterialTheme.colorScheme.error else LocalContentColor.current
-                            )
-                        }
-
-                        if (albumWithSongsLocal.album.isLocal == false) {
-                            when (downloadState) {
-                                Download.STATE_COMPLETED -> {
-                                    IconButton(
-                                        onClick = {
-                                            albumWithSongsLocal.songs.forEach { song ->
-                                                downloadUtil.removeDownload(song.id)
-                                            }
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.OfflinePin,
-                                            contentDescription = stringResource(R.string.remove_download)
-                                        )
-                                    }
-                                }
-
-                                Download.STATE_DOWNLOADING -> {
-                                    IconButton(
-                                        onClick = {
-                                            albumWithSongsLocal.songs.forEach { song ->
-                                                downloadUtil.removeDownload(song.id)
-                                            }
-                                        },
-                                        // The wheel has no words of its own, so the button says what a tap on it does.
-                                        modifier = Modifier.named(stringResource(R.string.cancel_download))
-                                    ) {
-                                        CircularProgressIndicator(
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-                                }
-
-                                else -> {
-                                    IconButton(
-                                        onClick = {
-                                            val songs =
-                                                albumWithSongsLocal.songs.map { it.toMediaMetadata() }
-                                            downloadUtil.download(songs)
-                                        }
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Download,
-                                            contentDescription = stringResource(R.string.action_download)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        IconButton(
-                            onClick = {
-                                menuState.show {
-                                    AlbumMenu(
-                                        originalAlbum = Album(
-                                            albumWithSongsLocal.album,
-                                            albumWithSongsLocal.downloadCount,
-                                            albumWithSongsLocal.artists
-                                        ),
-                                        navController = navController,
-                                        onDismiss = menuState::dismiss,
-                                    )
-                                }
-                            }
-                        ) {
-                            Icon(
-                                Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.options)
-                            )
-                        }
+                        albumActions(albumWithSongsLocal)
                     }
                 }
             }
@@ -413,61 +484,74 @@ fun AlbumScreen(
             Spacer(Modifier.height(12.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = albumWithSongsLocal.album.title,
-                                items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
-                                    ?: emptyList(),
-                                playlistId = albumWithSongsLocal.album.playlistId
-                            ),
-                            origin = PlayOrigin.ALBUM,
-                        )
-                    },
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.play),
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(
-                        text = stringResource(R.string.play)
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        playerConnection.playQueue(
-                            ListQueue(
-                                title = albumWithSongsLocal.album.title,
-                                items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
-                                    ?: emptyList(),
-                                playlistId = albumWithSongsLocal.album.playlistId,
-                                startShuffled = true,
-                            ),
-                            origin = PlayOrigin.ALBUM,
-                        )
-                    },
-                    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.shuffle_on),
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.shuffle))
-                }
+                albumButtons(albumWithSongsLocal)
             }
         }
     }
+
+    // #289's way (Unreleased.COVER_PAGES): the cover big and centred, then the title, the artists, the year, the genre
+    // when the files say it and the album's length, the buttons under them.
+    val configuration = LocalConfiguration.current
+    val statsFormat = remember(configuration) { StatsFormat(context.resources, configuration.locales[0], false) }
+    val bigHeader: @Composable (AlbumWithSongs) -> Unit = { albumWithSongsLocal ->
+        val album = albumWithSongsLocal.album
+        val songs = albumWithSongsLocal.songs
+        // An album of files often names no artist of its own, which left an empty line under its title: the
+        // artists most of its songs name, then.
+        val credited = albumWithSongsLocal.artists.ifEmpty {
+            songs.filter { it.artists.isNotEmpty() }.groupBy { song -> song.artists.map { it.id } }
+                .maxByOrNull { it.value.size }?.value?.first()?.artists.orEmpty()
+        }
+        BigCoverHeader(
+            cover = { side ->
+                val url = album.thumbnailUrl
+                val px = artSizeBucket(with(density) { side.roundToPx() })
+                BigCover(
+                    small = url?.let { getThumbnailModel(if (it.startsWith("/storage")) it else it.resize(100, 100), 100, 100) },
+                    sharp = url?.let { getThumbnailModel(if (it.startsWith("/storage")) it else it.resize(px, px), px, px) },
+                    side = side,
+                    placeholder = {
+                        AsyncImageLocal(image = { null }, placeholderIcon = Icons.Rounded.Album, modifier = Modifier.fillMaxSize())
+                    },
+                )
+            },
+            title = album.title,
+            byline = if (credited.isNotEmpty()) {
+                { Text(artistLinks(credited, MaterialTheme.colorScheme.primary), textAlign = TextAlign.Center) }
+            } else null,
+            facts = coverFacts(
+                year = album.year ?: songs.mapNotNull { it.song.year }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+                // Only files say a genre: YouTube Music's album page has none.
+                genre = songs.flatMap { song -> song.genre.orEmpty().map { it.title } }
+                    .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
+                seconds = songs.sumOf { it.song.duration.coerceAtLeast(0).toLong() },
+                format = statsFormat,
+            ),
+            actions = { albumActions(albumWithSongsLocal) },
+            buttons = { albumButtons(albumWithSongsLocal) },
+        )
+    }
+    val header = if (Unreleased.COVER_PAGES) bigHeader else oldHeader
+
     val twoPanes = rememberHeaderBeside()
     LoadTimingShown("album", ready = albumWithSongs?.songs?.isNotEmpty() == true)
+
+    // The marks beside the numbers on the page under its big cover (Unreleased.COVER_PAGES, AlbumPopular): the most
+    // played by YouTube Music's own counts for an album of its, by your own plays for files.
+    val pagePlays by viewModel.pagePlays.collectAsState()
+    val picks = remember(albumWithSongs, pagePlays) {
+        val songs = albumWithSongs?.songs.orEmpty()
+        if (!Unreleased.COVER_PAGES) emptySet<Int>()
+        else AlbumPopular.picks(
+            if (albumWithSongs?.album?.isLocal == true) songs.map { song -> song.playCount.orEmpty().sumOf { it.count.coerceAtLeast(0).toLong() } }
+            else AlbumPopular.playsFor(songs.map { it.song.title }, pagePlays)
+        )
+    }
+    val credit = remember(albumWithSongs) {
+        AlbumPopular.albumCredit(albumWithSongs?.artists.orEmpty().map { it.name }, albumWithSongs?.songs.orEmpty().map { song -> song.artists.map { it.name } })
+    }
+    // A picture behind the page: its rows are then drawn on nothing.
+    val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null
 
     val listContent: LazyListScope.() -> Unit = {
         val albumWithSongsLocal = albumWithSongs
@@ -533,6 +617,22 @@ fun AlbumScreen(
                             origin = PlayOrigin.ALBUM,
                         )
                     },
+                    // Under the big cover: the number and its one mark in the cover's place, the artists only when
+                    // they are not the album's, the heart and the library mark beside the number, not in the line.
+                    leading = if (Unreleased.COVER_PAGES) {
+                        {
+                            TrackNumber(
+                                number = index + 1,
+                                mark = AlbumPopular.mark(song.song.liked, song.song.inLibrary != null, song.song.isLocal, index in picks),
+                                isActive = song.id == mediaMetadata?.id,
+                                isPlaying = song.id == mediaMetadata?.id && isPlaying,
+                            )
+                        }
+                    } else null,
+                    showArtists = !Unreleased.COVER_PAGES || AlbumPopular.namesArtists(song.artists.map { it.name }, credit),
+                    showLikedIcon = !Unreleased.COVER_PAGES,
+                    showInLibraryIcon = !Unreleased.COVER_PAGES,
+                    swipeFill = if (backdrop != null) Color.Transparent else MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .animateItem()
@@ -582,7 +682,7 @@ fun AlbumScreen(
         } else if (isLoading) {
             item {
                 ShimmerHost {
-                    Column(Modifier.padding(12.dp)) {
+                    if (Unreleased.COVER_PAGES) BigCoverPlaceholder() else Column(Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Spacer(
                                 modifier = Modifier
@@ -635,60 +735,78 @@ fun AlbumScreen(
             }
         }
     }
-    if (twoPanes) {
-        HeaderBesideList(
-            header = { albumWithSongs?.takeIf { it.songs.isNotEmpty() }?.let { header(it) } },
-        ) { half ->
+    val page: @Composable () -> Unit = {
+        if (twoPanes) {
+            HeaderBesideList(
+                header = { albumWithSongs?.takeIf { it.songs.isNotEmpty() }?.let { header(it) } },
+            ) { half ->
+                LazyColumn(
+                    state = state,
+                    // Just under the status bar: the back button floats over the other half, and
+                    // there is no bar on this side for the songs to keep clear of.
+                    contentPadding = paneInsets(underTopBar = false).asPaddingValues(),
+                    modifier = half.padding(bottom = if (inSelectMode) 64.dp else 0.dp),
+                    content = listContent,
+                )
+            }
+        } else {
             LazyColumn(
                 state = state,
-                // Just under the status bar: the back button floats over the other half, and
-                // there is no bar on this side for the songs to keep clear of.
-                contentPadding = paneInsets(underTopBar = false).asPaddingValues(),
-                modifier = half.padding(bottom = if (inSelectMode) 64.dp else 0.dp),
+                contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                modifier = Modifier.padding(bottom = if (inSelectMode) 64.dp else 0.dp),
                 content = listContent,
             )
         }
-    } else {
-        LazyColumn(
+        LazyColumnScrollbar(
             state = state,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-            modifier = Modifier.padding(bottom = if (inSelectMode) 64.dp else 0.dp),
-            content = listContent,
         )
+
+        FloatingTopBar(title = null, navController = navController)
+
+        Box(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            FloatingFooter(inSelectMode) {
+                val albumWithSongsLocal = albumWithSongs
+                if (albumWithSongsLocal != null && albumWithSongsLocal.songs.isNotEmpty()) {
+                    SelectHeader(
+                        navController = navController,
+                        selectedItems = selection.mapNotNull { id ->
+                            albumWithSongsLocal.songs.find { it.song.id == id }
+                        }.map { it.toMediaMetadata() },
+                        totalItemCount = albumWithSongsLocal.songs.size,
+                        onSelectAll = {
+                            selection.clear()
+                            selection.addAll(albumWithSongsLocal.songs.map { it.id })
+                        },
+                        onDeselectAll = { selection.clear() },
+                        menuState = menuState,
+                        onDismiss = onExitSelectionMode
+                    )
+                }
+            }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                    .align(Alignment.BottomCenter)
+            )
+        }
     }
-    LazyColumnScrollbar(
-        state = state,
-    )
 
-    FloatingTopBar(title = null, navController = navController)
-
-    Box(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        FloatingFooter(inSelectMode) {
-            val albumWithSongsLocal = albumWithSongs
-            if (albumWithSongsLocal != null && albumWithSongsLocal.songs.isNotEmpty()) {
-                SelectHeader(
-                    navController = navController,
-                    selectedItems = selection.mapNotNull { id ->
-                        albumWithSongsLocal.songs.find { it.song.id == id }
-                    }.map { it.toMediaMetadata() },
-                    totalItemCount = albumWithSongsLocal.songs.size,
-                    onSelectAll = {
-                        selection.clear()
-                        selection.addAll(albumWithSongsLocal.songs.map { it.id })
-                    },
-                    onDeselectAll = { selection.clear() },
-                    menuState = menuState,
-                    onDismiss = onExitSelectionMode
-                )
+    if (Unreleased.COVER_PAGES) {
+        // In the cover's colours (Dynamic theme), on its gradient, and on the player's own background while one of its
+        // songs plays (CoverPage).
+        val cover = albumWithSongs?.album?.thumbnailUrl?.let { getThumbnailModel(if (it.startsWith("/storage")) it else it.resize(100, 100), 100, 100) }
+        val colours = rememberCoverColours(cover)
+        val playingHere = mediaMetadata?.takeIf { playing -> albumWithSongs?.songs?.any { it.id == playing.id } == true }
+        CoverPageTheme(colours.seed) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+                CoverPageBackground(backdrop, colours, { state.headerScrolled() }, playingHere)
+                page()
             }
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
+    } else {
+        page()
     }
 }

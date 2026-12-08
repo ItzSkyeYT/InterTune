@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.media3.common.PlaybackException
 import com.dd3boh.outertune.constants.AudioQuality
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.DecoderDeath
 import com.dd3boh.outertune.playback.ListenReporting
 import com.dd3boh.outertune.utils.YTPlayerUtils.MAIN_CLIENT
 import com.dd3boh.outertune.utils.YTPlayerUtils.STREAM_FALLBACK_CLIENTS
@@ -66,6 +67,9 @@ object YTPlayerUtils {
         .connectTimeout(5, TimeUnit.SECONDS)
         .readTimeout(8, TimeUnit.SECONDS)
         .connectionPool(okhttp3.ConnectionPool(4, RouteTimes.IDLE_MS, TimeUnit.MILLISECONDS))
+        // A stream server that gives no answer: the address's second server instead (StreamNodes,
+        // #353). First, so that a fault made on purpose below it is met as a real one would be.
+        .addInterceptor(StreamNodes.interceptor)
         .build()
 
     /**
@@ -1034,7 +1038,11 @@ object YTPlayerUtils {
     private fun noteOutcome(videoId: String, result: Result<PlaybackData>) {
         synchronized(goneInARow) {
             when {
-                result.isSuccess -> goneInARow.clear()
+                // The run is over, and the next one's web client is asked at its start: see StreamCheck.webProbeDue.
+                result.isSuccess -> {
+                    goneInARow.clear()
+                    webProbedAt = 0L
+                }
                 result.exceptionOrNull() is SongUnavailable -> {
                     goneInARow.remove(videoId)
                     goneInARow += videoId
@@ -1053,7 +1061,24 @@ object YTPlayerUtils {
     private const val GONE_IN_A_ROW_KEPT = 16
 
     /** For tests: a run of songs called gone left by one test does not reach the next. */
-    internal fun forgetGoneInARow() = synchronized(goneInARow) { goneInARow.clear() }
+    internal fun forgetGoneInARow() {
+        synchronized(goneInARow) { goneInARow.clear() }
+        webProbedAt = 0L
+    }
+
+    /**
+     * When YouTube Music's web client was last asked of a song while the connection was being turned away, on
+     * [probeClock]; 0 if it has not been in this run. See StreamCheck.webProbeDue.
+     */
+    @Volatile
+    private var webProbedAt = 0L
+
+    /** The clock of [webProbedAt] (elapsed realtime, ms), a variable for the tests. */
+    @Volatile
+    internal var probeClock: () -> Long = { SystemClock.elapsedRealtime() }
+
+    /** How long since the web client was last asked so, null when it has not been: see StreamCheck.webProbeDue. */
+    private fun sinceWebProbeMs(): Long? = webProbedAt.takeIf { it != 0L }?.let { probeClock() - it }
 
     /** Which address family worked on which network, for [FamilyChoice]. In memory only. */
     @Volatile
@@ -1773,6 +1798,8 @@ object YTPlayerUtils {
             // The account asked only because every client before it called the song gone: what it
             // says counts only if it plays the song or calls it gone too. See AccountBeforeGone.
             var beforeGone = false
+            // How many songs before it were called gone, when this is the visitor's probe of a turned-away connection.
+            var probeOf: Int? = null
             if (client === WEB_FALLBACK_CLIENT || client === ACCOUNT_WEB_CLIENT) {
                 // A song every client asked before it calls gone used to be taken for gone for the
                 // web client too, and passed over here, sparing a player script. It is not always
@@ -1782,19 +1809,25 @@ object YTPlayerUtils {
                 // what a visitor is not, and as a visitor where it has not. See
                 // StreamCheck.asksAccountBeforeGone and StreamCheck.asksWebBeforeGone.
                 if (fallbackSaid.isNotEmpty() && fallbackSaid.all { it.status != "OK" && StreamCheck.saysGone(it.reason) }) {
+                    val goneBefore = othersGoneInARow(videoId)
+                    // While the connection is being turned away the account is spared, and the visitor's web client is
+                    // asked now and then instead (issues #376, #380): see StreamCheck.webProbeDue.
+                    val probing = client === WEB_FALLBACK_CLIENT && StreamCheck.webProbeDue(goneBefore, sinceWebProbeMs())
                     beforeGone = when {
                         client === ACCOUNT_WEB_CLIENT -> StreamCheck.asksAccountBeforeGone(
                             fallbackSaid, unreached = songLeftOpen, askedAlready = account.asked, ofAnotherCopy = account.ofAnotherCopy,
-                            othersGoneInARow = othersGoneInARow(videoId),
+                            othersGoneInARow = goneBefore,
                         )
-                        // The account's turn comes: the same web client, asked as more than a visitor.
-                        ACCOUNT_WEB_CLIENT in clients -> false
+                        // The account's turn comes: the same web client, asked as more than a visitor. Not while the
+                        // connection is turned away, when the account is spared and the visitor's probe goes instead.
+                        ACCOUNT_WEB_CLIENT in clients && !probing -> false
                         else -> StreamCheck.asksWebBeforeGone(
                             fallbackSaid, unreached = songLeftOpen, askedAlready = account.webAsked, ofAnotherCopy = account.ofAnotherCopy,
-                            othersGoneInARow = othersGoneInARow(videoId),
+                            othersGoneInARow = goneBefore, probeDue = probing,
                         )
                     }
                     if (!beforeGone) continue
+                    if (probing) probeOf = goneBefore
                 }
                 // Held, the account's as well: asked in this pass it would serve every song as the
                 // account, and the visitor's web client, the one that can be remembered, would
@@ -1811,6 +1844,12 @@ object YTPlayerUtils {
                     trail += "${label(client)} not asked, no player script"
                     Log.w(TAG, "[$videoId] [${client.clientName}] not asked: the player script could not be had")
                     continue
+                }
+                // Counted only once it is really asked: held or without a script it is due at the next song still.
+                probeOf?.let { gone ->
+                    webProbedAt = probeClock().coerceAtLeast(1L)
+                    Log.i(TAG, "[$videoId] $gone songs in a row called gone: YouTube Music's web client asked as a visitor, " +
+                        "as it is once every ${StreamCheck.WEB_PROBE_EVERY_MS / 60_000} minutes while the connection is turned away")
                 }
             }
             lastClient = client
@@ -1845,7 +1884,7 @@ object YTPlayerUtils {
             val capMs = if (slowNetwork || clientIndex == clients.lastIndex) RouteTimes.playerSlowCapMs else RouteTimes.playerCapMs
             // RouteTimes.PLAYER_FRESH_MS, or later where answers are slow but come: see NetworkPace.
             val hedgeAfterMs = NetworkPace.hedgeAfter(RouteTimes.playerFreshMs, capMs)
-            val result =
+            val answered =
                 try {
                     // A second try of the same client on a new connection at hedgeAfterMs, within
                     // the budget: see hedged and HedgeBudget. Never the experiment's client.
@@ -1878,6 +1917,11 @@ object YTPlayerUtils {
                     poolCut(wire)
                     Result.failure(e)
                 }
+            // A connection turned away, faked in a debug build: every client but the two web ones
+            // is answered the song is gone, before the walk judges the answer, so all that follows
+            // (the probe, the new visitorData, the error) runs as it would that day. See
+            // FaultInjection.Mode.TURNED_AWAY.
+            val result = FaultInjection.turnedAway(answered, askedForReal = client === WEB_FALLBACK_CLIENT || client === ACCOUNT_WEB_CLIENT)
             result.onFailure { if (!isTrial && !beforeGone) Throttle.noteFailure(it) }
             // Two clients in a row that did not answer in time: the network is slow, not dead,
             // and the rest of the walk gets the longer limit. Said once.
@@ -2519,12 +2563,15 @@ object YTPlayerUtils {
 
         // The tiers are AudioPick's: Highest and High count Opus at what it is worth to the ear
         // (#57) and never drop on mobile data; Low takes the smallest, and Auto on metered data the
-        // middle one (#88).
-        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered).also {
+        // middle one (#88). Among the AAC streams alone once this phone's Opus decoder has failed
+        // (#381, DecoderDeath).
+        val aacFirst = DecoderDeath.aacFirst
+        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered, aacFirst).also {
             if (TRACE_FORMATS) {
                 android.util.Log.d(
                     "YTPlayerUtils",
-                    "quality=$audioQuality took=${it?.itag}@${it?.bitrate} metered=${connectivityManager.isActiveNetworkMetered}",
+                    "quality=$audioQuality took=${it?.itag}@${it?.bitrate} metered=${connectivityManager.isActiveNetworkMetered}" +
+                        if (aacFirst) " aacFirst" else "",
                 )
             }
             say(it)

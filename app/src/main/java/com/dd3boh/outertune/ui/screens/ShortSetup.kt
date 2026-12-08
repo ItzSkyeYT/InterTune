@@ -67,7 +67,9 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.SdCard
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +83,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
@@ -147,10 +150,13 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.applyNewInstallDefaults
 import com.dd3boh.outertune.constants.markFirstSetup
 import com.dd3boh.outertune.ui.utils.shrinkToOneLine
+import com.dd3boh.outertune.ui.screens.settings.WHATS_SENT_ROUTE
 import com.dd3boh.outertune.utils.InstallSource
+import com.dd3boh.outertune.utils.SettingsCountSender
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.installSource
 import com.dd3boh.outertune.utils.lastFmQuestionAskable
+import com.dd3boh.outertune.utils.settingsCountAskable
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.ui.screens.settings.fragments.MetrolistImportDialogs
 import com.dd3boh.outertune.viewmodels.BackupRestoreViewModel
@@ -245,7 +251,7 @@ fun ShortSetup(
     // an answer down.
     var questions by rememberSaveable(saver = QuestionsSaver) {
         val stored = runBlocking(Dispatchers.IO) { context.dataStore.data.first() }
-        mutableStateOf(SetupQuestions.from(stored, lastFmQuestionAskable()))
+        mutableStateOf(SetupQuestions.from(stored, lastFmQuestionAskable(), settingsCountAskable()))
     }
 
     // Once only, and the writes are waited for before leaving, for the reasons given at
@@ -272,6 +278,8 @@ fun ShortSetup(
                 // on, and the first question or announcement fetched.
                 if (answers.updates) appScope.launch { updateChecker.check(force = true) }
                 appScope.launch { pollChecker.check(force = answers.questions || answers.news) }
+                // A yes plans the week's settings count, at a moment of its own (SettingsCountSender).
+                answers.settingsCount?.let { SettingsCountSender.apply(context, on = it) }
 
                 // Back to what setup was opened over, as the wizard goes.
                 if (navController.previousBackStackEntry != null) {
@@ -513,6 +521,8 @@ fun ShortSetup(
                                         live = live,
                                         scroll = scroll,
                                         closing = stringResource(R.string.setup_all_answered),
+                                        // The report as it would go, word for word, before it is answered.
+                                        onSeeWhatsSent = { if (live) navController.navigate(WHATS_SENT_ROUTE) },
                                     )
                                 },
                                 // The tick under the page is Done, whenever it is tapped, with
@@ -628,7 +638,7 @@ private fun SetupNavButton(
  */
 private val QuestionsSaver = Saver<MutableState<SetupQuestions>, String>(
     save = { it.value.saved() },
-    restore = { saved -> SetupQuestions.ofSaved(saved, lastFmQuestionAskable())?.let { mutableStateOf(it) } },
+    restore = { saved -> SetupQuestions.ofSaved(saved, lastFmQuestionAskable(), settingsCountAskable())?.let { mutableStateOf(it) } },
 )
 
 /**
@@ -981,6 +991,8 @@ internal fun SetupQuestionsBody(
     live: Boolean,
     scroll: ScrollState,
     closing: String,
+    /** Opens See what's sent, from the settings count's card. Null where nothing can be opened over the page. */
+    onSeeWhatsSent: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -1060,6 +1072,7 @@ internal fun SetupQuestionsBody(
             SetupQuestionCard(
                 texts = open.texts(fromFdroid),
                 onAnswer = { yes -> answer(open, yes) },
+                onSeeWhatsSent = onSeeWhatsSent,
             )
         }
     }
@@ -1067,9 +1080,17 @@ internal fun SetupQuestionsBody(
 
 /**
  * What a question shows: its icon, its words in the card with the sentence under them, the few
- * words it goes by once it is a row, and for the count what else a yes is for.
+ * words it goes by once it is a row, and for the count what else a yes is for. [whatsSent] puts
+ * See what's sent under the sentence, for the settings count: the report word for word, before a yes.
  */
-private data class QuestionTexts(val icon: ImageVector, val question: Int, val line: Int, val short: Int, val more: Int? = null)
+private data class QuestionTexts(
+    val icon: ImageVector,
+    val question: Int,
+    val line: Int,
+    val short: Int,
+    val more: Int? = null,
+    val whatsSent: Boolean = false,
+)
 
 /**
  * The icons are the ones the same questions have on their cards and in Settings. A word from
@@ -1096,6 +1117,13 @@ private fun SetupQuestion.texts(fromFdroid: Boolean) = when (this) {
         short = R.string.setup_count_short,
         // A text of its own, so that a language whose translation is older still has it, in English.
         more = R.string.usage_count_recap,
+    )
+    SetupQuestion.SETTINGS -> QuestionTexts(
+        icon = Icons.Rounded.Tune,
+        question = R.string.settings_count_question,
+        line = R.string.settings_count_line,
+        short = R.string.settings_count_short,
+        whatsSent = true,
     )
     // ListenBrainz's words with it in Last.fm's place (Unreleased.LB_SIMILAR): the same question, the same answer.
     SetupQuestion.LASTFM -> if (Unreleased.LB_SIMILAR) QuestionTexts(
@@ -1170,7 +1198,7 @@ private fun SetupAnswerRow(
  * and the two answers side by side, half of the width each whatever their words.
  */
 @Composable
-private fun SetupQuestionCard(texts: QuestionTexts, onAnswer: (Boolean) -> Unit) {
+private fun SetupQuestionCard(texts: QuestionTexts, onAnswer: (Boolean) -> Unit, onSeeWhatsSent: (() -> Unit)? = null) {
     val question = stringResource(texts.question)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1217,7 +1245,20 @@ private fun SetupQuestionCard(texts: QuestionTexts, onAnswer: (Boolean) -> Unit)
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Spacer(Modifier.height(18.dp))
+            if (texts.whatsSent && onSeeWhatsSent != null) {
+                // Under the sentence, before the answers: a text button, so it does not read as a third answer.
+                // Its own start padding is taken back, so its words line up with the sentence above.
+                TextButton(
+                    onClick = onSeeWhatsSent,
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.settings_count_see))
+                }
+                Spacer(Modifier.height(4.dp))
+            } else Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val no = stringResource(R.string.setup_no_thanks)
                 val yes = stringResource(R.string.setup_yes)

@@ -80,6 +80,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioOffloadSupportProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.CommandButton
@@ -261,6 +262,7 @@ import com.dd3boh.outertune.together.RoomOnTv
 import com.dd3boh.outertune.together.RoomMemory
 import com.dd3boh.outertune.together.RoomWay
 import com.dd3boh.outertune.together.WhoAdded
+import com.dd3boh.outertune.together.RoomLock
 import com.dd3boh.outertune.together.hexToBytes
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.dialog.togetherName
@@ -662,6 +664,11 @@ class MusicService : MediaLibraryService(),
         if (together.value?.code == code) roomMemory.forget()
     }
 
+    /** The lock of the room [code] is [lock] now (RoomLock), the owner's or as a guest heard it: kept, so that the room comes back with it. */
+    fun roomLock(code: RoomCode, lock: RoomLock) {
+        scope.launch(Dispatchers.IO) { roomMemory.lock(code, lock) }
+    }
+
     /**
      * Opens a room, hosting or following, in place of any already open. Main thread. Null on a service that has
      * stopped: a room made there is held by nothing and stopped by nothing (onDestroy has run), and went on saying it
@@ -671,7 +678,8 @@ class MusicService : MediaLibraryService(),
      * [identity] is the key a room that comes back signs with, the same as before (RoomMemory). [hostHeardAt] is, for a
      * guest's room that comes back, when it last heard the host: kept as the room's time, and the host's absence counted
      * from it. [lead] is who was in control as this phone last knew it, for a room that comes back. [way] is how this phone
-     * listened in it, for a room that comes back or moves to a new code (RoomWay).
+     * listened in it, for a room that comes back or moves to a new code (RoomWay). [roomLock] is the room's lock as a room
+     * that moves or comes back had it (RoomLock), kept with the owner's room.
      */
     fun startTogether(
         code: RoomCode,
@@ -685,6 +693,7 @@ class MusicService : MediaLibraryService(),
         /** Whose each song was in the room this one carries on from under a new code (moveTogether). */
         carried: WhoAdded.Carried? = null,
         way: RoomWay? = null,
+        roomLock: RoomLock? = null,
     ): TogetherSession? {
         if (destroyed) {
             Log.w(TAG, "No room is made on a service that has stopped")
@@ -696,8 +705,12 @@ class MusicService : MediaLibraryService(),
         // a new code (moveTogether): its people have moved with it.
         if (!moving) keepWhose(together.value)
         together.value?.let { if (moving) it.stop() else it.closeNow() }
-        val session = if (identity != null) TogetherSession(this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, way = way)
-        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way)
+        val lock = roomLock ?: RoomLock()
+        val session = if (identity != null) TogetherSession(
+            this, code, owner, relays, name, identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, carried = carried, way = way,
+            roomLock = lock,
+        )
+        else TogetherSession(this, code, owner, relays, name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way, roomLock = lock)
         together.value = session
         // Another room counts its changes from the start again.
         whoseKept = null
@@ -707,15 +720,35 @@ class MusicService : MediaLibraryService(),
         // by every start.
         roomTouchedAt = hostHeardAt ?: System.currentTimeMillis()
         roomMemory.save(code, owner, session.identityHex, roomTouchedAt, lead, session.way())
+        // A room that is locked, or has old codes to answer at, is kept with them (RoomLock): written only then.
+        if (Unreleased.ROOM_LOCK && lock.line() != null) roomMemory.lock(code, lock)
         return session
     }
 
-    /** The room carries on under [code], each phone as it was: what its owner does after sending someone out. */
+    /**
+     * The room carries on under [code], each phone as it was: what its owner does after sending someone out or locking
+     * the room. With Unreleased.ROOM_LOCK each phone keeps its key, so that a locked room's owner knows its own people
+     * (RoomLock), and the room's lock goes with it; a guest that was in the room is in the new one at once, and is not
+     * told it is joining.
+     */
     fun moveTogether(code: RoomCode) {
         val room = together.value ?: return
-        // The songs others put in stay theirs under the new code, where everyone has a new key (WhoAdded). And this phone
-        // listens as it did: paused here, or on its own way (RoomWay); a new session followed and played.
-        startTogether(code, room.owner, room.relays, room.name, moving = true, carried = room.carriedSongs(), way = room.way())
+        // The songs others put in stay theirs under the new code (WhoAdded). And this phone listens as it did: paused
+        // here, or on its own way (RoomWay); a new session followed and played.
+        if (!Unreleased.ROOM_LOCK) {
+            // Everyone has a new key there.
+            startTogether(code, room.owner, room.relays, room.name, moving = true, carried = room.carriedSongs(), way = room.way())
+            return
+        }
+        // With locks every phone keeps its key through the move (RoomLock), so that a locked room's owner knows its own
+        // people at the new code, and a guest that was in the room is in it at once there.
+        startTogether(
+            code, room.owner, room.relays, room.name, moving = true,
+            identity = room.identityHex.hexToBytes(),
+            hostHeardAt = if (!room.owner && room.inRoom) System.currentTimeMillis() else null,
+            carried = room.carriedSongs(), way = room.way(),
+            roomLock = room.roomLock,
+        )
     }
 
     /** The room is over, by the person's own hand or because it was closed: it is forgotten, and does not come back. */
@@ -768,6 +801,8 @@ class MusicService : MediaLibraryService(),
                     // Paused here or on its own way as it was, and paused here unless it was with the room and playing:
                     // nothing plays aloud by itself as the app opens again (RoomWay).
                     way = RoomWay.afterRestart(saved.way),
+                    // A locked room comes back locked, with its own people and its old codes (RoomLock).
+                    roomLock = saved.lock,
                 )
             } finally {
                 togetherComing.value = false
@@ -1481,6 +1516,8 @@ class MusicService : MediaLibraryService(),
         // (MediaButtonStart.sinceStart). The app's own starts carry the moment they were handed on.
         processStartedAt = android.os.Process.getStartUptimeMillis()
         createdAt = SystemClock.uptimeMillis()
+        // A fault set from the shell, debug builds only: see FaultInjection.modeFromFile.
+        FaultInjection.modeFromFile(this)
         // The developer's songs set aside as gone, debug builds only: see FaultInjection.setAside.
         FaultInjection.setAside(this).forEach { id ->
             StandInMemory.set(StandInMemory.remember(StandInMemory.current, id, null, System.currentTimeMillis()))
@@ -1889,12 +1926,12 @@ class MusicService : MediaLibraryService(),
                 runCatching { LegacyBackfill(DatabaseBackfillIo(database)).run() }
                     .onFailure { Log.w(TAG, "Could not backfill the play log", it) }
             }
-            // What 0.13.5's recorder adds to Home's cards kept to the newest 90 days and a few megabytes
-            // (ListenDao.trimCardSignals), with the rest of the log's upkeep. The cards themselves stay.
+            // What 0.13.5's recorder notes of its own (Play next, Add to queue, unlikes, cards taken away) kept to the
+            // newest 180 days and a few megabytes (ListenDao.trimRecorded), with the rest of the log's upkeep.
             offloadScope.launch {
-                runCatching { database.trimCardSignals(System.currentTimeMillis()) }
-                    .onSuccess { if (it > 0) Log.i(TAG, "Card log: the signals of $it cards past 90 days or the cap let go") }
-                    .onFailure { Log.w(TAG, "Could not trim the card log's signals", it) }
+                runCatching { database.trimRecorded(System.currentTimeMillis()) }
+                    .onSuccess { if (it > 0) Log.i(TAG, "Recorder: $it rows past 180 days or the cap let go") }
+                    .onFailure { Log.w(TAG, "Could not trim the recorder's rows", it) }
             }
 
             // With AutoMix there is one more reason to work the volume out again: its stage joining
@@ -4244,7 +4281,12 @@ class MusicService : MediaLibraryService(),
                 startedInDownload.remove(mediaId)
                 if (known != null) Log.i(TAG, "$said: remote song (the address kept is another stream than the download this song began from, not taken)")
             }
-            known?.takeIf { !staleQuality && !notTheDownloads }?.let { address ->
+            // A song's start on an Opus stream kept from before this phone's Opus decoder failed: not
+            // taken, so that the song is fetched again in AAC, as every song is now (#381, DecoderDeath).
+            // Further in, the player reads on in the encoding it has bytes of.
+            val keptOpus = position == 0L && DecoderDeath.refetches(formats[mediaId]?.mimeType)
+            if (keptOpus && known != null) Log.i(TAG, "$said: remote song (the address kept is Opus, which this phone's decoder failed on: fetched again)")
+            known?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }?.let { address ->
                 formats[mediaId]?.let { format ->
                     Log.i(TAG, "$said: remote song (temp cache)")
                     recoverWhenPlaying(mediaId, null)
@@ -4254,7 +4296,7 @@ class MusicService : MediaLibraryService(),
             // Read ahead over SABR and held from here, its address forgotten since: a change of
             // network forgets them all, and the song needs no network to play. The start of the
             // format the player was given, whose file the bytes are. See SabrAhead.
-            formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads }?.let { format ->
+            formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }?.let { format ->
                 SabrStarts.heldAt(mediaId, position, format.itag, format.lastModified)?.let { address ->
                     Log.i(TAG, "$said: remote song (held, read ahead over SABR)")
                     return ResolvedSong.KnownStream(address, format)
@@ -4682,13 +4724,17 @@ class MusicService : MediaLibraryService(),
      *
      * Delegates to isStaleQualityTier (DownloadUtil.kt), the same rank rule a download's own
      * resolver uses to decide whether to copy a cached file or fetch fresh.
+     *
+     * Also a copy in Opus once this phone's Opus decoder has failed in this run: fetched again the
+     * same way, in AAC, rather than played through a decoder that died (#381, DecoderDeath).
      */
     private fun shouldUpgradeCached(mediaId: String): Boolean {
         // A database that does not answer is taken as a copy of unknown quality, so the copy plays
         // as it is. Given up: the better copy, until the song is next started with the database
         // answering.
         val stored = runCatching { database.readOrNull { formatRow(mediaId) } }.getOrNull()
-        return isStaleQualityTier(stored?.qualityTier, audioQualityNow(), metered = metered(), storedBitrate = stored?.bitrate)
+        return isStaleQualityTier(stored?.qualityTier, audioQualityNow(), metered = metered(), storedBitrate = stored?.bitrate) ||
+            DecoderDeath.refetches(stored?.mimeType)
     }
 
     /** Whether the connection is metered now, as Auto's choice of stream reads it (AudioPick); metered when it cannot be told. */
@@ -4759,6 +4805,10 @@ class MusicService : MediaLibraryService(),
     private fun createRenderersFactory(gaplessOffloadAllowed: Boolean): DefaultRenderersFactory {
         if (ENABLE_FFMETADATAEX) {
             return object : NextRenderersFactory(this@MusicService) {
+                // An Opus decoder made to die on purpose, in a debug build only: see FaultInjection.codecs.
+                override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
+                    super.getCodecAdapterFactory().let { if (FaultInjection.enabled) FaultInjection.codecs(it) else it }
+
                 override fun buildAudioSink(
                     context: Context,
                     enableFloatOutput: Boolean,
@@ -4798,6 +4848,10 @@ class MusicService : MediaLibraryService(),
                 .setExtensionRendererMode(audioDecoder)
         } else {
             return object : DefaultRenderersFactory(this) {
+                // An Opus decoder made to die on purpose, in a debug build only: see FaultInjection.codecs.
+                override fun getCodecAdapterFactory(): MediaCodecAdapter.Factory =
+                    super.getCodecAdapterFactory().let { if (FaultInjection.enabled) FaultInjection.codecs(it) else it }
+
                 override fun buildAudioSink(
                     context: Context,
                     enableFloatOutput: Boolean,
@@ -6129,6 +6183,20 @@ class MusicService : MediaLibraryService(),
             }
         }
         PlayHealth.thisRun.failed()
+        // The phone's own decoder failed on Opus (#381: c2.android.opus.decoder died mid-song on a
+        // Redmi 9, and the song stopped). The song goes on from where it stopped, fetched again in
+        // AAC, as every song is for the rest of this run. Its address went above, and any cached copy
+        // of it with badCachedCopy. Before the copy's own go-on below, which would fetch Opus again.
+        // Once a song, and never a file on the phone or a download: see DecoderDeath.
+        if (failedId != null && failedId == player.currentMediaItem?.mediaId && !isCasting) {
+            val song = queueBoard.getCurrentQueue()?.findSong(failedId)
+            val refetchable = song?.isLocal != true && song?.localPath == null && !downloadUtil.isDownloaded(failedId)
+            if (DecoderDeath.goesOnInAac(failedId, error, refetchable)) {
+                Log.w(TAG, StepLog.decoderDied(failedId, DecoderDeath.decoderOf(error), player.currentPosition))
+                player.prepare()
+                return
+            }
+        }
         // What failed was the song's cached copy, and it is gone: the song goes on from where it
         // stopped, read from YouTube, instead of ending on an error that will not come again.
         // Once: see BadCachedCopy.

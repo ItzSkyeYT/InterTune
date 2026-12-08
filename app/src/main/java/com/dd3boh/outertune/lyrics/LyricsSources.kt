@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.lyrics
 
+import com.dd3boh.outertune.constants.Unreleased
+
 /**
  * The order the lyrics sources are asked in, as set under Lyrics sources.
  *
@@ -20,11 +22,15 @@ object LyricsSources {
     const val KUGOU = "kugou"
     const val YOUTUBE_MUSIC = "youtube_music"
 
+    /** NetEase Cloud Music, in debug builds only (Unreleased.LYRICS_NETEASE). */
+    const val NETEASE = "netease"
+
     /**
      * The order before anyone changes it: Better Lyrics first, since what it has is timed word by
-     * word, then the order the others were always asked in.
+     * word, then NetEase where it is on, which is only taken for that, then Unison where it is on,
+     * then the order the others were always asked in.
      */
-    val DEFAULT = listOf(BETTER_LYRICS, YOUTUBE_CAPTIONS, LRCLIB, KUGOU, YOUTUBE_MUSIC)
+    val DEFAULT = listOfNotNull(BETTER_LYRICS, NETEASE.takeIf { Unreleased.LYRICS_NETEASE }, UnisonLyricsProvider.sourceId, YOUTUBE_CAPTIONS, LRCLIB, KUGOU, YOUTUBE_MUSIC)
 
     /** Every source, in the order [saved] gives and then the default one for the rest. */
     fun order(saved: String?): List<String> {

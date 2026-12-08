@@ -36,7 +36,6 @@
     <string name="testers_page_status_not_reached">It could not be checked. It tries again when you open the app.</string>
     <string name="testers_page_status_not_yet">Not checked yet.</string>
     <string name="testers_page_try">What to try</string>
-    <string name="testers_page_switches">Test switches</string>
     <string name="testers_page_report_description">The report names this build and your tester number, never your code.</string>
     <string name="testers_page_code">Your tester code</string>
     <string name="testers_page_code_used">Used on this device</string>

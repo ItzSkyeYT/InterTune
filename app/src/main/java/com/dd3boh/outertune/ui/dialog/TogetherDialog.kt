@@ -174,6 +174,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
@@ -458,7 +459,10 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
     // his pick of the same day).
     val invite = stringResource(R.string.together_invite_line, room.code.webLink)
     var showingQr by rememberSaveable { mutableStateOf(false) }
-    if (showingQr) RoomQrDialog(room.code, onDismiss = { showingQr = false })
+    // Not while the room is locked: its code is not to be shared then (RoomLock). Closed for good as it locks, so that it
+    // does not come back by itself when the room is unlocked.
+    if (showingQr && !status.roomLocked) RoomQrDialog(room.code, onDismiss = { showingQr = false })
+    if (Unreleased.ROOM_LOCK) LaunchedEffect(status.roomLocked) { if (status.roomLocked) showingQr = false }
     // The owner's leaving is asked first (his word of 17 Oct 2026): hand the room on, the others carrying on, or close it
     // for everyone (his find of 23 Nov 2026, RoomLeaveDialog). Who would get it as the room's last look saw it, two seconds
     // ago at most, and the room goes to that one: a phone that went quiet is no longer offered while the dialog is open.
@@ -562,33 +566,42 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
 
         Spacer(Modifier.height(20.dp))
         WalkFrom(WalkStop.INVITE)
-        SectionLabel(stringResource(R.string.together_code))
-        Spacer(Modifier.height(10.dp))
-        CodeChips(room.code, onClick = ::copy)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            // For a phone beside this one: its camera reads the code. Before Copy and Share,
-            // which keep their places and their words.
-            // Copy's own outline: the icon button's default is the stronger one, and it read heavier than its neighbours.
-            OutlinedIconButton(onClick = { showingQr = true }, border = ButtonDefaults.outlinedButtonBorder(enabled = true)) {
-                Icon(Icons.Rounded.QrCode2, contentDescription = stringResource(R.string.together_qr))
-            }
-            OutlinedButton(onClick = ::copy, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.together_copy), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            FilledTonalButton(
-                onClick = {
-                    context.startActivity(
-                        context.shareSheet(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invite))
-                    )
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                Text(stringResource(R.string.together_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Locked, the room shows no code and no way to share one, on anyone's sheet: just that no one new can join, and
+        // for the host the way to unlock it (RoomLock).
+        if (Unreleased.ROOM_LOCK && status.roomLocked) {
+            RoomLockedRow(canUnlock = room.owner, onUnlock = {
+                haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                room.unlock()
+            })
+        } else {
+            SectionLabel(stringResource(R.string.together_code))
+            Spacer(Modifier.height(10.dp))
+            CodeChips(room.code, onClick = ::copy)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                // For a phone beside this one: its camera reads the code. Before Copy and Share,
+                // which keep their places and their words.
+                // Copy's own outline: the icon button's default is the stronger one, and it read heavier than its neighbours.
+                OutlinedIconButton(onClick = { showingQr = true }, border = ButtonDefaults.outlinedButtonBorder(enabled = true)) {
+                    Icon(Icons.Rounded.QrCode2, contentDescription = stringResource(R.string.together_qr))
+                }
+                OutlinedButton(onClick = ::copy, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.together_copy), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    onClick = {
+                        context.startActivity(
+                            context.shareSheet(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, invite))
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(stringResource(R.string.together_share), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         WalkTo(WalkStop.INVITE)
@@ -675,6 +688,11 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 )
             }
         }
+        // Reactions, once someone else is in the room: the five, and under each who sent it lately (RoomReactionRow).
+        if (Unreleased.ROOM_REACTIONS && status.others > 0) {
+            Spacer(Modifier.height(16.dp))
+            RoomReactionRow(room)
+        }
         WalkTo(WalkStop.PLAYING)
         // A guest's song waiting for this phone's answer: here too, since this sheet covers the card at the top of the app.
         WalkFrom(WalkStop.PROPOSAL)
@@ -721,6 +739,8 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
             SectionLabel(stringResource(R.string.together_room_settings))
             Spacer(Modifier.height(4.dp))
             RoomSettingsSwitches()
+            // Last, for the room under way alone (RoomLock).
+            if (Unreleased.ROOM_LOCK) RoomLockSwitch(locked = status.roomLocked, onChange = { if (it) room.lock() else room.unlock() })
             WalkTo(WalkStop.SETTINGS)
         }
         Spacer(Modifier.height(24.dp))

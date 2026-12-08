@@ -64,8 +64,8 @@ class RoomWayTest {
         assertTrue("way = room.way()" in body(service, "fun moveTogether("))
         val start = body(service, "fun startTogether(")
         // Both ways of making the session take it.
-        assertTrue(start, "identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, way = way)" in start)
-        assertTrue(start, "hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way)" in start)
+        assertTrue(start, "identity, hostHeardAt = hostHeardAt ?: 0L, lead = lead, carried = carried, way = way," in start)
+        assertTrue(start, "name, hostHeardAt = hostHeardAt ?: 0L, carried = carried, way = way, roomLock = lock)" in start)
     }
 
     @Test

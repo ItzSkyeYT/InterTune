@@ -169,6 +169,12 @@ private const val V0_12_8 = 100
 private const val V0_13 = 104
 
 /**
+ * The build 0.13.5 ships as: 0.13.1, fixes only, took 105, so 106. Raise it if another fix release comes between,
+ * or somebody who had a tour on that one would be shown none of what 0.13.5 brings.
+ */
+private const val V0_13_5 = 106
+
+/**
  * A walk round Settings: its four groups, one bubble each.
  *
  * Settings is thirteen screens and the rows already say what is in each. What they do not give is
@@ -393,6 +399,22 @@ val RECOGNITION_ICON get() = Icons.Rounded.GraphicEq
 
 /** Newest first: what somebody sees at the top is what they have never seen before. */
 val NEW_THINGS = listOf(
+    // 0.13.5: the weekly settings count, off until it is turned on. Setup asks it on a new install; somebody who updates
+    // never sees setup's question, so this card is how they find it. Its Show me goes the way they would: Privacy and
+    // history's row on the list of settings, then the switch.
+    NewThing(
+        id = "settings_count",
+        release = "0.13.5",
+        sinceVersionCode = V0_13_5,
+        title = R.string.settings_count_enabled,
+        body = R.string.new_settings_count_body,
+        icon = Icons.Rounded.Tune,
+        stops = listOf(
+            TourStop("settings_count_row", Tour.ROW_PRIVACY, Tour.ROUTE_SETTINGS, R.string.grp_privacy_and_history, R.string.new_settings_count_way, V0_13_5),
+            TourStop("settings_count_setting", Tour.SETTING_SETTINGS_COUNT, Tour.ROUTE_PRIVACY, R.string.settings_count_enabled, R.string.new_settings_count_here, V0_13_5),
+        ),
+        there = { Unreleased.SETTINGS_COUNT },
+    ),
     // 0.13's headline features, his pick of 26 Nov 2026 ("is the what's new banner menu thing good?"): about
     // twenty cards were a wall after the first three, so the page keeps to these, in this order, each with
     // a way to it ("show me is lacking for items... like the listen together or the playlist reordering").

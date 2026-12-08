@@ -58,15 +58,17 @@ object Unreleased {
      * Import from another app, under Settings > Backup and restore: an export file from
      * Exportify, TuneMyMusic, Soundiiz or Apple Music, matched against YouTube with TrackMatch,
      * with a review screen for what it is unsure of, made into local playlists. Setup's first
-     * page leads to it too, beside "I have a backup".
+     * page leads to it too, beside "I have a backup", and so does the Library, beside making a
+     * playlist: the Playlists menu, the plus's dialog and the page with no playlists (#340).
      *
      * On in every build from 0.11.5. Tried end to end on a Pixel 5 on 12 Oct 2026 with a file of 25
      * songs: looked up, checked by hand, the app killed twice in the middle, the playlists made.
      * And the same day on an emulator with files of 497 and of 493 songs, the second with no
      * lengths and sixteen playlists: about 0.9 s a song, a kill half way survived, and one search
      * that YouTube answered with an error for some seconds, which the matcher now waits out.
-     * Not tried: a large import while signed in. Left to tidy: this flag and the four checks that
-     * read it, in BackupSettings, the nav graph, SettingsTwoPane and ShortSetup.
+     * Not tried: a large import while signed in. Left to tidy: this flag and the five checks that
+     * read it, in BackupSettings, the nav graph, SettingsTwoPane, ShortSetup and
+     * LibraryPlaylistsScreen (libraryImport, which LibraryScreen's plus uses too).
      */
     val LIBRARY_IMPORT = true
 
@@ -121,6 +123,18 @@ object Unreleased {
      * reads it, in LyricFrag, and the three entries of SETTINGS_INDEX that say which rows it shows.
      */
     val LYRICS_SOURCES = true
+
+    /**
+     * NetEase Cloud Music among the lyrics sources (NetEaseLyricsProvider), for its words timed one by one: of 81
+     * songs that had only line timing in the measurement of 23 Nov 2026 (experiments/features/lyrics-sources/
+     * measure-1123), NetEase timed 19 word by word. Asked right after Better Lyrics (LyricsSources.DEFAULT), and taken
+     * by the automatic lookup only when it has the words timed one by one; Search lyrics gets whatever it has. Its
+     * row in Lyrics sources has a tick and two texts held from translators, French beside them, and Report a problem
+     * says whether it is on. Without the flag it is in no order and never asked, and a saved order naming it drops it.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_NETEASE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * The equalizer in the app (EqualizerAudioProcessor): ten bands from 31 Hz to 16 kHz, presets,
@@ -1156,6 +1170,35 @@ object Unreleased {
     val LYRICS_WORDS_LOOKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * "No lyrics, this one's instrumental" in the lyrics view, where "Lyrics not found" is, for a
+     * song a source says has no words: LRCLIB's entry for it marked instrumental, or KuGou's note
+     * 纯音乐，请欣赏 (LyricsLookup.Instrumental). Of the 200 songs of the 23 Nov 2026 measurement, 26
+     * that found nothing are (Strobe, Cornfield Chase, Gymnopédie No. 1...), and words from any
+     * source still win. The song is kept as LyricsEntity.LYRICS_INSTRUMENTAL, which Refetch writes
+     * only where nothing or "not found" is kept. Its text (lyrics_instrumental) is held from
+     * translators, French beside it. Without the flag such a song is kept and shown as "Lyrics not
+     * found", as before; KuGou's note is no longer taken for lyrics either way.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val INSTRUMENTAL_LINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Unison among the lyrics sources (UnisonLyricsProvider; Ti-Die's #145, his yes of 23 Nov 2026): lyrics people
+     * sync by hand for Better Lyrics, often word by word, asked by the song's YouTube id first, then by title, artist
+     * and length, and taken only when the app's own title, artist and length checks agree. Asked right after Better
+     * Lyrics (LyricsSources.DEFAULT), with its own tick under Lyrics sources. Its licence wants a credit wherever its
+     * lyrics show: one quiet line under their last line, "Lyrics from Unison · submitted by" its submitter, both linked
+     * (UnisonCredit, LyricsCreditLine). Its texts are held from translators, French beside them.
+     *
+     * Without the flag Unison is in no order and never asked, and a saved order naming it drops it. Lyrics kept from
+     * it before (a backup from a debug build) still show their credit, which the licence asks for in every build.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_UNISON = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
      * "allow swiping away an entire selection, the same way you'd do with one song"). The picked rows on screen move
      * under the finger as one, each with the bin behind it, and go only when the finger lets go past the line, as one
@@ -1292,6 +1335,37 @@ object Unreleased {
     val ROOM_HAND_ON = true
 
     /**
+     * Locked rooms (his ask of 22 Nov 2026, after the tester build's rooms: "locked down too so no one can join even if
+     * they have the code"). The host locks the room under way from its Room settings, the last switch there, and unlocks
+     * it there or from the row that takes the code's place. The people in it stay, moved to a new code that each is told
+     * alone, and nobody's sheet shows a code. Someone new, with an invite from before or the code from someone in the room,
+     * is told plainly that the room is locked, and the host is told who tried. Unlocked, the code is shown again and the
+     * old invites lead in. How it holds, and what it cannot stop: together/RoomLock.kt.
+     *
+     * For 0.14. Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French
+     * beside them. Without the flag there is no switch and no row, the room's words and moves are as they were, and a word
+     * of the lock from another phone changes nothing.
+     */
+    val ROOM_LOCK = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Reactions in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light,
+     * easy to ignore, never in the way). Anyone in a room with others taps one of five, heart, fire, laughing, surprised
+     * and clapping: in the row under the room's song in its sheet, or from the small button on the player's cover, which
+     * opens them in one pane with it. Every phone in the room shows it for three seconds with who sent it, rising in over
+     * the cover's corner and under the sheet's row; nothing of the player moves or changes size. A phone sends at most
+     * three in five seconds, shows at most four of any other phone's in that time, and at most three at once
+     * (RoomReactions). The word is new (TogetherMessage.React): a build before it drops it unread, as a word it does not
+     * know, so nothing changes for anyone on an older build.
+     *
+     * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside
+     * them. Without the flag nothing is sent or shown, and a reaction from another phone is dropped. To ship: set this to
+     * true, or delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow and
+     * RoomReactionsOnCover, and make its texts translatable.
+     */
+    val ROOM_REACTIONS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
      * 2026 (his decision of 18 Nov 2026: no Pro, ListenBrainz). A card under Last.fm's in Account
      * and sync takes the user token pasted from listenbrainz.org/settings (ListenBrainzFrag); the
@@ -1321,6 +1395,22 @@ object Unreleased {
     val LB_SIMILAR = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * ListenBrainz's own picks for someone who connected ListenBrainz (his ask of 23 Nov 2026: "Can we get started on
+     * the listenbrainz recommendations"), for 0.14. Two things, both read from the connected account's public pages on
+     * ListenBrainz with its name alone, no token (ListenBrainzRecommendations), and kept on the phone
+     * (ListenBrainzRecs): the playlists it makes for them (Daily Jams, Weekly Exploration, Weekly Jams, the newest
+     * year's Top Missed Recordings and Top Discoveries) as a shelf on Home, From ListenBrainz, each playable, its songs
+     * found on YouTube Music the import's way (ImportMatcher: a confident match only), the others left out and counted
+     * on the card; and the recordings its recommender picked that they never listened to, as a few cards at the end of
+     * Discover something new, after the engine's own (LbRecs.intoDiscover), with "Picked for you by ListenBrainz" as
+     * their caption. Without an account nothing is asked and nothing is kept; disconnecting forgets it all. Its texts
+     * are held from translators, French beside them. Without the flag nothing is asked, kept or drawn.
+     *
+     * Debug builds only, until he has seen it on a phone with a real account.
+     */
+    val LB_RECS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
      * S25U: "the haptics aren't really noticeable... how custom can we make them?"): Off, Light or Strong, with one buzz
      * of the pick as it is made. Light is today's haptics, exactly: the view's own feedback, which Android's Touch
@@ -1338,6 +1428,38 @@ object Unreleased {
      */
     // On for everyone in 0.13, Strong by default: his pick of 20 Nov 2026 after feeling it ("vibration is fine").
     val HAPTICS_FEEL = true
+
+    /**
+     * The 0.14 engine, step 2 of his yes of 20 Nov 2026 ("it should be the key new feature for 0.14"; testers first,
+     * everyone once it wins the three judges): Auto in Quick picks is the row designed on 21 Oct (engine/NewAuto),
+     * Familiar first with the mix learned, and on Settings > Recommendations the slider counts its new songs while
+     * Familiarity, which has nothing left to set under it, is not shown. A lean the listener picks, Discover and every
+     * other row are as they were. Off, Auto is today's blend.
+     *
+     * Held back as the line's held features are: the debug app, the Preview and the Tester app have it; a release only
+     * once it wins and on his word. To drop it: this flag, NewAuto and its two reads in HomeViewModel, the newAuto
+     * branches of RecommendationsSettings and the two new_auto_new_songs texts.
+     */
+    val NEW_ENGINE = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Album and playlist pages under a big cover, the way #289 asks (Ti-Die and Niko in #testers, 27 Nov 2026; his "yep",
+     * for 0.14 or earlier, never 0.13). An album, from YouTube Music or from files: its cover big and centred, a little
+     * smaller than the player's, the title, the artist, the year, the genre when the files say it and the album's length
+     * under it, then Play and Shuffle as before. Its songs without a cover each, their track number kept, the artist only
+     * when it is not the album's (a feat.), the length and the download mark kept. Beside the number one mark: the heart
+     * on a liked song, else the library mark on a YouTube song in the library, else a dot on the album's two most played
+     * songs (one when the second has under half the first's plays): YouTube Music's own counts on its album page, your
+     * own plays for files (AlbumPopular). With Dynamic theme on the page takes the cover's colours, and with a player
+     * background other than the theme's a soft gradient of them lies behind it, darker as it scrolls; once one of its
+     * songs plays, the player's own background fades in there, so the player opens over the same picture (CoverPage).
+     * A playlist's page gets the same big cover, theme and background, its songs as they are. Everything else the pages
+     * do stays: menus, selection, downloads, likes, Shuffle, Start radio, local files.
+     *
+     * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag
+     * the pages are what they were.
+     */
+    val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
@@ -1385,4 +1507,20 @@ object Unreleased {
      * up. Held back for him to see.
      */
     val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
+     * if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after "Count this
+     * install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count, with See
+     * what's sent beside it, the last report word for word or the next one before any has gone (WhatsSentScreen). A
+     * report is the settings of a short list that are not at their default, and the app version (SettingsCount); no id
+     * of any kind, at a random moment of the week and never near the daily count (SettingsCountTiming), to the counter's
+     * own table (POST /api/settings), which adds the week and the country.
+     *
+     * On for everyone from 0.13.5 (his "good" on its texts, 5 Dec 2026), its texts open to translators, with a card on the
+     * welcome back page that leads an update to the switch (Walkthrough.kt, "settings_count"). The counter's
+     * side is deployed at the release's steps; until then a report is turned away (404) and the app tries again the next
+     * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
+     */
+    val SETTINGS_COUNT = true
 }

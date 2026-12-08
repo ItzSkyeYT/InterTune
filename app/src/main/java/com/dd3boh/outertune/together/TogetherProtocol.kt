@@ -73,6 +73,8 @@ sealed interface TogetherMessage {
      * a build before this one says nothing, and is never handed one. [host]: in the host's word as it leaves, whose the
      * room is now (RoomHandOn), the same phone as its [lead], which is all a build before this one reads of it. Said again
      * every couple of seconds until that phone's own Here says it hosts the room (owner), which is the host's answer.
+     * And [locked]: the owner's word that the room is closed to newcomers (RoomLock), sent only when true, so the word
+     * of a room never locked is as it always was.
      */
     data class Here(
         val name: String, val owner: Boolean, val lead: String? = null, val leadSince: Long? = null,
@@ -83,6 +85,7 @@ sealed interface TogetherMessage {
          * guest asks it only of a phone in control that said so, as [arranges] does for an Arrange.
          */
         val controls: Boolean = false,
+        val locked: Boolean = false,
     ) : TogetherMessage
 
     /**
@@ -155,11 +158,28 @@ sealed interface TogetherMessage {
         val at: Long = 0L,
     ) : TogetherMessage
 
+    /**
+     * Someone's [reaction] (Unreleased.ROOM_REACTIONS), shown for a moment on every phone in the room with who sent it
+     * (RoomReactions). It goes by the reaction's name: a build that knows fewer reads one it does not know as nothing, and a
+     * build before reactions drops the word unread, as any word it does not know, so it stays as it was.
+     */
+    data class React(val reaction: Reaction) : TogetherMessage
+
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
-    /** The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal). */
-    data class Move(val to: String, val sealedCode: String) : TogetherMessage
+    /**
+     * The owner tells the phone with key [to] that the room is locked (RoomLock): it came by an invite from before the
+     * lock, or with the room's code from someone in it. The others in the room pass that phone over from then on. A
+     * build before this one does not know the word and drops it unread.
+     */
+    data class LockedOut(val to: String) : TogetherMessage
+
+    /**
+     * The owner moves the room to a new code, sealed for the phone with key [to] alone (PairSeal); [locked] when the room
+     * is locked (RoomLock), sent only when true.
+     */
+    data class Move(val to: String, val sealedCode: String, val locked: Boolean = false) : TogetherMessage
 
     /** The owner closes the room. */
     data object End : TogetherMessage
@@ -235,6 +255,7 @@ sealed interface TogetherMessage {
                 message.settings?.let { put("settings", it.toJson()) }
                 if (message.arranges) put("arranges", true)
                 if (message.controls) put("controls", true)
+                if (message.locked) put("locked", true)
                 message.lead?.let { put("lead", it) }
                 message.leadSince?.let { put("since", it) }
                 if (message.takesRoom) put("takes", true)
@@ -272,8 +293,13 @@ sealed interface TogetherMessage {
                 if (message.songs.isNotEmpty()) put("songs", songsJson(message.songs.take(QUEUE_SONGS)))
                 if (message.at > 0) put("at", message.at)
             }
+            is React -> buildJsonObject { put("t", "react"); put("r", message.reaction.wire) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
-            is Move -> buildJsonObject { put("t", "move"); put("to", message.to); put("code", message.sealedCode) }
+            is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
+            is Move -> buildJsonObject {
+                put("t", "move"); put("to", message.to); put("code", message.sealedCode)
+                if (message.locked) put("locked", true)
+            }
             End -> buildJsonObject { put("t", "end") }
             Bye -> buildJsonObject { put("t", "bye") }
         }
@@ -364,17 +390,21 @@ sealed interface TogetherMessage {
                     songs = if (o["songs"] != null) songsOf(o) else emptyList(),
                     at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
                 )
+                "react" -> Reaction.ofWire(o["r"]?.jsonPrimitive?.content)?.let(::React)
                 "kick" -> Kick(s("to"))
-                "move" -> Move(s("to"), s("code"))
+                "lockedout" -> LockedOut(s("to"))
+                "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.content == "true")
                 "end" -> End
                 "bye" -> Bye
                 else -> null
             }
-            // The owner's room settings, one more field of its Here (RoomSettings): none from an older build.
+            // The owner's room settings, one more field of its Here (RoomSettings): none from an older build. And whether its
+            // room is locked (RoomLock): an older build says nothing, an open room.
             return if (message is Here) message.copy(
                 settings = RoomSettings.of(o["settings"]),
                 arranges = o["arranges"]?.jsonPrimitive?.content == "true",
                 controls = o["controls"]?.jsonPrimitive?.content == "true",
+                locked = o["locked"]?.jsonPrimitive?.content == "true",
             ) else message
         }
     }

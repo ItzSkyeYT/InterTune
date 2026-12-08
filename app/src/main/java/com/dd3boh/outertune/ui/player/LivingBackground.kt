@@ -199,10 +199,12 @@ private fun LivingPicture(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // While nothing was drawn (the player closed to its mini player, the app out of view)
             // the covers went on arriving and nothing turned into them. It comes back in the
-            // colours of the song that plays, not turning into them from an older one's.
+            // colours of the song that plays, not turning into them from an older one's; and with
+            // the music as it showed it, until the tap, which measured nothing meanwhile, can say
+            // what is heard again (LivingMotion.arrive).
             if (look.unseen) {
                 look.unseen = false
-                motion.arrive()
+                motion.arrive(hold = tap != null)
             }
             try {
                 val levels = FloatArray(MusicLevels.VALUES)

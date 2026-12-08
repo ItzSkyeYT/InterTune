@@ -29,10 +29,6 @@ import kotlin.math.pow
  * Only the songs of the pool the ranker was fitted on get a score: the strongest hundred by ACT-R
  * and the top twenty by recency, by count, by the six-hour half-life, by hour and day, and by each
  * kind of what-comes-next, as bk_core.pool_of takes them.
- *
- * On the 0.13 line (0.13.5) nothing is ordered by it: it came over from the 0.14 line so that every card Home shows
- * keeps the ranker's signals for the 0.14 engine to learn from (CardSignals). Its arithmetic is the 0.14 line's to the
- * bit; [signals] is only the vector [scores] was always worked out from, given out before the weights.
  */
 object FamiliarRanker {
     /** The signals' means and spreads on the listeners it was fitted on, their weights, and the bias (lr_cross.npz). */
@@ -64,21 +60,7 @@ object FamiliarRanker {
     private fun weekendOf(at: Long, tzOffsetMin: Int): Boolean = Math.floorMod(Math.floorDiv(at + tzOffsetMin * 60_000L, DAY) + 3, 7L) >= 5
 
     /** Every song of the pool, with its score; higher first. */
-    fun scores(input: EngineInput, p: EngineParams = EngineParams.DEFAULT): Map<String, Double> =
-        signals(input, p).mapValues { (_, x) ->
-            var score = BIAS
-            for (k in x.indices) score += W[k] * (x[k] - MU[k]) / SD[k]
-            score
-        }
-
-    /** How many signals each song has, in [signals]' order. */
-    const val SIGNALS = 18
-
-    /**
-     * Every song of the pool with its eighteen signals as the ranker reads them, before its weights: what [scores] is
-     * worked out from. Kept with each card Home shows since 0.13.5 (CardSignals), for the 0.14 engine to learn from.
-     */
-    fun signals(input: EngineInput, p: EngineParams = EngineParams.DEFAULT): Map<String, DoubleArray> {
+    fun scores(input: EngineInput, p: EngineParams = EngineParams.DEFAULT): Map<String, Double> {
         val now = input.now
         val good = input.listens
             .filter { it.learn && it.endedAt < now && Signals.engagement(it, input.songs[it.songId]?.likedAt, p) >= p.justPlayedEngagement }
@@ -153,7 +135,7 @@ object FamiliarRanker {
 
         return pool.associateWith { id ->
             val s = songs.getValue(id)
-            doubleArrayOf(
+            val x = doubleArrayOf(
                 ln1p(s.plays.toDouble()),
                 ln1p(s.decay[0]), ln1p(s.decay[1]), ln1p(s.decay[2]), ln1p(s.decay[3]),
                 ln(s.act + 1e-4),
@@ -167,6 +149,9 @@ object FamiliarRanker {
                 ln1p(s.sessions.toDouble()),
                 ln1p(rank.getValue(id).toDouble()),
             )
+            var score = BIAS
+            for (k in x.indices) score += W[k] * (x[k] - MU[k]) / SD[k]
+            score
         }
     }
 }

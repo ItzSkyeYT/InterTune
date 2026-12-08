@@ -27,7 +27,7 @@ import java.io.File
  */
 class ReleasedFlagsTest {
 
-    /** On in every build, and so in a release. The second line went on for 0.11.5, the third on 14 Oct, the fourth for 0.12, the fifth for 0.12.1, the sixth for 0.12.5 (its last four picked on 26 Oct 2026), the eighth for 0.13 (picked on 8 Nov 2026), the three after it for 0.13 too (picked on 14 Nov 2026), Listen together and the Metrolist import for 0.13 (his word, 14 Nov 2026, late), the battery saver note for 0.13 (his yes, 18 Nov 2026), the line after it for 0.13 (his picks of 19 Nov 2026, each walked on the emulator that day), the one after it for 0.13 (his picks of 20 Nov 2026, the Living blur tuner his yes of that evening), the one after it for 0.13 too (handing a room on as its host leaves, his word of 23 Nov 2026, walked on the emulator on 24 Nov), and the last for 0.13 (the Recap and its four more slides, his "Show it" of 27 Nov 2026). */
+    /** On in every build, and so in a release. The second line went on for 0.11.5, the third on 14 Oct, the fourth for 0.12, the fifth for 0.12.1, the sixth for 0.12.5 (its last four picked on 26 Oct 2026), the eighth for 0.13 (picked on 8 Nov 2026), the three after it for 0.13 too (picked on 14 Nov 2026), Listen together and the Metrolist import for 0.13 (his word, 14 Nov 2026, late), the battery saver note for 0.13 (his yes, 18 Nov 2026), the line after it for 0.13 (his picks of 19 Nov 2026, each walked on the emulator that day), the one after it for 0.13 (his picks of 20 Nov 2026, the Living blur tuner his yes of that evening), the one after it for 0.13 too (handing a room on as its host leaves, his word of 23 Nov 2026, walked on the emulator on 24 Nov), the one after it for 0.13 (the Recap and its four more slides, his "Show it" of 27 Nov 2026), and the last for 0.13.5 (the weekly settings count, his "good" on its texts of 5 Dec 2026; still off on each phone until it is turned on). */
     private val inEveryBuild = setOf(
         "ENGINE", "SHORT_SETUP", "LOGIN_RETURNS",
         "STAND_INS", "VISIONOS_IDENTITIES", "WEB_FALLBACK", "LANDSCAPE", "EXPLAIN_PICTURES", "LIBRARY_IMPORT",
@@ -45,6 +45,7 @@ class ReleasedFlagsTest {
         "ROOM_AT_FREE_END", "LIVING_TUNE", "HAPTICS_FEEL", "LISTENBRAINZ",
         "ROOM_HAND_ON",
         "RECAP", "RECAP_MOMENTS",
+        "SETTINGS_COUNT",
     )
 
     private val sources = File("src/main/java/com/dd3boh/outertune")
@@ -181,6 +182,20 @@ class ReleasedFlagsTest {
         assertTrue("CROSSFADE" !in inEveryBuild || "AUTOMIX" in inEveryBuild)
     }
 
+    @Test
+    fun `the pages under a big cover stay in the debug app, read where they are drawn`() {
+        // #289, to be judged from pictures (27 Nov 2026): out of the previews testers get, and never in 0.13.
+        assertEquals(DEBUG_ONLY, flags["COVER_PAGES"])
+        assertFalse("COVER_PAGES" in inEveryBuild)
+        assertEquals(
+            setOf(
+                "ui/screens/AlbumScreen.kt", "viewmodels/AlbumViewModel.kt",
+                "ui/screens/playlist/LocalPlaylistScreen.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt",
+            ),
+            readers("COVER_PAGES"),
+        )
+    }
+
     // ---- what went on for 0.11.5 ----
     //
     // For each: where it is read, and the check as it is written. A condition added to one of
@@ -227,13 +242,14 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `the import is in every build, in Settings and on setup's first page`() {
+    fun `the import is in every build, in Settings, on setup's first page and in the Library`() {
         assertEquals(
             setOf(
                 "ui/screens/settings/BackupSettings.kt",
                 "ui/navigation/AppNavGraph.kt",
                 "ui/screens/settings/SettingsTwoPane.kt",
                 "ui/screens/ShortSetup.kt",
+                "ui/screens/library/LibraryPlaylistsScreen.kt",
             ),
             readers("LIBRARY_IMPORT"),
         )
@@ -279,6 +295,8 @@ class ReleasedFlagsTest {
                 "ui/component/LyricsCard.kt",
                 "ui/screens/settings/fragments/ThemeFrag.kt",
                 "ui/screens/walkthrough/Walkthrough.kt",
+                // The player's background behind a page under its big cover while one of its songs plays (COVER_PAGES).
+                "ui/screens/CoverPage.kt",
             ),
             readers("LIVING_BACKGROUND"),
         )

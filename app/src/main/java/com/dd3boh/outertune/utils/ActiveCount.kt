@@ -12,8 +12,11 @@ import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.constants.Polls
+import com.dd3boh.outertune.constants.SettingsCountSentAtKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.constants.UsageCountIdKey
+import com.dd3boh.outertune.constants.UsageCountLastAtKey
 import com.dd3boh.outertune.constants.UsageCountLastDayKey
 import com.dd3boh.outertune.constants.UsageCountPeriodKey
 import com.dd3boh.outertune.extensions.isInternetConnected
@@ -87,8 +90,15 @@ class ActiveCount @Inject constructor(
         if (!Polls.isConfigured) return
         if (!context.dataStore.get(UsageCountEnabledKey, false)) return
 
+        val now = System.currentTimeMillis()
+        // Not right after a weekly settings count, which carries no name: the two are kept apart, the
+        // time they arrive included (SettingsCountTiming). A report may go before the day is counted;
+        // then the count keeps two hours away from it here, and the next opening of the app counts
+        // the day.
+        if (Unreleased.SETTINGS_COUNT && SettingsCountTiming.nearReport(now, context.dataStore[SettingsCountSentAtKey])) return
+
         val ping = ActivePeriod.decide(
-            nowMillis = System.currentTimeMillis(),
+            nowMillis = now,
             zone = ZoneId.systemDefault(),
             storedId = context.dataStore.get(UsageCountIdKey, ""),
             storedPeriod = context.dataStore.get(UsageCountPeriodKey, ""),
@@ -156,6 +166,8 @@ class ActiveCount @Inject constructor(
                         it[UsageCountIdKey] = ping.id
                         it[UsageCountPeriodKey] = ping.period
                         it[UsageCountLastDayKey] = ping.day
+                        // Kept on the phone, never sent: the settings count keeps its distance from it.
+                        it[UsageCountLastAtKey] = now
                     }
                 }
                 Log.i(TAG, "Counted ${ping.day}${if (ping.rotated) ", new name for ${ping.period}" else ""}")
@@ -181,6 +193,7 @@ class ActiveCount @Inject constructor(
                 it.remove(UsageCountIdKey)
                 it.remove(UsageCountPeriodKey)
                 it.remove(UsageCountLastDayKey)
+                it.remove(UsageCountLastAtKey)
             }
         }
         Log.i(TAG, "Name forgotten")
