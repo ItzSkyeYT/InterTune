@@ -107,6 +107,7 @@ import com.dd3boh.outertune.ui.player.LivingBackground
 import com.dd3boh.outertune.ui.player.LivingField
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.SameTextSize
@@ -146,8 +147,10 @@ fun LivingBlurTune(onClose: () -> Unit) {
     val (smoothing, onSmoothing) = rememberPreference(LivingSmoothingKey, LivingField.DEFAULT_SMOOTHING)
     val (colours, onColours) = rememberEnumPreference(LivingColoursKey, LivingColours.MAIN)
     val glassIntensity by rememberPreference(PlayerGlassIntensityKey, 1f)
-    // Glass only where the player has it (Ti-Die, #testers 21 Nov 2026: it was glass with Liquid glass off).
-    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    // Glass only where the player has it (Ti-Die, #testers 21 Nov 2026: it was glass with Liquid glass off), and not
+    // while Liquid glass is drawn without the glass (LocalGlassPlain): the plain panes then, as with it off.
+    val liquidGlassOn by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    val liquidGlass = liquidGlassOn && !LocalGlassPlain.current
     val still = LocalGlassStill.current
     var barShown by rememberSaveable { mutableStateOf(true) }
     val queueTitle = stringResource(R.string.player_living_sample_queue)

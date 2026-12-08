@@ -129,6 +129,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // opened the tuner until 28 Nov 2026, when the sample's pencil took its place.
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_background_style, words = listOf(R.string.player_background_blur, R.string.player_background_living, R.string.player_background_gradient, R.string.player_living_colours, R.string.player_living_strength, R.string.player_living_smoothing, R.string.living_tune_open)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_liquid_glass, R.string.player_liquid_glass_description, words = listOf(R.string.search_words_glass)),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.glass_plain, R.string.glass_plain_description, under = R.string.player_liquid_glass, there = Unreleased.GLASS_LAYOUT_PLAIN),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_glass_intensity, under = R.string.player_liquid_glass),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_buttons_style, R.string.player_buttons_style_description),
     // The three-dots button's Top and Bottom had a row of their own until 28 Nov 2026: it is moved in Pinned buttons

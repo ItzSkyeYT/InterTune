@@ -9,8 +9,8 @@
 
 package com.dd3boh.outertune.ui.player
 
-import androidx.compose.ui.draw.shadow
 import com.dd3boh.outertune.ui.utils.LocalPlainDock
+import com.dd3boh.outertune.ui.utils.plainPanel
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -71,7 +71,6 @@ import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.ui.component.button.IconButton
 import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.ui.util.lerp
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
@@ -112,7 +111,8 @@ fun MiniPlayer(
 
     val glass = rememberGlassSpec()
     val glassOn = glass != null
-    // Below Android 13 with Liquid glass on: the same floating panel, a plain pane instead of glass.
+    // Below Android 13 with Liquid glass on, or Liquid glass drawn without the glass on any Android
+    // (GlassPlaces): the same floating panel, a plain pane instead of glass.
     val plain = !glassOn && LocalPlainDock.current
     val floats = glassOn || plain
     val glassShape = RoundedCornerShape(24.dp)
@@ -158,8 +158,7 @@ fun MiniPlayer(
                 } else if (plain) {
                     Modifier
                         .padding(horizontal = 8.dp, vertical = 2.dp)
-                        .shadow(4.dp, glassShape)
-                        .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), glassShape)
+                        .plainPanel(glassShape, shadow = 4.dp)
                 } else Modifier
             )
     ) {

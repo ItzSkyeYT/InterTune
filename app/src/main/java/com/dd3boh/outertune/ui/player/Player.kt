@@ -28,6 +28,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
 import com.dd3boh.outertune.ui.utils.LocalPlainDock
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
+import com.dd3boh.outertune.ui.utils.plainPanel
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.ui.utils.LocalLandscape
@@ -434,6 +436,10 @@ fun BottomSheetPlayer(
     // Battery use on Saver: the glass keeps its shapes and places and is drawn still, so the
     // player's background is not recorded for it and nothing blurs or bends it (LocalGlassStill).
     val glassStill = LocalGlassStill.current
+    // Liquid glass drawn without the glass (LocalGlassPlain, Unreleased.GLASS_LAYOUT_PLAIN): the bar of five buttons keeps
+    // its place and size as a plain panel, the other buttons take their look with Liquid glass off, and the background
+    // is not recorded, since nothing reads it then.
+    val glassPlain = LocalGlassPlain.current
 
     val seekIncrement by rememberEnumPreference(
         key = SeekIncrementKey,
@@ -917,8 +923,8 @@ fun BottomSheetPlayer(
                     // Publishes the artwork and gradient we already draw as a backdrop so the glass
                     // panel can refract it. Capturing here keeps this self-contained: no MainActivity
                     // change, and the lens only ever sees pixels the player itself drew. Not while the
-                    // glass is still, when nothing reads it.
-                    .then(if (glassStill) Modifier else Modifier.layerBackdrop(playerBackdrop))
+                    // glass is still, or drawn without the glass, when nothing reads it.
+                    .then(if (glassStill || glassPlain) Modifier else Modifier.layerBackdrop(playerBackdrop))
             ) {
                 // "Glass" look, requested in upstream #1282. The one-off
                 // pre_rel-0.10.1-b1-glass build differed from stock only in this background: it
@@ -1145,8 +1151,8 @@ fun BottomSheetPlayer(
             val roomByTitle = roomApart && !compactPlayer
 
             // Glass for the connected buttons whenever the player has it: they are separate buttons,
-            // apart from the transport buttons' bar.
-            val buttonBackdrop = if (liquidGlass) playerBackdrop else null
+            // apart from the transport buttons' bar. Drawn without the glass, their look with it off.
+            val buttonBackdrop = if (liquidGlass && !glassPlain) playerBackdrop else null
 
             val shareLink = rememberShareLink()
             val shareSong: () -> Unit = {
@@ -1877,7 +1883,10 @@ fun BottomSheetPlayer(
                                 Modifier
                                     .matchParentSize()
                                     .then(
-                                        if (glassStill) {
+                                        if (glassPlain) {
+                                            // Drawn without the glass: the same bar in the same place, a plain panel as the dock is.
+                                            Modifier.plainPanel(RoundedCornerShape(32.dp))
+                                        } else if (glassStill) {
                                             // The same bar, still: its rim and shadow, and a light wash where the lens was.
                                             Modifier.stillGlass { RoundedCornerShape(32.dp) }.background(onBackgroundColor.copy(alpha = 0.10f), RoundedCornerShape(32.dp))
                                         } else {
@@ -2463,7 +2472,7 @@ fun BottomSheetPlayer(
             if (outputPill) OutputButton(
                 tint = onBackgroundColor,
                 wide = false,
-                backdrop = if (liquidGlass) playerBackdrop else null,
+                backdrop = if (liquidGlass && !glassPlain) playerBackdrop else null,
                 glassIntensity = glassIntensity,
                 modifier = Modifier
                     .align(if (menuInCorner) Alignment.BottomStart else Alignment.BottomEnd)
@@ -2509,7 +2518,7 @@ fun BottomSheetPlayer(
             OutputButton(
                 tint = onBackgroundColor,
                 wide = false,
-                backdrop = if (liquidGlass) playerBackdrop else null,
+                backdrop = if (liquidGlass && !glassPlain) playerBackdrop else null,
                 glassIntensity = glassIntensity,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
