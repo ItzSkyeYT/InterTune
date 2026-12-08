@@ -1100,6 +1100,53 @@ private fun XmlPullParser.skipToEndOfTag() {
         // else: we have some text, boring
     }
 }
+/**
+ * The words of one line of an iTunes translation, read from its `<text>` to that tag's end. Apple puts
+ * the translation of the line's backing vocals in it as a `<span ttm:role="x-bg">`, before or after the
+ * rest; reading only plain text there threw, and the whole answer was refused for one line. The backing
+ * part goes in brackets where it stands, as the sung line has it. A `<text>` with no words gives null.
+ */
+private fun XmlPullParser.translationText(): String? {
+    val textDepth = depth
+    val out = StringBuilder()
+    var backing: StringBuilder? = null
+    var backingDepth = -1
+    var afterBacking = false
+    var event = next()
+    while (event != XmlPullParser.END_DOCUMENT) {
+        when (event) {
+            XmlPullParser.TEXT -> {
+                val words = text.orEmpty()
+                val inBacking = backing
+                if (inBacking != null) inBacking.append(words)
+                else if (words.isNotEmpty()) {
+                    if (afterBacking && words[0].isLetterOrDigit()) out.append(' ')
+                    out.append(words)
+                    afterBacking = false
+                }
+            }
+            XmlPullParser.START_TAG -> if (backing == null && getAttributeValue(ttm, "role") == "x-bg") {
+                backing = StringBuilder()
+                backingDepth = depth
+            }
+            XmlPullParser.END_TAG -> when (depth) {
+                backingDepth -> {
+                    val words = backing?.toString()?.trim().orEmpty()
+                    if (words.isNotEmpty()) {
+                        if (out.isNotEmpty() && !out.last().isWhitespace()) out.append(' ')
+                        out.append(if (words.startsWith('(') && words.endsWith(')')) words else "($words)")
+                        afterBacking = true
+                    }
+                    backing = null
+                    backingDepth = -1
+                }
+                textDepth -> return out.toString().trim().takeIf { it.isNotEmpty() }
+            }
+        }
+        event = next()
+    }
+    throw XmlPullParserException("the lyrics ended inside a translation's <text>")
+}
 private fun XmlPullParser.nextAndThrowIfNotEnd() {
     if (next() != XmlPullParser.END_TAG)
         throw XmlPullParserException("expected end tag in nextAndThrowIfNotEnd()")
@@ -1408,9 +1455,7 @@ fun parseTtml(
                                             if (`for` == null) {
                                                 throw XmlPullParserException("missing attribute for at $parser")
                                             }
-                                            parser.nextAndThrowIfNotText()
-                                            out[`for`] = parser.text
-                                            parser.nextAndThrowIfNotEnd()
+                                            parser.translationText()?.let { out[`for`] = it }
                                         } else {
                                             throw XmlPullParserException(
                                                 "expected <text>, got " +
