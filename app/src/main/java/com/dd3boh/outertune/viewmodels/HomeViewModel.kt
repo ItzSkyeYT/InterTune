@@ -107,6 +107,8 @@ import com.zionhuang.innertube.pages.HomePage
 import com.zionhuang.innertube.utils.completed
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
@@ -130,6 +132,12 @@ const val DISCOVER_TEAM = 4
 
 /** How long a load will wait for the "Similar to" rows before giving up on them for this pass. */
 private const val SIMILAR_WAIT_MS = 20_000L
+
+/** How often a load's waits look whether a pass is waiting behind it (a pull), which it then gives way to. */
+private const val NEXT_PASS_CHECK_MS = 100L
+
+/** How long a load's circle waits for the Discover row built beside it (see HomeViewModel.discoverIn). */
+private const val DISCOVER_WAIT_MS = 5_000L
 
 /** One line under a card: a feature name and, for the seed and artist reasons, what it names. */
 data class CardReason(val key: String, val arg: String?)
@@ -455,17 +463,18 @@ class HomeViewModel @Inject constructor(
 
     /**
      * Builds the Discover row beside a load rather than inside it, so Quick picks never waits for
-     * it. With the row off, or held back in this build, nothing runs at all.
+     * it. With the row off, or held back in this build, nothing runs at all. The build is returned,
+     * so a load's circle can wait for it too: the row is on screen under Quick picks ([load]).
      */
-    private fun refreshDiscover(force: Boolean) {
+    private fun refreshDiscover(force: Boolean): Job? {
         if (!discoverWanted()) {
             lastDiscoverRow = null
             discoverPool = emptyList()
             discover.value = null
-            return
+            return null
         }
         discoverBuilding.incrementAndGet()
-        viewModelScope.launch(Dispatchers.IO) {
+        return viewModelScope.launch(Dispatchers.IO) {
             discoverLock.withLock {
                 discoverPool = runCatching { buildDiscoverRow(force) }.onFailure { reportException(it) }.getOrDefault(emptyList())
             }
@@ -1390,6 +1399,25 @@ class HomeViewModel @Inject constructor(
         lifted = null
         ytShelfExtras = emptyList()
 
+        // What this pass asks of YouTube is asked here, at once, before the database and the engine's build, and each
+        // answer is still taken in where it always was, in the same order, so every row is made as before. Only the
+        // waiting is done together (8 Dec 2026, his "the spinner spins, goes away and then 5s later the new things
+        // appear"): a pull of the engine's row, signed in, waited on the engine's build, then on every page of Your
+        // playlists, then on the feed's four answers, one after another, though none of them needs another. The feed's
+        // own answers still follow each other, as each asks for the one after it. What is asked, and when anything goes
+        // out at all, is as before: Your playlists on every pass, signed in; the rest only when the pass goes to
+        // YouTube (see the gate below: not on opening as left, nor while YouTube is refusing us unless asked).
+        val goesOut = !(localOnly || (!force && Throttle.isBlocked))
+        val fromTimeStamp = System.currentTimeMillis() - 86400000 * 7 * 2
+        val playlistsAsked = askAccountPlaylists()
+        val feedAsked = if (goesOut) viewModelScope.async(syncCoroutine) { askFeed() } else null
+        // The Similar to lookups fill similarPool, which only tidyRows reads, and tidyRows runs again once the feed has
+        // landed. So three to five seconds of artist and related lookups sat between the pull and the row the listener
+        // is actually looking at, on behalf of rows further down the screen that nobody is waiting on; asked here they
+        // wait on nothing and nothing waits on them. The body reads the database and YouTube and returns a list without
+        // writing anything, so a load cancelled before the await simply drops it.
+        val similar = if (goesOut) viewModelScope.async(syncCoroutine) { fetchSimilar(fromTimeStamp) } else null
+
         // Blanked only when the source changed, not on every load.
         //
         // Clearing unconditionally is what made a refresh feel slow: the row emptied to a shimmer
@@ -1448,7 +1476,6 @@ class HomeViewModel @Inject constructor(
         // half rather than the same twenty shuffled.
         forgottenPool = recentlyShown.order("forgotten", database.forgottenFavorites().first().shuffled().take(40)) { it.id }
 
-        val fromTimeStamp = System.currentTimeMillis() - 86400000 * 7 * 2
         val keepListeningSongs = recentlyShown.order("keep", database.mostPlayedSongs(fromTimeStamp, limit = 30, offset = 5).first().shuffled()) { it.id }
             .take(10)
         val keepListeningAlbums = database.mostPlayedAlbums(fromTimeStamp, limit = 8, offset = 2)
@@ -1457,7 +1484,7 @@ class HomeViewModel @Inject constructor(
             .first().filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }.shuffled().take(5)
         keepListeningPool = (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
         // Rebuilt on a pull only, not on every forced load (a chip, a turned-down seed, signing in).
-        refreshDiscover(force = discoverVarietyOnNextBuild)
+        val discoverBuilt = refreshDiscover(force = discoverVarietyOnNextBuild)
         snapshotJustPlayed()
         tidyRows()
         // The engine's row is in, or the library standing in for it; only YouTube's still has the
@@ -1472,32 +1499,6 @@ class HomeViewModel @Inject constructor(
             (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
                 .filter { it is Song || it is Album }
 
-        // Your own playlists come first, and are exempt from both gates below.
-        //
-        // Asking YouTube for the playlists you made is not a recommendation, so the source does not
-        // govern it. It is also not the kind of request the back-off is protecting you from: the
-        // back-off exists to stop a pile of recommendation lookups hammering a network that is
-        // already refusing us, and this is one request for your own data. It used to sit below the
-        // back-off guard, which meant a back-off silently cost you your own playlists too.
-        //
-        // Assigned on every path, including failure and signed out, because leaving the previous
-        // value in place shows a signed-out user the last account's playlists.
-        if (YouTube.cookie != null) {
-            YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
-                // Asked as the account always: the request that tells a sign-in still works.
-                YouTubeTrouble.answered(asAccount = true)
-                accountPlaylists.value = it.items.filterIsInstance<PlaylistItem>()
-            }.onFailure {
-                // Left as it was. A transient failure blanking your playlists is worse than
-                // briefly showing the previous list, and this runs on every home load.
-                reportException(it)
-                // A sign-in YouTube no longer accepts shows here first: the note above (WhyStopped).
-                YouTubeTrouble.failed(it)
-            }
-        } else {
-            accountPlaylists.value = null
-        }
-
         // The Quick picks source governs the Quick picks row and nothing else. It briefly governed
         // the whole page, hiding YouTube's carousels, its "Similar to" rows and its mood tiles when
         // the library was chosen, and that was wrong: choosing where one row's songs come from is
@@ -1511,64 +1512,24 @@ class HomeViewModel @Inject constructor(
         // Everything above this line came out of the database; everything below goes to YouTube.
         // Opening the app stops here: the row built last time is restored rather than fetched
         // again, so the feed is the one that was left behind rather than a new one that arrives a
-        // few seconds later and moves everything.
-        if (localOnly || (!force && Throttle.isBlocked)) {
+        // few seconds later and moves everything. Decided as the pass starts (goesOut), so nothing
+        // more is asked: Your playlists alone was.
+        if (feedAsked == null || similar == null) {
             if (!localOnly) Log.d("HomeViewModel", "Skipping remote home load, backing off")
             noteShown()
             quickPicksLoading.value = false
             // A row asked for lets the kept one go before the circle stops (keptRowHeld).
             if (keptRowGoesThisPass) letKeptRowGoNow()
+            discoverIn(discoverBuilt)
             // Unless a pull is waiting behind this pass, whose spinner is already turning.
             if (!pendingRefresh) refreshIndicator.value = false
+            playlistsAsked?.await()
             isLoading.value = false
             return
         }
 
-        // Started here and awaited below, because Quick picks was queuing behind it.
-        //
-        // These nine requests fill similarPool, which only tidyRows reads, and tidyRows runs again
-        // once the feed has landed. So three to five seconds of artist and related lookups sat
-        // between the pull and the row the listener is actually looking at, on behalf of rows
-        // further down the screen that nobody is waiting on. The body reads the database and
-        // YouTube and returns a list without writing anything, so a load cancelled before the
-        // await simply drops it.
-        val similar = viewModelScope.async(syncCoroutine) { fetchSimilar(fromTimeStamp) }
-
-        LoadTiming.mark("home feed asked")
-        YouTube.home().onSuccess { page ->
-            LoadTiming.mark("home feed page 0: ${page.sections.size} sections")
-            // Read past the first response, because on its own it is not a home feed.
-            //
-            // Measured against the live API on 8 Sep, signed out: the first response is 3 sections
-            // and 25 items, and that is the whole of what a refresh used to show. Two refreshes back
-            // to back share about half their items, so pulling to refresh mostly reprinted what was
-            // already there, in a different order, and the rest of the feed was only reachable by
-            // scrolling far enough to trigger loadMoreYouTubeItems. Walking the continuations
-            // instead: batch 1 adds 22 items that were not in batch 0, batch 2 adds 24 more, and
-            // then the continuation goes null. 71 unique items rather than 25, so a refresh draws
-            // from a pool nearly three times the size and genuinely lands on new songs.
-            //
-            // Capped rather than exhaustive. That feed ended on its own after two continuations,
-            // but a signed-in feed is longer and there is no reason to let one refresh walk it to
-            // the end; HOME_REFRESH_BATCHES is the ceiling and scrolling picks up from wherever
-            // this left off, since the surviving continuation is carried into merged.
-            //
-            // Quick picks is one reason to read on: YouTube puts that shelf at index 0 of the first
-            // continuation rather than in the first response. It is lifted out once the batches
-            // are together, so the choice is made over the whole feed and not batch by batch.
-            var merged = page
-            var batches = 0
-            while (batches < HOME_REFRESH_BATCHES) {
-                val next = merged.continuation ?: break
-                val page2 = YouTube.home(next).getOrNull() ?: break
-                merged = merged.copy(
-                    sections = merged.sections + page2.sections,
-                    continuation = page2.continuation,
-                )
-                batches++
-                LoadTiming.mark("home feed page $batches: ${page2.sections.size} sections")
-            }
-            merged = takeQuickPicks(merged)
+        feedAsked.await().onSuccess { (page, batches) ->
+            val merged = takeQuickPicks(page)
             LoadTiming.mark("home feed done, Quick picks found=$foundQuickPicksThisLoad")
             Log.d(
                 "HomeViewModel",
@@ -1582,6 +1543,9 @@ class HomeViewModel @Inject constructor(
             reportException(it)
             YouTubeTrouble.failed(it)
         }
+        // Asked once the feed is in, so it never shares the network with the row's own answers,
+        // and taken in after the row, where it always was: Moods and genres, at the foot of Home.
+        val exploreAsked = viewModelScope.async(syncCoroutine) { YouTube.explore() }
         // The row is kept across loads now, so a shelf that has actually disappeared has to be
         // cleared here or last load's songs would sit there indefinitely.
         if (ytShelfWanted() && !foundQuickPicksThisLoad) {
@@ -1612,6 +1576,8 @@ class HomeViewModel @Inject constructor(
         // lets go here, before the circle stops, so the circle never ends over the kept row. It used
         // to let go only when the whole load had ended, seconds after the circle (keptRowHeld).
         if (keptRowGoesThisPass) letKeptRowGoNow()
+        // Discover's row under it, built beside the load, is on screen too (discoverIn).
+        discoverIn(discoverBuilt)
 
         // And the spinner stops here, with the row it was pulled for. What follows is the explore
         // page, the activity sync and the similar lookups, none of which the listener is watching.
@@ -1626,10 +1592,24 @@ class HomeViewModel @Inject constructor(
         // under a spinner that never stopped, and since that spinner is also what stops two loads
         // running at once, the next pull did nothing at all. If it misses, these rows keep what
         // they had and fill on the next load.
-        similarPool = withTimeoutOrNull(SIMILAR_WAIT_MS) { similar.await() } ?: similarPool
+        //
+        // Nor any longer once a pass is waiting behind this one (a pull, a setting): that pass asks
+        // for these rows again, and its own row would wait on these lookups (8 Dec 2026).
+        similarPool = withTimeoutOrNull(SIMILAR_WAIT_MS) {
+            if (doneUnlessAskedAgain(similar)) similar.await() else null
+        } ?: similarPool
+        similar.cancel()
+        // The pass waiting behind this one asks again for all that follows, Moods and genres and
+        // the next pull's related songs included, and its circle is turning: it starts now.
+        if (pendingRefresh) {
+            exploreAsked.cancel()
+            playlistsAsked?.await()
+            LoadTiming.mark("home load end, a pass waiting behind it")
+            return
+        }
         tidyRows()
 
-        YouTube.explore().onSuccess { page ->
+        exploreAsked.await().onSuccess { page ->
             explorePage.value = page.copy(newReleaseAlbums = AiFilter.current.recommendations(ContentFilter.current.apply(page.newReleaseAlbums)))
         }.onFailure {
             reportException(it)
@@ -1645,8 +1625,110 @@ class HomeViewModel @Inject constructor(
         // Last of all, nothing waiting on them: into the pool the next pull draws from.
         if (relatedAfter && foundQuickPicksThisLoad && !Throttle.isBlocked) runCatching { fetchRelatedToShelf() }.onFailure { reportException(it) }
 
+        // In long since, asked as the pass began; awaited so the pass ends with all it asked for.
+        playlistsAsked?.await()
         isLoading.value = false
         LoadTiming.mark("home load end")
+    }
+
+    /**
+     * Your own playlists, asked as a load starts, beside its other requests (see [load]); signed out, nothing is
+     * asked and the row is emptied at once.
+     *
+     * Exempt from both of the load's gates. Asking YouTube for the playlists you made is not a recommendation, so the
+     * source does not govern it. It is also not the kind of request the back-off is protecting you from: the back-off
+     * exists to stop a pile of recommendation lookups hammering a network that is already refusing us, and this is one
+     * request for your own data. It used to sit below the back-off guard, which meant a back-off silently cost you your
+     * own playlists too.
+     *
+     * Assigned on every path, including failure and signed out, because leaving the previous value in place shows a
+     * signed-out user the last account's playlists. Asked before the feed, one page after another, it held every load
+     * up by a request or more (8 Dec 2026); its row is far down Home, below Keep listening, so nothing waits on it now.
+     */
+    private fun askAccountPlaylists(): Deferred<Unit>? {
+        if (YouTube.cookie == null) {
+            accountPlaylists.value = null
+            return null
+        }
+        return viewModelScope.async(syncCoroutine) {
+            YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
+                // Asked as the account always: the request that tells a sign-in still works.
+                YouTubeTrouble.answered(asAccount = true)
+                accountPlaylists.value = it.items.filterIsInstance<PlaylistItem>()
+            }.onFailure {
+                // Left as it was. A transient failure blanking your playlists is worse than
+                // briefly showing the previous list, and this runs on every home load.
+                reportException(it)
+                // A sign-in YouTube no longer accepts shows here first: the note above (WhyStopped).
+                YouTubeTrouble.failed(it)
+            }
+            Unit
+        }
+    }
+
+    /**
+     * The feed as a load reads it, the first answer and up to [HOME_REFRESH_BATCHES] continuations merged, with how
+     * many continuations were read; YouTube's failure for the first. It only asks and writes nothing, so a load asks
+     * for it as it starts and takes it in where it always did (see [load]).
+     */
+    private suspend fun askFeed(): Result<Pair<HomePage, Int>> {
+        LoadTiming.mark("home feed asked")
+        return YouTube.home().map { page ->
+            LoadTiming.mark("home feed page 0: ${page.sections.size} sections")
+            // Read past the first response, because on its own it is not a home feed.
+            //
+            // Measured against the live API on 8 Sep, signed out: the first response is 3 sections
+            // and 25 items, and that is the whole of what a refresh used to show. Two refreshes back
+            // to back share about half their items, so pulling to refresh mostly reprinted what was
+            // already there, in a different order, and the rest of the feed was only reachable by
+            // scrolling far enough to trigger loadMoreYouTubeItems. Walking the continuations
+            // instead: batch 1 adds 22 items that were not in batch 0, batch 2 adds 24 more, and
+            // then the continuation goes null. 71 unique items rather than 25, so a refresh draws
+            // from a pool nearly three times the size and genuinely lands on new songs.
+            //
+            // Capped rather than exhaustive. That feed ended on its own after two continuations,
+            // but a signed-in feed is longer and there is no reason to let one refresh walk it to
+            // the end; HOME_REFRESH_BATCHES is the ceiling and scrolling picks up from wherever
+            // this left off, since the surviving continuation is carried into merged.
+            //
+            // Quick picks is one reason to read on: YouTube puts that shelf at index 0 of the first
+            // continuation rather than in the first response. It is lifted out once the batches
+            // are together (takeQuickPicks, in load), so the choice is made over the whole feed and
+            // not batch by batch.
+            var merged = page
+            var batches = 0
+            while (batches < HOME_REFRESH_BATCHES) {
+                val next = merged.continuation ?: break
+                val page2 = YouTube.home(next).getOrNull() ?: break
+                merged = merged.copy(
+                    sections = merged.sections + page2.sections,
+                    continuation = page2.continuation,
+                )
+                batches++
+                LoadTiming.mark("home feed page $batches: ${page2.sections.size} sections")
+            }
+            merged to batches
+        }
+    }
+
+    /**
+     * Discover's build of this pass, when it started one and the circle is turning, waited for before the circle stops:
+     * its row is on screen under Quick picks, and with the feed asked beside the engine's build it can now come after
+     * the row, which left new songs landing under a circle already gone. Bounded, so a slow build never holds the
+     * circle; it then lands when it is done, as it always did. Not for a pass another waits behind, whose circle turns
+     * on anyway: that pass builds the row again.
+     */
+    private suspend fun discoverIn(build: Job?) {
+        if (build != null && refreshIndicator.value) withTimeoutOrNull(DISCOVER_WAIT_MS) { doneUnlessAskedAgain(build) }
+    }
+
+    /**
+     * Waits for [job] to end, unless a pass is asked for behind this load meanwhile (a pull, a setting), which this load
+     * then gives way to at once: whether [job] ended.
+     */
+    private suspend fun doneUnlessAskedAgain(job: Job): Boolean {
+        while (!job.isCompleted && !pendingRefresh) withTimeoutOrNull(NEXT_PASS_CHECK_MS) { job.join() }
+        return job.isCompleted
     }
 
 
