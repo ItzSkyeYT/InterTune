@@ -253,7 +253,7 @@ class TestersPageBuildTest {
     }
 
     @Test
-    fun `the page makes no switch of its own, and the new Auto needs none under the 0.14 engine`() {
+    fun `the page makes no switch of its own, and the new Auto needs none under the new engine`() {
         // Until 8 Dec 2026 the page showed the developer block's two "Familiar first" test switches. Under the 0.14
         // engine (Unreleased.NEW_ENGINE, on in every tester build) Auto is that new Auto by itself, so they are gone
         // with their card and its title, as from the developer block (NewAutoTest).
