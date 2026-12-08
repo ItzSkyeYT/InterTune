@@ -6197,12 +6197,15 @@ class MusicService : MediaLibraryService(),
         // says what is the matter. Signed in, a sign-in is not what is asked, and the words of a
         // connection turned away are the ones that fit.
         val signInWanted = !gaveUp && !turnedAway && !gone && YTPlayerUtils.isSignInWanted(error)
+        // A song private to the account, which the app cannot play (#400, where it read "Unknown error").
+        val privateSong = !gaveUp && !turnedAway && !gone && !signInWanted && YTPlayerUtils.isPrivateSong(error)
         Toaster.show(
             this@MusicService,
             if (gaveUp) getString(R.string.error_youtube_not_answering)
             else if (turnedAway) getString(R.string.error_connection_turned_away)
             else if (gone) getString(R.string.err_song_unavailable)
             else if (signInWanted) getString(if (WhyStopped.signedIn(YouTube.cookie)) R.string.error_connection_turned_away else R.string.error_sign_in_wanted)
+            else if (privateSong) getString(R.string.error_private_song)
             else ErrorText.withoutAddresses("plr: ${error.message} (${error.errorCode}): ${error.cause?.message ?: ""} "),
             Toast.LENGTH_LONG
         )

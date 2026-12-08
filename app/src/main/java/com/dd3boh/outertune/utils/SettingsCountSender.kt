@@ -18,6 +18,7 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.constants.DEFAULT_PLAYER_BACKGROUND
 import com.dd3boh.outertune.constants.Polls
@@ -59,6 +60,9 @@ object SettingsCountSender {
     private const val TAG = "SettingsCount"
     private const val WORK_NAME = "settings_count"
 
+    /** The look asked for by the switch turned on, or setup's yes: the first report goes at once. */
+    internal const val SOON = "soon"
+
     /** Whether this build counts settings at all: the flag, and a counter to send to (a fork has none). */
     val inThisBuild: Boolean get() = Unreleased.SETTINGS_COUNT && Polls.isConfigured
 
@@ -98,11 +102,11 @@ object SettingsCountSender {
     )
 
     /** One look, from the worker: the report if it is due, what went kept for the page, and the next look planned. */
-    suspend fun look(context: Context) = withContext(Dispatchers.IO) {
+    suspend fun look(context: Context, soon: Boolean = false) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val outcome = SettingsCountRun.look(
             on = inThisBuild,
-            state = state(context.dataStore.current),
+            state = state(context.dataStore.current).copy(soon = soon),
             now = now,
             zone = ZoneId.systemDefault(),
             random = Random.Default,
@@ -126,7 +130,8 @@ object SettingsCountSender {
         if (next == null || context.dataStore[SettingsCountEnabledKey] != true) WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         else {
             // After this look, as the next in its chain: replacing the chain from inside it would stop this one.
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request(next - now))
+            // A report that was to go at once and could not be sent stays at once for the next try.
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request(next - now, soon && outcome.failed))
         }
     }
 
@@ -153,9 +158,10 @@ object SettingsCountSender {
         }
     }
 
-    private fun request(delayMillis: Long): OneTimeWorkRequest =
+    private fun request(delayMillis: Long, soon: Boolean = false): OneTimeWorkRequest =
         OneTimeWorkRequestBuilder<SettingsCountWorker>()
             .setInitialDelay(delayMillis.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf(SOON to soon))
             // No point looking at a moment when nothing could be sent.
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
@@ -173,6 +179,9 @@ object SettingsCountSender {
             val manager = WorkManager.getInstance(appContext)
             if (!inThisBuild || !enabled) {
                 manager.cancelUniqueWork(WORK_NAME)
+            } else if (on == true) {
+                // Just turned on: a look now, which sends the first report at once (SettingsCountTiming.plan).
+                manager.enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request(0L, soon = true))
             } else {
                 val due = appContext.dataStore[SettingsCountDueKey]
                 val delay = if (due == null) 0L else due - System.currentTimeMillis()
@@ -188,7 +197,7 @@ fun settingsCountAskable(): Boolean = SettingsCountSender.inThisBuild
 /** The settings count's look, run by WorkManager at the moment it was planned for (SettingsCountSender). */
 class SettingsCountWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        runCatching { SettingsCountSender.look(applicationContext) }
+        runCatching { SettingsCountSender.look(applicationContext, inputData.getBoolean(SettingsCountSender.SOON, false)) }
             .onFailure { Log.w("SettingsCount", "The look failed", it) }
         return Result.success()
     }

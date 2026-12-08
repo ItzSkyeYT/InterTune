@@ -21,6 +21,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.CryptoInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import com.dd3boh.outertune.BuildConfig
+import com.zionhuang.innertube.models.ResponseContext
+import com.zionhuang.innertube.models.response.PlayerResponse
 import okhttp3.Interceptor
 import okhttp3.Protocol
 import okhttp3.Response
@@ -54,6 +56,7 @@ object FaultInjection {
         STREAM_STOPS("The stream stops after 1 MB, once"),
         STREAM_403("The stream gets 403 after 1 MB"),
         SONG_GONE("The next song fetched is gone from YouTube"),
+        TURNED_AWAY("YouTube turns the connection away"),
         NOT_AUDIO("The stream answers with a page, not audio"),
         FIRST_NODE_SILENT("The stream's own server gives no answer"),
         EVERY_NODE_SILENT("No server of the stream gives an answer"),
@@ -184,6 +187,29 @@ object FaultInjection {
     /** Whether a /player request of [client] is to hang. */
     fun hangsPlayer(clientName: String, isVisionosItself: Boolean): Boolean =
         enabled && mode == Mode.PLAYER_HANGS_VISIONOS && clientName == "VISIONOS" && isVisionosItself
+
+    /**
+     * [answer], a client's /player answer as the walk is to judge it. In [Mode.TURNED_AWAY] it is
+     * the song gone in YouTube's words, whatever really came back, so the day every client turned
+     * the connection away (issues #376 and #380) can be played out on an emulator and the fix for
+     * it watched: the walk goes on to ask YouTube Music's web client as a visitor, at once and
+     * then every few minutes, exactly as it did that day. The web clients ([askedForReal]: the
+     * chain's and the account's) are asked for real, being the ones that still played. A request
+     * that never got an answer stays the network's: the fault is in YouTube's answers, not in the
+     * connection.
+     */
+    fun turnedAway(answer: Result<PlayerResponse>, askedForReal: Boolean): Result<PlayerResponse> =
+        if (enabled && mode == Mode.TURNED_AWAY && !askedForReal && answer.isSuccess) Result.success(turnedAwayAnswer) else answer
+
+    /** What [Mode.TURNED_AWAY] answers in a client's place: the song gone, as every client said on 5 Dec 2026. */
+    private val turnedAwayAnswer = PlayerResponse(
+        responseContext = ResponseContext(visitorData = null, serviceTrackingParams = null),
+        playabilityStatus = PlayerResponse.PlayabilityStatus("UNPLAYABLE", "This video is not available"),
+        playerConfig = null,
+        streamingData = null,
+        videoDetails = null,
+        playbackTracking = null,
+    )
 
     /** Added to a client only when [enabled]. */
     fun interceptor(target: Target): Interceptor = Interceptor { chain ->

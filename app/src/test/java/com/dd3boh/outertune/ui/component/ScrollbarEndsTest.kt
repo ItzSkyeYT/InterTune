@@ -253,8 +253,8 @@ class ScrollbarEndsTest {
             val apart = abs(restingTop(list) - press.top) * list.contentPx
             check("$what: let go at the bottom, the thumb jumps ${"%.1f".format(apart / DENSITY)} dp", apart <= 3f * DENSITY)
         }
-        // Not laid out at the grab: the thumb was as long as for a song at the end, and measured
-        // afresh it is shorter. It stays as the finger left it until the list moves.
+        // Not laid out at the grab, where the press took the last row for a song. Let go, the
+        // thumb stays as the finger left it until the list moves.
         val unseen = list(List(40) { 64f } + listOf(700f))
         val press = atTheBottom("40 songs, then a 700 dp row", unseen)
         val letGo = ScrollbarLetGo(press.drag, unseen.snapshot())

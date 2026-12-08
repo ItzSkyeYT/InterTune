@@ -137,7 +137,7 @@ object PageHelper {
      * magnitude and then a space and a word, or at once a letter of a script written without spaces. Not "2Pac",
      * "6LACK", "4K", "1991" or "19:26".
      */
-    private val NUMBER_FIRST = Regex("""^$NUMBER(?: \S|[\p{L}.]{1,6} \S|[\p{L}&&[^\p{IsLatin}]])""")
+    private val NUMBER_FIRST = Regex("""^$NUMBER(?: \S|[\p{L}.]{1,6} \S|[\p{L}&&[^\p{sc=Latin}]])""")
 
     /**
      * A count that starts with a word: "再生回数 660万 回", "播放次数：660万", "เล่น 6.6 ล้าน ครั้ง", "Dimainkan 6.6J kali",
@@ -145,7 +145,7 @@ object PageHelper {
      * space with a magnitude or a word straight after it, or inside a word of a script other than Latin. Not
      * "Maroon 5", "Sum 41", "Blink-182" or "乃木坂46".
      */
-    private val NUMBER_AFTER = Regex("""^[^\p{Nd}]*\p{L}[^\p{Nd}]*?(?:[:：] ?$NUMBER| $NUMBER ?\p{L}|[\p{L}\p{M}&&[^\p{IsLatin}]]$NUMBER\p{L})""")
+    private val NUMBER_AFTER = Regex("""^[^\p{Nd}]*\p{L}[^\p{Nd}]*?(?:[:：] ?$NUMBER| $NUMBER ?\p{L}|[\p{L}\p{M}&&[^\p{sc=Latin}]]$NUMBER\p{L})""")
 
     /**
      * A count that ends with its number after a word in small letters: "Umechezwa mara 277", "Umechezwa mara elfu

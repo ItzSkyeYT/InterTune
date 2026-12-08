@@ -40,8 +40,9 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
     private val notSongs = ConcurrentHashMap.newKeySet<String>()
 
     /**
-     * The files the app wrote into a download folder, by document id (DownloadOwnership, #348): the only ones it may
-     * delete besides the old downloads' own "Title [id].mka". Read when first needed, from the no-backup folder.
+     * The files the app wrote into a download folder, by document id, each with its size and time as written
+     * (DownloadOwnership, #348): the only ones it may delete, while they stay so, besides the old downloads' own
+     * "Title [id].mka" and the song files InterTune's mark names. Read when first needed, from the no-backup folder.
      */
     private val written by lazy { WrittenFiles(runCatching { context.noBackupFilesDir }.getOrNull()?.let { java.io.File(it, WRITTEN_FILES) }) }
 
@@ -163,23 +164,47 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
     fun deleteFile(mediaId: String): FileRemoval {
         val file = isExists(mediaId) ?: return FileRemoval.NOT_HERE
         if (!isInMainDir(file)) return FileRemoval.READ_ONLY
-        // Only a file the app wrote goes (#348): one it only took for the song's, by an id in its name as yt-dlp writes
-        // it, a link in its tags, a recorded path, is the person's and stays, whatever is asked (DownloadOwnership).
         val docId = documentId(file)
-        if (!DownloadOwnership.mayDelete(file.name, mediaId, docId, written::contains)) return FileRemoval.NOT_OURS
+        // The file as the folder has it now. No answer: it is gone already, or the folder cannot be reached; nothing is
+        // deleted then, and fileRemoval below tells the two apart.
+        val now = described(file.uri)
+        if (now != null) {
+            // Only a file the app can prove it wrote, and that is still what it wrote, goes (#348, the 0.13.5 scan): one it
+            // only took for the song's, by an id in its name as yt-dlp writes it, a link in its tags, a recorded path, or one
+            // put in the place of its own since, under the same name, is the person's and stays, whatever is asked.
+            val stamp = docId?.let(written::stampOf)
+            val verdict = DownloadOwnership.verdict(now.name, mediaId, stamp, now.stamp) { markedFor(file, now.name) }
+            if (!verdict.mayDelete) {
+                // Both sizes and times, so that a report tells a file put in its place from a time the folder moved.
+                Log.i(TAG, "${now.name} stays in the folder: $verdict" + (stamp?.let { " (written $it, now ${now.stamp})" } ?: ""))
+                return FileRemoval.NOT_OURS
+            }
+        }
         val removal = fileRemoval(
-            deleted = file.delete(),
+            deleted = now != null && file.delete(),
             fileThere = { file.exists() },
             folderThere = { mainDir?.exists() == true },
         )
         // Out of the list as well, or the player went on handing out the deleted file for the
-        // rest of the session and the song could not be streamed instead.
+        // rest of the session and the song could not be streamed instead. Out of the record too:
+        // a file under that name later is not the one the app wrote.
         if (removal.over) {
             availableFiles = availableFiles - file
             docId?.let { songFileIds.remove(it); written.remove(it) }
         }
         return removal
     }
+
+    /**
+     * The song InterTune's own writer marked the song file [file], called [name], as made for (SongFileIds.madeFor), from
+     * its first bytes, or null. Only read, never written.
+     */
+    private fun markedFor(file: DocumentFile, name: String): String? = runCatching {
+        context.contentResolver.openInputStream(file.uri)?.use { SongFileIds.madeFor(name, BufferedInputStream(it, 16 * 1024), DownloadOwnership.VENDOR) }
+    }.getOrNull()
+
+    /** [file]'s size and time as its folder gives them now, for the record (WrittenFiles), or null when it gives either not. */
+    private fun stampOf(file: DocumentFile): FileStamp? = described(file.uri)?.stamp
 
     fun saveFile(mediaId: String, input: InputStream, displayName: String?): Uri? {
         val directory = DocumentFile.fromTreeUri(context, dir)
@@ -193,8 +218,8 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
         ownFileAt(mediaId, fileName)?.let { return it }
         // Whole or not at all (writeWhole): a half file under this name was taken for the download.
         val newFile = writeWhole(directory, fileName) { out -> input.copyTo(out) } ?: return null
-        // The app's own from now on: the only kind of file it may delete again (DownloadOwnership).
-        documentId(newFile)?.let { written.add(it) }
+        // The app's own from now on, as it is now: the only kind of file it may delete again, and only while it stays so (DownloadOwnership).
+        documentId(newFile)?.let { written.add(it, stampOf(newFile)) }
         // In the list at once, as a song file is (saveSongFile): the player finds a download in the
         // folder through it, and Remove download deletes through it. Left out until the next full
         // scan, the song was streamed meanwhile and Remove download did nothing.
@@ -269,7 +294,7 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
             write(buffered)
             buffered.flush()
         } ?: return null
-        documentId(newFile)?.let { songFileIds[it] = mediaId; written.add(it) }
+        documentId(newFile)?.let { songFileIds[it] = mediaId; written.add(it, stampOf(newFile)) }
         val saved = TreeDocumentFileOt(null, context, newFile.uri, newFile.name ?: fileName, mimeType)
         addAvailable(saved)
         return newFile.uri
@@ -428,7 +453,10 @@ class DownloadDirectoryManagerOt(private var context: Context, private var dir: 
     }
 
     /** What the folder says of one file: its name, type, size (null when it does not say) and when it was last written (0 when not). */
-    private class Described(val name: String, val mime: String?, val size: Long?, val modified: Long)
+    private class Described(val name: String, val mime: String?, val size: Long?, val modified: Long) {
+        /** Its size and time, or null when the folder does not give both (DownloadOwnership). */
+        val stamp: FileStamp? get() = if (size != null && modified > 0) FileStamp(size, modified) else null
+    }
 
     /** [uri] as its provider has it, empty files included, or null when it gives no row (no such file, or no answer). */
     private fun described(uri: Uri): Described? = runCatching {
@@ -725,9 +753,10 @@ enum class FileRemoval(val over: Boolean) {
     NOT_HERE(false),
 
     /**
-     * Nothing was tried: the song's file in the main folder is not one the app wrote (DownloadOwnership, #348), only one it
-     * took for the song's, by an id in its name, a link in its tags or a recorded path. It is the person's and stays; they
-     * are told so, and where to delete it if they want it gone.
+     * Nothing was tried: the app cannot prove the song's file in the main folder is one it wrote and still as it wrote it
+     * (DownloadOwnership, #348): one it only took for the song's, by an id in its name, a link in its tags or a recorded
+     * path, or one put in the place of its own since. It stays; the person is told so, never that the app did not save it
+     * (it may have, before it kept a record), and where to delete it if they want it gone.
      */
     NOT_OURS(false),
 
