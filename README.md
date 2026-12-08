@@ -225,6 +225,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Learning on your phone that's fair to new songs, starting from what works for many listeners\
 `[~]` The reason for each pick, on a long press\
 `[ ]` Testers first, then everyone once it beats today's picks\
+`[x]` Smart Shuffle: a third step of the shuffle button mixes songs that fit into a playlist's or album's queue, marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
 `[~]` ListenBrainz's playlists made for you on Home, and its picks in Discover\
 `[ ]` The player's background on one full-screen page, every style and its settings together\
@@ -246,7 +247,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` A switch to keep Liquid glass's layout, the player and its buttons where they are, drawn without the glass\
 `[~]` Discord Rich Presence: what you play on your Discord profile, off until you turn it on (it signs in to Discord as you)\
 `[ ]` Connect your devices over your Wi-Fi: a phone, watch, TV or tablet as the remote or the speaker, paired once, off until you turn it on *(after 0.14)*\
-`[~]` Podcasts from YouTube Music: shows and episodes in search and your library, each episode carrying on where you stopped, and kept out of your recommendations and your Recap *(after 0.14)* ([#354](https://github.com/ItzSkyeYT/InterTune/issues/354))\
+`[x]` Podcasts from YouTube Music: shows and episodes in search and your library, each episode carrying on where you stopped, and kept out of your recommendations and your Recap *(after 0.14)* ([#354](https://github.com/ItzSkyeYT/InterTune/issues/354))\
 `[ ]` Paste or share a YouTube link to play it as a song and download it *(0.13.5)*\
 `[x]` Speed dial on Home, or Keep listening as before: your pick in Look and feel\
 `[x]` Lyrics in big lines, each singer on their own side, with a menu to fix them or pick where they come from\
@@ -269,7 +270,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[ ]` Tablets: settings in two panes, and the player as a side pane that can show lyrics *(in progress)* ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
 `[ ]` A look made for foldable and flip phones *(in progress)*\
 `[ ]` Play or shuffle the whole Quick picks row from its title\
-`[~]` Your own songs: an artist or genre with & or a comma in its name stays whole
+`[x]` Your own songs: an artist or genre with & or a comma in its name stays whole
 
 </details>
 
