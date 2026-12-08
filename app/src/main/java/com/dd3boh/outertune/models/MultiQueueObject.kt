@@ -240,6 +240,21 @@ data class MultiQueueObject(
     }
 
     /**
+     * The current song moved in the queue's own order, shuffle aside, to right after [after] (the very object), or to
+     * the start when that is null or not in the queue; the play order of a shuffled queue does not change. Smart
+     * Shuffle going off on one of its songs (SmartShuffle.off): once shuffle is off, that song plays on and the list
+     * goes on in its own order from [after], where a song put in while shuffled waited at the end of it.
+     */
+    fun parkAfter(after: MediaMetadata?) {
+        if (queue.isEmpty()) return
+        validateQueuePos()
+        val song = queue.removeAt(queuePos)
+        val at = if (after == null) 0 else queue.indexOfFirst { it === after } + 1
+        queue.add(at, song)
+        queuePos = at
+    }
+
+    /**
      * The place in play order straight after the current song, which is where Play next inserts.
      *
      * [playerIndex] is the player's currentMediaItemIndex, or null while the player holds nothing.

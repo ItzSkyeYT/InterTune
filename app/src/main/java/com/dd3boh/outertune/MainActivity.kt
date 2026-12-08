@@ -106,6 +106,7 @@ import com.dd3boh.outertune.constants.SongSortType
 import com.dd3boh.outertune.constants.SongSortTypeKey
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import kotlinx.coroutines.flow.filterNotNull
 import com.dd3boh.outertune.widget.WidgetCommands
 import com.dd3boh.outertune.widget.WidgetSong
@@ -737,7 +738,11 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             connection.playQueue(
-                ListQueue(title = getString(R.string.liked_songs), items = songs.map { it.toMediaMetadata() }),
+                ListQueue(
+                    title = getString(R.string.liked_songs),
+                    items = songs.map { it.toMediaMetadata() },
+                    smartList = SmartShuffle.LIKED.takeIf { Unreleased.SMART_SHUFFLE },
+                ),
                 origin = PlayOrigin.PLAYLIST,
             )
         }

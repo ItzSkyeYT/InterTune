@@ -47,6 +47,9 @@ class AddToPlaylistInsertsFirstTest {
         "ui/menu/EpisodeMenu.kt" to 1,
         "ui/screens/RecognitionScreen.kt" to 2,
         "ui/dialog/ImportM3uDialog.kt" to 1,
+        // Smart Shuffle's plus on an album's or a YouTube list's queue (Unreleased.SMART_SHUFFLE): a song from a radio's
+        // list may never have been written.
+        "ui/player/Queue.kt" to 1,
     )
 
     /** Songs read from the database a moment ago, so they are rows: nothing to write first. */

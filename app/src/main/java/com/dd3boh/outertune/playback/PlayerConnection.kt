@@ -152,6 +152,17 @@ class PlayerConnection(
     val shuffleModeEnabled = MutableStateFlow(false)
 
     /**
+     * The shuffle buttons' step: off, Shuffle, or Smart Shuffle on in the queue playing (Unreleased.SMART_SHUFFLE), whose
+     * look is the third. Made at its first read, which only the buttons make, and only with the flag: without it nothing
+     * here runs, and the buttons take their two looks from [shuffleModeEnabled] alone.
+     */
+    internal val shuffleStep: StateFlow<SmartShuffle.Step> by lazy {
+        combine(shuffleModeEnabled, service.smartOn) { shuffled, smart ->
+            SmartShuffle.step(shuffled, Unreleased.SMART_SHUFFLE && smart)
+        }.stateIn(scope, SharingStarted.Eagerly, SmartShuffle.step(shuffleModeEnabled.value, Unreleased.SMART_SHUFFLE && service.smartOn.value))
+    }
+
+    /**
      * Where the restored song stopped, until it is loaded into the player; null once it is.
      *
      * After a cold start the player is empty until something is played: the saved queue sits in
@@ -496,6 +507,11 @@ class PlayerConnection(
     fun triggerShuffle() {
         // On a phone that follows a room, the room's shuffle: asked of the one in control, or who decides said (MusicService).
         if (service.roomShuffleAsked()) return
+        // Smart Shuffle's third step (Unreleased.SMART_SHUFFLE): after Shuffle, while a playlist or an album plays with its
+        // switch on (SmartShuffle.offered), shuffle stays on and Smart Shuffle comes on; the tap after turns shuffle off
+        // below, which takes its songs out (MusicService.triggerShuffle). Only these two buttons have it: the
+        // notification, the car, the widget and the watch turn the player's shuffle and keep the two steps.
+        if (smartStepTaken()) return
         // Of the service's own player, which the tap has just loaded the saved queue into, with its shuffle (see
         // [loadQueueIfEmpty]). [player], routed with casting built in, hears of that load only on the main looper's next
         // turn: over a queue saved with shuffle on it still said off, so after a restart the first tap turned shuffle on
@@ -503,6 +519,15 @@ class PlayerConnection(
         val active = service.activePlayer
         active.shuffleModeEnabled = !active.shuffleModeEnabled
         updateCanSkipPreviousAndNext()
+    }
+
+    /** Whether this tap is Smart Shuffle's third step, taken: see [triggerShuffle]. Never without the flag. */
+    private fun smartStepTaken(): Boolean {
+        if (!Unreleased.SMART_SHUFFLE) return false
+        val step = SmartShuffle.step(service.activePlayer.shuffleModeEnabled, service.smartOn.value)
+        if (SmartShuffle.next(step, service.smartShuffleOffered()) != SmartShuffle.Step.SMART) return false
+        service.turnSmartShuffleOn()
+        return true
     }
 
     /**

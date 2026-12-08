@@ -1024,6 +1024,24 @@ val PlaybackAuthModeKey = stringPreferencesKey("playbackAuthMode")
 val AdaptiveQueueModeKey = stringPreferencesKey("adaptiveQueueMode")
 
 /**
+ * Smart Shuffle (Unreleased.SMART_SHUFFLE): its switch under Player and audio, off when absent. On, the shuffle button
+ * has a third step while a playlist or an album plays. See playback/SmartShuffle.kt.
+ */
+val SmartShuffleKey = booleanPreferencesKey("smartShuffle")
+
+/** Smart Shuffle's marks, as SmartShuffleMarks writes them: the list each queue was started from. */
+val SmartShuffleListsKey = stringSetPreferencesKey("smartShuffleLists")
+
+/** Smart Shuffle's marks: the run of each queue it is on in. */
+val SmartShuffleOnKey = stringSetPreferencesKey("smartShuffleOn")
+
+/** Smart Shuffle's marks: the songs it put into each queue's run. */
+val SmartShufflePicksKey = stringSetPreferencesKey("smartShufflePicks")
+
+/** Smart Shuffle's marks: each list's Not this one, the newest 300. */
+val SmartShuffleNotThisKey = stringSetPreferencesKey("smartShuffleNotThis")
+
+/**
  * Whether the audio chain runs in 32 bit float rather than 16 bit integer.
  *
  * Matters because of the gain stage. Loudness normalisation multiplies every sample, and doing

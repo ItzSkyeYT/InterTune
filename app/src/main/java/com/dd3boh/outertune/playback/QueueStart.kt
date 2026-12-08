@@ -119,6 +119,12 @@ internal class QueueStart(private val service: Target) {
         val shuffleOn: Boolean
 
         /**
+         * Whether Smart Shuffle is on in the queue playing as the listener sees it (Unreleased.SMART_SHUFFLE): a song
+         * picked out of a list while it shows keeps it, as a pick keeps shuffle. Always false without the flag.
+         */
+        val smartShuffleOn: Boolean get() = false
+
+        /**
          * The songs put in with Play next that are still waiting in the queue playing, for a pick
          * to keep (PlayNextWaiting). Null when there are none, and always while
          * Unreleased.PLAY_NEXT_STAYS is off. Never throws.
@@ -202,6 +208,8 @@ internal class QueueStart(private val service: Target) {
      * and never for a start dropped or failed before that. Mix links the current queue to its
      * playlist there, so its stage is in the chain for the queue's first song: linked after the
      * start, the first song played without it and its change into the second always stayed plain.
+     * @param smartStart runs right after [beforeStart], each time, with whether this start keeps Smart Shuffle on: a song
+     * picked out of a list while it showed (Unreleased.SMART_SHUFFLE). The queue is linked to its list there.
      * @param byHand the listener put the queue's songs in by hand (Play next or Add to queue with no
      * queue to go to): they are noted so ([Target.putInByHand]) before the queue loads.
      * @param neverHeard a Discover pick: the queue holds only songs never heard ([NeverHeardQueue]).
@@ -222,6 +230,7 @@ internal class QueueStart(private val service: Target) {
         beforeStart: () -> Unit = {},
         byHand: Boolean = false,
         neverHeard: Boolean = false,
+        smartStart: (keep: Boolean) -> Unit = {},
     ): Boolean {
         val number = ++lastStart
         var queueTitle = title
@@ -239,6 +248,8 @@ internal class QueueStart(private val service: Target) {
         // Read before the board is asked anything, as the button showed it at the tap: see the
         // class note. Only for a pick; the Shuffle button's own list starts on any song.
         val pickedShuffled = queue.songPicked && !queue.startShuffled && service.shuffleOn
+        // And Smart Shuffle with it, as the button showed it at the tap.
+        val pickedSmart = pickedShuffled && service.smartShuffleOn
         if (preloadItem != null) {
             // The temporary title is this tap's alone, so a queue still under it goes first. It is
             // an earlier tap's: one whose answer failed, which leaves its song there alone, or
@@ -263,6 +274,7 @@ internal class QueueStart(private val service: Target) {
             // the player: a queue that names none leaves the player holding the queue before it,
             // and starting that would play the old song.
             beforeStart()
+            smartStart(pickedSmart)
             service.start(playWhenReady)
         }
 
@@ -360,6 +372,7 @@ internal class QueueStart(private val service: Target) {
         // player is prepared already, and a song that failed to load meanwhile gets its second try
         // here. What it does not do then is play a song paused since the tap: see the class note.
         beforeStart()
+        smartStart(pickedSmart)
         service.start(if (preloadItem != null) playWhenReady && service.wantsToPlay else playWhenReady)
         return true
     }

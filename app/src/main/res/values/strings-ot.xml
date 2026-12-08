@@ -3641,4 +3641,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Said as the full rescan a save of Split artists at or Never split owes starts. -->
     <string name="tag_names_rescan_start" translatable="false">Scanning your files again with the new settings…</string>
     <string name="tag_names_search_words" translatable="false">separator, ampersand, comma, feat, split artists</string>
+    <!-- Smart Shuffle (Unreleased.SMART_SHUFFLE, #379): the shuffle button's third step, its marks and buttons in the queue, and its switch under Player and audio. Held from translators until he has approved the words, French beside them. -->
+    <string name="smart_shuffle" translatable="false">Smart Shuffle</string>
+    <string name="smart_shuffle_explain" translatable="false">Tap shuffle once more while a playlist or album plays, and songs that fit get mixed into the queue. They\'re marked, and your playlist doesn\'t change.</string>
+    <string name="action_shuffle_smart" translatable="false">Smart Shuffle on</string>
+    <string name="smart_shuffle_mark" translatable="false">Added by Smart Shuffle</string>
+    <string name="smart_shuffle_keep" translatable="false">Add to %1$s</string>
+    <string name="smart_shuffle_kept" translatable="false">Added to %1$s</string>
+    <string name="smart_shuffle_keep_liked" translatable="false">Add to Liked songs</string>
+    <string name="smart_shuffle_kept_liked" translatable="false">Added to Liked songs</string>
+    <string name="smart_shuffle_drop" translatable="false">Not this one</string>
+    <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet. It\'ll try again at the next song.</string>
+    <string name="smart_shuffle_offline" translatable="false">Nothing to mix in while you\'re offline. It\'ll try again once you\'re back.</string>
 </resources>

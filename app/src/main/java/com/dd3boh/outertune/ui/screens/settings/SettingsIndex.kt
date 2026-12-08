@@ -162,6 +162,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_use, words = listOf(R.string.battery_use_full, R.string.battery_use_balanced, R.string.battery_use_saver, R.string.search_words_battery_use), there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_follow_phone, R.string.battery_follow_phone_description, under = R.string.battery_use, there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.adaptive_queue, words = listOf(R.string.search_words_radio)),
+    SettingEntry(Tour.ROUTE_PLAYER, R.string.smart_shuffle, there = Unreleased.SMART_SHUFFLE),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.transition_fade, R.string.transition_fade_description, words = listOf(R.string.search_words_crossfade)),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.transition_fade_length, under = R.string.transition_fade),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.crossfade, there = Unreleased.CROSSFADE),

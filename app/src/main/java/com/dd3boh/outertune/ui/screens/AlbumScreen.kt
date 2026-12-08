@@ -98,6 +98,7 @@ import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.ui.component.AsyncImageLocal
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.FloatingFooter
@@ -361,7 +362,8 @@ fun AlbumScreen(
                         title = albumWithSongsLocal.album.title,
                         items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
                             ?: emptyList(),
-                        playlistId = albumWithSongsLocal.album.playlistId
+                        playlistId = albumWithSongsLocal.album.playlistId,
+                        smartList = SmartShuffle.albumList(albumWithSongsLocal.album.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.ALBUM,
                 )
@@ -389,6 +391,7 @@ fun AlbumScreen(
                             ?: emptyList(),
                         playlistId = albumWithSongsLocal.album.playlistId,
                         startShuffled = true,
+                        smartList = SmartShuffle.albumList(albumWithSongsLocal.album.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.ALBUM,
                 )
@@ -613,6 +616,7 @@ fun AlbumScreen(
                                 startIndex = index,
                                 playlistId = albumWithSongsLocal.album.playlistId,
                                 songPicked = true,
+                                smartList = SmartShuffle.albumList(albumWithSongsLocal.album.id).takeIf { Unreleased.SMART_SHUFFLE },
                             ),
                             origin = PlayOrigin.ALBUM,
                         )

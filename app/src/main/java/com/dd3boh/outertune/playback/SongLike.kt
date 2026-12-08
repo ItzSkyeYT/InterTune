@@ -33,3 +33,21 @@ fun MusicDatabase.turnLike(id: String, downloadUtil: DownloadUtil, keepDownloads
     if (song.liked || !keepDownloads) downloadUtil.autoDownloadOnLike(song)
     return song
 }
+
+/**
+ * A song liked, and never a like taken back, for a tap that can only mean "keep it" (Smart Shuffle's plus in Liked
+ * songs): the row read and, when it is not liked yet, turned over as [turnLike] turns it, in one transaction, so that two
+ * at once like it once. A toggle run twice by a quick double tap liked the song and then took the like back. True when
+ * this call liked it, false when it was liked already, null when the song is not stored. Never on the main thread.
+ */
+fun MusicDatabase.likeOn(id: String, downloadUtil: DownloadUtil): Boolean? {
+    var liked: SongEntity? = null
+    val was = transactionNow {
+        val row = songRow(id) ?: return@transactionNow null
+        if (!row.liked) liked = row.toggleLike().also { update(it) }
+        row.liked
+    } ?: return null
+    // After the write, as turnLike asks for it.
+    liked?.let { downloadUtil.autoDownloadOnLike(it) }
+    return !was
+}

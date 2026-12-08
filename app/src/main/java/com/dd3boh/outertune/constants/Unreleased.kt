@@ -1460,6 +1460,21 @@ object Unreleased {
     val YOUTUBE_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * Smart Shuffle (#379, Nitmareas): a third step of the shuffle button while a playlist or an album plays, which mixes
+     * songs that fit into the queue, one after every three of the listener's, each marked in the queue with a plus to keep
+     * it in the playlist and a minus for Not this one (playback/SmartShuffle.kt). Turned down on 5 Dec 2026 ("a playlist
+     * is supposed to be exactly what you added"), reopened on 6 Dec 2026 ("ughhh okay fine i'll do it") for 0.14:
+     * optional, in the queue only, a playlist written only by a tap on the plus. Shuffle turned off takes the added songs
+     * out of the queue. Its switch, under Player and audio, starts off.
+     *
+     * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag no
+     * queue is linked to its list, the switch is not shown, the button has its two steps, and nothing is read, asked for
+     * or kept. To ship: set this to true. To drop it: delete it with SmartShuffle.kt, SmartShuffleMarks.kt and the checks
+     * that read it (SmartShuffleRulesTest names them); its settings keys can stay unread.
+     */
+    val SMART_SHUFFLE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
      * "the quick picks loading is painfully slow and just shows the shadow layout". On YouTube's source the row waited
      * for YouTube's home feed and its continuations, the shelf being in the second answer, and every start showed the

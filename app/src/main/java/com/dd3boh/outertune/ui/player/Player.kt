@@ -263,6 +263,7 @@ import com.dd3boh.outertune.constants.LivingColoursKey
 import com.dd3boh.outertune.constants.LivingSmoothingKey
 import com.dd3boh.outertune.constants.LivingStrengthKey
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.constants.PlayerHorizontalPadding
 import com.dd3boh.outertune.constants.QueuePeekHeight
 import com.dd3boh.outertune.constants.SeekIncrement
@@ -1912,18 +1913,22 @@ fun BottomSheetPlayer(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+                            // With Smart Shuffle (Unreleased.SMART_SHUFFLE) a third look, in the same place and size;
+                            // without it, Shuffle's two, from the player's shuffle alone.
+                            val shuffleStep = if (Unreleased.SMART_SHUFFLE) playerConnection.shuffleStep.collectAsState().value
+                                else SmartShuffle.step(shuffleModeEnabled, smart = false)
                             // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
                             val orderHeld by rememberOrderHeld(playerConnection)
 
                             Box(modifier = Modifier.weight(1f)) {
                                 // Off is the plain shuffle icon, on stands on repeat's lit box (ShuffleLook, 19 Nov 2026).
                                 ShuffleButton(
-                                    on = shuffleModeEnabled,
+                                    step = shuffleStep,
                                     modifier = Modifier
                                         .size(transportIconSize)
                                         .padding(4.dp)
                                         .align(Alignment.Center)
-                                        .named(shuffleName(shuffleModeEnabled)),
+                                        .named(shuffleName(shuffleStep)),
                                     color = onBackgroundColor,
                                     // Shown disabled while this phone only listens in a room (RoomListen).
                                     enabled = !orderHeld,
