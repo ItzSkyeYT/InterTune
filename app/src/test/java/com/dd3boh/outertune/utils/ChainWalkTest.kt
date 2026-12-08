@@ -3147,6 +3147,110 @@ class ChainWalkTest {
         assertFalse(failure.toString(), YTPlayerUtils.isPrivateSong(failure))
     }
 
+    // #400's log after the private song: "routes: ANDROID_VR rests until 02:57 (4 strikes: refused)",
+    // VISIONOS_104 and VISIONOS_SAFARI the same (3 strikes, from the run's three private songs), and
+    // "VISIONOS rests until 21:27 (1 strike: refused)". IOS took none: its words were the gone song's.
+
+    /**
+     * #400's private song as its log and the probes have it (experiments/features/fix-400/OUTPUT-2.txt
+     * and OUTPUT-3.txt): VISIONOS under its three names and the main client "Please sign in", the
+     * web client as a visitor and IOS "This video is private", the account's address off the stream hosts.
+     */
+    private fun privateSongAsLogged() = Script(
+        says = mapOf(
+            "VISIONOS" to listOf(refused(pleaseSignIn)),
+            "ANDROID_VR" to listOf(refused(pleaseSignIn)),
+            "VISIONOS_104" to listOf(refused(pleaseSignIn)),
+            "VISIONOS_SAFARI" to listOf(refused(pleaseSignIn)),
+            "WEB_REMIX" to listOf(refused(privateVideo), privateToTheAccount()),
+            "IOS" to listOf(refused(privateVideo)),
+        ),
+        playerScript = playerScript,
+        solver = solving,
+        canSolve = true,
+    )
+
+    @Test
+    fun `a private song rests no route, and the next song starts on VISIONOS, its silent check played as ever`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        val before = YTPlayerUtils.streamMemory
+        val failure = walk(privateSongAsLogged()).exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is YTPlayerUtils.PrivateSong)
+        assertEquals(
+            "VISIONOS LOGIN_REQUIRED, ANDROID_VR LOGIN_REQUIRED, VISIONOS_104 LOGIN_REQUIRED, VISIONOS_SAFARI LOGIN_REQUIRED, " +
+                "WEB_REMIX LOGIN_REQUIRED, IOS LOGIN_REQUIRED, WEB_REMIX (account) OK, address not deciphered",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals("no route took a strike for the song", before, YTPlayerUtils.streamMemory)
+        assertEquals("and nothing new was stored", emptyList<String>(), stored)
+
+        // The next song, an ordinary one. VISIONOS served last and is asked first, as it would be
+        // resting; what a strike would have cost is its address played when its check is silent,
+        // which a resting VISIONOS's is not, and the web client got ready for nothing.
+        val next = Script(
+            says = mapOf(
+                "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200")),
+                "ANDROID_VR" to listOf(refused(bot)),
+                "VISIONOS_104" to listOf(playable("VISIONOS_104", loudness = 5.0, seconds = "200")),
+                "VISIONOS_SAFARI" to listOf(playable("VISIONOS_SAFARI", loudness = 5.0, seconds = "200")),
+                "WEB_REMIX" to listOf(ciphered()),
+                "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+            ),
+            heads = mapOf("VISIONOS" to null),
+            playerScript = playerScript,
+            solver = solving,
+            canSolve = true,
+        )
+        val data = walk(next).getOrThrow()
+
+        assertEquals(listOf("VISIONOS"), next.askedOf)
+        assertEquals("VISIONOS OK, HEAD failed, played unchecked", YTPlayerUtils.lastStreamTrail)
+        assertTrue(data.streamUrl.startsWith("https://VISIONOS.example/"))
+        assertEquals(0, next.webWarmed)
+    }
+
+    @Test
+    fun `in a private song's walk the bot check is still a strike, the main client's included`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        // #400's walk with the main client's routine bot check in place of its sign-in.
+        val failure = walk(privateSong()).exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is YTPlayerUtils.PrivateSong)
+        val memory = YTPlayerUtils.streamMemory
+        assertEquals("the bot check is a strike, as ever", 2, memory.strikes["ANDROID_VR"])
+        assertEquals("and the only one", setOf("ANDROID_VR"), memory.refusedAt.keys)
+        assertEquals("VISIONOS", memory.worked)
+    }
+
+    @Test
+    fun `a walk that ends any other way counts a sign-in asked for as a strike, as before`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        // VISIONOS and the main client ask for a sign-in and VISIONOS's next name serves: no private song.
+        val script = Script(
+            says = mapOf(
+                "VISIONOS" to listOf(refused(pleaseSignIn)),
+                "ANDROID_VR" to listOf(refused(pleaseSignIn)),
+                "VISIONOS_104" to listOf(playable("VISIONOS_104", loudness = 5.0, seconds = "200")),
+            ),
+            playerScript = playerScript,
+            solver = solving,
+            canSolve = true,
+        )
+        walk(script).getOrThrow()
+
+        val memory = YTPlayerUtils.streamMemory
+        assertEquals(1, memory.strikes["VISIONOS"])
+        assertEquals(2, memory.strikes["ANDROID_VR"])
+        assertEquals("VISIONOS_104", memory.worked)
+    }
+
     // ---- a video in several languages (#151) ----
 
     /**

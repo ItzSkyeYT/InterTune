@@ -1784,6 +1784,8 @@ object YTPlayerUtils {
         // Whether the account's web client, at its turn, was given an address on none of the
         // stream hosts: the song is private to the account. See PrivateSong.
         var accountOffStreamHost = false
+        // The clients that turned the song down for a sign-in, not with the bot check: see privateSong after the loop.
+        val askedForSignIn = mutableSetOf<String>()
 
         // Says what was asked and answered, and remembers it. Whichever client the loop ended on,
         // successfully or not, and also when a failure ends it early, so a song that failed is
@@ -1998,6 +2000,11 @@ object YTPlayerUtils {
             if (streamPlayerResponse != null && !beforeGone && StreamOrder.strikes(streamPlayerResponse?.playabilityStatus?.reason)) {
                 asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
             }
+            // A sign-in asked for in words other than the bot check's: the song's, should the walk
+            // end as a private song. See privateSong after the loop.
+            streamPlayerResponse?.playabilityStatus
+                ?.takeIf { it.status == "LOGIN_REQUIRED" && !Throttle.looksLikeBlock(it.reason) }
+                ?.let { askedForSignIn += clientLabel }
             if (!isMain && !isTrial && !beforeGone) streamPlayerResponse?.rememberBlock()
             // The account calling the song gone, wherever it stood in the chain: see SongUnavailable.byTheAccountToo.
             if (asAccount && !isTrial && streamPlayerResponse?.playabilityStatus?.let { it.status != "OK" && StreamCheck.saysGone(it.reason) } == true) {
@@ -2258,6 +2265,18 @@ object YTPlayerUtils {
             watchLate(videoId, songId, kept)
         }
 
+        // The account was given the song at an address on none of the stream hosts, and nobody
+        // else gave one: a private song, one uploaded to YouTube Music above all (issue #400). Not
+        // over the bot check, which is the network's (#124), nor over the endings said before it
+        // below. Known before what was asked is remembered: the routes' sign-ins asked for it were
+        // the song's, and are no strike (#400's log: after three private songs VISIONOS's other
+        // identities rested 6 h). The bot check, the main client's included, is one as always.
+        val privateSong = streamUrl == null && accountOffStreamHost &&
+            fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) } &&
+            StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen) == null &&
+            refusedStatus == null && !checkUnanswered && !nStepUnanswered
+        if (privateSong) asked.removeAll { !it.worked && it.client in askedForSignIn }
+
         // Written before the throws below, so a failure is reported with the client that failed.
         chainDone()
 
@@ -2296,12 +2315,10 @@ object YTPlayerUtils {
         if (streamUrl == null && nStepUnanswered) {
             throw StepTimedOut("n step", RouteTimes.decipherWaitMs)
         }
-        // The account was given the song at an address on none of the stream hosts, and nobody
-        // else gave one: a private song, one uploaded to YouTube Music above all (issue #400). Said
-        // so, where the walk ended in whatever came last: "Missing stream expire time" with the
-        // account asked last, and the last refusal's raw words with playback always as the
-        // account. Not over the bot check, which is the network's and is said as before (#124).
-        if (streamUrl == null && accountOffStreamHost && fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) }) {
+        // A private song (see privateSong above) is said so, where the walk ended in whatever came
+        // last: "Missing stream expire time" with the account asked last, and the last refusal's
+        // raw words with playback always as the account.
+        if (privateSong) {
             throw PrivateSong()
         }
 
