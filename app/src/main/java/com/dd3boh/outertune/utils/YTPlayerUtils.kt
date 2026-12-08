@@ -928,6 +928,33 @@ object YTPlayerUtils {
         PlaybackException(youtubeSaid?.takeIf { it.isNotBlank() } ?: StreamCheck.SIGN_IN_WORDS, null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
 
     /**
+     * The walk found no stream because the song is private to the account: every other client
+     * turned it down, and the account's web client was given it at an address on none of
+     * YouTube's stream hosts, which is where a song uploaded to YouTube Music is served from (see
+     * [StreamCipher.onStreamHost]). The app does not fetch from there, so no retry helps.
+     *
+     * Issue #400, 0.13.5 signed in: song after song every client answered LOGIN_REQUIRED (to a
+     * visitor YouTube calls it "This video is private"), the account's web client answered OK,
+     * its address was refused as not on a stream host, and the walk ended in that last answer as
+     * "Missing stream expire time", which the player showed as "Unknown error". A
+     * PlaybackException with the code that failure had, and no cause: Recovery takes it for
+     * YouTube's word on the song. The player says what it is by its type: see [isPrivateSong].
+     */
+    class PrivateSong :
+        PlaybackException("YouTube gives this song to the account only, at an address off its stream hosts", null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+
+    /** Whether [error] is a [PrivateSong], or was caused by one, looked for as [isSignInWanted] looks. */
+    fun isPrivateSong(error: Throwable?): Boolean {
+        var t = error
+        var depth = 0
+        while (t != null && depth++ < 8) {
+            if (t is PrivateSong) return true
+            t = t.cause
+        }
+        return false
+    }
+
+    /**
      * Whether [error] is YouTube turning the request down for a sign-in: a [SignInWanted], or the
      * bot check's words, anywhere among its causes. It reaches the player inside a loader's
      * "unexpected" exception inside ExoPlayer's source error, so the causes are looked down, a few
@@ -1754,6 +1781,9 @@ object YTPlayerUtils {
         // one player script, so the next would wait as long for the same fetch: 8 s per VISIONOS
         // name took the walk past its limit before the web client, which needs no NewPipe, was asked.
         var nStepUnanswered = false
+        // Whether the account's web client, at its turn, was given an address on none of the
+        // stream hosts: the song is private to the account. See PrivateSong.
+        var accountOffStreamHost = false
 
         // Says what was asked and answered, and remembers it. Whichever client the loop ended on,
         // successfully or not, and also when a failure ends it early, so a song that failed is
@@ -2028,7 +2058,10 @@ object YTPlayerUtils {
                         // A web client's address is read here and solved by the solver, in what
                         // is left of its time: see TRIAL_CLIENT.
                         val asIssued = StreamCipher.read(format.url, format.signatureCipher)
-                        val answers = asIssued?.takeIf { it.needsSolving }?.let {
+                        // An address on none of the stream hosts is never fetched, so it is not
+                        // solved either: the song fails at once, and for that reason (#400).
+                        val onStreamHost = asIssued?.let { StreamCipher.onStreamHost(it) } == true
+                        val answers = asIssued?.takeIf { it.needsSolving && onStreamHost }?.let {
                             withinTrialTime {
                                 runCatchingCancellable { wire.solve(checkNotNull(playerScript()), listOfNotNull(it.signature), listOfNotNull(it.n)) }
                                     // Only what kind of failure: its words are the solver's own.
@@ -2040,12 +2073,15 @@ object YTPlayerUtils {
                             notDeciphered = "the cipher could not be read"
                             null
                         } else {
+                            // Not before a song is called gone, where what the account says counts only
+                            // if it plays the song or calls it gone too: see AccountBeforeGone.
+                            if (client === ACCOUNT_WEB_CLIENT && !beforeGone && !onStreamHost) accountOffStreamHost = true
                             val signature = asIssued.signature?.let { answers?.signatures?.get(it) }
                             val n = asIssued.n?.let { answers?.ns?.get(it) }
                             StreamCipher.solved(asIssued, signature = signature, n = n).also { solvedAddress ->
                                 if (solvedAddress == null) {
                                     notDeciphered =
-                                        if (asIssued.needsSolving && answers == null) "the solver gave no answer"
+                                        if (onStreamHost && asIssued.needsSolving && answers == null) "the solver gave no answer"
                                         else StreamCipher.whyNotSolved(asIssued, signature, n)
                                 }
                             }
@@ -2259,6 +2295,14 @@ object YTPlayerUtils {
         // where "Missing stream expire time" used to stop the song for good.
         if (streamUrl == null && nStepUnanswered) {
             throw StepTimedOut("n step", RouteTimes.decipherWaitMs)
+        }
+        // The account was given the song at an address on none of the stream hosts, and nobody
+        // else gave one: a private song, one uploaded to YouTube Music above all (issue #400). Said
+        // so, where the walk ended in whatever came last: "Missing stream expire time" with the
+        // account asked last, and the last refusal's raw words with playback always as the
+        // account. Not over the bot check, which is the network's and is said as before (#124).
+        if (streamUrl == null && accountOffStreamHost && fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) }) {
+            throw PrivateSong()
         }
 
         if (streamPlayerResponse == null) {

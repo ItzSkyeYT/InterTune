@@ -132,6 +132,9 @@ fun ThumbnailPlaybackError(
     // And a song YouTube no longer serves, which every client turned down and no other copy of
     // the recording could stand in for: "Unexpected SongUnavailable" under the same wrapper.
     val isGone = remember(error) { YTPlayerUtils.isUnavailableSong(error) }
+    // And a song private to the account, one uploaded to YouTube Music above all, which YouTube
+    // gives the account from a server the app does not play from (#400, where it read "Unknown error").
+    val isPrivate = remember(error) { YTPlayerUtils.isPrivateSong(error) }
     // And what came back not being audio at all ("Source error (3003): None of the available
     // extractors ... could read the stream"): said plainly, with what usually causes it.
     val isNotAudio = remember(error) { ErrorText.isNotAudio(error) }
@@ -169,6 +172,8 @@ fun ThumbnailPlaybackError(
                     if (signedIn) stringResource(R.string.err_age_restricted) else stringResource(R.string.err_age_sign_in)
                 } else if (isGone) {
                     stringResource(R.string.err_song_unavailable)
+                } else if (isPrivate) {
+                    stringResource(R.string.err_private_song)
                 } else if (isNotAudio) {
                     stringResource(R.string.err_not_audio)
                 } else if (isDownloadNotOnPhone) {

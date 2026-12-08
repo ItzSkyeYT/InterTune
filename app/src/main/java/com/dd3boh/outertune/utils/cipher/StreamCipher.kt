@@ -85,15 +85,28 @@ object StreamCipher {
     }
 
     /**
+     * Whether [address] is on one of YouTube's stream hosts, the only kind [solved] gives.
+     *
+     * Not so for the address the account is given for a private song, one uploaded to YouTube
+     * Music above all (issue #400, and #282 before it): every visitor is told the song is private,
+     * the account's web client answers OK, and its address was refused here as "not on a stream
+     * host". InnerTubeX, which plays such songs, takes them from YouTube's own site
+     * (rrN---sn-....c.youtube.com/videoplayback) and fetches them with the account's cookie (its
+     * commits 0db1a75 and e36acbb, 31 Aug 2026). The app fetches from the stream hosts only.
+     */
+    fun onStreamHost(address: Address): Boolean = isStreamHost(address.url)
+
+    /**
      * Why [solved] gives no address for [address] with these answers, in a few words for the log, or
      * null when it gives one. Never the values: they are the address's own and the solver's.
      *
      * The log used to say only that a web client's address was not deciphered (issue #124, the
      * account's web client answering OK on a VPN), and a report could not tell the solver from the
-     * script from YouTube sending something new.
+     * script from YouTube sending something new. An address off the stream hosts says where it is
+     * instead, by its domain alone ([whereItIs]): #400's said only that it was elsewhere.
      */
     fun whyNotSolved(address: Address, signature: String?, n: String?): String? = when {
-        !isStreamHost(address.url) -> "the address is not on a stream host"
+        !isStreamHost(address.url) -> "the address is not on a stream host: ${whereItIs(address.url)}"
         address.n != null && n == null -> "no answer for n"
         address.n != null && n != null && !isAnswer(n, address.n) ->
             if (n == address.n) "n came back as it was asked" else "an answer for n that cannot be one"
@@ -152,12 +165,24 @@ object StreamCipher {
             value.all { it.code in 0x21..0x7E }
 
     /** Https, no user part, and a host under googlevideo.com: read by hand, as StreamCheck.urlForLog reads one. */
-    private fun isStreamHost(url: String): Boolean {
-        if (!url.startsWith("https://", ignoreCase = true)) return false
+    private fun isStreamHost(url: String): Boolean = hostOf(url)?.endsWith(STREAM_HOST_SUFFIX) == true
+
+    /** The host of an https address with no user part, in small letters, or null for any other. */
+    private fun hostOf(url: String): String? {
+        if (!url.startsWith("https://", ignoreCase = true)) return null
         val authority = url.substring("https://".length).substringBefore('/').substringBefore('?').substringBefore('#')
-        if ('@' in authority) return false
-        val host = authority.substringBefore(':').lowercase()
-        return HOST.matches(host) && host.endsWith(STREAM_HOST_SUFFIX)
+        if ('@' in authority) return null
+        return authority.substringBefore(':').lowercase().takeIf { HOST.matches(it) }
+    }
+
+    /**
+     * Where an address [isStreamHost] refuses is, for the log: the last two names of its host
+     * ("youtube.com"), or why it has none to give. Never the whole host, nor anything after it.
+     */
+    private fun whereItIs(url: String): String = when {
+        !url.startsWith("https://", ignoreCase = true) -> "not https"
+        else -> hostOf(url)?.split('.')?.filter { it.isNotEmpty() }?.takeLast(2)?.joinToString(".")?.takeIf { it.isNotEmpty() }
+            ?: "no host that can be read"
     }
 
     private fun nOf(url: String): String? =

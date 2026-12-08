@@ -2995,6 +2995,158 @@ class ChainWalkTest {
         assertFalse(YTPlayerUtils.isSignInWanted(failure))
     }
 
+    // --- Issue #400: a song private to the account. ---
+    // 7 Dec 2026, 0.13.5 on a Galaxy S25 Ultra, signed in, no VPN: song after song every client
+    // answered LOGIN_REQUIRED, the account's web client answered OK, "address not deciphered (the
+    // address is not on a stream host)", and the walk ended as "Missing stream expire time", which
+    // the player showed as "Unknown error". The song, bNJGurV6fV4, is a private video: asked as a
+    // visitor on 8 Dec, VISIONOS said "Please sign in" and the web client "This video is private"
+    // (experiments/features/fix-400/OUTPUT-2.txt). A song uploaded to YouTube Music is one, and
+    // InnerTubeX finds the account's address for such a song on YouTube's own site.
+
+    /** VISIONOS's words for a private video, and the web client's: both LOGIN_REQUIRED. */
+    private val pleaseSignIn = "Please sign in"
+    private val privateVideo = "This video is private"
+
+    /**
+     * The account's answer for a song private to it: OK, its address in a cipher as every web
+     * client's is, and on YouTube's own site, where no stream host is.
+     */
+    private fun privateToTheAccount() = playable("WEB_REMIX", loudness = 4.0, seconds = "200").let { answer ->
+        val inner = "https://rr1---sn-test.c.youtube.com/videoplayback?itag=251&n=ISSUED"
+        val cipher = "s=SCRAMBLED&sp=sig&url=" + URLEncoder.encode(inner, "UTF-8")
+        answer.copy(
+            streamingData = answer.streamingData?.let { data ->
+                data.copy(adaptiveFormats = data.adaptiveFormats.map { it.copy(url = null, signatureCipher = cipher) })
+            },
+        )
+    }
+
+    /**
+     * #400's walk: every route turns the song down in [routes]' words, the web client as a visitor
+     * calling it private, the main client with its routine bot check, and [account] is what the
+     * account's web client says.
+     */
+    private fun privateSong(
+        account: Any = privateToTheAccount(),
+        routes: String = pleaseSignIn,
+        solver: suspend (List<String>, List<String>) -> ChallengeSolver.Solved = solving,
+    ) = Script(
+        says = mapOf(
+            "VISIONOS" to listOf(refused(routes)),
+            "ANDROID_VR" to listOf(refused(bot)),
+            "VISIONOS_104" to listOf(refused(routes)),
+            "VISIONOS_SAFARI" to listOf(refused(routes)),
+            // The chain's own web client as a visitor, then the same client as the account.
+            "WEB_REMIX" to listOf(refused(if (routes == pleaseSignIn) privateVideo else routes), account),
+            "IOS" to listOf(refused(routes)),
+            // Only after the bot check from VISIONOS: see resolveWithNewVisitor.
+            "ANDROID_VR as a new visitor" to listOf(refused(bot, carrying = newVisitor)),
+        ),
+        playerScript = playerScript,
+        solver = solver,
+        canSolve = true,
+    )
+
+    @Test
+    fun `signed in, a song the account is given off the stream hosts fails as a private song, where it read Unknown error`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        val script = privateSong()
+        val failure = walk(script).exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is YTPlayerUtils.PrivateSong)
+        assertFalse("not the bare error the listener can only call unknown", failure?.message.orEmpty().contains("expire time"))
+        assertEquals(
+            "the trail of #400, word for word",
+            "VISIONOS LOGIN_REQUIRED, ANDROID_VR LOGIN_REQUIRED, VISIONOS_104 LOGIN_REQUIRED, VISIONOS_SAFARI LOGIN_REQUIRED, " +
+                "WEB_REMIX LOGIN_REQUIRED, IOS LOGIN_REQUIRED, WEB_REMIX (account) OK, address not deciphered",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals("the account's web client was asked, as the account", listOf("WEB_REMIX" to false, "WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+        assertEquals("an address off the stream hosts is never fetched, not even for its check", emptyList<String>(), script.checked)
+        assertEquals("nor solved: the song fails at once", emptyList<Pair<List<String>, List<String>>>(), script.solved)
+        // Neither a sign-in wanted nor a song that is gone: the network is fine and the song is there.
+        assertFalse(YTPlayerUtils.isSignInWanted(failure))
+        assertFalse(YTPlayerUtils.isUnavailableSong(failure))
+        assertFalse("the throttle hears nothing of it", Throttle.isBlocked)
+        // YouTube's word on the song: the player does not try it again by itself.
+        val stopped = androidx.media3.exoplayer.ExoPlaybackException.createForSource(
+            androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException(failure!!),
+            PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+        )
+        assertTrue("found where the player hands it over", YTPlayerUtils.isPrivateSong(stopped))
+        assertEquals(Recovery.Kind.FINAL, Recovery.kind(stopped))
+    }
+
+    @Test
+    fun `with playback always as the account, a private song says so too, not the last refusal's raw words`() {
+        signedIn()
+        YTPlayerUtils.authMode = PlaybackAuthMode.ALWAYS
+        // The account first, then the visitors, each turning the song down: issue #282's walk, which ended in "This video is private".
+        val script = Script(
+            says = mapOf(
+                "ANDROID_VR" to listOf(refused(bot)),
+                "WEB_REMIX" to listOf(privateToTheAccount(), refused(privateVideo)),
+                "VISIONOS" to listOf(refused(pleaseSignIn)),
+                "IOS" to listOf(refused(privateVideo)),
+            ),
+            playerScript = playerScript,
+            solver = solving,
+            canSolve = true,
+        )
+        val failure = walk(script).exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is YTPlayerUtils.PrivateSong)
+        assertEquals(listOf("WEB_REMIX" to true, "WEB_REMIX" to false), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty(), YTPlayerUtils.lastStreamTrail.orEmpty().contains("WEB_REMIX (account) OK, address not deciphered"))
+    }
+
+    @Test
+    fun `the bot check from the routes is still said as YouTube wanting a sign-in, whatever the account was given`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        // #124's network, which YouTube turns away: that is the news, and the throttle has to hear it.
+        val failure = walk(privateSong(routes = bot)).exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is YTPlayerUtils.SignInWanted)
+        assertFalse(YTPlayerUtils.isPrivateSong(failure))
+        assertTrue(Throttle.isBlocked)
+    }
+
+    @Test
+    fun `an account's address on a stream host that could not be deciphered is not taken for a private song`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        YTPlayerUtils.identitiesInChain = true
+        // The same refusals, and the account's address where every address is, with n handed back as asked.
+        val failure = walk(privateSong(account = ciphered(), solver = idleSolver)).exceptionOrNull()
+
+        assertFalse(failure.toString(), YTPlayerUtils.isPrivateSong(failure))
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty(), YTPlayerUtils.lastStreamTrail.orEmpty().endsWith("WEB_REMIX (account) OK, address not deciphered"))
+    }
+
+    @Test
+    fun `signed out, a web client's address off the stream hosts is not a private song, only the account's is`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = Script(
+            says = mapOf(
+                "VISIONOS" to listOf(refused(pleaseSignIn)),
+                "ANDROID_VR" to listOf(refused(bot)),
+                "WEB_REMIX" to listOf(privateToTheAccount()),
+                "IOS" to listOf(refused(pleaseSignIn)),
+            ),
+            playerScript = playerScript,
+            solver = solving,
+            canSolve = true,
+        )
+        val failure = walk(script).exceptionOrNull()
+
+        assertFalse(failure.toString(), YTPlayerUtils.isPrivateSong(failure))
+    }
+
     // ---- a video in several languages (#151) ----
 
     /**
