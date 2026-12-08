@@ -41,7 +41,32 @@ object SongFileIds {
     }
 
     /** From the Opus comment header, the stream's second packet. */
-    fun fromOgg(input: InputStream): String? {
+    fun fromOgg(input: InputStream): String? = oggCommentHeader(input) { b, size, complete -> commentsLink(b, size, complete) }
+
+    /**
+     * The song InterTune's own writer made the song file called [name] for, from the comment header at the start of
+     * [input]: the id in its link (SongTags.link) when the comments' vendor is [vendor] (DownloadOwnership.VENDOR). Only
+     * an .opus and a .flac carry a vendor (SongFiles, FlacFileEncoder). Null for any other file, for one of another vendor,
+     * whose comments are then read no further (yt-dlp's carry ffmpeg's), and for one with no link: an exported copy
+     * carries none (SongTags.keepLink). Only read, from the first bytes: the vendor comes first, the link before the cover.
+     */
+    fun madeFor(name: String, input: InputStream, vendor: String): String? = try {
+        val mark = vendor.toByteArray(Charsets.UTF_8)
+        when (name.substringAfterLast('.', "").lowercase()) {
+            "opus" -> oggCommentHeader(input) { b, size, complete -> opusMadeFor(b, size, complete, mark) }?.id
+            "flac" -> flacMadeFor(input, mark)
+            else -> null
+        }
+    } catch (e: IOException) {
+        null
+    }
+
+    /**
+     * Walks the first stream's pages of an Ogg Opus file in [input] and hands [look] its comment header, the second
+     * packet, as it comes: after each page with what is read so far, then whole ([look]'s last argument true). What
+     * [look] gives first that is not null is the answer; whole, its answer is final. Null for a file that is not Ogg Opus.
+     */
+    private fun <T> oggCommentHeader(input: InputStream, look: (ByteArray, Int, Boolean) -> T?): T? {
         var serial: Int? = null
         var packets = 0
         val tags = Grow()
@@ -68,12 +93,53 @@ object SongFileIds {
                 at += n
                 if (n < 255) {
                     packets++
-                    if (packets == 2) return commentsLink(tags.bytes, tags.size, complete = true)
+                    if (packets == 2) return look(tags.bytes, tags.size, true)
                 }
             }
-            if (packets == 1) commentsLink(tags.bytes, tags.size, complete = false)?.let { return it }
+            if (packets == 1) look(tags.bytes, tags.size, false)?.let { return it }
         }
     }
+
+    /** What a look at a comment header settled: the song's [id], or null for none. */
+    private class Settled(val id: String?)
+
+    /**
+     * The look of [madeFor] at the first [size] bytes of an Opus comment header: settled as soon as "OpusTags" and the
+     * vendor are read and are not [vendor]'s, or once the link is read, or once it is all read ([complete]).
+     */
+    private fun opusMadeFor(b: ByteArray, size: Int, complete: Boolean, vendor: ByteArray): Settled? {
+        if (size < 8 + 4 + vendor.size) return if (complete) Settled(null) else null
+        if (String(b, 0, 8, Charsets.US_ASCII) != "OpusTags" || !isVendor(b, 8, vendor)) return Settled(null)
+        return commentsLink(b, size, complete)?.let(::Settled) ?: if (complete) Settled(null) else null
+    }
+
+    /** [madeFor] for a FLAC: its Vorbis comment block's vendor read first, the rest of the block only when it is [vendor]. */
+    private fun flacMadeFor(input: InputStream, vendor: ByteArray): String? {
+        val marker = ByteArray(4)
+        if (!readFully(input, marker) || String(marker, Charsets.ISO_8859_1) != "fLaC") return null
+        val skipper = Boxes(input)
+        val header = ByteArray(4)
+        while (true) {
+            if (!readFully(input, header)) return null
+            val last = header[0].toInt() and 0x80 != 0
+            val type = header[0].toInt() and 0x7F
+            val length = ((header[1].toInt() and 0xFF) shl 16) or ((header[2].toInt() and 0xFF) shl 8) or (header[3].toInt() and 0xFF)
+            if (type == 4) {
+                if (length < 4 + vendor.size || length > MAX_TAGS) return null
+                val body = ByteArray(length)
+                val head = 4 + vendor.size
+                if (!readFully(input, body, head) || !isVendor(body, 0, vendor)) return null
+                if (!readFully(input, body, length - head, head)) return null
+                return vorbisLink(body)
+            }
+            skipper.skip(length.toLong())
+            if (last) return null
+        }
+    }
+
+    /** Whether the Vorbis comments at [at] in [b] start with the vendor [vendor]: its length, then its bytes. */
+    private fun isVendor(b: ByteArray, at: Int, vendor: ByteArray): Boolean =
+        at + 4 + vendor.size <= b.size && le32(b, at) == vendor.size && vendor.indices.all { b[at + 4 + it] == vendor[it] }
 
     /**
      * The id in the comments read so far: the first COMMENT or PURL that holds a YouTube link.
@@ -353,10 +419,13 @@ object SongFileIds {
         }
     }
 
-    private fun readFully(input: InputStream, into: ByteArray): Boolean {
-        var at = 0
-        while (at < into.size) {
-            val n = input.read(into, at, into.size - at)
+    private fun readFully(input: InputStream, into: ByteArray): Boolean = readFully(input, into, into.size)
+
+    /** Reads [count] bytes into [into] from [offset]; false when the input ends first. */
+    private fun readFully(input: InputStream, into: ByteArray, count: Int, offset: Int = 0): Boolean {
+        var at = offset
+        while (at < offset + count) {
+            val n = input.read(into, at, offset + count - at)
             if (n < 0) return false
             at += n
         }
