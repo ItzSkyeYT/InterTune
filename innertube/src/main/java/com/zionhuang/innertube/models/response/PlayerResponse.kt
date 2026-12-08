@@ -133,6 +133,14 @@ data class PlayerResponse(
         val musicVideoType: String?,
         val viewCount: String,
         val thumbnail: Thumbnails,
+        /**
+         * A live on air now. A past live, now a plain video, keeps only [isLiveContent]; one not started yet, a premiere
+         * too, is [isUpcoming]. Absent from most answers. Read by the app's LinkVideo, for a link to a video YouTube Music
+         * doesn't carry.
+         */
+        val isLive: Boolean? = null,
+        val isLiveContent: Boolean? = null,
+        val isUpcoming: Boolean? = null,
     )
 
     @Serializable

@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BlurOff
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -75,6 +76,7 @@ import com.dd3boh.outertune.constants.AnimationsKey
 import com.dd3boh.outertune.constants.BackAnimationsKey
 import com.dd3boh.outertune.constants.PureBlackKey
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
+import com.dd3boh.outertune.constants.GlassLayoutPlainKey
 import com.dd3boh.outertune.ui.component.EnumListPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
@@ -85,6 +87,8 @@ import com.dd3boh.outertune.ui.component.topBarSurfaceColor
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
 import com.dd3boh.outertune.ui.utils.LocalAppBackdropAvailable
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
+import com.dd3boh.outertune.ui.utils.plainPanel
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -294,14 +298,33 @@ fun ColumnScope.ThemePlayerFrag() {
     // Battery use on Saver keeps the glass where it is and draws it still (BatteryUse.glassStill).
     if (liquidGlass && BatteryUse.glassStill(LocalBatteryMode.current)) InfoLabel(stringResource(R.string.battery_saver_glass_note))
 
+    // Liquid glass's layout drawn without the glass (Unreleased.GLASS_LAYOUT_PLAIN): every panel where the glass has it,
+    // drawn plain on any Android (GlassPlaces). Only while Liquid glass is on, the switch it hangs from; what was set is
+    // kept while it is hidden.
+    if (Unreleased.GLASS_LAYOUT_PLAIN) {
+        val (glassPlain, onGlassPlainChange) = rememberPreference(GlassLayoutPlainKey, defaultValue = false)
+        AnimatedVisibility(liquidGlass) {
+            SwitchPreference(
+                modifier = Modifier.settingRow(R.string.glass_plain),
+                title = { Text(stringResource(R.string.glass_plain)) },
+                description = stringResource(R.string.glass_plain_description),
+                icon = { Icon(Icons.Rounded.BlurOff, null) },
+                checked = glassPlain,
+                onCheckedChange = onGlassPlainChange
+            )
+        }
+    }
+
     // No "Group the player buttons" switch since 0.13 (his ask of 21 and 27 Nov 2026): with Liquid
     // glass on, the player's buttons always share one glass bar, as they did by default.
 
     // Below Android 13, and beside the side navigation, the app draws no floating glass at all, so a
     // sample there would stay flat whatever the switch and the slider said. There is none, and the
-    // slider, which still changes the now playing screen, says why.
+    // slider, which still changes the now playing screen, says why. Drawn without the glass, the look
+    // needs no glass, so the sample is there on any Android and beside the rail (LocalGlassPlain).
     val noSampleBecause = when {
         LocalAppBackdropAvailable.current -> null
+        LocalGlassPlain.current -> null
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> R.string.player_glass_preview_needs_13
         else -> R.string.player_glass_preview_side_navigation
     }
@@ -365,7 +388,8 @@ fun ColumnScope.ThemePlayerFrag() {
 /**
  * A strip of made-up artwork with controls floating on it, drawn as the app draws its floating
  * controls right now: glass at the current intensity when glass is on, the flat surfaces when it
- * is off. The slider means "how much glass", and people have read it backwards before, so it is
+ * is off, and those with the player's buttons' bar as a plain panel when it is drawn without the
+ * glass. The slider means "how much glass", and people have read it backwards before, so it is
  * worth letting them see which way it goes.
  *
  * Two rows. The player's five buttons, inside one glass bar as the player has them with glass, each
@@ -385,6 +409,8 @@ private fun GlassSample(intensity: Float, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     // The app's own test for glass, so the sample is flat wherever the floating controls are.
     val glassOn = LocalAppBackdrop.current != null
+    // Drawn without the glass (LocalGlassPlain): flat too, but the player's buttons keep their bar, a plain panel.
+    val plain = LocalGlassPlain.current
     val backdrop = rememberLayerBackdrop()
     // Still while Battery use is on Saver, as the app draws it then (LocalGlassStill).
     val glass = if (glassOn) GlassSpec(backdrop, intensity.coerceIn(0f, 1f), still = LocalGlassStill.current) else null
@@ -443,6 +469,7 @@ private fun GlassSample(intensity: Float, modifier: Modifier = Modifier) {
                     .height(46.dp)
                     .then(
                         if (glass != null) Modifier.floatingGlass(glass, CircleShape)
+                        else if (plain) Modifier.plainPanel(CircleShape)
                         else Modifier
                     )
                     .padding(horizontal = 6.dp)
@@ -457,7 +484,7 @@ private fun GlassSample(intensity: Float, modifier: Modifier = Modifier) {
                                 when {
                                     // Play is the filled one in the player too, glass or not.
                                     play -> Modifier.background(colors.primaryContainer, CircleShape)
-                                    glass != null -> Modifier
+                                    glass != null || plain -> Modifier
                                     else -> Modifier.background(flat, CircleShape)
                                 }
                             )

@@ -33,9 +33,18 @@ data class SongItem(
      * (OMV), an upload (UGC) or an episode. Null where the list it came from does not say.
      */
     val musicVideoType: String? = null,
+    /**
+     * When a podcast episode came out, in YouTube's own words in the app's language ("2d ago", "Jul 27",
+     * "15 avr."). Null for a song, and for an episode where the list it came from does not say.
+     */
+    val published: String? = null,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"
+
+    /** A podcast episode, by the video type YouTube plays it as (not by the "Episode" label, which is in the listener's language). */
+    val isEpisode: Boolean
+        get() = musicVideoType == WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 
     /** A music video or an upload, not an album's audio track. Unknown counts as a song. */
     val isVideoSong: Boolean
@@ -67,6 +76,11 @@ data class PlaylistItem(
     val shuffleEndpoint: WatchEndpoint?,
     val radioEndpoint: WatchEndpoint?,
     val isEditable: Boolean = false,
+    /**
+     * A podcast (a show) rather than a list of songs. To YouTube it is a playlist, with the same id
+     * and the same Save to library, so it stays one here; its page is the podcast's, not the playlist's.
+     */
+    val podcast: Boolean = false,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false

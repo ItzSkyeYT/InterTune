@@ -616,6 +616,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="player_liquid_glass">Liquid glass</string>
     <string name="player_liquid_glass_description">Floating glass panels for the navigation bar, mini player and controls, with richer colours behind the player.</string>
     <string name="player_liquid_glass_description_legacy">Richer artwork colours behind the now playing screen, and the tabs and mini player float as a dock. The glass itself needs Android 13 or newer</string>
+    <string name="glass_plain" translatable="false">Without the glass</string>
+    <string name="glass_plain_description" translatable="false">Keeps the floating panels, just solid.</string>
     <string name="player_glass_intensity">Glass intensity</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">A live preview of the glass needs Android 13 or later</string>
@@ -3605,4 +3607,50 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- YouTube links that play and download like songs (Unreleased.YOUTUBE_LINKS): "Link you copied" over an empty search, Play from a link's time in Play's place, and what a link that can't play says. Held from translators until he has seen them, French beside them. -->
+    <string name="copied_link" translatable="false">Link you copied</string>
+    <string name="play_from_time" translatable="false">Play from %1$s</string>
+    <string name="link_live_video" translatable="false">InterTune can\'t play live videos.</string>
+    <string name="link_not_started" translatable="false">This video hasn\'t started yet.</string>
+    <string name="link_kind_not_opened" translatable="false">InterTune can\'t open this kind of link.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators until he has read them, French beside them. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Episodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d hr %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d hr</string>
+    <string name="podcast_time_left" translatable="false">%1$s left</string>
+    <string name="podcast_played" translatable="false">Played</string>
+    <string name="podcast_mark_played" translatable="false">Mark as played</string>
+    <string name="podcast_mark_unplayed" translatable="false">Mark as unplayed</string>
+    <string name="podcast_go_to" translatable="false">Go to podcast</string>
+    <string name="podcasts_empty" translatable="false">Podcasts you add show up here.</string>
+    <string name="pin_not_for_episode" translatable="false">Not for a podcast episode</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (TagNamesFrag, Unreleased.TAGS_KEEP_AMPERSAND): the two rows under Settings > Local media > Additional scanner settings and their dialogs. Held from translators until his yes on the words, French beside them in values-fr. The marks themselves (; & , / +), the example under each and the band in the hint are in the code: they are written the same in every language. Cancel and Save are the app's own. tag_names_search_words is the search's words for the two rows, named search_words_ once they go to translators (SettingsSearchTest). -->
+    <string name="tag_names_split" translatable="false">Split artists at</string>
+    <string name="tag_names_none" translatable="false">None</string>
+    <string name="tag_names_feat" translatable="false">feat. and ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Your files are scanned again when you save.</string>
+    <string name="tag_names_keep_hint" translatable="false">To keep %1$s as one artist, add it to \"Never split\".</string>
+    <string name="tag_names_keep" translatable="false">Never split</string>
+    <string name="tag_names_keep_empty" translatable="false">No names yet</string>
+    <string name="tag_names_keep_field" translatable="false">Artist name</string>
+    <string name="tag_names_add" translatable="false">Add</string>
+    <!-- The remove button of a name under Never split, as TalkBack says it: %1$s is the name. -->
+    <string name="tag_names_remove" translatable="false">Remove %1$s</string>
+    <!-- Said as the full rescan a save of Split artists at or Never split owes starts. -->
+    <string name="tag_names_rescan_start" translatable="false">Scanning your files again with the new settings…</string>
+    <string name="tag_names_search_words" translatable="false">separator, ampersand, comma, feat, split artists</string>
+    <!-- Smart Shuffle (Unreleased.SMART_SHUFFLE, #379): the shuffle button's third step, its marks and buttons in the queue, and its switch under Player and audio. Held from translators until he has approved the words, French beside them. -->
+    <string name="smart_shuffle" translatable="false">Smart Shuffle</string>
+    <string name="smart_shuffle_explain" translatable="false">Tap shuffle once more while a playlist or album plays, and songs that fit get mixed into the queue. They\'re marked, and your playlist doesn\'t change.</string>
+    <string name="action_shuffle_smart" translatable="false">Smart Shuffle on</string>
+    <string name="smart_shuffle_mark" translatable="false">Added by Smart Shuffle</string>
+    <string name="smart_shuffle_keep" translatable="false">Add to %1$s</string>
+    <string name="smart_shuffle_kept" translatable="false">Added to %1$s</string>
+    <string name="smart_shuffle_keep_liked" translatable="false">Add to Liked songs</string>
+    <string name="smart_shuffle_kept_liked" translatable="false">Added to Liked songs</string>
+    <string name="smart_shuffle_drop" translatable="false">Not this one</string>
+    <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet. It\'ll try again at the next song.</string>
+    <string name="smart_shuffle_offline" translatable="false">Nothing to mix in while you\'re offline. It\'ll try again once you\'re back.</string>
 </resources>

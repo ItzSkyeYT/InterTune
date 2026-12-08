@@ -26,6 +26,7 @@ import com.dd3boh.outertune.constants.PersistentQueueKey
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.constants.PlayingQueueKey
 import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.uninitializedLyric
 import com.dd3boh.outertune.db.entities.Song
@@ -38,6 +39,7 @@ import com.dd3boh.outertune.lyrics.LyricsLookup
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.extensions.nextRepeatMode
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.RoomListen
 import com.dd3boh.outertune.together.RoomPlayNext
 import com.dd3boh.outertune.together.RoomTap
@@ -114,7 +116,30 @@ class PlayerConnection(
     }
     /** The playing song's lyrics, with the id of the song they are of: the last song's stay up while the next one's are looked up. */
     val currentLyrics: Flow<Pair<String, SemanticLyrics>> = LyricsLookup.bySong(mediaMetadata) { mediaMetadata ->
-        mediaMetadata.id to (service.lyricsHelper.getLyrics(mediaMetadata) ?: uninitializedLyric)
+        mediaMetadata.id to (
+            // None looked up for a podcast episode (Unreleased.PODCASTS): the lyrics sites hear nothing of one.
+            if (Unreleased.PODCASTS && service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)) uninitializedLyric
+            else service.lyricsHelper.getLyrics(mediaMetadata) ?: uninitializedLyric
+        )
+    }
+
+    /**
+     * Whether the song on screen is a podcast episode (Unreleased.PODCASTS; always false without it): its list said so,
+     * or the service knows it as one (Episodes), told again as the service learns of one from its stream.
+     */
+    val isEpisode: StateFlow<Boolean> = if (!Unreleased.PODCASTS) MutableStateFlow(false) else
+        combine(mediaMetadata, service.episodes.known) { metadata, _ -> metadata != null && service.episodes.isEpisode(metadata.id, metadata) }
+            .stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Mark as played or unplayed (Unreleased.PODCASTS), kept by the service as a like is (MusicService.markEpisode). */
+    fun markEpisode(id: String, showId: String?, played: Boolean) = service.markEpisode(id, showId, played)
+
+    /**
+     * The podcast episodes among [items] made known to the service before the listener's Play next and Add to queue are
+     * noted (Unreleased.PODCASTS), so ActivityLog leaves them out: an episode teaches the engine nothing.
+     */
+    private fun knowEpisodes(items: List<MediaItem>) {
+        if (Unreleased.PODCASTS) items.forEach { if (Episodes.says(it.metadata)) service.episodes.know(it.mediaId) }
     }
 
     private val currentMediaItemIndex = MutableStateFlow(-1)
@@ -125,6 +150,17 @@ class PlayerConnection(
     val currentWindowIndex = MutableStateFlow(-1)
 
     val shuffleModeEnabled = MutableStateFlow(false)
+
+    /**
+     * The shuffle buttons' step: off, Shuffle, or Smart Shuffle on in the queue playing (Unreleased.SMART_SHUFFLE), whose
+     * look is the third. Made at its first read, which only the buttons make, and only with the flag: without it nothing
+     * here runs, and the buttons take their two looks from [shuffleModeEnabled] alone.
+     */
+    internal val shuffleStep: StateFlow<SmartShuffle.Step> by lazy {
+        combine(shuffleModeEnabled, service.smartOn) { shuffled, smart ->
+            SmartShuffle.step(shuffled, Unreleased.SMART_SHUFFLE && smart)
+        }.stateIn(scope, SharingStarted.Eagerly, SmartShuffle.step(shuffleModeEnabled.value, Unreleased.SMART_SHUFFLE && service.smartOn.value))
+    }
 
     /**
      * Where the restored song stopped, until it is loaded into the player; null once it is.
@@ -349,6 +385,7 @@ class PlayerConnection(
     fun enqueueNext(items: List<MediaItem>) {
         // The listener's Play next, wherever it goes: recorded for the 0.14 engine (0.13.5), and never a room's song
         // that someone else put in, which reaches the service without passing here (TogetherSession).
+        knowEpisodes(items)
         ActivityLog.noteAll(service, database, items.map { it.mediaId }, SignalKind.PLAY_NEXT)
         // A guest following a room has one Play next: it goes to the room (the person in control puts it next),
         // as the queue here is only a copy of theirs.
@@ -365,6 +402,7 @@ class PlayerConnection(
      * Add items to end of current queue
      */
     fun enqueueEnd(items: List<MediaItem>) {
+        knowEpisodes(items)
         ActivityLog.noteAll(service, database, items.map { it.mediaId }, SignalKind.ADD_TO_QUEUE)
         // The same for Add to queue: the end of the room's queue, not of this phone's copy.
         if (toRoom(items, atEnd = true)) return
@@ -469,6 +507,11 @@ class PlayerConnection(
     fun triggerShuffle() {
         // On a phone that follows a room, the room's shuffle: asked of the one in control, or who decides said (MusicService).
         if (service.roomShuffleAsked()) return
+        // Smart Shuffle's third step (Unreleased.SMART_SHUFFLE): after Shuffle, while a playlist or an album plays with its
+        // switch on (SmartShuffle.offered), shuffle stays on and Smart Shuffle comes on; the tap after turns shuffle off
+        // below, which takes its songs out (MusicService.triggerShuffle). Only these two buttons have it: the
+        // notification, the car, the widget and the watch turn the player's shuffle and keep the two steps.
+        if (smartStepTaken()) return
         // Of the service's own player, which the tap has just loaded the saved queue into, with its shuffle (see
         // [loadQueueIfEmpty]). [player], routed with casting built in, hears of that load only on the main looper's next
         // turn: over a queue saved with shuffle on it still said off, so after a restart the first tap turned shuffle on
@@ -476,6 +519,15 @@ class PlayerConnection(
         val active = service.activePlayer
         active.shuffleModeEnabled = !active.shuffleModeEnabled
         updateCanSkipPreviousAndNext()
+    }
+
+    /** Whether this tap is Smart Shuffle's third step, taken: see [triggerShuffle]. Never without the flag. */
+    private fun smartStepTaken(): Boolean {
+        if (!Unreleased.SMART_SHUFFLE) return false
+        val step = SmartShuffle.step(service.activePlayer.shuffleModeEnabled, service.smartOn.value)
+        if (SmartShuffle.next(step, service.smartShuffleOffered()) != SmartShuffle.Step.SMART) return false
+        service.turnSmartShuffleOn()
+        return true
     }
 
     /**

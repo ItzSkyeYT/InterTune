@@ -1,0 +1,45 @@
+{
+ "_fixture": "VISIONOS /player answer for UJYfOIQtrfg, a past live, now a plain video: isLiveContent without isLive: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "videoDetails": {
+  "videoId": "UJYfOIQtrfg",
+  "title": "Most British EU4 Conquering Ever (Livestream VOD)",
+  "lengthSeconds": "16518",
+  "keywords": [
+   "europa universalis 4",
+   "europa universalis iv",
+   "lets play"
+  ],
+  "channelId": "UCRHXUZ0BxbkU2MYZgsuFgkQ",
+  "isOwnerViewing": false,
+  "shortDescription": "Welcome to THE BRITISH EXPERIENCE of EU4. What on earth do we have planned for today? Ok so today the spiffing brit is p",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/UJYfOIQtrfg/mqdefault.jpg?v=61e02476",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/UJYfOIQtrfg/hq720.jpg?v=61e02476",
+     "width": 1280,
+     "height": 720
+    }
+   ]
+  },
+  "allowRatings": true,
+  "viewCount": "399671",
+  "author": "The Spiffing Brit",
+  "isLowLatencyLiveStream": true,
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "latencyClass": "MDE_STREAM_OPTIMIZATIONS_RENDERER_LATENCY_LOW",
+  "isLiveContent": true,
+  "isTvfilmVideo": false
+ }
+}

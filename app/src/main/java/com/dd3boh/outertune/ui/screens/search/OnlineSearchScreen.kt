@@ -358,9 +358,10 @@ fun SuggestionItem(
             onClick = onFillTextField,
             modifier = Modifier.alpha(0.5f)
         ) {
+            // Named for TalkBack, which read it as a bare "Button": it puts the words in the field to edit.
             Icon(
                 Icons.Rounded.ArrowOutward,
-                contentDescription = null
+                contentDescription = stringResource(R.string.edit)
             )
         }
     }

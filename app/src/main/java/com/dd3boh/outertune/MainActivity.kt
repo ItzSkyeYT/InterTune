@@ -106,6 +106,7 @@ import com.dd3boh.outertune.constants.SongSortType
 import com.dd3boh.outertune.constants.SongSortTypeKey
 import com.dd3boh.outertune.extensions.toEnum
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import kotlinx.coroutines.flow.filterNotNull
 import com.dd3boh.outertune.widget.WidgetCommands
 import com.dd3boh.outertune.widget.WidgetSong
@@ -141,7 +142,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -357,6 +357,7 @@ import com.dd3boh.outertune.constants.BatteryModeKey
 import com.dd3boh.outertune.constants.FollowPhoneSaverKey
 import com.dd3boh.outertune.playback.PhoneBatterySaver
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
+import com.dd3boh.outertune.constants.GlassLayoutPlainKey
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
 import com.dd3boh.outertune.ui.utils.ScreenRate
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
@@ -365,6 +366,9 @@ import com.dd3boh.outertune.ui.utils.OpensOnScreen
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.ui.utils.LocalAppBackdropAvailable
 import com.dd3boh.outertune.ui.utils.LocalPlainDock
+import com.dd3boh.outertune.ui.utils.GlassPlaces
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
+import com.dd3boh.outertune.ui.utils.plainPanel
 import com.dd3boh.outertune.ui.utils.Landscape
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -734,7 +738,11 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
             connection.playQueue(
-                ListQueue(title = getString(R.string.liked_songs), items = songs.map { it.toMediaMetadata() }),
+                ListQueue(
+                    title = getString(R.string.liked_songs),
+                    items = songs.map { it.toMediaMetadata() },
+                    smartList = SmartShuffle.LIKED.takeIf { Unreleased.SMART_SHUFFLE },
+                ),
                 origin = PlayOrigin.PLAYLIST,
             )
         }
@@ -1394,19 +1402,19 @@ class MainActivity : ComponentActivity() {
 
                 val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
                 val glassIntensity by rememberPreference(PlayerGlassIntensityKey, defaultValue = 1f)
-                // TIRAMISU because lens() needs a RuntimeShader; below it the switch still gives the
-                // richer colours and the plain dock (plainDock). !useNavRail because playerAwareWindowInsets reserves left = 80dp
-                // on tablets, so nothing ever scrolls behind the rail and a glass rail would be a
-                // full offscreen pass refracting the flat surface fill. A phone on its side has
-                // the rail too, and still has the page scrolling behind its search pill and its
-                // mini player, so those two keep their glass there; the rail itself stays solid.
-                val backdropAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        (!useNavRail || landscape.active)
-                val navGlass = liquidGlass && backdropAvailable
-                // Below Android 13 there is no glass to draw, but the floating dock is only a shape:
-                // with Liquid glass on there, the bar keeps the dock's shape and margins with a plain
-                // fill (Mesh Raj's ask of 7 Nov 2026, on a Galaxy M30s with Android 11).
-                val plainDock = liquidGlass && !navGlass && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !useNavRail
+                // The switch under Liquid glass that draws it without the glass (Unreleased.GLASS_LAYOUT_PLAIN). Never
+                // read without the flag: Liquid glass is then drawn as it always was.
+                val glassPlainSwitch = if (Unreleased.GLASS_LAYOUT_PLAIN) {
+                    val on by rememberPreference(GlassLayoutPlainKey, defaultValue = false)
+                    on
+                } else false
+                // Where the floating panels stand goes by Liquid glass and the window; whether they are glass, plain or
+                // neither is worked out with it, in one place (GlassPlaces says why each is so). Below Android 13
+                // Liquid glass still gives the richer colours and the plain dock.
+                val glassPlaces = GlassPlaces.of(liquidGlass, glassPlainSwitch, Build.VERSION.SDK_INT, useNavRail, landscape.active)
+                val backdropAvailable = glassPlaces.backdropAvailable
+                val navGlass = glassPlaces.navGlass
+                val plainDock = glassPlaces.plainDock
                 // Saver keeps the glass where it is and draws it still: no layer is recorded for it
                 // and no panel blurs or bends one (BatteryUse.glassStill, LocalGlassStill).
                 val glassStill = BatteryUse.glassStill(batteryMode)
@@ -1751,6 +1759,7 @@ class MainActivity : ComponentActivity() {
                         LocalAppBackdrop provides (if (navGlass) appBackdrop else null),
                         LocalAppBackdropAvailable provides backdropAvailable,
                         LocalPlainDock provides plainDock,
+                        LocalGlassPlain provides glassPlaces.plain,
                         LocalLandscape provides landscape,
                         LocalGlassIntensity provides glassIntensity,
                         LocalBatteryMode provides batteryMode,
@@ -2468,7 +2477,8 @@ class MainActivity : ComponentActivity() {
                                                     .background(dockTint, dockShape)
                                             } else if (plainDock) {
                                                 // The glass dock's shape and margins, with the bar's own
-                                                // fill and a shadow instead of the glass.
+                                                // fill and a shadow instead of the glass: below Android 13,
+                                                // and drawn without the glass on any Android (GlassPlaces).
                                                 Modifier
                                                     .windowInsetsPadding(
                                                         windowsInsets.only(WindowInsetsSides.Horizontal)
@@ -2479,8 +2489,7 @@ class MainActivity : ComponentActivity() {
                                                         end = 12.dp,
                                                         bottom = (bottomInset - 4.dp).coerceAtLeast(6.dp)
                                                     )
-                                                    .shadow(6.dp, dockShape)
-                                                    .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), dockShape)
+                                                    .plainPanel(dockShape)
                                             } else Modifier
                                         ),
                                     containerColor = if (navGlass || plainDock) Color.Transparent

@@ -6,11 +6,14 @@
 
 package com.dd3boh.outertune.ui.screens.search
 
+import com.dd3boh.outertune.constants.Unreleased
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_EPISODE
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
 
@@ -28,7 +31,10 @@ object SearchFilters {
     /** The route of a page of results: the words, then the filter's name, none for All. */
     const val ROUTE = "search/{query}?filter={filter}"
 
-    /** The chips' filters by name. All is no filter, and has none. */
+    /**
+     * The chips' filters by name. All is no filter, and has none. Podcasts and Episodes after the others, as YouTube
+     * Music puts them, only with Unreleased.PODCASTS.
+     */
     private val NAMES = listOf(
         "songs" to FILTER_SONG,
         "videos" to FILTER_VIDEO,
@@ -36,7 +42,7 @@ object SearchFilters {
         "artists" to FILTER_ARTIST,
         "community_playlists" to FILTER_COMMUNITY_PLAYLIST,
         "featured_playlists" to FILTER_FEATURED_PLAYLIST,
-    )
+    ) + if (Unreleased.PODCASTS) listOf("podcasts" to FILTER_PODCAST, "episodes" to FILTER_EPISODE) else emptyList()
 
     /** The filter a route names, or null, All, for no name or one no chip has. */
     fun of(name: String?): YouTube.SearchFilter? = NAMES.firstOrNull { it.first == name }?.second

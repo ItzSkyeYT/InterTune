@@ -95,12 +95,14 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.GridThumbnailHeight
 import com.dd3boh.outertune.constants.ListItemHeight
 import com.dd3boh.outertune.constants.ListThumbnailSize
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.RecentActivityEntity
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.ui.component.PlayingIndicator
 import com.dd3boh.outertune.ui.component.PlayingIndicatorBox
 import com.dd3boh.outertune.ui.utils.SameTextSize
@@ -433,6 +435,8 @@ fun MediaMetadataListItem(
     preferredSize: Int,
     /** A song the adaptive queue put in that has not played yet: a small mark first among the badges. */
     isNew: Boolean = false,
+    /** A song Smart Shuffle put in (Unreleased.SMART_SHUFFLE): the same mark, said as its own to a screen reader. */
+    smartPick: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) = ListItem(
     title = mediaMetadata.title,
@@ -445,6 +449,8 @@ fun MediaMetadataListItem(
         // title, the menu and the drag handle stay where they always are.
         if (isNew) {
             Icon.NewPick()
+        } else if (smartPick) {
+            Icon.NewPick(stringResource(R.string.smart_shuffle_mark))
         }
         if (showLikedIcon) {
             // The like as stored, as it changes: a like from the queue's menu (#219) or the player's
@@ -549,7 +555,11 @@ fun YouTubeListItem(
     ListItem(
         title = item.title,
         subtitle = when (item) {
-            is SongItem -> joinByBullet(
+            // A podcast episode by when it came out and its show, as YouTube Music lists one (Unreleased.PODCASTS).
+            is SongItem -> if (Unreleased.PODCASTS && item.isEpisode) joinByBullet(
+                item.published,
+                item.artists.joinToString { it.name }
+            ) else joinByBullet(
                 item.artists.joinToString { it.name },
                 makeTimeString(item.duration?.times(1000L))
             )
@@ -669,7 +679,8 @@ fun YouTubeGridItem(
                             playerConnection.playQueue(
                                 ListQueue(
                                     title = item.title,
-                                    items = it
+                                    items = it,
+                                    smartList = SmartShuffle.albumList(item.id).takeIf { Unreleased.SMART_SHUFFLE },
                                 ),
                                 // The button only shows on an album.
                                 origin = PlayOrigin.ALBUM,
@@ -910,12 +921,15 @@ fun BoxScope.AlbumPlayButton(
 }
 
 object Icon {
-    /** A song the adaptive queue put in, the adaptive queue's own icon in the secondary colour. */
+    /**
+     * A song the adaptive queue put in, the adaptive queue's own icon in the secondary colour, and with [description] a
+     * song Smart Shuffle put in, which wears the same mark (Spotify marks its picks with a spark too).
+     */
     @Composable
-    fun NewPick() {
+    fun NewPick(description: String = stringResource(R.string.adaptive_pick_mark)) {
         Icon(
             imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = stringResource(R.string.adaptive_pick_mark),
+            contentDescription = description,
             tint = MaterialTheme.colorScheme.secondary,
             modifier = Modifier
                 .size(18.dp)

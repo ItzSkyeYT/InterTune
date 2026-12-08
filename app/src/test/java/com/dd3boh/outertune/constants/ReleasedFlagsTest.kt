@@ -201,9 +201,32 @@ class ReleasedFlagsTest {
             setOf(
                 "ui/screens/AlbumScreen.kt", "viewmodels/AlbumViewModel.kt",
                 "ui/screens/playlist/LocalPlaylistScreen.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt",
+                // A podcast's page has the playlist page's head, under its big cover with it (Unreleased.PODCASTS).
+                "ui/screens/podcast/PodcastScreen.kt",
             ),
             readers("COVER_PAGES"),
         )
+    }
+
+    @Test
+    fun `YouTube links stay in the debug app, read where links open and in the search`() {
+        // His word of 15 Nov 2026, built for 0.14 on his go of 7 Dec 2026: out of the previews testers get until he has
+        // seen it. Named here so that shipping it takes more than adding a name to the list above.
+        assertEquals(DEBUG_ONLY, flags["YOUTUBE_LINKS"])
+        assertFalse("YOUTUBE_LINKS" in inEveryBuild)
+        assertEquals(setOf("MainActivityUtils.kt", "ui/screens/search/SearchScreen.kt"), readers("YOUTUBE_LINKS"))
+        // Without it a link opens what it did (a web address that opens nothing or a room's invite in the search, nothing
+        // new; no time; a video YouTube Music doesn't carry, its line), the library's search keeps its rule, and the
+        // clipboard is never looked at.
+        assertWritten("MainActivityUtils.kt", "if (!Unreleased.YOUTUBE_LINKS) return false")
+        assertWritten("MainActivityUtils.kt", "val start = if (Unreleased.YOUTUBE_LINKS) YouTubeLink.startIn(uri.toString()) else null")
+        assertWritten("MainActivityUtils.kt", "if (Unreleased.YOUTUBE_LINKS) {")
+        assertWritten(
+            "ui/screens/search/SearchScreen.kt",
+            "if (Unreleased.YOUTUBE_LINKS && (YouTubeLink.notOpenedIn(it) != null || (togetherAvailable && RoomCode.inviteIn(it) != null))) {",
+        )
+        // The clipboard's row, its look included, only inside this check (CopiedLinkTest).
+        assertWritten("ui/screens/search/SearchScreen.kt", "if (Unreleased.YOUTUBE_LINKS) {")
     }
 
     // ---- what went on for 0.11.5 ----

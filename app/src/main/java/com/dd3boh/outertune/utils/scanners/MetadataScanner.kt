@@ -22,8 +22,10 @@ interface MetadataScanner {
      * Given a path to a file, extract necessary metadata.
      *
      * @param file Full file path
+     * @param rules how its artist and genre tags are read (TagNames), given with Unreleased.TAGS_KEEP_AMPERSAND on;
+     *   null cuts them as before (ArtistCredit.fromTag).
      */
-    suspend fun getAllMetadataFromFile(file: File): SongTempData
+    suspend fun getAllMetadataFromFile(file: File, rules: TagNames.Rules? = null): SongTempData
 }
 
 /**

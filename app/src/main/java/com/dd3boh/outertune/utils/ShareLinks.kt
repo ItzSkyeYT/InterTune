@@ -89,6 +89,15 @@ object ShareLinks {
         return ShareLink("https://music.youtube.com/watch?v=$id", page, caption(name, by))
     }
 
+    /**
+     * A video YouTube Music doesn't carry, opened from a link (LinkVideo, Unreleased.YOUTUBE_LINKS): its youtube.com
+     * link, where it lives, and no page, which looks for songs on the other services. So Share sends it with no question.
+     */
+    fun video(id: String, title: String, artists: List<String>): ShareLink {
+        val (name, by) = named(title, artists)
+        return ShareLink("https://www.youtube.com/watch?v=$id", null, caption(name, by))
+    }
+
     /** [link] is what the album is shared as today, kept as it is. */
     fun album(link: String, playlistId: String?, title: String, artists: List<String>): ShareLink {
         val (name, by) = named(title, artists)

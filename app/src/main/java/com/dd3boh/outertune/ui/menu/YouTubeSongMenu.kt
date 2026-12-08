@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
 import androidx.navigation.NavController
@@ -61,6 +62,7 @@ import com.dd3boh.outertune.ui.component.items.ListItem
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
 import com.dd3boh.outertune.ui.dialog.AddToQueueDialog
 import com.dd3boh.outertune.ui.dialog.ArtistDialog
+import com.dd3boh.outertune.utils.LinkVideo
 import com.dd3boh.outertune.utils.ShareLinks
 import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.utils.makeTimeString
@@ -86,7 +88,22 @@ fun YouTubeSongMenu(
     onDismiss: () -> Unit,
     /** Present on a recommendation card: (kind 1 song 2 artist, reason 1 ban 2 snooze). */
     onExclude: ((kind: Int, reason: Int) -> Unit)? = null,
+    /**
+     * Where a link with a time starts the song, in seconds (Unreleased.YOUTUBE_LINKS): Play says "Play from 1:30" in its
+     * own place and starts there. Play next, the queues and Download take the whole song.
+     */
+    startSeconds: Int? = null,
+    /**
+     * A video YouTube Music doesn't carry, made a song from YouTube's player answer (LinkVideo): no Start radio, which
+     * YouTube has none of for these, and Share sends its youtube.com link.
+     */
+    plainVideo: Boolean = false,
 ) {
+    // A podcast episode has its own menu (Unreleased.PODCASTS): played and marked, never liked or kept among the songs.
+    if (Unreleased.PODCASTS && song.isEpisode) {
+        EpisodeMenu(song.toMediaMetadata(), navController, onDismiss)
+        return
+    }
     val context = LocalContext.current
     val shareLink = rememberShareLink()
     val coroutineScope = rememberCoroutineScope()
@@ -112,6 +129,9 @@ fun YouTubeSongMenu(
     var showBlockArtist by rememberSaveable { mutableStateOf(false) }
     val blockable = remember(song.id) { blockChoices(song.artists) }
     val dontPlay = if (Unreleased.ARTIST_BLOCK) rememberDontPlay() else DontPlay.NONE
+    // A link's time, kept only when it falls inside the song: Play's own words say it.
+    val startMs = LinkVideo.playFromMs(startSeconds, song.duration)
+    val playFrom = if (startMs > 0) stringResource(R.string.play_from_time, makeTimeString(startMs)) else null
 
 
     ListItem(
@@ -177,24 +197,39 @@ fun YouTubeSongMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        GridMenuItem(
-            icon = Icons.Rounded.Radio,
-            title = R.string.start_radio
-        ) {
-            playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true, radioAsked = true)
-            onDismiss()
+        // YouTube has no radio for a video YouTube Music doesn't carry.
+        if (!plainVideo) {
+            GridMenuItem(
+                icon = Icons.Rounded.Radio,
+                title = R.string.start_radio
+            ) {
+                playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()), isRadio = true, radioAsked = true)
+                onDismiss()
+            }
         }
         GridMenuItem(
             icon = Icons.Rounded.PlayArrow,
-            title = R.string.play
+            title = R.string.play,
+            label = playFrom,
         ) {
-            playerConnection.playQueue(
-                queue = ListQueue(
-                    title = song.title,
-                    items = listOf(song.toMediaMetadata())
-                ),
-                origin = PlayOrigin.MENU,
-            )
+            if (startMs > 0 && !playerConnection.roomListens.value && playerConnection.player.currentMediaItem?.mediaId == song.id) {
+                // Playing already, where loading it again would change nothing: there at once, its queue as it is. Not on a
+                // phone that only listens in a room, where the seek bar is off and Play asks to leave the room first: that
+                // goes the play's way below (PlayerConnection.playQueue).
+                playerConnection.player.seekTo(startMs)
+                playerConnection.player.playWhenReady = true
+            } else {
+                playerConnection.playQueue(
+                    queue = ListQueue(
+                        title = song.title,
+                        items = listOf(song.toMediaMetadata()),
+                        position = startMs,
+                    ),
+                    // From the list's own position, a link's time (QueueStart); from the top without one.
+                    shouldResume = startMs > 0,
+                    origin = PlayOrigin.MENU,
+                )
+            }
             onDismiss()
         }
         GridMenuItem(
@@ -269,7 +304,11 @@ fun YouTubeSongMenu(
             title = R.string.share
         ) {
             ActivityLog.note(context, database, song.id, SignalKind.SHARE)
-            shareLink(ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration ?: 0, song.album != null), onDismiss)
+            shareLink(
+                if (plainVideo) ShareLinks.video(song.id, song.title, song.artists.map { it.name })
+                else ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration ?: 0, song.album != null),
+                onDismiss,
+            )
         }
         // Beside Block artist, before it as the song comes before its artist, and after every item
         // anyone knows the place of (DontPlay).

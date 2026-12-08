@@ -338,6 +338,8 @@
     <string name="player_liquid_glass">Liquid glass</string>
     <string name="player_liquid_glass_description">Des panneaux de verre flottants pour la barre de navigation, le mini lecteur et les commandes, avec des couleurs plus riches derrière le lecteur.</string>
     <string name="player_liquid_glass_description_legacy">Des couleurs de pochette plus riches derrière l\'écran de lecture, et les onglets et le mini-lecteur flottent comme un dock. Le verre lui-même nécessite Android 13 ou plus récent</string>
+    <string name="glass_plain" translatable="false">Sans le verre</string>
+    <string name="glass_plain_description" translatable="false">Garde les panneaux flottants, mais opaques.</string>
     <string name="sleep_timer_fade">Fondu avant l\'arrêt</string>
     <string name="sleep_timer_fade_description">Baisse doucement le volume à la fin de la minuterie de sommeil, au lieu de couper net</string>
     <string name="sleep_timer_fade_duration">Durée du fondu</string>
@@ -3398,4 +3400,48 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- YouTube links (Unreleased.YOUTUBE_LINKS): held from translators, French beside the English. -->
+    <string name="copied_link" translatable="false">Lien copié</string>
+    <string name="play_from_time" translatable="false">Lire à partir de %1$s</string>
+    <string name="link_live_video" translatable="false">InterTune ne peut pas lire les vidéos en direct.</string>
+    <string name="link_not_started" translatable="false">Cette vidéo n\'a pas encore commencé.</string>
+    <string name="link_kind_not_opened" translatable="false">InterTune ne peut pas ouvrir ce type de lien.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators, French beside the English. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Épisodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d h %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d h</string>
+    <string name="podcast_time_left" translatable="false">Il reste %1$s</string>
+    <string name="podcast_played" translatable="false">Écouté</string>
+    <string name="podcast_mark_played" translatable="false">Marquer comme écouté</string>
+    <string name="podcast_mark_unplayed" translatable="false">Marquer comme non écouté</string>
+    <string name="podcast_go_to" translatable="false">Voir le podcast</string>
+    <string name="podcasts_empty" translatable="false">Les podcasts que vous ajoutez apparaissent ici.</string>
+    <string name="pin_not_for_episode" translatable="false">Pas pour un épisode de podcast</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (Unreleased.TAGS_KEEP_AMPERSAND): held from translators, French beside the English. -->
+    <string name="tag_names_split" translatable="false">Séparateurs d\'artistes</string>
+    <string name="tag_names_none" translatable="false">Aucun</string>
+    <string name="tag_names_feat" translatable="false">feat. et ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Vos fichiers sont réanalysés quand vous enregistrez.</string>
+    <string name="tag_names_keep_hint" translatable="false">Pour que %1$s reste un seul artiste, ajoutez-le à la liste « Ne jamais séparer ».</string>
+    <string name="tag_names_keep" translatable="false">Ne jamais séparer</string>
+    <string name="tag_names_keep_empty" translatable="false">Aucun nom pour l\'instant</string>
+    <string name="tag_names_keep_field" translatable="false">Nom de l\'artiste</string>
+    <string name="tag_names_add" translatable="false">Ajouter</string>
+    <string name="tag_names_remove" translatable="false">Retirer %1$s</string>
+    <string name="tag_names_rescan_start" translatable="false">Vos fichiers sont réanalysés avec les nouveaux réglages…</string>
+    <string name="tag_names_search_words" translatable="false">séparateur, esperluette, virgule, feat, séparer les artistes</string>
+    <!-- Smart Shuffle (Unreleased.SMART_SHUFFLE, #379): held from translators until he has approved the words, French beside the English. -->
+    <string name="smart_shuffle" translatable="false">Lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_explain" translatable="false">Appuyez encore une fois sur aléatoire quand une playlist ou un album joue, et des titres qui vont bien avec s\'ajoutent à la file d\'attente. Ils sont marqués, et votre playlist ne change pas.</string>
+    <string name="action_shuffle_smart" translatable="false">Lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_mark" translatable="false">Ajouté par la lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_keep" translatable="false">Ajouter à %1$s</string>
+    <string name="smart_shuffle_kept" translatable="false">Ajouté à %1$s</string>
+    <string name="smart_shuffle_keep_liked" translatable="false">Ajouter aux titres aimés</string>
+    <string name="smart_shuffle_kept_liked" translatable="false">Ajouté aux titres aimés</string>
+    <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
+    <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant. On réessaie au prochain titre.</string>
+    <string name="smart_shuffle_offline" translatable="false">Rien à ajouter tant que vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
 </resources>

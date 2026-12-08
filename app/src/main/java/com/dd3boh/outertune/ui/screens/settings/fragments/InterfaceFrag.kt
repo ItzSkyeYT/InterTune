@@ -200,7 +200,8 @@ fun ColumnScope.TabArrangementFrag() {
             addAll(enabled.map { it to true })
             addAll(
                 LibraryFilter.entries.filterNot { it in enabled }.map { it to false }
-                    .filterNot { it.first == LibraryFilter.ALL })
+                    // Podcasts is not arranged here yet: its chip is there whenever podcasts are.
+                    .filterNot { it.first == LibraryFilter.ALL || it.first == LibraryFilter.PODCASTS })
         }
     }
 

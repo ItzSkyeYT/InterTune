@@ -105,6 +105,12 @@ object SignalKind {
      * of YouTube Music's liked songs is not one: nothing was done on this phone.
      */
     const val UNLIKE = 17
+
+    /**
+     * A song Smart Shuffle put into a playlist's or an album's queue (Unreleased.SMART_SHUFFLE) began to play, one row a
+     * play. For the engine to tell its songs from the list's, read by nothing yet.
+     */
+    const val SMART_SHUFFLE_PICK = 18
 }
 
 /**

@@ -57,7 +57,9 @@ class LivingBlurTuneTest {
         // Ti-Die, #testers 21 Nov 2026: "this menu is liquid glassed even when liquid glass isn't on ... remove the blur
         // and the edge effects. The icons at the top tho and the "Three Colours/cover" segment can be normal material3 style".
         val tune = read("ui/screens/settings/fragments/LivingBlurTune.kt")
-        assertTrue(tune.contains("val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)"))
+        assertTrue(tune.contains("val liquidGlassOn by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)"))
+        // Nor while Liquid glass is drawn without the glass (Unreleased.GLASS_LAYOUT_PLAIN): the same plain panes.
+        assertTrue(tune.contains("val liquidGlass = liquidGlassOn && !LocalGlassPlain.current"))
         // Nothing of the picture is kept for glass that is not drawn.
         assertTrue(tune.contains("if (still || !liquidGlass) Modifier else Modifier.layerBackdrop(backdrop)"))
         val pane = tune.substringAfter("private fun Modifier.pane(").substringBefore("\n}")
