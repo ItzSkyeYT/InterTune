@@ -59,6 +59,8 @@ import com.dd3boh.outertune.ui.screens.YouTubeBrowseScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistAlbumsScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistItemsScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistScreen
+import com.dd3boh.outertune.ui.screens.podcast.PodcastScreen
+import com.zionhuang.innertube.pages.PodcastPage
 import com.dd3boh.outertune.ui.screens.artist.ArtistSongsScreen
 import com.dd3boh.outertune.ui.screens.library.FolderScreen
 import com.dd3boh.outertune.ui.screens.library.LibraryAlbumsScreen
@@ -274,8 +276,23 @@ fun NavGraphBuilder.appDestinations(
                     type = NavType.StringType
                 }
             )
-        ) {
-            ArtistScreen(navController, scrollBehavior)
+        ) { entry ->
+            // An episode's show stands as its artist, under its page's id (MPSP...): every link to that artist, the
+            // player's, the menus', a row's, opens the podcast's page (Unreleased.PODCASTS).
+            if (Unreleased.PODCASTS && PodcastPage.isPodcastId(entry.arguments?.getString("artistId"))) PodcastScreen(navController, scrollBehavior)
+            else ArtistScreen(navController, scrollBehavior)
+        }
+        if (Unreleased.PODCASTS) {
+            screen(
+                route = "podcast/{showId}",
+                arguments = listOf(
+                    navArgument("showId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) {
+                PodcastScreen(navController, scrollBehavior)
+            }
         }
         screen(
             route = "artist/{artistId}/songs",

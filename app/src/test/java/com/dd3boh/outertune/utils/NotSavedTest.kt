@@ -39,7 +39,7 @@ class NotSavedTest {
         val dialog = source("ui/dialog/AddToPlaylistDialog.kt")
         val pick = dialog.substringAfter("coroutineScope.launch(Dispatchers.IO) {").substringBefore("if (syncMode == SyncMode.RO)")
         assertTrue("catch (e: Exception) {\n                            NotSaved.say(context, e)" in pick)
-        val add = dialog.substringAfter("private fun addAndSay(").substringBefore("fun pushToYouTube(")
+        val add = dialog.substringAfter("internal fun addAndSay(").substringBefore("fun pushToYouTube(")
         assertTrue(Regex("""val written = try \{\s*database\.addSongToPlaylist\(playlist, ids\)\s*\} catch \(e: Exception\) \{\s*NotSaved\.say\(context, e\)""").containsMatchIn(add))
     }
 }

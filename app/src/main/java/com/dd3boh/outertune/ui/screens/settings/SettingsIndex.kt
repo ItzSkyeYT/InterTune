@@ -115,6 +115,8 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_strict_file_name_title, R.string.scanner_strict_file_name_description, under = R.string.local_library_enable_title),
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_strict_file_paths_title, R.string.scanner_strict_file_paths_description, under = R.string.local_library_enable_title),
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_type_title, under = R.string.local_library_enable_title),
+    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_split, under = R.string.local_library_enable_title, words = listOf(R.string.tag_names_search_words), there = Unreleased.TAGS_KEEP_AMPERSAND),
+    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_keep, under = R.string.local_library_enable_title, words = listOf(R.string.tag_names_search_words), there = Unreleased.TAGS_KEEP_AMPERSAND),
 
     // Look and feel
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.animations_title, R.string.animations_description, words = listOf(R.string.search_words_animations), there = Unreleased.ANIMATIONS_SWITCH),
@@ -128,6 +130,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // opened the tuner until 28 Nov 2026, when the sample's pencil took its place.
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_background_style, words = listOf(R.string.player_background_blur, R.string.player_background_living, R.string.player_background_gradient, R.string.player_living_colours, R.string.player_living_strength, R.string.player_living_smoothing, R.string.living_tune_open)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_liquid_glass, R.string.player_liquid_glass_description, words = listOf(R.string.search_words_glass)),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.glass_plain, R.string.glass_plain_description, under = R.string.player_liquid_glass, there = Unreleased.GLASS_LAYOUT_PLAIN),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_glass_intensity, under = R.string.player_liquid_glass),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_buttons_style, R.string.player_buttons_style_description),
     // The three-dots button's Top and Bottom had a row of their own until 28 Nov 2026: it is moved in Pinned buttons
@@ -160,6 +163,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_use, words = listOf(R.string.battery_use_full, R.string.battery_use_balanced, R.string.battery_use_saver, R.string.search_words_battery_use), there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_follow_phone, R.string.battery_follow_phone_description, under = R.string.battery_use, there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.adaptive_queue, words = listOf(R.string.search_words_radio)),
+    SettingEntry(Tour.ROUTE_PLAYER, R.string.smart_shuffle, there = Unreleased.SMART_SHUFFLE),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.transition_fade, R.string.transition_fade_description, words = listOf(R.string.search_words_crossfade)),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.transition_fade_length, under = R.string.transition_fade),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.crossfade, there = Unreleased.CROSSFADE),

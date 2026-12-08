@@ -27,6 +27,11 @@ val LivingSmoothingKey = floatPreferencesKey("livingBlurSmoothing")
 /** What it is coloured from: a LivingColours. */
 val LivingColoursKey = stringPreferencesKey("livingBlurColours")
 val PlayerLiquidGlassKey = booleanPreferencesKey("playerLiquidGlass")
+/**
+ * Liquid glass's layout drawn without the glass, the switch under it (Unreleased.GLASS_LAYOUT_PLAIN). Off by default.
+ * Stored under the name his Preview's own switch has had since 23 Nov 2026 (glassLayoutSolid), so his choice is kept.
+ */
+val GlassLayoutPlainKey = booleanPreferencesKey("glassLayoutSolid")
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 /** The Animations switch, on by default: off, nothing in the app animates (Animations). */
@@ -490,6 +495,19 @@ val ScannerImplKey = stringPreferencesKey("scannerImpl")
 val ScannerStrictFilePathsKey = booleanPreferencesKey("scannerStrictFilePaths")
 val ScannerStrictExtKey = booleanPreferencesKey("scannerStrictExt")
 val LookupYtmArtistsKey = booleanPreferencesKey("lookupYtmArtists")
+/**
+ * Where a local file's artist tag of one value is cut (TagNames, Unreleased.TAGS_KEEP_AMPERSAND): the marks ticked
+ * under Split artists at, a space between ("; feat"). Never set means TagNames' defaults; empty, nothing ticked.
+ */
+val TagSplitMarksKey = stringPreferencesKey("tagSplitMarks")
+/** The artist names never cut, one a line (TagNames, Never split). */
+val TagKeepWholeKey = stringPreferencesKey("tagKeepWhole")
+/**
+ * A full rescan owed by a save of either of the two above, its moment (TagNames.owedAfter): a file is read again only
+ * at a full rescan. Removed by the full rescan that read it before the settings, once that has been through every
+ * file (TagNames.rescanDone); until then the Local media page runs one, and so does the scan at launch.
+ */
+val TagRescanOwedKey = longPreferencesKey("tagRescanOwed")
 
 val ScanPathsKey = stringPreferencesKey("inclScanPaths") // previously "scanPaths"
 val ExcludedScanPathsKey = stringPreferencesKey("exclScanPaths") // previously "excludedScanPaths"
@@ -648,6 +666,9 @@ val PlaylistSortTypeKey = stringPreferencesKey("playlistSortType")
 val PlaylistSortDescendingKey = booleanPreferencesKey("playlistSortDescending")
 val LibrarySortTypeKey = stringPreferencesKey("librarySortType")
 val LibrarySortDescendingKey = booleanPreferencesKey("librarySortDescending")
+/** Library's Podcasts chip (Unreleased.PODCASTS), its own: Date added or Name, never the sort of the whole Library. */
+val PodcastSortTypeKey = stringPreferencesKey("podcastSortType")
+val PodcastSortDescendingKey = booleanPreferencesKey("podcastSortDescending")
 val ArtistSongSortTypeKey = stringPreferencesKey("artistSongSortType")
 val ArtistSongSortDescendingKey = booleanPreferencesKey("artistSongSortDescending")
 
@@ -1004,6 +1025,24 @@ val PlaybackAuthModeKey = stringPreferencesKey("playbackAuthMode")
 
 /** Whether the unwatched end of the queue re-plans itself. See [AdaptiveQueueMode]. */
 val AdaptiveQueueModeKey = stringPreferencesKey("adaptiveQueueMode")
+
+/**
+ * Smart Shuffle (Unreleased.SMART_SHUFFLE): its switch under Player and audio, off when absent. On, the shuffle button
+ * has a third step while a playlist or an album plays. See playback/SmartShuffle.kt.
+ */
+val SmartShuffleKey = booleanPreferencesKey("smartShuffle")
+
+/** Smart Shuffle's marks, as SmartShuffleMarks writes them: the list each queue was started from. */
+val SmartShuffleListsKey = stringSetPreferencesKey("smartShuffleLists")
+
+/** Smart Shuffle's marks: the run of each queue it is on in. */
+val SmartShuffleOnKey = stringSetPreferencesKey("smartShuffleOn")
+
+/** Smart Shuffle's marks: the songs it put into each queue's run. */
+val SmartShufflePicksKey = stringSetPreferencesKey("smartShufflePicks")
+
+/** Smart Shuffle's marks: each list's Not this one, the newest 300. */
+val SmartShuffleNotThisKey = stringSetPreferencesKey("smartShuffleNotThis")
 
 /**
  * Whether the audio chain runs in 32 bit float rather than 16 bit integer.

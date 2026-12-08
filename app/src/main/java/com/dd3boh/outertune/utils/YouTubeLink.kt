@@ -85,9 +85,72 @@ sealed interface YouTubeLink {
          * taken for the address, which it is not, and nothing opened and nothing was said.
          */
         fun parse(text: String, sharePages: List<String> = AddressBook.sharePages): YouTubeLink? {
-            val whole = text.trim()
-            return address(whole, sharePages)
-                ?: LINK_IN_TEXT.findAll(whole).firstNotNullOfOrNull { address(it.value.trimEnd(*SENTENCE_END), sharePages) }
+            return candidates(text).firstNotNullOfOrNull { address(it, sharePages) }
+        }
+
+        /** What [parse] tries, in its order: the whole text, then each web address in it. */
+        private fun candidates(text: String): Sequence<String> = sequenceOf(text.trim()) + addressesIn(text)
+
+        /** The web addresses in [text], in their order, each without the end of a sentence after it. */
+        fun addressesIn(text: String): Sequence<String> = LINK_IN_TEXT.findAll(text.trim()).map { it.value.trimEnd(*SENTENCE_END) }
+
+        /**
+         * Where the link [parse] opens in [text] starts the video, in seconds (Unreleased.YOUTUBE_LINKS): YouTube's t= (90,
+         * 90s, 1m30s, 1h2m3s), the start= of a video in another site's page, time_continue=, or YouTube's own #t=. Only on
+         * YouTube's hosts, youtu.be and the YouTube app's links: on the share page #t= is the song's name, and the app's own
+         * links carry no time. Null with no time, a time of 0, one that is no time, or one over a day.
+         */
+        fun startIn(text: String, sharePages: List<String> = AddressBook.sharePages): Int? =
+            candidates(text).firstOrNull { address(it, sharePages) != null }?.let(::timeOn)
+
+        /** The first web address in [text], found as [parse] finds them, or null. */
+        fun webAddressIn(text: String): String? = addressesIn(text).firstOrNull()
+
+        /**
+         * The web address in [text] that the app opens nothing for (Unreleased.YOUTUBE_LINKS): a channel's @handle, a YouTube
+         * search, another site's page, which is told so and never searched as words. Null with none, and for the app's own
+         * site ([ownPages]: the share page's and the rooms' hosts, with or without www.), whose links it opens itself.
+         */
+        fun notOpenedIn(text: String, ownPages: List<String> = AddressBook.sharePages + AddressBook.roomPages): String? {
+            val address = webAddressIn(text) ?: return null
+            val host = hostOf(address) ?: return address
+            return address.takeIf { ownPages.mapNotNull(::hostOf).none { site -> host == site || host == "www.$site" } }
+        }
+
+        private fun hostOf(address: String): String? = runCatching { URI(address).host?.lowercase() }.getOrNull()
+
+        /** The longest start a link can ask for: a day. */
+        private const val MAX_START_S = 24 * 60 * 60
+
+        /** A time as YouTube writes one in a link: 90, 90s, 1m30s, 1h2m3s. */
+        private val TIME = Regex("""(?:(\d{1,6})h)?(?:(\d{1,6})m)?(?:(\d{1,6})s?)?""")
+
+        /** The time [text], one address, asks to start at: see [startIn]. */
+        private fun timeOn(text: String): Int? {
+            val uri = runCatching { URI(text) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase()
+            if (scheme in APP_SCHEMES) {
+                // vnd.youtube:<id>?t=90, or a YouTube address after the scheme.
+                val part = uri.rawSchemeSpecificPart.orEmpty().removePrefix("//")
+                val id = part.substringBefore('?').substringBefore('&').substringBefore('#').substringBefore('/')
+                if (id.matches(VIDEO_ID)) return timeIn(part.substring(id.length).trimStart('?', '&'), uri.rawFragment)
+                return if ('/' in part) timeOn("https://$part") else null
+            }
+            if (scheme != "http" && scheme != "https") return null
+            val host = uri.host?.lowercase() ?: return null
+            if (host != SHORT_HOST && host !in HOSTS) return null
+            return timeIn(uri.rawQuery, uri.rawFragment)
+        }
+
+        /** The time in a link's query, else in its fragment, YouTube's #t=1m30s. */
+        private fun timeIn(query: String?, fragment: String?): Int? {
+            val keys = pairs(query).toMap()
+            val asked = keys["t"] ?: keys["start"] ?: keys["time_continue"] ?: pairs(fragment).toMap()["t"] ?: return null
+            val parts = TIME.matchEntire(asked.trim().lowercase())?.groupValues ?: return null
+            if (parts.drop(1).all { it.isEmpty() }) return null
+            val (hours, minutes, seconds) = parts.drop(1).map { it.toLongOrNull() ?: 0L }
+            val total = hours * 3600 + minutes * 60 + seconds
+            return total.takeIf { it in 1..MAX_START_S }?.toInt()
         }
 
         /** What one address opens, or null. */

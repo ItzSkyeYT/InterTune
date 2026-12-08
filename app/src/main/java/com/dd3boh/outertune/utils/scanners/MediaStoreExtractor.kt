@@ -9,7 +9,7 @@ class MediaStoreExtractor : MetadataScanner {
      *
      * @param file Full file path
      */
-    override suspend fun getAllMetadataFromFile(file: File): SongTempData {
+    override suspend fun getAllMetadataFromFile(file: File, rules: TagNames.Rules?): SongTempData {
         throw IllegalStateException("MediaStore scanner does not use the advanced tag extractor")
     }
 }

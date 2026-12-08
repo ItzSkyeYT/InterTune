@@ -13,6 +13,7 @@ import com.dd3boh.outertune.db.daos.AlbumsDao
 import com.dd3boh.outertune.db.daos.ArtistsDao
 import com.dd3boh.outertune.db.daos.PlaylistsDao
 import com.dd3boh.outertune.db.daos.ListenDao
+import com.dd3boh.outertune.db.daos.PodcastsDao
 import com.dd3boh.outertune.db.daos.QueueDao
 import com.dd3boh.outertune.db.daos.SongsDao
 import com.dd3boh.outertune.db.entities.AlbumArtistMap
@@ -47,7 +48,7 @@ import com.zionhuang.innertube.pages.AlbumPage
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao, ListenDao {
+interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao, ListenDao, PodcastsDao {
 
     @Transaction
     @Query(RecommendationSql.QUICK_PICKS)
@@ -93,7 +94,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
      * log, the listen log and its signals, what Quick picks showed, what the engine learned from
      * it (its weights go back to their priors the next time it runs), and the play counts Keep
      * listening and every play-count sort read. Without them, Keep listening would go on picking
-     * artists from plays this erased.
+     * artists from plays this erased. And the podcast episodes' places, how far each was heard
+     * and when it was played (Unreleased.PODCASTS; the podcasts added to the library stay).
      */
     @Transaction
     fun clearListenHistory() {
@@ -104,6 +106,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
         clearRowBuilds()
         clearEngineWeights()
         clearPlayCounts()
+        clearEpisodes()
     }
 
     @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")

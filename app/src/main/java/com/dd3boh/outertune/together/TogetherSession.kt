@@ -278,7 +278,7 @@ class TogetherSession(
     private val lockSettlesAt = if (owner && this.roomLock.locked) startedAt + RoomLock.SETTLE_MS else 0L
 
     /** The owner's answers to the phones it does not let in, and those it told its person about (refuse). */
-    private val lockAnswers = DoorAnswers()
+    private val lockAnswers = LockedOutReplies()
     private val knocked = mutableSetOf<String>()
     private val pool = RelayPool(
         urls = relays,

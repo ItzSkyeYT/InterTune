@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.playback.SmartShuffle
 
 /**
  * What a screen reader says for the player's own buttons, which are pictures with nothing
@@ -42,6 +43,13 @@ internal fun seekForwardName(): String = stringResource(androidx.media3.session.
 @Composable
 internal fun shuffleName(on: Boolean): String =
     stringResource(if (on) R.string.action_shuffle_on else R.string.action_shuffle_off)
+
+/** The same with Smart Shuffle's third step (Unreleased.SMART_SHUFFLE): "Smart Shuffle on". */
+@Composable
+internal fun shuffleName(step: SmartShuffle.Step): String = when (step) {
+    SmartShuffle.Step.SMART -> stringResource(R.string.action_shuffle_smart)
+    else -> shuffleName(step != SmartShuffle.Step.OFF)
+}
 
 /** Repeat as it stands: off, the queue, or the one song. */
 @Composable

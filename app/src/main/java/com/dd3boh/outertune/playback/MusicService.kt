@@ -153,6 +153,11 @@ import com.dd3boh.outertune.engine.ListenLog
 import com.dd3boh.outertune.engine.TagFit
 import com.dd3boh.outertune.engine.SongTags
 import com.dd3boh.outertune.constants.AdaptiveQueueModeKey
+import com.dd3boh.outertune.constants.SmartShuffleKey
+import com.dd3boh.outertune.constants.SmartShuffleListsKey
+import com.dd3boh.outertune.constants.SmartShuffleNotThisKey
+import com.dd3boh.outertune.constants.SmartShuffleOnKey
+import com.dd3boh.outertune.constants.SmartShufflePicksKey
 import com.dd3boh.outertune.constants.EqualizerEnabledKey
 import com.dd3boh.outertune.constants.EqualizerGainsKey
 import com.dd3boh.outertune.constants.AdaptiveQueueMode
@@ -250,6 +255,7 @@ import com.dd3boh.outertune.playback.ListenReporting.AddressFrom
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
+import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.AfterRoom
 import com.dd3boh.outertune.together.listensOnly
 import com.dd3boh.outertune.together.RoomListen
@@ -312,6 +318,7 @@ import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.BrowseEndpoint
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.WatchEndpoint
+import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 import dagger.hilt.android.AndroidEntryPoint
 import io.ktor.client.plugins.ResponseException
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
@@ -424,6 +431,18 @@ class MusicService : MediaLibraryService(),
 
     @Inject
     lateinit var database: MusicDatabase
+
+    /**
+     * The podcast episodes this service knows and their places (Unreleased.PODCASTS): never asked without the flag.
+     * Every change for an episode reads [episode].
+     */
+    val episodes by lazy { Episodes(database) }
+
+    /**
+     * Whether [mediaId] is a podcast episode: its list said so ([metadata]), its stream's answer did, or it has a place
+     * (Episodes). Asked only behind Unreleased.PODCASTS. Reads no player, so any thread may ask.
+     */
+    private fun episode(mediaId: String, metadata: MediaMetadata? = null): Boolean = episodes.isEpisode(mediaId, metadata)
 
     /**
      * Lives exactly as long as this instance, and onDestroy cancels it. Every settings observer
@@ -1081,6 +1100,8 @@ class MusicService : MediaLibraryService(),
             val closed = field && !value
             field = value
             if (closed) scope.launch { askAgainAfterSheet() }
+            // Smart Shuffle's pass held back while it was open, the same way.
+            if (closed && Unreleased.SMART_SHUFFLE) scope.launch { smartAgainAfterSheet() }
         }
 
     /**
@@ -1511,6 +1532,8 @@ class MusicService : MediaLibraryService(),
         super.onCreate()
         isRunning = true
         instance = WeakReference(this)
+        // The episodes' places, read once on the database's thread, so a change of song reads nothing (Episodes).
+        if (Unreleased.PODCASTS) episodes.load()
         // For the guard of a media button's start from outside the app: Android's time for the first
         // start of a service created with its process has run since the process began
         // (MediaButtonStart.sinceStart). The app's own starts carry the moment they were handed on.
@@ -1682,6 +1705,8 @@ class MusicService : MediaLibraryService(),
                             // A change far from the end forced on every pair while its file is there: the debug app only, for trying the engine.
                             entryTrial = { if (BuildConfig.BUILD_TYPE == "debug") EntryTrial.read(java.io.File(filesDir, EntryTrial.FILE)) else null },
                             loadAhead = { on -> automixLoadControl?.ahead = on },
+                            // A change into or out of a podcast episode is a plain cut (Unreleased.PODCASTS).
+                            episode = { id -> Unreleased.PODCASTS && episode(id) },
                             // This phone's pace for far changes, kept between starts in a few lines of its own.
                             loadPace = { AutomixPace.read(filesDir) },
                             savePace = { pace -> AutomixPace.write(filesDir, pace) },
@@ -2264,6 +2289,13 @@ class MusicService : MediaLibraryService(),
                     // Switched off: nothing waiting, held back or being worked out changes a radio after that.
                     if (!mode.isOn) dropPasses()
                 }
+            // Smart Shuffle: its switch, and a listening room, which keeps the shuffle button's two steps.
+            if (Unreleased.SMART_SHUFFLE) {
+                dataStore.data.map { it[SmartShuffleKey] ?: false }.distinctUntilChanged()
+                    .collectLatest(scope) { on -> smartSwitchChanged(on) }
+                together.map { it != null }.distinctUntilChanged()
+                    .collectLatest(scope) { inRoom -> if (inRoom) smartLeftForRoom() }
+            }
             // NewPipe's player script fetched a few seconds after the start, on a network that
             // costs nothing: see Warmup.
             scope.launch(Dispatchers.IO + SilentHandler) {
@@ -2794,6 +2826,14 @@ class MusicService : MediaLibraryService(),
             if (existing == null) insert(mediaMetadata.copy(duration = duration))
             else if (existing == -1 && duration != -1) setSongDuration(mediaId, duration)
         }
+        // A podcast episode (Unreleased.PODCASTS): its length and its row, and no similar songs from Last.fm or
+        // ListenBrainz and no related lookup. It is recommended from nothing, and with nothing.
+        if (Unreleased.PODCASTS && (episode(mediaId, mediaMetadata) ||
+                playbackData?.videoDetails?.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE)
+        ) {
+            if (duration != -1) recoverySettled.add(mediaId)
+            return
+        }
         // Last.fm's similar tracks, when similar songs come from Both or Last.fm only. Asked first
         // because YouTube's lookup below returns early when it fails, and the two do not depend on
         // each other. YouTube's is still fetched either way: Quick picks and the version links
@@ -2826,6 +2866,8 @@ class MusicService : MediaLibraryService(),
             val related = relatedPage.songs
                 .distinctBy { it.id }
                 .filterNot { it.id == mediaId || SongVersions.isVersionOf(it.title, seedTitle) }
+                // Never an episode (Unreleased.PODCASTS): this list is what Quick picks is built from.
+                .filterNot { Unreleased.PODCASTS && it.isEpisode }
             database.transaction {
                 // Checked again here, on the serial transaction executor, so two lookups that
                 // raced past the check above still write the list once. The in-flight set stops
@@ -2865,33 +2907,43 @@ class MusicService : MediaLibraryService(),
      */
     fun toggleLibrary(shown: String? = null) {
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }?.let {
-                // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
-                if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
-                update(it.toggleLibrary())
-            }
+            (shown ?: currentSong.value?.song?.id)?.let { songRow(it) }
+                // An episode is kept in its podcast, not among the songs (Unreleased.PODCASTS): the library button puts
+                // none in, and one put in before podcasts came still comes out.
+                ?.takeUnless { Unreleased.PODCASTS && it.inLibrary == null && episode(it.id) }
+                ?.let {
+                    // Out of the library takes the like with it: an unlike, recorded before the write (0.13.5).
+                    if (it.inLibrary != null) ActivityLog.unlikeNow(this@MusicService, this, it.id)
+                    update(it.toggleLibrary())
+                }
         }
     }
 
     /** See [toggleLibrary] for [shown]. The widget's heart comes here too, naming the song it shows. */
     fun toggleLike(shown: String? = null) {
         database.query {
-            (shown ?: currentSong.value?.song?.id)?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
-                // A like is the clearest thing anyone says by pressing something, so the far end of
-                // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
-                // puts nothing in, even in the second a pass waits.
-                if (song.id == currentSong.value?.song?.id) {
-                    val liked = song.liked
-                    scope.launch {
-                        // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
-                        // queue takes nothing from it (WhoAdded).
-                        if (roomTeaches(song.id) == false) return@launch
-                        if (liked) heard.liked(song.id) else heard.unliked(song.id)
-                        adaptiveChanged()
-                        if (liked) replanQueueTail(strong = true, like = true)
+            // An episode is played and marked, never liked (Unreleased.PODCASTS): the player's hearts and menu, the
+            // notification, the car and the widget give it none, and a like it had before podcasts came can still be
+            // taken back. That teaches the queue nothing either.
+            val anEpisode = Unreleased.PODCASTS && (shown ?: currentSong.value?.song?.id)?.let { episode(it) } == true
+            (shown ?: currentSong.value?.song?.id)
+                ?.takeUnless { anEpisode && songRow(it)?.liked != true }
+                ?.let { turnLike(it, downloadUtil, context = this@MusicService) }?.let { song ->
+                    // A like is the clearest thing anyone says by pressing something, so the far end of
+                    // the queue gets the reach a skip gets, and two picks like the song. Taken back, it
+                    // puts nothing in, even in the second a pass waits.
+                    if (song.id == currentSong.value?.song?.id && !anEpisode) {
+                        val liked = song.liked
+                        scope.launch {
+                            // A song someone else put in a listening room's queue: the like is kept in Liked songs, and the
+                            // queue takes nothing from it (WhoAdded).
+                            if (roomTeaches(song.id) == false) return@launch
+                            if (liked) heard.liked(song.id) else heard.unliked(song.id)
+                            adaptiveChanged()
+                            if (liked) replanQueueTail(strong = true, like = true)
+                        }
                     }
                 }
-            }
         }
     }
 
@@ -2998,6 +3050,9 @@ class MusicService : MediaLibraryService(),
                     // failed, never gets here and leaves the queue that plays as it was.
                     beforeStart = { if (Unreleased.AUTOMIX_EDITOR) linkMixQueue((queue as? ListQueue)?.mixPlaylistId) },
                     neverHeard = NeverHeardQueue.isPick(playOrigin, discoverRow),
+                    // Smart Shuffle: the queue linked to the list it came from, or to none, and on in its run when a
+                    // song was picked from a list while it showed; before the first song starts, as Mix's link.
+                    smartStart = { keep -> if (Unreleased.SMART_SHUFFLE) linkSmartQueue((queue as? ListQueue)?.smartList, keep) },
                 )
             } catch (e: Exception) {
                 reportException(e)
@@ -3169,6 +3224,9 @@ class MusicService : MediaLibraryService(),
         override val shuffleOn: Boolean
             get() = if (activePlayer.currentMediaItem != null) activePlayer.shuffleModeEnabled
             else queueBoard.getCurrentQueue()?.shuffled == true
+
+        override val smartShuffleOn: Boolean
+            get() = Unreleased.SMART_SHUFFLE && smartOn.value
 
         override fun playNextWaiting(): PlayNextWaiting.Taken? {
             if (!Unreleased.PLAY_NEXT_STAYS) return null
@@ -3674,6 +3732,8 @@ class MusicService : MediaLibraryService(),
         if (!currentQueue.shuffled) {
             queueBoard.shuffleCurrent()
         } else {
+            // Smart Shuffle's songs leave with the shuffle, from whatever turned it off (SmartShuffle.off).
+            if (Unreleased.SMART_SHUFFLE) smartOff(currentQueue, unshuffling = true)
             queueBoard.unShuffleCurrent()
         }
         queueBoard.setCurrQueue()
@@ -3737,6 +3797,15 @@ class MusicService : MediaLibraryService(),
                     heard.offer(saved)
                     if (saved.isNotEmpty()) Log.d(TAG, "Adaptive queue: ${saved.size} runs read back, waiting for their queue to play")
                 }
+            }
+            // Smart Shuffle's marks, read back once a process for the queues restored: they come back marked, and on.
+            if (Unreleased.SMART_SHUFFLE && !smartMarksRead) {
+                smartMarksRead = true
+                val read = SmartShuffleMarks.decode(
+                    dataStore[SmartShuffleListsKey], dataStore[SmartShuffleOnKey], dataStore[SmartShufflePicksKey], dataStore[SmartShuffleNotThisKey],
+                )
+                val alive = queueBoard.masterQueues.mapTo(HashSet()) { it.id }
+                withContext(Dispatchers.Main) { smartMarks = read.alive(alive) }
             }
             qbInit.value = true
             // The queue just restored decides whether the sheet folds its far end away, and
@@ -4493,6 +4562,10 @@ class MusicService : MediaLibraryService(),
                     )
                 )
             }
+            // The stream's answer, when it says what it is, before any sound (Unreleased.PODCASTS): an episode reached from
+            // a radio, a link or Home is then known as one from its first moment. Not every client's answer carries it;
+            // an episode's own metadata says so on its way to the player too (Episodes.says, onMediaItemTransition).
+            if (Unreleased.PODCASTS && playbackData.videoDetails?.musicVideoType == MUSIC_VIDEO_TYPE_PODCAST_EPISODE) episodes.know(mediaId)
             recoverWhenPlaying(mediaId, playbackData)
 
             // The developer's "Stream over SABR only": the same answer over SABR instead of its
@@ -4904,6 +4977,7 @@ class MusicService : MediaLibraryService(),
     fun refreshAdaptiveTail() {
         adaptiveTailActive.value = adaptiveQueueMode.isOn && queueBoard.getCurrentQueue()?.playlistId != null
         refreshMix()
+        refreshSmart()
     }
 
     /**
@@ -5687,6 +5761,572 @@ class MusicService : MediaLibraryService(),
         adaptivePicks.value = ahead
         heard.note?.let { if (!AdaptiveNote.stands(it, ahead, heard.played)) heard.note = null }
         adaptiveNote.value = heard.note
+    }
+
+    // ---- Smart Shuffle (Unreleased.SMART_SHUFFLE, playback/SmartShuffle.kt): the shuffle button's third step while a
+    // playlist or an album plays, which mixes songs that fit into its queue. Asked for on the main thread, read and
+    // planned on the adaptive queue's thread, put in on the main thread with the adaptive queue's own edits
+    // (QueueBoard.applyAdaptive), each checked against the song it was planned beside. Nothing here writes a playlist:
+    // only the plus in the queue sheet does, the listener's tap.
+
+    /** Its switch under Player and audio, off until turned on. Main thread. */
+    private var smartSwitch = false
+
+    /** What it keeps (SmartShuffleMarks): each queue's list, the runs it is on in, their songs, each list's Not this one. Main thread. */
+    private var smartMarks = SmartShuffleMarks()
+
+    /** The marks were read back once in this process ([initQueue]). */
+    private var smartMarksRead = false
+
+    /** Smart Shuffle is on in the run of the queue playing: the shuffle buttons' third look. */
+    val smartOn = MutableStateFlow(false)
+
+    /** The list the queue playing was started from (SmartShuffle's keys), which its plus keeps a song in; null for none. */
+    val smartList = MutableStateFlow<String?>(null)
+
+    /** Its songs in the queue playing, by id: marked in the queue sheet, each with a plus and a minus. */
+    val smartPicks = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Why its last pass found nothing to mix in, for the queue sheet's line; null once one did, and while it is off. */
+    internal val smartNothing = MutableStateFlow<SmartShuffle.NoneWhy?>(null)
+
+    /**
+     * Its song that was playing as it went off, and the queue it is in: that song plays to its end and leaves the queue
+     * then ([smartAfterSongChange]). Main thread.
+     */
+    private var smartLeaving: Pair<Long, MediaMetadata>? = null
+
+    /** The pass waiting out its second or being worked out, and whether the listener asked for its songs. Main thread. */
+    private var smartPassJob: Job? = null
+    private var smartPassAsked = false
+
+    /** A pass the open queue sheet held back, asked for again once it closes. Main thread. */
+    private var smartPassWaiting = false
+
+    /** The marks are written in order, the newest last. */
+    private val smartSaveDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+    /** The seeds' lists read in a run, by seed, the run, the seeds whose radio page it asked for, and when the last was. Adaptive dispatcher only. */
+    private var smartListsRun: String? = null
+    private val smartListsRead = HashMap<String, SmartShuffle.Lists>()
+    private val smartPagesAsked = HashSet<String>()
+    private var smartLastPageAt = 0L
+
+    /** The flows from the queue playing, its list, its run and the marks, as they are now. Main thread. */
+    private fun refreshSmart() {
+        if (!Unreleased.SMART_SHUFFLE) return
+        val q = queueBoard.getCurrentQueue()
+        val on = q != null && smartSwitch && smartMarks.isOn(q.id, q.runId)
+        smartOn.value = on
+        smartList.value = q?.let { smartMarks.lists[it.id] }
+        val picks = q?.let { smartMarks.picksOf(it.id, it.runId) }.orEmpty()
+        smartPicks.value = if (q == null || picks.isEmpty()) emptySet() else q.queue.mapNotNullTo(HashSet()) { s -> s.id.takeIf { it in picks } }
+        if (!on) smartNothing.value = null
+    }
+
+    /** The marks as they are now into the settings, so that a queue restored after a restart keeps them. Main thread. */
+    private fun saveSmartMarks() {
+        val encoded = smartMarks.encode()
+        scope.launch(smartSaveDispatcher) {
+            runCatching {
+                dataStore.edit {
+                    it[SmartShuffleListsKey] = encoded.lists
+                    it[SmartShuffleOnKey] = encoded.on
+                    it[SmartShufflePicksKey] = encoded.picks
+                    it[SmartShuffleNotThisKey] = encoded.notThis
+                }
+            }.onFailure { Log.w(TAG, "Smart Shuffle: could not keep its marks", it) }
+        }
+    }
+
+    /** Whether the player holds [order], song for song. Main thread. */
+    private fun playerHolds(order: List<MediaMetadata>): Boolean {
+        val player = activePlayer
+        if (player.currentMediaItem == null || player.mediaItemCount != order.size) return false
+        return order.indices.all { i -> runCatching { player.getMediaItemAt(i).mediaId }.getOrNull() == order[i].id }
+    }
+
+    /**
+     * The queue a tap has just started is linked to [list], the list it came from, or to none when that is null, and
+     * Smart Shuffle is on in its run only when [keep], a song picked out of a list while it showed, and only where the
+     * tap could have turned it on ([smartOfferedFor]): a song picked from an album of three keeps shuffle and leaves
+     * Smart Shuffle behind, as the button would never have offered it there. A song of its own left to leave another
+     * queue leaves it now. Main thread.
+     */
+    private fun linkSmartQueue(list: String?, keep: Boolean) {
+        if (!Unreleased.SMART_SHUFFLE) return
+        val q = queueBoard.getCurrentQueue() ?: return
+        smartLeaving?.let { (queueId, song) ->
+            smartLeaving = null
+            queueBoard.getAllQueues().firstOrNull { it.id == queueId && it !== q }?.let { queueBoard.takeOut(it, listOf(song)) }
+            smartMarks = smartMarks.unpicked(queueId, listOf(song.id))
+        }
+        val alive = queueBoard.getAllQueues().mapTo(HashSet()) { it.id }
+        // A run just begun has no songs of Smart Shuffle's yet: every song is the listener's.
+        val keepOn = keep && smartOfferedFor(q, list, picks = emptySet())
+        smartMarks = smartMarks.started(q.id, q.runId, list, keepOn = keepOn, alive = alive)
+        smartNothing.value = null
+        saveSmartMarks()
+        refreshSmart()
+        // Kept on: its first songs go in as the list starts.
+        if (smartMarks.isOn(q.id, q.runId)) askSmartPass(asked = true)
+    }
+
+    /** Whether a tap on shuffle offers the third step now (SmartShuffle.offered). Main thread. */
+    fun smartShuffleOffered(): Boolean {
+        if (!Unreleased.SMART_SHUFFLE) return false
+        val q = queueBoard.getCurrentQueue() ?: return false
+        return smartOfferedFor(q, smartMarks.lists[q.id], smartMarks.picksOf(q.id, q.runId))
+    }
+
+    /**
+     * SmartShuffle.offered for [q], linked to [list], whose songs but [picks] are the listener's: the switch on, a list
+     * of [SmartShuffle.MIN_SONGS] of them or more, no room and no cast. One rule for the tap and for a pick that would
+     * keep it on ([linkSmartQueue]). Main thread.
+     */
+    private fun smartOfferedFor(q: MultiQueueObject, list: String?, picks: Set<String>): Boolean {
+        // A queue that became a radio at its end (EndlessQueue) plays on as the app picks: two steps.
+        val linked = list?.takeIf { q.playlistId == null }
+        val yours = q.queue.count { it.id !in picks }
+        return SmartShuffle.offered(smartSwitch, linked, yours, inRoom = together.value != null, casting = isCasting)
+    }
+
+    /**
+     * The shuffle button's third step: Smart Shuffle on in the run of the queue playing, which is shuffled already, and
+     * its first songs put in at once, the queue sheet open or not, since the listener asked for them. Main thread.
+     */
+    fun turnSmartShuffleOn() {
+        if (!smartShuffleOffered()) return
+        val q = queueBoard.getCurrentQueue() ?: return
+        if (!q.shuffled) return
+        smartMarks = smartMarks.turnedOn(q.id, q.runId)
+        smartNothing.value = null
+        saveSmartMarks()
+        refreshSmart()
+        askSmartPass(asked = true)
+    }
+
+    /**
+     * Smart Shuffle going off in [q], the queue playing: every song of its own leaves the queue but the one playing,
+     * which plays to its end and goes then ([smartLeaving]). With [unshuffling], shuffle turned off ([triggerShuffle]),
+     * only the queue board is changed, since the player is loaded again right after, and the one playing is first
+     * parked after the list song before it, so that the list goes on in its own order from there (SmartShuffle.off).
+     * Otherwise (its switch, a listening room) shuffle stays on, and the songs leave the player as a swipe takes them,
+     * the highest place first. Main thread.
+     */
+    private fun smartOff(q: MultiQueueObject, unshuffling: Boolean) {
+        val picks = smartMarks.picksOf(q.id, q.runId)
+        if (!smartMarks.isOn(q.id, q.runId) && picks.isEmpty()) return
+        smartMarks = smartMarks.turnedOff(q.id)
+        smartPassJob?.cancel()
+        smartPassJob = null
+        smartPassAsked = false
+        smartPassWaiting = false
+        smartNothing.value = null
+        if (picks.isNotEmpty() && q.getSize() > 0) {
+            val order = q.getCurrentQueueShuffled()
+            val loaded = activePlayer.currentMediaItem != null
+            val holds = loaded && playerHolds(order)
+            val current = if (holds) activePlayer.currentMediaItemIndex else q.getQueuePosShuffled()
+            // The songs put in by hand in this queue's run, wherever that run is kept: the run playing may be another's.
+            val off = SmartShuffle.off(SmartShuffle.kinds(order.map { it.id }, picks, heard.byHandIn(q.id, q.runId)), current)
+            val playing = order.getOrNull(current)?.takeIf { off.playingLeaves }
+            when {
+                unshuffling -> {
+                    q.takeOut(off.takeOut.map { order[it] })
+                    if (playing != null) q.parkAfter(off.parkAfter?.let { order[it] })
+                }
+                // A player that holds another list (one a car started) is left alone, and the songs with it.
+                loaded && !holds -> Log.w(TAG, "Smart Shuffle: off, its songs left where they are (the player holds another list)")
+                else -> {
+                    for (i in off.takeOut) {
+                        if (queueBoard.removeSong(q, i) && holds) runCatching { activePlayer.removeMediaItem(i) }.onFailure { reportException(it) }
+                    }
+                    if (!loaded) unloadedQueueChanged.value += 1
+                }
+            }
+            smartLeaving = playing?.let { q.id to it }
+            smartMarks = smartMarks.unpicked(q.id, picks - setOfNotNull(playing?.id))
+            Log.i(TAG, "Smart Shuffle: off, ${off.takeOut.size} of its songs out" + if (playing != null) ", the one playing goes after it" else "")
+        }
+        saveSmartMarks()
+        refreshSmart()
+    }
+
+    /** Its switch turned [on] or off. Off, every queue loses its songs of Smart Shuffle's, shuffle staying on. Main thread. */
+    private fun smartSwitchChanged(on: Boolean) {
+        val was = smartSwitch
+        smartSwitch = on
+        if (was && !on) {
+            val current = queueBoard.getCurrentQueue()
+            if (current != null) smartOff(current, unshuffling = false)
+            for (q in queueBoard.getAllQueues()) {
+                if (q === current) continue
+                val picks = smartMarks.picksOf(q.id, q.runId)
+                if (picks.isNotEmpty()) queueBoard.takeOut(q, q.queue.filter { it.id in picks })
+                smartMarks = smartMarks.turnedOff(q.id).unpicked(q.id, picks)
+            }
+            saveSmartMarks()
+        }
+        refreshSmart()
+    }
+
+    /** A listening room began, which keeps the shuffle button's two steps: Smart Shuffle's songs leave, shuffle staying on. Main thread. */
+    private fun smartLeftForRoom() {
+        val q = queueBoard.getCurrentQueue() ?: return
+        smartOff(q, unshuffling = false)
+    }
+
+    /** The song at the last song change, so that the same song loaded again is not noted as a play again. Main thread. */
+    private var smartBegun: String? = null
+
+    /**
+     * After every song change: its song left playing as it went off leaves the queue once another plays, a song of its
+     * own that begins is noted for the engine, and the songs ahead are topped up. [reloaded]: the change came from the
+     * player's list being loaded, which under the song already playing (shuffle turned, Smart Shuffle going off) is
+     * the same play going on. Main thread.
+     */
+    private fun smartAfterSongChange(mediaItem: MediaItem?, reloaded: Boolean) {
+        val begun = mediaItem?.mediaId
+        val sameSong = begun != null && begun == smartBegun
+        smartBegun = begun
+        smartLeaving?.takeIf { (_, song) -> mediaItem?.mediaId != song.id }?.let { (queueId, song) ->
+            smartLeaving = null
+            // A turn of the main loop later, out of the player's own call.
+            scope.launch {
+                val q = queueBoard.getAllQueues().firstOrNull { it.id == queueId } ?: return@launch
+                if (q === queueBoard.getCurrentQueue()) {
+                    val order = q.getCurrentQueueShuffled()
+                    val at = order.indexOfFirst { it === song }
+                    val loaded = activePlayer.currentMediaItem != null
+                    val holds = loaded && playerHolds(order)
+                    val current = if (holds) activePlayer.currentMediaItemIndex else q.getQueuePosShuffled()
+                    if (at >= 0 && at != current && (holds || !loaded) && queueBoard.removeSong(q, at)) {
+                        if (holds) runCatching { activePlayer.removeMediaItem(at) }.onFailure { reportException(it) }
+                        else unloadedQueueChanged.value += 1
+                    }
+                } else {
+                    queueBoard.takeOut(q, listOf(song))
+                }
+                smartMarks = smartMarks.unpicked(queueId, listOf(song.id))
+                saveSmartMarks()
+                refreshSmart()
+            }
+        }
+        val q = queueBoard.getCurrentQueue() ?: return
+        val id = mediaItem?.mediaId ?: return
+        // A song of its own begins: noted for the 0.14 engine to tell its songs from the list's, read by nothing yet. Once
+        // a play: the queue loaded again under it wrote a second row for the same play.
+        if (!(reloaded && sameSong) && !isCasting && id in smartMarks.picksOf(q.id, q.runId)) noteSignal(id, SignalKind.SMART_SHUFFLE_PICK, 0L)
+        if (smartSwitch && smartMarks.isOn(q.id, q.runId)) askSmartPass(asked = false)
+    }
+
+    /**
+     * Its pass, a second from now as the adaptive queue's, or at once when the listener [asked] for its songs (the third
+     * step, a pick that kept it). A newer ask takes the place of one not done, keeping that it was asked for. Main thread.
+     */
+    private fun askSmartPass(asked: Boolean) {
+        if (!Unreleased.SMART_SHUFFLE) return
+        val merged = asked || smartPassAsked
+        smartPassJob?.cancel()
+        smartPassAsked = merged
+        smartPassWaiting = false
+        smartPassJob = scope.launch {
+            if (!merged) delay(PASS_WAIT_MS)
+            runSmartPass(merged)
+            smartPassAsked = false
+        }
+    }
+
+    /** The queue sheet has closed: the pass it held back runs now. Main thread. */
+    private fun smartAgainAfterSheet() {
+        if (queueSheetOpen || !smartPassWaiting) return
+        smartPassWaiting = false
+        askSmartPass(asked = false)
+    }
+
+    /** What a pass was planned on, taken on the main thread: the board's songs in play order and the player's uids beside them. */
+    private class SmartSnapshot(
+        val queueId: Long,
+        val runId: Long,
+        val runKey: String,
+        val order: List<MediaMetadata>,
+        val kinds: List<SmartShuffle.Kind>,
+        val current: Int,
+        val uids: List<Double>,
+        val playerUids: List<Double>,
+        val played: Set<String>,
+        val playedVersions: Set<String>,
+        val notThis: Set<String>,
+        val online: Boolean,
+        val chosenOnly: Boolean,
+        val now: Long,
+    )
+
+    private suspend fun runSmartPass(asked: Boolean) {
+        val snap = smartSnapshot(asked) ?: return
+        val plan = try {
+            withContext(adaptiveDispatcher) { computeSmart(snap) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Smart Shuffle: pass failed, queue left as it was", e)
+            return
+        }
+        // A newer ask cancelled this one while it was being worked out: it never applies.
+        currentCoroutineContext().ensureActive()
+        applySmart(snap, plan, asked)
+    }
+
+    /** The queue and the run as they are now, or null when no pass should run. Main thread. */
+    private fun smartSnapshot(asked: Boolean): SmartSnapshot? {
+        fun notNow(why: String): SmartSnapshot? { Log.d(TAG, "Smart Shuffle: not now ($why)"); return null }
+        val q = queueBoard.getCurrentQueue() ?: return null
+        if (!smartSwitch || !smartMarks.isOn(q.id, q.runId)) return null
+        if (isCasting) return notNow("casting")
+        if (together.value != null) return notNow("in a room")
+        if (!q.shuffled) return notNow("not shuffled")
+        // A list that went on as a radio at its end (EndlessQueue) is the adaptive queue's from then on.
+        if (q.playlistId != null) return notNow("a radio now")
+        val list = smartMarks.lists[q.id] ?: return notNow("no list")
+        // Not while somebody is reading the queue, unless they asked for the songs just now.
+        if (queueSheetOpen && !asked) {
+            smartPassWaiting = true
+            return notNow("sheet open")
+        }
+        if (activePlayer.currentMediaItem == null) return notNow("the player holds nothing")
+        val count = activePlayer.mediaItemCount
+        val songs = (0 until count).map { i -> runCatching { activePlayer.getMediaItemAt(i).metadata }.getOrNull() }
+        val board = q.getCurrentQueueShuffled()
+        if (songs.any { it == null } || board.size != count || board.indices.any { board[it].id != songs[it]?.id }) {
+            return notNow("the player holds another list")
+        }
+        val runKey = AdaptiveQueue.runKey(q.id, q.runId)
+        val heardHere = heard.runKey == runKey
+        val filter = ContentFilter.current
+        return SmartSnapshot(
+            queueId = q.id,
+            runId = q.runId,
+            runKey = runKey,
+            order = board.toList(),
+            kinds = SmartShuffle.kinds(board.map { it.id }, smartMarks.picksOf(q.id, q.runId), if (heardHere) heard.byHand else emptySet()),
+            current = activePlayer.currentMediaItemIndex,
+            uids = board.map { it.composeUidWorkaround },
+            playerUids = songs.filterNotNull().map { it.composeUidWorkaround },
+            played = if (heardHere) heard.reached.toSet() else emptySet(),
+            playedVersions = if (heardHere) heard.reachedVersions.toSet() else emptySet(),
+            notThis = smartMarks.notThisFor(list),
+            online = isNetworkConnected.value,
+            chosenOnly = filter.explicit || filter.videoSongs,
+            now = System.currentTimeMillis(),
+        )
+    }
+
+    /** The pass worked out: the seeds' lists, one radio page when they gave too few, and the plan. Adaptive dispatcher. */
+    private suspend fun computeSmart(snap: SmartSnapshot): SmartShuffle.Plan {
+        if (smartListsRun != snap.runKey) {
+            smartListsRun = snap.runKey
+            smartListsRead.clear()
+            smartPagesAsked.clear()
+        }
+        val places = SmartShuffle.places(snap.kinds, snap.current)
+        if (places.isEmpty()) return SmartShuffle.Plan(emptyList(), 0, null)
+        val seeds = SmartShuffle.seedsNeeded(snap.order, snap.kinds, snap.current, snap.runId)
+        val lists = HashMap<String, SmartShuffle.Lists>()
+        for (seed in seeds) smartListsFor(seed)?.let { lists[seed.id] = it }
+        val door = smartDoor(snap)
+        var plan = SmartShuffle.plan(snap.order, snap.kinds, snap.current, snap.runId, lists, door, offline = !snap.online)
+        if (plan.picks.size < places.size) {
+            smartPageFor(seeds, snap)?.let { page ->
+                lists[page.seed] = page
+                plan = SmartShuffle.plan(snap.order, snap.kinds, snap.current, snap.runId, lists, door, offline = !snap.online)
+            }
+        }
+        Log.d(TAG, "Smart Shuffle: ${plan.picks.size} songs for ${plan.places} places, from the lists of ${lists.size} of ${seeds.size} seeds")
+        return plan
+    }
+
+    /**
+     * [seed]'s songs that fit it, as the radios read them: the lists stored for it (ListenBrainz's or Last.fm's, and
+     * YouTube's), and for a file the phone's own as well (LocalRadio's: heard with it, listing it, by its artists, its
+     * neighbours'), taken from in turn; or its radio page asked earlier in the run. Never a song not to play, a blocked
+     * artist's, or one the AI filter keeps out. Null while it has none: a song that started seconds ago may not have
+     * its list yet, and is read again at the next pass. Adaptive dispatcher.
+     */
+    private fun smartListsFor(seed: MediaMetadata): SmartShuffle.Lists? {
+        smartListsRead[seed.id]?.let { return it }
+        val filter = ContentFilter.current
+        val ai = AiFilter.forQueue()
+        val id = seed.id
+        val n = LocalRadio.SIZE * 2
+        fun read(block: MusicDatabase.() -> List<Song>): List<MediaMetadata> =
+            ai.recommendedSongs(filter.blocked.library(database.readOrNull(block).orEmpty())).map { it.toMediaMetadata() }.filterNot(filter.dontPlay::covers)
+        val lists = ArrayList<List<MediaMetadata>>()
+        lists.add(
+            (if (Unreleased.LB_SIMILAR) read { radioListedFor(id, RelatedSongMap.SOURCE_LISTENBRAINZ, n) } else emptyList())
+                .ifEmpty { read { radioListedFor(id, RelatedSongMap.SOURCE_LASTFM, n) } }
+        )
+        lists.add(read { radioListedFor(id, RelatedSongMap.SOURCE_YOUTUBE, n) })
+        if (seed.isLocal) {
+            lists.add(read { radioHeardWith(id, n) })
+            lists.add(read { radioListing(id, n) })
+            lists.add(read { radioByItsArtists(id, n) })
+            lists.add(read { radioNeighboursList(id, n) })
+        }
+        val songs = SmartShuffle.interleave(lists)
+        if (songs.isEmpty()) return null
+        return SmartShuffle.Lists(id, songs).also { smartListsRead[id] = it }
+    }
+
+    /** The radios' rules at the door (SmartShuffle.Door), as ownRadio reads them, for this pass. Adaptive dispatcher. */
+    private fun smartDoor(snap: SmartSnapshot): SmartShuffle.Door {
+        val inForce = database.readOrNull { exclusionsInForce(snap.now) }.orEmpty()
+        val gone = inForce.filter { it.kind == ExclusionsViewModel.KIND_SONG && it.reason == ExclusionsViewModel.REASON_GONE }
+            .mapTo(HashSet()) { it.targetId }
+        // With YouTube out of reach, only what is on the phone plays.
+        val youtubeOut = !snap.online || Throttle.isBlocked
+        return SmartShuffle.Door(
+            inQueue = snap.order.mapTo(HashSet()) { it.id },
+            inQueueVersions = snap.order.mapNotNullTo(HashSet()) { RadioPage.versionOf(it) },
+            played = snap.played,
+            playedVersions = snap.playedVersions,
+            notThis = snap.notThis,
+            keptOut = inForce.filter { it.kind == ExclusionsViewModel.KIND_SONG && it.reason != ExclusionsViewModel.REASON_GONE }
+                .mapTo(HashSet()) { it.targetId },
+            artistsKeptOut = inForce.filter { it.kind == ExclusionsViewModel.KIND_ARTIST }
+                .flatMapTo(HashSet()) { listOf(it.targetId, it.label.trim().lowercase()) },
+            plays = { s -> playsOffline(s) || (!youtubeOut && s.id !in gone) },
+            chosenOnly = snap.chosenOnly,
+            chosen = { s -> s.liked || s.inLibrary != null || playsOffline(s) },
+        )
+    }
+
+    /**
+     * One radio page of a seed, for a pass that found too few songs in what is stored: of the first seed not asked in
+     * this run, never a file, online only, never while YouTube is refusing us, and one every three minutes at most, as
+     * the adaptive queue asks its pages. Kept as that seed's list for the run, beside its stored one. Null when none
+     * was asked or it failed. Adaptive dispatcher.
+     */
+    private suspend fun smartPageFor(seeds: List<MediaMetadata>, snap: SmartSnapshot): SmartShuffle.Lists? {
+        fun noPage(why: String): SmartShuffle.Lists? { Log.d(TAG, "Smart Shuffle: no page ($why)"); return null }
+        if (!snap.online) return noPage("offline")
+        if (Throttle.isBlocked) return noPage("throttled")
+        if (snap.now - smartLastPageAt < PAGE_EVERY_MS) return noPage("too soon")
+        val seed = seeds.firstOrNull { !it.isLocal && it.id !in smartPagesAsked } ?: return noPage("asked already")
+        smartPagesAsked += seed.id
+        smartLastPageAt = snap.now
+        // Seen through even when a newer ask cancels this pass, and kept: a failure is an answer too.
+        return withContext(NonCancellable) {
+            val asked = try {
+                YouTubeQueue(WatchEndpoint(seed.id)).nextPage().drop(1)
+            } catch (e: Exception) {
+                Log.w(TAG, "Smart Shuffle: the radio page of a seed failed", e)
+                emptyList()
+            }
+            val page = asked.filterNot(ContentFilter.current.dontPlay::covers)
+            Log.d(TAG, "Smart Shuffle: page from ${seed.id}, ${page.size} songs")
+            if (page.isEmpty()) return@withContext null
+            // With a content switch on, the page alone, which has been through the switches; else beside what is stored.
+            val stored = smartListsRead[seed.id]?.takeIf { !it.page }?.songs.orEmpty()
+            val songs = if (snap.chosenOnly) page else SmartShuffle.interleave(listOf(stored, page))
+            SmartShuffle.Lists(seed.id, songs, page = snap.chosenOnly).also { smartListsRead[seed.id] = it }
+        }
+    }
+
+    /** The plan put in, when nothing it was made for has moved, and its songs marked. Main thread. */
+    private fun applySmart(snap: SmartSnapshot, plan: SmartShuffle.Plan, asked: Boolean) {
+        fun abandon(why: String) { Log.d(TAG, "Smart Shuffle: abandoned ($why)") }
+        val q = queueBoard.getCurrentQueue()
+        if (q == null || q.id != snap.queueId || q.runId != snap.runId) return abandon("queue changed")
+        if (!smartSwitch || !smartMarks.isOn(q.id, q.runId)) return abandon("off")
+        if (!q.shuffled) return abandon("not shuffled")
+        if (isCasting || together.value != null) return abandon("casting or in a room")
+        if (queueSheetOpen && !asked) {
+            smartPassWaiting = true
+            return abandon("sheet opened")
+        }
+        if (activePlayer.currentMediaItem == null || activePlayer.currentMediaItemIndex != snap.current) return abandon("song moved")
+        if (plan.places == 0) return
+        // What the queue or the run has now: a song it holds already, by id or by version, would play twice.
+        val live = q.getCurrentQueueShuffled()
+        val liveIds = live.mapTo(HashSet()) { it.id }.apply { addAll(heard.reached) }
+        val liveVersions = live.mapNotNullTo(HashSet()) { RadioPage.versionOf(it) }.apply { addAll(heard.reachedVersions) }
+        val picks = plan.picks.filter { p -> p.song.id !in liveIds && RadioPage.versionOf(p.song)?.let { it in liveVersions } != true }
+        // The highest place first, so that none moves a place still to be filled, each after the song the plan saw there.
+        val edits = picks.sortedByDescending { it.at }.mapNotNull { p ->
+            val before = p.at - 1
+            if (before !in snap.uids.indices || before !in snap.playerUids.indices) null
+            else AdaptiveEdit.Insert(p.at, snap.uids[before], listOf(p.song), snap.playerUids[before])
+        }
+        val done = if (edits.isEmpty()) emptyList() else queueBoard.applyAdaptive(q, edits, snap.current + 1 + SmartShuffle.LOCKED)
+        val added = done.filterIsInstance<AdaptiveEdit.Insert>().flatMap { it.songs }
+        if (added.isNotEmpty()) {
+            smartMarks = smartMarks.picked(q.id, q.runId, added.map { it.id })
+            saveSmartMarks()
+            smartNothing.value = null
+        } else if (plan.picks.isEmpty()) {
+            smartNothing.value = plan.none
+        }
+        Log.d(TAG, "Smart Shuffle: ${added.size} of ${plan.picks.size} songs in, for ${plan.places} places")
+        refreshSmart()
+    }
+
+    /**
+     * Not this one on [song], one of its songs in the queue playing, which the queue sheet has just taken out: never
+     * suggested for that list again. Main thread.
+     */
+    fun smartNotThis(song: MediaMetadata) {
+        if (!Unreleased.SMART_SHUFFLE) return
+        val q = queueBoard.getCurrentQueue() ?: return
+        val list = smartMarks.lists[q.id] ?: return
+        smartMarks = smartMarks.dropped(list, song.id, System.currentTimeMillis()).unpicked(q.id, listOf(song.id))
+        if (smartLeaving?.second?.id == song.id) smartLeaving = null
+        saveSmartMarks()
+        refreshSmart()
+    }
+
+    /** The Undo of [smartNotThis]: [song] is back in the queue, Smart Shuffle's again, and may be suggested again. Main thread. */
+    fun smartNotThisUndone(song: MediaMetadata) {
+        if (!Unreleased.SMART_SHUFFLE) return
+        val q = queueBoard.getCurrentQueue() ?: return
+        val list = smartMarks.lists[q.id] ?: return
+        smartMarks = smartMarks.undropped(list, song.id).picked(q.id, q.runId, listOf(song.id))
+        saveSmartMarks()
+        refreshSmart()
+    }
+
+    /**
+     * [song], one of its songs, was kept with its plus: a plain song of the queue from now on, where it stands, the
+     * listener's as a song put in by hand is, which no pass moves and none goes in right before. Main thread.
+     */
+    fun smartKept(song: MediaMetadata) {
+        if (!Unreleased.SMART_SHUFFLE) return
+        val q = queueBoard.getCurrentQueue() ?: return
+        smartMarks = smartMarks.unpicked(q.id, listOf(song.id))
+        if (smartLeaving?.second?.id == song.id) smartLeaving = null
+        noteByHand(q, listOf(song.id))
+        saveSmartMarks()
+        refreshSmart()
+    }
+
+    /**
+     * The plus on one of its songs in Liked songs: [id] liked, and never a like taken back (likeOn), where the heart's
+     * toggle, run twice by a quick double tap, liked the song and then unliked it. A like it gave is heard as the
+     * heart's is, when the song is the one playing; never in a listening room, which takes Smart Shuffle's songs out of
+     * the queue as it begins. Whether the song is liked now, false when it is not stored. Its row is written first.
+     * Never on the main thread.
+     */
+    fun smartLike(id: String): Boolean {
+        if (!Unreleased.SMART_SHUFFLE) return false
+        val turned = database.likeOn(id, downloadUtil) ?: return false
+        if (turned && id == currentSong.value?.song?.id) {
+            scope.launch {
+                heard.liked(id)
+                adaptiveChanged()
+                replanQueueTail(strong = true, like = true)
+            }
+        }
+        return true
     }
 
     /**
@@ -6598,6 +7238,8 @@ class MusicService : MediaLibraryService(),
             activePlayer.currentMediaItem?.mediaId?.let { id ->
                 lastKnownPosition[id] = pos
                 currentStart(id)?.let { if (isCasting) { if (it.opened) castTick(it, pos, write = true) } else checkpointListen(it, pos) }
+                // An episode's place, at every pause (Unreleased.PODCASTS): and so at its end, where the player stops.
+                if (Unreleased.PODCASTS && !isCasting) keepEpisodePlace(id, currentStart(id), pos)
             }
             // Only while the player holds a song. Emptied while playing, it reports the stop once
             // the song has gone and reads 0:00, which is not where the queue stopped.
@@ -6620,6 +7262,25 @@ class MusicService : MediaLibraryService(),
                 Log.i(TAG, "Recap: $id carries on from $at ms, after the song slid in front of it")
                 quietSeek = true
                 activePlayer.seekTo(activePlayer.currentMediaItemIndex, at)
+            }
+        }
+        // A podcast episode carries on where it stopped (Unreleased.PODCASTS, EpisodeProgress.resumeAt): on the phone, and
+        // not in a listening room led by someone else, where the place is the room's. Before its play is noted below,
+        // as the Recap's slide-in above is, and quiet: the app moving it, not the listener seeking. Not when it comes
+        // round again under repeat: it starts over, and the place in memory is still the last minute's, as its played
+        // mark is written later, by the stats of the play that ended.
+        if (Unreleased.PODCASTS && mediaItem != null) {
+            // Known as one before its play opens, from what its metadata says (Episodes.says): a queue read back after a
+            // restart has only the song's row, and an episode never heard has no place in the episode table.
+            if (Episodes.says(mediaItem.metadata)) episodes.know(mediaItem.mediaId)
+            if (episode(mediaItem.mediaId, mediaItem.metadata) && !isCasting && together.value?.following != true &&
+                reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            ) {
+                episodes.resumeAt(mediaItem.mediaId, activePlayer.currentPosition)?.let { at ->
+                    Log.i(TAG, "Podcasts: ${mediaItem.mediaId} carries on from $at ms")
+                    quietSeek = true
+                    activePlayer.seekTo(activePlayer.currentMediaItemIndex, at)
+                }
             }
         }
         songChanges.value += 1
@@ -6717,6 +7378,8 @@ class MusicService : MediaLibraryService(),
         if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
             replanQueueTail(strong = reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && !transitionWentBack, skip = leftAs == AdaptiveQueue.Leave.SKIPPED)
         }
+        // Smart Shuffle tops its songs up at every song change, a queue just loaded included: they were asked for.
+        if (Unreleased.SMART_SHUFFLE) smartAfterSongChange(mediaItem, reloaded = reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         // +2 when and error happens, and -1 when transition. Thus when error, number increments by 1, else doesn't change
         if (consecutivePlaybackErr > 0) {
             consecutivePlaybackErr--
@@ -7142,7 +7805,12 @@ class MusicService : MediaLibraryService(),
                     when {
                         activePlayer.currentMediaItem?.mediaId != id -> true
                         !activePlayer.isPlaying -> false
-                        else -> { checkpointListen(info, activePlayer.currentPosition); false }
+                        else -> {
+                            checkpointListen(info, activePlayer.currentPosition)
+                            // An episode's place, each minute it plays (Unreleased.PODCASTS), as AntennaPod writes it.
+                            if (Unreleased.PODCASTS) keepEpisodePlace(id, info, activePlayer.currentPosition)
+                            false
+                        }
                     }
                 }
                 if (finished) break
@@ -7293,6 +7961,8 @@ class MusicService : MediaLibraryService(),
      * to Last.fm, ListenBrainz or YouTube's history: cast plays never did, and the recorder sends nothing anywhere.
      */
     private suspend fun logCastListen(songId: String, info: StartInfo, endReason: Int, playedMs: Long, endPositionMs: Long) {
+        // An episode cast (Unreleased.PODCASTS): no row was opened, and no play count or event is written either.
+        if (Unreleased.PODCASTS && episode(songId)) return
         val openId = kotlinx.coroutines.withTimeoutOrNull(2_000) { info.rowReady.await() } ?: 0L
         // History paused, or the row never written: there is nothing to close, and nothing is written after the fact.
         if (openId <= 0L) return
@@ -7349,6 +8019,9 @@ class MusicService : MediaLibraryService(),
         // What the sound comes out of, by kind only (0.13.5's recorder): a cast receiver, a car, or the phone's own
         // output as Android routes music now.
         info.output = if (cast) OutputKind.CAST else OutputKind.of(SoundRoute.type(this), inCar, false)
+        // A podcast episode (Unreleased.PODCASTS): no listen row and no "playing now", on a cast receiver too. Its place
+        // is kept instead (keepEpisodePlace), so History, Stats, the Recap and the engine never see one.
+        if (Unreleased.PODCASTS && episode(mediaId)) { info.rowReady.complete(0L); return }
         if (listenHistoryPaused) { info.rowReady.complete(0L); return }
         val metadata = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
         // "Playing now" on Last.fm and ListenBrainz, at the song's first sound. Not a scrobble, not
@@ -7419,6 +8092,28 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
+     * A podcast episode's place, from the player now (Unreleased.PODCASTS): at each minute's checkpoint and at every
+     * pause, so its end, where the player stops, is written too. Only for a play that sounded ([StartInfo.opened]); the
+     * play's start is what a mark made during it is weighed against (EpisodeProgress.playWrites). Main thread.
+     */
+    private fun keepEpisodePlace(mediaId: String, info: StartInfo?, positionMs: Long) {
+        if (info == null || !info.opened) return
+        val item = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId } ?: return
+        if (!episode(mediaId, item.metadata)) return
+        val length = activePlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        episodes.heard(mediaId, Episodes.showOf(item.metadata), positionMs, length, activePlayer.playbackState == Player.STATE_ENDED, info.startedAt)
+    }
+
+    /**
+     * Mark as played or unplayed (Unreleased.PODCASTS), from the menus by way of the player connection, as a like comes
+     * here: the place in memory and the play's writes after it are this service's (Episodes).
+     */
+    fun markEpisode(id: String, showId: String?, played: Boolean) {
+        if (!Unreleased.PODCASTS) return
+        episodes.mark(id, showId, played)
+    }
+
+    /**
      * Rows left open by a death are closed as stopped, from their last checkpoint, at the next
      * start. The length comes from the song table, so the ratio and the counted flag mean the same
      * as on a row the player closed itself.
@@ -7440,6 +8135,8 @@ class MusicService : MediaLibraryService(),
     }
 
     private fun noteSignal(mediaId: String, kind: Int, positionMs: Long = -1L, value: Float = 0f) {
+        // Nothing an episode does teaches the engine (Unreleased.PODCASTS).
+        if (Unreleased.PODCASTS && episode(mediaId)) return
         if (dataStore.get(PauseListenHistoryKey, false)) return
         val now = System.currentTimeMillis()
         val listenId = currentStart(mediaId)?.rowId?.takeIf { it > 0 }
@@ -7589,6 +8286,27 @@ class MusicService : MediaLibraryService(),
     override fun onPlaybackStatsReady(eventTime: AnalyticsListener.EventTime, playbackStats: PlaybackStats) {
         offloadScope.launch {
             val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
+            // A podcast episode (Unreleased.PODCASTS): where it was left, or played, and nothing else. Its play leaves the
+            // book as one under paused history does, before the listen, the rest of a skip, the play count, the event,
+            // the scrobble and YouTube's history: Stats, History, the Recap and the engine never see an episode.
+            if (Unreleased.PODCASTS && episode(mediaItem.mediaId, mediaItem.metadata)) {
+                val sounded = playbackStats.totalPlayTimeMs > 0L
+                if (!sounded) {
+                    plays.takeUnplayed(mediaItem.mediaId)?.let { lastKnownPosition.remove(mediaItem.mediaId) }
+                    return@launch
+                }
+                val play = plays.takeOldest(mediaItem.mediaId)
+                val leftAt = lastKnownPosition.remove(mediaItem.mediaId)
+                val ended = playbackStats.endedCount > 0
+                if (play != null && play.opened && (leftAt != null || ended)) {
+                    // Its length as its row has it (recoverSong wrote it), as a song's play reads it below: an episode left
+                    // in its first minute, before any checkpoint, still gets its bar.
+                    val lengthSec = mediaItem.metadata?.duration?.takeIf { it > 0 }
+                        ?: database.song(mediaItem.mediaId).first()?.song?.duration?.takeIf { it > 0 }
+                    episodes.heard(mediaItem.mediaId, Episodes.showOf(mediaItem.metadata), leftAt ?: 0L, (lengthSec ?: 0) * 1000L, ended, play.startedAt)
+                }
+                return@launch
+            }
             var minPlaybackDur = (dataStore.get(minPlaybackDurKey, 30).toFloat() / 100)
             // ensure within bounds
             if (minPlaybackDur >= 1f) {
@@ -8325,6 +9043,10 @@ class MusicService : MediaLibraryService(),
         // receiver's song and position, and the release below reaches the phone's own player.
         castSession?.release()
         castSession = null
+        // An episode's place as the service goes (Unreleased.PODCASTS): its last minute's checkpoint can be a minute behind.
+        if (Unreleased.PODCASTS) runCatching {
+            activePlayer.currentMediaItem?.mediaId?.let { id -> keepEpisodePlace(id, currentStart(id), activePlayer.currentPosition) }
+        }
         automix?.release()
         if (Unreleased.AUTO_REWORK) carType.removeObserver(carWatch)
         headTracking.stop(glideHome = false)

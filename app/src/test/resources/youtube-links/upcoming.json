@@ -1,0 +1,100 @@
+{
+ "_fixture": "VISIONOS /player answer for sdqmf-ZuWJ4, a live not started yet: LIVE_STREAM_OFFLINE and isUpcoming: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "LIVE_STREAM_OFFLINE",
+  "reason": "This live event will begin in 11 hours.",
+  "playableInEmbed": true,
+  "liveStreamability": {
+   "liveStreamabilityRenderer": {
+    "videoId": "sdqmf-ZuWJ4",
+    "broadcastId": "1",
+    "offlineSlate": {
+     "liveStreamOfflineSlateRenderer": {
+      "scheduledStartTime": "1796675400",
+      "mainText": {
+       "runs": [
+        {
+         "text": "Live in "
+        },
+        {
+         "text": "11 hours"
+        }
+       ]
+      },
+      "subtitleText": {
+       "runs": [
+        {
+         "text": "December 7 at 3:30 PM GMT-5"
+        }
+       ]
+      },
+      "thumbnail": {
+       "thumbnails": [
+        {
+         "url": "https://i.ytimg.com/vi/sdqmf-ZuWJ4/mqdefault.jpg?v=6b0f442e",
+         "width": 320,
+         "height": 180
+        },
+        {
+         "url": "https://i.ytimg.com/vi/sdqmf-ZuWJ4/hq720.jpg?v=6b0f442e",
+         "width": 1280,
+         "height": 720
+        }
+       ]
+      },
+      "offlineSlateStyle": "OFFLINE_SLATE_STYLE_ABSTRACT",
+      "collapseBehavior": {
+       "isCollapsible": true,
+       "expandButton": {
+        "buttonRenderer": {
+         "isDisabled": false,
+         "accessibilityData": {
+          "accessibilityData": {
+           "label": "See more details about the upcoming video."
+          }
+         }
+        }
+       },
+       "autoCollapseDelayMs": "15000"
+      }
+     }
+    },
+    "pollDelayMs": "15000"
+   }
+  }
+ },
+ "videoDetails": {
+  "videoId": "sdqmf-ZuWJ4",
+  "title": "First Images from NASA's Nancy Grace Roman Space Telescope (Official NASA Broadcast)",
+  "lengthSeconds": "0",
+  "channelId": "UCLA_DiR1FfKNvjuUpBHmylQ",
+  "isOwnerViewing": false,
+  "shortDescription": "We're sharing the first images from our newest space telescope. Come watch with us.\n\nNASA's Nancy Grace Roman Space Tele",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/sdqmf-ZuWJ4/mqdefault.jpg?v=6b0f442e",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/sdqmf-ZuWJ4/hq720.jpg?v=6b0f442e",
+     "width": 1280,
+     "height": 720
+    }
+   ]
+  },
+  "isUpcoming": true,
+  "allowRatings": true,
+  "viewCount": "0",
+  "author": "NASA",
+  "isLowLatencyLiveStream": false,
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "latencyClass": "MDE_STREAM_OPTIMIZATIONS_RENDERER_LATENCY_NORMAL",
+  "isLiveContent": true,
+  "isTvfilmVideo": false
+ }
+}

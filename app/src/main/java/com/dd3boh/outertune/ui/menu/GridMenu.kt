@@ -321,11 +321,16 @@ fun LazyGridScope.GridMenuItem(
     icon: @Composable BoxScope.() -> Unit,
     @StringRes title: Int,
     enabled: Boolean = true,
+    /**
+     * The words shown in place of [title]'s, for an entry that says more in its own place ("Play from 1:30"). The entry is
+     * still known by [title], so hiding it in an edited menu hides it whatever it says.
+     */
+    label: String? = null,
     onClick: () -> Unit,
 ) = menuEntry(title, onClick) { mark, click, longClick ->
     GridMenuEntry(modifier, icon, enabled, click, longClick, mark) {
         Text(
-            text = stringResource(title),
+            text = label ?: stringResource(title),
             // The height of a line in step with the size, for the name made smaller below: at
             // the style's own size it is the style's 20sp.
             style = MaterialTheme.typography.labelLarge.copy(lineHeight = (20f / 14f).em),
@@ -349,6 +354,8 @@ fun LazyGridScope.GridMenuItem(
     tint: @Composable () -> Color = { LocalContentColor.current },
     @StringRes title: Int,
     enabled: Boolean = true,
+    /** Words in place of [title]'s: see the GridMenuItem above. */
+    label: String? = null,
     onClick: () -> Unit,
 ) = GridMenuItem(
     modifier = modifier,
@@ -361,6 +368,7 @@ fun LazyGridScope.GridMenuItem(
     },
     title = title,
     enabled = enabled,
+    label = label,
     onClick = onClick
 )
 

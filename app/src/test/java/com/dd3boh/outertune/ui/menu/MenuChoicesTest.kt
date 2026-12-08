@@ -83,7 +83,8 @@ class MenuChoicesTest {
                 assertTrue("${file.name}: a GridMenu without its kind", m.groupValues[1].isNotEmpty())
             }
         }
-        assertEquals("the 13 menus with a grid", 13, grids)
+        // 15 since podcasts (Unreleased.PODCASTS): an episode's menu and a podcast's, in EpisodeMenu.kt.
+        assertEquals("the 15 menus with a grid", 15, grids)
         val grid = code("ui/menu/GridMenu.kt")
         assertTrue("if (kind == null || !Unreleased.MENU_CHOICES) {" in grid)
         assertTrue("val MENU_CHOICES = true" in code("constants/Unreleased.kt"))

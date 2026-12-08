@@ -1,0 +1,38 @@
+{
+ "_fixture": "VISIONOS /player answer for UZg10O3pY_o, a Short, 6 s: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "videoDetails": {
+  "videoId": "UZg10O3pY_o",
+  "title": "2 hour lectures for 3 useful points is actually insane",
+  "lengthSeconds": "6",
+  "channelId": "UCeH0ZBo3cLAP03pQsgeKaqQ",
+  "isOwnerViewing": false,
+  "shortDescription": "why do lectures take forever just to say a few useful things 😭 i've just been using Vidnotes to skip the struggle\n#stude",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/UZg10O3pY_o/mq2.jpg?sqp=-oaymwEoCMACELQB8quKqQMcGADwAQH4Ac4FgAKACooCDAgAEAEYZSBcKE0wDw==&rs=AOn4CLC1Qj7Y8FMrSs2hJZIQKqNKKamooQ",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/UZg10O3pY_o/hq720_2.jpg?sqp=-oaymwEoCIAKENAF8quKqQMcGADwAQH4Ac4FgAKACooCDAgAEAEYZSBcKE0wDw==&rs=AOn4CLBwl20m8QFgMA7g64yr6l8jJYIRBw",
+     "width": 1280,
+     "height": 720
+    }
+   ]
+  },
+  "allowRatings": true,
+  "viewCount": "1997",
+  "author": "Vidnotes",
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "isLiveContent": false,
+  "isTvfilmVideo": false
+ }
+}

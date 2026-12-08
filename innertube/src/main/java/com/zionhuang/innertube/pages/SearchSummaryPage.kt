@@ -9,6 +9,8 @@ import com.zionhuang.innertube.models.MusicResponsiveListItemRenderer
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
+import com.zionhuang.innertube.models.getItems
+import com.zionhuang.innertube.models.response.SearchResponse
 import com.zionhuang.innertube.models.clean
 import com.zionhuang.innertube.models.splitBySeparator
 import com.zionhuang.innertube.utils.parseTime
@@ -22,6 +24,79 @@ data class SearchSummaryPage(
     val summaries: List<SearchSummary>,
 ) {
     companion object {
+        /** The first page of a search, All, from YouTube's answer: its shelves, each with its title. */
+        fun from(response: SearchResponse): SearchSummaryPage {
+            val sections = response.contents?.tabbedSearchResultsRenderer?.tabs?.firstOrNull()
+                ?.tabRenderer?.content?.sectionListRenderer?.contents.orEmpty()
+
+            val summaries = mutableListOf<SearchSummary>()
+            for (content in sections) {
+                when {
+                    content.musicCardShelfRenderer != null -> {
+                        val top = SearchSummaryPage.fromMusicCardShelfRenderer(content.musicCardShelfRenderer)
+                        // An artist's card lists their songs without naming them again.
+                        val cardArtist = (top as? ArtistItem)?.let { Artist(name = it.title, id = it.id) }
+                        val items = listOfNotNull(top)
+                            .plus(
+                                content.musicCardShelfRenderer.contents
+                                    ?.mapNotNull { it.musicResponsiveListItemRenderer }
+                                    ?.mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it, cardArtist) }
+                                    .orEmpty()
+                            )
+                            .distinctBy { it.id }
+                        if (items.isNotEmpty()) {
+                            summaries += SearchSummary(
+                                title = content.musicCardShelfRenderer.header?.musicCardShelfHeaderBasicRenderer?.title?.runs?.firstOrNull()?.text ?: "",
+                                items = items
+                            )
+                        }
+                    }
+
+                    content.musicShelfRenderer != null -> {
+                        val items = content.musicShelfRenderer.contents?.getItems()
+                            ?.mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it) }
+                            ?.distinctBy { it.id }
+                            .orEmpty()
+                        if (items.isNotEmpty()) {
+                            summaries += SearchSummary(
+                                title = content.musicShelfRenderer.title?.runs?.firstOrNull()?.text ?: "",
+                                items = items
+                            )
+                        }
+                    }
+
+                    // Newer responses wrap individual results in itemSectionRenderer instead of
+                    // titled shelves; group those items by type into separate summary sections.
+                    content.itemSectionRenderer != null -> {
+                        val items = content.itemSectionRenderer.contents?.getItems()
+                            ?.mapNotNull { SearchSummaryPage.fromMusicResponsiveListItemRenderer(it) }
+                            .orEmpty()
+                        summaries += groupSearchItemsByType(items)
+                    }
+                }
+            }
+
+            // Merge sections that share the same title (e.g. items split across many itemSectionRenderers).
+            val merged = summaries
+                .filter { it.items.isNotEmpty() }
+                .groupBy { it.title }
+                .map { (title, group) -> SearchSummary(title = title, items = group.flatMap { it.items }.distinctBy { it.id }) }
+
+            return SearchSummaryPage(summaries = merged)
+        }
+
+        private fun groupSearchItemsByType(items: List<YTItem>): List<SearchSummary> =
+            items.groupBy { item ->
+                when (item) {
+                    is SongItem -> "Songs"
+                    is AlbumItem -> "Albums"
+                    is ArtistItem -> "Artists"
+                    // A podcast is a playlist to YouTube, and a heading of its own here, as YouTube Music shows it.
+                    is PlaylistItem -> if (item.podcast) "Podcasts" else "Playlists"
+                    else -> "Other"
+                }
+            }.map { (title, group) -> SearchSummary(title = title, items = group) }
+
         fun fromMusicCardShelfRenderer(renderer: MusicCardShelfRenderer): YTItem? {
             val subtitle = renderer.subtitle.runs?.splitBySeparator()
             return when {
@@ -117,6 +192,8 @@ data class SearchSummaryPage(
             cardArtist: Artist? = null,
             labelled: Boolean = true,
         ): YTItem? {
+            // A podcast, "Podcast • its maker", whose maker can be missing (PodcastPage).
+            if (renderer.isPodcastShow) return PodcastPage.searchRow(renderer)
             val secondaryLine = renderer.flexColumns.getOrNull(1)
                 ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.splitBySeparator()
                 ?: return null
@@ -125,11 +202,12 @@ data class SearchSummaryPage(
                 ?: emptyList()
             val listRun = (secondaryLine + thirdLine).let { if (labelled) it.clean() else it }
             return when {
+                // An episode, "Episode • Jul 27 • its show": the show, not the date, as its artist, and the date kept.
+                renderer.isSong && renderer.isPodcastEpisode -> PodcastPage.searchEpisode(renderer, listRun)
                 renderer.isSong -> {
                     val first = listRun.getOrNull(0)
                     val noArtist = first != null && first.size == 1 && first[0].navigationEndpoint == null &&
                         LENGTH.matches(first[0].text.trim())
-                    val episode = renderer.isPodcastEpisode
                     SongItem(
                         musicVideoType = renderer.musicVideoType,
                         id = renderer.playlistItemData?.videoId ?: return null,
@@ -137,15 +215,11 @@ data class SearchSummaryPage(
                             ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
                             ?.firstOrNull()?.text ?: return null,
                         artists = when {
-                            // The show, not the date that comes first and read as the artist.
-                            episode -> listRun.drop(1).flatten().filter { it.navigationEndpoint?.browseEndpoint != null }.take(1).map {
-                                Artist(name = it.text, id = it.navigationEndpoint?.browseEndpoint?.browseId)
-                            }
                             noArtist -> listOfNotNull(cardArtist)
                             else -> PageHelper.artistsIn(first) ?: return null
                         },
                         // The part after the artist, past a count: on Home the count comes first ("rivoices • 6.5M plays").
-                        album = listRun.drop(1).firstOrNull { !PageHelper.isCount(it) }?.firstOrNull()?.takeIf { !episode && it.navigationEndpoint?.browseEndpoint != null }?.let {
+                        album = listRun.drop(1).firstOrNull { !PageHelper.isCount(it) }?.firstOrNull()?.takeIf { it.navigationEndpoint?.browseEndpoint != null }?.let {
                             Album(
                                 name = it.text,
                                 id = it.navigationEndpoint?.browseEndpoint?.browseId!!

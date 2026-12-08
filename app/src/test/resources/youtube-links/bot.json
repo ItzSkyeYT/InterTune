@@ -1,0 +1,8 @@
+{
+ "_fixture": "VISIONOS /player answer for jNQXAC9IVRw, the bot check, asked with no visitorData: LOGIN_REQUIRED, 'not a bot', no details: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "LOGIN_REQUIRED",
+  "reason": "Sign in to confirm you’re not a bot"
+ }
+}

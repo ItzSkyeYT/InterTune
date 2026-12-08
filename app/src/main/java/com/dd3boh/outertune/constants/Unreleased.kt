@@ -1462,6 +1462,36 @@ object Unreleased {
     val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * YouTube links play and download like songs (his word of 15 Nov 2026, from Ti-Die's idea: "keep it youtube only"; built
+     * for 0.14 on his go of 7 Dec 2026). A link pasted in either search, offered as "Link you copied" at the top of an empty
+     * search for 3 minutes after the copy (CopiedLink, Chrome's rule), or shared to the app opens as before, and a video
+     * YouTube Music doesn't carry opens the song menu made from YouTube's player answer (LinkVideo): Play, Download and the
+     * rest, no Start radio, Share sending the youtube.com link. A time in the link (t=, start=) puts "Play from 1:30" in
+     * Play's place. A live, a video not started yet and a link that opens nothing each say so in one line, with Log in or
+     * Retry where one gets past it. A room's invite pasted in the search, or copied, joins its room.
+     *
+     * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside them.
+     * Without the flag links do what they did, the clipboard is never looked at and no request is added. To ship: set this to
+     * true, or delete it with its checks in MainActivityUtils.youtubeNavigator and SearchScreen, and make its texts translatable.
+     */
+    val YOUTUBE_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Smart Shuffle (#379, Nitmareas): a third step of the shuffle button while a playlist or an album plays, which mixes
+     * songs that fit into the queue, one after every three of the listener's, each marked in the queue with a plus to keep
+     * it in the playlist and a minus for Not this one (playback/SmartShuffle.kt). Turned down on 5 Dec 2026 ("a playlist
+     * is supposed to be exactly what you added"), reopened on 6 Dec 2026 ("ughhh okay fine i'll do it") for 0.14:
+     * optional, in the queue only, a playlist written only by a tap on the plus. Shuffle turned off takes the added songs
+     * out of the queue. Its switch, under Player and audio, starts off.
+     *
+     * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag no
+     * queue is linked to its list, the switch is not shown, the button has its two steps, and nothing is read, asked for
+     * or kept. To ship: set this to true. To drop it: delete it with SmartShuffle.kt, SmartShuffleMarks.kt and the checks
+     * that read it (SmartShuffleRulesTest names them); its settings keys can stay unread.
+     */
+    val SMART_SHUFFLE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
      * "the quick picks loading is painfully slow and just shows the shadow layout". On YouTube's source the row waited
      * for YouTube's home feed and its continuations, the shelf being in the second answer, and every start showed the
@@ -1523,4 +1553,53 @@ object Unreleased {
      * week, nothing kept. Without the flag there is no question, no switch, no page, and no look is ever planned.
      */
     val SETTINGS_COUNT = true
+
+    /**
+     * Podcasts from YouTube Music, lean first (his "Sure" of 4 Dec 2026 on #354, Ti-Die's #177; after 0.14 on the
+     * roadmap). Search gets Podcasts and Episodes chips; a podcast's page lists its episodes with how far you got; an
+     * episode plays from where it stopped and counts as played with 30 s or less left (EpisodeProgress); Library gets a
+     * Podcasts chip with the podcasts added on the phone. An episode writes no listen, event, play count or signal, is
+     * sent to nobody (Last.fm, ListenBrainz, YouTube's history, the lyrics sites), looks up no related songs and can't be
+     * liked, so Stats, History, the Recap and every recommendation never see one (PodcastsKeptOutTest). It can still be
+     * downloaded and put in a playlist by hand, as today, and a like or a library place it had before can always be
+     * taken back. No RSS, no auto-downloads. Its two tables (podcast, episode, schema 28) exist in every build and stay
+     * empty without it.
+     *
+     * Debug builds only, to be judged from pictures first. Its texts are held from translators, French beside them.
+     * Without the flag no chip, page, menu entry or row appears, an episode in All starts a radio as before, and the
+     * service never asks whether a song is an episode. To drop it: this flag and its reads (PodcastsKeptOutTest lists the
+     * files), the podcast screens and menu, the strings; the tables stay, since a schema step is never taken back.
+     */
+    val PODCASTS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Local files' artist and genre tags kept whole at "&" and "," (his plan of 14 Nov 2026, after PhatDawg's duplicates:
+     * R&B was two genres, Simon & Garfunkel two artists). An artist tag is cut at ";" and feat. or ft. by default, at the
+     * marks ticked under Settings > Local media > Split artists at, names under Never split kept whole; a genre at ";" only;
+     * a file that lists its artists one by one is read as it is (TagNames, Navidrome's and Auxio's way). Saving either
+     * owes a full rescan of the files (TagRescanOwedKey), which the Local media page runs at once, and the next visit or the
+     * scan at launch when it is cut short; a rescan links a song to an artist or genre of the very same name only. Its
+     * texts are held from translators, French beside them.
+     *
+     * Debug builds only, kept out of the previews that testers get. Without the flag the scanners cut as before
+     * (ArtistCredit.fromTag), the two rows are not there, the three settings are never read and no rescan is owed. To drop
+     * it: this flag, TagNames, TagNamesFrag, its reads in LocalMediaScanner, MainActivityUtils, LocalPlayerSettings and
+     * SettingsIndex, LocalScannerFrag's rescanOwed, the three keys and the tag_names_ texts.
+     */
+    val TAGS_KEEP_AMPERSAND = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Liquid glass's layout drawn without the glass, his ask of 21 Nov 2026 (README, After 0.13, his yes that evening). A
+     * switch under Liquid glass in Look and feel, there while Liquid glass is on. On, every panel keeps the place and size
+     * Liquid glass gives it (the floating dock and mini player, the player's bar of five buttons, the queue's bar with the
+     * songs under it) and is drawn as a plain panel in the theme's colours, the song's in the player (plainPanel), the way
+     * Android 11 and 12 draw the dock, on every Android; nothing is recorded for glass (GlassPlaces). Every other glass
+     * piece takes its look with Liquid glass off. The colours behind the player stay, and the intensity still sets them.
+     * Stored under his lane's key (glassLayoutSolid, GLASS_LAYOUT_SOLID of 23 Nov 2026), so his Preview keeps his choice.
+     *
+     * Debug builds only, to be seen and judged from pictures first. Without the flag the switch is never read and Liquid
+     * glass is drawn as today. To drop it: this flag, the row in ThemeFrag and its SETTINGS_INDEX entry, GlassLayoutPlainKey,
+     * LocalGlassPlain and its reads, GlassPlaces' plainSwitch, two strings. plainPanel stays: the plain dock draws with it.
+     */
+    val GLASS_LAYOUT_PLAIN = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 }
