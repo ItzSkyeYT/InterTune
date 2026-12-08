@@ -197,6 +197,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="err_age_restricted">YouTube won\'t play this one without an account old enough to see it.</string>
     <string name="err_age_sign_in">YouTube only plays this one for a signed-in account old enough to see it.</string>
     <string name="err_song_unavailable">YouTube no longer has this song, or not where you are.</string>
+    <!-- The player's words for a song YouTube calls gone, by the words YouTube gave for it (Unreleased.REFUSALS_SAY_WHY, debug builds only): held from translators until he has seen them on a screen, French beside them in values-fr. -->
+    <string name="err_song_region" translatable="false">YouTube doesn\'t play this song in your country. A proxy in another country can get it.</string>
+    <string name="err_song_removed" translatable="false">This song was taken off YouTube.</string>
+    <string name="err_song_paid" translatable="false">YouTube only plays this one for paying members.</string>
     <string name="err_not_audio">What came back for this song is not audio. Something on this connection may be answering in YouTube\'s place, like a VPN or an ad blocker.</string>
     <string name="err_sign_in_wanted">YouTube wants a sign-in to play from this network. VPNs and shared connections are often refused.</string>
     <string name="gone_song_skipped">Skipped a song not available on YouTube: “%1$s”</string>

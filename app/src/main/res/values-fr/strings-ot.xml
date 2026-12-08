@@ -594,6 +594,10 @@
     <string name="err_age_restricted">YouTube ne lira pas ce titre sans un compte ayant l\'âge requis.</string>
     <string name="err_age_sign_in">YouTube ne lit ce titre que pour un compte connecté ayant l\'âge requis.</string>
     <string name="err_song_unavailable">YouTube n\'a plus ce titre, ou pas là où vous êtes.</string>
+    <!-- A song YouTube calls gone, by YouTube's words (Unreleased.REFUSALS_SAY_WHY): held from translators, French beside the English for his yes. -->
+    <string name="err_song_region" translatable="false">Ce titre n\'est pas disponible sur YouTube dans votre pays. Un proxy dans un autre pays permet de l\'écouter.</string>
+    <string name="err_song_removed" translatable="false">Ce titre a été retiré de YouTube.</string>
+    <string name="err_song_paid" translatable="false">Sur YouTube, ce titre est réservé aux abonnés payants.</string>
     <string name="err_not_audio">Ce qui est arrivé pour ce titre n\'est pas de l\'audio. Quelque chose sur cette connexion répond peut-être à la place de YouTube, comme un VPN ou un bloqueur de pubs.</string>
     <string name="err_sign_in_wanted">YouTube demande de se connecter pour lire depuis ce réseau. Les VPN et les connexions partagées sont souvent refusés.</string>
     <string name="gone_song_skipped">Titre passé, indisponible sur YouTube : « %1$s »</string>

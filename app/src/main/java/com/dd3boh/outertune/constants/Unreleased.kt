@@ -880,6 +880,22 @@ object Unreleased {
     val REPORT_FILE = true
 
     /**
+     * A song YouTube itself refuses says why in the player, with its way out and no Report button: his decision
+     * of 7 Dec 2026 for 0.14, the first part of the smarter reporter built
+     * (experiments/features/smarter-reporter/DESIGN.md). The refusals are the ones the app tells apart already
+     * (YouTubeRefusal): a sign-in wanted and the age gate, in their words of today; a connection turned away,
+     * in its toast's words with the proxy setting; and a song every client called gone, as YouTube said it:
+     * not in this country, with the proxy setting, taken off YouTube, for paying members, with Log in when
+     * signed out, or no more than gone. A failure on our side (a decoder, a refused stream, a server that does
+     * not answer, a parse error) keeps Report exactly as it is: such reports found #332/#347, #353, #381 and
+     * #392 in one week. So does a song private to an account, which InterTune can't play yet (#400). Its three
+     * new texts are held from translators, their French beside them for his yes.
+     *
+     * Debug builds only, until he has seen it on a screen. Without the flag the error screen is what it was.
+     */
+    val REFUSALS_SAY_WHY = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song
      * downloaded into a folder set under Storage and downloads is saved as a file every player and
      * car opens, "Artist - Title.opus" for YouTube's Opus and "Artist - Title.m4a" for its AAC, the
