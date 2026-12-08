@@ -1229,11 +1229,23 @@ class HomeViewModel @Inject constructor(
      * His pick of 4 Dec 2026 (Unreleased.KEPT_QUICK_PICKS): once the kept row is on screen it stays for the whole visit,
      * and the row this start builds is kept for the next start instead of taking its place (nothing moves; the row is one
      * visit old). What the listener does to ask for a new row (a pull, a chip, a setting: a forced load; or a song
-     * excluded) lets it go once that load has finished, so the new row comes in one step. Automatic rebuilds never do.
+     * excluded) lets it go once that load's row is settled, so the new row comes in one step. Automatic rebuilds never do.
+     *
+     * Settled, not finished (8 Dec 2026, his "the spinner spins, goes away and then 5s later the new things appear"): it
+     * used to let go only when the whole load had ended, after the Similar to lookups (up to 20 s) and Explore, rows
+     * further down that the circle never waits for, so the circle stopped over the kept row and the pulled row came
+     * seconds later. Now it lets go where the row settles, just before the circle stops ([letKeptRowGoNow]).
      */
     val keptRowHeld = MutableStateFlow(false)
-    private var keptRowLetGo = false
-    private var keptRowGoesAfterLoad = false
+    @Volatile private var keptRowLetGo = false
+    @Volatile private var keptRowGoesAfterLoad = false
+
+    /**
+     * Whether the pass running now lets the kept row go when its row settles: a row asked for before the pass began. One
+     * asked for while it runs waits for the pass that follows, so the row let in is always the one it asked for, never
+     * the row of a pass that was already under way (a start's).
+     */
+    @Volatile private var keptRowGoesThisPass = false
 
     private fun holdKeptRow() {
         if (Unreleased.KEPT_QUICK_PICKS && !keptRowLetGo) keptRowHeld.value = true
@@ -1241,6 +1253,14 @@ class HomeViewModel @Inject constructor(
 
     private fun letKeptRowGo() {
         if (keptRowHeld.value) keptRowGoesAfterLoad = true else keptRowLetGo = true
+    }
+
+    /** The row asked for is settled: the kept row lets go now, in one step, and is not held again this visit. */
+    private fun letKeptRowGoNow() {
+        keptRowGoesAfterLoad = false
+        keptRowGoesThisPass = false
+        keptRowLetGo = true
+        keptRowHeld.value = false
     }
 
     /** The row this load settled, kept for the next start while the kept one is held on screen ([keptRowHeld]). */
@@ -1496,6 +1516,8 @@ class HomeViewModel @Inject constructor(
             if (!localOnly) Log.d("HomeViewModel", "Skipping remote home load, backing off")
             noteShown()
             quickPicksLoading.value = false
+            // A row asked for lets the kept one go before the circle stops (keptRowHeld).
+            if (keptRowGoesThisPass) letKeptRowGoNow()
             // Unless a pull is waiting behind this pass, whose spinner is already turning.
             if (!pendingRefresh) refreshIndicator.value = false
             isLoading.value = false
@@ -1585,6 +1607,11 @@ class HomeViewModel @Inject constructor(
         // leave a skeleton shimmering over a row that is never going to fill.
         quickPicksLoading.value = false
         LoadTiming.mark("home quick picks settled yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
+
+        // The row asked for (a pull, a chip, a setting) is the one settled just above: the kept row
+        // lets go here, before the circle stops, so the circle never ends over the kept row. It used
+        // to let go only when the whole load had ended, seconds after the circle (keptRowHeld).
+        if (keptRowGoesThisPass) letKeptRowGoNow()
 
         // And the spinner stops here, with the row it was pulled for. What follows is the explore
         // page, the activity sync and the similar lookups, none of which the listener is watching.
@@ -1883,6 +1910,8 @@ class HomeViewModel @Inject constructor(
                 var passLocal = localOnly
                 do {
                     pendingRefresh = false
+                    // A row asked for before this pass is let in when this pass's row settles (keptRowHeld).
+                    keptRowGoesThisPass = keptRowGoesAfterLoad
                     refreshIndicator.value = !passLocal
                     load(nextForce, passLocal)
                     passLocal = false
@@ -1891,12 +1920,9 @@ class HomeViewModel @Inject constructor(
                 } while (pendingRefresh)
             } finally {
                 isRefreshing.value = false
-                // A row the listener asked for has come: the kept one lets go now, in one step (keptRowHeld).
-                if (keptRowGoesAfterLoad) {
-                    keptRowGoesAfterLoad = false
-                    keptRowLetGo = true
-                    keptRowHeld.value = false
-                }
+                // Backstop for a pass that ended before its row settled: load() lets the kept row go
+                // there, just before the circle stops (keptRowHeld).
+                if (keptRowGoesThisPass) letKeptRowGoNow()
                 // Backstop. load() drops it as soon as Quick picks settles; this catches the
                 // paths that return before reaching that point.
                 refreshIndicator.value = false
