@@ -123,7 +123,7 @@ data class RoomLock(
  * phone every [everyMs] at most, so that one that keeps saying it is there (every ten seconds, or a build of its own
  * that says it all the time) is not answered at every word, and one whose answer was lost hears it again.
  */
-internal class DoorAnswers(private val everyMs: Long = EVERY_MS) {
+internal class LockedOutReplies(private val everyMs: Long = EVERY_MS) {
     private val answered = HashMap<String, Long>()
 
     /** True when [key] is to be answered at [now]. */
