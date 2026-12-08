@@ -23,10 +23,32 @@ class ShelfKey<T>(val name: String) {
  * setting, the engine's chip or its lean, a song turned down). Each shelf says which ones ask it again ([Shelf.answers]).
  *
  * [fresh] asks the sources again rather than from what they keep, as a pull does: the engine builds anew, Discover and
- * Similar to ask again. [chip] is the params of the mood chip tapped, null for none or for the chip let go.
+ * Similar to ask again. [chip] is the params of the mood chip tapped, null for none or for the chip let go. [topic] is
+ * what a start, a return or a change is about, where its kind alone does not say which shelves it asks.
  */
-data class Trigger(val why: Why, val fresh: Boolean = false, val chip: String? = null) {
+data class Trigger(val why: Why, val fresh: Boolean = false, val chip: String? = null, val topic: Topic? = null) {
     enum class Why { START, RETURN, PULL, CHIP, CHANGE }
+
+    /** What a trigger is about, for each shelf to tell whether it is its own ([Shelf.answers]). Null: everything it asks. */
+    enum class Topic {
+        /** A start that comes back as it was left (the engine's row restored, as Battery use keeps it): nothing from YouTube. */
+        AS_LEFT,
+
+        /** Back to Home with Playing now due a new row (HomeViewModel.similarRebuildDue): the engine's row alone. */
+        PLAYING_NOW,
+
+        /** The engine's chip, its lean, or a seed turned down in Why these?: the engine's row. */
+        ENGINE,
+
+        /** A song or an artist turned down from a card's menu: Quick picks again, every row tidied at once. */
+        EXCLUSION,
+
+        /** Where similar songs come from, or Last.fm or ListenBrainz caught up: the engine's graph, Quick picks and Discover. */
+        GRAPH,
+
+        /** Discover's switch, or ListenBrainz's picks come in: Discover alone. */
+        DISCOVER,
+    }
 
     /**
      * The listener asked for something new. Only an answer to such a trigger takes a kept copy off the screen during a
@@ -42,12 +64,16 @@ data class Trigger(val why: Why, val fresh: Boolean = false, val chip: String? =
         val PULL = Trigger(Why.PULL, fresh = true)
 
         fun chip(params: String?) = Trigger(Why.CHIP, chip = params)
-        fun change(fresh: Boolean) = Trigger(Why.CHANGE, fresh = fresh)
+        fun change(fresh: Boolean, topic: Topic? = null) = Trigger(Why.CHANGE, fresh = fresh, topic = topic)
     }
 }
 
-/** What a shelf's [Shelf.fetch] is given: why it runs, and the answers of the shelves it depends on. */
-class ShelfInput internal constructor(val trigger: Trigger, private val parents: Map<ShelfKey<*>, Any?>) {
+/** What a shelf's [Shelf.fetch] is given: why it runs, and the answers of the shelves it depends on or waits on. */
+class ShelfInput internal constructor(
+    val trigger: Trigger,
+    private val parents: Map<ShelfKey<*>, Any?>,
+    private val later: Map<ShelfKey<*>, suspend () -> Any?> = emptyMap(),
+) {
     /**
      * The answer of [key], one of [Shelf.dependsOn], as fetched: that of its latest ask, this trigger's, or an older
      * trigger's when this one did not ask that shelf again.
@@ -56,6 +82,16 @@ class ShelfInput internal constructor(val trigger: Trigger, private val parents:
     operator fun <P> get(key: ShelfKey<P>): P {
         require(parents.containsKey(key)) { "$key is not a shelf this one depends on" }
         return parents[key] as P
+    }
+
+    /**
+     * The answer of [key], one of [Shelf.waitsOn], once it is in: that of its latest ask, as for [get]. Null when that
+     * ask failed or the shelf was never asked, so a shelf that can do without it goes on.
+     */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun <P> await(key: ShelfKey<P>): P? {
+        val wait = requireNotNull(later[key]) { "$key is not a shelf this one waits on" }
+        return wait() as P?
     }
 }
 
@@ -72,6 +108,13 @@ interface Shelf<T> {
      * failed: it then keeps what it shows. A trigger that asks a shelf again asks again every shelf depending on it.
      */
     val dependsOn: Set<ShelfKey<*>> get() = emptySet()
+
+    /**
+     * The shelves whose answers this one may need, as the engine's Quick picks needs YouTube's shelf only when the engine
+     * has nothing: it starts without waiting for them and reads one with [ShelfInput.await] when it must, given null when
+     * that one failed. A trigger that asks one of them again asks this one again too, as for [dependsOn].
+     */
+    val waitsOn: Set<ShelfKey<*>> get() = emptySet()
 
     /** The copy it showed last, read from disk (KeptQuickPicks generalised), or null: on screen from the first frame. */
     suspend fun kept(): T?

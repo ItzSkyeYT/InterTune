@@ -40,6 +40,7 @@ class HomeRunnerTest {
         name: String,
         private val keptCopy: List<String>? = null,
         override val dependsOn: Set<ShelfKey<*>> = emptySet(),
+        override val waitsOn: Set<ShelfKey<*>> = emptySet(),
         private val answersTo: (Trigger) -> Boolean = { true },
         /** Holds the kept copy back until the test opens it, as a slow disk would. */
         private val keptRead: CompletableDeferred<Unit>? = null,
@@ -520,5 +521,193 @@ class HomeRunnerTest {
         // And a trigger names only shelves of this Home as on screen.
         val home = runner(scope, feed, rows)
         assertThrows(IllegalArgumentException::class.java) { home.run(Trigger.START, setOf(x)) }
+    }
+
+    // ---- Step 2: what Home's shelves needed of the runner.
+
+    /** A shelf that reads [on], which it only waits on, once it is asked, and shows what it read. */
+    private inner class Reads(
+        name: String,
+        private val on: ShelfKey<List<String>>,
+        private val answersTo: (Trigger) -> Boolean = { true },
+        override val key: ShelfKey<List<String>> = ShelfKey(name),
+    ) : Shelf<List<String>> {
+        override val waitsOn: Set<ShelfKey<*>> = setOf(on)
+        override suspend fun kept(): List<String>? = null
+        override fun answers(trigger: Trigger) = answersTo(trigger)
+        override suspend fun fetch(input: ShelfInput): List<String> {
+            log += "$key asked"
+            val read = input.await(on)
+            log += "$key read $read"
+            return listOf("q") + read.orEmpty()
+        }
+    }
+
+    @Test
+    fun `a shelf that waits on another starts at once, reads it when it must, and is given nothing for a failure`() = test { scope ->
+        val shelf = Fake("YouTube's shelf")
+        val picks = Reads("Quick picks", shelf.key)
+        val home = runner(scope, picks, shelf)
+        home.run(Trigger.START)
+        settle()
+        // Both asked at once: Quick picks does not wait to start.
+        assertEquals(setOf("YouTube's shelf asked", "Quick picks asked"), log.toSet())
+        assertTrue(home.state(picks.key).value.loading)
+        shelf.answer("y1")
+        settle()
+        assertEquals(shown("q", "y1"), home.state(picks.key).value)
+        assertTrue("Quick picks read [y1]" in log)
+        home.run(Trigger.PULL)
+        settle()
+        shelf.fail()
+        settle()
+        assertEquals(shown("q"), home.state(picks.key).value)
+        assertTrue("Quick picks read null" in log)
+        // Never asked counts as a failure too: nothing.
+        log.clear()
+        val never = Fake("Feed", answersTo = { false })
+        val reads = Reads("Rows", never.key)
+        val other = runner(scope, reads, never)
+        other.run(Trigger.START)
+        settle()
+        assertEquals(listOf("Rows asked", "Rows read null"), log)
+        assertEquals(shown("q"), other.state(reads.key).value)
+    }
+
+    @Test
+    fun `a trigger that asks a shelf again asks again every shelf waiting on it`() = test { scope ->
+        val feed = Fake("Feed", answersTo = { it.why == Trigger.Why.PULL })
+        val picks = Reads("Quick picks", feed.key, answersTo = { it.why == Trigger.Why.START })
+        val home = runner(scope, feed, picks)
+        home.run(Trigger.START)
+        settle()
+        assertEquals(listOf("Quick picks asked", "Quick picks read null"), log)
+        log.clear()
+        home.run(Trigger.PULL)
+        settle()
+        // Quick picks does not answer a pull itself; the feed it waits on does, so it is asked again with it.
+        assertEquals(setOf("Feed asked", "Quick picks asked"), log.toSet())
+        feed.answer("f1")
+        settle()
+        assertEquals(shown("q", "f1"), home.state(picks.key).value)
+        // A circle through what a shelf waits on is refused as one through what it depends on, and so is waiting on a
+        // shelf that is not there.
+        val x = ShelfKey<List<String>>("X")
+        val y = ShelfKey<List<String>>("Y")
+        assertThrows(IllegalArgumentException::class.java) { runner(scope, Reads("X", on = y, key = x), Reads("Y", on = x, key = y)) }
+        assertThrows(IllegalArgumentException::class.java) { runner(scope, Reads("X", on = y, key = x)) }
+    }
+
+    @Test
+    fun `retidy tidies every answer again from what came, and a kept copy stays under his pick`() = test { scope ->
+        val banned = HashSet<String>()
+        val ban = object : ShelfTidy {
+            @Suppress("UNCHECKED_CAST")
+            override suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T = (answer as List<String>).filter { it !in banned } as T
+        }
+        val picks = Fake("Quick picks", keptCopy = listOf("k"))
+        val discover = Fake("Discover")
+        val explore = Fake("Explore")
+        val home = runner(scope, picks, discover, explore, tidy = ban, keptStaysForVisit = true)
+        home.run(Trigger.START)
+        settle()
+        picks.answer("a", "b")
+        discover.answer("b", "c")
+        settle()
+        assertEquals(listOf("k"), home.state(picks.key).value.shown)
+        assertEquals(shown("b", "c"), home.state(discover.key).value)
+        // A song turned down: every row loses it at once, from what each source answered, with nothing asked again.
+        banned += "c"
+        banned += "a"
+        home.retidy()
+        settle()
+        assertEquals(shown("b"), home.state(discover.key).value)
+        // The kept row stays for the visit; the row kept for the next start is tidied again too.
+        assertEquals(ShelfState(shown = listOf("k"), kept = true, loading = false, failed = false), home.state(picks.key).value)
+        assertEquals(listOf(listOf("a", "b"), listOf("b")), picks.keeps)
+        // A shelf still loading is left to its answer.
+        assertTrue(home.state(explore.key).value.loading)
+        assertEquals(1, picks.asks.size)
+        assertEquals(1, discover.asks.size)
+    }
+
+    @Test
+    fun `retidy waits for no finger on Home before a row changes`() = test { scope ->
+        val finger = MutableStateFlow(false)
+        val banned = HashSet<String>()
+        val ban = object : ShelfTidy {
+            @Suppress("UNCHECKED_CAST")
+            override suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T = (answer as List<String>).filter { it !in banned } as T
+        }
+        val picks = Fake("Quick picks")
+        val home = runner(scope, picks, tidy = ban, held = finger)
+        home.run(Trigger.START)
+        settle()
+        picks.answer("a", "b")
+        settle()
+        finger.value = true
+        banned += "a"
+        home.retidy()
+        settle()
+        assertEquals(shown("a", "b"), home.state(picks.key).value)
+        finger.value = false
+        settle()
+        assertEquals(shown("b"), home.state(picks.key).value)
+    }
+
+    @Test
+    fun `a chip tapped during a pull leaves the circle turning until the pull's row is in`() = test { scope ->
+        val picks = Fake("Quick picks", answersTo = { it.why != Trigger.Why.CHIP })
+        val rows = Fake("Feed rows", answersTo = { it.why == Trigger.Why.CHIP || it.why == Trigger.Why.START })
+        val home = runner(scope, picks, rows)
+        home.run(Trigger.START, setOf(picks.key))
+        settle()
+        picks.answer("p1")
+        rows.answer("r1")
+        settle()
+        assertTrue(home.done.value)
+        home.run(Trigger.PULL, setOf(picks.key))
+        settle()
+        assertFalse(home.done.value)
+        // The chip waits on nothing on screen, but the pull's Quick picks is still loading.
+        home.run(Trigger.chip("energize"), emptySet())
+        settle()
+        assertFalse(home.done.value)
+        rows.answer("r2")
+        settle()
+        assertFalse(home.done.value)
+        picks.answer("p2")
+        settle()
+        assertTrue(home.done.value)
+        // And once it is in, a chip alone turns nothing.
+        home.run(Trigger.chip(null), emptySet())
+        settle()
+        assertTrue(home.done.value)
+    }
+
+    @Test
+    fun `run's job ends once the trigger's asks have begun, busy follows every shelf and keptRead every kept copy`() = test { scope ->
+        val disk = CompletableDeferred<Unit>()
+        val picks = Fake("Quick picks", keptCopy = listOf("k"), keptRead = disk)
+        val explore = Fake("Explore")
+        val home = runner(scope, picks, explore)
+        assertFalse("a kept copy still being read", home.keptRead.value)
+        assertFalse(home.busy.value)
+        home.run(Trigger.START, setOf(picks.key)).join()
+        assertTrue(home.state(picks.key).value.loading && home.state(explore.key).value.loading)
+        assertTrue(home.busy.value)
+        disk.complete(Unit)
+        settle()
+        assertTrue(home.keptRead.value)
+        picks.answer("p1")
+        settle()
+        assertTrue(home.done.value)
+        // Explore, below the fold, still loading: the shimmer at Home's foot stays.
+        assertTrue(home.busy.value)
+        explore.answer("e1")
+        settle()
+        assertFalse(home.busy.value)
+        // No shelf at all has nothing to read.
+        assertTrue(runner(scope).keptRead.value)
     }
 }

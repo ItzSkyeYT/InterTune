@@ -23,15 +23,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * One run for every way into Home: step 1 of the rewrite of Home's loading for 0.14 (experiments/features/speed-1203/
- * HOME-PATHS.md, "Proposal: one pipeline"; Unreleased.HOME_PIPELINE, which nothing reads yet). Home's [shelves] come top
- * to bottom, as Home draws them. For each trigger ([run]):
+ * One run for every way into Home: the rewrite of Home's loading for 0.14 (experiments/features/speed-1203/HOME-PATHS.md,
+ * "Proposal: one pipeline"; Unreleased.HOME_PIPELINE: HomeViewModel's shelves, home/HomeShelves.kt). Home's [shelves]
+ * come top to bottom, as Home draws them. For each trigger ([run]):
  * - every kept copy is on screen at once: read as the runner is made, each shown as soon as it is read, never over an
  *   answer;
  * - every shelf the trigger asks starts at once, in structured concurrency (children of [scope]); a shelf that depends
- *   on others starts as soon as they have answered, and not at all when one of them failed;
+ *   on others starts as soon as they have answered, and not at all when one of them failed; one that only waits on
+ *   others ([Shelf.waitsOn]) starts at once and reads them when it must;
  * - a newer trigger that asks a shelf again cancels its older ask, whose answer never lands, even if it still comes;
  *   the shelves it does not ask go on with what they were doing;
  * - each answer goes through [tidy], then onto the screen by today's rule (KeptQuickPicks.swapsNow): the same cards at
@@ -78,6 +80,10 @@ class HomeRunner(
 
         /** An answer of this runner went on screen or was kept for the next start: no kept copy goes over it. */
         var answered = false
+
+        /** The answer as fetched of ask [rawAsk], kept once it has come to be shown: what [retidy] tidies again. */
+        var raw: Outcome? = null
+        var rawAsk = 0
     }
 
     private val slots: List<Slot<*>> = shelves.mapIndexed { index, shelf -> Slot(shelf, index) }
@@ -85,7 +91,7 @@ class HomeRunner(
 
     init {
         require(byKey.size == slots.size) { "two shelves share a key" }
-        for (slot in slots) for (parent in slot.shelf.dependsOn) {
+        for (slot in slots) for (parent in slot.shelf.dependsOn + slot.shelf.waitsOn) {
             require(parent in byKey) { "${slot.shelf.key} depends on $parent, which is not one of these shelves" }
         }
     }
@@ -109,37 +115,79 @@ class HomeRunner(
     /** No shelf on screen is loading: the pull's circle stops. True until the first trigger, as nothing is asked yet. */
     val done: StateFlow<Boolean> = doneNow.asStateFlow()
 
+    private val busyNow = MutableStateFlow(false)
+
+    /** Some shelf, on screen or not, is loading: the shimmer at the foot of Home. */
+    val busy: StateFlow<Boolean> = busyNow.asStateFlow()
+
+    private val keptLeft = AtomicInteger(slots.size)
+    private val keptReadNow = MutableStateFlow(slots.isEmpty())
+
+    /** Every kept copy has been read, shown or found missing: until then a shelf with none keeps its place empty. */
+    val keptRead: StateFlow<Boolean> = keptReadNow.asStateFlow()
+
     /** Kept copies, written one at a time in the order their answers settled. */
     private val keeps = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     init {
         scope.launch(asks) { for (write in keeps) write() }
-        for (slot in slots) scope.launch(asks) { showKept(slot) }
+        for (slot in slots) scope.launch(asks) {
+            try {
+                showKept(slot)
+            } finally {
+                if (keptLeft.decrementAndGet() == 0) keptReadNow.value = true
+            }
+        }
     }
 
     /** What the screen draws of [key]'s shelf. */
     fun <T> state(key: ShelfKey<T>): StateFlow<ShelfState<T>> = slotOf(key).view
 
     /**
-     * Home loads for [trigger]: the shelves that answer it ([Shelf.answers]), and every shelf depending on one of them,
-     * are asked again at once, each older ask of theirs cancelled; the others go on as they were. [onScreen] is what
-     * [done] waits for: on a pull, Quick picks and the rows above the fold.
+     * Home loads for [trigger]: the shelves that answer it ([Shelf.answers]), and every shelf depending on or waiting on
+     * one of them, are asked again at once, each older ask of theirs cancelled; the others go on as they were.
+     * [onScreen] is what [done] waits for (on a pull, Quick picks and the rows above the fold), beside the shelves an
+     * earlier trigger waited for that are still loading: a chip tapped during a pull does not stop the pull's circle.
+     * The job returned ends once the trigger's asks have begun.
      */
-    fun run(trigger: Trigger, onScreen: Set<ShelfKey<*>> = byKey.keys) {
+    fun run(trigger: Trigger, onScreen: Set<ShelfKey<*>> = byKey.keys): Job {
         require(byKey.keys.containsAll(onScreen)) { "not shelves of this Home: ${onScreen - byKey.keys}" }
         val screen = onScreen.toSet()
-        scope.launch(asks, start = CoroutineStart.UNDISPATCHED) { lock.withLock { begin(trigger, screen) } }
+        return scope.launch(asks, start = CoroutineStart.UNDISPATCHED) { lock.withLock { begin(trigger, screen) } }
     }
 
     /** Under [lock]. */
     private fun begin(trigger: Trigger, screen: Set<ShelfKey<*>>) {
-        onScreen = screen
+        onScreen = screen + onScreen.filter { byKey.getValue(it).state.value.loading }
         val asked = HashSet<ShelfKey<*>>()
         for (slot in order) {
-            if (answers(slot.shelf, trigger) || slot.shelf.dependsOn.any { it in asked }) asked += slot.shelf.key
+            val shelf = slot.shelf
+            if (answers(shelf, trigger) || shelf.dependsOn.any { it in asked } || shelf.waitsOn.any { it in asked }) asked += shelf.key
         }
         for (slot in order) if (slot.shelf.key in asked) ask(slot, trigger)
         refreshDone()
+    }
+
+    /**
+     * Every shelf whose latest answer is in is tidied again from that answer, as it came, and goes on screen by the
+     * same rule as an answer (a kept copy on screen under his pick stays, the answer kept for the next start again): for
+     * what changed on every row at once without a source asked again, a setting that hides songs, a song turned down,
+     * the just-played list. A shelf still loading is left to its answer. The job returned ends once each is on screen,
+     * or waits for the finger.
+     */
+    fun retidy(keys: Set<ShelfKey<*>> = byKey.keys): Job = scope.launch(asks, start = CoroutineStart.UNDISPATCHED) {
+        val again = lock.withLock {
+            slots.filter { it.shelf.key in keys && it.raw?.ok == true && it.rawAsk == it.ask && !it.state.value.loading }
+                .map { it to it.ask }
+        }
+        for ((slot, ask) in again) launch { showAgain(slot, ask) }
+    }
+
+    private suspend fun <T> showAgain(slot: Slot<T>, ask: Int) {
+        @Suppress("UNCHECKED_CAST")
+        val value = slot.raw?.value as T
+        // Nothing asked: an answer that came by itself, as for a return.
+        show(slot, ask, Trigger.RETURN, value)
     }
 
     private fun answers(shelf: Shelf<*>, trigger: Trigger): Boolean = try {
@@ -162,7 +210,21 @@ class HomeRunner(
         val needs: List<Pair<ShelfKey<*>, Deferred<Outcome>>> = slot.shelf.dependsOn.map { key ->
             key to (byKey.getValue(key).answer ?: CompletableDeferred(failedOutcome))
         }
-        slot.job = scope.launch(asks) { answerOf(slot, ask, trigger, needs, answer) }
+        // And what it may need, read by the fetch when it must: the same latest asks, a failure given as null.
+        val later: Map<ShelfKey<*>, suspend () -> Any?> = slot.shelf.waitsOn.associateWith { key ->
+            waitFor(byKey.getValue(key).answer ?: CompletableDeferred(failedOutcome))
+        }
+        slot.job = scope.launch(asks) { answerOf(slot, ask, trigger, needs, later, answer) }
+    }
+
+    private fun waitFor(need: Deferred<Outcome>): suspend () -> Any? = {
+        val got = try {
+            need.await()
+        } catch (e: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+            failedOutcome
+        }
+        if (got.ok) got.value else null
     }
 
     private suspend fun <T> answerOf(
@@ -170,6 +232,7 @@ class HomeRunner(
         ask: Int,
         trigger: Trigger,
         needs: List<Pair<ShelfKey<*>, Deferred<Outcome>>>,
+        later: Map<ShelfKey<*>, suspend () -> Any?>,
         answer: CompletableDeferred<Outcome>,
     ) {
         val parents = LinkedHashMap<ShelfKey<*>, Any?>()
@@ -188,7 +251,7 @@ class HomeRunner(
             parents[key] = got.value
         }
         val value: T = try {
-            slot.shelf.fetch(ShelfInput(trigger, parents))
+            slot.shelf.fetch(ShelfInput(trigger, parents, later))
         } catch (e: Throwable) {
             // This ask cancelled goes on being cancelled; a cancellation from inside the fetch (a timeout) is a failure.
             if (cancelled(e)) throw e
@@ -205,6 +268,8 @@ class HomeRunner(
     private suspend fun <T> show(slot: Slot<T>, ask: Int, trigger: Trigger, value: T) {
         val waits = lock.withLock {
             if (slot.ask != ask) return
+            slot.raw = Outcome(ok = true, value = value)
+            slot.rawAsk = ask
             val tidied = tidied(slot, value).getOrElse { e -> failedTidy(slot, e); return }
             val now = slot.state.value
             when {
@@ -298,6 +363,7 @@ class HomeRunner(
     /** Under [lock]. */
     private fun refreshDone() {
         doneNow.value = onScreen.none { byKey.getValue(it).state.value.loading }
+        busyNow.value = slots.any { it.state.value.loading }
     }
 
     /** Whether [e] is this coroutine being cancelled, rather than a failure that looks like one (a timeout inside). */
@@ -315,7 +381,7 @@ class HomeRunner(
             val key = slot.shelf.key
             if (key in placed) return
             require(placing.add(key)) { "$key depends on itself, through ${placing.joinToString()}" }
-            for (parent in slot.shelf.dependsOn) place(byKey.getValue(parent))
+            for (parent in slot.shelf.dependsOn + slot.shelf.waitsOn) place(byKey.getValue(parent))
             placing -= key
             placed += key
             out += slot
