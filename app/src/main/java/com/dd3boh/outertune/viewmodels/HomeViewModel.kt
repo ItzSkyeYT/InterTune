@@ -107,9 +107,36 @@ import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.LoadTiming
 import com.dd3boh.outertune.utils.syncCoroutine
+import com.dd3boh.outertune.home.Above
+import com.dd3boh.outertune.home.DiscoverPools
+import com.dd3boh.outertune.home.EngineAnswer
+import com.dd3boh.outertune.home.EngineBuild
+import com.dd3boh.outertune.home.FeedAnswer
+import com.dd3boh.outertune.home.FeedLift
+import com.dd3boh.outertune.home.FeedRows
+import com.dd3boh.outertune.home.HomeKeys
+import com.dd3boh.outertune.home.HomeRunner
+import com.dd3boh.outertune.home.HomeShelves
+import com.dd3boh.outertune.home.HomeSources
+import com.dd3boh.outertune.home.NotAnswered
+import com.dd3boh.outertune.home.QuickPicksRow
 import com.dd3boh.outertune.home.QuickPicksRules
+import com.dd3boh.outertune.home.ShelfKey
+import com.dd3boh.outertune.home.ShelfState
+import com.dd3boh.outertune.home.ShelfTidy
+import com.dd3boh.outertune.home.Trigger
 import com.dd3boh.outertune.home.TryBoth
 import com.dd3boh.outertune.home.YouTubeRow
+import com.dd3boh.outertune.home.YtShelf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.WatchEndpoint
@@ -233,6 +260,12 @@ class HomeViewModel @Inject constructor(
     fun applyTidy() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { learning.run() }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
+            // Under Unreleased.HOME_PIPELINE through the runner: Playing now's new row the engine's row alone answers
+            // (a return asks nothing of YouTube, Try both drafting from the shelf it has), else every row tidied again.
+            if (Unreleased.HOME_PIPELINE) {
+                if (similarRebuildDue()) { lastEngineBuildAt = 0L; homeAsk(Trigger(Trigger.Why.RETURN, topic = Trigger.Topic.PLAYING_NOW)) } else homeRetidy()
+                return@launch
+            }
             // Under Playing now, a session that has moved on brings a new row. On the engine's own
             // row that is read from the phone only; Try both drafts its mix after the feed, so it
             // takes the whole load. Every other row, and this one until then, stays as it was.
@@ -321,7 +354,11 @@ class HomeViewModel @Inject constructor(
      * Told by the row the card is in, never by the chip as it stands (NeverHeardQueue).
      */
     fun quickPickKeepsToNeverHeard(shownSource: Int): Boolean =
-        (shownSource == 2 || shownSource == 3) && lastEngineRow != null && lastEngineChip == ContextChip.DISCOVER
+        (shownSource == 2 || shownSource == 3) && (
+            // Under Unreleased.HOME_PIPELINE by the build of the row on screen, which the runner hands with it.
+            if (Unreleased.HOME_PIPELINE) homeQuickPicks.value?.shown?.build?.chip == ContextChip.DISCOVER
+            else lastEngineRow != null && lastEngineChip == ContextChip.DISCOVER
+        )
 
     /** Why each card of the current engine row (and its pool) is there, for the captions. */
     val engineReasons = MutableStateFlow<Map<String, List<CardReason>>>(emptyMap())
@@ -381,6 +418,14 @@ class HomeViewModel @Inject constructor(
 
     /** Pull to refresh: a new row, not the same one again. */
     fun pullToRefresh() {
+        // Under Unreleased.HOME_PIPELINE a pull is a start that asks again (Trigger.PULL): Discover's variety and the
+        // related songs go with the trigger, and the engine's input is read again only when it is older than the last
+        // listen (engineRow), not dropped.
+        if (Unreleased.HOME_PIPELINE) {
+            varietyOnNextBuild = true
+            homeAsk(Trigger.PULL)
+            return
+        }
         varietyOnNextBuild = true
         discoverVarietyOnNextBuild = true
         moreOnNextLoad = true
@@ -395,7 +440,15 @@ class HomeViewModel @Inject constructor(
     /** The chip changed: the row is built again for it. */
     fun chipChanged() {
         lastEngineBuildAt = 0L
-        refresh(force = true)
+        forcedLoad(Trigger.Topic.ENGINE)
+    }
+
+    /**
+     * A load the listener's change asks for: [refresh] with force, or under Unreleased.HOME_PIPELINE the shelves the
+     * change is about ([topic]), built anew.
+     */
+    private fun forcedLoad(topic: Trigger.Topic?) {
+        if (Unreleased.HOME_PIPELINE) homeAsk(Trigger.change(fresh = true, topic = topic)) else refresh(force = true)
     }
 
     // ---- Discover something new: a second engine row under Quick picks, of songs never played.
@@ -597,7 +650,7 @@ class HomeViewModel @Inject constructor(
     fun rejectSeed(songId: String) {
         rejectedSeeds += songId
         lastEngineBuildAt = 0L
-        refresh(force = true)
+        forcedLoad(Trigger.Topic.ENGINE)
     }
 
     /** Not this song, less of this artist, never this artist: written, applied to every row at once, and the engine row built again. */
@@ -615,6 +668,13 @@ class HomeViewModel @Inject constructor(
                 }
             }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
             lastEngineBuildAt = 0L
+            // Under Unreleased.HOME_PIPELINE: every row tidied again at once from its answer, and Quick picks asked again,
+            // an asked trigger, so its row takes the kept one's place when it comes, as letKeptRowGo has it.
+            if (Unreleased.HOME_PIPELINE) {
+                homeRetidy()
+                homeAsk(Trigger.change(fresh = false, topic = Trigger.Topic.EXCLUSION))
+                return@launch
+            }
             tidyRows()
             letKeptRowGo()
             refresh()
@@ -1136,6 +1196,9 @@ class HomeViewModel @Inject constructor(
             currentBuildSongs = ids
             return
         }
+        // Under Unreleased.HOME_PIPELINE the row on screen comes with the build it was made from (QuickPicksRow.build):
+        // the record is that build's, never one built since and not shown (his visit hold, a finger down).
+        val shown = if (Unreleased.HOME_PIPELINE) homeQuickPicks.value?.shown?.takeIf { it.ids == ids } else null
         val now = System.currentTimeMillis()
         database.transaction {
             runCatching {
@@ -1144,24 +1207,27 @@ class HomeViewModel @Inject constructor(
                 songs.forEach { if (!songExists(it.id)) insert(it) }
                 val sessionId = currentSessionOf(now)
                 val rowKey = quickPicksRowKey(source)
-                val engineRow = lastEngineRow?.takeIf { source == 2 || source == 3 }
+                val engineRow = (if (Unreleased.HOME_PIPELINE) shown?.build?.row else lastEngineRow)?.takeIf { source == 2 || source == 3 }
+                val weights = shown?.build?.weights ?: weightsInUse
+                val lean = shown?.build?.lean ?: lastEngineLean
                 currentBuildId = insert(RowBuild(
                     builtAt = now, rowKey = rowKey, sessionId = sessionId, bucket = dayPartBucket(now),
                     dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness), contextChip = context.dataStore.get(ContextChipKey, 0),
                     seeds = EngineLoader.seedsJson(engineRow?.seeds.orEmpty()),
-                    weights = if (engineRow != null) weightsInUse.asMap().entries.joinToString(",", "{", "}") { "\"${it.key}\":${it.value}" } else "{}",
+                    weights = if (engineRow != null) weights.asMap().entries.joinToString(",", "{", "}") { "\"${it.key}\":${it.value}" } else "{}",
                     pool = engineRow?.let { RowBuildCodec.encode(it.pool) },
                     cards = engineRow?.let { RowBuildCodec.encode(it.cards) },
                     // Every source, not just the engine's, so all three can be scored the same way.
                     shownIds = ids.joinToString("\n"),
                     lastFmShare = engineRow?.lastFmShare,
                     // The engine's own row and Try both carry the lean; every other row has none.
-                    lean = if (engineRow != null) lastEngineLean.code else 0,
+                    lean = if (engineRow != null) lean.code else 0,
                     leanApplied = engineRow?.lean?.code ?: 0,
                     leadWeight = engineRow?.leadWeight ?: 1.0,
                 ))
                 currentBuildSongs = ids
                 currentTeam = rowKey
+                recordedQuickPicks = shown
                 loggedSlots.clear()
                 impressionIds.clear()
             }.onFailure { Log.w("HomeViewModel", "Could not record the Quick picks build", it) }
@@ -1178,10 +1244,15 @@ class HomeViewModel @Inject constructor(
 
     /** An impression, with the engine's record of the card when the engine placed it. */
     private fun impression(songId: String, slot: Int, at: Long): Impression {
-        val team = if (currentTeam == 5) compareTeams[songId] ?: 1 else currentTeam
-        val card = lastEngineRow?.takeIf { team == 1 }?.let { r -> (r.cards + r.pool).firstOrNull { it.songId == songId } }
+        // Under Unreleased.HOME_PIPELINE against the build and the teams recorded with the row on screen.
+        val recorded = if (Unreleased.HOME_PIPELINE) recordedQuickPicks else null
+        val team = if (currentTeam == 5) (if (recorded != null) recorded.teams[songId] else compareTeams[songId]) ?: 1 else currentTeam
+        val card = (if (Unreleased.HOME_PIPELINE) recorded?.build?.row else lastEngineRow)?.takeIf { team == 1 }?.let { r -> (r.cards + r.pool).firstOrNull { it.songId == songId } }
         return impressionOf(currentBuildId, songId, slot, team, at, card)
     }
+
+    /** Under Unreleased.HOME_PIPELINE, the row on screen as recorded last, with its build and teams: on the transaction queue. */
+    private var recordedQuickPicks: QuickPicksRow? = null
 
     /** The card's Provenance bits and, since the 0.14 engine's step 3, its origins from 16 up: one writer, CardImpressions. */
     private fun impressionOf(buildId: Long, songId: String, slot: Int, team: Int, at: Long, card: Card?): Impression =
@@ -1306,6 +1377,8 @@ class HomeViewModel @Inject constructor(
     private var keptRowGoesAfterLoad = false
 
     private fun holdKeptRow() {
+        // Under Unreleased.HOME_PIPELINE the runner holds the kept row for the visit (keptStaysForVisit).
+        if (Unreleased.HOME_PIPELINE) return
         if (Unreleased.KEPT_QUICK_PICKS && !keptRowLetGo) keptRowHeld.value = true
     }
 
@@ -1329,13 +1402,15 @@ class HomeViewModel @Inject constructor(
             try {
                 val source = quickPicksSource()
                 keptChips.value = KeptQuickPicks.readChips(context.filesDir)?.takeIf { KeptQuickPicks.chipsUsable(it, accountNow(), languageNow()) }?.chips
+                // Under Unreleased.HOME_PIPELINE the kept row is Quick picks' shelf's own, read by the runner (keptQuickPicksOf).
+                if (Unreleased.HOME_PIPELINE) return@launch
                 val saved = KeptQuickPicks.read(context.filesDir)
                 if (KeptQuickPicks.usable(saved, source, accountNow())) keptQuickPicks.value = keptRowOf(saved!!)
                 LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${keptQuickPicks.value?.size}")
             } catch (e: Exception) {
                 Log.w("HomeViewModel", "Could not read the kept Quick picks", e)
             } finally {
-                keptQuickPicksRead.value = true
+                if (!Unreleased.HOME_PIPELINE) keptQuickPicksRead.value = true
             }
         }
     }
@@ -1381,6 +1456,8 @@ class HomeViewModel @Inject constructor(
      * does the library's own source, which keeps nothing (KeptQuickPicks.keeps).
      */
     private fun keepShown(shownSource: Int, ids: List<String>, ytSongs: List<SongItem>?) {
+        // Under Unreleased.HOME_PIPELINE Quick picks' shelf keeps its own row, as the runner hands it (writeKept).
+        if (Unreleased.HOME_PIPELINE) return
         writeKept(quickPicksSource(), shownSource, ids, ytSongs, engineFallback.value)
     }
 
@@ -1882,6 +1959,12 @@ class HomeViewModel @Inject constructor(
                 _isLoadingMore.value = false
                 return@launch
             }
+            // Under Unreleased.HOME_PIPELINE the page joins the feed's rows as the runner holds them, tidied with them.
+            if (Unreleased.HOME_PIPELINE) {
+                homeMore(continuation, nextSections)
+                _isLoadingMore.value = false
+                return@launch
+            }
             val cleaned = takeQuickPicks(nextSections, canLift = lifted == null)
             homePagePool = cleaned.copy(
                 chips = homePagePool?.chips,
@@ -1903,6 +1986,20 @@ class HomeViewModel @Inject constructor(
     }
 
     fun toggleChip(chip: HomePage.Chip?) {
+        // Under Unreleased.HOME_PIPELINE a mood chip asks the feed's rows alone (Trigger.chip), selected once its page is
+        // in; letting it go puts the feed's own rows back from its last answer, asking YouTube nothing.
+        if (Unreleased.HOME_PIPELINE) {
+            if (chip == null || chip == selectedChip.value) {
+                homeChip = null
+                selectedChip.value = null
+                homeAsk(Trigger.chip(null))
+                applyTidy()
+            } else {
+                homeChip = chip
+                homeAsk(Trigger.chip(chip.endpoint?.params))
+            }
+            return
+        }
         if (chip == null || chip == selectedChip.value && previousHomePage.value != null) {
             homePagePool = previousHomePage.value
             previousHomePage.value = null
@@ -1942,6 +2039,11 @@ class HomeViewModel @Inject constructor(
      */
     fun refresh(force: Boolean = false, localOnly: Boolean = false) {
         if (force) letKeptRowGo()
+        // Under Unreleased.HOME_PIPELINE the one caller left is the note's Retry (WhyStopped): every shelf asked again.
+        if (Unreleased.HOME_PIPELINE) {
+            homeAsk(Trigger.change(fresh = force))
+            return
+        }
         if (isRefreshing.value) {
             // Force first: the loop reads pendingRefresh and then the force, so written the other way
             // round a pull landing in between ran as an unforced pass, which the back-off can skip.
@@ -1989,13 +2091,443 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    // ---- Home's one run (Unreleased.HOME_PIPELINE): step 2 of HOME-PATHS.md's "one pipeline", STEP2.md beside it.
+    // Every way into Home goes through one runner (home/HomeRunner.kt) whose shelves (home/HomeShelves.kt) ask today's
+    // code for their answers (Sources below); the tidy pass, the impressions, the widget's lists and the kept files stay
+    // today's. Without the flag none of this is made, and Home loads through load() and refresh() as before.
+
+    /** A finger on Home or one of its lists moving, written by the screen: the runner holds a different row back then. */
+    private val homeHeld = MutableStateFlow(false)
+
+    fun holdHome(held: Boolean) {
+        homeHeld.value = held
+    }
+
+    /** The runner, its scope and its run, for what Home is built for now: another source, account or language makes new ones. */
+    private class HomeNow(val runner: HomeRunner, val scope: CoroutineScope, val run: HomeRun)
+
+    @Volatile private var homeNow: HomeNow? = null
+    private val homeRunner = MutableStateFlow<HomeRunner?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T> runnerFlow(none: T, of: (HomeRunner) -> Flow<T>): Flow<T> = homeRunner.flatMapLatest { runner -> runner?.let(of) ?: flowOf(none) }
+
+    /** Quick picks as the runner shows it: its row, the kept one until then, the skeleton. Null without the flag. */
+    val homeQuickPicks: StateFlow<ShelfState<QuickPicksRow>?> = runnerFlow<ShelfState<QuickPicksRow>?>(null) { it.state(HomeKeys.QUICK_PICKS) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The mood chip asked for last, selected once its page is in. */
+    @Volatile private var homeChip: HomePage.Chip? = null
+
+    /** Triggers that turn the pull's circle and wait for Quick picks. */
+    private val homeCircles = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /** The engine's builds one at a time: an ask cancelled by a newer trigger goes on building on the CPU until it ends. */
+    private val engineBuildLock = kotlinx.coroutines.sync.Mutex()
+
+    private val homeSources = Sources()
+
+    /** Home's first load: a runner, every kept copy at once, then a start. On the main thread, as the view model is made. */
+    private fun startHome() {
+        newHomeRunner()
+        val made = homeNow
+        viewModelScope.launch {
+            // Nothing from YouTube when the page comes back as it was left, as refresh(localOnly = opensAsLeft()) had it.
+            val asLeft = withContext(syncCoroutine) { runCatching { opensAsLeft() }.getOrDefault(false) }
+            // Unless a change has made a runner of its own meanwhile, which asks every shelf itself.
+            if (homeNow === made) homeAsk(if (asLeft) Trigger(Trigger.Why.START, topic = Trigger.Topic.AS_LEFT) else Trigger.START)
+        }
+    }
+
+    /**
+     * What Home is built for changed (the account, the source, the language or country): a new runner, whose kept copies
+     * are this account's and source's, or the skeleton, and every shelf asked anew. On the main thread.
+     */
+    private fun restartHome() {
+        newHomeRunner()
+        homeAsk(Trigger.change(fresh = true))
+    }
+
+    /** A runner for Quick picks' source now, the old one's asks ended with its scope. On the main thread. */
+    private fun newHomeRunner(): HomeRunner {
+        homeNow?.scope?.cancel()
+        val scope = CoroutineScope(SupervisorJob(viewModelScope.coroutineContext[Job]) + Dispatchers.IO)
+        val run = HomeRun(quickPicksSource())
+        val shelves = HomeShelves(
+            source = run.source,
+            sources = homeSources,
+            keptPicks = { keptQuickPicksOf(run.source) },
+            // The row turned off keeps nothing and clears nothing, as the screen never drew it to keep.
+            keepPicks = { row -> if (run.source != QuickPicksSource.OFF) writeKept(run.source, row.shownSource, row.ids, row.yt, row.engineFallback) },
+        )
+        val runner = HomeRunner(scope, shelves.shelves, run, homeHeld, keptStaysForVisit = Unreleased.KEPT_QUICK_PICKS) { key, e ->
+            // Each source reports its own failure where today's load did; a shelf with nothing to be made from is not one.
+            if (e !is NotAnswered) Log.w("HomeViewModel", "Home's $key failed", e)
+        }
+        homeNow = HomeNow(runner, scope, run)
+        homeRunner.value = runner
+        LoadTiming.mark("home runner made source=${run.source}")
+        return runner
+    }
+
+    /**
+     * Home loads for [trigger] through the runner. A load takes the just-played list again first and asks ListenBrainz
+     * for what is due, as load() did; the circle turns until Quick picks is in, for a trigger that turns it.
+     */
+    private fun homeAsk(trigger: Trigger) {
+        val now = homeNow ?: return
+        val circle = HomeShelves.turnsCircle(trigger)
+        if (circle) {
+            homeCircles.incrementAndGet()
+            refreshIndicator.value = true
+        }
+        now.scope.launch {
+            try {
+                // A pull reads the engine's input again only when it is older than the last listen, rather than dropping it
+                // (HOME-PATHS.md's proposal, point 4): the rule Playing now had, for the build and the ranking alike.
+                if (trigger.why == Trigger.Why.PULL) engineInputCache?.let { cached ->
+                    if (LeanRow.inputBehind(runCatching { database.latestListenStart() }.getOrNull(), cached.second.listens.maxOfOrNull { it.startedAt })) engineInputCache = null
+                }
+                if (HomeShelves.loads(trigger)) {
+                    listenBrainzRecs.refresh()
+                    snapshotJustPlayed()
+                    now.run.tidied = false
+                }
+                LoadTiming.mark("home run ${trigger.why} topic=${trigger.topic} fresh=${trigger.fresh} chip=${trigger.chip}")
+                now.runner.run(trigger, if (circle) HomeShelves.ON_SCREEN else emptySet()).join()
+                if (circle) now.runner.done.first { it }
+            } finally {
+                if (circle && homeCircles.decrementAndGet() == 0) refreshIndicator.value = false
+            }
+        }
+    }
+
+    /** Every row tidied again from its latest answer, nothing asked: a filter, a ban or Home shown again. */
+    private fun homeRetidy() {
+        val now = homeNow ?: return
+        now.run.tidied = false
+        now.runner.retidy()
+    }
+
+    /** A page of the feed scrolled in, at the end of the rows it continues; tidied with them. */
+    private fun homeMore(continuation: String, page: HomePage) {
+        val now = homeNow ?: return
+        if (now.run.more(continuation, page)) now.runner.retidy()
+    }
+
+    /** Discover alone again: its switch turned, or ListenBrainz's picks came in. */
+    private fun discoverAgain() {
+        if (Unreleased.HOME_PIPELINE) homeAsk(Trigger.change(fresh = false, topic = Trigger.Topic.DISCOVER)) else refreshDiscover(force = false)
+    }
+
+    /** Quick picks' kept row for [source] and the account now, as the screen draws it (keptRowOf), or null for none. */
+    private suspend fun keptQuickPicksOf(source: QuickPicksSource): QuickPicksRow? {
+        if (!Unreleased.KEPT_QUICK_PICKS) return null
+        val saved = KeptQuickPicks.read(context.filesDir)
+        val row = if (KeptQuickPicks.usable(saved, source, accountNow())) keptRowOf(saved!!) else null
+        LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${row?.size}")
+        return row?.let { QuickPicksRow(yt = it.yt, local = it.local, engineFallback = it.engineFallback, shownSource = it.shownSource) }
+    }
+
+    /**
+     * One runner's life, and its tidy hook: today's pass (tidyRowsNow) over every row, from the shelves' latest answers
+     * put in today's pools, in today's order, run once per new answer (making it run only below the shelf that answered
+     * is step 3). Called under the runner's lock, one answer at a time.
+     */
+    private inner class HomeRun(val source: QuickPicksSource) : ShelfTidy {
+        /** The answers the pools hold, by shelf, as the runner handed them. */
+        private val raw = HashMap<ShelfKey<*>, Any?>()
+
+        /** The rows on screen are tidied from [raw] as things stand: nothing has changed since the last pass. */
+        @Volatile var tidied = false
+
+        /** YouTube's shelf is Quick picks' row (ytShelfWanted), as the row in the pool was put together. */
+        private var shelfWanted = false
+
+        /** The feed's rows as the runner last handed them, the pages scrolled in under them since, and where they stop. */
+        private var feedRows: FeedRows? = null
+        private var feedMore: List<HomePage> = emptyList()
+        private var feedEnd: String? = null
+
+        @Suppress("UNCHECKED_CAST")
+        override suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T {
+            val shelf: ShelfKey<*> = key
+            when {
+                // Sources Home does not draw.
+                shelf === HomeKeys.FEED || shelf === HomeKeys.YT_SHELF || shelf === HomeKeys.RELATED -> return answer
+                // Never tidied: on screen as they come, as today.
+                shelf === HomeKeys.PLAYLISTS -> { accountPlaylists.value = answer as List<PlaylistItem>?; return answer }
+                shelf === HomeKeys.EXPLORE -> { explorePage.value = answer as ExplorePage; return answer }
+            }
+            val fresh = raw[shelf] !== answer
+            if (fresh) {
+                raw[shelf] = answer
+                tidied = false
+                into(shelf, answer)
+            }
+            if (!tidied) {
+                pass()
+                tidied = true
+            }
+            if (fresh) noteRow(shelf)
+            if (fresh && shelf === HomeKeys.QUICK_PICKS) LoadTiming.mark("home quick picks settled by the runner yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
+            return rowOf(shelf, answer) as T
+        }
+
+        /** [answer] into today's pool for [shelf], and what goes with it. */
+        @Suppress("UNCHECKED_CAST")
+        private fun into(shelf: ShelfKey<*>, answer: Any?) {
+            when {
+                shelf === HomeKeys.QUICK_PICKS -> {
+                    val row = answer as QuickPicksRow
+                    quickPicksPool = row.local
+                    ytQuickPicksPool = row.yt
+                    engineFallback.value = row.engineFallback
+                    compareTeams.clear()
+                    compareTeams.putAll(row.teams)
+                    shelfWanted = row.shelfWanted
+                }
+                shelf === HomeKeys.DISCOVER -> {
+                    val pools = answer as DiscoverPools
+                    discoverPool = pools.songs
+                    listenBrainzPool = pools.listenBrainz
+                }
+                shelf === HomeKeys.FORGOTTEN -> forgottenPool = answer as List<Song>
+                shelf === HomeKeys.KEEP_LISTENING -> keepListeningPool = answer as List<LocalItem>
+                shelf === HomeKeys.SIMILAR -> similarPool = answer as List<SimilarRecommendation>
+                shelf === HomeKeys.FEED_ROWS -> synchronized(this) {
+                    val rows = answer as FeedRows
+                    feedRows = rows
+                    feedMore = emptyList()
+                    feedEnd = rows.page.continuation
+                    if (rows.chip) selectedChip.value = homeChip
+                }
+            }
+        }
+
+        /** Today's pass, the feed's rows decided again first as Quick picks now stands (takeQuickPicks's lift or rename). */
+        private suspend fun pass() {
+            val rows = synchronized(this) {
+                feedRows?.let { base ->
+                    val more = feedMore
+                    val page = if (more.isEmpty()) base.page
+                    else base.page.copy(sections = base.page.sections + more.flatMap { it.sections }, continuation = more.last().continuation)
+                    FeedRows(page, base.lift, base.chip)
+                }
+            }
+            if (rows != null) homePagePool = FeedLift.rows(rows, shelfWanted, context.getString(R.string.youtube_picks))
+            tidyRows()
+            LoadTiming.mark("home rows tidied by the runner yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
+            allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
+                .filter { it is Song || it is Album }
+            allYtItems.value = AiFilter.current.recommendations(ContentFilter.current.apply(
+                similarPool?.flatMap { it.items }.orEmpty() + homePagePool?.sections?.flatMap { it.items }.orEmpty()
+            ))
+        }
+
+        /** What the runner's state holds of [shelf]: the row the pass made, as the screen reads it. */
+        private fun rowOf(shelf: ShelfKey<*>, answer: Any?): Any? = when {
+            shelf === HomeKeys.QUICK_PICKS -> {
+                val row = answer as QuickPicksRow
+                // As the screen tells them apart (HomeScreen's liveShownSource): YouTube's row when it is the one drawn.
+                val yt = ytQuickPicks.value
+                val ytShown = ytRowOnScreenFor(source, row.engineFallback, !yt.isNullOrEmpty())
+                row.copy(
+                    yt = yt?.takeIf { ytShown },
+                    local = if (ytShown) emptyList() else quickPicks.value.orEmpty(),
+                    shownSource = when {
+                        ytShown -> 1
+                        source == QuickPicksSource.COMPARE && row.engineFallback == 0 -> 3
+                        source == QuickPicksSource.ENGINE && row.engineFallback == 0 -> 2
+                        else -> 0
+                    },
+                )
+            }
+            shelf === HomeKeys.DISCOVER -> DiscoverPools(discover.value.orEmpty(), emptyList())
+            shelf === HomeKeys.FORGOTTEN -> forgottenFavorites.value.orEmpty()
+            shelf === HomeKeys.KEEP_LISTENING -> keepListening.value.orEmpty()
+            shelf === HomeKeys.SIMILAR -> similarRecommendations.value.orEmpty()
+            shelf === HomeKeys.FEED_ROWS -> (answer as FeedRows).let { FeedRows(homePage.value ?: it.page, it.lift, it.chip) }
+            else -> answer
+        }
+
+        /** A new answer's row noted as shown lately, as noteShown did after each load, so the next fill brings others forward. */
+        private fun noteRow(shelf: ShelfKey<*>) = synchronized(recentlyShown) {
+            when {
+                shelf === HomeKeys.QUICK_PICKS -> {
+                    val ytShown = ytRowOnScreen(ytQuickPicksPool)
+                    val libraryShown = !ytShown && (source == QuickPicksSource.LIBRARY || source == QuickPicksSource.YOUTUBE || engineFallback.value == 1)
+                    if (ytShown) recentlyShown.note("yt", ytQuickPicks.value.orEmpty().map { it.id })
+                    if (libraryShown) recentlyShown.note("lib", quickPicks.value.orEmpty().map { it.id })
+                }
+                shelf === HomeKeys.FORGOTTEN -> recentlyShown.note("forgotten", forgottenFavorites.value.orEmpty().map { it.id })
+                shelf === HomeKeys.KEEP_LISTENING -> recentlyShown.note("keep", keepListening.value.orEmpty().mapNotNull { (it as? Song)?.id })
+                else -> Unit
+            }
+        }
+
+        /**
+         * [page], scrolled in from [continuation], joins the feed's rows when that is where they stop; false for a page
+         * of rows no longer on screen.
+         */
+        fun more(continuation: String, page: HomePage): Boolean {
+            synchronized(this) {
+                if (feedRows == null || continuation != feedEnd) return false
+                feedMore = feedMore + page
+                feedEnd = page.continuation
+            }
+            tidied = false
+            return true
+        }
+    }
+
+    /** Where each shelf's answer comes from under Unreleased.HOME_PIPELINE: today's code for it, as load() asked it. */
+    private inner class Sources : HomeSources {
+        override suspend fun feed(): FeedAnswer? {
+            LoadTiming.mark("home feed asked")
+            var answer: FeedAnswer? = null
+            YouTube.home().onSuccess { page ->
+                // As load() reads it: the first answer and up to HOME_REFRESH_BATCHES continuations, and the shelf chosen
+                // over all of them at once.
+                var merged = page
+                var batches = 0
+                while (batches < HOME_REFRESH_BATCHES) {
+                    val next = merged.continuation ?: break
+                    val page2 = YouTube.home(next).getOrNull() ?: break
+                    merged = merged.copy(sections = merged.sections + page2.sections, continuation = page2.continuation)
+                    batches++
+                }
+                val lift = picksShelf(merged)
+                LoadTiming.mark("home feed done, $batches continuations, Quick picks shelf found=${lift != null}")
+                answer = FeedAnswer(merged, lift)
+                if (Unreleased.KEPT_QUICK_PICKS) keepChips(merged.chips)
+                YouTubeTrouble.answered(asAccount = YouTube.useLoginForBrowse)
+            }.onFailure {
+                reportException(it)
+                YouTubeTrouble.failed(it)
+            }
+            return answer
+        }
+
+        override suspend fun chipPage(params: String): HomePage = YouTube.home(params = params).getOrThrow()
+
+        override suspend fun libraryPicks(): List<Song> = database.quickPicks().first().take(60).shuffled()
+
+        override suspend fun engineRow(fresh: Boolean): EngineAnswer = engineBuildLock.withLock {
+            val songs = orNothing { buildEngineRow(fresh) }
+            val row = lastEngineRow
+            EngineAnswer(songs, if (songs.isEmpty() || row == null) null else EngineBuild(row, weightsInUse, lastEngineLean, lastEngineChip, lastEngineHeard))
+        }
+
+        override fun discoverChip(): Boolean = context.dataStore.get(ContextChipKey, ContextChip.AUTO) == ContextChip.DISCOVER
+
+        override suspend fun ranked(local: List<Song>, yt: YtShelf?): Pair<List<Song>, List<SongItem>?> =
+            rankedPools(local, yt?.pool, yt?.tier.orEmpty())
+
+        override suspend fun tryBothOther(shelf: List<SongItem>?, build: EngineBuild?): Pair<List<Song>, Int> {
+            // As draftCompareRow takes it: YouTube's shelf as songs of the table, else the library's.
+            var other: List<Song>
+            val team: Int
+            if (!shelf.isNullOrEmpty()) {
+                val metas = shelf.map { it.toMediaMetadata() }
+                runCatching { database.transactionNow { metas.forEach { if (!songExists(it.id)) insert(it) } } }
+                val byId = database.songsByIds(metas.map { it.id }).first().associateBy { it.id }
+                other = metas.mapNotNull { byId[it.id] }; team = 3
+            } else {
+                other = database.quickPicks().first().take(TryBoth.OTHER_HALF).shuffled(); team = 2
+            }
+            // Under Discover every card is a song never heard, the other source's half as well, by the rule and the set
+            // the engine's half was built with.
+            if (build != null && build.chip == ContextChip.DISCOVER) {
+                val heard = build.heard ?: knownNow()
+                other = other.filter { !heard.knows(it.id, it.song.title, it.artists.firstOrNull()?.name) }
+            }
+            return other to team
+        }
+
+        override fun shadowBuild() = this@HomeViewModel.shadowBuild()
+
+        override fun relatedSoFar(): List<SongItem> = synchronized(ytRelated) { ytRelated.toList() }
+
+        override suspend fun fetchRelated(shelf: YtShelf) = relatedTo(shelf.shelf, shelf.pool)
+
+        override suspend fun discover(pull: Boolean): DiscoverPools {
+            if (!discoverWanted()) {
+                lastDiscoverRow = null
+                return DiscoverPools(emptyList(), emptyList())
+            }
+            // The pass holds Discover's row while it builds, as refreshDiscover had it.
+            discoverBuilding.incrementAndGet()
+            try {
+                return discoverLock.withLock {
+                    // A pull asks for other songs than the row shows (buildDiscoverRow's variety).
+                    discoverVarietyOnNextBuild = pull
+                    val builtBefore = lastDiscoverBuildAt
+                    val songs = orNothing { buildDiscoverRow(pull) }
+                    val picks = orNothing { listenBrainzPicks(turn = lastDiscoverBuildAt != builtBefore) }
+                    DiscoverPools(songs, picks)
+                }
+            } finally {
+                discoverBuilding.decrementAndGet()
+            }
+        }
+
+        override suspend fun forgotten(): List<Song> {
+            // Twice a row's worth, with what was shown lately at the back, as load() reads it.
+            val songs = database.forgottenFavorites().first().shuffled().take(40)
+            return synchronized(recentlyShown) { recentlyShown.order("forgotten", songs) { it.id } }
+        }
+
+        override suspend fun keepListening(): List<LocalItem> {
+            val fromTimeStamp = System.currentTimeMillis() - 86400000 * 7 * 2
+            val played = database.mostPlayedSongs(fromTimeStamp, limit = 30, offset = 5).first().shuffled()
+            val songs = synchronized(recentlyShown) { recentlyShown.order("keep", played) { it.id } }.take(10)
+            val albums = database.mostPlayedAlbums(fromTimeStamp, limit = 8, offset = 2)
+                .first().filter(::keepListeningAlbum).shuffled().take(5)
+            val artists = database.mostPlayedArtists(0, 1)
+                .first().filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }.shuffled().take(5)
+            return (songs + albums + artists).shuffled()
+        }
+
+        override suspend fun playlists(): List<PlaylistItem>? {
+            // Signed out: none, never the last account's.
+            if (YouTube.cookie == null) return null
+            val page = YouTube.library("FEmusic_liked_playlists").completed()
+                .onSuccess { YouTubeTrouble.answered(asAccount = true) }
+                .onFailure { reportException(it); YouTubeTrouble.failed(it) }
+                .getOrThrow()
+            return page.items.filterIsInstance<PlaylistItem>()
+        }
+
+        override suspend fun similar(): List<SimilarRecommendation> =
+            withContext(syncCoroutine) { fetchSimilar(System.currentTimeMillis() - 86400000 * 7 * 2) }
+
+        override suspend fun explore(): ExplorePage {
+            val page = YouTube.explore().onFailure { reportException(it) }.getOrThrow()
+            return page.copy(newReleaseAlbums = AiFilter.current.recommendations(ContentFilter.current.apply(page.newReleaseAlbums)))
+        }
+
+        override fun blocked(): Boolean = Throttle.isBlocked
+
+        /** [block]'s songs, or none when it fails, reported as today's load did; a cancellation goes on being one. */
+        private suspend fun <T> orNothing(block: suspend () -> List<T>): List<T> = try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reportException(e)
+            emptyList()
+        }
+    }
+
     init {
         // Local only when the page can come back as it was left: the engine's row, restored fresh
         // from the database, with anything from YouTube waiting for a pull. Every other Quick picks
         // source lives in memory, and so does YouTube's feed, so after a cold start there is nothing
         // to keep in place, and holding the fetch back only left the row and the feed empty until a
         // pull. That was every start for most people updating, who keep YouTube as the source.
-        viewModelScope.launch(syncCoroutine) {
+        // Under Unreleased.HOME_PIPELINE through the runner: every kept copy at once, then a start (startHome).
+        if (Unreleased.HOME_PIPELINE) startHome() else viewModelScope.launch(syncCoroutine) {
             refresh(localOnly = opensAsLeft())
         }
         viewModelScope.launch(syncCoroutine) {
@@ -2023,13 +2555,14 @@ class HomeViewModel @Inject constructor(
                 }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { refresh(force = true) }
+                // Under Unreleased.HOME_PIPELINE a new runner, for the kept copies of what Home is built for now.
+                .collect { if (Unreleased.HOME_PIPELINE) restartHome() else refresh(force = true) }
         }
         // The app's own language changing, which no setting stored here tells of: the titles of
         // the rows are made from its words (Quick picks) and YouTube's from the language it was
         // just set to answer in (AppLanguage.follow), so both are asked for again.
         viewModelScope.launch {
-            AppLanguage.changes.collect { refresh(force = true) }
+            AppLanguage.changes.collect { if (Unreleased.HOME_PIPELINE) restartHome() else refresh(force = true) }
         }
         // Where similar songs come from changes the engine's whole graph; the input cache notices
         // the mode by itself, and these are the rebuilds, at once for any change, so the row on
@@ -2042,7 +2575,7 @@ class HomeViewModel @Inject constructor(
                 .map { similarSourceOf(it) }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { engineInputCache = null; lastEngineBuildAt = 0L; lastDiscoverBuildAt = 0L; refresh(force = true) }
+                .collect { engineInputCache = null; lastEngineBuildAt = 0L; lastDiscoverBuildAt = 0L; forcedLoad(Trigger.Topic.GRAPH) }
         }
         // A new choice under Quick picks leans toward is a new row at once, like a new source of
         // similar songs, when the row on screen is the engine's. On another source nothing on
@@ -2054,7 +2587,7 @@ class HomeViewModel @Inject constructor(
                 .drop(1)
                 .collect {
                     val source = quickPicksSource()
-                    if (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) { lastEngineBuildAt = 0L; refresh(force = true) }
+                    if (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) { lastEngineBuildAt = 0L; forcedLoad(Trigger.Topic.ENGINE) }
                 }
         }
         // The Discover row appears or goes the moment its switch is turned, not at the next refresh.
@@ -2063,16 +2596,16 @@ class HomeViewModel @Inject constructor(
                 .map { it[DiscoverRowKey] ?: true }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { refreshDiscover(force = false) }
+                .collect { discoverAgain() }
         }
         // A switch under Library and content changes the rows at once, both ways.
         viewModelScope.launch {
-            ContentFilter.changes.drop(1).collect { tidyRows() }
+            ContentFilter.changes.drop(1).collect { if (Unreleased.HOME_PIPELINE) homeRetidy() else tidyRows() }
         }
         // So does the AI filter's setting, or an artist marked from its menu; not every change
         // to the library, which only ever brings songs back that the rows could not have held.
         viewModelScope.launch {
-            AiFilter.changes.map { Triple(it.mode, it.markedAi, it.notAi) }.distinctUntilChanged().drop(1).collect { tidyRows() }
+            AiFilter.changes.map { Triple(it.mode, it.markedAi, it.notAi) }.distinctUntilChanged().drop(1).collect { if (Unreleased.HOME_PIPELINE) homeRetidy() else tidyRows() }
         }
         viewModelScope.launch {
             // ListenBrainz's in Last.fm's place with Unreleased.LB_SIMILAR, whichever has just caught up.
@@ -2082,13 +2615,20 @@ class HomeViewModel @Inject constructor(
                 // Discover walks the same graph, and without this it kept the old source's row for
                 // up to three hours after the switch.
                 lastDiscoverBuildAt = 0L
-                refresh(force = true)
+                forcedLoad(Trigger.Topic.GRAPH)
             }
         }
         // ListenBrainz's picks as they come (Unreleased.LB_RECS): a Discover row with nothing to show takes them at
         // once; one on screen keeps its songs until its next build, as it does for its own.
         if (Unreleased.LB_RECS) viewModelScope.launch {
-            listenBrainzRecs.picks.drop(1).collect { if (discover.value.isNullOrEmpty()) refreshDiscover(force = false) }
+            listenBrainzRecs.picks.drop(1).collect { if (discover.value.isNullOrEmpty()) discoverAgain() }
+        }
+        // Under Unreleased.HOME_PIPELINE the shimmer at Home's foot, the place kept for the kept row and Quick picks'
+        // skeleton follow the runner.
+        if (Unreleased.HOME_PIPELINE) {
+            viewModelScope.launch { runnerFlow(false) { it.busy }.collect { isLoading.value = it } }
+            viewModelScope.launch { runnerFlow(false) { it.keptRead }.collect { keptQuickPicksRead.value = it } }
+            viewModelScope.launch { homeQuickPicks.collect { quickPicksLoading.value = it?.loading ?: true } }
         }
     }
 }

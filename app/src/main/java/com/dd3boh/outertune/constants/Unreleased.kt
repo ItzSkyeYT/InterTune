@@ -1528,9 +1528,12 @@ object Unreleased {
      * every way in (a start, a return to Home, a pull, a mood chip) runs the same, a pull being a start that asks again
      * (experiments/features/speed-1203/HOME-PATHS.md, "Proposal: one pipeline"; what is built so far: STEP1.md there).
      *
-     * Step 1: the shelves' contract and the runner, with their tests. Nothing reads this yet, so with or without it Home
-     * loads as before. Debug builds only, kept out of the previews testers get, until it is measured on the Pixel
-     * against today's numbers and on his kind of setup (signed in, the engine's row, a large library).
+     * Step 1: the shelves' contract and the runner, with their tests. Step 2 (STEP2.md): every shelf on it
+     * (home/HomeShelves.kt), every way into Home through it (HomeViewModel), and Quick picks drawn from its shelf
+     * (HomeScreen); what each shelf shows, the tidy pass, the impressions, the widget's lists and the kept files are
+     * today's. Without the flag Home loads through load() and refresh() as before. Debug builds only, kept out of the
+     * previews testers get, until it is measured on the Pixel against today's numbers and on his kind of setup (signed in,
+     * the engine's row, a large library).
      */
     val HOME_PIPELINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 

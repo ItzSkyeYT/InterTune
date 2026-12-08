@@ -319,6 +319,8 @@ fun HomeScreen(
     val keptQuickPicksRead by viewModel.keptQuickPicksRead.collectWhileShown()
     val keptRowHeld by viewModel.keptRowHeld.collectWhileShown()
     val keptChips by viewModel.keptChips.collectWhileShown()
+    // Under Unreleased.HOME_PIPELINE, Quick picks as Home's runner shows it: its row, the kept one until then, or nothing yet.
+    val homeQuickPicks by viewModel.homeQuickPicks.collectWhileShown()
     val discover by viewModel.discover.collectWhileShown()
     val discoverReasons by viewModel.discoverReasons.collectWhileShown()
     val forgottenFavorites by viewModel.forgottenFavorites.collectWhileShown()
@@ -561,10 +563,17 @@ fun HomeScreen(
         }
     val keptFill: QuickPicksFill? = if (!Unreleased.KEPT_QUICK_PICKS) null
         else keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }
+    // Under Unreleased.HOME_PIPELINE the runner has decided it all: the kept row for the visit, a different row only with no
+    // finger on Home (holdHome below), the skeleton while it loads with nothing to show, the empty text when it failed.
+    val pipelineFill: QuickPicksFill? = homeQuickPicks?.let { state ->
+        state.shown?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = state.kept) }
+            ?: if (state.failed) QuickPicksFill(null, emptyList(), liveShownSource, engineFallback, kept = false) else null
+    }
     // His pick of 4 Dec 2026: the kept row, once on screen, stays for the whole visit (HomeViewModel.keptRowHeld); the
     // row this load settled waits for the next start, or for a pull, a chip or a setting, which let the kept one go.
     val liveFill: QuickPicksFill? = when {
         quickPicksSource == QuickPicksSource.OFF -> null
+        Unreleased.HOME_PIPELINE -> pipelineFill
         keptRowHeld && keptFill != null -> keptFill
         settledFill != null -> settledFill
         else -> keptFill
@@ -577,11 +586,21 @@ fun HomeScreen(
         }
     }
     var fingerOnHome by remember { mutableStateOf(false) }
+    // Under Unreleased.HOME_PIPELINE the runner holds a different row back while a finger is on Home or a list moves.
+    if (Unreleased.HOME_PIPELINE) LaunchedEffect(Unit) {
+        try {
+            snapshotFlow { fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress }
+                .collect { viewModel.holdHome(it) }
+        } finally {
+            viewModel.holdHome(false)
+        }
+    }
     var heldFill by remember { mutableStateOf(liveFill) }
     if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(liveFill) {
         val next = liveFill
         if (LoadTiming.on && next != null && !next.kept) LoadTiming.mark("quick picks live ready n=${next.ids.size} same=${next.ids == heldFill?.ids} kept=${heldFill?.kept}")
-        if (!KeptQuickPicks.swapsNow(heldFill?.ids, next?.ids, held = true)) {
+        // Under Unreleased.HOME_PIPELINE the runner has waited for the finger already.
+        if (!Unreleased.HOME_PIPELINE && !KeptQuickPicks.swapsNow(heldFill?.ids, next?.ids, held = true)) {
             snapshotFlow { fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress }.first { !it }
             LoadTiming.mark("quick picks swapped n=${next?.ids?.size}")
         }
