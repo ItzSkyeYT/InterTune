@@ -47,6 +47,7 @@ class ReleasedFlagsTest {
         "ROOM_HAND_ON",
         "RECAP", "RECAP_MOMENTS",
         "SETTINGS_COUNT",
+        "WEB_VIDEO_STREAM",
     )
 
     private val sources = File("src/main/java/com/dd3boh/outertune")
@@ -297,6 +298,14 @@ class ReleasedFlagsTest {
         )
         // The clipboard's row, its look included, only inside this check (CopiedLinkTest).
         assertWritten("ui/screens/search/SearchScreen.kt", "if (Unreleased.YOUTUBE_LINKS) {")
+    }
+
+    @Test
+    fun `the web client's video stream is on in every build, read where it was written`() {
+        // His pick of 20 Dec 2026 for 0.14: the last way a song plays since YouTube's change of 18 Dec (#484, #490).
+        assertTrue("WEB_VIDEO_STREAM" in inEveryBuild)
+        assertEquals(setOf("utils/YTPlayerUtils.kt", "playback/MusicService.kt", "recap/RecapPlayer.kt"), readers("WEB_VIDEO_STREAM"))
+        assertWritten("utils/YTPlayerUtils.kt", "internal var videoStreamInChain: Boolean = Unreleased.WEB_VIDEO_STREAM")
     }
 
     // ---- what went on for 0.11.5 ----

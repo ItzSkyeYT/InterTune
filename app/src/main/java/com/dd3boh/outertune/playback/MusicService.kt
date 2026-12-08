@@ -246,6 +246,7 @@ import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.playSafe
 import com.dd3boh.outertune.extensions.setOffloadEnabled
 import com.dd3boh.outertune.extensions.shouldShowPlayButton
+import com.dd3boh.outertune.extensions.withoutVideo
 import com.dd3boh.outertune.lyrics.LyricsHelper
 import com.dd3boh.outertune.models.AiFilter
 import com.dd3boh.outertune.models.ContentFilter
@@ -1845,6 +1846,9 @@ class MusicService : MediaLibraryService(),
                     }
                 })
 
+                // The web client's video stream (Unreleased.WEB_VIDEO_STREAM) is played for its sound:
+                // no video track is selected or decoded. Before the offload below, which keeps it.
+                if (Unreleased.WEB_VIDEO_STREAM) trackSelectionParameters = trackSelectionParameters.withoutVideo()
                 // misc. Nothing needs the app's own path yet: the effects' observers below say so
                 // as they are read, through applyOffload.
                 setOffloadEnabled(BatteryUse.offload(batteryMode, offloadSwitch, needsAppPath = false, outputSafe = SoundRoute.offloadSafe(this@MusicService)))
@@ -4311,9 +4315,12 @@ class MusicService : MediaLibraryService(),
                             // builds the cache with it: Battery use on Saver keeps 512 MB where no
                             // size was ever picked (BatteryUse.songCacheMb).
                             // Nor a download in a folder, read past the cache (downloadedKey).
+                            // Nor the web client's video stream (Unreleased.WEB_VIDEO_STREAM): kept, its
+                            // video would go wherever a cached copy goes, a download, a cast, an export.
                             val write = BatteryUse.songCacheMb(dataStore[MaxSongCacheSizeKey], batteryMode) != 0 &&
                                 dataSpec.key?.startsWith(FOLDER_FILE_KEY) != true &&
-                                queueBoard.getCurrentQueue()?.findSong(dataSpec.key ?: "")?.isLocal != true
+                                queueBoard.getCurrentQueue()?.findSong(dataSpec.key ?: "")?.isLocal != true &&
+                                !(Unreleased.WEB_VIDEO_STREAM && YTPlayerUtils.isVideoStreamAddress(dataSpec.uri.toString()))
                             Log.d(TAG, "SONG CACHE: $write")
                             write
                         }
@@ -4413,7 +4420,11 @@ class MusicService : MediaLibraryService(),
     fun isDamagedDownload(mediaId: String?, error: PlaybackException): Boolean =
         mediaId != null && DamagedDownload.isIt(playedFrom[mediaId], downloadUtil.isDownloaded(mediaId), error)
 
-    inner class SongResolver(private val addresses: StreamAddresses = StreamAddresses()) {
+    inner class SongResolver(
+        private val addresses: StreamAddresses = StreamAddresses(),
+        /** The cast server's: its walks never take the web client's video stream (YTPlayerUtils.RouteWish.audioOnly). */
+        private val forReceiver: Boolean = false,
+    ) {
         /**
          * What each address kept in [addresses] streams: a receiver is told the type before it
          * asks for a byte. Concurrent because the cast server resolves on several threads at once.
@@ -4633,6 +4644,7 @@ class MusicService : MediaLibraryService(),
                     ?.let { row -> row.itag to row.contentLength } else null,
                 // Refused in the player under the visitorData the app has now: see SongRoutes.refused.
                 refusedByPlayer = songRoutes.refused(mediaId, SystemClock.elapsedRealtime(), YouTube.visitorData.orEmpty()),
+                audioOnly = forReceiver,
             )
             // A play somebody started asks YouTube once, even for a song set aside as gone, and so
             // does Play on the song the music stopped on. The read ahead is the app's own, and never
@@ -4738,8 +4750,12 @@ class MusicService : MediaLibraryService(),
             // than its own, it would hold two encodings. It goes below instead.
             // Nor is a whole copy of the song given up for a stand-in's stream, however sure the
             // match: the copy is the song, and the stand-in only very likely is.
-            if (staleQuality && (!playbackData.validated || standIn) && !partialCopy) {
-                Log.i(TAG, "$said: remote song (cache kept, the new stream was ${if (standIn) "a stand-in's" else "not checked"})")
+            // Nor for the web client's video stream (Unreleased.WEB_VIDEO_STREAM): its AAC of about
+            // 96 kbps is no upgrade, and the cache keeps nothing of it.
+            val videoStream = Unreleased.WEB_VIDEO_STREAM && format.itag == YTPlayerUtils.VIDEO_STREAM_ITAG
+            if (staleQuality && (!playbackData.validated || standIn || videoStream) && !partialCopy) {
+                val why = if (standIn) "a stand-in's" else if (videoStream) "the web client's video stream" else "not checked"
+                Log.i(TAG, "$said: remote song (cache kept, the new stream was $why)")
                 return ResolvedSong.Cached
             }
             // The song from its start with nothing of it cached there, and parts further in: the
@@ -4836,7 +4852,7 @@ class MusicService : MediaLibraryService(),
                 return null
             }
             val source = ServiceCastSource(
-                resolver = SongResolver().also { castResolver = it },
+                resolver = SongResolver(forReceiver = true).also { castResolver = it },
                 cacheSource = createCacheDataSource(),
                 downloadCache = downloadCache,
                 playerCache = playerCache,

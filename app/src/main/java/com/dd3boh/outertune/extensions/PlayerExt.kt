@@ -135,6 +135,15 @@ fun Player.findNextMediaItemById(mediaId: String): MediaItem? {
 }
 
 
+/**
+ * [this] with no video track ever selected: a stream that carries one, the web client's video
+ * stream (YTPlayerUtils.VIDEO_STREAM_ITAG, a 360p video beside the song), has its sound played and
+ * its video neither selected nor decoded. Nothing turned the video tracks off before, and no stream
+ * the app played had one. Kept by every change made on top (buildUpon), Saver's offload included.
+ */
+fun TrackSelectionParameters.withoutVideo(): TrackSelectionParameters =
+    buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true).build()
+
 fun Player.setOffloadEnabled(enabled: Boolean) {
     trackSelectionParameters = trackSelectionParameters.buildUpon()
         .setAudioOffloadPreferences(

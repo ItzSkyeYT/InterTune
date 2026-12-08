@@ -92,6 +92,17 @@ object StepLog {
         return "[$videoId] [$client] its first 16 bytes got ${start ?: "no answer"} with $token, $at" + (meaning?.let { ": $it" } ?: "")
     }
 
+    /**
+     * The web client's video stream asked for (YTPlayerUtils.VIDEO_STREAM_ITAG): once its audio was
+     * refused, or first, mid-song, as [theSameStream], the stream the player has bytes of. With
+     * the status its HEAD got and the length it gave:
+     * "[id] [WEB_REMIX] its audio refused, its video stream (itag 18) asked: HEAD 200, 17493467 bytes".
+     */
+    fun videoStream(videoId: String, client: String, status: Int?, length: Long?, theSameStream: Boolean): String =
+        "[$videoId] [$client] " +
+            (if (theSameStream) "its video stream (itag 18) asked first, the stream the player has bytes of" else "its audio refused, its video stream (itag 18) asked") +
+            ": HEAD ${status ?: "no answer"}" + (length?.let { ", $it bytes" } ?: "")
+
     fun slowNetwork(videoId: String, capMs: Long): String =
         "[$videoId] slow network: /player limit ${limit(capMs)} for the rest of this walk"
 

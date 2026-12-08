@@ -386,6 +386,27 @@ object Unreleased {
     val WEB_FALLBACK = true
 
     /**
+     * When YouTube refuses the web client's audio, the song plays from its video stream instead
+     * (YTPlayerUtils.VIDEO_STREAM_ITAG): itag 18, a 360p video and the song's AAC in one MP4, which
+     * the same answer offers. On 8 Dec 2026 the Dell's emulator had every app client turn the
+     * connection away and the web client's audio address refused with every token, while from the
+     * PC, with no token, that answer's itag 18 played whole, an official video and an art track
+     * alike (experiments/features/web-403-1208). Asked only for the chain's web client and the
+     * account's, once their audio is refused, with its signature and n solved in the same round;
+     * mid-song first when it is the stream the player has bytes of.
+     *
+     * Never for a download, a receiver or a cast's AAC, never an upload's, and never kept in the
+     * song cache. The player and the Recap's are built with their video tracks off, so its video
+     * is never decoded. Without the flag the walk, the players and the cache are what they were.
+     *
+     * On in every build since 20 Dec 2026, his pick for 0.14 ("wait what thats peak", then "Bring it to 0.14"): since
+     * YouTube's change of 18 Dec the web client's audio is refused past 512 KB with every token (#484, #490), and this is
+     * the last way a song still plays. The audio is no longer waited for 6 s first when it can follow (checkTrialAddress's
+     * settle), and the stall guard takes it for about 400 kbps (StreamPace.VIDEO_STREAM_NEED).
+     */
+    val WEB_VIDEO_STREAM = true
+
+    /**
      * VISIONOS under the two other versions and user agents other projects ask it with, written
      * in the stream chain right after VISIONOS itself (YTPlayerUtils.VISIONOS_IDENTITIES). Asked
      * only when VISIONOS gave no stream, a request each, and whichever serves is asked first from

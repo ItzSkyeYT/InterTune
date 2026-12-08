@@ -39,6 +39,8 @@ class StepLogTest {
         StepLog.remoteIgnored("it disabled every full-stream client"),
         StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", 206, 403, "no token", "at once"),
         StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", 403, 403, "the video's token", "after 6 s"),
+        StepLog.videoStream("TESTVIDEO01", "WEB_REMIX", 200, 17_493_467, theSameStream = false),
+        StepLog.videoStream("TESTVIDEO01", "WEB_REMIX", null, null, theSameStream = true),
     )
 
     @Test
@@ -101,6 +103,18 @@ class StepLogTest {
         assertEquals(
             "[TESTVIDEO01] [WEB_REMIX] its first 16 bytes got no answer with the session's token, at once",
             StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", null, 403, "the session's token", "at once"),
+        )
+    }
+
+    @Test
+    fun `the web client's video stream says why it was asked, what its HEAD got and the length it gave`() {
+        assertEquals(
+            "[TESTVIDEO01] [WEB_REMIX] its audio refused, its video stream (itag 18) asked: HEAD 200, 17493467 bytes",
+            StepLog.videoStream("TESTVIDEO01", "WEB_REMIX", 200, 17_493_467, theSameStream = false),
+        )
+        assertEquals(
+            "[TESTVIDEO01] [WEB_REMIX] its video stream (itag 18) asked first, the stream the player has bytes of: HEAD no answer",
+            StepLog.videoStream("TESTVIDEO01", "WEB_REMIX", null, null, theSameStream = true),
         )
     }
 }

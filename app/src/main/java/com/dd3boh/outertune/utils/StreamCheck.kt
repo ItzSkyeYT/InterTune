@@ -202,6 +202,15 @@ object StreamCheck {
             if (note != null) append(", ").append(note)
         }
 
+    /**
+     * The web client's video stream in its step of the trail (YTPlayerUtils.VIDEO_STREAM_ITAG),
+     * after what its audio's check got: "WEB_REMIX OK, HEAD 403 with no token, after 6 s, its
+     * video stream (itag 18) HEAD 200". [theSameStream]: asked first, mid-song, as the stream the
+     * player has bytes of.
+     */
+    fun videoStreamStep(head: Int?, theSameStream: Boolean = false): String =
+        "its video stream (itag 18) HEAD ${head?.toString() ?: "failed"}" + if (theSameStream) ", the stream the player has bytes of" else ""
+
     /** What [resolveOnceFailure] decided to do about a chain that produced no usable stream. */
     sealed interface ChainFailure {
         /** A fallback client's own explanation: its reason, or its bare status without one. */

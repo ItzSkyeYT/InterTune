@@ -15,6 +15,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
+import com.dd3boh.outertune.utils.YTPlayerUtils
 import java.net.URI
 
 /**
@@ -32,6 +33,13 @@ import java.net.URI
 object StreamPace {
     /** What a song whose address names no length or duration is taken to need: about 190 kbps. */
     const val UNKNOWN_NEED = 24_000.0
+
+    /**
+     * What the web client's video stream needs when its address names no length (YTPlayerUtils.VIDEO_STREAM_ITAG): its
+     * 360p video and the song's AAC, about 400 kbps, twice the audio's. Taken for 190 kbps, a connection too slow for it
+     * was never cut (the walk of 8 Dec 2026 measured about 390 kbps).
+     */
+    const val VIDEO_STREAM_NEED = 50_000.0
 
     /** How long the player must have waited on a connection before its pace is judged. */
     const val WINDOW_NANOS = 2_000_000_000L
@@ -55,7 +63,11 @@ object StreamPace {
         return length / seconds
     }
 
-    fun need(url: String): Double = bytesPerSecond(url) ?: UNKNOWN_NEED
+    fun need(url: String): Double = bytesPerSecond(url) ?: if (isVideoStream(url)) VIDEO_STREAM_NEED else UNKNOWN_NEED
+
+    /** Whether [url] is the web client's video stream, by its itag (YTPlayerUtils.isVideoStreamAddress). */
+    fun isVideoStream(url: String): Boolean =
+        url.substringAfter('?', "").substringBefore('#').split('&').any { it == "itag=${YTPlayerUtils.VIDEO_STREAM_ITAG}" }
 
     /**
      * The pace of one connection, judged on the time the player spent waiting inside its reads.
