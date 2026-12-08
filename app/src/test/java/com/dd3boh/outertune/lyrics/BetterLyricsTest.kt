@@ -22,12 +22,31 @@ class BetterLyricsTest {
     @Test
     fun `it is asked by title, artist, length and album`() {
         val url = BetterLyrics.address("Paper Boats", "The Puddles", 201, "Rain")
-        assertEquals("lyrics-api.boidu.dev", url.host)
+        assertEquals("api.betterlyrics.org", url.host)
         assertEquals("/getLyrics", url.encodedPath)
         assertEquals("Paper Boats", url.queryParameter("s"))
         assertEquals("The Puddles", url.queryParameter("a"))
         assertEquals("201", url.queryParameter("d"))
         assertEquals("Rain", url.queryParameter("al"))
+    }
+
+    @Test
+    fun `it is asked by the names YouTube Music gives first, then by the app's cleaned title and first artist`() {
+        val query = LyricsQuery("id", "Paper Boats (2004 Remaster)", listOf("The Puddles", "Drizzle"), "Rain", 201)
+        assertEquals(
+            listOf(
+                "Paper Boats (2004 Remaster)" to "The Puddles, Drizzle",
+                "Paper Boats (2004 Remaster)" to "The Puddles",
+                "Paper Boats" to "The Puddles",
+            ),
+            BetterLyrics.forms(query),
+        )
+    }
+
+    @Test
+    fun `a song whose names need no cleaning is asked once`() {
+        assertEquals(listOf("Paper Boats" to "The Puddles"), BetterLyrics.forms(LyricsQuery("id", "Paper Boats", listOf("The Puddles"), null, 201)))
+        assertEquals(listOf("Paper Boats" to ""), BetterLyrics.forms(LyricsQuery("id", " Paper Boats ", emptyList(), null, -1)))
     }
 
     @Test
