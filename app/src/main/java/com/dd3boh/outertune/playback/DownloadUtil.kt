@@ -1205,7 +1205,7 @@ class DownloadUtil @Inject constructor(
     // caller returns at once.
     private val readOnlyNote = OnceInAWhile(10_000)
 
-    /** Said once for a burst of removals of files the app did not write (FileRemoval.NOT_OURS, #348). */
+    /** Said once for a burst of removals of files the app cannot prove it wrote, as they are (FileRemoval.NOT_OURS, #348). */
     private val notOursNote = OnceInAWhile(10_000)
 
     private fun deleteSong(id: String) {
@@ -1222,8 +1222,8 @@ class DownloadUtil @Inject constructor(
             if (removal == FileRemoval.READ_ONLY && readOnlyNote.due(System.currentTimeMillis())) {
                 withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_read_only, Toast.LENGTH_LONG) }
             }
-            // A file the app did not write stays, whatever is asked (#348): the person is told it is theirs, once for
-            // a whole album's removal, and the song stays listed with its file.
+            // A file the app cannot prove it wrote, and still as it wrote it, stays, whatever is asked (#348): the person is
+            // told it stays and where to delete it, once for a whole album's removal, and the song stays listed with its file.
             if (removal == FileRemoval.NOT_OURS && notOursNote.due(System.currentTimeMillis())) {
                 withContext(Dispatchers.Main) { Toaster.show(context, R.string.remove_download_not_ours, Toast.LENGTH_LONG) }
             }
