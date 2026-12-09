@@ -27,9 +27,11 @@ object ScanReport {
     /**
      * One scan folder as the scan met it: its name, whether it could be looked in, the songs found
      * in it, and whether the songs the library already has there were left alone because the scan
-     * could not tell (MediaStoreAnswer).
+     * could not tell (MediaStoreAnswer). [excluded] are the songs met in it and left out as on
+     * Excluded scan paths, where Remove from library puts a file: not among [found], and counted
+     * for the report only (ScanCount).
      */
-    data class Folder(val name: String, val listed: Boolean, val found: Int, val kept: Boolean = false)
+    data class Folder(val name: String, val listed: Boolean, val found: Int, val kept: Boolean = false, val excluded: Int = 0)
 
     sealed interface Note {
         /** Folders that could not be opened. */

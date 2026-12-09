@@ -186,6 +186,9 @@ class ReportTrail(
         MET_BEFORE_STOP("notification put up before a stop"),
         NOTHING_PLAYS("press played nothing, notification put up and let go"),
         MISSED("owed notification not up"),
+
+        /** The guard's look not taken on the main thread by 2 s before Android's limit, taken from another (#414). */
+        MAIN_THREAD_LATE("app's main thread late, plain notification put up"),
     }
 
     enum class Network { LOST, BACK }
