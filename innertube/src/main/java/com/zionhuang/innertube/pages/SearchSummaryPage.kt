@@ -18,7 +18,14 @@ import com.zionhuang.innertube.utils.parseTime
 data class SearchSummary(
     val title: String,
     val items: List<YTItem>,
-)
+) {
+    companion object {
+        /** The titles SearchSummaryPage.from gives the rows of a flat answer, by kind; a titled shelf keeps YouTube's own. */
+        const val SONGS = "Songs"
+        const val VIDEOS = "Videos"
+        const val EPISODES = "Episodes"
+    }
+}
 
 data class SearchSummaryPage(
     val summaries: List<SearchSummary>,
@@ -85,10 +92,20 @@ data class SearchSummaryPage(
             return SearchSummaryPage(summaries = merged)
         }
 
+        /**
+         * The kind each row of the flat answer is, as YouTube labels it ("Song •", "Video •", "Episode •"): a music video
+         * or an upload is a video and a podcast episode an episode, not a song. All of them were "Songs", so the section
+         * under that title held the uploads and episodes too ("sharp dressed man", 8 Dec 2026: three uploads right under
+         * the 2008 Remaster), and SongsFirst found no section of songs to put first.
+         */
         private fun groupSearchItemsByType(items: List<YTItem>): List<SearchSummary> =
             items.groupBy { item ->
                 when (item) {
-                    is SongItem -> "Songs"
+                    is SongItem -> when {
+                        item.isVideoSong -> SearchSummary.VIDEOS
+                        item.isEpisode -> SearchSummary.EPISODES
+                        else -> SearchSummary.SONGS
+                    }
                     is AlbumItem -> "Albums"
                     is ArtistItem -> "Artists"
                     // A podcast is a playlist to YouTube, and a heading of its own here, as YouTube Music shows it.

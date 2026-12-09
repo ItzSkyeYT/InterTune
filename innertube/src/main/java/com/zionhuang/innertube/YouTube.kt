@@ -161,6 +161,10 @@ object YouTube {
         SearchSummaryPage.from(response)
     }
 
+    /** A kept answer of [searchSummary]'s read back as it reads it, for a test to parse YouTube's real answer offline. */
+    fun decodeSearchSummary(text: String): SearchSummaryPage =
+        SearchSummaryPage.from(answerJson.decodeFromString<SearchResponse>(text))
+
     /**
      * [anonymous] makes the search as a visitor even when the app browses as the account
      * ([useLoginForBrowse]): the library import asks that way, see InnerTube.searchRequest.

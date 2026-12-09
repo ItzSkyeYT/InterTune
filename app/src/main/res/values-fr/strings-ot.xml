@@ -596,6 +596,7 @@
     <string name="err_age_restricted">YouTube ne lira pas ce titre sans un compte ayant l\'âge requis.</string>
     <string name="err_age_sign_in">YouTube ne lit ce titre que pour un compte connecté ayant l\'âge requis.</string>
     <string name="err_song_unavailable">YouTube n\'a plus ce titre, ou pas là où vous êtes.</string>
+    <string name="err_private_song">Ce titre est privé, réservé à votre compte, comme ceux que vous mettez en ligne sur YouTube Music, et InterTune n\'a pas pu le jouer.</string>
     <string name="err_not_audio">Ce qui est arrivé pour ce titre n\'est pas de l\'audio. Quelque chose sur cette connexion répond peut-être à la place de YouTube, comme un VPN ou un bloqueur de pubs.</string>
     <string name="err_sign_in_wanted">YouTube demande de se connecter pour lire depuis ce réseau. Les VPN et les connexions partagées sont souvent refusés.</string>
     <string name="gone_song_skipped">Titre passé, indisponible sur YouTube : « %1$s »</string>
@@ -1074,6 +1075,7 @@
     <string name="error_cached_part_stale">La partie enregistrée de ce titre ne correspond plus à ce que YouTube fournit. Appuyez sur lecture pour le charger à nouveau.</string>
     <string name="error_connection_turned_away">YouTube refuse cette connexion. Essayez sans VPN ou un autre Wi-Fi.</string>
     <string name="error_sign_in_wanted">YouTube demande de se connecter sur ce réseau. Essayez sans VPN.</string>
+    <string name="error_private_song">InterTune n\'a pas pu jouer ce titre privé.</string>
     <string name="menu_not_this_song">Pas ce titre</string>
     <string name="menu_less_of_artist">Moins de cet artiste</string>
     <string name="menu_never_artist">Jamais cet artiste (recommandations)</string>
@@ -2597,7 +2599,7 @@
     <string name="remove_download_selection_confirm">Supprimer les téléchargements des titres choisis ?</string>
     <string name="remove_download_refused">Fichier non supprimé. Vérifiez le dossier de téléchargement.</string>
     <string name="remove_download_read_only">Dans un emplacement d’importation, en lecture seule : supprimez-le là.</string>
-    <string name="remove_download_not_ours">InterTune n\'a pas créé ce fichier : il reste. Supprimez-le vous-même.</string>
+    <string name="remove_download_not_ours">Le fichier reste : peut-être pas d\'InterTune. Supprimez-le vous-même.</string>
     <string name="queue_held_row_label">revenir au titre en cours</string>
     <string name="stats_found">InterTune vous a fait découvrir %1$s des titres que vous aimez.</string>
     <string name="found_way_radios">Radios</string>
@@ -3345,6 +3347,9 @@
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>
     <string name="restore_is_metrolist">C\'est une sauvegarde de Metrolist. Importez-la pour récupérer vos j\'aime, vos playlists et vos écoutes.</string>
     <string name="err_download_not_on_phone">Ce titre est marqué comme téléchargé, mais son fichier manque ou est incomplet sur ce téléphone. Téléchargez-le à nouveau une fois en ligne.</string>
+    <!-- A damaged download (#327, DamagedDownload): held from translators until his yes on the words, as in values. -->
+    <string name="err_download_damaged" translatable="false">Téléchargement corrompu, impossible de le jouer. Retéléchargez-le.</string>
+    <string name="download_again" translatable="false">Retélécharger</string>
     <!-- The library search when it finds nothing (#200), under "No results found", held from translators. -->
     <string name="library_search_none">Pas dans votre bibliothèque</string>
     <string name="menu_dislike" translatable="false">Je n\'aime pas</string>

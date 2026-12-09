@@ -24,7 +24,8 @@ class PlayerMessagesPlaceTest {
         val closed = host.substringAfter("} else {")
         assertTrue(host, "hostState = snackbarHostState," in host)
         assertTrue(open, ".windowInsetsPadding(WindowInsets.statusBars)" in open && ".align(Alignment.TopCenter)" in open)
-        assertTrue(closed, ".windowInsetsPadding(LocalPlayerAwareWindowInsets.current)" in closed && ".align(Alignment.BottomCenter)" in closed)
+        // Over the keyboard too while one is open, as the playlists' own copies were (OneMessageHostTest).
+        assertTrue(closed, ".windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))" in closed && ".align(Alignment.BottomCenter)" in closed)
     }
 
     /**

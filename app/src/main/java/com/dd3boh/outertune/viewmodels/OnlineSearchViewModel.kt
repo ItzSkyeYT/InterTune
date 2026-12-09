@@ -13,6 +13,7 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.models.BlockedArtist
 import com.dd3boh.outertune.models.ItemsPage
 import com.dd3boh.outertune.models.blockedArtists
+import com.dd3boh.outertune.models.songsFirst
 import com.dd3boh.outertune.ui.screens.search.SearchFilters
 import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.YouTubeTrouble
@@ -235,7 +236,8 @@ class OnlineSearchViewModel @Inject constructor(
     private fun showSummary() {
         val page = summaryAll ?: return
         val kept = if (aiShown) AiFilter.Kept(page, 0) else AiFilter.current.search(page)
-        summaryPage = kept.shown
+        // The All page opens on the songs, not the top section's videos (SongsFirst.kt).
+        summaryPage = kept.shown.songsFirst()
         aiHidden[SUMMARY] = kept.hidden
     }
 

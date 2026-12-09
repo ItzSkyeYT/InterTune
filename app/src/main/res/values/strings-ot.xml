@@ -197,6 +197,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="err_age_restricted">YouTube won\'t play this one without an account old enough to see it.</string>
     <string name="err_age_sign_in">YouTube only plays this one for a signed-in account old enough to see it.</string>
     <string name="err_song_unavailable">YouTube no longer has this song, or not where you are.</string>
+    <string name="err_private_song">This song is private to your account, like the songs you upload to YouTube Music, and InterTune couldn\'t play it.</string>
     <string name="err_not_audio">What came back for this song is not audio. Something on this connection may be answering in YouTube\'s place, like a VPN or an ad blocker.</string>
     <string name="err_sign_in_wanted">YouTube wants a sign-in to play from this network. VPNs and shared connections are often refused.</string>
     <string name="gone_song_skipped">Skipped a song not available on YouTube: “%1$s”</string>
@@ -1431,6 +1432,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="error_cached_part_stale">The saved part of this song no longer matches what YouTube serves. Press play to load it again.</string>
     <string name="error_connection_turned_away">YouTube refuses this connection. Try without a VPN or on other Wi-Fi.</string>
     <string name="error_sign_in_wanted">YouTube wants a sign-in on this network. Try without a VPN.</string>
+    <string name="error_private_song">InterTune couldn\'t play this private song.</string>
     <string name="menu_not_this_song">Not this song</string>
     <string name="menu_less_of_artist">Less of this artist</string>
     <string name="menu_never_artist">Never this artist (recommendations)</string>
@@ -2814,7 +2816,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- A toast when Remove download could not delete a song's file from the download folder (DownloadUtil.deleteSong): the song stays listed. -->
     <string name="remove_download_refused">Could not delete the file. Check the download folder.</string>
     <string name="remove_download_read_only">This file is in an extra import folder, only read: delete it there.</string>
-    <string name="remove_download_not_ours">InterTune didn\'t save this file: it stays. Delete it in a files app.</string>
+    <!-- A toast when Remove download leaves a song's file in the download folder, as InterTune cannot be sure the file is the one it saved: it may be someone else's, or one put in its place. The song stays listed. Never say InterTune did not save it: it may have. Two lines at most. -->
+    <string name="remove_download_not_ours">This file stays: it may not be InterTune\'s. Delete it in a files app.</string>
     <!-- Read out by screen readers for the playing song's row held at the top or the foot of the queue while the list is scrolled away from it (#81): a tap puts the list back at the song. -->
     <string name="queue_held_row_label">go back to the song playing</string>
     <!-- Stats, Found with InterTune (his idea of 6 Nov 2026): a card among the findings. %1$s is how many of the songs the listener liked InterTune played them first, in the accent colour; under it the split by where those first plays came from, and "Only known since" the day the app began to note where songs come from. -->
@@ -3549,6 +3552,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="metrolist_import_failed">Couldn\'t read this backup</string>
     <string name="restore_is_metrolist">This is a backup from Metrolist. Import it to bring over your likes, playlists and plays.</string>
     <string name="err_download_not_on_phone">This song is marked as downloaded, but its file is missing or incomplete on this phone. Download it again when you\'re online.</string>
+    <!-- A damaged download (#327, DamagedDownload): the player's error for a song whose download can't be read, on the error screen and in its toast (two lines at most), and the button there that removes the download as Remove download does and downloads the song again. Held from translators until his yes on the words, French beside them in values-fr. -->
+    <string name="err_download_damaged" translatable="false">This download is damaged, so it can\'t play. Download it again.</string>
+    <string name="download_again" translatable="false">Download again</string>
     <!-- The library search when it finds nothing, under "No results found". -->
     <string name="library_search_none">Not in your library</string>
     <!-- Dislike (Unreleased.DISLIKE, #171): Don't play this song for a song from YouTube Music, which YouTube Music hears too when the account can be changed, and the same for the media controls. Held from translators until his go, French beside them in values-fr. -->

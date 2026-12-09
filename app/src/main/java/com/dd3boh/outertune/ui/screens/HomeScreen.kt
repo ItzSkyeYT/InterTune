@@ -696,15 +696,21 @@ fun HomeScreen(
     // library has a composable for exactly this and it should have been used from the start.
     // That composable as the library writes it, with the pull standing aside while Android takes a
     // long screenshot, which took the screenshot's scrolling for a pull (LongScreenshots.kt).
+    //
+    // A pull's circle ends with its row on screen (KeptQuickPicks.circleTurns): the view model stops
+    // it once the row is settled, and a different row may still wait here for the finger to leave Home.
+    var pulled by remember { mutableStateOf(false) }
+    val circle = KeptQuickPicks.circleTurns(isRefreshing, pulled, fill?.ids, liveFill?.ids)
+    LaunchedEffect(circle) { if (!circle) pulled = false }
     QuietPullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = { viewModel.pullToRefresh() },
+        isRefreshing = circle,
+        onRefresh = { pulled = true; viewModel.pullToRefresh() },
         state = pullRefreshState,
         modifier = Modifier.fillMaxSize(),
         indicator = {
             // Under the search bar, which the scaffold draws over the top of this box.
             Indicator(
-                isRefreshing = isRefreshing,
+                isRefreshing = circle,
                 state = pullRefreshState,
                 modifier = Modifier
                     .align(Alignment.TopCenter)

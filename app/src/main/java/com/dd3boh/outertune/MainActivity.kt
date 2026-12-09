@@ -59,12 +59,14 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.statusBars
@@ -2861,6 +2863,10 @@ class MainActivity : ComponentActivity() {
                             // the top, under the status bar: at the bottom they sat on the player's own Play and Pause (his
                             // screenshot of 24 Nov 2026, the queue's Undo over the controls for its ten seconds). There,
                             // under a room's proposal card when one waits: drawn after them, it hid them, Undo and all.
+                            // The one place the app's messages are drawn: the screens drew a copy of their own from the same
+                            // state, so every message was there twice, and a local playlist's copy sat under the tab dock,
+                            // seen through the glass (a tester's screenshot of 8 Dec 2026). Over the keyboard while one is
+                            // open, as the playlists' own copies were.
                             var proposalCardHeight by remember { mutableIntStateOf(0) }
                             SnackbarHost(
                                 hostState = snackbarHostState,
@@ -2872,7 +2878,7 @@ class MainActivity : ComponentActivity() {
                                         .align(Alignment.TopCenter)
                                 } else {
                                     Modifier
-                                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
                                         .align(Alignment.BottomCenter)
                                 },
                             )
