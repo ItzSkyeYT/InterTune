@@ -50,7 +50,9 @@ class UiScanFixesTest {
     fun `Shuffle on a YouTube playlist's page needs no Play button`() {
         val page = source("ui/screens/playlist/OnlinePlaylistScreen.kt")
         assertFalse("playlist.playEndpoint!!" in page)
-        assertTrue("playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId" in page)
+        // Play's id, else Shuffle's, else the playlist's own (YouTubePlaylistPlay, 9 Dec 2026): Shuffle needs neither
+        // Play nor an endpoint of its own, as a page in YouTube's newer header gives none.
+        assertTrue("playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist)," in page)
     }
 
     @Test
