@@ -86,6 +86,7 @@ import com.dd3boh.outertune.utils.ReportTrail
 import com.dd3boh.outertune.utils.RunLogs
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.installedFrom
+import com.dd3boh.outertune.utils.scanners.ScanCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.utils.Toaster
@@ -127,6 +128,8 @@ private class LogChoice(
     val installedFrom: String,
     val phoneNow: String,
     val playback: String? = null,
+    /** What the last local scan did with the files it found ([ScanCount]): this run's only, its numbers are kept in memory. */
+    val scan: String? = null,
     /** The settings that bear on the problem and the steps before it ([ReportExtras]): empty and null without Unreleased.REPORT_PLUS. */
     val settings: List<String> = emptyList(),
     val trail: String? = null,
@@ -143,7 +146,7 @@ private class LogChoice(
     val hasExtras: Boolean get() = settings.isNotEmpty() || trail != null
     fun report(): String = ProblemLog.report(
         excerpt, build = build, installedFrom = installedFrom, phoneNow = phoneNow, playback = playback, stops = stops, started = run?.started,
-        settings = settings, trail = trail,
+        scan = scan, settings = settings, trail = trail,
     )
 }
 
@@ -184,6 +187,8 @@ fun ProblemReportDialog(
             val phoneNow = PhoneState.read(context).describe()
             // How playback has gone since the app started: this run's only, see PlayHealth.
             val playback = PlayHealth.thisRun.describe(SystemClock.elapsedRealtime())
+            // What the last local scan did with the files it found: this run's only, see ScanCount (#413).
+            val scan = ScanCount.last?.describe()
             // The settings that bear on the problem and the steps before it: this run's steps only, an earlier run's are gone.
             val plus = Unreleased.REPORT_PLUS
             val prefs = context.dataStore.current
@@ -193,7 +198,7 @@ fun ProblemReportDialog(
             val extrasNow = if (plus) ReportExtras.forLog(lines, excerptNow, prefs, ReportTrail.thisRun, at, facts) else null
             val now = LogChoice(
                 null, excerptNow, StopReasons.read(context), installedFrom, phoneNow, playback,
-                settings = extrasNow?.settings.orEmpty(), trail = extrasNow?.steps,
+                scan = scan, settings = extrasNow?.settings.orEmpty(), trail = extrasNow?.steps,
             )
             val earlier = if (Unreleased.PREVIOUS_LOGS) {
                 RunLogs.earlier(context).map {
@@ -490,7 +495,7 @@ internal fun HeldDialog(onDismiss: () -> Unit) {
 
 /** [this], marked as the newest run in which something went wrong, or, [older], as one from an older version. */
 private fun LogChoice.marked(older: Boolean) =
-    LogChoice(run, excerpt, stops, installedFrom, phoneNow, playback, settings, trail, latestProblem = !older, olderProblem = older)
+    LogChoice(run, excerpt, stops, installedFrom, phoneNow, playback, scan, settings, trail, latestProblem = !older, olderProblem = older)
 
 /**
  * [items], newest first, with the newest that [hasProblem] moved to the front, and its place there
