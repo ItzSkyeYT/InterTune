@@ -298,7 +298,8 @@ enum class LyricsPosition {
 }
 
 const val DEFAULT_ENABLED_TABS = "HSFM"
-const val DEFAULT_ENABLED_FILTERS = "ARP"
+/** The Library's chips before anyone arranges them: Albums, Artists, Playlists and Offline (the songs the cache keeps), on by default since 9 Dec 2026, being a simple chip. */
+const val DEFAULT_ENABLED_FILTERS = "ARPC"
 
 /*
 ---------------------------
