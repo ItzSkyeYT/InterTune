@@ -225,6 +225,23 @@ class ScanCountTest {
     }
 
     @Test
+    fun `the library is read for the count behind the scan's own writes`() {
+        // The scan writes its new songs through MusicDatabase.transaction, which queues them on Room's transaction
+        // executor and returns. Read at once, they were not in the library yet and showed as left out (the walk of
+        // 9 Dec 2026: "6 files, 3 kept, 1 counted as the same song as another, 2 left out for another reason", with
+        // both in the library). That executor runs its blocks one at a time and in order, so the count goes the same way.
+        val counting = body("private fun countScan(", "\n    }\n")
+        val queued = counting.indexOf("database.transaction {")
+        assertTrue(counting, queued >= 0)
+        assertTrue(counting, counting.indexOf("allLocalSongs()") > queued)
+        assertFalse(counting, "database.allLocalSongs()" in counting)
+        val db = File("src/main/java/com/dd3boh/outertune/db/MusicDatabase.kt").readText()
+        assertTrue(db, "transactionExecutor.execute {" in db)
+        // Room's own transaction executor is the serial one: none of the app's replaces it.
+        assertFalse(db, "setTransactionExecutor" in db)
+    }
+
+    @Test
     fun `a path goes to the debug log only, and the numbers to the log and the report`() {
         val counting = body("private fun countScan(", "\n    }\n")
         assertTrue(counting, "ScanCount.last = count" in counting)

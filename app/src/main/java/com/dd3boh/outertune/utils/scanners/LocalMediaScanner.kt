@@ -1195,26 +1195,35 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     ) {
         // No folder to look in: nothing was scanned, and there is nothing to say.
         if (lastFolders.isEmpty()) return
-        try {
-            val library = database.allLocalSongs().mapNotNullTo(HashSet()) { it.song.localPath }
-            val unread = unreadablePaths.toSet()
-            val same = merged.keys.toSet()
-            val count = ScanCount.of(
-                found, unread, same, library, ScanCount.matching(matchCriteria, strictFileNames, strictFilePaths),
-                noPath = elsewhere.get(), excluded = lastFolders.sumOf { it.excluded },
-            )
-            ScanCount.last = count
-            Log.i(TAG, "Last scan: ${count.describe()}")
-            for ((path, why) in ScanCount.leftOut(found, unread, same, library)) {
-                val said = when (why) {
-                    ScanCount.Why.SAME_SONG -> "the same song as ${merged[path]}"
-                    ScanCount.Why.UNREADABLE -> "could not be read"
-                    ScanCount.Why.OTHER -> "no reason put down"
+        // What this scan put down, taken now, since the count itself comes a little later.
+        val files = found.toList()
+        val unread = unreadablePaths.toSet()
+        val sameAs = HashMap(merged)
+        val matching = ScanCount.matching(matchCriteria, strictFileNames, strictFilePaths)
+        // The scan writes its new songs through MusicDatabase.transaction, which queues them on Room's transaction
+        // executor and returns at once. Read straight away, the library did not have them yet and they showed as left
+        // out (the walk of 9 Dec 2026: "6 files, 3 kept", the other two in the library). That executor runs one block
+        // at a time, in order: queued the same way, the count reads the library after every write of this scan.
+        database.transaction {
+            try {
+                val library = allLocalSongs().mapNotNullTo(HashSet()) { it.song.localPath }
+                val count = ScanCount.of(
+                    files, unread, sameAs.keys, library, matching,
+                    noPath = elsewhere.get(), excluded = lastFolders.sumOf { it.excluded },
+                )
+                ScanCount.last = count
+                Log.i(TAG, "Last scan: ${count.describe()}")
+                for ((path, why) in ScanCount.leftOut(files, unread, sameAs.keys, library)) {
+                    val said = when (why) {
+                        ScanCount.Why.SAME_SONG -> "the same song as ${sameAs[path]}"
+                        ScanCount.Why.UNREADABLE -> "could not be read"
+                        ScanCount.Why.OTHER -> "no reason put down"
+                    }
+                    Log.d(TAG, "Left out ($said): $path")
                 }
-                Log.d(TAG, "Left out ($said): $path")
+            } catch (e: Exception) {
+                Log.w(TAG, "The scan could not be counted: ${e.message}")
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "The scan could not be counted: ${e.message}")
         }
     }
 
