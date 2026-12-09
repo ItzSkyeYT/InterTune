@@ -3057,6 +3057,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="no_web_view_title">The sign-in page can\'t open here</string>
     <string name="no_web_view_body">Signing in happens on a web page, and this phone\'s web view won\'t start. Updating Android System WebView or Chrome from the Play Store usually fixes it.</string>
     <string name="no_web_view_store">Open the Play Store</string>
+    <string name="sign_in_page_stopped_title">The sign-in page stopped</string>
+    <string name="sign_in_page_stopped_body">Android System WebView, which shows the page, stopped on this phone. Try again, and update it from the Play Store if it keeps happening.</string>
     <!-- The sleep timer's sheet and its notification (SleepTimerDialog, SleepTimerNotification). -->
     <string name="sleep_row_in">In</string>
     <string name="sleep_row_at">At</string>
@@ -3552,6 +3554,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="metrolist_import_failed">Couldn\'t read this backup</string>
     <string name="restore_is_metrolist">This is a backup from Metrolist. Import it to bring over your likes, playlists and plays.</string>
     <string name="err_download_not_on_phone">This song is marked as downloaded, but its file is missing or incomplete on this phone. Download it again when you\'re online.</string>
+    <!-- A damaged download (#327, DamagedDownload): the player's error for a song whose download can't be read, on the error screen and in its toast (two lines at most), and the button there that removes the download as Remove download does and downloads the song again. Held from translators until his yes on the words, French beside them in values-fr. -->
+    <string name="err_download_damaged" translatable="false">This download is damaged, so it can\'t play. Download it again.</string>
+    <string name="download_again" translatable="false">Download again</string>
     <!-- The library search when it finds nothing, under "No results found". -->
     <string name="library_search_none">Not in your library</string>
     <!-- Dislike (Unreleased.DISLIKE, #171): Don't play this song for a song from YouTube Music, which YouTube Music hears too when the account can be changed, and the same for the media controls. Held from translators until his go, French beside them in values-fr. -->

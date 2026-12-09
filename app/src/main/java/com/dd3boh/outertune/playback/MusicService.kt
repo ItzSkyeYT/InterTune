@@ -4165,6 +4165,10 @@ class MusicService : MediaLibraryService(),
                 if (forPlayer) resolvingSongs.merge(mediaId, -1) { a, b -> (a + b).takeIf { it > 0 } }
             }
             if (forPlayer) streamedSongs[mediaId] = resolved is ResolvedSong.KnownStream || resolved is ResolvedSong.NewStream
+            // Where the song is read from, for its error: a download the player cannot read is a damaged one (#327).
+            if (forPlayer) playedFrom[mediaId] = DamagedDownload.sourceOf(resolved) {
+                downloadCache.holdsFrom(mediaId, dataSpec.position, if (dataSpec.length >= 0) dataSpec.length else 1)
+            }
             when (resolved) {
                 is ResolvedSong.LocalFile -> dataSpec.withUri(resolved.file.toUri())
                 is ResolvedSong.Downloaded -> dataSpec.buildUpon().setUri(resolved.file.uri)
@@ -4202,6 +4206,17 @@ class MusicService : MediaLibraryService(),
      */
     private val streamedSongs = ConcurrentHashMap<String, Boolean>()
     private val resolvingSongs = ConcurrentHashMap<String, Int>()
+
+    /** Where the player last read each of its songs from: see [isDamagedDownload]. */
+    private val playedFrom = ConcurrentHashMap<String, DamagedDownload.Source>()
+
+    /**
+     * Whether [error] on [mediaId] is a damaged download: the player read the song from its download, which has landed,
+     * and could not read it (DamagedDownload, #327). The error screen then says so, with Download again, and so does the
+     * toast. Nothing is removed here: only that button's tap removes the download.
+     */
+    fun isDamagedDownload(mediaId: String?, error: PlaybackException): Boolean =
+        mediaId != null && DamagedDownload.isIt(playedFrom[mediaId], downloadUtil.isDownloaded(mediaId), error)
 
     inner class SongResolver(private val addresses: StreamAddresses = StreamAddresses()) {
         /**
@@ -6915,6 +6930,9 @@ class MusicService : MediaLibraryService(),
         val signInWanted = !gaveUp && !turnedAway && !gone && YTPlayerUtils.isSignInWanted(error)
         // A song private to the account, which the app cannot play (#400, where it read "Unknown error").
         val privateSong = !gaveUp && !turnedAway && !gone && !signInWanted && YTPlayerUtils.isPrivateSong(error)
+        // A download the player cannot read, which only Download again on the error screen mends (#327, where the raw
+        // line said none of the player's extractors could read the stream). Said, never removed from here.
+        val damagedDownload = !gaveUp && !turnedAway && !gone && !signInWanted && !privateSong && isDamagedDownload(failedId, error)
         Toaster.show(
             this@MusicService,
             if (gaveUp) getString(R.string.error_youtube_not_answering)
@@ -6925,6 +6943,7 @@ class MusicService : MediaLibraryService(),
             else if (isCasting && error.errorCode == PlaybackException.ERROR_CODE_REMOTE_ERROR && !error.message.isNullOrBlank()) error.message!!
             else if (signInWanted) getString(if (WhyStopped.signedIn(YouTube.cookie)) R.string.error_connection_turned_away else R.string.error_sign_in_wanted)
             else if (privateSong) getString(R.string.error_private_song)
+            else if (damagedDownload) getString(R.string.err_download_damaged)
             else ErrorText.withoutAddresses("plr: ${error.message} (${error.errorCode}): ${error.cause?.message ?: ""} "),
             Toast.LENGTH_LONG
         )

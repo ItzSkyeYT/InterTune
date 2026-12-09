@@ -1186,6 +1186,28 @@ class DownloadUtil @Inject constructor(
         }
     }
 
+    /**
+     * Download again, the way out of a damaged download on the player's error (DamagedDownload, #327), and only on the
+     * person's tap there. The download is removed the one way Remove download removes it ([removeDownload]: a file in a
+     * download folder goes only when DownloadOwnership proves it InterTune's, and the toast says why one stays). Once the
+     * removal has reached [downloads], the song is downloaded again the usual way ([download]): asked before, it was
+     * still counted as downloaded and nothing was fetched. Once the new download is under way, its old bytes gone (media3
+     * starts it again only after its removal is done), [then]. A download that stays is never fetched again over it, and
+     * [then] is not called.
+     */
+    fun downloadAgain(song: MediaMetadata, then: () -> Unit = {}) {
+        CoroutineScope(Dispatchers.Main).launch {
+            val again = DamagedDownload.again(
+                remove = { removeDownload(song.id) },
+                removed = { withTimeoutOrNull(AGAIN_WAIT_MS) { downloads.first { song.id !in it } } != null },
+                download = { download(song) },
+                underWay = { withTimeoutOrNull(AGAIN_WAIT_MS) { downloads.first { song.id in it } } != null },
+                then = then,
+            )
+            Log.i(TAG, if (again) "Download again: ${song.id} removed and downloaded again" else "Download again: the download of ${song.id} stays, it is not fetched again")
+        }
+    }
+
 // Deletes from custom dl
 
     fun delete(song: PlaylistSong) = deleteSong(song.song.id)
@@ -1975,6 +1997,12 @@ class DownloadUtil @Inject constructor(
          * and the cover stays.
          */
         private const val COVER_WAIT_MS = 120_000L
+
+        /**
+         * How long Download again waits for the removal to reach the map, then for the new download to be under way
+         * (downloadAgain). A removal that never reaches it is a download that stays, and is not fetched again.
+         */
+        private const val AGAIN_WAIT_MS = 20_000L
 
         /** What the liked catch up remembers between syncs, in the app's own files: LikedCatchUpMemory. */
         private const val LIKED_CATCH_UP_FILE = "liked-catch-up.txt"

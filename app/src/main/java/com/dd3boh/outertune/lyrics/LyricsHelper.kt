@@ -25,8 +25,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.akanework.gramophone.logic.utils.LrcUtils
 import org.akanework.gramophone.logic.utils.SemanticLyrics
+import com.zionhuang.innertube.YouTube
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -230,12 +232,28 @@ class LyricsHelper @Inject constructor(
             Log.i(TAG, "Lyrics for ${mediaMetadata.id}: $kind")
         }
 
+    /**
+     * The song's album for the lookup (LyricsLookup.albumFor): the player's, else the album the song is linked to in the
+     * database (an album page opened once), else YouTube's own queue entry for it. None asked for a song of the phone's.
+     */
+    private suspend fun albumOf(mediaMetadata: MediaMetadata): String? =
+        LyricsLookup.albumFor(
+            mediaMetadata.album?.title,
+            ALBUM_WAIT_MS,
+            { if (mediaMetadata.isLocal) null else database.song(mediaMetadata.id).first()?.let { it.album?.title ?: it.song.albumName } },
+            {
+                if (mediaMetadata.isLocal) null
+                else withContext(Dispatchers.IO) { YouTube.queue(listOf(mediaMetadata.id)) }.getOrNull()
+                    ?.firstOrNull { it.id == mediaMetadata.id }?.album?.name
+            },
+        )
+
     private suspend fun findRemoteLyrics(mediaMetadata: MediaMetadata): LyricsLookup.Outcome {
         val query = LyricsQuery(
             id = mediaMetadata.id,
             title = mediaMetadata.title,
             artists = mediaMetadata.artists.map { it.name }.filter { it.isNotBlank() },
-            album = mediaMetadata.album?.title,
+            album = albumOf(mediaMetadata),
             duration = knownDuration(mediaMetadata),
         )
         return LyricsLookup.firstFound(lyricsProviders(), query,
@@ -332,6 +350,9 @@ class LyricsHelper @Inject constructor(
         // Long enough for the stream to be resolved on a slow connection, short enough that lyrics
         // without a length still arrive while the song plays.
         private const val DURATION_WAIT_MS = 10_000L
+
+        /** Each album lookup's time at most (LyricsLookup.albumFor): YouTube's queue answers in well under a second. */
+        private const val ALBUM_WAIT_MS = 3_000L
     }
 }
 

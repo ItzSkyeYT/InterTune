@@ -93,6 +93,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import android.webkit.RenderProcessGoneDetail
+import androidx.annotation.RequiresApi
+import androidx.compose.runtime.mutableIntStateOf
+import com.dd3boh.outertune.ui.component.SignInPageStoppedNote
 
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(DelicateCoroutinesApi::class)
@@ -161,6 +165,10 @@ fun LoginScreen(
     // account, it stops opening by itself and the page opens straight away, as it did before
     // the picker; Pick one still offers it, and an account picked there starts it again.
     var pickerDeclined by rememberPreference(LoginPickerDeclinedKey, false)
+    // The page's own process stopped (#401, WebViewCheck.signInPageGone): said, with the page again on a tap, a new
+    // web view for each attempt.
+    var pageStopped by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
     val accountPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val picked = if (result.resultCode == Activity.RESULT_OK) {
             result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
@@ -281,7 +289,15 @@ fun LoginScreen(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            if (email != null) key(email) {
+            if (pageStopped) {
+                SignInPageStoppedNote(
+                    onRetry = {
+                        pageStopped = false
+                        attempt++
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            } else if (email != null) key(email, attempt) {
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { context ->
@@ -296,6 +312,14 @@ fun LoginScreen(
                                 // hosts only (PageFilter, 22 Nov 2026).
                                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                                     PageFilter.forSignIn(request)
+
+                                @RequiresApi(Build.VERSION_CODES.O)
+                                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                                    WebViewCheck.signInPageGone(view) {
+                                        if (webView === view) webView = null
+                                        canGoBack = false
+                                        pageStopped = true
+                                    }
 
                                 // Google's sign-in can end on an intent:// link to the YouTube Music
                                 // app, in the Play Store where it is not installed, which a web view
