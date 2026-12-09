@@ -504,12 +504,23 @@ object YouTube {
             setLogin = true
         ).body<BrowseResponse>()
 
+        playlistPageOf(playlistId, response)
+    }
+
+    /** A kept answer of [playlist]'s read back as it reads it, for a test to parse YouTube's real answer offline. */
+    fun decodePlaylistPage(playlistId: String, text: String): PlaylistPage =
+        playlistPageOf(playlistId, answerJson.decodeFromString<BrowseResponse>(text))
+
+    private fun playlistPageOf(playlistId: String, response: BrowseResponse): PlaylistPage {
         val base = response.contents?.twoColumnBrowseResultsRenderer?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
         val header = base?.musicResponsiveHeaderRenderer ?: base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
 
         val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
 
-        PlaylistPage(
+        // Wherever the header's buttons put them, and in its newer form through frameworkUpdates (headerEndpoints).
+        val endpoints = PlaylistPage.headerEndpoints(header?.buttons, response.frameworkUpdates)
+
+        return PlaylistPage(
             playlist = PlaylistItem(
                 id = playlistId,
                 title = header?.title?.runs?.firstOrNull()?.text ?: "",
@@ -521,14 +532,9 @@ object YouTube {
                 },
                 songCountText = header?.secondSubtitle?.runs?.firstOrNull()?.text,
                 thumbnail = response.background?.musicThumbnailRenderer?.getThumbnailUrl(),
-                playEndpoint = header?.buttons?.getOrNull(1)?.musicPlayButtonRenderer
-                    ?.playNavigationEndpoint?.watchEndpoint,
-                shuffleEndpoint = header?.buttons?.getOrNull(2)?.menuRenderer?.items?.find {
-                    it.menuNavigationItemRenderer?.icon?.iconType == "MUSIC_SHUFFLE"
-                }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
-                radioEndpoint = header?.buttons?.getOrNull(2)?.menuRenderer?.items?.find {
-                    it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
-                }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
+                playEndpoint = endpoints.play,
+                shuffleEndpoint = endpoints.shuffle,
+                radioEndpoint = endpoints.radio,
                 isEditable = editable
             ),
             songs = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
