@@ -240,6 +240,11 @@ object ProblemLog {
          * nothing. Never their code, which opens builds, and a report can end up public.
          */
         testerNumber: Int? = null,
+        /**
+         * What the last local scan did with the files it found (ScanCount), in numbers: for this run's report only, as
+         * they are kept in memory. In the heading, which every cut keeps (#413).
+         */
+        scan: String? = null,
         /** The settings that matter for what went wrong ([ReportSettings.lines]), changed from the default first. */
         settings: List<String> = emptyList(),
         /** The steps before the problem ([ReportTrail.View.text]): this run's only, they are not kept past it. */
@@ -251,6 +256,7 @@ object ProblemLog {
         testerNumber?.let { appendLine("Tester number: $it") }
         phoneNow?.let { appendLine("Phone now: $it") }
         playback?.let { appendLine("Playback this run: $it") }
+        scan?.let { appendLine("Last local scan: $it") }
         settings.forEach { appendLine(it) }
         // A run before this one: which, since its lines carry the time of day and not the date.
         started?.let { appendLine("From the run that began ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(it)}") }

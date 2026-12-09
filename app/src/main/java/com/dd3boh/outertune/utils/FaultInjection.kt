@@ -127,10 +127,19 @@ object FaultInjection {
      * time is up). "refreshonstop" has the app swiped away send the notification's buttons again
      * just after the service stopped, before media3 has heard of the pause, which has media3 ask a
      * service that is gone for the foreground (issue #345); with "nohold" the start that comes of it
-     * is left alone too, as before MusicService.settleStartSelf. Removed with `rm files/fault-resume`.
-     * Read only by a debug build.
+     * is left alone too, as before MusicService.settleStartSelf. "holdmain <ms>" holds the main
+     * thread that long as the resumption hands its queue to media3, the phone of issue #414: media3's
+     * notification and the guard's look wait behind it, and the side look must meet the start.
+     * Removed with `rm files/fault-resume`. Read only by a debug build.
      */
-    class ResumeFault(val delayMs: Long, val empty: Boolean, val noHold: Boolean, val createDelayMs: Long = 0L, val refreshOnStop: Boolean = false)
+    class ResumeFault(
+        val delayMs: Long,
+        val empty: Boolean,
+        val noHold: Boolean,
+        val createDelayMs: Long = 0L,
+        val refreshOnStop: Boolean = false,
+        val holdMainMs: Long = 0L,
+    )
 
     fun resumeFault(context: Context): ResumeFault? {
         if (!enabled) return null
@@ -145,7 +154,7 @@ object FaultInjection {
         fun msAfter(word: String) = words.indexOf(word).takeIf { it >= 0 }?.let { words.getOrNull(it + 1)?.toLongOrNull() } ?: 0L
         return ResumeFault(
             delayMs = msAfter("slow"), empty = "empty" in words, noHold = "nohold" in words, createDelayMs = msAfter("slowcreate"),
-            refreshOnStop = "refreshonstop" in words,
+            refreshOnStop = "refreshonstop" in words, holdMainMs = msAfter("holdmain"),
         )
     }
 

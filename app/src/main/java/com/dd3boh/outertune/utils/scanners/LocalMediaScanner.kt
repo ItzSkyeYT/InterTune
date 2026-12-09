@@ -74,6 +74,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import com.dd3boh.outertune.utils.Toaster
 
@@ -117,6 +118,14 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
     private val elsewhere = AtomicInteger(0)
     val elsewhereFiles: Int get() = elsewhere.get()
 
+    /**
+     * For the numbers a scan ends with ([ScanCount], #413): the paths it could not read, and those it counted as the
+     * same song as another file, each with that file's path. The scan's jobs write them side by side. Nothing reads them
+     * to decide what the scan keeps.
+     */
+    private val unreadablePaths: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val merged = ConcurrentHashMap<String, String>()
+
     suspend fun advancedScan(
         uri: Uri,
         tagRules: TagNames.Rules? = null,
@@ -157,6 +166,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                     if (SCANNER_DEBUG) {
                         e.printStackTrace()
                     }
+                    unreadablePaths.add(path)
                     throw InvalidAudioFileException("Failed to access file or not in a playable format: ${e.message} for: $path")
                 }
 
@@ -215,6 +225,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         val report = ArrayList<ScanReport.Folder>()
         unreadable.set(0)
         elsewhere.set(0)
+        startCount()
         val found = getScanFiles(scanPaths, excludedScanPaths, context, unlisted, report)
         lastFolders = report
         // absoluteFilePathFromUri, not fileFromUri: unlisted holds the scan paths as the picker
@@ -278,8 +289,13 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             finalSongs.addAll(newSongs)
         } else {
             newSongs.forEach { song ->
-                if (finalSongs.none { s -> compareSong(song.song, s.song, matchStrength, strictFileNames) }) {
+                // The first file met of a song is kept and the others are left out. Which file each was counted as is
+                // put down for the report (#413): nothing said that a file had been left out this way.
+                val same = finalSongs.firstOrNull { s -> compareSong(song.song, s.song, matchStrength, strictFileNames) }
+                if (same == null) {
                     finalSongs.add(song)
+                } else {
+                    countMerged(song.song.song.localPath, same.song.song.localPath)
                 }
             }
         }
@@ -337,6 +353,9 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                     Log.v(TAG, "Found in database, updating song: ${song.song.title} rescan = $refreshExisting")
 
                 val oldSong = songMatch.first().song
+                // Matched by its tags to a song the library has with another file: the song takes this file below, and
+                // the file it had is out of the library, unless it was only moved here. Put down for the report (#413).
+                oldSong.localPath?.let { countMerged(it, song.song.song.localPath) }
                 // Metadata from the file, likes and dates from the row. See ScanMerge.
                 val songToUpdate = ScanMerge.intoExisting(song.song.song, oldSong)
 
@@ -603,6 +622,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         scannerState.value = 3
         disableSongsByPath(converted, database)
         finalize(database)
+        countScan(database, converted, matchCriteria, strictFileNames, strictFilePaths)
 
         scannerState.value = 0
         Log.i(TAG, "------------ SYNC: Finished Quick (additive delta) Library Sync ------------")
@@ -722,6 +742,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         }
         // Every file read again with the rules read above.
         if (owedAt != null) TagNames.rescanDone(context, owedAt)
+        // Every file found with a path, read or not. Those with none are counted apart (elsewhere).
+        countScan(database, finalSongs.mapNotNull { it.song.song.localPath } + unreadablePaths, matchCriteria, strictFileNames, strictFilePaths)
 
         scannerState.value = 0
         Log.i(TAG, "------------ SYNC: Finished Quick (additive delta) Library Sync ------------")
@@ -788,6 +810,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         }
 
         val mediaStoreSongs = ArrayList<SongTempData>()
+        // Left out as on Excluded scan paths: counted for the report (ScanCount).
+        val excludedPaths = ArrayList<String>()
 
 
         val contentResolver: ContentResolver = context.contentResolver
@@ -795,6 +819,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         // also have disabled every local song below, since none of them would have been found.
         unreadable.set(0)
         elsewhere.set(0)
+        startCount()
         val (selection, selectionArgs) = mediaStoreSelection(scanPaths.map { absoluteFilePathFromUri(context, it) })
             ?: run {
                 Log.w(TAG, "------------ SYNC: No scan folder to look in, MediaStore sync skipped ------------")
@@ -856,7 +881,10 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 val rawDateModified = cursor.getString(dateModifiedColumn)
                 val path = cursor.getString(pathColumn)
                 val mime = cursor.getString(mimeColumn)
-                if (isPathExcluded(path, excludedAbsolutePaths)) continue
+                if (isPathExcluded(path, excludedAbsolutePaths)) {
+                    excludedPaths.add(path)
+                    continue
+                }
 
                 // extra stream info
                 var bitrate: Int? = null
@@ -991,6 +1019,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                 listed = path != null,
                 found = if (path == null) 0 else answered.count { it.startsWith(path.trimEnd('/') + "/") },
                 kept = path != null && path in kept,
+                excluded = if (path == null) 0 else excludedPaths.count { it.startsWith(path.trimEnd('/') + "/") },
             )
         }
 
@@ -1022,6 +1051,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         finalize(database)
         // Every song read again with the rules read above.
         if (owedAt != null) TagNames.rescanDone(context, owedAt)
+        countScan(database, answered, matchCriteria, strictFileNames, strictFilePaths)
         scannerState.value = 0
 
 
@@ -1171,6 +1201,66 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
             }
         }
         Log.i(TAG, "Finished (disableSongs) job")
+    }
+
+    /** A scan starts its numbers from nothing, and until it ends the report has none ([ScanCount.last]). */
+    private fun startCount() {
+        unreadablePaths.clear()
+        merged.clear()
+        ScanCount.last = null
+    }
+
+    /** The file at [path] was counted as the same song as the one at [sameAs], and left out for it. */
+    private fun countMerged(path: String?, sameAs: String?) {
+        // The same file found through two scan folders is no other file.
+        if (path != null && sameAs != null && path != sameAs) merged[path] = sameAs
+    }
+
+    /**
+     * Puts down what this scan did with the files it [found] (their paths; those with none are [elsewhere]) once the
+     * library is written: in memory for Report a problem ([ScanCount.last]), as numbers in the log, and file by file in
+     * the debug log, the only place a path goes, since a release build has no debug lines. It reads the library and
+     * changes nothing: what the scan keeps is decided before this. A failure here is logged, and that is all.
+     */
+    private fun countScan(
+        database: MusicDatabase,
+        found: Collection<String>,
+        matchCriteria: ScannerMatchCriteria,
+        strictFileNames: Boolean,
+        strictFilePaths: Boolean,
+    ) {
+        // No folder to look in: nothing was scanned, and there is nothing to say.
+        if (lastFolders.isEmpty()) return
+        // What this scan put down, taken now, since the count itself comes a little later.
+        val files = found.toList()
+        val unread = unreadablePaths.toSet()
+        val sameAs = HashMap(merged)
+        val matching = ScanCount.matching(matchCriteria, strictFileNames, strictFilePaths)
+        // The scan writes its new songs through MusicDatabase.transaction, which queues them on Room's transaction
+        // executor and returns at once. Read straight away, the library did not have them yet and they showed as left
+        // out (the walk of 9 Dec 2026: "6 files, 3 kept", the other two in the library). That executor runs one block
+        // at a time, in order: queued the same way, the count reads the library after every write of this scan.
+        database.transaction {
+            try {
+                val library = allLocalSongs().mapNotNullTo(HashSet()) { it.song.localPath }
+                val count = ScanCount.of(
+                    files, unread, sameAs.keys, library, matching,
+                    noPath = elsewhere.get(), excluded = lastFolders.sumOf { it.excluded },
+                )
+                ScanCount.last = count
+                Log.i(TAG, "Last scan: ${count.describe()}")
+                for ((path, why) in ScanCount.leftOut(files, unread, sameAs.keys, library)) {
+                    val said = when (why) {
+                        ScanCount.Why.SAME_SONG -> "the same song as ${sameAs[path]}"
+                        ScanCount.Why.UNREADABLE -> "could not be read"
+                        ScanCount.Why.OTHER -> "no reason put down"
+                    }
+                    Log.d(TAG, "Left out ($said): $path")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "The scan could not be counted: ${e.message}")
+            }
+        }
     }
 
     /**
@@ -1404,6 +1494,7 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                         unlisted?.add(path)
                     }
                     var foundHere = 0
+                    var excludedHere = 0
                     if (file != null) {
                         val songsHere = ArrayList<DocumentFile>()
                         scanDfRecursive(file, songsHere) {
@@ -1432,9 +1523,11 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
                             fileDocId == null || excludedIds.none { FolderNesting.isSameOrInsideId(fileDocId, it) }
                         }.map { it.uri }
                         foundHere = keptHere.size
+                        // Left out as on Excluded scan paths, a file's own line included: counted for the report (ScanCount).
+                        excludedHere = songsHere.size - keptHere.size
                         allSongs.addAll(keptHere)
                     }
-                    report?.add(ScanReport.Folder(folderName(context, path), listed, foundHere))
+                    report?.add(ScanReport.Folder(folderName(context, path), listed, foundHere, excluded = excludedHere))
                 } catch (e: FileNotFoundException) {
                     e.printStackTrace()
                     throw Exception("oh well idk man this should never happen")

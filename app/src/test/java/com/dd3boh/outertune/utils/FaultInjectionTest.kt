@@ -115,6 +115,11 @@ class FaultInjectionTest {
         assertTrue(refresh.refreshOnStop && refresh.noHold)
         assertEquals("no slow resumption with it", 0L, refresh.delayMs)
         assertTrue(FaultInjection.resumeFaultOf("refreshonstop")!!.let { it.refreshOnStop && !it.noHold && !it.empty })
+        // #414: the main thread held as the queue goes back to media3, with a queue or none.
+        val held = FaultInjection.resumeFaultOf("holdmain 35000 empty")!!
+        assertEquals(35_000L, held.holdMainMs)
+        assertTrue(held.empty && !held.noHold)
+        assertEquals("nothing held unless asked", 0L, both.holdMainMs)
         assertEquals(null, FaultInjection.resumeFaultOf("  \n"))
     }
 
