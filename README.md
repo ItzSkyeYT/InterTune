@@ -224,7 +224,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[ ]` New signals: the songs you just played, when you skip, what you replay and what you find again yourself\
 `[~]` Learning on your phone that's fair to new songs, starting from what works for many listeners\
 `[~]` The reason for each pick, on a long press\
-`[ ]` Testers first, then everyone once it beats today's picks\
+`[~]` Testers first, then everyone once it beats today's picks\
 `[x]` Smart Shuffle: a third step of the shuffle button mixes songs that fit into a playlist's or album's queue, marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
 `[~]` ListenBrainz's playlists made for you on Home, and its picks in Discover\
