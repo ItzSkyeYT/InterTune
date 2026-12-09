@@ -34,6 +34,7 @@ import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
@@ -7743,10 +7744,15 @@ class MusicService : MediaLibraryService(),
     }
 
 
-    /** A media button started this service with nothing running, and nothing has been decided yet ([MediaButtonStart]). */
+    /**
+     * A media button started this service with nothing running, and nothing has been decided yet ([MediaButtonStart]).
+     * Written on the main thread and read by the side look from its own ([mediaButtonSideLook]), as is the next.
+     */
+    @Volatile
     private var mediaButtonPending = false
 
     /** The plain notification is up, holding the foreground for a media button's start. */
+    @Volatile
     private var holdingForMediaButton = false
 
     /** The uptime Android's time for the start owed began at, when known: for the steps of Report a problem. */
@@ -7777,6 +7783,13 @@ class MusicService : MediaLibraryService(),
 
     private val mediaButtonHandler = Handler(Looper.getMainLooper())
 
+    /**
+     * The side look's thread ([mediaButtonSideLook]), started by the first media button start that needs one and ended
+     * with the service: a thread of its own, so the look is taken when the main thread is held.
+     */
+    private val sideLookThread = lazy { HandlerThread("MediaButtonSideLook", android.os.Process.THREAD_PRIORITY_FOREGROUND).apply { start() } }
+    private val sideLookHandler by lazy { Handler(sideLookThread.value.looper) }
+
     /** A resumption media3 asked for is being read (MediaLibrarySessionCallback). */
     @Volatile
     var resumptionRunning = false
@@ -7800,6 +7813,9 @@ class MusicService : MediaLibraryService(),
      * Android's time left is held at once, since the guard's look could come too late
      * ([MediaButtonStart.tooLateToWait], his call of 21 Nov 2026: a stop beats a crash).
      *
+     * Every look runs on the main thread, so the guard's is taken once more from a thread of its
+     * own, 2 s before Android's limit, for a main thread held past it ([mediaButtonSideLook], #414).
+     *
      * [handedAt] is when the app handed Android this start, if it did (MediaButtonStart.markHanded):
      * Android's time runs from there, not from the process's start.
      */
@@ -7818,6 +7834,7 @@ class MusicService : MediaLibraryService(),
         holdingForMediaButton = false
         mediaButtonHandler.removeCallbacks(mediaButtonLetGo)
         mediaButtonHandler.removeCallbacks(mediaButtonEarlyLook)
+        sideLookHandler.removeCallbacks(mediaButtonSideLook)
         val sinceStart = MediaButtonStart.sinceStart(handedAt, firstStart, processStartedAt, createdAt, SystemClock.uptimeMillis())
         if (MediaButtonStart.tooLateToWait(Build.VERSION.SDK_INT, sinceStart)) {
             Log.i(TAG, "Media button start: ${sinceStart}ms of Android's ${MediaButtonStart.limitMs(Build.VERSION.SDK_INT)}ms already gone, so the foreground is held at once")
@@ -7828,6 +7845,8 @@ class MusicService : MediaLibraryService(),
         mediaButtonHandler.postDelayed(mediaButtonGuard, MediaButtonStart.guardDelayMs(Build.VERSION.SDK_INT, held, sinceStart))
         // A press that plays nothing is met as soon as that is known: Android may stop the service before the guard looks.
         if (!held) mediaButtonHandler.postDelayed(mediaButtonEarlyLook, MediaButtonStart.EARLY_LOOK_MS)
+        // And the guard's look once more, off the main thread, in case that thread is held past it (#414).
+        if (!held) sideLookHandler.postDelayed(mediaButtonSideLook, MediaButtonStart.sideLookDelayMs(Build.VERSION.SDK_INT, sinceStart))
     }
 
     /**
@@ -7845,6 +7864,22 @@ class MusicService : MediaLibraryService(),
                 MediaButtonStart.EarlyLook.MEET -> meetPressThatPlaysNothing()
             }
         }
+    }
+
+    /**
+     * The guard's look ([mediaButtonGuard]) once more, from a thread of its own, 2 s before Android's limit
+     * ([MediaButtonStart.sideLookDelayMs]). With the main thread free the start is settled by then, and this does
+     * nothing. With the main thread held past the guard's look, nothing else could meet the start in time (#414: held
+     * from the saved queue's arrival until past Android's 30 s, on a Xiaomi with Android 16), so the plain notification
+     * goes up here as the guard puts it up, under media3's id, and the guard carries on from it once the main thread
+     * runs again: media3's own notification replaces it for a song that plays, and it goes, with the service, when
+     * there is nothing to play. Read here: only what the main thread writes as it settles the start, and Android's own
+     * record of the service. The music is the main thread's alone.
+     */
+    private val mediaButtonSideLook = Runnable {
+        if (!mediaButtonPending || destroyed || holdingForMediaButton || foregroundNow()) return@Runnable
+        Log.w(TAG, "Media button start: the main thread has not looked ${owedFor()?.let { "by ${it}ms of Android's ${MediaButtonStart.limitMs(Build.VERSION.SDK_INT)}ms" } ?: "in time"}, so the plain notification goes up from another thread")
+        if (holdForeground()) ReportTrail.thisRun.owedStart(ReportTrail.Owed.MAIN_THREAD_LATE, owedFor())
     }
 
     /**
@@ -8259,6 +8294,8 @@ class MusicService : MediaLibraryService(),
         // way it can find out the service is gone before touching the queue board or the player.
         destroyed = true
         mediaButtonHandler.removeCallbacksAndMessages(null)
+        // The side look's thread ends with the service, and a look not taken yet with it.
+        if (sideLookThread.isInitialized()) sideLookThread.value.quitSafely()
         // The player lets go of its songs with the service: a move held for one of them is made now.
         if (::downloadUtil.isInitialized) runCatching { downloadUtil.playerHas(emptySet()) }
         // Back on the phone before anything is saved or released: the queue then saves the

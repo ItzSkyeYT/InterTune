@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -169,6 +171,13 @@ class MediaLibrarySessionCallback @Inject constructor(
             } catch (e: Exception) {
                 service.letGoOfMediaButtonHoldSoon("the saved queue could not be read")
                 throw e
+            }
+            // The main thread held as the queue goes back to media3, as on the phone of #414 (fault injection).
+            fault?.holdMainMs?.takeIf { it > 0 }?.let { ms ->
+                Handler(Looper.getMainLooper()).post {
+                    Log.w(TAG, "Main thread held $ms ms (fault injection)")
+                    Thread.sleep(ms)
+                }
             }
             items ?: run {
                 Log.w(TAG, "No resumption queue data. Loading empty list")
