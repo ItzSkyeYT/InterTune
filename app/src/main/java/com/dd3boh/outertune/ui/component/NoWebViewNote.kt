@@ -31,3 +31,22 @@ fun NoWebViewNote(modifier: Modifier = Modifier) {
         NoteButton(stringResource(R.string.no_web_view_store)) { WebViewCheck.openStore(context) }
     }
 }
+
+/**
+ * In place of a sign-in page whose page process stopped while it was open (#401, [WebViewCheck.signInPageGone]):
+ * Android used to end the whole app with it. Why, the page again, and the store's page for the web view in case it
+ * keeps happening.
+ */
+@Composable
+fun SignInPageStoppedNote(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    NoteCard(
+        icon = Icons.Rounded.WebAssetOff,
+        title = stringResource(R.string.sign_in_page_stopped_title),
+        body = stringResource(R.string.sign_in_page_stopped_body),
+        modifier = modifier,
+    ) {
+        NoteButton(stringResource(R.string.no_web_view_store)) { WebViewCheck.openStore(context) }
+        NoteButton(stringResource(R.string.retry), onRetry)
+    }
+}

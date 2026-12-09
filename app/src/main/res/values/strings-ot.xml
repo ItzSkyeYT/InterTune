@@ -3057,6 +3057,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="no_web_view_title">The sign-in page can\'t open here</string>
     <string name="no_web_view_body">Signing in happens on a web page, and this phone\'s web view won\'t start. Updating Android System WebView or Chrome from the Play Store usually fixes it.</string>
     <string name="no_web_view_store">Open the Play Store</string>
+    <string name="sign_in_page_stopped_title">The sign-in page stopped</string>
+    <string name="sign_in_page_stopped_body">Android System WebView, which shows the page, stopped on this phone. Try again, and update it from the Play Store if it keeps happening.</string>
     <!-- The sleep timer's sheet and its notification (SleepTimerDialog, SleepTimerNotification). -->
     <string name="sleep_row_in">In</string>
     <string name="sleep_row_at">At</string>
