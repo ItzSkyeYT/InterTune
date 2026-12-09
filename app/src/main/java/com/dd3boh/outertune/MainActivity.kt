@@ -237,6 +237,7 @@ import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.rememberDontPlay
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
+import com.dd3boh.outertune.ui.screens.settings.SettingLinks
 import com.dd3boh.outertune.ui.screens.settings.SettingsFollowTheTurn
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneDoor
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneHost
@@ -1708,6 +1709,8 @@ class MainActivity : ComponentActivity() {
                         val libraryPlaylist = SystemSearch.playlistOf(link)
                         val searchWords = SystemSearch.searchOf(link)
                         val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null
+                        // A setting's link (Unreleased.SETTING_LINKS): its screen with the setting lit, or Settings' top page.
+                        val setting = if (Unreleased.SETTING_LINKS) SettingLinks.target(link) else null
                         if (invite != null) {
                             if (InviteAnswer.forInvite(invite, connection.service.together.value?.code) == InviteAnswer.Answer.OPEN_ROOM) {
                                 roomScreen = true
@@ -1723,6 +1726,8 @@ class MainActivity : ComponentActivity() {
                             // Words handed over by the phone's search, or by the song found on this
                             // phone's notification: InterTune's own search for them.
                             navController.navigate("search/${searchWords.urlEncode()}")
+                        } else if (setting != null) {
+                            SettingLinks.open(setting, navController)
                         } else {
                             youtubeNavigator(
                                 this@MainActivity, navController, coroutineScope, connection, snackbarHostState, link.toUri(), menuState
@@ -3038,6 +3043,8 @@ internal fun launchLink(action: String?, data: String?, text: String?, fromRecen
  */
 internal fun linkOpensPage(link: String): Boolean {
     if (SystemSearch.playlistOf(link) != null || SystemSearch.searchOf(link) != null || SystemSearch.isHeard(link)) return true
+    // A setting's link opens its screen of Settings (Unreleased.SETTING_LINKS).
+    if (Unreleased.SETTING_LINKS && SettingLinks.idIn(link) != null) return true
     return when (val parsed = YouTubeLink.parse(link)) {
         null -> false
         is YouTubeLink.Video -> !parsed.playNow
