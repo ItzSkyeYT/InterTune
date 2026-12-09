@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.home
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -58,7 +59,9 @@ class HomePipelineWiringTest {
         // The engine's graph (where similar songs come from, a service caught up), the lean, Discover's switch and picks.
         assertEquals(2, Regex("""forcedLoad\(Trigger\.Topic\.GRAPH\)""").findAll(model).count())
         assertTrue("lastEngineBuildAt = 0L; forcedLoad(Trigger.Topic.ENGINE) }" in model)
-        assertTrue(".collect { discoverAgain() }" in model && "if (discover.value.isNullOrEmpty()) discoverAgain()" in model)
+        // A Discover row with nothing on screen takes ListenBrainz's picks at once: the runner's row, with the flag.
+        assertTrue(".collect { discoverAgain() }" in model && "if (discoverOnScreen().isNullOrEmpty()) discoverAgain()" in model)
+        assertTrue("if (Unreleased.HOME_PIPELINE) homeNow?.runner?.state(HomeKeys.DISCOVER)?.value?.shown?.songs else discover.value" in model)
         // A setting that hides songs: every row tidied again, nothing asked.
         assertEquals(2, Regex("""collect \{ if \(Unreleased\.HOME_PIPELINE\) homeRetidy\(\) else tidyRows\(\) }""").findAll(model).count())
     }
@@ -87,9 +90,17 @@ class HomePipelineWiringTest {
     }
 
     @Test
-    fun `the runner's shelves keep today's code for their answers and today's pass for their rows`() {
-        val pass = model.substringAfter("private suspend fun pass() {").substringBefore("private fun rowOf(")
-        assertTrue(pass, "tidyRows()" in pass)
+    fun `the runner's shelves keep today's code for their answers and today's rules for their rows`() {
+        // Step 3: one copy of the rows' rules (home/HomeTidy.kt), today's pass running them in screen order and the runner's
+        // hook one shelf at a time.
+        val pass = body("private suspend fun tidyRowsNow(")
+        for (row in listOf(
+            "rows.quickPicks(pass, source, quickPicksPool, ytQuickPicksPool, engineFallback.value, engineRow, againIds)",
+            "rows.discover(pass, discoverPool, listenBrainzPool, discoverWanted(), againIds)",
+            "rows.forgotten(pass, forgottenPool, againIds)", "rows.keepListening(pass, keepListeningPool)",
+            "rows.similar(pass, similarPool)", "homePage.value = rows.feed(pass, homePagePool)",
+        )) assertTrue(row, row in pass)
+        assertTrue("val rows = homeTidyNow()" in pass)
         // One draft, one pool, one fallback, one ranking, for both ways of loading.
         assertTrue("val draft = TryBoth.draft(enginePoolForCompare, other, otherTeam)" in model)
         assertTrue("val row = YouTubeRow.pool(ytShelfSongs, ytShelfExtras, ytRelated)" in model)
@@ -98,5 +109,86 @@ class HomePipelineWiringTest {
         assertTrue("rankedPools(local, yt?.pool, yt?.tier.orEmpty())" in model)
         assertTrue("private suspend fun fetchRelatedToShelf() = relatedTo(ytShelfSongs, ytShelfSongs + ytShelfExtras)" in model)
         assertTrue("override suspend fun fetchRelated(shelf: YtShelf) = relatedTo(shelf.shelf, shelf.pool)" in model)
+    }
+
+    // ---- Step 3 (STEP3.md).
+
+    private val tidyRules = code("home/HomeTidy.kt")
+
+    /** The view model's runner hook, from its class to the next. */
+    private val hook = model.substringAfter("private inner class HomeRun(").substringBefore("private inner class Sources")
+
+    @Test
+    fun `each shelf is tidied on its own, Quick picks with the build that came with its pool`() {
+        assertTrue("private val rows = HomeRowsTidy(" in hook)
+        assertTrue("rules = { rules ?: homeTidyNow().also { rules = it } }," in hook)
+        // STEP2.md's risk 3: never the engine's last build, which can be one ahead of the pool; the one in the answer.
+        assertFalse("lastEngineRow" in hook)
+        assertFalse("lastEngineRow" in tidyRules)
+        assertTrue("val engineRow = row.build?.row?.takeIf {" in tidyRules)
+        assertTrue("val picks = t.quickPicks(pass, source, row.local, row.yt, row.engineFallback, engineRow, HomeTidy.again(row.build?.row))" in tidyRules)
+        // And the build is the songs' own: read under the build lock, right after the build that made them.
+        val engineRow = model.substringAfter("override suspend fun engineRow(fresh: Boolean): EngineAnswer = engineBuildLock.withLock {").substringBefore("override fun discoverChip()")
+        assertTrue(engineRow.indexOf("val songs = orNothing { buildEngineRow(fresh) }") in 0 until engineRow.indexOf("val row = lastEngineRow"))
+        // The rules are read again when a load takes the just-played list again, or a ban or a filter changes.
+        assertTrue("now.run.rulesChanged()" in body("private fun homeAsk(") && "now.run.rulesChanged()" in body("private fun homeRetidy("))
+        // A page scrolled in grows the feed's rows through the runner, on screen at once as it moves nothing above.
+        assertTrue("now.runner.extend(HomeKeys.FEED_ROWS) { rows ->" in body("private fun homeMore("))
+    }
+
+    @Test
+    fun `every row is drawn from its own shelf, and read only where that row is drawn`() {
+        for ((flow, key) in listOf(
+            "homeDiscover" to "DISCOVER", "homeForgotten" to "FORGOTTEN", "homeKeepListening" to "KEEP_LISTENING",
+            "homePlaylists" to "PLAYLISTS", "homeSimilar" to "SIMILAR", "homeFeed" to "FEED_ROWS", "homeExplore" to "EXPLORE",
+        )) assertTrue(flow, Regex("""val $flow: StateFlow<[^=]+> = homeRow\(HomeKeys\.$key\)""").containsMatchIn(model))
+        for ((state, flows) in listOf(
+            "discoverState" to "viewModel.homeDiscover else viewModel.discover", "forgottenState" to "viewModel.homeForgotten else viewModel.forgottenFavorites",
+            "keepListeningState" to "viewModel.homeKeepListening else viewModel.keepListening", "similarState" to "viewModel.homeSimilar else viewModel.similarRecommendations",
+            "playlistsState" to "viewModel.homePlaylists else viewModel.accountPlaylists", "feedState" to "viewModel.homeFeed else viewModel.homePage",
+            "exploreState" to "viewModel.homeExplore else viewModel.explorePage",
+        )) {
+            assertTrue(state, "val $state = (if (Unreleased.HOME_PIPELINE) $flows).collectWhileShown()" in screen)
+            // Its value read only in its row's own items, in what says whether the row is there, or in an effect that
+            // follows it: never where reading it would redraw the whole of Home.
+            val reads = screen.lines().filter { "$state.value" in it }
+            assertTrue(state, reads.isNotEmpty())
+            for (line in reads) assertTrue(
+                "$state read outside its row: $line",
+                "derivedStateOf" in line || "snapshotFlow" in line || "return@item" in line,
+            )
+        }
+        // The list asks only whether each row is there, or how many rows it has.
+        for (shape in listOf(
+            "if (if (Unreleased.HOME_PIPELINE) discoverThere else !discover.isNullOrEmpty()) {",
+            "if (if (Unreleased.HOME_PIPELINE) forgottenThere else !forgottenFavorites.isNullOrEmpty()) {",
+            "if (if (Unreleased.HOME_PIPELINE) keepListeningThere else !keepListening.isNullOrEmpty()) {",
+            "if (if (Unreleased.HOME_PIPELINE) playlistsThere else !accountPlaylists.isNullOrEmpty()) {",
+            "repeat(if (Unreleased.HOME_PIPELINE) similarRowCount else similarListed?.size ?: 0) { index ->",
+            "repeat(if (Unreleased.HOME_PIPELINE) feedRowCount else feedListed?.sections?.size ?: 0) { index ->",
+            "if (if (Unreleased.HOME_PIPELINE) moodsThere else explorePage?.moodAndGenres != null) {",
+            "visible = if (Unreleased.HOME_PIPELINE) shuffleThere else allLocalItems.isNotEmpty() || allYtItems.isNotEmpty(),",
+        )) assertTrue(shape, shape in screen)
+        // The effects keyed on a row's songs are today's only without the flag.
+        assertTrue("} else LaunchedEffect(discover) {" in screen && "} else LaunchedEffect(discover, lifecycleOwner) {" in screen)
+        assertTrue("} else LaunchedEffect(forgottenFavorites) {" in screen)
+    }
+
+    @Test
+    fun `nothing moves under a finger, and what follows the rows follows what they show`() {
+        val shelves = code("home/HomeShelves.kt")
+        // Every row on screen compares its cards; the three sources Home does not draw take every answer at once.
+        assertEquals(3, Regex("""sameAs = NOT_DRAWN""").findAll(shelves).count())
+        assertEquals(11, Regex("""sameAs = """).findAll(shelves).count())
+        // A finger on Home, Home moving, or one of its rows' grids moving.
+        assertTrue("discoverLazyGridState.isScrollInProgress || forgottenFavoritesLazyGridState.isScrollInProgress" in screen)
+        // The widget's lists, what each row showed lately, the shuffle button's songs and the chip lit: from what each
+        // shelf shows, as it changes.
+        val follow = body("private fun followShown(")
+        assertTrue("followShown(runner, scope, run.source)" in body("private fun newHomeRunner("))
+        for (what in listOf(
+            "fillWidget(WidgetList.FORGOTTEN_FAVOURITES", "fillWidget(WidgetList.KEEP_LISTENING", "recentlyShown.note(\"yt\"",
+            "recentlyShown.note(\"forgotten\"", "allLocalItems.value = it", "allYtItems.value = it", "selectedChip.value = homeChip",
+        )) assertTrue(what, what in follow)
     }
 }

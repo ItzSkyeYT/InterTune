@@ -34,9 +34,10 @@ class FeedAnswer(val page: HomePage, val lift: QuickPicksShelf.Lift?)
 
 /**
  * The feed's rows: the feed's page with YouTube's shelf still in place ([lift], taken out or renamed as Quick picks
- * stands when the rows are drawn: [FeedLift.rows]), or a mood chip's page ([chip]).
+ * stands when the rows are drawn: [FeedLift.rows]), or a mood chip's page ([chip]). Equal by what they hold, so rows
+ * tidied again to the same are not drawn again.
  */
-class FeedRows(val page: HomePage, val lift: QuickPicksShelf.Lift?, val chip: Boolean)
+data class FeedRows(val page: HomePage, val lift: QuickPicksShelf.Lift?, val chip: Boolean)
 
 /**
  * YouTube's Quick picks shelf as the pool its row is drawn from: the shelf's own songs, the feed's other song shelves'
@@ -58,7 +59,8 @@ class EngineAnswer(val songs: List<Song>, val build: EngineBuild?)
 /**
  * Quick picks as one shelf. As fetched: [yt] YouTube's pool when its shelf is the row or stands in for the engine, and
  * [local] the library's, the engine's or Try both's pool. As tidied, what the screen draws (HomeScreen's QuickPicksFill):
- * [yt] YouTube's row when it is the one drawn, else null and [local] the row.
+ * [yt] YouTube's row when it is the one drawn, else null and [local] the row; [local] is the library's row tidied either
+ * way, as today's pass left it, for the shuffle button.
  */
 data class QuickPicksRow(
     val yt: List<SongItem>?,
@@ -163,9 +165,11 @@ class HomeShelves(
     /** Whether YouTube's shelf can be Quick picks' row on this source, as the row or a stand-in. */
     private val shelfCanShow = source == QuickPicksSource.YOUTUBE || source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE
 
+    // Each row on screen compares its cards (sameAs), so a different answer waits for no finger on Home as Quick picks'
+    // does (step 3); the sources Home does not draw take every answer at once.
     val shelves: List<Shelf<*>> = buildList<Shelf<*>> {
-        add(Of(HomeKeys.FEED, answersTo = { network(it) }) { sources.feed() })
-        if (shelfCanShow) add(Of(HomeKeys.YT_SHELF, dependsOn = setOf(HomeKeys.FEED), answersTo = { false }) { input -> ytShelf(input) })
+        add(Of(HomeKeys.FEED, answersTo = { network(it) }, sameAs = NOT_DRAWN) { sources.feed() })
+        if (shelfCanShow) add(Of(HomeKeys.YT_SHELF, dependsOn = setOf(HomeKeys.FEED), answersTo = { false }, sameAs = NOT_DRAWN) { input -> ytShelf(input) })
         add(
             Of(
                 HomeKeys.QUICK_PICKS,
@@ -177,15 +181,24 @@ class HomeShelves(
             ) { input -> quickPicks(input) },
         )
         if (shelfCanShow) add(
-            Of(HomeKeys.RELATED, dependsOn = setOf(HomeKeys.YT_SHELF), waitsOn = setOf(HomeKeys.QUICK_PICKS), answersTo = { false }) { input -> related(input) },
+            Of(HomeKeys.RELATED, dependsOn = setOf(HomeKeys.YT_SHELF), waitsOn = setOf(HomeKeys.QUICK_PICKS), answersTo = { false }, sameAs = NOT_DRAWN) { input -> related(input) },
         )
-        add(Of(HomeKeys.DISCOVER, answersTo = { discoverAnswers(it) }) { input -> sources.discover(pull = input.trigger.why == Trigger.Why.PULL) })
-        add(Of(HomeKeys.FORGOTTEN, answersTo = { local(it) }) { sources.forgotten() })
-        add(Of(HomeKeys.KEEP_LISTENING, answersTo = { local(it) }) { sources.keepListening() })
-        add(Of(HomeKeys.PLAYLISTS, answersTo = { playlistsAnswers(it) }) { sources.playlists() })
-        add(Of(HomeKeys.SIMILAR, answersTo = { network(it) }) { sources.similar() })
-        add(Of(HomeKeys.FEED_ROWS, dependsOn = setOf(HomeKeys.FEED), answersTo = { it.why == Trigger.Why.CHIP }) { input -> feedRows(input) })
-        add(Of(HomeKeys.EXPLORE, answersTo = { network(it) }) { sources.explore() })
+        add(Of(HomeKeys.DISCOVER, answersTo = { discoverAnswers(it) }, sameAs = { a, b -> a.songs.ids() == b.songs.ids() }) { input -> sources.discover(pull = input.trigger.why == Trigger.Why.PULL) })
+        add(Of(HomeKeys.FORGOTTEN, answersTo = { local(it) }, sameAs = { a, b -> a.ids() == b.ids() }) { sources.forgotten() })
+        add(Of(HomeKeys.KEEP_LISTENING, answersTo = { local(it) }, sameAs = { a, b -> a.map { itemKey(it) } == b.map { itemKey(it) } }) { sources.keepListening() })
+        add(Of(HomeKeys.PLAYLISTS, answersTo = { playlistsAnswers(it) }, sameAs = { a, b -> a?.map { it.id } == b?.map { it.id } }) { sources.playlists() })
+        add(Of(HomeKeys.SIMILAR, answersTo = { network(it) }, sameAs = { a, b -> a.map { similarKey(it) } == b.map { similarKey(it) } }) { sources.similar() })
+        add(
+            Of(
+                HomeKeys.FEED_ROWS,
+                dependsOn = setOf(HomeKeys.FEED),
+                answersTo = { it.why == Trigger.Why.CHIP },
+                sameAs = { a, b -> a.chip == b.chip && sectionKeys(a.page) == sectionKeys(b.page) },
+                // A page scrolled in adds rows under the ones on screen and moves none of them.
+                extendsTo = { a, b -> a.chip == b.chip && sectionKeys(b.page).let { next -> sectionKeys(a.page).let { now -> next.size > now.size && next.subList(0, now.size) == now } } },
+            ) { input -> feedRows(input) },
+        )
+        add(Of(HomeKeys.EXPLORE, answersTo = { network(it) }, sameAs = { a, b -> a == b }) { sources.explore() })
     }
 
     // ---- Which trigger asks which shelf. The table is in STEP2.md beside HOME-PATHS.md.
@@ -327,12 +340,31 @@ class HomeShelves(
             Trigger.Why.RETURN -> trigger.topic == Trigger.Topic.PLAYING_NOW
             Trigger.Why.CHIP -> false
         }
+
+        /**
+         * Whether YouTube's shelf is the Quick picks row of [source] at [fallback] (today's ytShelfWanted): then the feed's
+         * rows lose it. What a row kept from before this start says of itself (HomeViewModel.keptQuickPicksOf).
+         */
+        fun shelfWanted(source: QuickPicksSource, fallback: Int): Boolean =
+            source == QuickPicksSource.YOUTUBE || source == QuickPicksSource.COMPARE || (source == QuickPicksSource.ENGINE && fallback == 2)
+
+        /** A source Home does not draw: every answer goes in at once, finger or not. */
+        private val NOT_DRAWN: (Any?, Any?) -> Boolean = { _, _ -> true }
+
+        private fun List<Song>.ids() = map { it.id }
+
+        /** A card of Keep listening: a song, an album or an artist by its id, so two of different kinds never pass for one. */
+        private fun itemKey(item: LocalItem) = "${item::class.simpleName}:${item.id}"
+
+        private fun similarKey(row: SimilarRecommendation) = itemKey(row.title) to row.items.map { it.id }
+
+        /** The feed's rows by their titles and their cards. */
+        private fun sectionKeys(page: HomePage) = page.sections.map { it.title to it.items.map { item -> item.id } }
     }
 
     /**
-     * A shelf made of its rules. Only Quick picks is drawn from the runner in step 2 ([sameAs] its cards): every other row
-     * is drawn from what today's pass writes as each answer comes, so its state takes every answer at once, under a finger
-     * too, and never keeps the shimmer at Home's foot waiting for one. Step 3 draws each row from its shelf.
+     * A shelf made of its rules: [sameAs] says when two answers show the same cards ([Shelf.same]), [extendsTo] when one
+     * only adds after the other ([Shelf.extends]).
      */
     private class Of<T>(
         override val key: ShelfKey<T>,
@@ -341,13 +373,15 @@ class HomeShelves(
         private val answersTo: (Trigger) -> Boolean,
         private val keptCopy: (suspend () -> T?)? = null,
         private val keepIt: (suspend (T) -> Unit)? = null,
-        private val sameAs: (T, T) -> Boolean = { _, _ -> true },
+        private val sameAs: (T, T) -> Boolean,
+        private val extendsTo: (T, T) -> Boolean = { _, _ -> false },
         private val get: suspend (ShelfInput) -> T,
     ) : Shelf<T> {
         override suspend fun kept(): T? = keptCopy?.invoke()
         override suspend fun fetch(input: ShelfInput): T = get(input)
         override fun answers(trigger: Trigger): Boolean = answersTo(trigger)
         override fun same(a: T, b: T): Boolean = sameAs(a, b)
+        override fun extends(shown: T, next: T): Boolean = extendsTo(shown, next)
         override suspend fun keep(shown: T) {
             keepIt?.invoke(shown)
         }

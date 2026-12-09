@@ -132,6 +132,12 @@ interface Shelf<T> {
     /** Whether two answers show the same cards: the same goes on screen at once, under a finger too. */
     fun same(a: T, b: T): Boolean = a == b
 
+    /**
+     * Whether [next] keeps everything [shown] shows where it is and only adds after it, as a page of the feed scrolled in
+     * does: it goes on screen at once, under a finger too, as nothing moves under it.
+     */
+    fun extends(shown: T, next: T): Boolean = false
+
     /** Keeps [shown], an answer as it went on screen or was kept for the next start, for [kept] to read back. */
     suspend fun keep(shown: T) {}
 }
@@ -144,23 +150,49 @@ interface Shelf<T> {
 data class ShelfState<T>(val shown: T?, val kept: Boolean, val loading: Boolean, val failed: Boolean)
 
 /** What the shelves above one show, top to bottom: what its answer is tidied against. */
-class Above internal constructor(private val shown: Map<ShelfKey<*>, Any?>) {
+class Above internal constructor(
+    private val shown: Map<ShelfKey<*>, Any?>,
+    private val takenBy: Map<ShelfKey<*>, Any?> = emptyMap(),
+) {
     /** The shelves above, top to bottom. */
     val keys: List<ShelfKey<*>> get() = shown.keys.toList()
 
     /** What [key]'s shelf shows, null for nothing. */
     @Suppress("UNCHECKED_CAST")
     operator fun <P> get(key: ShelfKey<P>): P? = shown[key] as P?
+
+    /**
+     * What [key]'s row took from the rows below it when what it shows was tidied ([Tidied.taken]); null for a copy kept
+     * from before this start, or a shelf whose tidy takes nothing.
+     */
+    fun taken(key: ShelfKey<*>): Any? = takenBy[key]
 }
+
+/**
+ * An answer as tidied: [shown], what goes on screen, and [taken], what it takes from the rows below it, handed to their
+ * tidy in [Above.taken]. Today's pass takes more than a row shows: every song a row kept, its pool's past the twenty on
+ * screen too, leaves the rows below.
+ */
+class Tidied<T>(val shown: T, val taken: Any? = null)
 
 /**
  * What every answer goes through before it is shown: today's tidy pass (HomeViewModel.tidyRowsNow with engine/Tidy.kt:
  * nothing just played, no song twice, no version beside its original, the bans and the AI filter), which checks a row
- * against the rows above it. The runner hands it one answer at a time; re-tidying the shelves below an answer that
- * arrives later is step 3 of the plan.
+ * against the rows above it. The runner hands it one shelf at a time: an answer as it comes, and the shelves below an
+ * answer tidied again from their own answers when what it shows or took changes ([tidiesBelow]).
  */
 interface ShelfTidy {
     suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T
+
+    /** [tidy], with what the row takes from the rows below it. By default [tidy]'s answer, taking nothing. */
+    suspend fun <T> tidyTaking(key: ShelfKey<T>, answer: T, above: Above): Tidied<T> = Tidied(tidy(key, answer, above))
+
+    /**
+     * Whether what [key]'s shelf shows is read by the tidy of the shelves below it, as a row's songs are by every row
+     * under it: only then is a new answer of it a reason to tidy them again. A source Home does not draw, and a row no
+     * tidy reads, change no row below. Every shelf by default.
+     */
+    fun tidiesBelow(key: ShelfKey<*>): Boolean = true
 
     companion object {
         /** Every answer as it comes. */

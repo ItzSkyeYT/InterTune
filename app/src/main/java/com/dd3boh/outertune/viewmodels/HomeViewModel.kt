@@ -115,15 +115,18 @@ import com.dd3boh.outertune.home.FeedAnswer
 import com.dd3boh.outertune.home.FeedLift
 import com.dd3boh.outertune.home.FeedRows
 import com.dd3boh.outertune.home.HomeKeys
+import com.dd3boh.outertune.home.HomeRowsTidy
 import com.dd3boh.outertune.home.HomeRunner
 import com.dd3boh.outertune.home.HomeShelves
 import com.dd3boh.outertune.home.HomeSources
+import com.dd3boh.outertune.home.HomeTidy
 import com.dd3boh.outertune.home.NotAnswered
 import com.dd3boh.outertune.home.QuickPicksRow
 import com.dd3boh.outertune.home.QuickPicksRules
 import com.dd3boh.outertune.home.ShelfKey
 import com.dd3boh.outertune.home.ShelfState
 import com.dd3boh.outertune.home.ShelfTidy
+import com.dd3boh.outertune.home.Tidied
 import com.dd3boh.outertune.home.Trigger
 import com.dd3boh.outertune.home.TryBoth
 import com.dd3boh.outertune.home.YouTubeRow
@@ -157,6 +160,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -214,18 +218,9 @@ class HomeViewModel @Inject constructor(
     // is also caught: a failure here is a lost data point, never a dead app. The first version
     // crashed on the YouTube row, whose songs exist only in the feed until they are inserted.
     // ---- Tidy Home rows. Every row is loaded into a pool and shown through one pass in screen
-    // order (engine/Tidy.kt): nothing just played in Quick picks, no song twice, no version beside
-    // its original. The pass runs again when Home comes back into view, never under the finger.
-    /**
-     * Cards one artist may hold in Quick picks.
-     *
-     * Two, because a row of twenty that is half one artist is not a selection, it is a playlist
-     * nobody asked for. It is a proxy: the engine reads treatments, not genres, so it cannot know
-     * that a run is all phonk. What it can see is that such a run arrives from a handful of
-     * artists at once, and capping them breaks it up.
-     */
-    private val QUICK_PICKS_PER_ARTIST = 2
-
+    // order (engine/Tidy.kt, its rules in home/HomeTidy.kt): nothing just played in Quick picks, no
+    // song twice, no version beside its original, two cards an artist in Quick picks
+    // (HomeTidy.PER_ARTIST). The pass runs again when Home comes back into view, never under the finger.
     private var quickPicksPool: List<Song> = emptyList()
     private var ytQuickPicksPool: List<SongItem>? = null
 
@@ -1029,13 +1024,13 @@ class HomeViewModel @Inject constructor(
      * The lean as the row on screen shows it, or null with none applied. Under Try both only the
      * engine's own cards count, so Why these? says what is really there.
      */
-    private fun leanOnScreenOf(row: BuiltRow?, shown: List<Song>, laneOf: Map<String, Lane>, source: QuickPicksSource): LeanOnScreen? {
+    private fun leanOnScreenOf(row: BuiltRow?, shown: List<Song>, laneOf: Map<String, Lane>, source: QuickPicksSource, chosen: Lean = lastEngineLean): LeanOnScreen? {
         // The lean had too little to give and the row is Auto's: none of its cards are the lean's.
         row?.gaveWay
-            ?.let { return LeanOnScreen(lastEngineLean, it.lean, 0, 0, 0, shown.size, lastEngineSimilarLastAt, it) }
+            ?.let { return LeanOnScreen(chosen, it.lean, 0, 0, 0, shown.size, lastEngineSimilarLastAt, it) }
         val lead = row?.lean?.lane ?: return null
         val onScreen = shown.count { laneOf[it.id] == lead && (source != QuickPicksSource.COMPARE || compareTeams[it.id] == 1) }
-        return LeanOnScreen(lastEngineLean, row.lean, row.quotas[lead] ?: 0, row.leanPlaced, onScreen, shown.size, lastEngineSimilarLastAt)
+        return LeanOnScreen(chosen, row.lean, row.quotas[lead] ?: 0, row.leanPlaced, onScreen, shown.size, lastEngineSimilarLastAt)
     }
 
     /**
@@ -1062,45 +1057,21 @@ class HomeViewModel @Inject constructor(
         LeanRow.similarRebuildDue(row.asked, LeanRow.heardWellSince(listens, { likedAt[it] }, p), p)
     }.onFailure { Log.w("HomeViewModel", "Could not count the listens since the build", it) }.getOrDefault(false)
 
-    private suspend fun tidyRowsNow() {
+    /**
+     * The rules every row is tidied by, read now (HomeTidy): the pass's switch, what the switches under Library and
+     * content hide (out of every row YouTube fills; the library's rows lose a blocked artist's songs, as stored songs do
+     * not keep YouTube's marks), the AI filter (never a song of the library itself or of a playlist the listener made),
+     * and with the pass on, the just-played list taken at the last load and the bans and snoozes, which filter every
+     * recommendation row whatever the source. Today's pass and the runner's (Unreleased.HOME_PIPELINE) read them alike.
+     */
+    private suspend fun homeTidyNow(): HomeTidy {
         val tidy = context.dataStore.get(TidyHomeRowsKey, true)
-        // What the switches under Library and content hide, out of every row YouTube fills. The
-        // rows from the library cannot be filtered by them: stored songs do not keep YouTube's
-        // marks. They keep their artists, so a blocked artist leaves those rows too (ArtistBlock).
         val hidden = ContentFilter.current
-        val block = hidden.blocked
-        val quickPicksPool = block.library(quickPicksPool)
-        val discoverPool = block.library(discoverPool)
-        val listenBrainzPool = block.library(listenBrainzPool)
-        val forgottenPool = block.library(forgottenPool)
-        val keepListeningPool = block.library(keepListeningPool)
-        // And AI songs, out of every row, the library's too, but never a song of the library itself
-        // or of a playlist the listener made (AiFilter). Off unless its setting is on.
         val ai = AiFilter.current
-        // The engine's row behind Quick picks, when it is the one showing (on its own or in Try
-        // both), and its cards' lanes, for the lean's heading and what the pass keeps in place.
-        val source = quickPicksSource()
-        val engineRow = lastEngineRow?.takeIf { (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) && engineFallback.value == 0 }
-        val laneOf = engineRow?.let { r -> (r.cards + r.pool).associate { it.songId to it.lane } }.orEmpty()
-        if (!tidy) {
-            quickPicks.value = ai.recommendedSongs(quickPicksPool).take(20)
-            ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.let(ai::recommendations)?.take(20)
-            leanOnScreen.value = leanOnScreenOf(engineRow, quickPicks.value.orEmpty(), laneOf, source)
-            if (discoverBuilding.get() == 0) discover.value = ai.recommendedSongs(discoverPool).take(20).takeIf { discoverWanted() }
-            forgottenFavorites.value = ai.recommendedSongs(forgottenPool).take(20)
-            keepListening.value = keepListeningPool.filterNot { it is Song && ai.hidesInRecommendations(it) }
-            similarRecommendations.value = similarPool?.filterNot { block.hides(it.title) }?.map { it.copy(items = ai.recommendations(hidden.apply(it.items))) }?.filter { it.items.isNotEmpty() }
-            homePage.value = homePagePool?.let(hidden::home)?.let(ai::home)
-            // The widget's lists come from here whichever way the rows were settled; with the
-            // tidy pass off they used to stay empty or frozen.
-            fillWidget(WidgetList.FORGOTTEN_FAVOURITES, forgottenFavorites.value.orEmpty().map { it.toMediaMetadata() })
-            fillWidget(WidgetList.KEEP_LISTENING, keepListening.value.orEmpty().filterIsInstance<Song>().map { it.toMediaMetadata() })
-            return
-        }
+        if (!tidy) return HomeTidy(on = false, hidden = hidden, ai = ai)
         val now = System.currentTimeMillis()
         if (justPlayedSnapshot == null) snapshotJustPlayed()
         val played = justPlayedSnapshot.orEmpty()
-        // Manual bans and snoozes filter every recommendation row, whatever the source.
         val restsHere = quickPicksSource() == QuickPicksSource.ENGINE || context.dataStore.get(RestsEverywhereKey, false)
         val exclusions = runCatching { database.engineExclusions(now) }.getOrDefault(emptyList()).filter { it.reason != ExclusionsViewModel.REASON_REST || restsHere }
         // A song gone from YouTube is left out by its id and nothing more. As a ban it would take
@@ -1112,54 +1083,47 @@ class HomeViewModel @Inject constructor(
             .takeIf { it.isNotEmpty() }?.let { ids -> runCatching { database.songsByIds(ids).first() }.getOrDefault(emptyList()) }
             ?.map { PlayedSong(it.id, it.song.title, it.artists.firstOrNull()?.name) }.orEmpty()
         val bannedArtists = exclusions.filter { it.kind == ExclusionsViewModel.KIND_ARTIST }.flatMap { listOf(it.targetId, it.label.trim().lowercase()) }.toSet()
-        val pass = TidyPass(played, bannedSongs, bannedArtists)
+        return HomeTidy(on = true, hidden = hidden, ai = ai, played = played, bannedSongs = bannedSongs, bannedArtists = bannedArtists, goneIds = goneIds)
+    }
+
+    /** Every row through one pass, in screen order, by HomeTidy's rules: the same rules the runner tidies one shelf at a time by. */
+    private suspend fun tidyRowsNow() {
+        val rows = homeTidyNow()
+        // The engine's row behind Quick picks, when it is the one showing (on its own or in Try
+        // both), and its cards' lanes, for the lean's heading and what the pass keeps in place.
+        val source = quickPicksSource()
+        val engineRow = lastEngineRow?.takeIf { (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) && engineFallback.value == 0 }
+        val laneOf = HomeTidy.lanes(engineRow)
+        val pass = rows.pass()
         // The Again lane is allowed to offer something heard in the last day, because that is the
         // whole point of it. Nothing else is. See TidyPass.row.
-        val againIds = lastEngineRow?.cards.orEmpty().filter { it.lane == Lane.AGAIN }.map { it.songId }.toSet()
-        // Quick picks is the row that is supposed to be varied, and the one that goes lopsided:
-        // a run of the same sort of music arrives together because it comes from the same few
-        // artists. Two apiece breaks that up without thinning a row that was fine already.
-        fun songs(items: List<Song>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE, capOf: ((Song) -> Int)? = null) = pass.row(items.filter { it.song.id !in goneIds && !ai.hidesInRecommendations(it) }, fresh, { it.song.id }, { it.song.title }, { it.artists.firstOrNull()?.name }, { it.artists.firstOrNull()?.id }, { it.song.id in againIds }, maxPerArtist, capOf)
-        // The engine's own row under a lean: its lead cards keep their places and the first
-        // column through the pass (LeanRow.compose). Never Try both, whose row is a drafted mix.
-        val leanRow = engineRow?.takeIf { source == QuickPicksSource.ENGINE && it.lean.lane != null }
-        fun quickPicksRow(): List<Song> {
-            val lead = leanRow?.lean?.lane ?: return songs(quickPicksPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).take(20)
-            val tidied = songs(quickPicksPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST, capOf = { s -> if (laneOf[s.id] == lead) maxOf(QUICK_PICKS_PER_ARTIST, leanRow.leadArtistCap) else QUICK_PICKS_PER_ARTIST })
-            val cardIds = leanRow.cards.mapTo(HashSet()) { it.songId }
-            return LeanRow.compose(quickPicksPool.filter { it.id in cardIds && !ai.hidesInRecommendations(it) }, tidied, lead, 20, EngineParams.DEFAULT.columns, { it.id }, { laneOf[it.id] }, { it.artists.firstOrNull()?.name })
-        }
-        fun local(items: List<LocalItem>) = pass.row(items.filter { (it as? Song)?.song?.id !in goneIds && (it as? Song)?.let(ai::hidesInRecommendations) != true }, false, { (it as? Song)?.song?.id }, { (it as? Song)?.song?.title }, { (it as? Song)?.artists?.firstOrNull()?.name }, { (it as? Song)?.artists?.firstOrNull()?.id })
-        fun yt(items: List<YTItem>, fresh: Boolean = false, maxPerArtist: Int = Int.MAX_VALUE) = pass.row(items.filter { (it as? SongItem)?.id !in goneIds && !hidden.hides(it) && !ai.hidesInRecommendations(it) }, fresh, { (it as? SongItem)?.id }, { (it as? SongItem)?.title }, { (it as? SongItem)?.artists?.firstOrNull()?.name }, { (it as? SongItem)?.artists?.firstOrNull()?.id }, { false }, maxPerArtist)
+        val againIds = HomeTidy.again(lastEngineRow)
         // Whichever Quick picks row is on screen goes first; the other is not shown and must not
         // claim songs from the rows below it.
-        val ytShown = ytRowOnScreen(ytQuickPicksPool)
+        val ytShown = rows.on && ytRowOnScreen(ytQuickPicksPool)
+        val picks = rows.quickPicks(pass, source, quickPicksPool, ytQuickPicksPool, engineFallback.value, engineRow, againIds)
         if (ytShown) {
-            ytQuickPicks.value = ytQuickPicksPool?.let { yt(it, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST).filterIsInstance<SongItem>().take(20) }
+            ytQuickPicks.value = picks.yt
             Log.d("HomeViewModel", "showing the YouTube row: ${ytQuickPicks.value?.size} of a pool of ${ytQuickPicksPool?.size} after tidy, first ${ytQuickPicks.value?.firstOrNull()?.title}")
-            // Drawn in its place when the AI filter has left YouTube's row empty, so filtered too.
-            quickPicks.value = ai.recommendedSongs(quickPicksPool).take(20)
+            quickPicks.value = picks.local
         } else {
-            quickPicks.value = quickPicksRow()
-            ytQuickPicks.value = ytQuickPicksPool?.let(hidden::apply)?.let(ai::recommendations)?.take(20)
+            quickPicks.value = picks.local
+            ytQuickPicks.value = picks.yt
         }
         leanOnScreen.value = leanOnScreenOf(engineRow, if (ytShown) emptyList() else quickPicks.value.orEmpty(), laneOf, source)
-        LoadTiming.mark("home rows tidied yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size} ytShown=$ytShown")
+        if (rows.on) LoadTiming.mark("home rows tidied yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size} ytShown=$ytShown")
         // Under Quick picks, so it gives way to it; nothing just played, like Quick picks.
         // Held while a build is running, and claiming nothing then, as it is not what will be shown.
         // ListenBrainz's picks after the engine's own, which keep the first places (LbRecs.intoDiscover).
-        if (discoverBuilding.get() == 0) discover.value = if (discoverWanted()) LbRecs.intoDiscover(
-            songs(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST),
-            songs(listenBrainzPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST),
-        ) else null
-        forgottenFavorites.value = songs(forgottenPool).take(20)
-        keepListening.value = local(keepListeningPool)
-        // Nor a row "Similar to" a blocked artist, or a song of theirs, which would show their face.
-        similarRecommendations.value = similarPool?.filterNot { block.hides(it.title) }?.map { it.copy(items = yt(it.items)) }?.filter { it.items.isNotEmpty() }
-        // The widget's other two lists are these same rows, filled here where they settle.
+        if (discoverBuilding.get() == 0) discover.value = rows.discover(pass, discoverPool, listenBrainzPool, discoverWanted(), againIds)
+        forgottenFavorites.value = rows.forgotten(pass, forgottenPool, againIds)
+        keepListening.value = rows.keepListening(pass, keepListeningPool)
+        similarRecommendations.value = rows.similar(pass, similarPool)
+        // The widget's other two lists are these same rows, filled here where they settle, whichever way: with the tidy
+        // pass off they used to stay empty or frozen.
         fillWidget(WidgetList.FORGOTTEN_FAVOURITES, forgottenFavorites.value.orEmpty().map { it.toMediaMetadata() })
         fillWidget(WidgetList.KEEP_LISTENING, keepListening.value.orEmpty().filterIsInstance<Song>().map { it.toMediaMetadata() })
-        homePage.value = homePagePool?.let { page -> page.copy(sections = page.sections.map { it.copy(items = yt(it.items)) }.filter { it.items.isNotEmpty() }) }
+        homePage.value = rows.feed(pass, homePagePool)
     }
 
     private var shownBuildIds: List<String> = emptyList()
@@ -2091,9 +2055,12 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    // ---- Home's one run (Unreleased.HOME_PIPELINE): step 2 of HOME-PATHS.md's "one pipeline", STEP2.md beside it.
-    // Every way into Home goes through one runner (home/HomeRunner.kt) whose shelves (home/HomeShelves.kt) ask today's
-    // code for their answers (Sources below); the tidy pass, the impressions, the widget's lists and the kept files stay
+    // ---- Home's one run (Unreleased.HOME_PIPELINE): steps 2 and 3 of HOME-PATHS.md's "one pipeline", STEP2.md and
+    // STEP3.md beside it. Every way into Home goes through one runner (home/HomeRunner.kt) whose shelves
+    // (home/HomeShelves.kt) ask today's code for their answers (Sources below). Each answer is tidied on its own by
+    // today's rules (home/HomeTidy.kt), and the shelves below it again only when it changes them; the screen draws each
+    // row from its own shelf (homeDiscover and the rest), and what follows the rows on screen (the widget's lists, the
+    // shuffle button, what each row showed lately) is read from the shelves too. The impressions and the kept files stay
     // today's. Without the flag none of this is made, and Home loads through load() and refresh() as before.
 
     /** A finger on Home or one of its lists moving, written by the screen: the runner holds a different row back then. */
@@ -2112,9 +2079,30 @@ class HomeViewModel @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T> runnerFlow(none: T, of: (HomeRunner) -> Flow<T>): Flow<T> = homeRunner.flatMapLatest { runner -> runner?.let(of) ?: flowOf(none) }
 
-    /** Quick picks as the runner shows it: its row, the kept one until then, the skeleton. Null without the flag. */
-    val homeQuickPicks: StateFlow<ShelfState<QuickPicksRow>?> = runnerFlow<ShelfState<QuickPicksRow>?>(null) { it.state(HomeKeys.QUICK_PICKS) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /**
+     * Quick picks as the runner shows it: its row, the kept one until then, the skeleton. Null without the flag. Its
+     * loading is left out (always false): the screen draws the skeleton for a row with nothing to show, and a trigger alone
+     * then redraws nothing.
+     */
+    val homeQuickPicks: StateFlow<ShelfState<QuickPicksRow>?> =
+        runnerFlow<ShelfState<QuickPicksRow>?>(null) { runner -> runner.state(HomeKeys.QUICK_PICKS).map { it.copy(loading = false) } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * What [key]'s row shows, as its shelf laid it, for the screen to draw that row from alone: an answer for one shelf
+     * changes that flow and no other (step 3). Null without the flag, and until the shelf shows something.
+     */
+    private fun <T, R> homeRow(key: ShelfKey<T>, of: (T & Any) -> R?): StateFlow<R?> =
+        runnerFlow<R?>(null) { runner -> runner.state(key).map { state -> state.shown?.let(of) } }
+            .stateIn(viewModelScope, SharingStarted.Lazily, null)
+
+    val homeDiscover: StateFlow<List<Song>?> = homeRow(HomeKeys.DISCOVER) { it.songs }
+    val homeForgotten: StateFlow<List<Song>?> = homeRow(HomeKeys.FORGOTTEN) { it }
+    val homeKeepListening: StateFlow<List<LocalItem>?> = homeRow(HomeKeys.KEEP_LISTENING) { it }
+    val homePlaylists: StateFlow<List<PlaylistItem>?> = homeRow(HomeKeys.PLAYLISTS) { it }
+    val homeSimilar: StateFlow<List<SimilarRecommendation>?> = homeRow(HomeKeys.SIMILAR) { it }
+    val homeFeed: StateFlow<HomePage?> = homeRow(HomeKeys.FEED_ROWS) { it.page }
+    val homeExplore: StateFlow<ExplorePage?> = homeRow(HomeKeys.EXPLORE) { it }
 
     /** The mood chip asked for last, selected once its page is in. */
     @Volatile private var homeChip: HomePage.Chip? = null
@@ -2166,8 +2154,60 @@ class HomeViewModel @Inject constructor(
         }
         homeNow = HomeNow(runner, scope, run)
         homeRunner.value = runner
+        followShown(runner, scope, run.source)
         LoadTiming.mark("home runner made source=${run.source}")
         return runner
+    }
+
+    /** What [key]'s shelf shows, each time it changes. */
+    private fun <T> shownOf(runner: HomeRunner, key: ShelfKey<T>): Flow<T?> = runner.state(key).map { it.shown }.distinctUntilChanged()
+
+    /**
+     * What follows the rows on screen, read from the shelves as they show them, so it changes when a row does and with
+     * no other row: the widget's two lists, what each row showed lately (so a pull brings forward what it has not), the
+     * shuffle button's songs, and the mood chip lit once its rows show. Today's pass wrote these after every pass.
+     */
+    private fun followShown(runner: HomeRunner, scope: CoroutineScope, source: QuickPicksSource) {
+        scope.launch {
+            shownOf(runner, HomeKeys.QUICK_PICKS).collect { row ->
+                row ?: return@collect
+                synchronized(recentlyShown) {
+                    when {
+                        row.yt != null -> recentlyShown.note("yt", row.yt.map { it.id })
+                        source == QuickPicksSource.LIBRARY || source == QuickPicksSource.YOUTUBE || row.engineFallback == 1 ->
+                            recentlyShown.note("lib", row.local.map { it.id })
+                    }
+                }
+            }
+        }
+        scope.launch {
+            shownOf(runner, HomeKeys.FORGOTTEN).collect { songs ->
+                songs ?: return@collect
+                synchronized(recentlyShown) { recentlyShown.note("forgotten", songs.map { it.id }) }
+                fillWidget(WidgetList.FORGOTTEN_FAVOURITES, songs.map { it.toMediaMetadata() })
+            }
+        }
+        scope.launch {
+            shownOf(runner, HomeKeys.KEEP_LISTENING).collect { items ->
+                items ?: return@collect
+                val songs = items.filterIsInstance<Song>()
+                synchronized(recentlyShown) { recentlyShown.note("keep", songs.map { it.id }) }
+                fillWidget(WidgetList.KEEP_LISTENING, songs.map { it.toMediaMetadata() })
+            }
+        }
+        scope.launch {
+            combine(shownOf(runner, HomeKeys.QUICK_PICKS), shownOf(runner, HomeKeys.FORGOTTEN), shownOf(runner, HomeKeys.KEEP_LISTENING)) { picks, forgotten, keep ->
+                (picks?.local.orEmpty() + forgotten.orEmpty() + keep.orEmpty()).filter { it is Song || it is Album }
+            }.collect { allLocalItems.value = it }
+        }
+        scope.launch {
+            combine(shownOf(runner, HomeKeys.SIMILAR), shownOf(runner, HomeKeys.FEED_ROWS)) { similar, rows ->
+                AiFilter.current.recommendations(ContentFilter.current.apply(
+                    similar?.flatMap { it.items }.orEmpty() + rows?.page?.sections?.flatMap { it.items }.orEmpty()
+                ))
+            }.collect { allYtItems.value = it }
+        }
+        scope.launch { shownOf(runner, HomeKeys.FEED_ROWS).collect { rows -> if (rows?.chip == true) selectedChip.value = homeChip } }
     }
 
     /**
@@ -2191,7 +2231,7 @@ class HomeViewModel @Inject constructor(
                 if (HomeShelves.loads(trigger)) {
                     listenBrainzRecs.refresh()
                     snapshotJustPlayed()
-                    now.run.tidied = false
+                    now.run.rulesChanged()
                 }
                 LoadTiming.mark("home run ${trigger.why} topic=${trigger.topic} fresh=${trigger.fresh} chip=${trigger.chip}")
                 now.runner.run(trigger, if (circle) HomeShelves.ON_SCREEN else emptySet()).join()
@@ -2205,14 +2245,20 @@ class HomeViewModel @Inject constructor(
     /** Every row tidied again from its latest answer, nothing asked: a filter, a ban or Home shown again. */
     private fun homeRetidy() {
         val now = homeNow ?: return
-        now.run.tidied = false
+        now.run.rulesChanged()
         now.runner.retidy()
     }
 
-    /** A page of the feed scrolled in, at the end of the rows it continues; tidied with them. */
+    /**
+     * A page of the feed scrolled in, at the end of the rows it continues (the page the screen shows ends where it
+     * starts): the feed's rows grow by it, tidied with them, on screen at once as nothing above it moves.
+     */
     private fun homeMore(continuation: String, page: HomePage) {
         val now = homeNow ?: return
-        if (now.run.more(continuation, page)) now.runner.retidy()
+        now.runner.extend(HomeKeys.FEED_ROWS) { rows ->
+            if (rows.page.continuation != continuation) null
+            else FeedRows(rows.page.copy(sections = rows.page.sections + page.sections, continuation = page.continuation), rows.lift, rows.chip)
+        }
     }
 
     /** Discover alone again: its switch turned, or ListenBrainz's picks came in. */
@@ -2220,164 +2266,74 @@ class HomeViewModel @Inject constructor(
         if (Unreleased.HOME_PIPELINE) homeAsk(Trigger.change(fresh = false, topic = Trigger.Topic.DISCOVER)) else refreshDiscover(force = false)
     }
 
-    /** Quick picks' kept row for [source] and the account now, as the screen draws it (keptRowOf), or null for none. */
+    /** The Discover row on screen: the runner's shelf under Unreleased.HOME_PIPELINE, else what today's pass wrote. */
+    private fun discoverOnScreen(): List<Song>? =
+        if (Unreleased.HOME_PIPELINE) homeNow?.runner?.state(HomeKeys.DISCOVER)?.value?.shown?.songs else discover.value
+
+    /**
+     * Quick picks' kept row for [source] and the account now, as the screen draws it (keptRowOf), or null for none; with
+     * whether YouTube's shelf was its row, so the feed's rows under it lose the shelf or keep it as they did then.
+     */
     private suspend fun keptQuickPicksOf(source: QuickPicksSource): QuickPicksRow? {
         if (!Unreleased.KEPT_QUICK_PICKS) return null
         val saved = KeptQuickPicks.read(context.filesDir)
         val row = if (KeptQuickPicks.usable(saved, source, accountNow())) keptRowOf(saved!!) else null
         LoadTiming.mark("kept quick picks read source=$source shown=${saved?.shownSource} saved=${saved?.ids?.size} used=${row?.size}")
-        return row?.let { QuickPicksRow(yt = it.yt, local = it.local, engineFallback = it.engineFallback, shownSource = it.shownSource) }
+        return row?.let {
+            QuickPicksRow(yt = it.yt, local = it.local, engineFallback = it.engineFallback, shownSource = it.shownSource, shelfWanted = HomeShelves.shelfWanted(source, it.engineFallback))
+        }
     }
 
     /**
-     * One runner's life, and its tidy hook: today's pass (tidyRowsNow) over every row, from the shelves' latest answers
-     * put in today's pools, in today's order, run once per new answer (making it run only below the shelf that answered
-     * is step 3). Called under the runner's lock, one answer at a time.
+     * One runner's life, and its tidy hook: each shelf's answer tidied on its own by today's rules (HomeRowsTidy, step 3),
+     * against what the rows above it show and took; the rules read once and kept until something they read changes (a
+     * load's just-played list, a ban, a setting that hides songs). Quick picks is tidied with the build that came with its
+     * pool, never the engine's last (STEP2.md's risk 3), and leaves today's pools and heading as load() did. Called under
+     * the runner's lock, one shelf at a time.
      */
     private inner class HomeRun(val source: QuickPicksSource) : ShelfTidy {
-        /** The answers the pools hold, by shelf, as the runner handed them. */
-        private val raw = HashMap<ShelfKey<*>, Any?>()
+        /** The rules as last read; null once something they read has changed. */
+        @Volatile private var rules: HomeTidy? = null
 
-        /** The rows on screen are tidied from [raw] as things stand: nothing has changed since the last pass. */
-        @Volatile var tidied = false
+        private val rows = HomeRowsTidy(
+            source = source,
+            rules = { rules ?: homeTidyNow().also { rules = it } },
+            discoverWanted = { discoverWanted() },
+            renamed = context.getString(R.string.youtube_picks),
+        )
 
-        /** YouTube's shelf is Quick picks' row (ytShelfWanted), as the row in the pool was put together. */
-        private var shelfWanted = false
+        /** The last Quick picks answer tidied, to tell a new answer from a row tidied again. */
+        private var lastPicks: QuickPicksRow? = null
 
-        /** The feed's rows as the runner last handed them, the pages scrolled in under them since, and where they stop. */
-        private var feedRows: FeedRows? = null
-        private var feedMore: List<HomePage> = emptyList()
-        private var feedEnd: String? = null
-
-        @Suppress("UNCHECKED_CAST")
-        override suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T {
-            val shelf: ShelfKey<*> = key
-            when {
-                // Sources Home does not draw.
-                shelf === HomeKeys.FEED || shelf === HomeKeys.YT_SHELF || shelf === HomeKeys.RELATED -> return answer
-                // Never tidied: on screen as they come, as today.
-                shelf === HomeKeys.PLAYLISTS -> { accountPlaylists.value = answer as List<PlaylistItem>?; return answer }
-                shelf === HomeKeys.EXPLORE -> { explorePage.value = answer as ExplorePage; return answer }
-            }
-            val fresh = raw[shelf] !== answer
-            if (fresh) {
-                raw[shelf] = answer
-                tidied = false
-                into(shelf, answer)
-            }
-            if (!tidied) {
-                pass()
-                tidied = true
-            }
-            if (fresh) noteRow(shelf)
-            if (fresh && shelf === HomeKeys.QUICK_PICKS) LoadTiming.mark("home quick picks settled by the runner yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
-            return rowOf(shelf, answer) as T
+        /** What the rules read has changed: the next shelf tidied reads them again. */
+        fun rulesChanged() {
+            rules = null
         }
 
-        /** [answer] into today's pool for [shelf], and what goes with it. */
-        @Suppress("UNCHECKED_CAST")
-        private fun into(shelf: ShelfKey<*>, answer: Any?) {
-            when {
-                shelf === HomeKeys.QUICK_PICKS -> {
-                    val row = answer as QuickPicksRow
-                    quickPicksPool = row.local
-                    ytQuickPicksPool = row.yt
-                    engineFallback.value = row.engineFallback
-                    compareTeams.clear()
-                    compareTeams.putAll(row.teams)
-                    shelfWanted = row.shelfWanted
-                }
-                shelf === HomeKeys.DISCOVER -> {
-                    val pools = answer as DiscoverPools
-                    discoverPool = pools.songs
-                    listenBrainzPool = pools.listenBrainz
-                }
-                shelf === HomeKeys.FORGOTTEN -> forgottenPool = answer as List<Song>
-                shelf === HomeKeys.KEEP_LISTENING -> keepListeningPool = answer as List<LocalItem>
-                shelf === HomeKeys.SIMILAR -> similarPool = answer as List<SimilarRecommendation>
-                shelf === HomeKeys.FEED_ROWS -> synchronized(this) {
-                    val rows = answer as FeedRows
-                    feedRows = rows
-                    feedMore = emptyList()
-                    feedEnd = rows.page.continuation
-                    if (rows.chip) selectedChip.value = homeChip
-                }
-            }
-        }
+        override fun tidiesBelow(key: ShelfKey<*>): Boolean = rows.tidiesBelow(key)
 
-        /** Today's pass, the feed's rows decided again first as Quick picks now stands (takeQuickPicks's lift or rename). */
-        private suspend fun pass() {
-            val rows = synchronized(this) {
-                feedRows?.let { base ->
-                    val more = feedMore
-                    val page = if (more.isEmpty()) base.page
-                    else base.page.copy(sections = base.page.sections + more.flatMap { it.sections }, continuation = more.last().continuation)
-                    FeedRows(page, base.lift, base.chip)
-                }
-            }
-            if (rows != null) homePagePool = FeedLift.rows(rows, shelfWanted, context.getString(R.string.youtube_picks))
-            tidyRows()
-            LoadTiming.mark("home rows tidied by the runner yt=${ytQuickPicks.value?.size} picks=${quickPicks.value?.size}")
-            allLocalItems.value = (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
-                .filter { it is Song || it is Album }
-            allYtItems.value = AiFilter.current.recommendations(ContentFilter.current.apply(
-                similarPool?.flatMap { it.items }.orEmpty() + homePagePool?.sections?.flatMap { it.items }.orEmpty()
-            ))
-        }
+        override suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T = tidyTaking(key, answer, above).shown
 
-        /** What the runner's state holds of [shelf]: the row the pass made, as the screen reads it. */
-        private fun rowOf(shelf: ShelfKey<*>, answer: Any?): Any? = when {
-            shelf === HomeKeys.QUICK_PICKS -> {
-                val row = answer as QuickPicksRow
-                // As the screen tells them apart (HomeScreen's liveShownSource): YouTube's row when it is the one drawn.
-                val yt = ytQuickPicks.value
-                val ytShown = ytRowOnScreenFor(source, row.engineFallback, !yt.isNullOrEmpty())
-                row.copy(
-                    yt = yt?.takeIf { ytShown },
-                    local = if (ytShown) emptyList() else quickPicks.value.orEmpty(),
-                    shownSource = when {
-                        ytShown -> 1
-                        source == QuickPicksSource.COMPARE && row.engineFallback == 0 -> 3
-                        source == QuickPicksSource.ENGINE && row.engineFallback == 0 -> 2
-                        else -> 0
-                    },
-                )
-            }
-            shelf === HomeKeys.DISCOVER -> DiscoverPools(discover.value.orEmpty(), emptyList())
-            shelf === HomeKeys.FORGOTTEN -> forgottenFavorites.value.orEmpty()
-            shelf === HomeKeys.KEEP_LISTENING -> keepListening.value.orEmpty()
-            shelf === HomeKeys.SIMILAR -> similarRecommendations.value.orEmpty()
-            shelf === HomeKeys.FEED_ROWS -> (answer as FeedRows).let { FeedRows(homePage.value ?: it.page, it.lift, it.chip) }
-            else -> answer
-        }
-
-        /** A new answer's row noted as shown lately, as noteShown did after each load, so the next fill brings others forward. */
-        private fun noteRow(shelf: ShelfKey<*>) = synchronized(recentlyShown) {
-            when {
-                shelf === HomeKeys.QUICK_PICKS -> {
-                    val ytShown = ytRowOnScreen(ytQuickPicksPool)
-                    val libraryShown = !ytShown && (source == QuickPicksSource.LIBRARY || source == QuickPicksSource.YOUTUBE || engineFallback.value == 1)
-                    if (ytShown) recentlyShown.note("yt", ytQuickPicks.value.orEmpty().map { it.id })
-                    if (libraryShown) recentlyShown.note("lib", quickPicks.value.orEmpty().map { it.id })
-                }
-                shelf === HomeKeys.FORGOTTEN -> recentlyShown.note("forgotten", forgottenFavorites.value.orEmpty().map { it.id })
-                shelf === HomeKeys.KEEP_LISTENING -> recentlyShown.note("keep", keepListening.value.orEmpty().mapNotNull { (it as? Song)?.id })
-                else -> Unit
-            }
+        override suspend fun <T> tidyTaking(key: ShelfKey<T>, answer: T, above: Above): Tidied<T> {
+            val tidied = rows.tidyTaking(key, answer, above)
+            if (key === HomeKeys.QUICK_PICKS) picksTidied(answer as QuickPicksRow, tidied.shown as QuickPicksRow)
+            return tidied
         }
 
         /**
-         * [page], scrolled in from [continuation], joins the feed's rows when that is where they stop; false for a page
-         * of rows no longer on screen.
+         * Quick picks' answer [raw], tidied as [row]: today's pools (Discover's build leaves Quick picks' songs out), the
+         * fallback the chips and Playing now read, Try both's teams, and the lean's heading, from this answer's own build.
          */
-        fun more(continuation: String, page: HomePage): Boolean {
-            synchronized(this) {
-                if (feedRows == null || continuation != feedEnd) return false
-                feedMore = feedMore + page
-                feedEnd = page.continuation
-            }
-            tidied = false
-            return true
+        private fun picksTidied(raw: QuickPicksRow, row: QuickPicksRow) {
+            quickPicksPool = raw.local
+            ytQuickPicksPool = raw.yt
+            engineFallback.value = raw.engineFallback
+            compareTeams.clear()
+            compareTeams.putAll(raw.teams)
+            val engine = raw.build?.row?.takeIf { (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) && raw.engineFallback == 0 }
+            leanOnScreen.value = leanOnScreenOf(engine, if (row.yt != null) emptyList() else row.local, HomeTidy.lanes(engine), source, raw.build?.lean ?: lastEngineLean)
+            if (raw !== lastPicks) LoadTiming.mark("home quick picks tidied by the runner yt=${row.yt?.size} picks=${row.local.size}")
+            lastPicks = raw
         }
     }
 
@@ -2621,14 +2577,13 @@ class HomeViewModel @Inject constructor(
         // ListenBrainz's picks as they come (Unreleased.LB_RECS): a Discover row with nothing to show takes them at
         // once; one on screen keeps its songs until its next build, as it does for its own.
         if (Unreleased.LB_RECS) viewModelScope.launch {
-            listenBrainzRecs.picks.drop(1).collect { if (discover.value.isNullOrEmpty()) discoverAgain() }
+            listenBrainzRecs.picks.drop(1).collect { if (discoverOnScreen().isNullOrEmpty()) discoverAgain() }
         }
-        // Under Unreleased.HOME_PIPELINE the shimmer at Home's foot, the place kept for the kept row and Quick picks'
-        // skeleton follow the runner.
+        // Under Unreleased.HOME_PIPELINE the shimmer at Home's foot and the place kept for the kept row follow the runner;
+        // Quick picks' skeleton is its shelf with nothing to show (homeQuickPicks), so quickPicksLoading is left alone.
         if (Unreleased.HOME_PIPELINE) {
             viewModelScope.launch { runnerFlow(false) { it.busy }.collect { isLoading.value = it } }
             viewModelScope.launch { runnerFlow(false) { it.keptRead }.collect { keptQuickPicksRead.value = it } }
-            viewModelScope.launch { homeQuickPicks.collect { quickPicksLoading.value = it?.loading ?: true } }
         }
     }
 }

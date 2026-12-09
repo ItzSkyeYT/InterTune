@@ -42,6 +42,17 @@ class TidyPass(
     private val bannedKeys = bannedSongs.mapTo(HashSet()) { versionKey(it.title, it.artist) }
     private val seen = HashSet<String>()
 
+    /** The songs, by their versions, that the rows tidied so far kept: no later row of this pass shows them again. */
+    val taken: Set<String> get() = seen
+
+    /**
+     * [keys] taken as if a row above had kept them: for a row tidied on its own, after the rows above it were (Home's
+     * runner, home/HomeTidy.kt), with what each of them took ([taken]) given here first.
+     */
+    fun take(keys: Collection<String>) {
+        seen.addAll(keys)
+    }
+
     fun <T> row(
         items: List<T>,
         freshOnly: Boolean = false,

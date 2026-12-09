@@ -36,10 +36,13 @@ import java.util.concurrent.atomic.AtomicInteger
  *   others ([Shelf.waitsOn]) starts at once and reads them when it must;
  * - a newer trigger that asks a shelf again cancels its older ask, whose answer never lands, even if it still comes;
  *   the shelves it does not ask go on with what they were doing;
- * - each answer goes through [tidy], then onto the screen by today's rule (KeptQuickPicks.swapsNow): the same cards at
- *   once, different ones only with no finger on Home ([held] false); with [keptStaysForVisit], his pick of 4 Dec 2026,
- *   an answer that came by itself ([Trigger.asked] false) is kept for the next start instead of taking a kept copy's
- *   place;
+ * - each answer goes through [tidy] against what the shelves above it show, then onto the screen by today's rule
+ *   (KeptQuickPicks.swapsNow): the same cards at once, different ones only with no finger on Home ([held] false); with
+ *   [keptStaysForVisit], his pick of 4 Dec 2026, an answer that came by itself ([Trigger.asked] false) is kept for the
+ *   next start instead of taking a kept copy's place;
+ * - a shelf whose row or what it took changes has the shelves below it tidied again from their own answers
+ *   ([ShelfTidy.tidiesBelow]), and only those whose row changes go on screen again, by the same rule: nothing above it
+ *   is touched, nothing that stays the same is written, and nothing moves under a finger (step 3, STEP3.md);
  * - an ask that fails leaves its shelf as it was, and the others go on;
  * - one [ShelfState.loading] per shelf, and one [done] for the shelves on screen.
  *
@@ -81,10 +84,30 @@ class HomeRunner(
         /** An answer of this runner went on screen or was kept for the next start: no kept copy goes over it. */
         var answered = false
 
-        /** The answer as fetched of ask [rawAsk], kept once it has come to be shown: what [retidy] tidies again. */
-        var raw: Outcome? = null
-        var rawAsk = 0
+        /**
+         * The answer behind what it shows, as fetched, with the ask it answered: what it is tidied again from. With
+         * [rawShown] false, the one behind the row kept for the next start while the kept copy stays (his pick). Null for
+         * a kept copy or nothing, which are never tidied again: they are what was shown, tidied then.
+         */
+        var raw: Raw<T>? = null
+        var rawShown = false
+
+        /** What the tidy of what it shows took from the shelves below ([Tidied.taken]). */
+        var taken: Any? = null
+
+        /** The latest ask's answer, in and not yet on screen: it waits for no finger on Home. */
+        var incoming: Incoming<T>? = null
+
+        /** What it shows was tidied against shelves above, or rules, that have changed since: to be tidied again. */
+        var stale = false
+
+        /** The row kept for the next start ([raw], his pick) to be tidied and kept again: [retidy]. */
+        var rekeep = false
     }
+
+    private class Raw<T>(val value: T, val ask: Int)
+
+    private class Incoming<T>(val value: T, val ask: Int, val asked: Boolean)
 
     private val slots: List<Slot<*>> = shelves.mapIndexed { index, shelf -> Slot(shelf, index) }
     private val byKey: Map<ShelfKey<*>, Slot<*>> = slots.associateBy { it.shelf.key }
@@ -169,25 +192,41 @@ class HomeRunner(
     }
 
     /**
-     * Every shelf whose latest answer is in is tidied again from that answer, as it came, and goes on screen by the
-     * same rule as an answer (a kept copy on screen under his pick stays, the answer kept for the next start again): for
-     * what changed on every row at once without a source asked again, a setting that hides songs, a song turned down,
-     * the just-played list. A shelf still loading is left to its answer. The job returned ends once each is on screen,
-     * or waits for the finger.
+     * Every shelf of [keys] that shows an answer is tidied again from that answer, as it came, top to bottom, and goes on
+     * screen again only if its row changes, by the same rule as an answer: for what changed on every row at once without a
+     * source asked again, a setting that hides songs, a song turned down, the just-played list. A shelf still loading
+     * shows its last answer, which is tidied again too; its new one is tidied when it comes. Under his pick, a kept copy
+     * on screen stays and the answer kept for the next start is tidied and kept again. The job returned ends once each is
+     * on screen, or waits for the finger.
      */
     fun retidy(keys: Set<ShelfKey<*>> = byKey.keys): Job = scope.launch(asks, start = CoroutineStart.UNDISPATCHED) {
-        val again = lock.withLock {
-            slots.filter { it.shelf.key in keys && it.raw?.ok == true && it.rawAsk == it.ask && !it.state.value.loading }
-                .map { it to it.ask }
+        lock.withLock {
+            for (slot in slots) if (slot.shelf.key in keys && slot.raw != null) {
+                if (slot.rawShown) slot.stale = true else slot.rekeep = true
+            }
+            sweep()
         }
-        for ((slot, ask) in again) launch { showAgain(slot, ask) }
     }
 
-    private suspend fun <T> showAgain(slot: Slot<T>, ask: Int) {
-        @Suppress("UNCHECKED_CAST")
-        val value = slot.raw?.value as T
-        // Nothing asked: an answer that came by itself, as for a return.
-        show(slot, ask, Trigger.RETURN, value)
+    /**
+     * [key]'s answer behind what it shows, grown by [grow] (a page of the feed scrolled in under its rows), tidied and laid
+     * as an answer is: at once when it only adds after what is on screen ([Shelf.extends]), else with no finger on Home.
+     * Nothing when [grow] gives null, or the shelf shows no answer of this runner.
+     */
+    fun <T> extend(key: ShelfKey<T>, grow: (T) -> T?): Job = scope.launch(asks, start = CoroutineStart.UNDISPATCHED) {
+        val slot = slotOf(key)
+        lock.withLock {
+            val raw = slot.raw?.takeIf { slot.rawShown } ?: return@withLock
+            val grown = try {
+                grow(raw.value)
+            } catch (e: Exception) {
+                onFailure(key, e)
+                null
+            } ?: return@withLock
+            slot.raw = Raw(grown, raw.ask)
+            slot.stale = true
+            sweep()
+        }
     }
 
     private fun answers(shelf: Shelf<*>, trigger: Trigger): Boolean = try {
@@ -197,10 +236,11 @@ class HomeRunner(
         false
     }
 
-    /** A new ask of [slot]'s shelf, its older one cancelled. Under [lock]. */
+    /** A new ask of [slot]'s shelf, its older one cancelled, and its answer waiting for the finger dropped. Under [lock]. */
     private fun <T> ask(slot: Slot<T>, trigger: Trigger) {
         slot.job?.cancel()
         slot.answer?.cancel()
+        slot.incoming = null
         val ask = ++slot.ask
         val answer = CompletableDeferred<Outcome>()
         slot.answer = answer
@@ -261,76 +301,183 @@ class HomeRunner(
             return
         }
         answer.complete(Outcome(ok = true, value = value))
-        show(slot, ask, trigger, value)
+        arrived(slot, ask, trigger, value)
     }
 
-    /** [value] tidied, then on screen by today's rule, unless a newer ask of the shelf has come meanwhile. */
-    private suspend fun <T> show(slot: Slot<T>, ask: Int, trigger: Trigger, value: T) {
-        val waits = lock.withLock {
-            if (slot.ask != ask) return
-            slot.raw = Outcome(ok = true, value = value)
-            slot.rawAsk = ask
-            val tidied = tidied(slot, value).getOrElse { e -> failedTidy(slot, e); return }
+    /** [value], the answer of ask [ask], laid with whatever else waits: at once, or once no finger is on Home. */
+    private suspend fun <T> arrived(slot: Slot<T>, ask: Int, trigger: Trigger, value: T) = lock.withLock {
+        if (slot.ask != ask) return@withLock
+        slot.incoming = Incoming(value, ask, trigger.asked)
+        sweep()
+    }
+
+    /**
+     * Every shelf with something to lay, top to bottom, so each is tidied against the shelves above it as they now
+     * stand: an answer in, a row whose shelves above changed, a row kept for the next start to tidy again. What must wait
+     * for no finger on Home waits, and the sweep runs again once the finger lifts. Under [lock].
+     */
+    private suspend fun sweep() {
+        var waits = false
+        for (slot in slots) if (lay(slot)) waits = true
+        if (waits) waitForFinger()
+        refreshDone()
+    }
+
+    /** What [slot] has to lay, if anything: true when it waits for no finger on Home. Under [lock]. */
+    private suspend fun <T> lay(slot: Slot<T>): Boolean {
+        val incoming = slot.incoming
+        if (incoming != null) {
+            val tidied = tidied(slot, incoming.value).getOrElse { e ->
+                slot.incoming = null
+                slot.stale = false
+                failedTidy(slot, e)
+                return false
+            }
             val now = slot.state.value
             when {
-                keptStaysForVisit && now.kept && !trigger.asked -> { put(slot, tidied, keepOnly = true); false }
-                swapsNow(slot, now.shown, tidied) -> { put(slot, tidied, keepOnly = false); false }
-                else -> true
+                // His pick of 4 Dec 2026: the kept copy stays for the visit, an answer that came by itself is kept for the
+                // next start. Nothing on screen changes, so nothing below is tidied again.
+                keptStaysForVisit && now.kept && !incoming.asked -> {
+                    slot.incoming = null
+                    slot.stale = false
+                    slot.raw = Raw(incoming.value, incoming.ask)
+                    slot.rawShown = false
+                    slot.answered = true
+                    slot.state.value = now.copy(loading = false, failed = false)
+                    keep(slot, tidied.shown)
+                }
+                swapsNow(slot, now.shown, tidied.shown) -> {
+                    slot.incoming = null
+                    slot.stale = false
+                    slot.raw = Raw(incoming.value, incoming.ask)
+                    slot.rawShown = true
+                    put(slot, tidied, settles = true)
+                }
+                else -> return true
             }
+            return false
         }
-        if (!waits) return
-        held.first { !it }
-        lock.withLock {
-            if (slot.ask != ask) return
-            // Tidied again: the shelves above may have changed while the finger was down.
-            val tidied = tidied(slot, value).getOrElse { e -> failedTidy(slot, e); return }
-            put(slot, tidied, keepOnly = false)
+        val raw = slot.raw
+        if (raw == null || !slot.rawShown) {
+            // A kept copy on screen is what was shown, tidied then; under his pick the row kept for the next start behind
+            // it is tidied and kept again for a retidy.
+            if (raw != null && slot.rekeep) tidied(slot, raw.value).onSuccess { keep(slot, it.shown) }.onFailure { onFailure(slot.shelf.key, it) }
+            slot.stale = false
+            slot.rekeep = false
+            return false
+        }
+        if (!slot.stale) return false
+        val tidied = tidied(slot, raw.value).getOrElse { e ->
+            slot.stale = false
+            onFailure(slot.shelf.key, e)
+            return false
+        }
+        val now = slot.state.value
+        return when {
+            // The same row: nothing written, nothing drawn again. What it took may still have changed for the rows below.
+            tidied.shown == now.shown -> {
+                slot.stale = false
+                if (tidied.taken != slot.taken) {
+                    slot.taken = tidied.taken
+                    below(slot)
+                }
+                false
+            }
+            swapsNow(slot, now.shown, tidied.shown) -> {
+                slot.stale = false
+                put(slot, tidied, settles = raw.ask == slot.ask)
+                false
+            }
+            else -> true
+        }
+    }
+
+    /** The finger's watch, one at a time: a sweep once no finger is on Home. */
+    private var waiter: Job? = null
+
+    /** Under [lock]. */
+    private fun waitForFinger() {
+        if (waiter != null) return
+        waiter = scope.launch(asks) {
+            held.first { !it }
+            lock.withLock {
+                waiter = null
+                sweep()
+            }
         }
     }
 
     /**
      * Today's rule (KeptQuickPicks.swapsNow): at once onto an empty place, for an answer of nothing, for the same cards,
-     * or with no finger on Home.
+     * for cards only added after the ones on screen, or with no finger on Home.
      */
     private fun <T> swapsNow(slot: Slot<T>, shown: T?, next: T): Boolean =
-        shown == null || next == null || slot.shelf.same(shown, next) || !held.value
+        shown == null || next == null || slot.shelf.same(shown, next) || slot.shelf.extends(shown, next) || !held.value
 
     /** Under [lock]. */
-    private suspend fun <T> tidied(slot: Slot<T>, value: T): Result<T> = try {
-        Result.success(tidy.tidy(slot.shelf.key, value, above(slot)))
+    private suspend fun <T> tidied(slot: Slot<T>, value: T): Result<Tidied<T>> = try {
+        Result.success(tidy.tidyTaking(slot.shelf.key, value, above(slot)))
     } catch (e: Throwable) {
         if (cancelled(e)) throw e
         Result.failure(e)
     }
 
-    /** What the shelves above [slot] show now, top to bottom. */
+    /** What the shelves above [slot] show now, top to bottom, and what each took from the rows below it. */
     private fun above(slot: Slot<*>): Above {
         val shown = LinkedHashMap<ShelfKey<*>, Any?>()
+        val taken = HashMap<ShelfKey<*>, Any?>()
         for (other in slots) {
             if (other.index >= slot.index) break
             shown[other.shelf.key] = other.state.value.shown
+            taken[other.shelf.key] = other.taken
         }
-        return Above(shown)
+        return Above(shown, taken)
     }
 
     /**
-     * [tidied] on screen; or, with [keepOnly], kept for the next start while the kept copy stays on screen (his pick of
-     * 4 Dec 2026). Either way it is what the shelf keeps. Under [lock].
+     * [tidied] on screen, and what it took kept for the tidy of the shelves below, which are tidied again when either
+     * changed. [settles]: it is the latest ask's answer, so the shelf is no longer loading nor failed; an older answer
+     * tidied again while a newer ask runs leaves both as they are. What goes on screen is what the shelf keeps. Under
+     * [lock].
      */
-    private fun <T> put(slot: Slot<T>, tidied: T, keepOnly: Boolean) {
+    private fun <T> put(slot: Slot<T>, tidied: Tidied<T>, settles: Boolean) {
         slot.answered = true
-        slot.state.value = if (keepOnly) slot.state.value.copy(loading = false, failed = false)
-        else ShelfState(shown = tidied, kept = false, loading = false, failed = false)
+        val now = slot.state.value
+        val changed = now.shown != tidied.shown || slot.taken != tidied.taken
+        slot.taken = tidied.taken
+        slot.state.value = ShelfState(
+            shown = tidied.shown,
+            kept = false,
+            loading = if (settles) false else now.loading,
+            failed = if (settles) false else now.failed,
+        )
+        keep(slot, tidied.shown)
+        if (changed) below(slot)
+    }
+
+    /** [value] for the shelf to keep, in the order things were shown. */
+    private fun <T> keep(slot: Slot<T>, value: T) {
         val shelf = slot.shelf
         keeps.trySend {
             try {
-                shelf.keep(tidied)
+                shelf.keep(value)
             } catch (e: Throwable) {
                 if (cancelled(e)) throw e
                 onFailure(shelf.key, e)
             }
         }
-        refreshDone()
+    }
+
+    /** Every shelf below [slot] that shows an answer, to be tidied again, when [slot]'s row is one their tidy reads. Under [lock]. */
+    private fun below(slot: Slot<*>) {
+        val reads = try {
+            tidy.tidiesBelow(slot.shelf.key)
+        } catch (e: Exception) {
+            onFailure(slot.shelf.key, e)
+            true
+        }
+        if (!reads) return
+        for (other in slots) if (other.index > slot.index && other.raw != null && other.rawShown) other.stale = true
     }
 
     /** Its ask failed: it keeps what it shows. Under [lock]. */
@@ -357,6 +504,9 @@ class HomeRunner(
         lock.withLock {
             if (slot.answered) return
             slot.state.value = slot.state.value.copy(shown = kept, kept = true)
+            // A row below already in was tidied against nothing here.
+            below(slot)
+            sweep()
         }
     }
 

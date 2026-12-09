@@ -298,7 +298,9 @@ class HomeShelvesTest {
     }
 
     @Test
-    fun `only Quick picks waits for no finger on Home, the rows the pass draws take their answers at once`() = test { scope ->
+    fun `every row waits for no finger on Home as Quick picks does, the same cards and the sources Home does not draw at once`() = test { scope ->
+        // Step 3 (STEP3.md): every row is drawn from its shelf and none changes under a finger; in step 2 only Quick picks
+        // waited and the other rows took their answers at once.
         val sources = Sources()
         val finger = MutableStateFlow(false)
         val home = home(scope, QuickPicksSource.ENGINE, sources, held = finger)
@@ -309,13 +311,21 @@ class HomeShelvesTest {
         sources.forgottenAnswer = listOf(song("f2"))
         home.runner.run(Trigger.PULL)
         settle()
-        assertEquals(listOf("f2"), home.runner.state(HomeKeys.FORGOTTEN).value.shown?.map { it.id })
+        val forgotten = home.runner.state(HomeKeys.FORGOTTEN)
+        assertEquals(listOf("f1"), forgotten.value.shown?.map { it.id })
+        assertTrue(forgotten.value.loading)
         val picks = home.runner.state(HomeKeys.QUICK_PICKS)
         assertEquals(engineSongs, picks.value.shown?.local)
         assertTrue(picks.value.loading)
+        // The same cards go at once (Discover, Keep listening: answers equal to what they show), and so does the feed,
+        // which Home does not draw.
+        assertFalse(home.runner.state(HomeKeys.DISCOVER).value.loading)
+        assertFalse(home.runner.state(HomeKeys.KEEP_LISTENING).value.loading)
+        assertFalse(home.runner.state(HomeKeys.FEED).value.loading)
         finger.value = false
         settle()
         assertEquals(engineSongs.reversed(), picks.value.shown?.local)
+        assertEquals(listOf("f2"), forgotten.value.shown?.map { it.id })
         assertFalse(home.runner.busy.value)
     }
 

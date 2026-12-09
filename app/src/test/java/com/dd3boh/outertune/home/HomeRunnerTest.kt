@@ -18,6 +18,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,8 +48,13 @@ class HomeRunnerTest {
         private val keptRead: CompletableDeferred<Unit>? = null,
         /** Goes on once cancelled and answers anyway, as a request nothing can call back. */
         private val stubborn: Boolean = false,
+        /** Cards added after the ones on screen move nothing, as a page of the feed scrolled in. */
+        private val grows: Boolean = false,
         override val key: ShelfKey<List<String>> = ShelfKey(name),
     ) : Shelf<List<String>> {
+        override fun extends(shown: List<String>, next: List<String>) =
+            grows && next.size > shown.size && next.subList(0, shown.size) == shown
+
         val asks = mutableListOf<CompletableDeferred<List<String>>>()
         val inputs = mutableListOf<ShelfInput>()
 
@@ -709,5 +716,212 @@ class HomeRunnerTest {
         assertFalse(home.busy.value)
         // No shelf at all has nothing to read.
         assertTrue(runner(scope).keptRead.value)
+    }
+
+    // ---- Step 3: each shelf tidied on its own, the shelves below an answer again only when it changes them, and
+    // nothing moved under a finger.
+
+    /**
+     * No song twice down the page, as today's pass has it: a row shows its first two cards and takes every card it kept,
+     * as a row of twenty takes its whole pool, and each shelf it tidies is logged. A row shown from before (a kept copy)
+     * takes what it shows. [readBelow] names the shelves whose rows the tidy of the rows below reads (all by default).
+     */
+    private inner class NoTwice(private val readBelow: Set<String>? = null) : ShelfTidy {
+        val tidied = mutableListOf<String>()
+
+        override suspend fun <T> tidy(key: ShelfKey<T>, answer: T, above: Above): T = tidyTaking(key, answer, above).shown
+
+        @Suppress("UNCHECKED_CAST")
+        override suspend fun <T> tidyTaking(key: ShelfKey<T>, answer: T, above: Above): Tidied<T> {
+            tidied += key.name
+            val higher = above.keys.flatMap { (above.taken(it) as? List<String>) ?: (above[it] as? List<String>).orEmpty() }.toSet()
+            val kept = (answer as List<String>).filter { it !in higher }
+            return Tidied(kept.take(2) as T, kept)
+        }
+
+        override fun tidiesBelow(key: ShelfKey<*>) = readBelow?.let { key.name in it } ?: true
+    }
+
+    @Test
+    fun `an answer tidies again only the shelves below it, and writes only the rows it changes`() = test { scope ->
+        val tidy = NoTwice()
+        val picks = Fake("Quick picks")
+        val discover = Fake("Discover")
+        val forgotten = Fake("Forgotten favourites")
+        val explore = Fake("Explore")
+        val home = runner(scope, picks, discover, forgotten, explore, tidy = tidy)
+        home.run(Trigger.START)
+        settle()
+        forgotten.answer("1", "2")
+        settle()
+        assertEquals(listOf("Forgotten favourites"), tidy.tidied)
+        assertEquals(shown("1", "2"), home.state(forgotten.key).value)
+        tidy.tidied.clear()
+        discover.answer("3", "4")
+        settle()
+        // Discover, then the one row below it with an answer in; never Quick picks, above it.
+        assertEquals(listOf("Discover", "Forgotten favourites"), tidy.tidied)
+        tidy.tidied.clear()
+        val discoverBefore = home.state(discover.key).value
+        val forgottenBefore = home.state(forgotten.key).value
+        picks.answer("2", "5")
+        settle()
+        assertEquals(listOf("Quick picks", "Discover", "Forgotten favourites"), tidy.tidied)
+        // Discover keeps its cards: the same state, not written again, nothing redrawn.
+        assertSame(discoverBefore, home.state(discover.key).value)
+        // Forgotten favourites loses the 2 Quick picks now shows, and only it changes.
+        assertEquals(shown("1"), home.state(forgotten.key).value)
+        assertNotSame(forgottenBefore, home.state(forgotten.key).value)
+        // The last shelf has nothing below it.
+        tidy.tidied.clear()
+        explore.answer("e")
+        settle()
+        assertEquals(listOf("Explore"), tidy.tidied)
+    }
+
+    @Test
+    fun `what a row takes goes to the rows below it, its cards past the ones it shows too`() = test { scope ->
+        val tidy = NoTwice()
+        val picks = Fake("Quick picks")
+        val discover = Fake("Discover")
+        val home = runner(scope, picks, discover, tidy = tidy)
+        home.run(Trigger.START)
+        settle()
+        picks.answer("1", "2", "3", "4")
+        settle()
+        assertEquals(shown("1", "2"), home.state(picks.key).value)
+        // 3 is not on screen in Quick picks, but it is in what Quick picks took: Discover does not show it.
+        discover.answer("3", "5", "6")
+        settle()
+        assertEquals(shown("5", "6"), home.state(discover.key).value)
+    }
+
+    @Test
+    fun `a shelf whose rows no tidy reads tidies none below it`() = test { scope ->
+        val tidy = NoTwice(readBelow = setOf("Quick picks", "Discover"))
+        val feed = Fake("Feed")
+        val picks = Fake("Quick picks")
+        val discover = Fake("Discover")
+        val home = runner(scope, feed, picks, discover, tidy = tidy)
+        home.run(Trigger.START)
+        settle()
+        picks.answer("1")
+        discover.answer("2")
+        settle()
+        tidy.tidied.clear()
+        feed.answer("1", "2")
+        settle()
+        assertEquals(listOf("Feed"), tidy.tidied)
+        assertEquals(shown("1"), home.state(picks.key).value)
+        assertEquals(shown("2"), home.state(discover.key).value)
+    }
+
+    @Test
+    fun `nothing moves under a finger, a row below that an answer changes waits for it too`() = test { scope ->
+        val finger = MutableStateFlow(false)
+        val tidy = NoTwice()
+        val picks = Fake("Quick picks")
+        // Asked at a start only: at the pull below, its row changes only by what Quick picks takes.
+        val discover = Fake("Discover", answersTo = { it.why == Trigger.Why.START })
+        val home = runner(scope, picks, discover, held = finger, tidy = tidy)
+        home.run(Trigger.START)
+        settle()
+        picks.answer("a", "b")
+        discover.answer("c", "d", "e")
+        settle()
+        assertEquals(shown("c", "d"), home.state(discover.key).value)
+        finger.value = true
+        home.run(Trigger.PULL)
+        settle()
+        // The same cards on screen go at once, under the finger; what they take now leaves Discover a different row.
+        picks.answer("a", "b", "c")
+        settle()
+        assertEquals(shown("a", "b"), home.state(picks.key).value)
+        assertTrue(home.done.value)
+        // Discover's new row waits: its cards stay under the finger, and it is not loading, as nothing asked it.
+        assertEquals(shown("c", "d"), home.state(discover.key).value)
+        finger.value = false
+        settle()
+        assertEquals(shown("d", "e"), home.state(discover.key).value)
+        // A different answer above waits too, and so does the row below it, both in once the finger lifts.
+        finger.value = true
+        home.run(Trigger.PULL)
+        settle()
+        picks.answer("d", "x")
+        settle()
+        assertEquals(listOf("a", "b"), home.state(picks.key).value.shown)
+        assertEquals(shown("d", "e"), home.state(discover.key).value)
+        finger.value = false
+        settle()
+        assertEquals(shown("d", "x"), home.state(picks.key).value)
+        assertEquals(shown("c", "e"), home.state(discover.key).value)
+    }
+
+    @Test
+    fun `a row tidied again while its shelf is asked again keeps loading until its own answer`() = test { scope ->
+        val tidy = NoTwice()
+        val picks = Fake("Quick picks")
+        val discover = Fake("Discover")
+        val home = runner(scope, picks, discover, tidy = tidy)
+        home.run(Trigger.START)
+        settle()
+        picks.answer("a")
+        discover.answer("b", "c")
+        settle()
+        home.run(Trigger.PULL)
+        settle()
+        picks.answer("b")
+        settle()
+        // Its last answer, tidied against the new Quick picks at once; still loading, its new answer still to come.
+        assertEquals(ShelfState(shown = listOf("c"), kept = false, loading = true, failed = false), home.state(discover.key).value)
+        assertFalse(home.done.value)
+        discover.answer("b", "d")
+        settle()
+        assertEquals(shown("d"), home.state(discover.key).value)
+        assertTrue(home.done.value)
+    }
+
+    @Test
+    fun `a kept copy takes its own cards from the rows below, even one read after they came`() = test { scope ->
+        val tidy = NoTwice()
+        val disk = CompletableDeferred<Unit>()
+        val picks = Fake("Quick picks", keptCopy = listOf("a"), keptRead = disk)
+        val discover = Fake("Discover")
+        val home = runner(scope, picks, discover, tidy = tidy)
+        home.run(Trigger.START)
+        settle()
+        discover.answer("a", "b")
+        settle()
+        assertEquals(shown("a", "b"), home.state(discover.key).value)
+        disk.complete(Unit)
+        settle()
+        assertEquals(listOf("a"), home.state(picks.key).value.shown)
+        assertEquals(shown("b"), home.state(discover.key).value)
+    }
+
+    @Test
+    fun `a page scrolled in goes on screen at once under a finger, and any other change waits for it`() = test { scope ->
+        val finger = MutableStateFlow(false)
+        val rows = Fake("Feed rows", grows = true)
+        val home = runner(scope, rows, held = finger)
+        home.run(Trigger.START)
+        settle()
+        rows.answer("r1", "r2")
+        settle()
+        finger.value = true
+        home.extend(rows.key) { it + "r3" }
+        settle()
+        assertEquals(shown("r1", "r2", "r3"), home.state(rows.key).value)
+        // Nothing to grow: nothing happens.
+        home.extend(rows.key) { null }
+        settle()
+        assertEquals(shown("r1", "r2", "r3"), home.state(rows.key).value)
+        home.extend(rows.key) { listOf("x") + it }
+        settle()
+        assertEquals(shown("r1", "r2", "r3"), home.state(rows.key).value)
+        finger.value = false
+        settle()
+        assertEquals(shown("x", "r1", "r2", "r3"), home.state(rows.key).value)
+        assertEquals(1, rows.asks.size)
     }
 }
