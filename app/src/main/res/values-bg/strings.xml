@@ -283,4 +283,6 @@
     <string name="crash_report_copy">Копиране</string>
     <string name="crash_report_dismiss">Отхвърляне</string>
     <string name="crash_report_copied">Грешката е копирана</string>
+    <string name="favorite_artists">Любими изпълнители</string>
+    <string name="crash_report_text">Съжаляваме за проблема. Грешката отдолу е останала на телефона и нищо не е препращано някъде. Докладването му помага да бъде поправено на устройството Ви.</string>
 </resources>
