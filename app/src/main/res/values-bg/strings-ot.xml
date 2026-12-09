@@ -428,4 +428,5 @@
     <string name="gone_song_skipped">Пропусната е песен, неналице в YouTube:%1$s</string>
     <string name="player_error_report">Докладване</string>
     <string name="create_sync_playlist_failed">Неуспешно създаване на плейлист в YouTube Music. Опитай пак онлайн.</string>
+    <string name="sync_progress_failed">Синхронизирането не бе изпълнено. Опитай пак по-късно.</string>
 </resources>
