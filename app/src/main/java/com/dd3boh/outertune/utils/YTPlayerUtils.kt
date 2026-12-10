@@ -718,6 +718,8 @@ object YTPlayerUtils {
      * is checked with a HEAD request and, when that is refused, a read from far in, which is
      * what says whether the song would play: on 9 Oct 2026 nothing said yet whether HEAD means
      * for a web client what it means for an app client. A read that is served counts as served.
+     * One that is refused is followed by a read of the first 16 bytes, for the log alone: see
+     * [StepLog.firstBytes].
      *
      * The first token ([potsToTry]: the video's, unless another served the last song) is tried
      * at once, then again after the pauses [StartAds.pausesMs] gives for the ads [answer] puts
@@ -767,6 +769,12 @@ object YTPlayerUtils {
                 if (past != null && StreamCheck.accept(past)) {
                     status = past
                     byReading = true
+                } else {
+                    // And its first 16 bytes, which tell a token YouTube does not take (served at the
+                    // start, refused past 512 KB) from an address refused as it stands (refused at the
+                    // start too). The Dell's emulator could not tell them apart on 8 Dec 2026.
+                    val start = wire.readPast(url, 0L)
+                    Log.i(TAG, StepLog.firstBytes(videoId, client.clientName, start, past, kind.words, at))
                 }
             }
             val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read past 512 KB".takeIf { byReading })

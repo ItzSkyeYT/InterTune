@@ -1434,7 +1434,7 @@ class ChainWalkTest {
         assertEquals(listOf(StartAds.SETTLE_MS), script.paused)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
         assertEquals("WEB_REMIX OK, HEAD 200 with the video's token, after 6 s", YTPlayerUtils.lastStreamTrail)
-        assertEquals("the refused try was also read from, two megabytes in", listOf(2L * 1024 * 1024), script.readFrom)
+        assertEquals("the refused try was also read from, two megabytes in and then at its start", listOf(2L * 1024 * 1024, 0L), script.readFrom)
     }
 
     @Test
@@ -1528,7 +1528,8 @@ class ChainWalkTest {
 
         assertEquals(asked(Script.SESSION_TOKEN), data.streamUrl)
         assertEquals("WEB_REMIX OK, HEAD 206 with the session's token, after 6 s, by a read past 512 KB", YTPlayerUtils.lastStreamTrail)
-        assertEquals("the video's token twice, then the session's", 3, script.readPastOf.size)
+        // The video's token twice, each refused far in and so read at its start too, then the session's, served far in.
+        assertEquals(listOf(2L * 1024 * 1024, 0L, 2L * 1024 * 1024, 0L, 2L * 1024 * 1024), script.readFrom)
     }
 
     @Test
