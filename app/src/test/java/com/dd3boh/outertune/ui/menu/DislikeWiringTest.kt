@@ -115,7 +115,7 @@ class DislikeWiringTest {
         assertTrue(".add(MediaSessionConstants.CommandToggleDislike)" in callback)
         assertTrue("MediaSessionConstants.ACTION_TOGGLE_DISLIKE -> toggleDislike()" in callback)
         val dialog = source("ui/screens/settings/fragments/MediaControlButtonsFrag.kt")
-        assertTrue("MediaControlButtons.offered.forEach { button ->" in dialog)
+        assertTrue("offered = MediaControlButtons.offered," in dialog)
         assertTrue("MediaControlButton.DISLIKE -> R.string.menu_dislike" in dialog)
     }
 
