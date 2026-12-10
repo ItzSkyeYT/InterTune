@@ -297,14 +297,10 @@ fun ColumnScope.ThemePlayerFrag() {
     // No "Group the player buttons" switch since 0.13 (his ask of 21 and 27 Nov 2026): with Liquid
     // glass on, the player's buttons always share one glass bar, as they did by default.
 
-    // Below Android 13, and beside the side navigation, the app draws no floating glass at all, so a
-    // sample there would stay flat whatever the switch and the slider said. There is none, and the
-    // slider, which still changes the now playing screen, says why.
-    val noSampleBecause = when {
-        LocalAppBackdropAvailable.current -> null
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> R.string.player_glass_preview_needs_13
-        else -> R.string.player_glass_preview_side_navigation
-    }
+    // Below Android 13 the app draws no floating glass at all, so a sample there would stay flat
+    // whatever the switch and the slider said. There is none, and the slider, which still changes
+    // the now playing screen, says why.
+    val noSampleBecause = if (LocalAppBackdropAvailable.current) null else R.string.player_glass_preview_needs_13
 
     // Shown rather than described, right above the slider that changes it. Always drawn where the
     // app can draw glass, so turning Liquid glass off shows the flat look that comes back.

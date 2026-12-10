@@ -1397,13 +1397,12 @@ class MainActivity : ComponentActivity() {
                 val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
                 val glassIntensity by rememberPreference(PlayerGlassIntensityKey, defaultValue = 1f)
                 // TIRAMISU because lens() needs a RuntimeShader; below it the switch still gives the
-                // richer colours and the plain dock (plainDock). !useNavRail because playerAwareWindowInsets reserves left = 80dp
-                // on tablets, so nothing ever scrolls behind the rail and a glass rail would be a
-                // full offscreen pass refracting the flat surface fill. A phone on its side has
-                // the rail too, and still has the page scrolling behind its search pill and its
-                // mini player, so those two keep their glass there; the rail itself stays solid.
-                val backdropAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        (!useNavRail || landscape.active)
+                // richer colours and the plain dock (plainDock). The side rail itself is always solid:
+                // playerAwareWindowInsets keeps the page clear of it, so a glass rail would only bend
+                // its own flat fill. Beside it the page still scrolls behind the search pill and the
+                // mini player, on a phone on its side as on a tablet, so those keep their glass (a
+                // tablet in landscape had none at all, 6anjiro on Discord, 10 Dec 2026).
+                val backdropAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 val navGlass = liquidGlass && backdropAvailable
                 // Below Android 13 there is no glass to draw, but the floating dock is only a shape:
                 // with Liquid glass on there, the bar keeps the dock's shape and margins with a plain
