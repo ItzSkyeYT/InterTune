@@ -27,6 +27,8 @@ val LivingSmoothingKey = floatPreferencesKey("livingBlurSmoothing")
 /** What it is coloured from: a LivingColours. */
 val LivingColoursKey = stringPreferencesKey("livingBlurColours")
 val PlayerLiquidGlassKey = booleanPreferencesKey("playerLiquidGlass")
+/** Hide Android's status bar while the player is open (Unreleased.PLAYER_HIDE_STATUS_BAR). Off by default. */
+val PlayerHideStatusBarKey = booleanPreferencesKey("playerHideStatusBar")
 /**
  * Liquid glass's layout drawn without the glass, the switch under it (Unreleased.GLASS_LAYOUT_PLAIN). Off by default.
  * Stored under the name his Preview's own switch has had since 23 Nov 2026 (glassLayoutSolid), so his choice is kept.

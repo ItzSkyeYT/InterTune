@@ -1594,6 +1594,15 @@ object Unreleased {
     val GLASS_LAYOUT_PLAIN = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * A switch in Look and feel that hides Android's status bar (the clock, the battery) while the player is open
+     * (dvd in #testers; his "Sure" of 10 Dec 2026, for 0.14, as a switch, in the full-screen player only). Off by
+     * default; a swipe from the top brings the bar back for a moment. On its side the player already hides both bars.
+     * To drop it: this flag, PlayerStatusBarFrag and its row in LookAndFeelSettings, its SETTINGS_INDEX entry and setting
+     * link, PlayerHideStatusBarKey, the statusBarHidden lines in Player.kt, two strings.
+     */
+    val PLAYER_HIDE_STATUS_BAR = BuildConfig.PREVIEW_FEATURES
+
+    /**
      * A link to each setting, his ask of 9 Dec 2026 ("so that setting can get opened just by clicking the link"): an
      * answer on Discord or GitHub carries intertune.app/s/settings/arrange-filters in place of "go to Settings > Look and
      * feel > Arrange filters", and a tap opens the app on that screen, the setting brought into view and lit as a search

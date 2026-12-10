@@ -104,6 +104,7 @@ object SettingLinks {
         R.string.player_liquid_glass to "liquid-glass",
         R.string.glass_plain to "without-glass",
         R.string.player_glass_intensity to "glass-intensity",
+        R.string.player_hide_status_bar to "hide-status-bar",
         R.string.player_buttons_style to "player-buttons",
         R.string.player_pins to "pinned-buttons",
         R.string.queue_button to "queue-button",

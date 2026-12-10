@@ -621,6 +621,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="clear_song_cache_confirm">Are you sure you want to clear song cache?</string>
     <string name="dl_calculate_size">Tap to calculate download size</string>
     <string name="player_liquid_glass">Liquid glass</string>
+    <string name="player_hide_status_bar">Hide the status bar in the player</string>
+    <string name="player_hide_status_bar_description">The clock and battery come back with a swipe down from the top.</string>
     <string name="player_liquid_glass_description">Floating glass panels for the navigation bar, mini player and controls, with richer colours behind the player.</string>
     <string name="player_liquid_glass_description_legacy">Richer artwork colours behind the now playing screen, and the tabs and mini player float as a dock. The glass itself needs Android 13 or newer</string>
     <string name="glass_plain" translatable="false">Without the glass</string>

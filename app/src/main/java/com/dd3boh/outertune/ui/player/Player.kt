@@ -274,6 +274,7 @@ import com.dd3boh.outertune.constants.TabletUiKey
 import com.dd3boh.outertune.constants.SwipeToDismissPlayerKey
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
+import com.dd3boh.outertune.constants.PlayerHideStatusBarKey
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.tabMode
@@ -831,18 +832,41 @@ fun BottomSheetPlayer(
      *
      * Gated on [state].isExpanded so the mini player does not take over the screen.
      */
+    /**
+     * Upright, the switch in Look and feel hides the status bar alone while the player is open (dvd in #testers, his
+     * yes of 10 Dec 2026, Unreleased.PLAYER_HIDE_STATUS_BAR), latched as [immersiveLandscape] is: set when fully open,
+     * cleared once the sheet has settled closed, held mid-drag, so the insets change once and never under the finger.
+     */
+    val hideStatusBar by rememberPreference(PlayerHideStatusBarKey, defaultValue = false)
+    var openFully by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isExpanded, state.isCollapsed, state.isDismissed) {
+        openFully = when {
+            state.isExpanded -> true
+            state.isCollapsed || state.isDismissed -> false
+            else -> openFully // mid-drag, hold
+        }
+    }
+    val statusBarHidden = Unreleased.PLAYER_HIDE_STATUS_BAR && hideStatusBar && openFully && !immersiveLandscape
+
     val currentView = LocalView.current
-    DisposableEffect(immersiveLandscape) {
+    DisposableEffect(immersiveLandscape, statusBarHidden) {
         val controller = (currentView.context as? Activity)?.window?.let {
             WindowCompat.getInsetsController(it, currentView)
         }
 
-        if (immersiveLandscape) {
-            controller?.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
+        when {
+            immersiveLandscape -> {
+                controller?.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            statusBarHidden -> {
+                controller?.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.show(WindowInsetsCompat.Type.navigationBars())
+                controller?.hide(WindowInsetsCompat.Type.statusBars())
+            }
+            else -> controller?.show(WindowInsetsCompat.Type.systemBars())
         }
 
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
