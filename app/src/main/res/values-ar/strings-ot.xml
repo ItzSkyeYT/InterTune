@@ -210,7 +210,7 @@
     <string name="err_copy_details">نسخ تفاصيل الخطأ</string>
     <string name="err_youtube_busy">أوقف YouTube مؤقتًا تقديم الموسيقى لهذا الاتصال بالإنترنت. المشكلة ليست في هاتفك أو حسابك أو هذه الأغنية، وتزول من تلقاء نفسها. غالبًا تنجح شبكة أخرى، مثل بيانات الجوال. وإلا فانتظر قليلًا ثم أعد المحاولة.</string>
     <string name="grouped_player_controls">تجميع أزرار المشغل</string>
-    <string name="grouped_player_controls_description">يضع أزرار الخلط والتخطي والتشغيل والتكرار معًا داخل شريط زجاجي واحد. عطّله لتظهر الأزرار منفردة فوق صورة الألبوم. يتطلب تفعيل الزجاج السائل.</string>
+    <string name="grouped_player_controls_description">تجمع أزرار التشغيل في شريط زجاجي واحد. تتطلب (Liquid glass).</string>
     <string name="grp_updates">التحديثات</string>
     <string name="liked_autodownload_backfill_description">ينزّل كل أغنية معجب بها لا تملكها بعد. مع خيار Wi-Fi فقط، تُتخطى الأغاني التي تعجبك أثناء استخدام بيانات الجوال بدل إدراجها في قائمة الانتظار، لذا استخدم هذا بعد عودتك إلى Wi-Fi. الأغاني التي حذفتها يدويًا ستعود.</string>
     <string name="liked_autodownload_backfill_title">تنزيل كل الأغاني المعجب بها الآن</string>
@@ -345,5 +345,66 @@
     <string name="spatial_audio_off">إيقاف</string>
     <string name="spatial_audio_headphones">سماعات الرأس</string>
     <string name="spatial_audio_surround">الدمج الصوتي المحيطي</string>
-    <string name="spatial_audio_explain">\"سماعات الرأس\" يعمل علي أي هاتف. \"الدمج الصوتي المحيطي\"</string>
+    <string name="spatial_audio_explain">\"سماعات الرأس\" يعمل علي أي هاتف. \"الدمج الصوتي المحيطي\" يترك الأمر لهاتفك، و بعض الهواتف فق‫ط يمكنها تشغيله “</string>
+    <string name="auto_more_downloaded">التحميلات</string>
+    <string name="auto_more_downloaded_line">العب بدون أرسال</string>
+    <string name="auto_more_recent">تم تشغيله مؤخرا</string>
+    <string name="auto_more_recent_line">أكمل من حيث توقفت</string>
+    <string name="auto_more_shuffle_library">شغل المكتبة بشكل عشوائي</string>
+    <string name="auto_more_shuffle_line">كل شئ حفظته، مخلوط</string>
+    <string name="auto_search_offline">لا يوجد اتصال انترنت</string>
+    <string name="auto_search_no_answer">Youtube music لم يستجيب</string>
+    <string name="auto_search_again">ابحث مجددا</string>
+    <string name="auto_settings_sound">صوت</string>
+    <string name="auto_settings_playback">قائمة التشغيل</string>
+    <string name="auto_level_line">اجعل مستوى الصوت متوازناً</string>
+    <string name="auto_silence_line">أقطع البدايات و النهايات الصامتة</string>
+    <string name="auto_more_line">قائمة الأنتظار لا تنفذ أبدا</string>
+    <string name="auto_radios_line">تتبع أغانيك التي تخطتها و المعجب بها</string>
+    <string name="stage_width">عرض المنصة</string>
+    <string name="stage_width_value">مكبر الصوت علي %1$d درجة من أي جانب</string>
+    <string name="stage_width_explain">أجعل الصوت الستيريو أوسع أو أضيق</string>
+    <string name="head_tracking">تتبع اارأس</string>
+    <string name="quick_picks_source_engine">أفضل توصية (تجريبي)</string>
+    <string name="quick_picks_source_compare">جرب الأثنين (تجريبي)</string>
+    <string name="media_control_repeat">كرر</string>
+    <string name="media_control_buttons_explain">ظاهر في الإشعارات وعلى شاشة القفل. اضغط على اللذين تريدهما، وبالترتيب.</string>
+    <string name="android_auto_missing_body">لا يعرض Android Auto سوى التطبيقات التي تم تثبيتها عبر متجر Google Play، ولذلك فإنه يخفي تطبيق InterTune. لإظهاره، افتح إعدادات Android Auto على هاتفك، ثم انقر على سطر \"الإصدار\" (Version) عشر مرات. بعد ذلك، افتح \"إعدادات المطور\" (Developer settings) من القائمة الموجودة في الأعلى، وقم بتفعيل خيار \"مصادر غير معروفة\" (Unknown sources).</string>
+    <string name="android_auto_missing">لا يظهر في عربتك؟</string>
+    <string name="media_control_buttons">أزرار التحكم بالوسائط</string>
+    <string name="queue_button_description">أفتح قائمة الانتظار من خلال زر، بدلاً من سحبها لأعلي لإظهارها.</string>
+    <string name="queue_button">زر قائمة الأنتظار</string>
+    <string name="player_buttons_connected">متصل</string>
+    <string name="player_buttons_classic">كلاسيكي</string>
+    <string name="player_buttons_style_description">يضع تطبيق Connected خيارات العرض (Cast) والمشاركة والإعجاب بجوار العنوان، بينما تظهر كلمات الأغنية والقائمة في صفٍ واحد أسفل عناصر التحكم.</string>
+    <plurals name="welcome_card_since">
+        <item quantity="one">%1$d شيء جديد منذ %2$s</item>
+    </plurals>
+    <plurals name="welcome_card">
+        <item quantity="zero">%1$d أشياء جديدة</item>
+        <item quantity="two">%1$d أشياء جديدة</item>
+        <item quantity="few">%1$d أشياء جديدة</item>
+        <item quantity="many">%1$d أشياء جديدة</item>
+        <item quantity="other">%1$d أشياء جديدة</item>
+    </plurals>
+    <plurals name="lyrics_pick_most_video_minutes">
+        <item quantity="one">الصورة تأخذ خط %1$d، شريط فيديو %2$d دقائق من الأغنية</item>
+    </plurals>
+    <plurals name="saved_twice_button">
+        <item quantity="one">%1$d أغنية أنقذت مرتين</item>
+    </plurals>
+    <plurals name="saved_twice_intro_liked">
+        <item quantity="one">“%1$d أغنية اعجبت بها اكثر من مرة. اختر من ستحتفظ به.‏</item>
+        <item quantity="two">“%1$d أغاني اعجبت بها اكثر من مرة. اختر من ستحتفظ به.‏</item>
+        <item quantity="few">%1$d أغاني اعجبت بها اكثر من مرة. اختر من ستحتفظ به.‏</item>
+        <item quantity="many">%1$d أغاني اعجبت بها اكثر من مرة. اختر من ستحتفظ به.‏</item>
+        <item quantity="other">%1$d أغاني اعجبت بها اكثر من مرة. اختر من ستحتفظ به.‏</item>
+    </plurals>
+    <plurals name="saved_twice_intro_library">
+        <item quantity="one">أغنية في مكتبتك أكثر من مرة اختر من سيحتفظ به.</item>
+        <item quantity="two">أغاني في مكتبتك أكثر من مرة اختر من سيحتفظ به.</item>
+        <item quantity="few">أغاني في مكتبتك أكثر من مرة اختر من سيحتفظ به.</item>
+        <item quantity="many">أغاني في مكتبتك أكثر من مرة اختر من سيحتفظ به.</item>
+        <item quantity="other">أغاني في مكتبتك أكثر من مرة اختر من سيحتفظ به.</item>
+    </plurals>
 </resources>
