@@ -85,8 +85,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -226,6 +228,7 @@ fun RecognitionScreen(
     // microphone type; this is only so somebody watching it work does not have to keep tapping.
     val (keepAwake) = rememberPreference(RecogniseKeepAwakeKey, defaultValue = false)
     val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     // Contributed to the shared holder rather than written to view.keepScreenOn directly: the
     // player writes the same flag for lyrics/immersive landscape, and a plain pause or resume
     // during a listen used to silently clear this screen's request (or the reverse), whichever
@@ -482,7 +485,8 @@ fun RecognitionScreen(
                 compact = recognised.isNotEmpty() || skipped.isNotEmpty() ||
                         state is RecognitionEngine.State.Found,
                 // The big button always stops a run, whichever mode it is in.
-                onClick = { if (listening) viewModel.stop() else listen(keepListeningDefault) },
+                onClick = { haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    if (listening) viewModel.stop() else listen(keepListeningDefault) },
                 // With no connection what it hears is kept for later (RecogniseLater): that is said in
                 // place of Shazam not answering, which is not what is wrong.
                 message = if (listening && continuous && keepingOffline) stringResource(R.string.recognise_later_keeping)
