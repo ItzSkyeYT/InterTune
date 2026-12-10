@@ -210,7 +210,7 @@ fun YouTubePlaylistMenu(
                 // As Play: with no songs passed, YouTube's own shuffle of the playlist.
                 val shuffleEndpoint = playlist.shuffleEndpoint
                 playerConnection.playQueue(
-                    if (songs.isEmpty() && shuffleEndpoint != null) YouTubeQueue(shuffleEndpoint) else ListQueue(
+                    if (songs.isEmpty() && shuffleEndpoint != null) YouTubePlaylistPlay.shuffleQueue(shuffleEndpoint) else ListQueue(
                         playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist),
                         title = playlist.title,
                         items = songs.map { it.toMediaMetadata() },
