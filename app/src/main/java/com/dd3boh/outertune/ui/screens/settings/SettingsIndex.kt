@@ -352,6 +352,8 @@ internal fun SettingEntry.jump(): Jump = Jump(
  * Quiet until it is asked for. It says that it is there and how big it is, and no more: it does
  * not report where it is on every frame of a scroll, as the tour's marks do. The light is the
  * row's own, drawn behind its words, so it moves with the row, as a linked song's on its album.
+ *
+ * With Unreleased.SETTING_LINKS a long press on the row copies the setting's link (copiesSettingLink).
  */
 @Composable
 fun Modifier.settingRow(@StringRes title: Int): Modifier {
@@ -367,6 +369,7 @@ fun Modifier.settingRow(@StringRes title: Int): Modifier {
         .drawBehind {
             if (SettingJump.lit == id) drawRect(colour.copy(alpha = ROW_LIGHT_ALPHA * SettingJump.light.value))
         }
+        .then(if (Unreleased.SETTING_LINKS) Modifier.copiesSettingLink(title) else Modifier)
 }
 
 /** As bright as the album's light on a linked song. */
