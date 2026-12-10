@@ -248,6 +248,14 @@ fun Lyrics(
         lyricsSong = playerLyrics?.first
     }
 
+    // The details of the song the lyrics on screen are of, for a card of their lines: kept from while it played, since
+    // the next song starts before its lyrics come and the last one's lines are still up (VicRattlehead, 10 Dec 2026: a
+    // card shared in that moment had the next song's title and cover over the last one's lines).
+    var lyricsSongDetails by remember { mutableStateOf<MediaMetadata?>(null) }
+    LaunchedEffect(mediaMetadata, lyricsSong) {
+        if (mediaMetadata != null && mediaMetadata?.id == lyricsSong) lyricsSongDetails = mediaMetadata
+    }
+
     // Lines picked to share as a picture, or with synced lyrics a video, by their place in
     // [lines]. Picking starts with a long press on a line, or from the menu, and ends with Share,
     // the cross, Back, or other lyrics.
@@ -1048,7 +1056,8 @@ fun Lyrics(
                 videoMs = pickedVideoMs,
                 onCancel = ::stopPicking,
                 onShare = {
-                    cardSong = mediaMetadata
+                    // The lines' own song, not one that started since (lyricsSongDetails).
+                    cardSong = lyricsSongDetails?.takeIf { it.id == lyricsSong } ?: mediaMetadata
                     cardVideo = videoOf(picked)
                     cardLines = LyricsShare.pickedLines(lines.map { it.text }, picked)
                 },
