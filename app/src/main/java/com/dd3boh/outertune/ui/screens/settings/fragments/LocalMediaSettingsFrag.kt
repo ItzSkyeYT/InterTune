@@ -75,6 +75,7 @@ import com.dd3boh.outertune.constants.DownloadPathKey
 import com.dd3boh.outertune.constants.ENABLE_FFMETADATAEX
 import com.dd3boh.outertune.constants.ExcludedScanPathsKey
 import com.dd3boh.outertune.constants.LastLocalScanKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.LookupYtmArtistsKey
 import com.dd3boh.outertune.constants.SCANNER_OWNER_LM
 import com.dd3boh.outertune.constants.ScanPathsKey
@@ -93,6 +94,7 @@ import com.dd3boh.outertune.ui.dialog.ActionPromptDialog
 import com.dd3boh.outertune.ui.dialog.InfoLabel
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
 import com.dd3boh.outertune.ui.utils.clearDtCache
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.utils.lmScannerCoroutine
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
@@ -417,6 +419,8 @@ fun ColumnScope.LocalScannerFrag(rescanOwed: Long? = null) {
 
             // post scan actions
             playerConnection?.service?.refreshQueuesAfterScan()
+            // New files to look up on YouTube Music, while Similar songs for your files is on (LocalMatchWork).
+            if (Unreleased.NEW_ENGINE) runCatching { LocalMatchWork.soon(context) }
 
             onLastLocalScanChange(LocalDateTime.now().toInstant(ZoneOffset.UTC).toEpochMilli())
 

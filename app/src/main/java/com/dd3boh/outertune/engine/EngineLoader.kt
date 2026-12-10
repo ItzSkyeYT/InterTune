@@ -43,7 +43,9 @@ data class EngineSeedsRow(val builtAt: Long, val seeds: String)
 object EngineLoader {
     /**
      * [mode] is where similar songs come from; the caller has already applied similarSourceOf. Its second source is
-     * Last.fm's lists, or ListenBrainz's in their place with [listenBrainz] (Unreleased.LB_SIMILAR).
+     * Last.fm's lists, or ListenBrainz's in their place with [listenBrainz] (Unreleased.LB_SIMILAR). With [localTwins]
+     * (Unreleased.NEW_ENGINE and Similar songs for your files on), an edge to a YouTube song the listener has as a file
+     * points at the file (LocalTwins).
      */
     fun load(
         database: MusicDatabase,
@@ -52,6 +54,7 @@ object EngineLoader {
         chip: Int = ContextChip.AUTO,
         mode: SimilarSource = SimilarSource.YOUTUBE,
         listenBrainz: Boolean = Unreleased.LB_SIMILAR,
+        localTwins: Boolean = false,
     ): EngineInput {
         val tz = TimeZone.getDefault().getOffset(now) / 60_000
         val (gone, exclusions) = splitGone(database.engineExclusions(now))
@@ -65,15 +68,19 @@ object EngineLoader {
         // that failed is left out.
         val listens = EngineListens.forBuild(database.engineListens(), now)
         val day = 86_400_000L
+        val edges = when (mode) {
+            SimilarSource.YOUTUBE -> database.engineEdges(0)
+            SimilarSource.LASTFM -> database.engineEdges(if (listenBrainz) RelatedSongMap.SOURCE_LISTENBRAINZ else 1)
+            SimilarSource.BOTH -> if (listenBrainz) database.engineEdgesAllListenBrainz() else database.engineEdgesAll()
+        }.map { Edge(it.songId, it.relatedSongId, it.sources) }
         return EngineInput(
             now = now,
             songs = songs,
             listens = listens,
-            edges = when (mode) {
-                SimilarSource.YOUTUBE -> database.engineEdges(0)
-                SimilarSource.LASTFM -> database.engineEdges(if (listenBrainz) RelatedSongMap.SOURCE_LISTENBRAINZ else 1)
-                SimilarSource.BOTH -> if (listenBrainz) database.engineEdgesAllListenBrainz() else database.engineEdgesAll()
-            }.map { Edge(it.songId, it.relatedSongId, it.sources) },
+            edges = if (!localTwins) edges else LocalTwins.apply(
+                edges,
+                LocalTwins.files(database.localTwins().map { LocalTwins.Twin(it.songId, it.youtubeId) }) { songs[it]?.playable == true },
+            ),
             versionLinks = database.engineVersionLinks().map { VersionLink(it.songId, it.versionId) },
             seen = database.engineSeen(now - 14 * day).map { SeenCard(it.songId, it.visibleAt) },
             exclusions = exclusions,

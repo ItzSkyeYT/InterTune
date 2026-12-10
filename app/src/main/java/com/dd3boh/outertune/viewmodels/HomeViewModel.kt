@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.viewmodels
 
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.TimeShown
@@ -668,12 +669,17 @@ class HomeViewModel @Inject constructor(
     /** Where similar songs come from, as the app acts on it: YouTube only in a build without a Last.fm key. */
     private suspend fun similarMode(): SimilarSource = similarSourceOf(context.dataStore.data.first())
 
-    /** The engine's input, read at most every few minutes: the biggest read on Home is the song table. */
+    /**
+     * The engine's input, read at most every few minutes: the biggest read on Home is the song table. With Similar songs
+     * for your files on (Unreleased.NEW_ENGINE), an edge to a YouTube song you have as a file points at the file
+     * (LocalTwins); turned on or off, the next read after the few minutes follows it.
+     */
     private suspend fun engineInput(now: Long, mode: SimilarSource? = null): EngineInput = withContext(Dispatchers.IO) {
         engineInputLock.withLock {
             val m = mode ?: similarMode()
             engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS && engineInputMode == m }?.second
-                ?: EngineLoader.load(database, now, mode = m).also { engineInputCache = now to it; engineInputMode = m }
+                ?: EngineLoader.load(database, now, mode = m, localTwins = LocalMatchWork.twins(context))
+                    .also { engineInputCache = now to it; engineInputMode = m }
         }
     }
 

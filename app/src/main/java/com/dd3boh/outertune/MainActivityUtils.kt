@@ -45,6 +45,7 @@ import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
 import com.dd3boh.outertune.ui.utils.MediaPermissionAsk
 import com.dd3boh.outertune.ui.utils.clearDtCache
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.utils.compareVersion
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.enumPreference
@@ -423,6 +424,8 @@ suspend fun scanInit(
                 settings[LastLocalScanKey] = timeNow
             }
             playerConnection?.service?.refreshQueuesAfterScan()
+            // New files to look up on YouTube Music, while Similar songs for your files is on (LocalMatchWork).
+            if (Unreleased.NEW_ENGINE) runCatching { LocalMatchWork.soon(context) }
             Log.i(MAIN_TAG, "Local media and downloads scan completed")
         } else if (perms == PackageManager.PERMISSION_DENIED) {
             // Asked once, at the first automatic scan that finds it missing. Asked at every
