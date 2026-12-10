@@ -244,6 +244,7 @@ object SettingLinks {
         R.string.adventurousness to "adventurousness",
         R.string.familiarity to "familiarity",
         R.string.similar_source to "similar-songs-from",
+        R.string.local_files_similar to "similar-for-your-files",
         R.string.learn_from_listening to "learn-from-listening",
         R.string.rest_songs_i_skip to "rest-skipped-songs",
         R.string.rests_everywhere to "rests-everywhere",
