@@ -225,6 +225,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Learning on your phone that's fair to new songs, starting from what works for many listeners\
 `[~]` The reason for each pick, on a long press\
 `[~]` Testers first, then everyone once it beats today's picks\
+`[~]` Your own music files in the picks too: each one matched once to its YouTube Music song, so Quick picks suggests from your files and finds new songs from them, with a switch to keep them off YouTube\
 `[x]` Smart Shuffle: a third step of the shuffle button mixes songs that fit into a playlist's or album's queue, marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
 `[~]` ListenBrainz's playlists made for you on Home, and its picks in Discover\
