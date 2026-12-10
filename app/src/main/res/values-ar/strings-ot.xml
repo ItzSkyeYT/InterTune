@@ -156,7 +156,7 @@
     <string name="err_invalid_ytm_song">فشل تشغيل الأغنية ، فقط المحتوى المتاح في YouTube Music يمكن تشغيله</string>
     <string name="app_info_title">معلومات التطبيق</string>
     <string name="device_info_title">معلومات الجهاز</string>
-    <string name="help_bug_report_action">إرسال تقرير خطأ (عن طريق GitHub)</string>
+    <string name="help_bug_report_action">‬إرسل خطأ (عن طريق GitHub)</string>
     <string name="help_support_forum">الدعم و المساعدة (GitHub)</string>
     <string name="oss_licenses_title">فتح تراخبص المصدر</string>
     <string name="all_contributors">عرض كل المساهمين</string>
@@ -332,4 +332,18 @@
     <string name="pure_black_description">استخدم الأسود الحقيقي بدل الرمادي الداكن. وعلى شاشة OLED يوفّر هذا قليلاً من البطارية أيضاً.</string>
     <string name="min_playback_duration_short">ما مقدار ما يجب تشغيله من الأغنية حتى تُحتسب استماعاً.</string>
     <string name="throttle_banner_title">أوقف YouTube هذا الاتصال مؤقتاً</string>
+    <string name="help_discord">سيرفر ديسكورد الرسمي</string>
+    <string name="help_translate">ساعد علي ترجمة intertune (بweblate)</string>
+    <string name="back">إلي الخلف ⁨⁩⁩</string>
+    <string name="library_filter">فلتر المكتبة</string>
+    <string name="queue_default_name">قائمة الأنتظار</string>
+    <string name="save_queue_as_playlist">‌احفظ ‫إلي قائمة لعب جديدة</string>
+    <string name="saved_as_playlist">احفظ كقائمة  لعب:%1$s</string>
+    <string name="link_open_failed">تعذر فتح هذا الرابط. حاول مرة أخري بعد لحظات</string>
+    <string name="spatial_audio">الصوت اامحيطي</string>
+    <string name="spatial_audio_description">الموسيقى تلعب أمامك، مثل مكبر صوت، وليس في رأسك</string>
+    <string name="spatial_audio_off">إيقاف</string>
+    <string name="spatial_audio_headphones">سماعات الرأس</string>
+    <string name="spatial_audio_surround">الدمج الصوتي المحيطي</string>
+    <string name="spatial_audio_explain">\"سماعات الرأس\" يعمل علي أي هاتف. \"الدمج الصوتي المحيطي\"</string>
 </resources>
