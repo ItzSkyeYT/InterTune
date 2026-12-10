@@ -1601,11 +1601,12 @@ object Unreleased {
      * doesn't know opens Settings' top page. A long press on a setting copies its link. The plan, with the site's page
      * for a phone without the app, is experiments/features/setting-links/DESIGN.md.
      *
-     * Debug builds only: the web links are taken by the debug app's manifest alone (src/debug/AndroidManifest.xml), so a
-     * release and the Preview leave them to the browser. Without the flag no link is read, a long press does nothing, and
+     * The debug app and his Preview only (his word, 10 Dec 2026: "Only on my preview. Never on any other public
+     * builds."), never the Tester app or a release. The web links are taken by the debug app's manifest alone
+     * (src/debug/AndroidManifest.xml), so the Preview copies a setting's link and leaves opening one to the browser. Without the flag no link is read, a long press does nothing, and
      * intertune://settings/ opens the app and nothing more, as any link of its own scheme it doesn't know. To ship: set
      * this to true and move the debug manifest's filter into the main one. To drop it: this flag, SettingLinks.kt, its
      * reads in MainActivity and SettingsIndex, the debug manifest's filter.
      */
-    val SETTING_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val SETTING_LINKS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

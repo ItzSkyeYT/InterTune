@@ -60,6 +60,9 @@ class ReleasedFlagsTest {
     /** Every flag with what it is set to, as written. */
     private val DEBUG_ONLY = "BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\""
 
+    /** The debug app and his own Preview, never the Tester app (beta) or a release: setting links, his word of 10 Dec 2026. */
+    private val HIS_PREVIEW = "BuildConfig.BUILD_TYPE == \"debug\" || BuildConfig.BUILD_TYPE == \"preview\""
+
     private val flags: Map<String, String> =
         Regex("""^\s*val ([A-Z][A-Z0-9_]*) = (.+?)\s*$""", RegexOption.MULTILINE)
             .findAll(code(File(sources, "constants/Unreleased.kt")))
@@ -83,10 +86,10 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `every other flag is on in debug and preview builds only, or in debug builds only`() {
+    fun `every other flag is on in debug and preview builds only, in debug builds only, or in debug and his Preview`() {
         // Not false, which would take a feature from the debug build too, and nothing worked out.
         // Debug builds only keeps a feature from the previews testers get (AutoMix, 26 Oct 2026).
-        val held = setOf("BuildConfig.PREVIEW_FEATURES", DEBUG_ONLY)
+        val held = setOf("BuildConfig.PREVIEW_FEATURES", DEBUG_ONLY, HIS_PREVIEW)
         for ((flag, value) in flags - inEveryBuild) {
             assertTrue(
                 "$flag is neither on in every build nor held back: $value" +

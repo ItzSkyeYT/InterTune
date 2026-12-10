@@ -123,9 +123,10 @@ class SettingLinksTest {
     }
 
     @Test
-    fun `the flag is the debug app's alone, read where links open and where rows copy them`() {
+    fun `the flag is the debug app's and his Preview's alone, read where links open and where rows copy them`() {
         val flags = code(File(sources, "constants/Unreleased.kt").readText()).lines().map { it.trim() }
-        assertTrue("val SETTING_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"" in flags)
+        // His word, 10 Dec 2026: "Only on my preview. Never on any other public builds." Never "beta" (the Tester app).
+        assertTrue("val SETTING_LINKS = BuildConfig.BUILD_TYPE == \"debug\" || BuildConfig.BUILD_TYPE == \"preview\"" in flags)
         val released = File("src/test/java/com/dd3boh/outertune/constants/ReleasedFlagsTest.kt").readText()
         assertFalse("SETTING_LINKS is among the flags of every build", "\"SETTING_LINKS\"" in released)
         val readers = sources.walkTopDown()
