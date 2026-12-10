@@ -19,7 +19,7 @@
     <string name="search_library">ابحث في المكتبة…</string>
     <string name="filter_liked">أعجبك</string>
     <string name="filter_downloaded">تم تنزيلها</string>
-    <string name="filter_all">جميع</string>
+    <string name="filter_all">الجميع</string>
     <string name="filter_songs">اغاني</string>
     <string name="filter_artists">فنانون</string>
     <string name="filter_playlists">قوائم أغاني</string>
@@ -315,4 +315,11 @@
     <string name="use_login_for_browse">استخدم تسجيل الدخول لتصفح المحتوى</string>
     <string name="use_login_for_browse_desc">يمكن أن يؤثر ذلك على المحتوى الذي تراه، فعلى سبيل المثال، يعرض الألبومات المخصصة للمشتركين المميزين فقط إذا كنت مسجلاً الدخول باستخدام حساب مميز</string>
     <string name="action_login">تسجيل دخول</string>
+    <string name="favorite_artists">الفنانين المفضلين</string>
+    <string name="crash_report_title">⁦⁦⁦⁧⁩</string>
+    <string name="crash_report_text">نأسف علي زلك. الخطأ بالأسفل ظل في هاتفك و لم يتم ارسال أي شئ. الأبلاغ يساعد علي اصلاح الخطأ في جهازك</string>
+    <string name="crash_report_github">بلغ علي github</string>
+    <string name="crash_report_copy">نسخ</string>
+    <string name="crash_report_dismiss">أبلغ علي</string>
+    <string name="crash_report_copied">تم نسخ الخطأ</string>
 </resources>
