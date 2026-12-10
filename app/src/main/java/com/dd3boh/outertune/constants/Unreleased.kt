@@ -1422,6 +1422,13 @@ object Unreleased {
      * Held back as the line's held features are: the debug app, the Preview and the Tester app have it; a release only
      * once it wins and on his word. To drop it: this flag, NewAuto and its two reads in HomeViewModel, the newAuto
      * branches of RecommendationsSettings and the two new_auto_new_songs texts.
+     *
+     * Its local part since 10 Dec 2026 (experiments/features/local-recs/DESIGN.md): Similar songs for your files, on
+     * Settings > Recommendations while local media is on. Each file on the phone is looked up on YouTube Music once, as a
+     * visitor and on Wi-Fi, by its title and artist (LocalMatcher, LocalMatchWork, the local_match table); a file played or
+     * liked gets its match's similar songs as a streamed song does, written against the file's own id; and the engine's
+     * lists name the listener's files in place of their YouTube songs (LocalTwins). Without the flag nothing is looked up
+     * and the table stays empty.
      */
     val NEW_ENGINE = BuildConfig.PREVIEW_FEATURES
 

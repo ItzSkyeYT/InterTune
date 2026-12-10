@@ -3451,4 +3451,8 @@
     <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
     <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant. On réessaie au prochain titre.</string>
     <string name="smart_shuffle_offline" translatable="false">Rien à ajouter tant que vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
+    <!-- Similar songs for your files (Unreleased.NEW_ENGINE, LocalMatchWork): held from translators until he has approved the words, French beside the English. -->
+    <string name="local_files_similar" translatable="false">Titres similaires pour vos fichiers</string>
+    <string name="local_files_similar_description" translatable="false">Cherche le titre et l\'artiste de vos fichiers sur YouTube Music.</string>
+    <string name="local_files_similar_info" translatable="false">Cherche chacun de vos fichiers audio sur YouTube Music, quelques-uns à la fois en Wi-Fi, pour vous proposer des titres comme ceux que vous écoutez. Seuls le titre et l\'artiste d\'un fichier sont envoyés (ou le lien YouTube d\'où il vient), jamais votre compte ni le nom du fichier. Désactivé, rien sur vos fichiers n\'est envoyé.</string>
 </resources>
