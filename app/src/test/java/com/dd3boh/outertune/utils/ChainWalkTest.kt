@@ -298,6 +298,9 @@ class ChainWalkTest {
 
         /** A read from far in gets what the check got, unless a test says otherwise. */
         var readsPast: ((String) -> Int?)? = null
+
+        /** The same by where the read starts as well, for a test where that decides (#420). Asked before [readsPast]. */
+        var readsAt: ((String, Long) -> Int?)? = null
         val readPastOf = mutableListOf<String>()
         val readFrom = mutableListOf<Long>()
 
@@ -310,6 +313,7 @@ class ChainWalkTest {
         override fun readPast(url: String, from: Long): Int? {
             readPastOf += url
             readFrom += from
+            readsAt?.let { return it(url, from) }
             readsPast?.let { return it(url) }
             headOf?.let { return it(url) }
             val client = url.substringAfter("://").substringBefore('.')
@@ -1434,7 +1438,7 @@ class ChainWalkTest {
         assertEquals(listOf(StartAds.SETTLE_MS), script.paused)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
         assertEquals("WEB_REMIX OK, HEAD 200 with the video's token, after 6 s", YTPlayerUtils.lastStreamTrail)
-        assertEquals("the refused try was also read from, two megabytes in and then at its start", listOf(2L * 1024 * 1024, 0L), script.readFrom)
+        assertEquals("the refused try was also read from, at its end and then at its start", listOf(3_000_000L - 16, 0L), script.readFrom)
     }
 
     @Test
@@ -1527,9 +1531,9 @@ class ChainWalkTest {
         val data = walk(script).getOrThrow()
 
         assertEquals(asked(Script.SESSION_TOKEN), data.streamUrl)
-        assertEquals("WEB_REMIX OK, HEAD 206 with the session's token, after 6 s, by a read past 512 KB", YTPlayerUtils.lastStreamTrail)
-        // The video's token twice, each refused far in and so read at its start too, then the session's, served far in.
-        assertEquals(listOf(2L * 1024 * 1024, 0L, 2L * 1024 * 1024, 0L, 2L * 1024 * 1024), script.readFrom)
+        assertEquals("WEB_REMIX OK, HEAD 206 with the session's token, after 6 s, by a read at its end", YTPlayerUtils.lastStreamTrail)
+        // The video's token twice, each refused at its end and so read at its start too, then the session's, served at its end.
+        assertEquals(listOf(3_000_000L - 16, 0L, 3_000_000L - 16, 0L, 3_000_000L - 16), script.readFrom)
     }
 
     @Test
@@ -2298,6 +2302,87 @@ class ChainWalkTest {
         assertEquals("the account's made for its id with the bars, the visitor's for the visitor", setOf<String?>(visitor, accountSession), script.tokensMadeFor.toSet())
         assertEquals(asked(boundToTheAccount), data.streamUrl)
         assertTrue(data.validated)
+    }
+
+    // --- #420 (0.13.5, signed in, songs only Music Premium members may play): every visitor client
+    // UNPLAYABLE, the account's web client OK, its address HEAD 403 and served 16 bytes 2 MB in with
+    // the video's token, "found working stream", and the player's load refused at once, three times.
+    // YouTube serves an address whose token it does not take for about 70 s of music and refuses at
+    // once any request that reaches further, the player's from 0 to the end included
+    // (experiments/bugs/403-420, probe_start_vs_far.py, probe_cap_by_time.py). A Premium account's
+    // 256 kbps stream is 2 MB in at 65 s. ---
+
+    /** What every visitor client says of such a song, from France on 10 Dec 2026 (OUTPUT-song-reasons.txt there). */
+    private val premiumWords = "This video is only available to Music Premium members"
+    private val premiumOnly = refused(premiumWords, status = "UNPLAYABLE")
+
+    /** [ciphered] as a Premium account's 256 kbps stream of a 200 s song. */
+    private fun ciphered256() = ciphered().let { answer ->
+        answer.copy(
+            streamingData = answer.streamingData?.let { data ->
+                data.copy(adaptiveFormats = data.adaptiveFormats.map { it.copy(bitrate = 256_000, contentLength = 6_400_000) })
+            },
+        )
+    }
+
+    /** How far YouTube serves [ciphered256] with a token it does not take: 70 s of its 200. */
+    private val servedFor70s = 70L * 6_400_000 / 200
+
+    private fun premiumSongWithTheAccount(headOf: (String) -> Int?) = Script(
+        says = mapOf(
+            "VISIONOS" to listOf(premiumOnly),
+            "ANDROID_VR" to listOf(premiumOnly),
+            "IOS" to listOf(premiumOnly),
+            "WEB_REMIX" to listOf(ciphered256()),
+            "ANDROID_VR as a new visitor" to listOf(refused(premiumWords, status = "UNPLAYABLE", carrying = newVisitor)),
+        ),
+        headOf = headOf,
+        playerScript = playerScript,
+        solver = solving,
+        canSolve = true,
+    )
+
+    @Test
+    fun `signed in, an address served 2 MB in and refused at its end is not taken for working, and the session's token is tried`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        val script = premiumSongWithTheAccount { url -> if ("&pot=${Script.SESSION_TOKEN}&" in url) 200 else 403 }
+        script.readsAt = { url, from -> if ("&pot=${Script.SESSION_TOKEN}&" in url || from + 16 <= servedFor70s) 206 else 403 }
+        val data = walk(script).getOrThrow()
+
+        assertEquals(asked(Script.SESSION_TOKEN), data.streamUrl)
+        assertEquals(
+            "VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, IOS UNPLAYABLE, WEB_REMIX (account) OK, HEAD 200 with the session's token, after 6 s",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals(listOf(asked(Script.VIDEO_TOKEN), asked(Script.VIDEO_TOKEN), asked(Script.SESSION_TOKEN)), script.checked)
+        // The video's token at once and 6 s on: each read at its end, the last 16 bytes, where the
+        // player's request ends, and refused there, at its start too, for the log (#419).
+        assertEquals(listOf(6_400_000L - 16, 0L, 6_400_000L - 16, 0L), script.readFrom)
+        assertTrue(data.validated)
+    }
+
+    @Test
+    fun `signed in, an address no token gets served to its end never goes to the player`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        val script = premiumSongWithTheAccount { 403 }
+        script.readsAt = { _, from -> if (from + 16 <= servedFor70s) 206 else 403 }
+        val failure = walk(script).exceptionOrNull()
+
+        // Every token, then none, and the song ends as it did before the account was asked: in the
+        // words of the clients before it (AccountBeforeGone). It used to be handed to the player
+        // with the video's token, "HEAD 206 ... by a read past 512 KB", and refused there at once.
+        assertEquals(
+            listOf(asked(Script.VIDEO_TOKEN), asked(Script.VIDEO_TOKEN), asked(Script.SESSION_TOKEN), asked(null)),
+            script.checked,
+        )
+        assertTrue(failure.toString(), failure is YTPlayerUtils.SongUnavailable)
+        assertEquals(premiumWords, failure?.message)
+        assertEquals(
+            "VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, IOS UNPLAYABLE, WEB_REMIX (account) OK, HEAD 403 with no token, after 6 s",
+            YTPlayerUtils.lastStreamTrail,
+        )
     }
 
     @Test
