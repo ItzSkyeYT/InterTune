@@ -111,8 +111,8 @@ object CastFormats {
      * whether raw audio may be sent (Unreleased.CAST_PCM): the song as it is first, then AAC, and
      * only when the renderer takes neither, raw audio, if it listed any.
      *
-     * [refused] is what this receiver has shown it does not play, though it never said so: types
-     * it failed and then played the same song as AAC. Its later songs of that type go as AAC
+     * [refused] is what this receiver has shown it does not play, whatever it said: types it
+     * failed and then played the same song as AAC. Its later songs of that type go as AAC
      * straight away rather than each failing first, which on a real receiver can take seconds.
      */
     fun choose(
@@ -121,24 +121,34 @@ object CastFormats {
         canFetchAac: Boolean,
         refused: Set<String> = emptySet(),
         canDecode: Boolean = false,
-    ): FormatChoice = when (support) {
-        FormatSupport.Unknown ->
-            if (canFetchAac && !isAac(mimeType) && CastMime.bare(mimeType) in refused) FormatChoice.Aac else FormatChoice.AsIs
-        is FormatSupport.Listed -> when {
-            plays(support.mimeTypes, mimeType) -> FormatChoice.AsIs
-            isAac(mimeType) && takesAac(support.mimeTypes) -> FormatChoice.AsIs
-            canFetchAac && !isAac(mimeType) && takesAac(support.mimeTypes) -> FormatChoice.Aac
-            else -> PcmFormats.target(support)?.takeIf { canDecode }?.let { FormatChoice.Pcm(it) } ?: FormatChoice.Unplayable(CastMime.bare(mimeType))
+    ): FormatChoice {
+        val aacInstead = canFetchAac && !isAac(mimeType) && CastMime.bare(mimeType) in refused
+        return when (support) {
+            FormatSupport.Unknown -> if (aacInstead) FormatChoice.Aac else FormatChoice.AsIs
+            is FormatSupport.Listed -> when {
+                aacInstead && takesAac(support.mimeTypes) -> FormatChoice.Aac
+                plays(support.mimeTypes, mimeType) -> FormatChoice.AsIs
+                isAac(mimeType) && takesAac(support.mimeTypes) -> FormatChoice.AsIs
+                canFetchAac && !isAac(mimeType) && takesAac(support.mimeTypes) -> FormatChoice.Aac
+                else -> PcmFormats.target(support)?.takeIf { canDecode }?.let { FormatChoice.Pcm(it) } ?: FormatChoice.Unplayable(CastMime.bare(mimeType))
+            }
         }
     }
 
     /**
-     * Whether a song the receiver failed to play is worth one more try as AAC. Only when the
-     * receiver never said what it plays: one that listed our type and still failed has a
-     * problem AAC will not fix, and one that did not list it was sent AAC already.
+     * Whether a song the receiver failed to play is worth one more try as AAC: one sent as it is
+     * from YouTube, to a receiver that never said what it plays or that takes AAC. A listed type
+     * is no promise: a WebM file holds Opus, and a TV that lists Matroska or WebM for its videos
+     * may have no Opus decoder (#423, 10 Dec 2026: a TCL TV stopped the same song twice, and no
+     * AAC copy shows in its log). One that takes no AAC has nothing to retry with.
      */
-    fun retryAsAac(support: FormatSupport, sent: FormatChoice, mimeType: String, canFetchAac: Boolean): Boolean =
-        support == FormatSupport.Unknown && sent == FormatChoice.AsIs && canFetchAac && !isAac(mimeType)
+    fun retryAsAac(support: FormatSupport, sent: FormatChoice, mimeType: String, canFetchAac: Boolean): Boolean {
+        if (sent != FormatChoice.AsIs || !canFetchAac || isAac(mimeType)) return false
+        return when (support) {
+            FormatSupport.Unknown -> true
+            is FormatSupport.Listed -> takesAac(support.mimeTypes)
+        }
+    }
 
     private fun isAac(mimeType: String) = plays(setOf(AAC_MIME), mimeType)
 }
