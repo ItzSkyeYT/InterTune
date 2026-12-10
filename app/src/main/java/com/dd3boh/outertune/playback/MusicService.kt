@@ -289,6 +289,7 @@ import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.codecsOrEmpty
 import com.dd3boh.outertune.utils.contentLengthOrZero
 import com.dd3boh.outertune.utils.SongVersions
+import com.dd3boh.outertune.utils.RelatedShelf
 import com.dd3boh.outertune.utils.RemoteRoutes
 import com.dd3boh.outertune.utils.ReportTrail
 import com.dd3boh.outertune.utils.Warmup
@@ -2857,11 +2858,8 @@ class MusicService : MediaLibraryService(),
             // recommended.
             val seedTitle = song?.song?.title ?: mediaMetadata.title
             val fetchedAt = System.currentTimeMillis()
-            val related = relatedPage.songs
-                .distinctBy { it.id }
-                .filterNot { it.id == mediaId || SongVersions.isVersionOf(it.title, seedTitle) }
-                // Never an episode (Unreleased.PODCASTS): this list is what Quick picks is built from.
-                .filterNot { Unreleased.PODCASTS && it.isEpisode }
+            // Never an episode either (Unreleased.PODCASTS). The same rule as a file's list (RelatedShelf).
+            val related = RelatedShelf.kept(relatedPage.songs, mediaId, seedTitle)
             database.transaction {
                 // Checked again here, on the serial transaction executor, so two lookups that
                 // raced past the check above still write the list once. The in-flight set stops
