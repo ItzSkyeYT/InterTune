@@ -718,6 +718,8 @@ object YTPlayerUtils {
      * is checked with a HEAD request and, when that is refused, a read from far in, which is
      * what says whether the song would play: on 9 Oct 2026 nothing said yet whether HEAD means
      * for a web client what it means for an app client. A read that is served counts as served.
+     * One that is refused is followed by a read of the first 16 bytes, for the log alone: see
+     * [StepLog.firstBytes].
      *
      * The first token ([potsToTry]: the video's, unless another served the last song) is tried
      * at once, then again after the pauses [StartAds.pausesMs] gives for the ads [answer] puts
@@ -767,6 +769,12 @@ object YTPlayerUtils {
                 if (past != null && StreamCheck.accept(past)) {
                     status = past
                     byReading = true
+                } else {
+                    // And its first 16 bytes, which tell a token YouTube does not take (served at the
+                    // start, refused past 512 KB) from an address refused as it stands (refused at the
+                    // start too). The Dell's emulator could not tell them apart on 8 Dec 2026.
+                    val start = wire.readPast(url, 0L)
+                    Log.i(TAG, StepLog.firstBytes(videoId, client.clientName, start, past, kind.words, at))
                 }
             }
             val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read past 512 KB".takeIf { byReading })
@@ -1623,8 +1631,9 @@ object YTPlayerUtils {
         // all, not even the video's, which needs no session: the account's web stream went out
         // bare and was refused 403 on every try (#332, a song behind the age gate). Without one
         // the account's tokens are the walk's own, made for the visitor: the video's token is the
-        // same whichever page made it, and it is the one that served as the account.
-        val accountSession = YouTube.dataSyncId?.takeIf { isLoggedIn && it.isNotBlank() }
+        // same whichever page made it, and it is the one that served as the account. The id as
+        // YouTube Music's page writes it, with its "||": see StreamCheck.accountSessionForTokens (#419).
+        val accountSession = StreamCheck.accountSessionForTokens(YouTube.dataSyncId?.takeIf { isLoggedIn })
         val sessionId =
             if (accountSession != null && !webInChain && !(trial != null && trialAsVisitor)) {
                 // signed in sessions use dataSyncId as identifier
@@ -2534,7 +2543,7 @@ object YTPlayerUtils {
 
             // The identifier the stream chain would use, so that a chain that asks for a token
             // again finds the same WebView and not one made for another session.
-            val session = YouTube.dataSyncId?.takeIf { YouTube.cookie != null && it.isNotBlank() } ?: YouTube.visitorData
+            val session = StreamCheck.accountSessionForTokens(YouTube.dataSyncId?.takeIf { YouTube.cookie != null }) ?: YouTube.visitorData
             val webPlayerPot = getWebClientPoTokenOrNull(videoId, session)?.playerRequestPoToken
             stepDone(ListenReporting.AccountStep.PO_TOKEN, ListenReporting.AccountStep.ANSWER, missing = webPlayerPot == null)
 
