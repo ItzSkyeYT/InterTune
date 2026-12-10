@@ -782,9 +782,7 @@ class SyncUtils @Inject constructor(
                                     isEditable = remotePlaylist.isEditable,
                                     bookmarkedAt = LocalDateTime.now(),
                                     thumbnailUrl = remotePlaylist.thumbnail,
-                                    remoteSongCount = remotePlaylist.songCountText?.let {
-                                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                    },
+                                    remoteSongCount = LikedSync.parseSongCount(remotePlaylist.songCountText),
                                     playEndpointParams = remotePlaylist.playEndpoint?.params,
                                     shuffleEndpointParams = remotePlaylist.shuffleEndpoint?.params,
                                     radioEndpointParams = remotePlaylist.radioEndpoint?.params

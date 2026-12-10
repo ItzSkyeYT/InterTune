@@ -399,7 +399,6 @@
     <string name="player_glass_intensity">ग्लास की तीव्रता</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">ग्लास के लाइव प्रीव्यू के लिए Android 13 या उसके बाद का संस्करण चाहिए</string>
-    <string name="player_glass_preview_side_navigation">साइड नेविगेशन के साथ ग्लास का लाइव प्रीव्यू उपलब्ध नहीं है</string>
     <string name="sleep_timer_fade">बंद होने से पहले आवाज़ धीमी करें</string>
     <string name="sleep_timer_fade_description">स्लीप टाइमर खत्म होते समय गाना एकदम से बंद होने के बजाय आवाज़ धीरे-धीरे कम हो</string>
     <string name="sleep_timer_fade_duration">आवाज़ कम होने की अवधि</string>

@@ -36,6 +36,11 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.dd3boh.outertune.ui.component.tapTick
 import com.dd3boh.outertune.ui.player.likeName
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.dd3boh.outertune.utils.reportException
+import com.zionhuang.innertube.YouTube
 
 @Composable
 fun YouTubeArtistMenu(
@@ -48,6 +53,18 @@ fun YouTubeArtistMenu(
     val libraryArtist by remember(artist.id) { database.artist(artist.id) }.collectAsState(initial = null)
     val aiFilter by AiFilter.changes.collectAsState()
     val scope = rememberCoroutineScope()
+
+    // An artist from the library or a search result can come without its Shuffle and Radio (9 Dec 2026), and the
+    // menu showed neither. Its page gives them, so it is asked once the menu opens, as YouTubeAlbumMenu asks for an
+    // album's songs.
+    var fromPage by remember(artist.id) { mutableStateOf<ArtistItem?>(null) }
+    LaunchedEffect(artist.id) {
+        if (artist.radioEndpoint == null || artist.shuffleEndpoint == null) {
+            YouTube.artist(artist.id).onSuccess { fromPage = it.artist }.onFailure { reportException(it) }
+        }
+    }
+    val radioEndpoint = artist.radioEndpoint ?: fromPage?.radioEndpoint
+    val shuffleEndpoint = artist.shuffleEndpoint ?: fromPage?.shuffleEndpoint
 
     YouTubeListItem(
         item = artist,
@@ -95,7 +112,7 @@ fun YouTubeArtistMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        artist.radioEndpoint?.let { watchEndpoint ->
+        radioEndpoint?.let { watchEndpoint ->
             GridMenuItem(
                 icon = Icons.Rounded.Radio,
                 title = R.string.start_radio
@@ -104,7 +121,7 @@ fun YouTubeArtistMenu(
                 onDismiss()
             }
         }
-        artist.shuffleEndpoint?.let { watchEndpoint ->
+        shuffleEndpoint?.let { watchEndpoint ->
             GridMenuItem(
                 icon = Icons.Rounded.Shuffle,
                 title = R.string.shuffle

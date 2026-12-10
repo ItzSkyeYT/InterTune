@@ -387,6 +387,29 @@ class CastMockReceiversTest {
     }
 
     @Test
+    fun `a TV that lists Matroska but cannot play Opus fails the song, and the retry as AAC plays`() {
+        // #423, 10 Dec 2026: a TCL TV stopped the same song twice and was never sent AAC.
+        val port = freePort()
+        val log = mock(
+            "mock_dlna.py", "--host", "127.0.0.1", "--port", "$port", "--speed", "4", "--ffprobe",
+            "--list", "video/x-matroska,video/mp4,audio/mpeg", "--accept", "audio/mpeg,audio/mp4,video/mp4",
+        )
+        val link = DlnaLink(CastAddress.parse("dlna http://127.0.0.1:$port/desc.xml")!!, scope, timing = DlnaLink.Timing(pollActiveMs = 250))
+            .also { links += it }
+        runBlocking { link.connect() }
+        val formats = link.caps.formats as FormatSupport.Listed
+        assertEquals(FormatChoice.AsIs, CastFormats.choose(formats, "audio/webm", canFetchAac = true))
+
+        runBlocking { link.load(item("opus1", "Opus tone"), 0, play = true) }
+        link.await { it.state == ReceiverState.FAILED }
+        assertTrue(CastFormats.retryAsAac(formats, FormatChoice.AsIs, "audio/webm", canFetchAac = true))
+        runBlocking { link.load(item("opus1", "Opus tone", aac = true), 0, play = true) }
+        val retried = waitFor(log, "song") { it.text("url")!!.contains("/aac/opus1.m4a") }
+        assertEquals("true", retried.text("ok"))
+        link.await { it.state == ReceiverState.PLAYING }
+    }
+
+    @Test
     fun `a renderer sent a type it did not list fails the song`() {
         val port = freePort()
         mock("mock_dlna.py", "--host", "127.0.0.1", "--port", "$port", "--speed", "4")

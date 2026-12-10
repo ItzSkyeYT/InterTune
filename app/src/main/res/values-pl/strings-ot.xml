@@ -469,7 +469,6 @@
     <string name="player_glass_intensity">Intensywność szkła</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">Podgląd szkła na żywo wymaga Androida 13 lub nowszego</string>
-    <string name="player_glass_preview_side_navigation">Podgląd szkła na żywo nie jest dostępny przy bocznej nawigacji</string>
     <string name="sleep_timer_fade">Wyciszaj przed zatrzymaniem</string>
     <string name="sleep_timer_fade_description">Stopniowo ścisz dźwięk, gdy kończy się wyłącznik czasowy, zamiast urywać go nagle</string>
     <string name="sleep_timer_fade_duration">Długość wyciszania</string>

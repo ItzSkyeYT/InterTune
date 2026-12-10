@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
  * session, so they are refused while one is casting.
  *
  * A song goes in the format the receiver said it plays, raw audio included, and one it fails is
- * tried once more as AAC when it said nothing, the same rules the remote player will follow
+ * tried once more as AAC when it said nothing or takes AAC, the same rules the remote player will follow
  * (CastFormats). Everything done, and every report from the receiver, is logged under CastProbe.
  * The player on the phone is left alone: handing playback over is the remote player's job, not
  * this.
@@ -235,7 +235,7 @@ class CastProbe(
         sent.failureTaken = true
         val link = link ?: return
         // What the remote player will do: the song is resolved again on its next request, and a
-        // receiver that never said what it plays gets one more try as AAC.
+        // receiver that never said what it plays, or takes AAC, gets one more try as AAC.
         server?.forget(sent.mediaId)
         if (CastFormats.retryAsAac(link.caps.formats, sent.choice, sent.mimeType, canFetchAac = !sent.local)) {
             Log.i(TAG, "Trying ${sent.mediaId} again as AAC")

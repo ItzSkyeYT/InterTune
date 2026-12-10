@@ -87,9 +87,12 @@ class GlassPlainTest {
 
     private data class Places(val backdropAvailable: Boolean, val navGlass: Boolean, val plainDock: Boolean)
 
-    /** MainActivity's three lines as they were before the switch, written out again: Liquid glass as it has always been placed. */
+    /**
+     * MainActivity's three lines as they were before the switch, written out again: Liquid glass as it is placed with the
+     * switch off. Since 10 Dec 2026 beside a tablet's rail too (6anjiro: a tablet in landscape had no glass at all).
+     */
     private fun before(liquidGlass: Boolean, sdk: Int, useNavRail: Boolean, landscape: Boolean): Places {
-        val backdropAvailable = sdk >= 33 && (!useNavRail || landscape)
+        val backdropAvailable = sdk >= 33
         val navGlass = liquidGlass && backdropAvailable
         val plainDock = liquidGlass && !navGlass && sdk < 33 && !useNavRail
         return Places(backdropAvailable, navGlass, plainDock)
@@ -124,10 +127,8 @@ class GlassPlainTest {
             assertFalse(case, on.navGlass)
             // Whether the window could hold glass is the window's: the sample's line still reads it.
             assertEquals(case, before(true, sdk, rail, side).backdropAvailable, on.backdropAvailable)
-            // On any Android, exactly where Liquid glass floats them on Android 13 and up.
+            // On any Android, exactly where Liquid glass floats them on Android 13 and up, beside a tablet's rail too.
             assertEquals(case, before(true, 33, rail, side).navGlass, on.plainDock)
-            // And never beside a tablet's rail, which stays the rail.
-            if (rail && !side) assertFalse(case, on.plainDock)
         }
     }
 

@@ -599,7 +599,11 @@ object YTPlayerUtils {
      */
     const val TRIAL_LIMIT_MS = 12_000L
 
-    /** Well past the 512 KB a capped address serves: the stream check's own distance. */
+    /**
+     * Where a web client's address is read when its HEAD is refused and its length is not known:
+     * well past the 512 KB a capped app client's address serves. With a length it is read at its
+     * end: see [checkTrialAddress].
+     */
     private const val PAST = 2L * 1024 * 1024
 
     /** [TRIAL_LIMIT_MS], and something shorter in the tests that run out of it on purpose. */
@@ -715,11 +719,20 @@ object YTPlayerUtils {
      * The experiment's address, asked for the way a page that plays it would ask.
      *
      * The address gets a po token and a cpn ([StreamCipher.withPot], [StreamCipher.withCpn]) and
-     * is checked with a HEAD request and, when that is refused, a read from far in, which is
-     * what says whether the song would play: on 9 Oct 2026 nothing said yet whether HEAD means
+     * is checked with a HEAD request and, when that is refused, a read of its last 16 bytes, which
+     * is what says whether the song would play: on 9 Oct 2026 nothing said yet whether HEAD means
      * for a web client what it means for an app client. A read that is served counts as served.
      * One that is refused is followed by a read of the first 16 bytes, for the log alone: see
      * [StepLog.firstBytes].
+     *
+     * At its end, and no longer 2 MB in (#420). YouTube serves an address whose po token it does
+     * not take for about 70 s of music, and refuses at once any request that reaches further: a
+     * visitor's address on 10 Dec 2026 was served 60 s in and refused 80 s in at 133 kbps, served
+     * 60 s in and refused 100 s in (0.6 MB) at 51 kbps, and refused HEAD, "bytes=0-" and the whole
+     * file at once while it served its first megabyte. The player asks from the start to the end
+     * (StreamRange), so the end is what decides. 2 MB in is 65 s of a Premium account's 256 kbps
+     * stream: the read there was served, the song called working, and the player refused at once,
+     * three times. Without a length, 2 MB in as before.
      *
      * The first token ([potsToTry]: the video's, unless another served the last song) is tried
      * at once, then again after the pauses [StartAds.pausesMs] gives for the ads [answer] puts
@@ -749,7 +762,10 @@ object YTPlayerUtils {
         val pots = potsToTry(videoPot, sessionPot)
         val cpn = wire.cpn()
         val adMs = StartAds.waitMs(answer.adPlacements, answer.adSlots)
-        val from = if (length != null && length > 16) minOf(PAST, length - 16) else PAST
+        // Its last 16 bytes, where the player's request ends: see above.
+        val end = length?.takeIf { it > 16 }?.let { it - 16 }
+        val from = end ?: PAST
+        val where = if (end != null) "at its end" else "past 512 KB"
         Log.i(
             TAG,
             "[$videoId] [${client.clientName}] " +
@@ -765,7 +781,7 @@ object YTPlayerUtils {
             var byReading = false
             if (status != null && !StreamCheck.accept(status)) {
                 val past = wire.readPast(url, from)
-                Log.i(TAG, "[$videoId] [${client.clientName}] a read past 512 KB got ${past ?: "no answer"} with ${kind.words}, $at")
+                Log.i(TAG, "[$videoId] [${client.clientName}] a read $where got ${past ?: "no answer"} with ${kind.words}, $at")
                 if (past != null && StreamCheck.accept(past)) {
                     status = past
                     byReading = true
@@ -777,7 +793,7 @@ object YTPlayerUtils {
                     Log.i(TAG, StepLog.firstBytes(videoId, client.clientName, start, past, kind.words, at))
                 }
             }
-            val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read past 512 KB".takeIf { byReading })
+            val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read $where".takeIf { byReading })
             return TrialCheck(url, status, kind, how.joinToString(", "))
         }
         fun settles(check: TrialCheck) = check.status == null || StreamCheck.accept(check.status)

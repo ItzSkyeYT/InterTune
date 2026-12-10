@@ -432,7 +432,7 @@ object YouTube {
                         id = it.navigationEndpoint?.browseEndpoint?.browseId
                     )
                 },
-                songCountText = header?.secondSubtitle?.runs?.firstOrNull()?.text,
+                songCountText = PageHelper.songCountIn(header?.secondSubtitle?.runs),
                 thumbnail = response.background?.musicThumbnailRenderer?.getThumbnailUrl(),
                 playEndpoint = endpoints.play,
                 shuffleEndpoint = endpoints.shuffle,

@@ -403,7 +403,6 @@
     <string name="player_glass_intensity">Intensidad del cristal</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">La vista previa en vivo del cristal necesita Android 13 o posterior</string>
-    <string name="player_glass_preview_side_navigation">La vista previa en vivo del cristal no está disponible con la navegación lateral</string>
     <string name="sleep_timer_fade">Bajar el volumen antes de parar</string>
     <string name="sleep_timer_fade_description">Baja el volumen poco a poco al acabarse el temporizador de apagado, en vez de cortar de golpe</string>
     <string name="sleep_timer_fade_duration">Duración de la bajada</string>

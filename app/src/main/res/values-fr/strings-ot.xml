@@ -621,6 +621,12 @@
     <string name="media_control_buttons">Boutons des commandes multimédias</string>
     <string name="media_control_buttons_explain">Visibles dans la notification et sur l\'écran de verrouillage. Touchez les deux que vous voulez, dans l\'ordre.</string>
     <string name="media_control_repeat">Répéter</string>
+    <string name="media_control_notification">Notification</string>
+    <string name="media_control_instead_of_previous">À la place du précédent</string>
+    <string name="media_control_instead_of_next">À la place du suivant</string>
+    <string name="media_control_at_the_end">À la fin</string>
+    <string name="media_control_put_back">Remettre</string>
+    <string name="media_control_own_place">Sa place seulement</string>
     <string name="quick_picks_source_engine">Meilleures recommandations (expérimental)</string>
     <string name="quick_picks_source_compare">Essayer les deux (expérimental)</string>
     <string name="quick_picks_source_off">Désactivée</string>
@@ -673,7 +679,6 @@
     <!-- Storage setting -->
     <string name="clear_downloads_confirm">Supprimer tous les téléchargements internes ? Les téléchargements externes et les importations supplémentaires ne sont pas touchés.</string>
     <string name="player_glass_preview_needs_13">L\'aperçu en direct du verre nécessite Android 13 ou plus récent</string>
-    <string name="player_glass_preview_side_navigation">L\'aperçu en direct du verre n\'est pas disponible avec la navigation latérale</string>
     <string name="liked_autodownload_running_failed">Téléchargement de %1$d sur %2$d, %3$d en échec. Appuyez pour arrêter.</string>
     <string name="liked_autodownload_finished_failed">%1$d sur %2$d titres aimés téléchargés. %3$d en échec.</string>
     <string name="liked_autodownload_stopped_failed">Arrêté. %1$d téléchargés et %2$d en échec, le reste a été annulé.</string>

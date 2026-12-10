@@ -407,7 +407,6 @@
     <string name="player_glass_intensity">Интенсивность стекла</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">Для живого предпросмотра стекла нужен Android 13 или новее</string>
-    <string name="player_glass_preview_side_navigation">Живой предпросмотр стекла недоступен при боковой навигации</string>
     <string name="sleep_timer_fade">Затухание перед остановкой</string>
     <string name="sleep_timer_fade_description">Плавно убавлять громкость к концу таймера сна, а не обрывать звук резко</string>
     <string name="sleep_timer_fade_duration">Длительность затухания</string>
