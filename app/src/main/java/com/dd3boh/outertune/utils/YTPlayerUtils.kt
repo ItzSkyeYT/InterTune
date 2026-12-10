@@ -1623,8 +1623,9 @@ object YTPlayerUtils {
         // all, not even the video's, which needs no session: the account's web stream went out
         // bare and was refused 403 on every try (#332, a song behind the age gate). Without one
         // the account's tokens are the walk's own, made for the visitor: the video's token is the
-        // same whichever page made it, and it is the one that served as the account.
-        val accountSession = YouTube.dataSyncId?.takeIf { isLoggedIn && it.isNotBlank() }
+        // same whichever page made it, and it is the one that served as the account. The id as
+        // YouTube Music's page writes it, with its "||": see StreamCheck.accountSessionForTokens (#419).
+        val accountSession = StreamCheck.accountSessionForTokens(YouTube.dataSyncId?.takeIf { isLoggedIn })
         val sessionId =
             if (accountSession != null && !webInChain && !(trial != null && trialAsVisitor)) {
                 // signed in sessions use dataSyncId as identifier
@@ -2534,7 +2535,7 @@ object YTPlayerUtils {
 
             // The identifier the stream chain would use, so that a chain that asks for a token
             // again finds the same WebView and not one made for another session.
-            val session = YouTube.dataSyncId?.takeIf { YouTube.cookie != null && it.isNotBlank() } ?: YouTube.visitorData
+            val session = StreamCheck.accountSessionForTokens(YouTube.dataSyncId?.takeIf { YouTube.cookie != null }) ?: YouTube.visitorData
             val webPlayerPot = getWebClientPoTokenOrNull(videoId, session)?.playerRequestPoToken
             stepDone(ListenReporting.AccountStep.PO_TOKEN, ListenReporting.AccountStep.ANSWER, missing = webPlayerPot == null)
 

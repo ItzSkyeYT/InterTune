@@ -73,6 +73,9 @@ class ChainWalkTest {
     private val visitor = "CgtURVNUVklTSVRPUiiA98TVBjIECgJGUg%3D%3D"
     private val newVisitor = "CgtORVdWSVNJVE9SWSiA98TVBjIECgJGUg%3D%3D"
 
+    /** What the account's po tokens are made for when YouTube.dataSyncId is "ACCOUNT-DATASYNC-ID": the id as YouTube Music's page writes it (#419). */
+    private val accountSession = "ACCOUNT-DATASYNC-ID||"
+
     private val bot = "Sign in to confirm you’re not a bot"
 
     /** The main client's refusal as a phone set to French gets it, which the throttle does not read. */
@@ -173,6 +176,8 @@ class ChainWalkTest {
         private val sabrGives: Boolean = true,
         /** The sessions whose po tokens the page fails to make. */
         private val noTokensFor: Set<String> = emptySet(),
+        /** The session's token by the session it is made for, where a test tells them apart (#419). Any other session gets [SESSION_TOKEN]. */
+        private val sessionTokens: Map<String, String> = emptyMap(),
     ) : YTPlayerUtils.Wire {
         /** The answers kept for a start over SABR, this walk's and any a test put there before it. */
         val answers = PlayerAnswers()
@@ -367,7 +372,7 @@ class ChainWalkTest {
             // As the app's own wire: none for no session (getWebClientPoTokenOrNull), and none
             // where a test has the page fail.
             if (sessionId == null || sessionId in noTokensFor) return null
-            return PoTokenResult(VIDEO_TOKEN, SESSION_TOKEN)
+            return PoTokenResult(VIDEO_TOKEN, sessionTokens[sessionId] ?: SESSION_TOKEN)
         }
 
         companion object {
@@ -1400,7 +1405,7 @@ class ChainWalkTest {
         walk(asAccount).getOrThrow()
         assertEquals("WEB_REMIX (account) OK, HEAD 200 with the video's token", YTPlayerUtils.lastStreamTrail)
         assertEquals(true, asAccount.couldCarryTheAccount["WEB_REMIX"])
-        assertEquals("its tokens are the account's", listOf<String?>("ACCOUNT-DATASYNC-ID"), asAccount.tokensMadeFor)
+        assertEquals("its tokens are the account's", listOf<String?>(accountSession), asAccount.tokensMadeFor)
 
         YTPlayerUtils.authMode = PlaybackAuthMode.NEVER
         val asVisitor = script()
@@ -1807,7 +1812,7 @@ class ChainWalkTest {
 
         assertEquals("WEB_REMIX", script.askedOf.last())
         assertEquals("no cookie goes with it", false, script.couldCarryTheAccount["WEB_REMIX"])
-        assertTrue("its tokens are a visitor's: ${script.tokensMadeFor}", script.tokensMadeFor.none { it == "ACCOUNT-DATASYNC-ID" } && script.tokensMadeFor.size == 1)
+        assertTrue("its tokens are a visitor's: ${script.tokensMadeFor}", script.tokensMadeFor.none { it == accountSession || it == "ACCOUNT-DATASYNC-ID" } && script.tokensMadeFor.size == 1)
         assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty().endsWith("WEB_REMIX OK, HEAD 200 with the video's token"))
         assertEquals("WEB_REMIX", YTPlayerUtils.streamMemory.worked)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
@@ -2161,7 +2166,7 @@ class ChainWalkTest {
         assertEquals("ANDROID as the account is not asked: YouTube answers it 400", false, "ANDROID" in script.askedOf)
         assertEquals("the visitor's web client carried no cookie, the account's did", listOf("WEB_REMIX" to false, "WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
         assertEquals("both asked as the page asks", listOf("WEB_REMIX", "WEB_REMIX"), script.askedAsWebPage)
-        assertEquals("the account's tokens are made for the account, the visitor's for the visitor", setOf<String?>(visitor, "ACCOUNT-DATASYNC-ID"), script.tokensMadeFor.toSet())
+        assertEquals("the account's tokens are made for the account, the visitor's for the visitor", setOf<String?>(visitor, accountSession), script.tokensMadeFor.toSet())
         assertEquals(2, script.tokensMadeFor.size)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
         assertTrue(data.validated)
@@ -2184,7 +2189,7 @@ class ChainWalkTest {
         // The main client first, as with every chain walked as written, and then the account.
         assertEquals(listOf("ANDROID_VR" to false, "WEB_REMIX" to true), script.carriedInOrder)
         assertEquals("ANDROID_VR LOGIN_REQUIRED, WEB_REMIX (account) OK, HEAD 200 with the video's token", YTPlayerUtils.lastStreamTrail)
-        assertEquals(listOf<String?>("ACCOUNT-DATASYNC-ID"), script.tokensMadeFor)
+        assertEquals(listOf<String?>(accountSession), script.tokensMadeFor)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
     }
 
@@ -2247,13 +2252,51 @@ class ChainWalkTest {
         remembering("VISIONOS", "ANDROID_VR")
         YouTube.cookie = "SAPISID=made-up"
         YouTube.dataSyncId = "ACCOUNT-DATASYNC-ID"
-        val script = ageGateWithTheAccount(noTokensFor = setOf("ACCOUNT-DATASYNC-ID"))
+        val script = ageGateWithTheAccount(noTokensFor = setOf(accountSession))
         val data = walk(script).getOrThrow()
 
-        assertEquals("both were asked for", setOf<String?>(visitor, "ACCOUNT-DATASYNC-ID"), script.tokensMadeFor.toSet())
+        assertEquals("both were asked for", setOf<String?>(visitor, accountSession), script.tokensMadeFor.toSet())
         assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty().endsWith("WEB_REMIX (account) OK, HEAD 200 with the video's token"))
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
         assertTrue("the visitor's session's token is never tried as the account's", script.checked.none { "&pot=${Script.SESSION_TOKEN}&" in it })
+    }
+
+    // --- #419 (0.13.5, signed in): the age gate, the account's web client OK with both tokens made
+    // (the video's of 124 characters, the session's of 140), and every try refused 403, then the
+    // song failed. The session's was made for the id as the sign-in keeps it, without the "||"
+    // YouTube Music's page writes after it; yt-dlp makes a signed-in stream token for the page's
+    // DATASYNC_ID whole. Here YouTube takes only a token made for the session as the page names it. ---
+
+    @Test
+    fun `signed in, where the video's token is refused, the account's address plays with a session token made for its id as the page writes it`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        YouTube.cookie = "SAPISID=made-up"
+        YouTube.dataSyncId = "ACCOUNT-DATASYNC-ID"
+        val boundToTheAccount = "token-made-for-the-account-session"
+        val script = Script(
+            says = mapOf(
+                "VISIONOS" to listOf(refused(ageGate)),
+                "ANDROID_VR" to listOf(refused(ageGate)),
+                "IOS" to listOf(refused(ageGate)),
+                // The chain's own web client as a visitor, then the same client as the account.
+                "WEB_REMIX" to listOf(refused(ageGate), ciphered()),
+            ),
+            headOf = { url -> if ("&pot=$boundToTheAccount&" in url) 200 else 403 },
+            playerScript = playerScript,
+            solver = solving,
+            canSolve = true,
+            sessionTokens = mapOf(accountSession to boundToTheAccount),
+        )
+        val data = walk(script).getOrThrow()
+
+        assertEquals(
+            "VISIONOS LOGIN_REQUIRED, ANDROID_VR LOGIN_REQUIRED, WEB_REMIX LOGIN_REQUIRED, IOS LOGIN_REQUIRED, " +
+                "WEB_REMIX (account) OK, HEAD 200 with the session's token, after 6 s",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals("the account's made for its id with the bars, the visitor's for the visitor", setOf<String?>(visitor, accountSession), script.tokensMadeFor.toSet())
+        assertEquals(asked(boundToTheAccount), data.streamUrl)
+        assertTrue(data.validated)
     }
 
     @Test
@@ -2315,7 +2358,7 @@ class ChainWalkTest {
             YTPlayerUtils.lastStreamTrail,
         )
         assertEquals("the visitor's web client is still passed over, the account asked", listOf("WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
-        assertEquals("with tokens made for the account", listOf<String?>("ACCOUNT-DATASYNC-ID"), script.tokensMadeFor)
+        assertEquals("with tokens made for the account", listOf<String?>(accountSession), script.tokensMadeFor)
         assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
         assertTrue(data.validated)
         assertTrue("a song the account served is not a reason to ask as the account first", YTPlayerUtils.streamMemory.worked?.contains("account") != true)
@@ -2517,7 +2560,7 @@ class ChainWalkTest {
 
             assertEquals(listOf("VISIONOS", "ANDROID_VR", "IOS", "WEB_REMIX"), script.askedOf)
             assertEquals("the account's, not the visitor's", listOf("WEB_REMIX" to true), script.carriedInOrder.filter { it.first == "WEB_REMIX" })
-            assertEquals("with tokens made for the account", listOf<String?>("ACCOUNT-DATASYNC-ID"), script.tokensMadeFor)
+            assertEquals("with tokens made for the account", listOf<String?>(accountSession), script.tokensMadeFor)
             assertEquals(
                 "VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, IOS UNPLAYABLE, WEB_REMIX (account) OK, HEAD 200 with the video's token",
                 YTPlayerUtils.lastStreamTrail,
