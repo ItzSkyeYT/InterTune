@@ -453,4 +453,23 @@
     <string name="menu_edit_done">تم</string>
     <string name="widget_config_done">تم</string>
     <string name="recognition_add">أضِف</string>
+    <string name="head_tracking_description">الموسيقي تبقي بمكانها عندما تحرك رأسك.</string>
+    <string name="head_tracking_report_prompt">سماعات الرأس الخاصة بك مزودة بخاصية تتبع حركة الرأس، ومع ذلك لا يزال مكتوباً أنها لا تدعمها؟ بلغني بذلك.</string>
+    <string name="link_report">أبلغنا بذلك</string>
+    <string name="head_tracking_none">لا يوجد تتبع حركة في هاتفك</string>
+    <string name="head_tracking_explain">يظل الصوت في مكانه الثابت حتى عند تحريك رأسك. أنت بحاجة إلى سماعات رأس قادرة على تتبع حركة رأسك، وهو أمر لا تدعمه معظم الهواتف.</string>
+    <string name="head_tracking_response">تتبع الأستجابة</string>
+    <string name="head_tracking_response_description">سرعة استجابة الصوت عند إدارة رأسك.</string>
+    <string name="head_tracking_response_smooth">سلس</string>
+    <string name="head_tracking_response_balanced">متعادل</string>
+    <string name="head_tracking_response_instant">لحظي</string>
+    <string name="head_tracking_response_explain">لا يتجاوز الوضع \"السلس\" الهدف أبدًا، ولكنه يتأخر قليلًا. أما الوضعان \"السريع\" و\"اللحظي\" فيعطيان إحساسًا فوريًا، ولكنهما قد يتجاوزان الهدف عند التوقف. أما الوضع \"المتوازن\" فهو بينهما.</string>
+    <string name="proximity_volume_explain">تبدو الموسيقى وكأنها صادرة من هاتفك\n\nيتطلب الأمر سماعات رأس تعمل بتقنية Bluetooth وإذن الوصول إلى \"الأجهزة القريبة\".</string>
+    <string name="proximity_volume">الصوت أخفت كلما ابتعدت</string>
+    <string name="proximity_step_still">‬اجلس ساكناً، والهاتف بجانبك.</string>
+    <string name="proximity_probe">سجل إشارات بلوتوث</string>
+    <string name="proximity_probe_stop">التوقف عن التسجيل</string>
+    <string name="proximity_probe_description">تحقَّق من مدى دقة قياس المسافات في مكان تواجدك.</string>
+    <string name="proximity_probe_explain">اختبار قصير لمعرفة ما إذا كانت هذه الميزة تعمل في موقعك. يرشدك الاختبار عبر كل خطوة، لذا يمكنك وضع الهاتف جانباً والمتابعة معه.</string>
+    <string name="proximity_probe_step">%1$s (تبقى %2$d ثانية، %3$d قراءات)</string>
 </resources>
