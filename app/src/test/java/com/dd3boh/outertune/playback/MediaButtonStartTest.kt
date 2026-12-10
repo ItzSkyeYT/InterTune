@@ -354,6 +354,62 @@ class MediaButtonStartTest {
     }
 
     @Test
+    fun `a main thread held past the guard's look still has the start met before Android's limit, from a thread of its own`() {
+        // Issue #414 (0.13.5, Xiaomi 24117RN76L, Android 16): a play press with the app closed, 1 s into Android's 30,
+        // the saved queue in the player a second later, and then nothing on the main thread until Android's time was
+        // up: media3's play of that queue came at 30 s, the guard due at 21 s came at 31 s, and Android closed the app.
+        assertEquals(20_000L, MediaButtonStart.guardDelayMs(36, held = false, sinceStartMs = 1_000L))
+        // The side look stands in for it: 28 s into Android's 30.
+        assertEquals(27_000L, MediaButtonStart.sideLookDelayMs(36, sinceStartMs = 1_000L))
+        assertEquals(2_000L, MediaButtonStart.SIDE_LOOK_BEFORE_LIMIT_MS)
+        for (sdk in 26..37) {
+            val limit = MediaButtonStart.limitMs(sdk)
+            // A start that cannot be timed is counted from now, as the guard counts it.
+            assertEquals("$sdk", limit - MediaButtonStart.SIDE_LOOK_BEFORE_LIMIT_MS, MediaButtonStart.sideLookDelayMs(sdk, null))
+            // Every start that is not held at once at the press.
+            var since = 0L
+            while (!MediaButtonStart.tooLateToWait(sdk, since)) {
+                val guard = MediaButtonStart.guardDelayMs(sdk, held = false, sinceStartMs = since)
+                val side = MediaButtonStart.sideLookDelayMs(sdk, since)
+                assertTrue("$sdk, $since: never before the guard's own look", side >= guard)
+                assertTrue("$sdk, $since: ${since + side} of $limit", since + side <= limit - MediaButtonStart.MIN_LOOK_MS)
+                // Where the start leaves the room: 2 s before the limit, after the guard.
+                if (limit - since >= MediaButtonStart.LOOK_BEFORE_LIMIT_MS + MediaButtonStart.MIN_LOOK_MS) {
+                    assertEquals("$sdk, $since", limit - MediaButtonStart.SIDE_LOOK_BEFORE_LIMIT_MS, since + side)
+                    assertTrue("$sdk, $since", side > guard)
+                }
+                since += 100
+            }
+        }
+
+        val service = source("MusicService.kt")
+        // Posted with the guard, fresh for each press, and only when nothing holds the foreground from the press.
+        val hold = body(service, holdStart)
+        val fresh = hold.indexOf("sideLookHandler.removeCallbacks(mediaButtonSideLook)")
+        val posted = hold.indexOf("if (!held) sideLookHandler.postDelayed(mediaButtonSideLook, MediaButtonStart.sideLookDelayMs(Build.VERSION.SDK_INT, sinceStart))")
+        assertTrue(hold, fresh >= 0 && posted > fresh && posted > hold.indexOf("val held = "))
+        // On a thread of its own, not the main thread the guard waits for, ended with the service.
+        val thread = service.substringAfter("private val sideLookThread = lazy {").substringBefore("\n")
+        assertTrue(thread, "HandlerThread(" in thread && "getMainLooper" !in thread)
+        assertTrue("private val sideLookHandler by lazy { Handler(sideLookThread.value.looper) }" in service)
+        val destroy = service.substringAfter("override fun onDestroy() {").substringBefore("\n    }\n")
+        assertTrue(destroy, "if (sideLookThread.isInitialized()) sideLookThread.value.quitSafely()" in destroy)
+        // What it reads, the main thread writes as it settles the start: seen from the other thread at once.
+        assertTrue("@Volatile\n    private var mediaButtonPending = false" in service)
+        assertTrue("@Volatile\n    private var holdingForMediaButton = false" in service)
+        // It meets the start only when nothing has (settled on the main thread, held, or media3 in the foreground), and
+        // then as the guard does, with the plain notification under media3's id, which media3 may replace from the
+        // background for as long as it holds. It neither lets go nor stops: that stays the guard's, on the main thread.
+        // The player is the main thread's alone (ExoPlayer refuses other threads), so it is not touched here.
+        val side = service.substringAfter("private val mediaButtonSideLook = Runnable {").substringBefore("\n    }\n")
+        val settled = side.indexOf("if (!mediaButtonPending || destroyed || holdingForMediaButton || foregroundNow()) return@Runnable")
+        val held = side.indexOf("if (holdForeground()) ReportTrail.thisRun.owedStart(ReportTrail.Owed.MAIN_THREAD_LATE, owedFor())")
+        assertTrue(side, settled >= 0 && held > settled)
+        assertFalse(side, Regex("""(?i)player\.|::player""").containsMatchIn(side))
+        assertFalse(side, "stopForeground" in side || "stopSelf" in side || "mediaButtonPending = " in side)
+    }
+
+    @Test
     fun `the app's own starts count from when they were handed on, and only a start from outside counts from the process`() {
         // Handed on by the receiver or the widget: from that moment, however long the process has run.
         assertEquals(500L, MediaButtonStart.sinceStart(handedAt = 12_500L, firstStart = true, processStartedAt = 10_000L, serviceCreatedAt = 12_600L, now = 13_000L))

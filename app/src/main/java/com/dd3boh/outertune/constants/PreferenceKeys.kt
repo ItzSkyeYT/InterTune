@@ -419,6 +419,12 @@ val ListenBrainzCaughtUpAtKey = longPreferencesKey("listenBrainzCaughtUpAt")
  * not counted as ListenBrainz's.
  */
 val ListenBrainzSimilarSinceKey = longPreferencesKey("listenBrainzSimilarSince")
+/**
+ * Similar songs for your files (Unreleased.NEW_ENGINE, the 0.14 engine's local part): each file on the phone looked up on
+ * YouTube Music once by its title and artist, so it gets similar songs as a streamed song does (LocalMatchWork). Unset
+ * reads as LocalMatchWork.DEFAULT_ON. Off, nothing about a file is sent.
+ */
+val LocalFilesSimilarKey = booleanPreferencesKey("localFilesSimilar")
 /** Build the engine row in the background while another source is showing, to compare a day later. */
 val ShadowComparisonKey = booleanPreferencesKey("shadowComparison")
 /** A skip before the middle of a liked or often-played song rests it from the engine row for a week. */

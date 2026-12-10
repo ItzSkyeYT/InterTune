@@ -26,6 +26,7 @@ import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.EpisodeEntity
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.ListenSignal
+import com.dd3boh.outertune.db.entities.LocalMatch
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.RecommendationExclusion
 import com.dd3boh.outertune.db.entities.EngineWeight
@@ -127,7 +128,7 @@ class MusicDatabase(
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 28
+        const val MUSIC_DATABASE_VERSION = 29
     }
 }
 
@@ -161,6 +162,7 @@ class MusicDatabase(
         ListenSignal::class,
         PodcastEntity::class,
         EpisodeEntity::class,
+        LocalMatch::class,
     ],
     views = [
         SortedSongArtistMap::class,
@@ -217,6 +219,9 @@ class MusicDatabase(
         // Podcasts (Unreleased.PODCASTS): the podcasts added on the phone and their episodes' places, two new tables
         // and nothing existing touched. In every build, empty and untouched without the flag.
         AutoMigration(from = 27, to = 28),
+        // The 0.14 engine's local part (Unreleased.NEW_ENGINE): which YouTube Music song each file on the phone is
+        // (LocalMatch), one new table and nothing existing touched. In every build, empty and untouched without the flag.
+        AutoMigration(from = 28, to = 29),
     ]
 )
 @TypeConverters(Converters::class)

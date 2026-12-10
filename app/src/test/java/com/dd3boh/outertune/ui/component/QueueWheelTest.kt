@@ -103,7 +103,7 @@ class QueueWheelTest {
         assertTrue(".movesListFromHeldRow(lazySongsListState, wheel)" in queue)
         // The tick goes through the setting: nothing under Off, the step's strength, Light's own under Light.
         val tick = source("ui/component/MoreHaptics.kt").substringAfter("fun HapticFeedback.wheelTick(").substringBefore("\n}")
-        assertTrue(tick, "segmentTick(view, live, frequent = true)" in tick)
+        assertTrue(tick, "segmentTick(view, live, frequent = true, strong = Feel.MED_TICK)" in tick)
         val seg = source("ui/component/MoreHaptics.kt").substringAfter("fun HapticFeedback.segmentTick(").substringBefore("\n}")
         assertTrue("Haptics.play(strong)" in seg)
         // The wheel reads only the finger's: the app's own scrolls (scrollToItem and the like) never call byFinger.

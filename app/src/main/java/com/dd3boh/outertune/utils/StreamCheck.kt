@@ -137,6 +137,20 @@ object StreamCheck {
     fun looksLikeVisitorData(value: String) = value.startsWith("Cgt") || value.startsWith("Cgs")
 
     /**
+     * What the account's po tokens are made for: its id as YouTube Music's page writes it
+     * (DATASYNC_ID), with "||" after it for the account itself, or null when there is no id.
+     *
+     * The sign-in keeps the id without the "||" (LoginScreen), and the account's session token
+     * was made for that, where the page names the session with them. yt-dlp makes a signed-in
+     * stream token for the page's DATASYNC_ID whole (_base.py _extract_data_sync_id,
+     * "USER_SESSION_ID||"), and bgutil, the provider it recommends, mints it as given. So where
+     * YouTube binds the stream to the session and not the video, no token the account had could
+     * serve: #419, every try refused 403.
+     */
+    fun accountSessionForTokens(dataSyncId: String?): String? =
+        dataSyncId?.takeIf { it.isNotBlank() }?.let { if ("||" in it) it else "$it||" }
+
+    /**
      * Whether a chain VISIONOS turned down is worth one more try with a visitorData YouTube has only
      * just issued. [msSinceFailedSwap] is how long ago the last such try failed too, null if none has.
      *

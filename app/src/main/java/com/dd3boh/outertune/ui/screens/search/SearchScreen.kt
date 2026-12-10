@@ -242,6 +242,14 @@ fun SearchBarContainer(
         if (searchActive && moved) {
             onSearchActiveChange(false)
         }
+        // A tab come back to shows the bar empty, as closing the search over it leaves it. Back from a page of results,
+        // by the gesture or the bar's arrow, left that page's words over Home (9 Dec 2026). They are in the search
+        // history, unless it is paused, which the search shows when it is opened again. A page of results and what is
+        // opened from one are no tab: their words stay for the way back. Only when the page changes, so a search open
+        // when the app is recreated keeps its words; and before a search left open on the page is taken back, below.
+        if (moved && navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route }) {
+            onQueryChange(TextFieldValue())
+        }
         // A results page shows its own query in the bar. Searching from a tab clears the bar on
         // the way (closing the overlay there does), and going back to earlier results left the
         // later query in it. As OnlineSearchViewModel, a null argument is the word "null". Not

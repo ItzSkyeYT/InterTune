@@ -307,11 +307,20 @@ private const val UNKNOWN_ARTIST = "<unknown>"
  */
 internal fun tagsOf(song: MediaMetadata?): StandIn.Wanted? {
     song ?: return null
-    val title = song.title.trim()
-    val file = song.localPath?.substringAfterLast('/')?.trim().orEmpty()
-    if (title.isEmpty() || file.isEmpty()) return null
-    if (title.equals(file, ignoreCase = true) || title.equals(file.substringBeforeLast('.').trim(), ignoreCase = true)) return null
-    val artists = song.artists.map { it.name.trim() }.filter { it.isNotEmpty() && !it.equals(UNKNOWN_ARTIST, ignoreCase = true) }
-    if (artists.isEmpty()) return null
-    return StandIn.Wanted(title, artists, song.duration.takeIf { it > 0 }, album = song.album?.title?.trim()?.ifEmpty { null })
+    return fileTags(song.title, song.artists.map { it.name }, song.duration, song.album?.title, song.localPath)
+}
+
+/**
+ * [tagsOf] for a file known by its parts: its [title], its [artists] in order, its length in [seconds] (0 or less for
+ * none), its [album] and its [localPath]. One rule for every lookup of a file on YouTube Music, the room's and the
+ * recommendations' (engine/LocalMatcher), so that a file's name is never sent by either.
+ */
+internal fun fileTags(title: String, artists: List<String>, seconds: Int?, album: String?, localPath: String?): StandIn.Wanted? {
+    val name = title.trim()
+    val file = localPath?.substringAfterLast('/')?.trim().orEmpty()
+    if (name.isEmpty() || file.isEmpty()) return null
+    if (name.equals(file, ignoreCase = true) || name.equals(file.substringBeforeLast('.').trim(), ignoreCase = true)) return null
+    val named = artists.map { it.trim() }.filter { it.isNotEmpty() && !it.equals(UNKNOWN_ARTIST, ignoreCase = true) }
+    if (named.isEmpty()) return null
+    return StandIn.Wanted(name, named, seconds?.takeIf { it > 0 }, album = album?.trim()?.ifEmpty { null })
 }

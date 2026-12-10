@@ -37,6 +37,8 @@ class StepLogTest {
         StepLog.rests("VISIONOS", "18:20", 2, "bot check"),
         StepLog.remoteApplied("2026-10-21-visionos-closed", listOf("VISIONOS_104", "VISIONOS"), listOf("VISIONOS")),
         StepLog.remoteIgnored("it disabled every full-stream client"),
+        StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", 206, 403, "no token", "at once"),
+        StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", 403, 403, "the video's token", "after 6 s"),
     )
 
     @Test
@@ -82,5 +84,23 @@ class StepLogTest {
             StepLog.decoderDied("TESTVIDEO01", "c2.android.opus.decoder", 14_800),
         )
         assertTrue(StepLog.decoderDied("TESTVIDEO01", null, 0).startsWith("PLAYING: [TESTVIDEO01] the Opus decoder failed at 0:00: "))
+    }
+
+    @Test
+    fun `a web client's address refused far in says from its first bytes whether the token or the address is refused`() {
+        // 8 Dec 2026: the PC's read of the web client's audio, served at its start and refused at 2 MB.
+        assertEquals(
+            "[TESTVIDEO01] [WEB_REMIX] its first 16 bytes got 206 with no token, at once: " +
+                "the address is right, refused past 512 KB for want of a token YouTube takes",
+            StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", 206, 403, "no token", "at once"),
+        )
+        assertEquals(
+            "[TESTVIDEO01] [WEB_REMIX] its first 16 bytes got 403 with the video's token, after 6 s: the address itself is refused",
+            StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", 403, 403, "the video's token", "after 6 s"),
+        )
+        assertEquals(
+            "[TESTVIDEO01] [WEB_REMIX] its first 16 bytes got no answer with the session's token, at once",
+            StepLog.firstBytes("TESTVIDEO01", "WEB_REMIX", null, 403, "the session's token", "at once"),
+        )
     }
 }

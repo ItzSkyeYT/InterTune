@@ -296,6 +296,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.adventurousness),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.familiarity),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.similar_source, words = listOf(R.string.similar_source_youtube, if (Unreleased.LB_SIMILAR) R.string.similar_source_listenbrainz else R.string.similar_source_lastfm)),
+    SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.local_files_similar, R.string.local_files_similar_description, there = Unreleased.NEW_ENGINE),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.learn_from_listening, R.string.learn_from_listening_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rest_songs_i_skip, R.string.rest_songs_i_skip_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rests_everywhere, R.string.rests_everywhere_description, under = R.string.rest_songs_i_skip),

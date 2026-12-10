@@ -47,6 +47,10 @@ import com.dd3boh.outertune.R
  * And when the app's process dies while Android still waits, Android brings the service back in
  * a new process, with no intent, and waits again there: issue #137, a trace with no caller in the
  * app, since the call was made by the process that died (MusicService.settleAfterRestart).
+ *
+ * Every look above runs on the main thread, and a main thread held past the guard's look left the
+ * start unmet (issue #414): the guard's look is taken once more from a thread of its own, just
+ * before Android's limit ([sideLookDelayMs]).
  */
 internal object MediaButtonStart {
 
@@ -104,6 +108,25 @@ internal object MediaButtonStart {
 
     /** The guard's earliest look after a slow start, so media3 has a moment for the press. */
     const val MIN_LOOK_MS = 1_000L
+
+    /**
+     * When the side look comes (MusicService.mediaButtonSideLook): the guard's look once more, from a thread of its
+     * own, for a main thread that has not taken it by then. [SIDE_LOOK_BEFORE_LIMIT_MS] before Android's limit,
+     * counted as the guard counts ([guardDelayMs]: [sinceStartMs] of Android's time gone when the service saw the press,
+     * from now when that cannot be told), and never before the guard's own look.
+     *
+     * Issue #414 (0.13.5, a Xiaomi on Android 16): a play press with the app closed, the saved queue in the player a
+     * second later, and then nothing ran on the main thread until Android's 30 s were up. media3's play of that queue
+     * came at 30 s and the guard, due at 21 s, at 31 s: Android had closed the app. That is the second half of C2 in
+     * experiments/triage-1121/FGS-AUDIT.md. A process the phone freezes (C3 there) runs no thread at all.
+     */
+    fun sideLookDelayMs(sdk: Int, sinceStartMs: Long?): Long = maxOf(
+        guardDelayMs(sdk, held = false, sinceStartMs),
+        limitMs(sdk) - SIDE_LOOK_BEFORE_LIMIT_MS - (sinceStartMs ?: 0L).coerceAtLeast(0L),
+    )
+
+    /** How long before Android's limit the side look comes ([sideLookDelayMs]): room for its few calls to Android. */
+    const val SIDE_LOOK_BEFORE_LIMIT_MS = 2_000L
 
     /**
      * Whether the foreground is held at once, at the press. Before Android 12 with nothing in the

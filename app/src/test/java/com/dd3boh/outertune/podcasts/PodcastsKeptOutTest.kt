@@ -80,7 +80,12 @@ class PodcastsKeptOutTest {
         val recover = body(service, "private suspend fun recoverSong(")
         assertBefore(recover, "if (Unreleased.PODCASTS && (episode(mediaId, mediaMetadata) ||",
             "lastFmSimilar.ensure(", "listenBrainzSimilar.ensure(", "YouTube.next(", "YouTube.related(")
-        assertTrue(".filterNot { Unreleased.PODCASTS && it.isEpisode }" in recover)
+        // The related shelf goes through the rule a file's list goes through too (RelatedShelf), which leaves episodes
+        // out while the flag is on.
+        assertTrue("val related = RelatedShelf.kept(relatedPage.songs, mediaId, seedTitle)" in recover)
+        val shelf = File(sources, "utils/RelatedShelf.kt").readText()
+        assertTrue("episodesOut: Boolean = Unreleased.PODCASTS" in shelf)
+        assertTrue(".filterNot { episodesOut && it.isEpisode }" in shelf)
     }
 
     @Test
@@ -203,6 +208,8 @@ class PodcastsKeptOutTest {
                 "playback/MusicService.kt",
                 "playback/PlayerConnection.kt",
                 "playback/CastSession.kt",
+                // The related shelf a song's list is written from, a streamed song's or a file's: never an episode.
+                "utils/RelatedShelf.kt",
                 // What the listener does about an episode, shared, opened, put in the queue: noted nowhere.
                 "utils/ActivityLog.kt",
                 // Clear listen history: the player's copy of the episodes' places goes with the table's.

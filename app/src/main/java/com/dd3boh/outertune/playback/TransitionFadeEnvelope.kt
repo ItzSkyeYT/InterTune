@@ -20,6 +20,12 @@ import kotlin.math.sin
  * that fades. Being a function of the position and nothing else is what makes it safe: a pause, a
  * seek or a skip cannot leave the volume low, because the next reading starts again from wherever
  * the song now is.
+ *
+ * The fade in needs only the start, which every song has, so it never waits for the song's length.
+ * Only the fade out does, having no end to fade towards until the length is known. The fade in used
+ * to wait as well (#410): a song that began before the player knew its length played at full
+ * volume, and when the length came a moment later the volume fell back into the fade in from
+ * wherever the song had got to.
  */
 object TransitionFadeEnvelope {
 
@@ -63,15 +69,27 @@ object TransitionFadeEnvelope {
     /**
      * How long each fade actually lasts in a song [durationMs] long: the chosen length, but never
      * more than half the song, so a short interlude still reaches full volume between its two fades
-     * instead of peaking somewhere below it. Zero when the length is not known yet, because a song
-     * with no known end has nothing to fade towards, so it plays at full volume.
+     * instead of peaking somewhere below it. Zero when the length is not known yet (C.TIME_UNSET,
+     * or 0), because a song with no known end has nothing to fade out towards. The fade in needs no
+     * end: see [fadeInMs].
      */
     fun lengthMs(durationMs: Long, fadeMs: Long): Long =
         if (durationMs <= 0L || fadeMs <= 0L) 0L else min(fadeMs, durationMs / 2)
 
     /**
+     * How long the fade in lasts: [lengthMs] once the song's length is known, and the whole chosen
+     * length until then, since a fade in is measured from the start.
+     */
+    fun fadeInMs(durationMs: Long, fadeMs: Long): Long = when {
+        fadeMs <= 0L -> 0L
+        durationMs <= 0L -> fadeMs
+        else -> lengthMs(durationMs, fadeMs)
+    }
+
+    /**
      * The volume factor at [positionMs] into a song [durationMs] long. [fadeIn] and [fadeOut] say
-     * which ends fade; with neither, or with the length unknown, it is exactly 1.
+     * which ends fade; with neither it is exactly 1. With the length not known yet only the fade
+     * in applies, over the whole chosen length.
      */
     fun factor(
         positionMs: Long,
@@ -80,12 +98,13 @@ object TransitionFadeEnvelope {
         fadeIn: Boolean,
         fadeOut: Boolean,
     ): Float {
-        val length = lengthMs(durationMs, fadeMs)
-        if (length <= 0L || (!fadeIn && !fadeOut)) return 1f
-        val position = positionMs.coerceIn(0L, durationMs)
+        val inMs = if (fadeIn) fadeInMs(durationMs, fadeMs) else 0L
+        val outMs = if (fadeOut) lengthMs(durationMs, fadeMs) else 0L
+        if (inMs <= 0L && outMs <= 0L) return 1f
+        val position = within(positionMs, durationMs)
         var gain = 1f
-        if (fadeIn) gain = min(gain, quarterSine(position, length))
-        if (fadeOut) gain = min(gain, quarterSine(durationMs - position, length))
+        if (inMs > 0L) gain = min(gain, quarterSine(position, inMs))
+        if (outMs > 0L) gain = min(gain, quarterSine(durationMs - position, outMs))
         return quantise(gain)
     }
 
@@ -96,7 +115,9 @@ object TransitionFadeEnvelope {
      * playback speed, because the song's own clock runs that much faster than the wall clock. Null
      * when nothing will change until the player reports something, which it does for every seek,
      * queue change, new song, speed change, pause and play; that is what makes one long wait
-     * before a fade out safe to take instead of polling all the way through the song.
+     * before a fade out safe to take instead of polling all the way through the song. A song whose
+     * length is not known yet ticks through its fade in and then waits for its length, which comes
+     * with a change of the timeline.
      */
     fun nextCheckMs(
         positionMs: Long,
@@ -106,16 +127,19 @@ object TransitionFadeEnvelope {
         fadeOut: Boolean,
         speed: Float,
     ): Long? {
-        val length = lengthMs(durationMs, fadeMs)
+        val position = within(positionMs, durationMs)
+        if (fadeIn && position < fadeInMs(durationMs, fadeMs)) return TICK_MS
+        val length = if (fadeOut) lengthMs(durationMs, fadeMs) else 0L
         if (length <= 0L) return null
-        val position = positionMs.coerceIn(0L, durationMs)
-        if (fadeIn && position < length) return TICK_MS
-        if (!fadeOut) return null
         val untilFadeOut = durationMs - position - length
         if (untilFadeOut <= 0L) return TICK_MS
         val wallMs = if (speed > 0f) (untilFadeOut / speed).toLong() else untilFadeOut
         return wallMs.coerceAtLeast(TICK_MS)
     }
+
+    /** [positionMs] kept inside the song: never before its start, nor past its end once that is known. */
+    private fun within(positionMs: Long, durationMs: Long): Long =
+        if (durationMs > 0L) positionMs.coerceIn(0L, durationMs) else positionMs.coerceAtLeast(0L)
 
     /**
      * Whether there is a fade between one song and the song after it.
