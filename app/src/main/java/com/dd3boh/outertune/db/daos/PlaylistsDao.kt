@@ -26,6 +26,7 @@ import com.zionhuang.innertube.models.PlaylistItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.dd3boh.outertune.utils.LikedSync
 
 private const val TAG = "PlaylistsDao"
 
@@ -189,7 +190,7 @@ interface PlaylistsDao {
             isEditable = playlistItem.isEditable,
             // A cover chosen in the app stays; Automatic (nothing) takes YouTube's.
             thumbnailUrl = PlaylistCovers.keepOrRemote(playlistEntity.thumbnailUrl, playlistItem.thumbnail),
-            remoteSongCount = playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+            remoteSongCount = LikedSync.parseSongCount(playlistItem.songCountText),
             playEndpointParams = playlistItem.playEndpoint?.params,
             shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
             radioEndpointParams = playlistItem.radioEndpoint?.params
