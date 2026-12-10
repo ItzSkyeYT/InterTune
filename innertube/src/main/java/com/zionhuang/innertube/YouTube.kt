@@ -1013,8 +1013,12 @@ object YouTube {
         response.contents?.sectionListRenderer?.contents?.firstOrNull()?.musicDescriptionShelfRenderer?.description?.runs?.firstOrNull()?.text
     }
 
-    suspend fun related(endpoint: BrowseEndpoint): Result<RelatedPage> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, endpoint.browseId).body<BrowseResponse>()
+    /**
+     * [anonymous] asks as a visitor whatever [useLoginForBrowse] says, as [search] can: the related songs of a file on the
+     * phone's match (the app's LocalMatchWork), which are not the account's listening.
+     */
+    suspend fun related(endpoint: BrowseEndpoint, anonymous: Boolean = false): Result<RelatedPage> = runCatching {
+        val response = innerTube.browse(WEB_REMIX, endpoint.browseId, anonymous = anonymous).body<BrowseResponse>()
         val songs = mutableListOf<SongItem>()
         val otherPerformances = mutableListOf<SongItem>()
         val albums = mutableListOf<AlbumItem>()
