@@ -296,8 +296,10 @@ fun SearchBar(
     val (backAnimations) = rememberPreference(BackAnimationsKey, defaultValue = true)
     // Back is the player's while it is open over the search, as with every screen's own Back (ScreenBackHandler):
     // put in place after the player's, the search's took the first Back and closed a search hidden under the player.
+    // Only while the player takes Back: on its way down it leaves Back to what is under it (BottomSheet's isCollapsing,
+    // #31), and a search that stepped aside then too left a quick second Back to nobody: Android sent the app away.
     val player = LocalPlayerSheet.current
-    val playerOpen = player != null && !player.isCollapsed && !player.isDismissed
+    val playerOpen = player?.takesBack == true
     val takesBack = active && !playerOpen
 
     if (!backAnimations) {

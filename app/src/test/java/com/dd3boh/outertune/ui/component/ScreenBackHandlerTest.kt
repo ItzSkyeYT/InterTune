@@ -53,4 +53,18 @@ class ScreenBackHandlerTest {
         assertTrue("PredictiveBackHandler(enabled = takesBack)" in text)
         assertTrue("no handler of the search keeps the old rule", "enabled = active)" !in text)
     }
+
+    @Test
+    fun aPlayerOnItsWayDownLeavesBackToWhatIsUnderIt() {
+        // A player on its way down takes no Back (BottomSheet's isCollapsing, #31). Counted as open all the same, the
+        // search and the screens stepped aside too, and a quick second Back reached nobody: Android sent the app away
+        // (the 0.13.6 scan, 11 Dec 2026). They step aside only while the player itself takes Back.
+        for (name in listOf("ScreenBackHandler.kt", "SearchBar.kt")) {
+            val text = File("src/main/java/com/dd3boh/outertune/ui/component/$name").readText()
+            assertTrue(name, "val playerOpen = player?.takesBack == true" in text)
+            assertTrue(name, "!player.isCollapsed && !player.isDismissed" !in text)
+        }
+        val sheet = File("src/main/java/com/dd3boh/outertune/ui/component/BottomSheet.kt").readText()
+        assertTrue("get() = !isCollapsed && !isDismissed && !isCollapsing" in sheet)
+    }
 }
