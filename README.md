@@ -231,6 +231,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` ListenBrainz's playlists made for you on Home, and its picks in Discover\
 `[ ]` The player's background on one full-screen page, every style and its settings together\
 `[~]` Hide the status bar while the player is open, a switch in Look and feel\
+`[~]` Search your library for the music files on your phone only, and search your library when YouTube can't be reached\
 `[~]` Unison as a lyrics source, with its credit wherever the lyrics show ([#145](https://github.com/ItzSkyeYT/InterTune/issues/145))\
 `[ ]` Album and playlist pages redone: a big cover with its details under it, no cover beside each song, your likes and the most played songs marked, and the page in the cover's colours ([#289](https://github.com/ItzSkyeYT/InterTune/issues/289))
 
