@@ -330,6 +330,13 @@ fun LocalSearchScreen(
 internal fun searchOnlineLabel(barText: String): String = barText.trimEnd('…', '.', ' ', '\u00A0')
 
 /**
+ * The button that turns a failed search on YouTube Music to the library with the same words (FailedNote,
+ * Unreleased.LOCAL_FILES_SEARCH): the words the bar shows for the library's search, translated wherever the bar is,
+ * without their "…", as [searchOnlineLabel] has YouTube Music's.
+ */
+internal fun searchLibraryLabel(barText: String): String = searchOnlineLabel(barText)
+
+/**
  * Whether an empty search under [filter] says the song is not in the library: under All and Songs
  * only. Under Albums, Artists or Playlists it finds nothing for a song that is in the library ("c"
  * under Albums), and saying it is not there was untrue. Nor under On this phone ([onPhone],

@@ -41,8 +41,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,8 +98,10 @@ import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Whether the search pill begins with a back arrow, and not with a magnifier.
@@ -223,6 +227,25 @@ fun SearchBarContainer(
         }
     }
 
+    // Search library, tapped on a page of results that failed for want of a connection (FailedNote,
+    // Unreleased.LOCAL_FILES_SEARCH): the bar's own switch turned to the library, and kept so as a tap on it
+    // keeps it, the page's words in the bar, and the search opened on them once the bar is on the library, so it
+    // never shows YouTube's side for a moment first.
+    if (Unreleased.LOCAL_FILES_SEARCH) {
+        val failedPage = navBackStackEntry
+            ?.takeIf { it.destination.route == SearchFilters.ROUTE }
+            ?.let { entry -> hiltViewModel<OnlineSearchViewModel>(entry) }
+        val openSearch by rememberUpdatedState(onSearchActiveChange)
+        LaunchedEffect(failedPage) {
+            val page = failedPage ?: return@LaunchedEffect
+            page.libraryAsked.collect { _ ->
+                searchSource = SearchSource.LOCAL
+                onQueryChange(TextFieldValue(page.query, TextRange(page.query.length)))
+                withTimeoutOrNull(1_000) { snapshotFlow { searchSource }.first { it == SearchSource.LOCAL } }
+                openSearch(true)
+            }
+        }
+    }
 
     val shouldShowSearchBar = remember(searchActive, navBackStackEntry, navigationItems) {
         searchPillShown(searchActive, navBackStackEntry?.destination?.route, navigationItems)

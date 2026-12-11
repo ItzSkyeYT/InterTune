@@ -9,6 +9,7 @@ package com.dd3boh.outertune.ui.screens.search
 /**
  * Local files in the search (Unreleased.LOCAL_FILES_SEARCH, Chauuyyy's ask, his yes of 10 Dec 2026): when the library's
  * search shows On this phone and when it keeps to it, with no Android in them, so they are tested (LocalFilesSearchTest).
+ * When a failed search offers the library is WhyStopped.noConnection.
  */
 object LocalFilesSearch {
 

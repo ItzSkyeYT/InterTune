@@ -339,6 +339,9 @@ fun OnlineSearchResult(
                         onSignIn = { navController.navigate("login") },
                         onRetry = viewModel::retry,
                         region = false,
+                        // Search library beside Retry when it failed for want of a connection: the bar turns
+                        // to the library with these words (SearchBarContainer).
+                        onSearchLibrary = if (Unreleased.LOCAL_FILES_SEARCH) viewModel::searchLibrary else null,
                     )
                 } else {
                     ShimmerHost {

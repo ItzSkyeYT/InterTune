@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens.search
 
+import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.viewmodels.LocalFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,9 +16,9 @@ import java.io.File
 
 /**
  * Local files in the search, Chauuyyy's ask (his yes of 10 Dec 2026, for 0.14), behind Unreleased.LOCAL_FILES_SEARCH for
- * testers first: On this phone at the end of the library search's chips. The decisions are plain functions
- * (LocalFilesSearch); where a flag or a layout decides, the source is read, as ReleasedFlagsTest does. The queries are
- * PhoneSearchSqlTest's.
+ * testers first: On this phone at the end of the library search's chips, and Search library on a search on YouTube Music
+ * that failed for want of a connection. The decisions are plain functions (LocalFilesSearch, WhyStopped.noConnection);
+ * where a flag or a layout decides, the source is read, as ReleasedFlagsTest does. The queries are PhoneSearchSqlTest's.
  */
 class LocalFilesSearchTest {
 
@@ -45,7 +46,7 @@ class LocalFilesSearchTest {
     }
 
     @Test
-    fun `it is read by the library's search only, once where each thing is decided`() {
+    fun `it is read by the two searches only, once where each thing is decided`() {
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" }
             .associate { it.relativeTo(sources).path to read.findAll(code(it.readText())).count() }
@@ -56,6 +57,10 @@ class LocalFilesSearchTest {
                 "viewmodels/LocalSearchViewModel.kt" to 2,
                 // The chip.
                 "ui/screens/search/LocalSearchScreen.kt" to 1,
+                // The button, on a failed search.
+                "ui/screens/search/OnlineSearchResult.kt" to 1,
+                // The bar that answers it.
+                "ui/screens/search/SearchScreen.kt" to 1,
             ),
             readers,
         )
@@ -63,7 +68,8 @@ class LocalFilesSearchTest {
 
     @Test
     fun `each read is written as it was, with nothing added to it`() {
-        // Without the flag: nothing is looked up for the chip, the search asks what it always asked, and no chip.
+        // Without the flag: nothing is looked up for the chip, the search asks what it always asked, no chip, no button,
+        // and the bar listens for nothing.
         assertWritten(
             "viewmodels/LocalSearchViewModel.kt",
             "val phoneFiles: StateFlow<Boolean> = (if (Unreleased.LOCAL_FILES_SEARCH) database.hasPhoneSongs() else flowOf(false))",
@@ -76,6 +82,11 @@ class LocalFilesSearchTest {
             "ui/screens/search/LocalSearchScreen.kt",
             "trailing = if (LocalFilesSearch.chipOffered(Unreleased.LOCAL_FILES_SEARCH, phoneFiles)) (@Composable {",
         )
+        assertWritten(
+            "ui/screens/search/OnlineSearchResult.kt",
+            "onSearchLibrary = if (Unreleased.LOCAL_FILES_SEARCH) viewModel::searchLibrary else null,",
+        )
+        assertWritten("ui/screens/search/SearchScreen.kt", "if (Unreleased.LOCAL_FILES_SEARCH) {")
     }
 
     @Test
@@ -88,6 +99,19 @@ class LocalFilesSearchTest {
         // Lit before the last file left the library: gone from the row, it keeps the search to nothing.
         assertFalse(LocalFilesSearch.phoneOnly(flag = true, lit = true, phoneFiles = false))
         assertFalse(LocalFilesSearch.phoneOnly(flag = false, lit = true, phoneFiles = true))
+    }
+
+    @Test
+    fun `the library is offered where the search failed for want of a connection, and only there`() {
+        // No network: "No network connection" (LoadFailed), whatever the failure came to.
+        for (kind in listOf(null, WhyStopped.Kind.NO_ANSWER, WhyStopped.Kind.OTHER, WhyStopped.Kind.SIGN_IN_REFUSED)) {
+            assertTrue("$kind", WhyStopped.noConnection(kind, online = false))
+        }
+        // A network that doesn't get through to YouTube: "YouTube can't be reached".
+        assertTrue(WhyStopped.noConnection(WhyStopped.Kind.NO_ANSWER, online = true))
+        // YouTube answered: a sign-in it refused, or another error, is not the connection's doing.
+        assertFalse(WhyStopped.noConnection(WhyStopped.Kind.SIGN_IN_REFUSED, online = true))
+        assertFalse(WhyStopped.noConnection(WhyStopped.Kind.OTHER, online = true))
     }
 
     @Test
@@ -153,6 +177,67 @@ class LocalFilesSearchTest {
         assertTrue(chip, "label = { Text(stringResource(R.string.on_this_phone)) }," in chip)
         // A place, not a kind: the phone before the words.
         assertTrue(chip, "imageVector = Icons.Rounded.Smartphone," in chip)
+    }
+
+    @Test
+    fun `a search that failed for want of a connection offers the library beside Retry, in the bar's own words`() {
+        val note = codeAt("ui/component/WhyStoppedNote.kt")
+        val failed = note.substringAfter("fun FailedNote(").substringBefore("fun KeptAlbumNote(")
+        assertTrue(failed, "val library = onSearchLibrary?.takeIf { WhyStopped.noConnection(kind, online) }" in failed)
+        assertTrue(failed, "WhyStoppedNote(cause, onSignIn, onRetry, modifier, onProxy, margin, onSearchLibrary = library)" in failed)
+        assertTrue(failed, "null -> if (onRetry != null) LoadFailed(onRetry = onRetry, modifier = modifier, onSearchLibrary = library)" in failed)
+        // "YouTube can't be reached" has it after its own buttons; the sign-in's card never.
+        val card = note.substringAfter("fun WhyStoppedNote(").substringBefore("fun rememberSignedIn(")
+        val unreachable = card.substringAfter("Cause.UNREACHABLE -> NoteCard(").substringBefore("Cause.REGION ->")
+        val library = "if (onSearchLibrary != null) NoteButton(searchLibraryLabel(stringResource(R.string.search_library)), onSearchLibrary)"
+        assertTrue(unreachable, library in unreachable)
+        assertTrue(unreachable, unreachable.indexOf("NoteButton(stringResource(R.string.retry), onRetry)") in 0 until unreachable.indexOf(library))
+        assertFalse(card.substringAfter("Cause.SIGN_IN -> NoteCard(").substringBefore("Cause.UNREACHABLE ->").contains("onSearchLibrary"))
+        // "No network connection": Retry as it was, and the library's search beside it, with its picture, when offered.
+        val load = codeAt("ui/component/LoadFailed.kt").substringAfter("fun LoadFailed(")
+        assertTrue(load, "if (onSearchLibrary == null) {" in load)
+        val offered = load.substringAfter("} else {")
+        assertTrue(offered, "FlowRow(horizontalArrangement = Arrangement.Center) {" in offered)
+        assertTrue(offered, offered.indexOf("Text(stringResource(R.string.retry))") in 0 until offered.indexOf("TextButton(onClick = onSearchLibrary) {"))
+        assertTrue(offered, "imageVector = Icons.Rounded.LibraryMusic," in offered)
+        assertTrue(offered, "Text(searchLibraryLabel(stringResource(R.string.search_library)))" in offered)
+    }
+
+    @Test
+    fun `the button wears the words the bar shows for the library, translated wherever the bar is`() {
+        assertEquals("Search library", searchLibraryLabel("Search library…"))
+        assertEquals("Rechercher dans votre bibliothèque", searchLibraryLabel("Rechercher dans votre bibliothèque…"))
+        assertEquals("Søk gjennom biblioteket", searchLibraryLabel("Søk gjennom biblioteket …"))
+        val bar = Regex("""<string name="search_library">([^<]+)</string>""")
+        val labels = File("src/main/res").listFiles { f -> f.isDirectory && f.name.startsWith("values") }!!
+            .mapNotNull { File(it, "strings.xml").takeIf { f -> f.isFile } }
+            .mapNotNull { bar.find(it.readText())?.groupValues?.get(1) }
+        assertTrue(labels.size > 40)
+        for (label in labels) {
+            val button = searchLibraryLabel(label)
+            assertTrue(label, button.isNotBlank() && !button.endsWith("…") && !button.endsWith("."))
+        }
+    }
+
+    @Test
+    fun `Search library turns the bar to the library with the page's words, then opens it`() {
+        val model = codeAt("viewmodels/OnlineSearchViewModel.kt")
+        assertTrue("val libraryAsked = MutableSharedFlow<Unit>(extraBufferCapacity = 1)" in model)
+        assertTrue(model.substringAfter("fun searchLibrary() {").substringBefore("}").contains("libraryAsked.tryEmit(Unit)"))
+        val bar = codeAt("ui/screens/search/SearchScreen.kt")
+        val heard = bar.substringAfter("if (Unreleased.LOCAL_FILES_SEARCH) {").substringBefore("val shouldShowSearchBar")
+        // Over a page of results only, through its own model, the one its chips and Retry use.
+        assertTrue(heard, "?.takeIf { it.destination.route == SearchFilters.ROUTE }" in heard)
+        assertTrue(heard, "?.let { entry -> hiltViewModel<OnlineSearchViewModel>(entry) }" in heard)
+        val asked = heard.substringAfter("page.libraryAsked.collect { _ ->")
+        // The bar's own switch, kept as a tap on it keeps it; the words of the search that failed; opened last, once the
+        // bar is on the library, so YouTube's side never shows first.
+        val source = asked.indexOf("searchSource = SearchSource.LOCAL")
+        val words = asked.indexOf("onQueryChange(TextFieldValue(page.query, TextRange(page.query.length)))")
+        val waits = asked.indexOf("withTimeoutOrNull(1_000) { snapshotFlow { searchSource }.first { it == SearchSource.LOCAL } }")
+        val opens = asked.indexOf("openSearch(true)")
+        assertTrue(asked, source >= 0 && words > source && waits > words && opens > waits)
+        assertTrue(heard, "val openSearch by rememberUpdatedState(onSearchActiveChange)" in heard)
     }
 
     private val english = File("src/main/res/values/strings-ot.xml").readText()

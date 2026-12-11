@@ -105,6 +105,13 @@ object WhyStopped {
         else -> null
     }
 
+    /**
+     * Whether a failure of [kind] is for want of a connection: the phone has no network ([online] false), or YouTube gave
+     * no answer at all. A search that failed so offers the library's search for the same words, which needs neither
+     * (FailedNote, Unreleased.LOCAL_FILES_SEARCH).
+     */
+    fun noConnection(kind: Kind?, online: Boolean): Boolean = !online || kind == Kind.NO_ANSWER
+
     /** Signed in as the Account page has it: a cookie with SAPISID. */
     fun signedIn(cookie: String?): Boolean =
         !cookie.isNullOrEmpty() && runCatching { "SAPISID" in parseCookieString(cookie) }.getOrDefault(false)
