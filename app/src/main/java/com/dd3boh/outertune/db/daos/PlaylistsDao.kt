@@ -92,6 +92,11 @@ interface PlaylistsDao {
     @Query(LibrarySql.SEARCH_PLAYLISTS)
     fun searchPlaylists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
 
+    /** The library search under On this phone (Unreleased.LOCAL_FILES_SEARCH): playlists that hold a file on the phone. */
+    @Transaction
+    @Query(LibrarySql.SEARCH_PHONE_PLAYLISTS)
+    fun searchPhonePlaylists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
+
     @Transaction
     @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position")
     fun playlistSongs(playlistId: String): Flow<List<PlaylistSong>>

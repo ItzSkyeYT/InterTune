@@ -45,7 +45,12 @@ fun <E> ChipsRow(
     currentValue: E,
     onValueUpdate: (E) -> Unit,
     modifier: Modifier = Modifier,
-    isLoading: (E) -> Boolean = { false }
+    isLoading: (E) -> Boolean = { false },
+    /**
+     * A chip of another kind after these, in the same row and spacing, that the row's pick leaves alone: the library
+     * search's On this phone (Unreleased.LOCAL_FILES_SEARCH). Null, the row is as it always was.
+     */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -70,6 +75,11 @@ fun <E> ChipsRow(
                 }
             )
 
+            Spacer(Modifier.width(8.dp))
+        }
+
+        if (trailing != null) {
+            trailing()
             Spacer(Modifier.width(8.dp))
         }
     }

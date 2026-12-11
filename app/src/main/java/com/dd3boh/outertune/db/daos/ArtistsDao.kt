@@ -62,6 +62,15 @@ interface ArtistsDao {
     @Query(LibrarySql.SEARCH_ARTISTS)
     fun searchArtists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Artist>>
 
+    /** The library search under On this phone (Unreleased.LOCAL_FILES_SEARCH): artists with a file on the phone. */
+    @Query(LibrarySql.SEARCH_PHONE_ARTISTS)
+    fun searchPhoneArtists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Artist>>
+
+    /** The library search under On this phone (Unreleased.LOCAL_FILES_SEARCH): the files of artists by that name. */
+    @Transaction
+    @Query(LibrarySql.SEARCH_PHONE_ARTIST_SONGS)
+    fun searchPhoneArtistSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
+
     @Query("""
         SELECT 
             artist.*,

@@ -23,6 +23,7 @@ import com.dd3boh.outertune.utils.PageMemory
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -89,6 +90,12 @@ class OnlineSearchViewModel @Inject constructor(
 
     /** What each of those failures came to, for the page to say why (WhyStopped). */
     val failedKind = mutableStateMapOf<String, WhyStopped.Kind>()
+
+    /**
+     * Search library, tapped on this page's failure for want of a connection (Unreleased.LOCAL_FILES_SEARCH): the bar
+     * over the page hears it, turns to the library and opens with [query] (SearchBarContainer).
+     */
+    val libraryAsked = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     init {
         viewModelScope.launch {
@@ -263,6 +270,11 @@ class OnlineSearchViewModel @Inject constructor(
     fun retry() {
         val current = filter.value
         viewModelScope.launch { load(current) }
+    }
+
+    /** Search library, tapped on this page's failure: see [libraryAsked]. */
+    fun searchLibrary() {
+        libraryAsked.tryEmit(Unit)
     }
 
     companion object {
