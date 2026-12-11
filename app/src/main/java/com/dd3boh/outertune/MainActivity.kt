@@ -518,8 +518,8 @@ private const val NO_SONG_GRACE_MS = 2500L
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
 
-    /** When a tap on the bar or the rail last changed tab (SystemClock.uptimeMillis): see tabTapGoes. */
-    private var lastTabSwitchAt = 0L
+    /** When the page shown last changed (SystemClock.uptimeMillis), by a tap on a tab or any other way: see tabTapGoes. */
+    private var lastPageChangeAt = 0L
 
     /** Before Android 13 the app's language is ours to apply (AppLanguage); later the platform has done it. */
     override fun attachBaseContext(newBase: Context) {
@@ -1423,6 +1423,13 @@ class MainActivity : ComponentActivity() {
                     val listener = NavController.OnDestinationChangedListener { _, destination, _ -> ReportTrail.thisRun.screen(destination.route) }
                     navController.addOnDestinationChangedListener(listener)
                     onDispose { navController.removeOnDestinationChangedListener(listener) }
+                }
+                // Every change of page starts the tab guard's clock (tabTapGoes), not only a tap on a tab: a tab tapped
+                // while an album, an artist or Settings still slides in can meet the same destroyed entry (#425).
+                DisposableEffect(navController) {
+                    val changed = NavController.OnDestinationChangedListener { _, _, _ -> lastPageChangeAt = SystemClock.uptimeMillis() }
+                    navController.addOnDestinationChangedListener(changed)
+                    onDispose { navController.removeOnDestinationChangedListener(changed) }
                 }
 
                 /**
@@ -2525,7 +2532,11 @@ class MainActivity : ComponentActivity() {
                                             // No label at all when slim: an empty one still kept its room and
                                             // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
                                             label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
-                                            onClick = {
+                                            onClick = tap@{
+                                                // Another tab while the page shown still settles: the tap does nothing
+                                                // at all, to the player and the search either (tabTapGoes, #425).
+                                                val sameTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                                if (!sameTab && !tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastPageChangeAt)) return@tap
                                                 if (playerBottomSheetState.isExpanded) {
                                                     playerBottomSheetState.collapseSoft()
                                                 }
@@ -2540,7 +2551,7 @@ class MainActivity : ComponentActivity() {
                                                     searchActive = false
                                                 }
 
-                                                if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+                                                if (sameTab) {
                                                     searchQuery.value = TextFieldValue()
                                                     if (!searchActive) {
                                                         navBackStackEntry?.savedStateHandle?.set(
@@ -2548,8 +2559,8 @@ class MainActivity : ComponentActivity() {
                                                             true
                                                         )
                                                     }
-                                                } else if (tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastTabSwitchAt)) {
-                                                    lastTabSwitchAt = SystemClock.uptimeMillis()
+                                                } else {
+                                                    lastPageChangeAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
@@ -2633,7 +2644,11 @@ class MainActivity : ComponentActivity() {
                                             // No label at all when slim: an empty one still kept its room and
                                             // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
                                             label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
-                                            onClick = {
+                                            onClick = tap@{
+                                                // Another tab while the page shown still settles: the tap does nothing
+                                                // at all, to the player and the search either (tabTapGoes, #425).
+                                                val sameTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                                if (!sameTab && !tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastPageChangeAt)) return@tap
                                                 if (playerBottomSheetState.isExpanded) {
                                                     playerBottomSheetState.collapseSoft()
                                                 }
@@ -2647,7 +2662,7 @@ class MainActivity : ComponentActivity() {
                                                     searchActive = false
                                                 }
 
-                                                if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+                                                if (sameTab) {
                                                     searchQuery.value = TextFieldValue()
                                                     if (!searchActive) {
                                                         navBackStackEntry?.savedStateHandle?.set(
@@ -2655,8 +2670,8 @@ class MainActivity : ComponentActivity() {
                                                             true
                                                         )
                                                     }
-                                                } else if (tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastTabSwitchAt)) {
-                                                    lastTabSwitchAt = SystemClock.uptimeMillis()
+                                                } else {
+                                                    lastPageChangeAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
@@ -2980,12 +2995,13 @@ private fun TabLabel(text: String, names: SameTextSize) {
  * arrow at its top pops it, before anything is parked. If the tab then showing is the one
  * tapped, that is all there is to do.
  */
-/** The longest a tab change keeps the next tap on the bar waiting, should its page never settle: see [tabTapGoes]. */
+/** The longest a change of page keeps the next tap on a tab waiting, should the page never settle: see [tabTapGoes]. */
 internal const val TAB_SWITCH_HOLD_MS = 1_000L
 
 /**
- * Whether a tap on a tab of the bar or the rail may change tab now: not while the last change still animates, and
- * never held longer than [TAB_SWITCH_HOLD_MS] after it ([sinceSwitchMs]). Until the animation ends the page [shown] is
+ * Whether a tap on a tab of the bar or the rail may change tab now: not while the last change of page still animates
+ * (a tab's, or any other: an album opened, Back), and never held longer than [TAB_SWITCH_HOLD_MS] after it
+ * ([sinceSwitchMs]). A tap that may not does nothing at all. Until the animation ends the page [shown] is
  * short of the activity's own state ([host]): STARTED while the activity is RESUMED. Tabs saved and restored under a
  * running animation crashed inside navigation-compose's NavHost (#425, a Xiaomi on Android 17 after five quick taps on
  * the bar's three tabs: "You cannot access the NavBackStackEntry's ViewModels after the NavBackStackEntry is
