@@ -294,10 +294,15 @@ fun SearchBar(
     }
 
     val (backAnimations) = rememberPreference(BackAnimationsKey, defaultValue = true)
+    // Back is the player's while it is open over the search, as with every screen's own Back (ScreenBackHandler):
+    // put in place after the player's, the search's took the first Back and closed a search hidden under the player.
+    val player = LocalPlayerSheet.current
+    val playerOpen = player != null && !player.isCollapsed && !player.isDismissed
+    val takesBack = active && !playerOpen
 
     if (!backAnimations) {
-        BackHandler(enabled = active) { onActiveChange(false) }
-    } else PredictiveBackHandler(enabled = active) { progress ->
+        BackHandler(enabled = takesBack) { onActiveChange(false) }
+    } else PredictiveBackHandler(enabled = takesBack) { progress ->
         try {
             progress.collect { event ->
                 // Same decelerating curve as the player sheet, so the two gestures that close a
