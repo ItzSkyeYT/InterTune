@@ -3,6 +3,8 @@ package com.dd3boh.outertune.ui.menu
 import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Block
+import com.dd3boh.outertune.LocalAppScope
+import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.utils.ActivityLog
@@ -90,6 +92,8 @@ fun YouTubeSongMenu(
     val context = LocalContext.current
     val shareLink = rememberShareLink()
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = LocalSnackbarHostState.current
+    val appScope = LocalAppScope.current
     val downloadUtil = LocalDownloadUtil.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -202,6 +206,7 @@ fun YouTubeSongMenu(
             title = R.string.play_next
         ) {
             playerConnection.enqueueNext(song.toMediaItem())
+            sayPlaysNext(appScope, context, snackbarHostState, song.title)
             onDismiss()
         }
         GridMenuItem(
