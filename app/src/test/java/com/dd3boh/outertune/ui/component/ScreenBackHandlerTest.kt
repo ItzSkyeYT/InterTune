@@ -41,4 +41,16 @@ class ScreenBackHandlerTest {
         assertTrue("ScreenBackHandler does not read the player", "LocalPlayerSheet.current" in text)
         assertTrue("ScreenBackHandler does not step aside", "enabled && !playerOpen" in text)
     }
+
+    @Test
+    fun theOpenSearchStepsAsideWhileThePlayerIsOpenToo() {
+        // The search bar lives in ui/component, out of the screens walked above, and took the first Back under an
+        // open player: the hidden search closed and the player stayed open (11 Dec 2026, found reading for #418).
+        val text = File("src/main/java/com/dd3boh/outertune/ui/component/SearchBar.kt").readText()
+        assertTrue("the search bar does not read the player", "LocalPlayerSheet.current" in text)
+        assertTrue("val takesBack = active && !playerOpen" in text)
+        assertTrue("BackHandler(enabled = takesBack)" in text)
+        assertTrue("PredictiveBackHandler(enabled = takesBack)" in text)
+        assertTrue("no handler of the search keeps the old rule", "enabled = active)" !in text)
+    }
 }
