@@ -164,6 +164,8 @@ object ReportRelay {
     suspend fun send(build: String, device: String, report: String, title: String?, contact: String?, what: String? = null): Outcome =
         withContext(Dispatchers.IO) {
             if (!BuiltInKeys.official) return@withContext Outcome.Failed("not InterTune's own build")
+            // A debug build's stand-in for the site (FaultInjection, "The site knows the crash reported"): nothing goes out.
+            FaultInjection.siteAnswer()?.let { return@withContext outcome(202, it) }
             val json = body(build, device, report, title, contact, what)
             inTurn(AddressBook.current.report) { url ->
                 try {
