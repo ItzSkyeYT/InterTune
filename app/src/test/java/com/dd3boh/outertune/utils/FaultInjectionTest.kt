@@ -82,6 +82,18 @@ class FaultInjectionTest {
     }
 
     @Test
+    fun `a song made not available here fails in YouTube's words for a country, which the refusal note names`() {
+        FaultInjection.set(FaultInjection.Mode.SONG_NOT_HERE)
+        assertTrue(FaultInjection.callsGone("first"))
+        assertFalse(FaultInjection.callsGone("second"))
+        assertEquals(YouTubeRefusal.Kind.REGION, YouTubeRefusal.goneKind(FaultInjection.goneWords()))
+        FaultInjection.set(FaultInjection.Mode.SONG_GONE)
+        assertEquals("plain gone keeps today's words", YouTubeRefusal.Kind.UNAVAILABLE, YouTubeRefusal.goneKind(FaultInjection.goneWords()))
+        FaultInjection.set(FaultInjection.Mode.NONE)
+        assertTrue(source("playback/MusicService.kt").contains("Result.failure(YTPlayerUtils.SongUnavailable(FaultInjection.goneWords()))"))
+    }
+
+    @Test
     fun `with the switch off nothing can be set and nothing hangs`() {
         FaultInjection.enabled = false
         FaultInjection.set(FaultInjection.Mode.PLAYER_HANGS_VISIONOS)
