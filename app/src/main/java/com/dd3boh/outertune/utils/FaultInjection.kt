@@ -56,6 +56,7 @@ object FaultInjection {
         STREAM_STOPS("The stream stops after 1 MB, once"),
         STREAM_403("The stream gets 403 after 1 MB"),
         SONG_GONE("The next song fetched is gone from YouTube"),
+        SONG_NOT_HERE("The next song fetched isn't available in your country"),
         TURNED_AWAY("YouTube turns the connection away"),
         NOT_AUDIO("The stream answers with a page, not audio"),
         FIRST_NODE_SILENT("The stream's own server gives no answer"),
@@ -104,13 +105,21 @@ object FaultInjection {
     }
 
     /**
+     * YouTube's words for the song [callsGone] fails: gone, or, with [Mode.SONG_NOT_HERE], not offered in this country,
+     * which the player's refusal note (Unreleased.REFUSALS_SAY_WHY) names with its own words and no report button.
+     */
+    fun goneWords(): String =
+        if (mode == Mode.SONG_NOT_HERE) "The uploader has not made this video available in your country (fault injection)"
+        else "This video is not available (fault injection)"
+
+    /**
      * Whether the player's fetch of [videoId] fails as a song every client calls gone
      * ([Mode.SONG_GONE]): the first song whose stream is fetched once the mode is on, and from
      * then on that one only, so that a queue can be played up to it and past it, as past a real
      * one (issue #82, GoneSkip). Put a song next with Play next after choosing the mode.
      */
     fun callsGone(videoId: String): Boolean {
-        if (!enabled || mode != Mode.SONG_GONE) return false
+        if (!enabled || (mode != Mode.SONG_GONE && mode != Mode.SONG_NOT_HERE)) return false
         val first = synchronized(this) { gone ?: videoId.also { gone = it } }
         if (first == videoId) Log.w(TAG, "fault injection: $videoId is called gone")
         return first == videoId
