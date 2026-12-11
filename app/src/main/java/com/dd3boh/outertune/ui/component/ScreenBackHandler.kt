@@ -17,7 +17,9 @@ import androidx.compose.runtime.Composable
  */
 @Composable
 fun ScreenBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
+    // Only while the player takes Back: on its way down it leaves Back to the screen (BottomSheet's isCollapsing, #31);
+    // a screen that stepped aside then too left a quick second Back to nobody, and Android sent the app away.
     val player = LocalPlayerSheet.current
-    val playerOpen = player != null && !player.isCollapsed && !player.isDismissed
+    val playerOpen = player?.takesBack == true
     BackHandler(enabled = enabled && !playerOpen, onBack = onBack)
 }
