@@ -244,6 +244,8 @@ fun ProblemReportDialog(
     when (val done = outcome) {
         is ReportRelay.Outcome.Sent -> return SentDialog(done, onDismiss)
         ReportRelay.Outcome.Held -> return HeldDialog(onDismiss)
+        // The site holds a crash as known only from the crash page ("Crash: " titles); here, only held.
+        is ReportRelay.Outcome.Known -> return HeldDialog(onDismiss)
         else -> Unit
     }
 

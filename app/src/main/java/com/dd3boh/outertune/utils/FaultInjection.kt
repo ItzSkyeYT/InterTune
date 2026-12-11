@@ -61,6 +61,7 @@ object FaultInjection {
         FIRST_NODE_SILENT("The stream's own server gives no answer"),
         EVERY_NODE_SILENT("No server of the stream gives an answer"),
         DECODER_DIES("The Opus decoder dies 15 s into a song"),
+        SITE_KNOWS_CRASH("The site knows the crash reported, fixed in the next version"),
     }
 
     /** Where an interceptor sits. */
@@ -353,6 +354,25 @@ object FaultInjection {
         override fun needsReconfiguration(): Boolean = real.needsReconfiguration()
         @RequiresApi(26)
         override fun getMetrics(): PersistableBundle = real.metrics
+    }
+
+    /**
+     * The site's answer to a report while [Mode.SITE_KNOWS_CRASH] is on, given in place of sending anything: held, as a
+     * crash it knows (issue #414) fixed in the version after this one ([nextVersion]), so the crash page's update note
+     * can be seen with no report filed. Null otherwise, and always in a release build.
+     */
+    fun siteAnswer(): String? =
+        if (enabled && mode == Mode.SITE_KNOWS_CRASH) {
+            """{"held":true,"known":{"issue":414,"fixedIn":"${nextVersion(BuildConfig.VERSION_NAME)}"}}"""
+        } else {
+            null
+        }
+
+    /** The version after [name] by its numbers, its last part plus one: "0.13.6" for "0.13.5" or "0.13.5-debug". */
+    internal fun nextVersion(name: String): String {
+        val parts = Regex("""^\d{1,4}(\.\d{1,4}){0,3}""").find(name.trim())?.value?.split('.')?.map { it.toInt() }
+            ?: return "999.0"
+        return (parts.dropLast(1) + (parts.last() + 1)).joinToString(".")
     }
 
     /**

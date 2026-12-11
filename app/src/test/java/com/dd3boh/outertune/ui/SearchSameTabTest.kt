@@ -23,9 +23,12 @@ class SearchSameTabTest {
 
     @Test
     fun `both tab bars clear the words on a tap on the tab that is showing`() {
-        val sameTab = """if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+        // The tab showing is read once, at the top of the tap, before the guard that may refuse another tab (#425).
+        val isShowing = "val sameTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true"
+        val clears = """if (sameTab) {
                                                     searchQuery.value = TextFieldValue()"""
-        assertEquals("the bottom bar and the side rail", 2, main.split(sameTab).size - 1)
+        assertEquals("the bottom bar and the side rail", 2, main.split(isShowing).size - 1)
+        assertEquals("the bottom bar and the side rail", 2, main.split(clears).size - 1)
         // The words the tabs clear are the bar's own: held beside searchActive and handed to it, and the
         // tap clears them itself, at once. The count the bar used to read for it was read again by every
         // new composition of the bar.

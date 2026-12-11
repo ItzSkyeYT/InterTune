@@ -135,6 +135,16 @@ class NotificationButtonsEditorTest {
     }
 
     @Test
+    fun `the editor scrolls inside the dialog, so every button can be reached on a phone on its side`() {
+        // The 0.13.6 testers: in landscape Not shown's names were cut in half and a fifth button was out of reach.
+        assertTrue(dialog.contains("modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())"))
+        // Places are read in the window and taken at the lift, so a scrolled editor drops where the finger is.
+        val editor = File(folder, "ui/screens/settings/fragments/NotificationButtonsEditor.kt").readText()
+        assertTrue(editor.contains("boxesAtLift.putAll(boxBounds)"))
+        assertTrue(editor.contains("fun inWindow(local: Offset): Offset? = editor[0]?.takeIf { it.isAttached }?.localToRoot(local)"))
+    }
+
+    @Test
     fun `no word is written in the code, each is in English and French`() {
         for (text in listOf(editor, dialog)) {
             assertFalse(Regex("""text = "[^"]""").containsMatchIn(text))

@@ -56,6 +56,19 @@ class CrashNewerTest {
     }
 
     @Test
+    fun `a crash the site knows asks for the update in the note's words, and is not offered again`() {
+        val dialog = source("ui/component/CrashReportDialog.kt")
+        assertTrue(dialog.contains("is ReportRelay.Outcome.Known -> return KnownCrashDialog(done, fromFdroid) { outcome = null; forget() }"))
+        val page = dialog.substringAfter("internal fun KnownCrashDialog(").substringBefore("\n}\n")
+        assertTrue(page.contains("stringResource(R.string.crash_newer_title, known.fixedIn)"))
+        assertTrue(page.contains("stringResource(R.string.crash_newer_body)"))
+        assertTrue(page.contains("R.string.update_prompt_fdroid else R.string.crash_newer_update"))
+        assertTrue("the same way to the update as the note's", page.contains("openUpdate(context, fromFdroid)"))
+        // Report a problem never names a version: the site holds a crash as known from the crash page only.
+        assertTrue(source("ui/component/ProblemReportDialog.kt").contains("is ReportRelay.Outcome.Known -> return HeldDialog(onDismiss)"))
+    }
+
+    @Test
     fun `the words are open to translators in English and written in French`() {
         val en = File("src/main/res/values/strings-ot.xml").readText()
         val fr = File("src/main/res/values-fr/strings-ot.xml").readText()

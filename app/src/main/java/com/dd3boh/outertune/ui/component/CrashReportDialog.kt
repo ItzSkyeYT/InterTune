@@ -8,6 +8,7 @@ package com.dd3boh.outertune.ui.component
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -112,6 +114,8 @@ fun CrashReportDialog() {
     when (val done = outcome) {
         is ReportRelay.Outcome.Sent -> return SentDialog(done) { outcome = null; forget() }
         ReportRelay.Outcome.Held -> return HeldDialog { outcome = null; forget() }
+        // Fixed in a version that is out: nothing was filed, and the crash is not offered again.
+        is ReportRelay.Outcome.Known -> return KnownCrashDialog(done, fromFdroid) { outcome = null; forget() }
         else -> Unit
     }
     val text = report ?: return
@@ -152,16 +156,7 @@ fun CrashReportDialog() {
                         margin = 0.dp,
                     ) {
                         NoteButton(stringResource(if (fromFdroid) R.string.update_prompt_fdroid else R.string.crash_newer_update)) {
-                            if (fromFdroid) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, fdroidPageUrl(context.packageName).toUri())
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            } else {
-                                SettingJump.go(SETTINGS_INDEX.first { it.title == R.string.check_for_update }.jump())
-                            }
+                            openUpdate(context, fromFdroid)
                             // Update first, report if it comes back: this crash is not offered again.
                             forget()
                         }
@@ -257,6 +252,41 @@ fun CrashReportDialog() {
             }
         },
     )
+}
+
+/**
+ * The site knew this crash, and the version that fixes it is out ([ReportRelay.Outcome.Known]): nothing was filed.
+ * The page says what the crash page's own note says when the update check found that version, with the same button.
+ */
+@Composable
+internal fun KnownCrashDialog(known: ReportRelay.Outcome.Known, fromFdroid: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Update, contentDescription = null) },
+        title = { Text(stringResource(R.string.crash_newer_title, known.fixedIn)) },
+        text = { Text(stringResource(R.string.crash_newer_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                openUpdate(context, fromFdroid)
+                onDismiss()
+            }) { Text(stringResource(if (fromFdroid) R.string.update_prompt_fdroid else R.string.crash_newer_update)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.problem_report_close)) } },
+    )
+}
+
+/** Where this install updates: its F-Droid page, or the Updates page in the settings. */
+private fun openUpdate(context: Context, fromFdroid: Boolean) {
+    if (fromFdroid) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, fdroidPageUrl(context.packageName).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    } else {
+        SettingJump.go(SETTINGS_INDEX.first { it.title == R.string.check_for_update }.jump())
+    }
 }
 
 /**

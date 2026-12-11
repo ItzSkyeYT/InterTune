@@ -48,16 +48,30 @@ class TabTapWhileSwitchingTest {
     }
 
     @Test
-    fun `the bar and the rail both wait, before the tap touches the search, and note the change`() {
-        val tap = """} else if (tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastTabSwitchAt)) {
-                                                    lastTabSwitchAt = SystemClock.uptimeMillis()
+    fun `the bar and the rail both wait, before the tap touches the player or the search, and note the change`() {
+        val guard = """val sameTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                                if (!sameTab && !tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastPageChangeAt)) return@tap"""
+        val goes = """} else {
+                                                    lastPageChangeAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)"""
         val bar = main.substringAfter("val navbar: @Composable").substringBefore("fun navRail(")
         val rail = main.substringAfter("fun navRail(").substringBefore("val bottomSheetMenu")
-        assertEquals("the bottom bar", 1, bar.split(tap).size - 1)
-        assertEquals("the side rail", 1, rail.split(tap).size - 1)
-        assertTrue("private var lastTabSwitchAt = 0L" in main)
+        for ((name, tabs) in listOf("the bottom bar" to bar, "the side rail" to rail)) {
+            assertEquals(name, 1, tabs.split(guard).size - 1)
+            assertEquals(name, 1, tabs.split(goes).size - 1)
+            // A refused tap does nothing at all: the guard comes before the player is lowered and the search closed.
+            assertTrue(name, tabs.indexOf(guard) < tabs.indexOf("playerBottomSheetState.collapseSoft()"))
+            assertTrue(name, tabs.indexOf(guard) < tabs.indexOf("val searchWasOpen = searchActive"))
+        }
+        assertTrue("private var lastPageChangeAt = 0L" in main)
+    }
+
+    @Test
+    fun `every change of page starts the clock, not only a tab's`() {
+        // A tab tapped while an album, an artist or Settings still slides in (the 0.13.6 scan, 11 Dec 2026).
+        assertTrue("NavController.OnDestinationChangedListener { _, _, _ -> lastPageChangeAt = SystemClock.uptimeMillis() }" in main)
+        assertTrue("navController.removeOnDestinationChangedListener(changed)" in main)
     }
 
     @Test

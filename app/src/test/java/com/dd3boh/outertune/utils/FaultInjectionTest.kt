@@ -17,9 +17,11 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.decoder.CryptoInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import com.dd3boh.outertune.BuildConfig
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -231,5 +233,28 @@ class FaultInjectionTest {
         val service = source("playback/MusicService.kt")
         val wrapped = Regex("""override fun getCodecAdapterFactory\(\): MediaCodecAdapter\.Factory =\s+super\.getCodecAdapterFactory\(\)\.let \{ if \(FaultInjection\.enabled\) FaultInjection\.codecs\(it\) else it \}""")
         assertEquals("both of the service's renderer factories", 2, wrapped.findAll(service).count())
+    }
+
+    @Test
+    fun `the site that knows the crash answers in place of sending, and only in a debug build`() {
+        assertNull(FaultInjection.siteAnswer())
+        FaultInjection.set(FaultInjection.Mode.SITE_KNOWS_CRASH)
+        val answer = FaultInjection.siteAnswer()!!
+        val next = FaultInjection.nextVersion(BuildConfig.VERSION_NAME)
+        assertEquals(ReportRelay.Outcome.Known(414, next), ReportRelay.outcome(202, answer))
+        // Given before the relays are tried: nothing reaches the site while the mode is on.
+        val send = source("utils/ReportRelay.kt").substringAfter("suspend fun send(")
+        assertTrue(send.indexOf("FaultInjection.siteAnswer()") in 0 until send.indexOf("inTurn(AddressBook.current.report)"))
+        FaultInjection.enabled = false
+        assertNull(FaultInjection.siteAnswer())
+    }
+
+    @Test
+    fun `the next version is the last part plus one`() {
+        assertEquals("0.13.6", FaultInjection.nextVersion("0.13.5"))
+        assertEquals("0.13.6", FaultInjection.nextVersion("0.13.5-debug"))
+        assertEquals("0.13.7", FaultInjection.nextVersion("0.13.6-preview.20261211.1300"))
+        assertEquals("0.15", FaultInjection.nextVersion("0.14"))
+        assertEquals("999.0", FaultInjection.nextVersion("dev"))
     }
 }

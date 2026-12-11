@@ -8,6 +8,8 @@ package com.dd3boh.outertune.ui.screens.settings.fragments
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryAdd
@@ -113,7 +115,10 @@ fun ColumnScope.MediaControlButtonsFrag() {
                 onLayoutChange = { row = it },
                 name = { rowButtonLabel(it) },
                 icon = { rememberVectorPainter(rowButtonIcon(it)) },
-                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
+                // The body scrolls in what the dialog leaves it: a phone on its side cut Not shown's names in half and
+                // put a fifth button out of reach (the 0.13.6 testers). The editor reads every place in the window and
+                // takes them at the lift, and a held button's drag is its own, so a scroll moves nothing under it.
+                modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp),
             )
         }
     }
