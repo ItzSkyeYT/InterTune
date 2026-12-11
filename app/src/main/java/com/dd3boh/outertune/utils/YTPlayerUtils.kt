@@ -1794,6 +1794,9 @@ object YTPlayerUtils {
         // What each client asked gave, for StreamOrder to remember. A client the network never
         // reached, or whose url could not be checked, is left out: nothing was learned of it.
         val asked = mutableListOf<StreamOrder.Asked>()
+        // The main client's refusal in words not read, and where in [asked] it goes should it be a strike: see
+        // StreamOrder.songsOwnRefusal, decided in chainDone once the clients asked in English have spoken.
+        var mainHeld: Pair<Int, StreamOrder.Asked>? = null
         // A check that did not answer, and the first VISIONOS address it left unchecked: see
         // StreamCheck.verdict and the end of the loop.
         var checkUnanswered = false
@@ -1821,6 +1824,11 @@ object YTPlayerUtils {
             lastStreamClient = lastClient?.let { label(it) }
             lastStreamTrail = trail.joinToString(", ")
             Log.d(TAG, "[$videoId] chain: $lastStreamTrail")
+            mainHeld?.let { (at, held) ->
+                if (StreamOrder.songsOwnRefusal(fallbackSaid)) Log.d(TAG, "[$videoId] ${held.client}: the song's own refusal, no strike")
+                else asked.add(at.coerceAtMost(asked.size), held)
+                mainHeld = null
+            }
             // Not the experiment's client: remembered, it would be looked for in a chain that
             // does not have it once the switch is off again.
             rememberAsked(if (trial == null) asked else asked.filterNot { it.client == label(trial) })
@@ -2025,7 +2033,13 @@ object YTPlayerUtils {
             // A song YouTube calls gone, region locked or age gated says nothing of the client:
             // no strike. See StreamOrder.strikes.
             if (streamPlayerResponse != null && !beforeGone && StreamOrder.strikes(streamPlayerResponse?.playabilityStatus?.reason)) {
-                asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
+                val struck = StreamOrder.Asked(clientLabel, worked = false, asAccount)
+                // The main client answers in the app's language (hlOverride above), whose words for a song that is gone
+                // StreamOrder.strikes does not read: a refusal of the song (UNPLAYABLE, ERROR) is held until the clients
+                // asked in English have answered (#420: ANDROID_VR rested with 97 strikes, one per Premium-only song,
+                // refused in French). A sign-in asked for (the bot check above all) is the client's: a strike at once.
+                if (isMain && StreamOrder.mayBeTheSongs(streamPlayerResponse?.playabilityStatus)) mainHeld = asked.size to struck
+                else asked += struck
             }
             // A sign-in asked for in words other than the bot check's: the song's, should the walk
             // end as a private song. See privateSong after the loop.

@@ -2328,10 +2328,10 @@ class ChainWalkTest {
     /** How far YouTube serves [ciphered256] with a token it does not take: 70 s of its 200. */
     private val servedFor70s = 70L * 6_400_000 / 200
 
-    private fun premiumSongWithTheAccount(headOf: (String) -> Int?) = Script(
+    private fun premiumSongWithTheAccount(mainSays: PlayerResponse = premiumOnly, headOf: (String) -> Int?) = Script(
         says = mapOf(
             "VISIONOS" to listOf(premiumOnly),
-            "ANDROID_VR" to listOf(premiumOnly),
+            "ANDROID_VR" to listOf(mainSays),
             "IOS" to listOf(premiumOnly),
             "WEB_REMIX" to listOf(ciphered256()),
             "ANDROID_VR as a new visitor" to listOf(refused(premiumWords, status = "UNPLAYABLE", carrying = newVisitor)),
@@ -2383,6 +2383,24 @@ class ChainWalkTest {
             "VISIONOS UNPLAYABLE, ANDROID_VR UNPLAYABLE, IOS UNPLAYABLE, WEB_REMIX (account) OK, HEAD 403 with no token, after 6 s",
             YTPlayerUtils.lastStreamTrail,
         )
+    }
+
+    @Test
+    fun `the main client refusing a Premium-only song in the phone's language is no strike`() {
+        // ANDROID_VR is asked in the app's language: its "Premium only" came in French, which the strike rule
+        // does not read, and every such song gave it one (97 in #420's log). The clients asked in English
+        // said why, so it is the song's refusal.
+        remembering("VISIONOS", "ANDROID_VR")
+        signedIn()
+        val inFrench = refused("Cette vidéo n'est disponible que pour les membres Music Premium", status = "UNPLAYABLE")
+        val script = premiumSongWithTheAccount(mainSays = inFrench) { url -> if ("&pot=${Script.SESSION_TOKEN}&" in url) 200 else 403 }
+        script.readsAt = { url, from -> if ("&pot=${Script.SESSION_TOKEN}&" in url || from + 16 <= servedFor70s) 206 else 403 }
+        val before = YTPlayerUtils.streamMemory.strikes["ANDROID_VR"]
+        val data = walk(script).getOrThrow()
+
+        assertTrue(data.validated)
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty(), "ANDROID_VR UNPLAYABLE" in YTPlayerUtils.lastStreamTrail.orEmpty())
+        assertEquals("no new strike for the song's own refusal", before, YTPlayerUtils.streamMemory.strikes["ANDROID_VR"])
     }
 
     @Test
