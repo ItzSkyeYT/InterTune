@@ -106,10 +106,17 @@ class LibrarySearchTest {
         val model = File("src/main/java/com/dd3boh/outertune/viewmodels/LocalSearchViewModel.kt").readText()
         assertTrue(model.contains("val preview = LibrarySearch.limit(query, PREVIEW_SIZE)"))
         assertTrue(model.contains("val listed = LibrarySearch.limit(query, Int.MAX_VALUE)"))
-        val asks = Regex("""found\((\w+), ([\w.]+)\) \{ term, n -> database\.search\w+\(term, n\) \}""").findAll(model)
+        val asks = Regex("""found\((\w+), ([\w.]+), searches\.\w+\)""").findAll(model)
             .map { it.groupValues[1] + ", " + it.groupValues[2] }.toList()
         assertEquals("the overview's five, the chips' five", 10, asks.size)
         for (ask in asks) assertTrue(ask, ask == "preview, PREVIEW_SIZE" || ask == "listed, Int.MAX_VALUE")
+        // Each search, the library's and On this phone's (Unreleased.LOCAL_FILES_SEARCH), asks the database with the
+        // limit it is handed, and none with one of its own.
+        assertEquals(
+            "the library's five, On this phone's five",
+            10,
+            Regex("""\{ term, n -> database\.search\w+\(term, n\) \}""").findAll(model).count(),
+        )
         // Words apart, the phrase as typed is asked too with one word's limit: a two-word artist's songs come whole.
         assertTrue(model.contains("asked.map { search(it, perWord) } + search(query.trim(), phrase)"))
     }
@@ -128,7 +135,8 @@ class LibrarySearchTest {
         val model = File("src/main/java/com/dd3boh/outertune/viewmodels/LocalSearchViewModel.kt").readText()
         val flowOn = model.indexOf(".flowOn(Dispatchers.Default)")
         assertTrue(flowOn > model.indexOf("LibrarySearch.order(query, items"))
-        assertTrue(flowOn in 0 until model.indexOf(".stateIn(viewModelScope"))
+        // The result's own stateIn: On this phone's offer has one of its own before it (Unreleased.LOCAL_FILES_SEARCH).
+        assertTrue(flowOn in 0 until model.indexOf(".stateIn(viewModelScope, SharingStarted.Lazily, LocalSearchResult("))
     }
 
     @Test
@@ -192,7 +200,8 @@ class LibrarySearchTest {
         }
         val screen = File("src/main/java/com/dd3boh/outertune/ui/screens/search/LocalSearchScreen.kt").readText()
         val empty = screen.substringAfter("key = \"no_result\"").substringBefore("LazyColumnScrollbar(")
-        val line = empty.substringAfter("if (saysNotInLibrary(result.filter)) {").substringBefore("}")
+        // Not under On this phone either (LocalFilesSearchTest): the result's own, so the line goes with what it found.
+        val line = empty.substringAfter("if (saysNotInLibrary(result.filter, result.onPhone)) {", "").substringBefore("}")
         assertTrue("the line is the one under that test", line.contains("text = stringResource(R.string.library_search_none),"))
         assertEquals(1, Regex("""R\.string\.library_search_none""").findAll(empty).count())
         // The button stays under every chip.

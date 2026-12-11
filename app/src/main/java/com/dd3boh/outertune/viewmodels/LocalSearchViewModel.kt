@@ -3,6 +3,7 @@ package com.dd3boh.outertune.viewmodels
 import com.dd3boh.outertune.models.withoutBlocked
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.db.entities.Artist
@@ -10,12 +11,14 @@ import com.dd3boh.outertune.db.entities.LocalItem
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.search.LibrarySearch
+import com.dd3boh.outertune.ui.screens.search.LocalFilesSearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -32,12 +35,41 @@ class LocalSearchViewModel @Inject constructor(
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(LocalFilter.ALL)
 
-    val result = combine(query, filter) { query, filter ->
-        query to filter
-    }.flatMapLatest { (query, filter) ->
+    /** On this phone lit, at the end of the chips (Unreleased.LOCAL_FILES_SEARCH). Kept while the app runs, as the kind is. */
+    val onPhone = MutableStateFlow(false)
+
+    /**
+     * Whether the library holds a music file of the phone, for On this phone to be offered at all (LocalFilesSearch).
+     * Never asked without the flag.
+     */
+    val phoneFiles: StateFlow<Boolean> = (if (Unreleased.LOCAL_FILES_SEARCH) database.hasPhoneSongs() else flowOf(false))
+        .stateIn(viewModelScope, SharingStarted.Lazily, false)
+
+    /** The library's five searches. */
+    private val inLibrary = Searches(
+        songs = { term, n -> database.searchSongs(term, n) },
+        albums = { term, n -> database.searchAlbums(term, n) },
+        artists = { term, n -> database.searchArtists(term, n) },
+        artistSongs = { term, n -> database.searchArtistSongs(term, n) },
+        playlists = { term, n -> database.searchPlaylists(term, n) },
+    )
+
+    /** The same five under On this phone: the files on the phone, and the albums, artists and playlists that hold one. */
+    private val onThePhone = Searches(
+        songs = { term, n -> database.searchPhoneSongs(term, n) },
+        albums = { term, n -> database.searchPhoneAlbums(term, n) },
+        artists = { term, n -> database.searchPhoneArtists(term, n) },
+        artistSongs = { term, n -> database.searchPhoneArtistSongs(term, n) },
+        playlists = { term, n -> database.searchPhonePlaylists(term, n) },
+    )
+
+    val result = combine(query, filter, onPhone, phoneFiles) { query, filter, lit, files ->
+        Triple(query, filter, LocalFilesSearch.phoneOnly(Unreleased.LOCAL_FILES_SEARCH, lit, files))
+    }.flatMapLatest { (query, filter, phoneOnly) ->
         if (query.isEmpty()) {
-            flowOf(LocalSearchResult("", filter, emptyMap()))
+            flowOf(LocalSearchResult("", filter, emptyMap(), phoneOnly))
         } else {
+            val searches = if (phoneOnly) onThePhone else inLibrary
             // Several words are looked for apart (LibrarySearch): each asked of the database, the best
             // few hundred rows of each, and only what has every word kept, so the overview cuts them
             // short here. Lone letters are asked together, as typed, like one word.
@@ -52,25 +84,25 @@ class LocalSearchViewModel @Inject constructor(
                 else combine(asked.map { search(it, perWord) } + search(query.trim(), phrase)) { lists -> lists.flatMap { it } }
             when (filter) {
                 LocalFilter.ALL -> combine(
-                    found(preview, PREVIEW_SIZE) { term, n -> database.searchSongs(term, n) },
-                    found(preview, PREVIEW_SIZE) { term, n -> database.searchAlbums(term, n) },
-                    found(preview, PREVIEW_SIZE) { term, n -> database.searchArtists(term, n) },
-                    found(preview, PREVIEW_SIZE) { term, n -> database.searchArtistSongs(term, n) },
-                    found(preview, PREVIEW_SIZE) { term, n -> database.searchPlaylists(term, n) },
+                    found(preview, PREVIEW_SIZE, searches.songs),
+                    found(preview, PREVIEW_SIZE, searches.albums),
+                    found(preview, PREVIEW_SIZE, searches.artists),
+                    found(preview, PREVIEW_SIZE, searches.artistSongs),
+                    found(preview, PREVIEW_SIZE, searches.playlists),
                 ) { songs, albums, artists, artistSongs, playlists ->
                     val list = songs + albums + artists + artistSongs + playlists
                     list.distinctBy { it.id }
                 }
                 LocalFilter.SONG -> combine(
-                    found(listed, Int.MAX_VALUE) { term, n -> database.searchSongs(term, n) },
-                    found(listed, Int.MAX_VALUE) { term, n -> database.searchArtistSongs(term, n) },
+                    found(listed, Int.MAX_VALUE, searches.songs),
+                    found(listed, Int.MAX_VALUE, searches.artistSongs),
                 ) { songs, artistSongs ->
                     val list = songs + artistSongs
                     list.distinctBy { it.id }
                 }
-                LocalFilter.ALBUM -> found(listed, Int.MAX_VALUE) { term, n -> database.searchAlbums(term, n) }.map { list -> list.distinctBy { it.id } }
-                LocalFilter.ARTIST -> found(listed, Int.MAX_VALUE) { term, n -> database.searchArtists(term, n) }.map { list -> list.distinctBy { it.id } }
-                LocalFilter.PLAYLIST -> found(listed, Int.MAX_VALUE) { term, n -> database.searchPlaylists(term, n) }.map { list -> list.distinctBy { it.id } }
+                LocalFilter.ALBUM -> found(listed, Int.MAX_VALUE, searches.albums).map { list -> list.distinctBy { it.id } }
+                LocalFilter.ARTIST -> found(listed, Int.MAX_VALUE, searches.artists).map { list -> list.distinctBy { it.id } }
+                LocalFilter.PLAYLIST -> found(listed, Int.MAX_VALUE, searches.playlists).map { list -> list.distinctBy { it.id } }
             }.withoutBlocked().map { list ->
                 LocalSearchResult(
                     query = query,
@@ -84,7 +116,9 @@ class LocalSearchViewModel @Inject constructor(
                         // songs between their titles and their artists).
                         if (filter == LocalFilter.ALL && apart) ordered.take(if (kind == LocalFilter.SONG) PREVIEW_SIZE * 2 else PREVIEW_SIZE)
                         else ordered
-                    }.filterValues { it.isNotEmpty() })
+                    }.filterValues { it.isNotEmpty() },
+                    onPhone = phoneOnly,
+                )
             }
         }
     }
@@ -111,6 +145,15 @@ class LocalSearchViewModel @Inject constructor(
             is Artist, is Playlist -> emptyList()
         }
     }
+
+    /** The searches of each kind, each asked with a word and how many rows it may hand back. */
+    private class Searches(
+        val songs: (String, Int) -> Flow<List<LocalItem>>,
+        val albums: (String, Int) -> Flow<List<LocalItem>>,
+        val artists: (String, Int) -> Flow<List<LocalItem>>,
+        val artistSongs: (String, Int) -> Flow<List<LocalItem>>,
+        val playlists: (String, Int) -> Flow<List<LocalItem>>,
+    )
 }
 
 enum class LocalFilter {
@@ -121,4 +164,6 @@ data class LocalSearchResult(
     val query: String,
     val filter: LocalFilter,
     val map: Map<LocalFilter, List<LocalItem>>,
+    /** Found under On this phone (Unreleased.LOCAL_FILES_SEARCH): what is on the phone only. */
+    val onPhone: Boolean = false,
 )

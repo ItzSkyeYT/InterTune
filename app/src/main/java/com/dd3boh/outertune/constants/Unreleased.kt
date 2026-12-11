@@ -1618,4 +1618,16 @@ object Unreleased {
      * reads in MainActivity and SettingsIndex, the debug manifest's filter.
      */
     val SETTING_LINKS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Local files in the search, Chauuyyy's ask (his yes of 10 Dec 2026, for 0.14; experiments/features/local-search-1211).
+     * The library's search gets On this phone at the end of its chips, lit beside the kind: only the music files on the
+     * phone, and the albums, artists and playlists that hold one (LibrarySql's SEARCH_PHONE_ queries), offered once the
+     * library has a file.
+     *
+     * Testers first. Without the flag there is no chip, the library's search asks what it always asked, and nothing is
+     * looked up for the chip. To drop it: this flag and its reads (LocalFilesSearchTest names them), the SEARCH_PHONE_
+     * queries and their DAO calls, LocalFilesSearch, ChipsRow's trailing slot, the on_this_phone text.
+     */
+    val LOCAL_FILES_SEARCH = BuildConfig.PREVIEW_FEATURES
 }

@@ -109,6 +109,15 @@ interface SongsDao {
     @Query(LibrarySql.SEARCH_SONGS)
     fun searchSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 
+    /** The library search under On this phone (Unreleased.LOCAL_FILES_SEARCH): the files on the phone, by title. */
+    @Transaction
+    @Query(LibrarySql.SEARCH_PHONE_SONGS)
+    fun searchPhoneSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
+
+    /** Whether the library holds a file on the phone, for On this phone to be offered (Unreleased.LOCAL_FILES_SEARCH). */
+    @Query(LibrarySql.HAS_PHONE_SONGS)
+    fun hasPhoneSongs(): Flow<Boolean>
+
     @Transaction
     @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' LIMIT :previewSize")
     fun searchSongsInDb(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>

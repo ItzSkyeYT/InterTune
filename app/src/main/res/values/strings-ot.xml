@@ -3672,4 +3672,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="local_files_similar" translatable="false">Similar songs for your files</string>
     <string name="local_files_similar_description" translatable="false">Looks up your files\' titles and artists on YouTube Music.</string>
     <string name="local_files_similar_info" translatable="false">Looks up each of your music files on YouTube Music, a few at a time on Wi-Fi, to suggest songs like the ones you play. Only a file\'s title and artist go (or the YouTube link it came with), never your account or the file\'s name. Off, nothing about your files is sent.</string>
+    <!-- Local files in the search (Unreleased.LOCAL_FILES_SEARCH): the chip at the end of the library search's chips that keeps it to the music files on the phone and what holds one. Held from translators until he has approved the words, French beside them. -->
+    <string name="on_this_phone" translatable="false">On this phone</string>
 </resources>

@@ -54,6 +54,11 @@ interface AlbumsDao : ArtistsDao {
     @Query(LibrarySql.SEARCH_ALBUMS)
     fun searchAlbums(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Album>>
 
+    /** The library search under On this phone (Unreleased.LOCAL_FILES_SEARCH): albums with a file on the phone. */
+    @Transaction
+    @Query(LibrarySql.SEARCH_PHONE_ALBUMS)
+    fun searchPhoneAlbums(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Album>>
+
     @Transaction
     @Query("""
         SELECT *

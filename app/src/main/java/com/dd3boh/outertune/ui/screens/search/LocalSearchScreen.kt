@@ -17,9 +17,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +51,7 @@ import com.dd3boh.outertune.constants.CONTENT_TYPE_LIST
 import com.dd3boh.outertune.constants.ListItemHeight
 import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.SwipeToQueueKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.db.entities.Artist
 import com.dd3boh.outertune.db.entities.Playlist
@@ -94,6 +98,9 @@ fun LocalSearchScreen(
 
     val searchFilter by viewModel.filter.collectAsState()
     val result by viewModel.result.collectAsState()
+    // On this phone (Unreleased.LOCAL_FILES_SEARCH): offered once the library holds a music file of the phone.
+    val phoneFiles by viewModel.phoneFiles.collectAsState()
+    val onPhone by viewModel.onPhone.collectAsState()
 
     val lazyListState = rememberLazyListState()
     val snackbarHostState = LocalSnackbarHostState.current
@@ -125,7 +132,11 @@ fun LocalSearchScreen(
                 LocalFilter.PLAYLIST to stringResource(R.string.filter_playlists)
             ),
             currentValue = searchFilter,
-            onValueUpdate = { viewModel.filter.value = it }
+            onValueUpdate = { viewModel.filter.value = it },
+            // At the end of the row, so no chip moves: lit beside a kind, it keeps that kind to what is on the phone.
+            trailing = if (LocalFilesSearch.chipOffered(Unreleased.LOCAL_FILES_SEARCH, phoneFiles)) (@Composable {
+                OnThisPhoneChip(selected = onPhone, onClick = { viewModel.onPhone.value = !onPhone })
+            }) else null,
         )
 
         // Two rows abreast when the phone is on its side, one otherwise (Landscape.kt).
@@ -281,7 +292,7 @@ fun LocalSearchScreen(
                             icon = Icons.Rounded.Search,
                             text = stringResource(R.string.no_results_found),
                         )
-                        if (saysNotInLibrary(result.filter)) {
+                        if (saysNotInLibrary(result.filter, result.onPhone)) {
                             Text(
                                 text = stringResource(R.string.library_search_none),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -321,6 +332,30 @@ internal fun searchOnlineLabel(barText: String): String = barText.trimEnd('…',
 /**
  * Whether an empty search under [filter] says the song is not in the library: under All and Songs
  * only. Under Albums, Artists or Playlists it finds nothing for a song that is in the library ("c"
- * under Albums), and saying it is not there was untrue.
+ * under Albums), and saying it is not there was untrue. Nor under On this phone ([onPhone],
+ * Unreleased.LOCAL_FILES_SEARCH): a song of the library that is no file on the phone is not found there.
  */
-internal fun saysNotInLibrary(filter: LocalFilter): Boolean = filter == LocalFilter.ALL || filter == LocalFilter.SONG
+internal fun saysNotInLibrary(filter: LocalFilter, onPhone: Boolean = false): Boolean =
+    !onPhone && (filter == LocalFilter.ALL || filter == LocalFilter.SONG)
+
+/**
+ * On this phone, at the end of the library search's chips (Unreleased.LOCAL_FILES_SEARCH): drawn as the row's chips are
+ * (ChipsRow), with the phone before its words, as it is a place and not a kind. A tap lights it or puts it out; the kind
+ * lit beside it stays.
+ */
+@Composable
+private fun OnThisPhoneChip(selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        label = { Text(stringResource(R.string.on_this_phone)) },
+        selected = selected,
+        colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+        onClick = onClick,
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Smartphone,
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize)
+            )
+        }
+    )
+}
