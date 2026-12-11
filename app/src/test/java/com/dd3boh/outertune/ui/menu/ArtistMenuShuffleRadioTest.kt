@@ -34,4 +34,16 @@ class ArtistMenuShuffleRadioTest {
         assertFalse("artist.radioEndpoint?.let" in menu)
         assertFalse("artist.shuffleEndpoint?.let" in menu)
     }
+
+    @Test
+    fun `a library artist with none of its songs saved gets Start radio and Shuffle from its page`() {
+        // Library > Artists: a liked YouTube artist with 0 songs had only Share (the 0.13.6 testers).
+        val library = File("src/main/java/com/dd3boh/outertune/ui/menu/ArtistMenu.kt").readText()
+        assertTrue("val onlyOnYouTube = artist.artist.isYouTubeArtist && artist.songCount == 0" in library)
+        assertTrue("if (onlyOnYouTube) YouTube.artist(artist.id).onSuccess { fromPage = it.artist }" in library)
+        assertTrue("fromPage?.radioEndpoint?.let { watchEndpoint ->" in library)
+        assertTrue("fromPage?.shuffleEndpoint?.let { watchEndpoint ->" in library)
+        // Its saved songs, when it has some, still play and shuffle from the library as before.
+        assertTrue("if (artist.songCount > 0) {" in library)
+    }
 }
