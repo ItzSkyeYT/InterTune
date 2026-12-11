@@ -19,6 +19,10 @@ import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedC
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_UGC
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -49,21 +53,40 @@ class SongsFirstTest {
 
     private fun SearchSummaryPage.titled(title: String) = summaries.single { it.title == title }
 
+    private fun text(name: String) = requireNotNull(javaClass.getResourceAsStream("/search/$name")) { "missing fixture $name" }
+        .readBytes().decodeToString()
+
     /**
      * YouTube's own answer, asked as the app asks it, signed out, on 8 Dec 2026: on the Dell's emulator the
      * same morning the app showed exactly these results in this order (resources/search, its _fixture note).
      * Flat: a card with no heading (the music video, and the live one and two covers YouTube lists under it),
      * then one row per section, each labelled Song, Video, Artist, Album, Playlist, Episode or Profile.
      */
-    private val sharpDressedMan by lazy {
-        val text = requireNotNull(javaClass.getResourceAsStream("/search/sharp-dressed-man.json")) { "missing fixture" }
-            .readBytes().decodeToString()
-        YouTube.decodeSearchSummary(text)
-    }
+    private val sharpDressedMan by lazy { YouTube.decodeSearchSummary(text("sharp-dressed-man.json")) }
 
     private val musicVideo = "7wRHBLwpASw"
     private val topVideos = listOf(musicVideo, "mB3SOEsk3zw", "Eh9Q6BGGU50", "spJ-nQ1iiH0")
     private val remaster2008 = "PAyOcwZggnA"
+
+    /**
+     * YouTube's own answer for "Thunderstruck", asked the same way on 11 Dec 2026 (resources/search, its _fixture
+     * note). The card is the music video, with three videos under it, and AC/DC's song leads the rows. His S25U,
+     * signed in, showed T.N.T. on top that morning and AC/DC's song nowhere: his card's top result was that song,
+     * which the card reader dropped (innertube's TopResultCardTest).
+     */
+    private val thunderstruck by lazy { YouTube.decodeSearchSummary(text("thunderstruck.json")) }
+
+    private val thunderstruckVideos = listOf("v2AC41dglnM", "n_GFN3a0yj0", "e4Ao-iNPPUc", "Af0P6XEkI7Y")
+    private val acdcThunderstruck = "lhg9bYNLvOg"
+
+    /** The top result YouTube's card names in a saved answer: what a tap on the card plays. */
+    private fun cardTopOf(name: String): String {
+        val contents = Json.parseToJsonElement(text(name)).jsonObject["contents"]!!.jsonObject["tabbedSearchResultsRenderer"]!!
+            .jsonObject["tabs"]!!.jsonArray[0].jsonObject["tabRenderer"]!!.jsonObject["content"]!!
+            .jsonObject["sectionListRenderer"]!!.jsonObject["contents"]!!.jsonArray
+        val card = contents.first { "musicCardShelfRenderer" in it.jsonObject }.jsonObject["musicCardShelfRenderer"]!!.jsonObject
+        return card["onTap"]!!.jsonObject["watchEndpoint"]!!.jsonObject["videoId"]!!.jsonPrimitive.content
+    }
 
     @Test
     fun `the real answer for sharp dressed man parses as his phone showed it, videos on top`() {
@@ -96,17 +119,67 @@ class SongsFirstTest {
     }
 
     @Test
-    fun `nothing of the real answer is lost, and each section keeps YouTube's order`() {
-        val sent = sharpDressedMan
-        val out = sent.songsFirst()
-        val asSent = sent.summaries.flatMap { idsOf(it) }
-        val shown = out.summaries.flatMap { idsOf(it) }
-        assertEquals(asSent.size, shown.size)
-        assertEquals(asSent.toSet(), shown.toSet())
-        for (section in out.summaries) {
-            val places = idsOf(section).map { asSent.indexOf(it) }
-            assertEquals("${section.title} in YouTube's order", places.sorted(), places)
+    fun `nothing of either real answer is lost, and each section keeps YouTube's order`() {
+        for (sent in listOf(sharpDressedMan, thunderstruck)) {
+            val out = sent.songsFirst()
+            val asSent = sent.summaries.flatMap { idsOf(it) }
+            val shown = out.summaries.flatMap { idsOf(it) }
+            assertEquals(asSent.size, shown.size)
+            assertEquals(asSent.toSet(), shown.toSet())
+            for (section in out.summaries) {
+                val places = idsOf(section).map { asSent.indexOf(it) }
+                assertEquals("${section.title} in YouTube's order", places.sorted(), places)
+            }
         }
+    }
+
+    @Test
+    fun `in both real answers the card's own top result leads, with what YouTube lists under it after it in order`() {
+        for ((name, sent) in listOf("sharp-dressed-man.json" to sharpDressedMan, "thunderstruck.json" to thunderstruck)) {
+            val top = sent.summaries.first()
+            assertEquals(name, cardTopOf(name), top.items.first().id)
+            // Wherever the top section's items go, the card's top result is still first among them.
+            val out = sent.songsFirst()
+            val there = out.summaries.single { section -> section.items.any { it.id == cardTopOf(name) } }
+            assertEquals(name, idsOf(top), idsOf(there).take(top.items.size))
+        }
+    }
+
+    @Test
+    fun `the real answer for Thunderstruck parses with the music video on top and AC-DC's song leading the songs`() {
+        val sent = thunderstruck
+        val top = sent.summaries.first()
+        assertEquals("", top.title)
+        assertEquals(thunderstruckVideos, idsOf(top))
+        assertTrue(top.items.all { it is SongItem && it.isVideoSong })
+        // T.N.T. is a row of its own here, third of the songs.
+        assertEquals(
+            listOf(acdcThunderstruck, "ezDGKWQhHqM", "NhsK5WExrnE", "GL56LY6fE0E", "wP1J13GrEDc"),
+            idsOf(sent.titled(SearchSummary.SONGS)),
+        )
+        assertEquals(listOf("skwZ5MQ7CfE", "VcByktP-mdE", "wlDlQquwxZk"), idsOf(sent.titled(SearchSummary.VIDEOS)))
+    }
+
+    @Test
+    fun `searching Thunderstruck opens on AC-DC's Thunderstruck, the music video leading the videos`() {
+        val sent = thunderstruck
+        val out = sent.songsFirst()
+        assertEquals(SearchSummary.SONGS, out.summaries[0].title)
+        assertEquals(acdcThunderstruck, out.summaries[0].items.first().id)
+        assertEquals(SearchSummary.VIDEOS, out.summaries[1].title)
+        assertEquals(thunderstruckVideos + idsOf(sent.titled(SearchSummary.VIDEOS)), idsOf(out.summaries[1]))
+    }
+
+    @Test
+    fun `a song on top stays first, the song and videos YouTube lists under it after it as sent`() {
+        // His card for Thunderstruck as his screen of 11 Dec gives it away: AC/DC's song, then T.N.T. and three
+        // videos; Artists before Songs, since YouTube left the top result out of the rows.
+        val sent = SearchSummaryPage(listOf(
+            SearchSummary("", listOf(song("thunderstruck"), song("tnt"), video("riverplate"), video("seagulls"), video("donington"))),
+            SearchSummary("Artists", listOf(artist)),
+            SearchSummary("Songs", listOf(song("loveday"), song("rumac"))),
+        ))
+        assertSame(sent, sent.songsFirst())
     }
 
     @Test
@@ -157,15 +230,13 @@ class SongsFirstTest {
     }
 
     @Test
-    fun `a top section mixing songs and videos lists its songs first`() {
+    fun `a song YouTube lists under a music video on top never goes above it`() {
+        // The top section mixing songs and videos used to list its songs first, above the top result.
         val sent = SearchSummaryPage(listOf(
             SearchSummary("", listOf(video("mv"), song("one"), video("live", MUSIC_VIDEO_TYPE_UGC), song("two", type = null))),
             SearchSummary("Songs", listOf(song("three"))),
         ))
-        val out = sent.songsFirst()
-        // The top section's own songs lead it; the sections stay where they were.
-        assertEquals(listOf(listOf("one", "two", "mv", "live"), listOf("three")), ids(out))
-        assertEquals(listOf("", "Songs"), out.summaries.map { it.title })
+        assertSame(sent, sent.songsFirst())
     }
 
     @Test

@@ -6,9 +6,6 @@
 
 package com.dd3boh.outertune.models
 
-import com.zionhuang.innertube.models.AlbumItem
-import com.zionhuang.innertube.models.ArtistItem
-import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 import com.zionhuang.innertube.models.YTItem
@@ -32,10 +29,12 @@ private val YTItem.isPlainSong: Boolean
  * music videos.
  *
  * So when the top section holds nothing but videos and a section of songs follows it, the songs
- * move above it; a top section that mixes the two lists its songs before its videos. Every item
- * stays, each section in YouTube's own order. A top result that is an artist, an album or a
- * playlist is what was searched for and stays first, and the Songs, Videos and other chips are
- * untouched: this is for the summary page only.
+ * move above it. Every item stays, each section in YouTube's own order. Any other top section
+ * stays as sent: its first item is the top result, what was searched for whatever it is (a song,
+ * an artist, an album, a playlist), and the few things YouTube lists under it keep their place.
+ * A top section mixing songs and videos used to list its songs first, which could put one of
+ * those extras above the top result ("Thunderstruck", 11 Dec 2026, where T.N.T. was one). The
+ * Songs, Videos and other chips are untouched: this is for the summary page only.
  *
  * YouTube now sends that page flat (8 Dec 2026, the app's own request repeated: SongsFirstTest's
  * saved answer), with the top result in a card that has no heading. Under the songs, those videos
@@ -43,14 +42,7 @@ private val YTItem.isPlainSong: Boolean
  */
 fun SearchSummaryPage.songsFirst(): SearchSummaryPage {
     val top = summaries.firstOrNull() ?: return this
-    val topResult = top.items.firstOrNull()
-    if (topResult is ArtistItem || topResult is AlbumItem || topResult is PlaylistItem) return this
-    val videos = top.items.filter { it.isVideo }
-    if (videos.isEmpty()) return this
-    if (videos.size < top.items.size) {
-        // The top section mixes the two: its songs first, its videos after, each in YouTube's order.
-        return copy(summaries = listOf(top.copy(items = top.items.filterNot { it.isVideo } + videos)) + summaries.drop(1))
-    }
+    if (top.items.isEmpty() || !top.items.all { it.isVideo }) return this
     // Nothing but videos on top: the first section of plain songs, when one follows, goes above them.
     val songs = summaries.drop(1).firstOrNull { section ->
         section.items.isNotEmpty() && section.items.all { it.isPlainSong }
