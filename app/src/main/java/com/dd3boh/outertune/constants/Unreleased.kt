@@ -132,9 +132,10 @@ object Unreleased {
      * row in Lyrics sources has a tick and two texts held from translators, French beside them, and Report a problem
      * says whether it is on. Without the flag it is in no order and never asked, and a saved order naming it drops it.
      *
-     * Debug builds only, kept out of the previews that testers get.
+     * Testers first (his yes of 11 Dec 2026, after measure-1211: NetEase 15 and Unison 6 more songs of 200 timed word by
+     * word, every one the same recording, none of them a song with no lyrics at all).
      */
-    val LYRICS_NETEASE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_NETEASE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * The equalizer in the app (EqualizerAudioProcessor): ten bands from 31 Hz to 16 kHz, presets,
@@ -1193,9 +1194,9 @@ object Unreleased {
      * Without the flag Unison is in no order and never asked, and a saved order naming it drops it. Lyrics kept from
      * it before (a backup from a debug build) still show their credit, which the licence asks for in every build.
      *
-     * Debug builds only, kept out of the previews that testers get.
+     * Testers first (his yes of 11 Dec 2026, with LYRICS_NETEASE: see there).
      */
-    val LYRICS_UNISON = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_UNISON = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
