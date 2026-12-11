@@ -518,6 +518,9 @@ private const val NO_SONG_GRACE_MS = 2500L
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
 
+    /** When a tap on the bar or the rail last changed tab (SystemClock.uptimeMillis): see tabTapGoes. */
+    private var lastTabSwitchAt = 0L
+
     /** Before Android 13 the app's language is ours to apply (AppLanguage); later the platform has done it. */
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
@@ -2545,7 +2548,8 @@ class MainActivity : ComponentActivity() {
                                                             true
                                                         )
                                                     }
-                                                } else {
+                                                } else if (tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastTabSwitchAt)) {
+                                                    lastTabSwitchAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
@@ -2651,7 +2655,8 @@ class MainActivity : ComponentActivity() {
                                                             true
                                                         )
                                                     }
-                                                } else {
+                                                } else if (tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastTabSwitchAt)) {
+                                                    lastTabSwitchAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
@@ -2975,6 +2980,23 @@ private fun TabLabel(text: String, names: SameTextSize) {
  * arrow at its top pops it, before anything is parked. If the tab then showing is the one
  * tapped, that is all there is to do.
  */
+/** The longest a tab change keeps the next tap on the bar waiting, should its page never settle: see [tabTapGoes]. */
+internal const val TAB_SWITCH_HOLD_MS = 1_000L
+
+/**
+ * Whether a tap on a tab of the bar or the rail may change tab now: not while the last change still animates, and
+ * never held longer than [TAB_SWITCH_HOLD_MS] after it ([sinceSwitchMs]). Until the animation ends the page [shown] is
+ * short of the activity's own state ([host]): STARTED while the activity is RESUMED. Tabs saved and restored under a
+ * running animation crashed inside navigation-compose's NavHost (#425, a Xiaomi on Android 17 after five quick taps on
+ * the bar's three tabs: "You cannot access the NavBackStackEntry's ViewModels after the NavBackStackEntry is
+ * destroyed"). Measured against the activity rather than RESUMED, so an app beside another in split screen on Android
+ * 7 to 9, only STARTED until it is tapped, still takes that tap. The cap: an animation that stalls (on 11 Dec the
+ * emulator's bar once seemed to ignore taps for half a minute after a run of quick ones) never leaves the bar dead.
+ * Only taps wait: a launcher shortcut at start and the tour's way home navigate before the page is resumed, and must.
+ */
+internal fun tabTapGoes(shown: Lifecycle.State?, host: Lifecycle.State, sinceSwitchMs: Long): Boolean =
+    shown != null && (shown.isAtLeast(host) || sinceSwitchMs >= TAB_SWITCH_HOLD_MS)
+
 private fun navigateToNavTab(
     navController: NavHostController,
     route: String,
