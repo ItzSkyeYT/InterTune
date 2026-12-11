@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.SlowMotionVideo
 import androidx.compose.material.icons.rounded.Battery5Bar
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.ScreenLockPortrait
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.SwipeLeft
 import androidx.compose.material.icons.rounded.Translate
@@ -173,6 +174,12 @@ private const val V0_13 = 104
  * or somebody who had a tour on that one would be shown none of what 0.13.5 brings.
  */
 private const val V0_13_5 = 106
+
+/**
+ * The build 0.13.6 ships as: the one after 0.13.5's, so 107 (its version commit, 11 Dec 2026). Raise it if a fix release
+ * comes between, or somebody who had a tour on that one would be shown none of what 0.13.6 brings.
+ */
+private const val V0_13_6 = 107
 
 /**
  * A walk round Settings: its four groups, one bubble each.
@@ -399,6 +406,21 @@ val RECOGNITION_ICON get() = Icons.Rounded.GraphicEq
 
 /** Newest first: what somebody sees at the top is what they have never seen before. */
 val NEW_THINGS = listOf(
+    // 0.13.6: the buttons in the notification (#366), chosen in Media control buttons, where a tap or a drag puts a
+    // button in place of previous or next, or at the end. Its Show me goes the way somebody would: Look and feel's row
+    // on the list of settings, then Media control buttons. Wearing that row's icon, as the pinned buttons' card does.
+    NewThing(
+        id = "notification_buttons",
+        release = "0.13.6",
+        sinceVersionCode = V0_13_6,
+        title = R.string.new_notification_buttons_title,
+        body = R.string.new_notification_buttons_body,
+        icon = Icons.Rounded.ScreenLockPortrait,
+        stops = listOf(
+            TourStop("notification_buttons_row", Tour.ROW_LOOK_AND_FEEL, Tour.ROUTE_SETTINGS, R.string.look_and_feel, R.string.new_notification_buttons_way, V0_13_6),
+            TourStop("notification_buttons_setting", Tour.SETTING_MEDIA_BUTTONS, Tour.ROUTE_LOOK_AND_FEEL, R.string.media_control_buttons, R.string.new_notification_buttons_here, V0_13_6),
+        ),
+    ),
     // 0.13.5: the weekly settings count, off until it is turned on. Setup asks it on a new install; somebody who updates
     // never sees setup's question, so this card is how they find it. Its Show me goes the way they would: Privacy and
     // history's row on the list of settings, then the switch.

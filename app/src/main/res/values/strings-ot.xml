@@ -2661,6 +2661,11 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">%1$d could not be converted</item>
         <item quantity="other">%1$d could not be converted</item>
     </plurals>
+    <!-- What's new in 0.13.6 (Walkthrough.kt, V0_13_6): the card for choosing the buttons in the notification (#366), and its two bubbles, on Settings' row of Look and feel and on Media control buttons. Held from translators until his yes on the words, French beside them in values-fr. -->
+    <string name="new_notification_buttons_title" translatable="false">Choose the buttons in the notification</string>
+    <string name="new_notification_buttons_body" translatable="false">Swap previous or next for the like, radio or shuffle button, or change the ones at the end. It\'s in Look and feel, under Media control buttons.</string>
+    <string name="new_notification_buttons_way" translatable="false">The buttons in the notification and on the lock screen are picked in here.</string>
+    <string name="new_notification_buttons_here" translatable="false">Tap here to see the notification\'s buttons. Hold a button and drag it where you want it, or tap it to pick a place.</string>
     <!-- What's new in 0.13.5 (Walkthrough.kt, V0_13_5): the weekly settings count's card, titled with its switch's label, and its two bubbles, on Settings' row of Privacy and history and on the switch. -->
     <string name="new_settings_count_body">New, and off until you turn it on: a weekly count of the settings you changed, with no name or ID.</string>
     <string name="new_settings_count_way">What InterTune keeps of your history, and the anonymous counts it can send, are set in here.</string>

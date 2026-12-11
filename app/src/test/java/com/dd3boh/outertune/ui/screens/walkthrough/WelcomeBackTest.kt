@@ -40,6 +40,7 @@ class WelcomeBackTest {
     private val v013 = 104          // the build 0.13 ships as (its version commit, 27 Nov 2026)
     private val v0131 = 105         // 0.13.1, fixes only: it took the number after 0.13's
     private val v0135 = 106         // the build 0.13.5 ships as
+    private val v0136 = 107         // the build 0.13.6 ships as (its version commit, 11 Dec 2026)
 
     private fun ids(things: List<NewThing>) = things.map { it.id }
 
@@ -256,7 +257,7 @@ class WelcomeBackTest {
     @Test
     fun `a setting is reached the way somebody would go there, through the row it is under`() {
         val insideSettings = NEW_THINGS.filter { thing -> thing.stops.isNotEmpty() && thing.stops.all { it.route?.startsWith(Tour.ROUTE_SETTINGS) == true } }
-        assertEquals(listOf("settings_count", "listenbrainz", "file_format", "block_artist", "varispeed", "vibration", "metrolist_import", "liked_sync", "album_goes_on", "animations", "downloads_move", "report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
+        assertEquals(listOf("notification_buttons", "settings_count", "listenbrainz", "file_format", "block_artist", "varispeed", "vibration", "metrolist_import", "liked_sync", "album_goes_on", "animations", "downloads_move", "report_send", "backup_parts", "player_pins", "settings_search", "battery_use", "share_links", "radios", "living_blur", "sleep_schedule", "content_filters", "equalizer", "resume_bluetooth", "library_import", "explain_pictures", "problem_report", "spatial_audio"), ids(insideSettings))
         // What is on the list of settings itself is pointed at there, and there is nothing to go
         // into: the search over the list, and Battery use, a row of its own on it.
         val onTheList = listOf("settings_search", "battery_use")
@@ -500,5 +501,29 @@ class WelcomeBackTest {
         assertEquals(listOf(Tour.ROUTE_SETTINGS, Tour.ROUTE_PRIVACY), count.stops.map { it.route })
         assertEquals(v0135, count.sinceVersionCode)
         assertTrue(count.stops.all { it.sinceVersionCode == v0135 })
+    }
+
+    @Test
+    fun `0_13_6's notification buttons wait for 0_13_6, and whoever is on 0_13_5 is shown them, the way to the setting`() {
+        // 0.13.5, built before 0.13.6's version commit, claims nothing of it.
+        assertTrue(newThingsFor(v013, buildVersionCode = v0135).none { it.release == "0.13.6" })
+        assertEquals(listOf("notification_buttons"), ids(newThingsFor(v0135, buildVersionCode = v0136)))
+        assertEquals("0.13.6", releaseAt(v0136))
+        assertEquals("0.13.5", releaseAt(v0135))
+        // Somebody coming from 0.13 or 0.13.1 is shown it first, above 0.13.5's settings count.
+        val fromOlder = newThingsFor(v0131, buildVersionCode = v0136)
+        assertEquals(listOf("notification_buttons", "settings_count"), ids(fromOlder))
+        assertEquals(listOf("0.13.6", "0.13.5"), fromOlder.map { it.release }.distinct())
+        assertEquals(WelcomeCard(count = 1, since = "0.13.5"), welcomeCardFor(seenVersionCode = v0135, buildVersionCode = v0136, enabled = true))
+        // Its Show me goes the way somebody would: Look and feel's row on the list of settings, then Media control
+        // buttons, where a tap or a drag puts a button in place of previous or next, or at the end (#366).
+        val buttons = NEW_THINGS.first { it.id == "notification_buttons" }
+        assertEquals(NewThingAction.SHOW, buttons.action)
+        assertEquals(listOf(Tour.ROW_LOOK_AND_FEEL, Tour.SETTING_MEDIA_BUTTONS), buttons.stops.map { it.targetId })
+        assertEquals(listOf(Tour.ROUTE_SETTINGS, Tour.ROUTE_LOOK_AND_FEEL), buttons.stops.map { it.route })
+        assertEquals(v0136, buttons.sinceVersionCode)
+        assertTrue(buttons.stops.all { it.sinceVersionCode == v0136 })
+        // On every install: the row is drawn for everyone, behind no flag.
+        assertTrue(buttons.there(Install(quickPicksChips = false, rooms = false)))
     }
 }

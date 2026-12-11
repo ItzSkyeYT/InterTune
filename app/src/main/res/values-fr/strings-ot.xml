@@ -2493,6 +2493,11 @@
     <string name="widgets_all_options_full_cover">Taille du texte, ce qu\'il affiche</string>
     <string name="widgets_all_options_shelf">Arrière-plan, boutons, lignes</string>
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
+    <!-- Nouveautés de 0.13.6 (Walkthrough.kt, V0_13_6): held from translators until his yes on the words, as in values. -->
+    <string name="new_notification_buttons_title" translatable="false">Choisir les boutons de la notification</string>
+    <string name="new_notification_buttons_body" translatable="false">Remplacez le précédent ou le suivant par le bouton j\'aime, radio ou aléatoire, ou changez ceux de la fin. C\'est dans Apparence, sous Boutons des commandes multimédias.</string>
+    <string name="new_notification_buttons_way" translatable="false">Les boutons de la notification et de l\'écran de verrouillage se choisissent ici.</string>
+    <string name="new_notification_buttons_here" translatable="false">Touchez ici pour voir les boutons de la notification. Maintenez un bouton et glissez-le où vous voulez, ou touchez-le pour choisir sa place.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_settings_count_body">Nouveau, et désactivé tant que vous ne l\'activez pas : un comptage hebdomadaire des réglages que vous avez changés, sans nom ni identifiant.</string>
     <string name="new_settings_count_way">Ce qu\'InterTune garde de votre historique, et les comptages anonymes qu\'elle peut envoyer, se règlent ici.</string>
