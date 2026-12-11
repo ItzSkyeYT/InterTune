@@ -273,7 +273,9 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[ ]` Tablets: settings in two panes, and the player as a side pane that can show lyrics *(in progress)* ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
 `[ ]` A look made for foldable and flip phones *(in progress)*\
 `[ ]` Play or shuffle the whole Quick picks row from its title\
-`[x]` Your own songs: an artist or genre with & or a comma in its name stays whole
+`[x]` Your own songs: an artist or genre with & or a comma in its name stays whole\
+`[x]` Choose the buttons in the media notification: like, radio, shuffle, repeat or add to library in place of previous or next, or at the end ([#366](https://github.com/ItzSkyeYT/InterTune/pull/366))\
+`[x]` Reporting a crash that a newer version already fixes asks you to update first
 
 </details>
 
