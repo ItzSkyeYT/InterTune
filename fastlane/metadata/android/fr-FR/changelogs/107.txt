@@ -1,0 +1,7 @@
+- Choisissez les boutons de la notification du lecteur.
+- Une recherche de titre s'ouvre sur le titre, sa vidéo juste en dessous.
+- Connecté, vos titres mis en ligne jouent.
+- Un filtre Hors ligne dans la Bibliothèque.
+- Corrections : crash en tapant vite sur la barre du bas, premier résultat de recherche manquant, titres Premium coupés, cast vers certaines TV, reconnaissance, téléchargements abîmés, paroles, playlists.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.6
