@@ -6,9 +6,13 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -54,6 +58,12 @@ object ReportRelay {
         /** Kept on the site for a look before it goes on GitHub. */
         data object Held : Outcome
 
+        /**
+         * Not filed: the site knows this crash, first reported as [issue], and InterTune [fixedIn], a version that is
+         * out and newer than this one, fixes it. The crash page asks for the update first, as its own note does.
+         */
+        data class Known(val issue: Int, val fixedIn: String) : Outcome
+
         /** Not sent: no connection, or the site or GitHub said no. [why] is for the log only. */
         data class Failed(val why: String) : Outcome
     }
@@ -79,12 +89,12 @@ object ReportRelay {
             contact?.trim()?.takeIf { it.isNotEmpty() }?.let { put("contact", it.take(MOST_CONTACT)) }
         }.toString()
 
-    /** The site's answer, from its status and its JSON. */
-    fun outcome(status: Int, answer: String?): Outcome {
+    /** The site's answer, from its status and its JSON; [running] is this app's version name. */
+    fun outcome(status: Int, answer: String?, running: String = BuildConfig.VERSION_NAME): Outcome {
         val json = runCatching { Json.parseToJsonElement(answer.orEmpty()).jsonObject }.getOrNull()
         fun text(key: String) = json?.get(key)?.jsonPrimitive?.contentOrNull
         return when {
-            status == 202 && json?.get("held")?.jsonPrimitive?.booleanOrNull == true -> Outcome.Held
+            status == 202 && json?.get("held")?.jsonPrimitive?.booleanOrNull == true -> known(json["known"], running) ?: Outcome.Held
             status == 201 -> {
                 val number = json?.get("number")?.jsonPrimitive?.intOrNull
                 val url = text("url")
@@ -92,6 +102,39 @@ object ReportRelay {
             }
             else -> Outcome.Failed(text("error") ?: "HTTP $status")
         }
+    }
+
+    /**
+     * The site's word that a held crash is known: its first [Outcome.Known.issue] and the version that is out and fixes
+     * it. Null, so only held, when it says no more, says it badly, or names a version this one already is or passes
+     * (the page would then say "InterTune 0.13.6 is out" to someone on 0.13.6).
+     */
+    private fun known(word: JsonElement?, running: String): Outcome.Known? {
+        val known = word as? JsonObject ?: return null
+        val issue = (known["issue"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it > 0 } ?: return null
+        val fixedIn = (known["fixedIn"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+            ?.takeIf { VERSION.matches(it) } ?: return null
+        if (older(running, fixedIn) == false) return null
+        return Outcome.Known(issue, fixedIn)
+    }
+
+    private val VERSION = Regex("""\d{1,4}(\.\d{1,4}){0,3}""")
+    private val LEADING_VERSION = Regex("""^\d{1,4}(\.\d{1,4}){0,3}""")
+
+    /**
+     * Whether version [running] comes before [than], by their numbers ("0.13.5" of "0.13.5-preview.20261211.1300";
+     * a missing part counts 0, so 0.13.6 and 0.13.6.0 are the same). Null when either has no numbers to compare.
+     */
+    internal fun older(running: String, than: String): Boolean? {
+        fun parts(v: String) = LEADING_VERSION.find(v.trim())?.value?.split('.')?.map { it.toInt() }
+        val a = parts(running) ?: return null
+        val b = parts(than) ?: return null
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x < y
+        }
+        return false
     }
 
     /** Why a send failed, in the groups that each have their own words and their own fix. */

@@ -70,6 +70,56 @@ class ReportRelayTest {
     }
 
     @Test
+    fun `a crash the site knows, fixed in a version that is out, asks for the update instead`() {
+        val known = """{"held":true,"known":{"issue":414,"fixedIn":"0.13.6"}}"""
+        assertEquals(ReportRelay.Outcome.Known(414, "0.13.6"), ReportRelay.outcome(202, known, running = "0.13.5"))
+        assertEquals(ReportRelay.Outcome.Known(414, "0.13.6"), ReportRelay.outcome(202, known, running = "0.12.9"))
+        // A preview or debug name counts by its numbers.
+        assertEquals(ReportRelay.Outcome.Known(414, "0.13.6"), ReportRelay.outcome(202, known, running = "0.13.5-preview.20261211.1300"))
+        // A name with no numbers: the site's word stands.
+        assertEquals(ReportRelay.Outcome.Known(414, "0.13.6"), ReportRelay.outcome(202, known, running = "dev"))
+        // This version already has the fix: "0.13.6 is out, it may fix this" would be wrong here, so only held.
+        assertEquals(ReportRelay.Outcome.Held, ReportRelay.outcome(202, known, running = "0.13.6"))
+        assertEquals(ReportRelay.Outcome.Held, ReportRelay.outcome(202, known, running = "0.14"))
+        assertEquals(ReportRelay.Outcome.Held, ReportRelay.outcome(202, known, running = "0.13.6.1"))
+    }
+
+    @Test
+    fun `a known answer said badly is only held`() {
+        for (known in listOf(
+            """{"issue":0,"fixedIn":"0.13.6"}""",
+            """{"fixedIn":"0.13.6"}""",
+            """{"issue":414}""",
+            """{"issue":414,"fixedIn":"soon"}""",
+            """{"issue":414,"fixedIn":"0.13.6 or later"}""",
+            """{"issue":"414","fixedIn":"0.13.6"}""",
+            "\"0.13.6\"",
+            "null",
+        )) {
+            assertEquals(known, ReportRelay.Outcome.Held, ReportRelay.outcome(202, """{"held":true,"known":$known}""", running = "0.13.5"))
+        }
+        // Not held at all: no word on a known crash makes it one.
+        assertEquals(
+            ReportRelay.Outcome.Failed("HTTP 202"),
+            ReportRelay.outcome(202, """{"known":{"issue":414,"fixedIn":"0.13.6"}}""", running = "0.13.5"),
+        )
+    }
+
+    @Test
+    fun `versions compare by their numbers`() {
+        assertEquals(true, ReportRelay.older("0.12.9", "0.12.10"))
+        assertEquals(true, ReportRelay.older("0.12.10", "0.13"))
+        assertEquals(true, ReportRelay.older("0.13", "0.13.1"))
+        assertEquals(true, ReportRelay.older("0.13.5", "0.13.6"))
+        assertEquals(false, ReportRelay.older("0.13.6", "0.13.6"))
+        assertEquals(false, ReportRelay.older("0.13.6", "0.13.6.0"))
+        assertEquals(false, ReportRelay.older("0.14", "0.13.6"))
+        assertEquals(false, ReportRelay.older("1.0", "0.99.99"))
+        assertNull(ReportRelay.older("dev", "0.13.6"))
+        assertNull(ReportRelay.older("0.13.5", "soon"))
+    }
+
+    @Test
     fun `the issue's title is the fault's own words, without its time`() {
         val lines = listOf(
             ProblemLog.Line("19:48:35.108", 'I', "MusicService", "PLAYING: song id = OKCKR_pbHHk"),
