@@ -47,6 +47,7 @@ object TrialArm {
                 "decay" -> p.copy(familiarDecay = n / 10.0)
                 "floor" -> p.copy(mixNewMin = n)
                 "window" -> p.copy(mixWindowListens = n)
+                "raise" -> p.copy(mixRaiseListens = n)
                 "recent" -> p.copy(newRecent = n / 10.0)
                 else -> error("unknown change $change in arm $name")
             }

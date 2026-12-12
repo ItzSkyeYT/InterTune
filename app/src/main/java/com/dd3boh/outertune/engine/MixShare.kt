@@ -73,7 +73,10 @@ object MixShare {
                 n += taps
             }
         }
-        return (newCount + p.mixPrior * p.mixPriorListens) / (n + p.mixPriorListens)
+        val long = (newCount + p.mixPrior * p.mixPriorListens) / (n + p.mixPriorListens)
+        if (p.mixRaiseListens <= 0 || counted.size < p.mixRaiseListens) return long
+        val recent = counted.takeLast(p.mixRaiseListens).count { it }.toDouble() / p.mixRaiseListens
+        return maxOf(long, recent)
     }
 
     /** The most a slider can add or take away. */

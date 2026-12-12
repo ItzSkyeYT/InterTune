@@ -29,6 +29,24 @@ class MixShareTest {
     private fun share(input: EngineInput) = MixShare.of(input, VersionGroups(input.songs.values, input.versionLinks))
 
     @Test
+    fun `raise only lifts the share on a run of new songs and never lowers it`() {
+        val raise = EngineParams.DEFAULT.copy(mixRaiseListens = 20)
+        fun shareWith(input: EngineInput, p: EngineParams) = MixShare.of(input, VersionGroups(input.songs.values, input.versionLinks), p)
+        // 380 replays of ten songs, then twenty songs never heard before: the long share stays low, the last twenty are all new.
+        val run = (0 until 380).map { listen("s${it % 10}", it) } + (0 until 20).map { listen("n$it", 380 + it) }
+        val songs = (0 until 10).map { "s$it" } + (0 until 20).map { "n$it" }
+        val exploring = input(run, songs)
+        assertTrue(share(exploring) < 0.2)
+        assertEquals(1.0, shareWith(exploring, raise), 1e-9)
+        // Someone who explores all along, then replays for twenty plays: raise only leaves the long share as it was.
+        val quiet = input((0 until 380).map { listen("e$it", it) } + (0 until 20).map { listen("e${it % 5}", 380 + it) }, (0 until 380).map { "e$it" })
+        assertEquals(share(quiet), shareWith(quiet, raise), 1e-9)
+        // Fewer listens than the window: the long share alone.
+        val short = input((0 until 10).map { listen("x$it", it) }, (0 until 10).map { "x$it" })
+        assertEquals(share(short), shareWith(short, raise), 1e-9)
+    }
+
+    @Test
     fun `a new install starts at the prior`() {
         val empty = input(emptyList(), emptyList())
         assertEquals(EngineParams.DEFAULT.mixPrior, share(empty), 1e-9)

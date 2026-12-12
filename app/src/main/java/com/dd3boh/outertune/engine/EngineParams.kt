@@ -78,6 +78,12 @@ data class EngineParams(
     /** The share is read over this many of the latest listens heard well, those started from the engine's own rows left out. */
     val mixWindowListens: Int = 300,
     /**
+     * Raise only, 0 = off: the share is also read over this many of the latest such listens, with no prior, and the
+     * higher of the two is used, so a run of new songs right now brings more new cards and a quiet run never takes any
+     * away (engine round 5, 12 Dec 2026: a short window with the prior took new cards from half the crowd).
+     */
+    val mixRaiseListens: Int = 0,
+    /**
      * The 0.14 engine's step 4: in the lanes that hold new songs, a song never heard well gains this times the vote of
      * the songs heard well whose related lists name it, each by how recently it was heard (RecentReferrers in :recs).
      * NewAuto sets it (NEW_RECENT) for Auto under Unreleased.NEW_ENGINE; 0, as for every other row, leaves the row as it
