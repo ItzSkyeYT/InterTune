@@ -1070,9 +1070,19 @@ class HomeViewModel @Inject constructor(
     private suspend fun buildEngineRow(force: Boolean): List<Song> = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis()
         LoadTiming.mark("engine build start force=$force")
-        runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
-        weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
-        LoadTiming.mark("engine learning done")
+        // Under Unreleased.HOME_PIPELINE a pull's learning run goes on beside its input and the row built ahead for it (12
+        // Dec 2026, his "make it FASTER": a second of each pull): that row was built with the weights it had and is shown
+        // as it is, and what this run learns reaches the row built after it (buildAhead waits for it). A row built now
+        // waits for it, as before.
+        val pullLearning = if (Unreleased.HOME_PIPELINE && force) viewModelScope.async(Dispatchers.Default) {
+            runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
+            Unit
+        }.also { learningAfterPull = it } else null
+        if (pullLearning == null) {
+            runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
+            weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
+            LoadTiming.mark("engine learning done")
+        }
         // A build asked again meanwhile (a pull during a start's build, Unreleased.HOME_PIPELINE) gives way here and after
         // the input, not at its end: the input it read stays for the next one, and the build lock is let go at once.
         ensureActive()
@@ -1130,6 +1140,12 @@ class HomeViewModel @Inject constructor(
         // Under Unreleased.HOME_PIPELINE a pull takes the row built ahead for it (buildAhead), when it is still the row this
         // build would make; else it builds, as always.
         val builtAhead = if (Unreleased.HOME_PIPELINE && force) takeAhead(standing, underNow(mode), input) else null
+        // None to take: this pull builds its own row, with what its learning run learned.
+        if (pullLearning != null && builtAhead == null) {
+            pullLearning.await()
+            weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
+            LoadTiming.mark("engine learning done")
+        }
         val row = if (standing != null && !force && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
         else (builtAhead?.let { ahead -> lastEngineHeard = ahead.heard; weightsInUse = ahead.weights; ahead.row }
@@ -1175,6 +1191,9 @@ class HomeViewModel @Inject constructor(
     }
 
     @Volatile private var ahead: Ahead? = null
+
+    /** The learning run of the last pull, which may go on after its row is shown (buildEngineRow): a row built ahead waits for it. */
+    @Volatile private var learningAfterPull: Deferred<Unit>? = null
 
     /** Whether this process has looked for the row the last one built ahead: once, at its first row of the engine's. */
     @Volatile private var keptAheadLooked = false
@@ -1253,6 +1272,8 @@ class HomeViewModel @Inject constructor(
                 val input = engineInput(now, mode)
                 made.stamp = NextRow.stampOf(input)
                 val under = made.under!!
+                // What the last pull's learning run learned, which may still be under way.
+                learningAfterPull?.await()
                 val weights = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
                 val heard = knownNow()
                 val varied = input.copy(

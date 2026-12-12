@@ -314,4 +314,21 @@ class HomePipelineWiringTest {
         // Taken or let go, it is used up.
         assertTrue("withContext(Dispatchers.IO) { NextRowFile.delete(engineKeptDir) }" in body("private suspend fun takeAhead("))
     }
+
+    @Test
+    fun `a pull's learning run goes on beside its input, a row built at the pull waits for it, and so does the next built ahead`() {
+        // 12 Dec 2026, his "make it FASTER": a row built ahead was built with the weights it had, so its pull shows it
+        // without waiting for the learning run; a pull that builds its own row waits for it, as every build did before.
+        val build = body("private suspend fun buildEngineRow(force: Boolean): List<Song>")
+        assertTrue("val pullLearning = if (Unreleased.HOME_PIPELINE && force) viewModelScope.async(Dispatchers.Default) {" in build)
+        assertTrue("if (pullLearning != null && builtAhead == null) {" in build)
+        val taken = build.indexOf("val builtAhead = ")
+        val waited = build.indexOf("pullLearning.await()")
+        assertTrue(taken in 0 until waited)
+        assertTrue(waited < build.indexOf("EngineRow.build("))
+        // Every other build learns first, as before.
+        assertTrue(build.indexOf("runCatching { learning.run(now) }") < build.indexOf("ensureActive()"))
+        val ahead = body("private fun buildAhead(")
+        assertTrue(ahead.indexOf("learningAfterPull?.await()") in 0 until ahead.indexOf("learning.weights()"))
+    }
 }
