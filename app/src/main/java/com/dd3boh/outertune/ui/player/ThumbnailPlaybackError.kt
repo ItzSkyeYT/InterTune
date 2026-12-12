@@ -72,6 +72,7 @@ import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.dd3boh.outertune.playback.StreamAnswer
 import com.dd3boh.outertune.playback.DownloadNotOnPhone
+import com.dd3boh.outertune.playback.Recovery
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.extensions.metadata
@@ -410,6 +411,9 @@ internal fun playerErrorReport(error: PlaybackException, mediaId: String? = null
     lines = listOf("Player error: ${ErrorText.playerLine(error)}") + streamLines(mediaId),
     full = ErrorText.of(error),
     title = "Player error: ${error.errorCodeName}",
+    songId = mediaId,
+    code = error.errorCodeName,
+    httpStatus = Recovery.status(error),
 )
 
 /**

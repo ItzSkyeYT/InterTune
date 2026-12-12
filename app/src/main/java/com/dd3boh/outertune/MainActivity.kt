@@ -384,6 +384,7 @@ import com.dd3boh.outertune.ui.utils.GlassSpec
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import com.dd3boh.outertune.ui.component.CrashReportDialog
+import com.dd3boh.outertune.ui.component.UpdateFirstHost
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -2883,6 +2884,10 @@ class MainActivity : ComponentActivity() {
 
                             // A setting named in an explanation, jumped to and flashed.
                             SettingJumpHost(navController)
+
+                            // Update first's checks after an update (Unreleased.UPDATE_FIRST): Report a problem with both errors when
+                            // Play it again failed the same way, wherever the app is.
+                            UpdateFirstHost()
 
                             // Messages come at the bottom, over the mini player's place; with the full player open they come at
                             // the top, under the status bar: at the bottom they sat on the player's own Play and Pause (his

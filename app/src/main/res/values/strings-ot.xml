@@ -3695,4 +3695,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_first_refused_android" translatable="false">%1$s needs a newer Android than this phone has. Send anyway sends your report with the reason.</string>
     <string name="update_first_refused_other" translatable="false">Android said no, and gave a reason. Send anyway sends your report with it.</string>
     <string name="update_first_old_under" translatable="false">Your report from %1$s goes under this one.</string>
+    <!-- Update first's Play it again (Unreleased.UPDATE_FIRST): Home's card for a kept playback report whose log names its song, and what the play comes to. Held from translators; the French drafts are in experiments/features/smarter-reporter/RESULTS-part-a-rest.md. -->
+    <string name="update_first_play_again" translatable="false">Play it again</string>
+    <string name="update_first_play_again_body" translatable="false">Play it again starts the song just before it failed and checks it for you. Nothing is sent unless you say so.</string>
+    <string name="update_first_still_fails" translatable="false">It still fails in %1$s. Your report from %2$s goes under this one.</string>
+    <string name="update_first_plays_now" translatable="false">It plays now. Nothing was sent.</string>
+    <string name="update_first_play_again_failed" translatable="false">Couldn\'t load the song. Try again later.</string>
 </resources>

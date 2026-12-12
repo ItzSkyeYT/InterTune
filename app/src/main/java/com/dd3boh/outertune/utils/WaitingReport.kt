@@ -14,6 +14,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 
@@ -34,6 +35,13 @@ data class WaitingReport(
     /** Android refused the update ([UpdateFirst.Refusal]'s name), and what it said: null until then. */
     val refused: String? = null,
     val refusedWhy: String? = null,
+    /**
+     * Play it again's song: kept only for a playback report whose own log names it already ([UpdateFirst.namesSong]), so
+     * it adds nothing the report doesn't hold. Null for any other report.
+     */
+    val songId: String? = null,
+    /** Where that song stopped on its error, in ms: Play it again starts just before it. */
+    val atMs: Long? = null,
 )
 
 /**
@@ -96,6 +104,8 @@ object WaitingReports {
         put("newerName", r.newerName)
         r.refused?.let { put("refused", it) }
         r.refusedWhy?.let { put("refusedWhy", it) }
+        r.songId?.let { put("songId", it) }
+        r.atMs?.let { put("atMs", it) }
     }.toString()
 
     internal fun decode(json: String): WaitingReport {
@@ -110,6 +120,8 @@ object WaitingReports {
             newerName = o.getValue("newerName").jsonPrimitive.content,
             refused = o["refused"]?.jsonPrimitive?.contentOrNull,
             refusedWhy = o["refusedWhy"]?.jsonPrimitive?.contentOrNull,
+            songId = o["songId"]?.jsonPrimitive?.contentOrNull,
+            atMs = o["atMs"]?.jsonPrimitive?.longOrNull,
         )
     }
 }

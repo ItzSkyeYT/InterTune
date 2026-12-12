@@ -104,4 +104,17 @@ class WaitingReportTest {
         assertTrue(source.contains("context.noBackupFilesDir"))
         assertFalse(source.contains("context.filesDir"))
     }
+
+    @Test
+    fun `Play it again's song and where it failed come back too, and a file without them reads as none`() {
+        val dir = folder.newFolder()
+        val playing = report.copy(songId = "iX_TFkut1PM", atMs = 83_000L)
+        WaitingReports.save(dir, playing)
+        assertEquals(playing, WaitingReports.read(dir, now = at + day))
+        // As a build before them wrote it.
+        File(dir, WaitingReports.FILE).writeText(WaitingReports.encode(report))
+        val older = WaitingReports.read(dir, now = at)!!
+        assertNull(older.songId)
+        assertNull(older.atMs)
+    }
 }

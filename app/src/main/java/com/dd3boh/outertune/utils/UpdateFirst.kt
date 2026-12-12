@@ -141,4 +141,32 @@ object UpdateFirst {
     fun sameCrash(kept: WaitingReport?, crash: String?, runningCode: Int): Boolean =
         kept != null && crash != null && kept.kind == Kind.CRASH && WaitingReports.askNow(kept, runningCode) &&
             signature(Kind.CRASH, kept.text) == signature(Kind.CRASH, crash)
+
+    /**
+     * A player error as a playback report keeps it, and as Play it again compares it: the error code's name and the HTTP
+     * status when it was one ("the same error code and HTTP status").
+     */
+    fun playbackSignature(code: String, httpStatus: Int?): String = "${Kind.PLAYBACK.name}|$code|${httpStatus ?: "-"}"
+
+    /** Whether [text] names the song [songId] already, as a word of its own: a report's log names the songs it played. */
+    fun namesSong(text: String, songId: String): Boolean =
+        songId.isNotBlank() && Regex("""(?<![\w-])${Regex.escape(songId)}(?![\w-])""").containsMatchIn(text)
+
+    /**
+     * Whether Play it again can check [report]: a playback report whose own log names its song already, so that nothing
+     * new is kept for it (WaitingReport.songId).
+     */
+    fun replayable(report: WaitingReport): Boolean =
+        report.kind == Kind.PLAYBACK && report.songId != null && namesSong(report.text, report.songId)
+
+    /** How Home's card checks a kept report after the update. */
+    sealed interface Check {
+        /** The question alone: Yes, send it, or No, it's fixed. A crash too, which the crash page also checks by itself. */
+        data object Ask : Check
+
+        /** Play it again: the song from just before where it failed (PlayItAgain). */
+        data object PlayAgain : Check
+    }
+
+    fun checkFor(report: WaitingReport): Check = if (replayable(report)) Check.PlayAgain else Check.Ask
 }

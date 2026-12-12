@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.dd3boh.outertune.utils.BuiltInKeys
 import com.dd3boh.outertune.BuildConfig
+import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.constants.ReportWayKey
@@ -163,9 +164,18 @@ private class LogChoice(
 /**
  * The player's error, opened from its error screen: [lines] for the report's heading (the error, the
  * client the stream came from, what each client answered), the error in [full] for its end, and the
- * issue's [title] when it is sent.
+ * issue's [title] when it is sent. For update first's Play it again (Unreleased.UPDATE_FIRST), in memory
+ * only: the song the error was on ([songId]), kept with the report only when its log names it already,
+ * and the error's [code] by name and [httpStatus], which a play after the update is compared by.
  */
-class PlayerErrorReport(val lines: List<String>, val full: String, val title: String)
+class PlayerErrorReport(
+    val lines: List<String>,
+    val full: String,
+    val title: String,
+    val songId: String? = null,
+    val code: String? = null,
+    val httpStatus: Int? = null,
+)
 
 /**
  * The last thing that went wrong, as the app noted it, to copy or to take to the bug form.
@@ -188,8 +198,15 @@ fun ProblemReportDialog(
      * the person said it still happens: it goes under this one, which says so on its first line, and goes once sent.
      */
     waiting: WaitingReport? = null,
+    /** Opened because Play it again failed the same way after the update: the page says so on top. */
+    playedAgain: Boolean = false,
 ) {
     val context = LocalContext.current
+    // Where the song stopped on the error this page was opened from, as it opens: Play it again starts just before it.
+    val connection = LocalPlayerConnection.current
+    val failedAt = remember(playerError) {
+        playerError?.songId?.let { id -> connection?.player?.takeIf { it.currentMediaItem?.mediaId == id }?.currentPosition }
+    }
     // Update first: the newest version, asked of intertune.app once as the page opens (Mel's yes of 11 Dec 2026), and
     // the one the update check stored. Not for a report filed after an update: that one has been updated.
     var newerKnown by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -281,16 +298,24 @@ fun ProblemReportDialog(
     val saveAndUpdate = {
         val kind = if (withPlayer) UpdateFirst.Kind.PLAYBACK else UpdateFirst.Kind.OTHER
         val first = if (withPlayer) playerError?.title else faultLine?.let { "${it.tag}: ${it.message}" }
+        val kept = baseText.orEmpty()
+        val player = playerError?.takeIf { withPlayer }
+        // Play it again's song, only when the report's own log names it already: nothing new is kept for it.
+        val song = player?.songId?.takeIf { UpdateFirst.namesSong(kept, it) }
         WaitingReports.save(
             context,
             WaitingReport(
-                text = baseText.orEmpty(),
+                text = kept,
                 versionName = BuildConfig.VERSION_NAME,
                 versionCode = BuildConfig.VERSION_CODE,
                 at = System.currentTimeMillis(),
                 kind = kind,
-                signature = UpdateFirst.signature(kind, baseText.orEmpty(), first),
+                // A playback error by its code and HTTP status, as a play after the update is compared.
+                signature = player?.code?.let { UpdateFirst.playbackSignature(it, player.httpStatus) }
+                    ?: UpdateFirst.signature(kind, kept, first),
                 newerName = newer?.second.orEmpty(),
+                songId = song,
+                atMs = song?.let { failedAt },
             ),
         )
         openUpdate(context, fromFdroid)
@@ -361,7 +386,10 @@ fun ProblemReportDialog(
                     Spacer(Modifier.height(12.dp))
                 }
                 if (waiting != null) {
-                    Text(stringResource(R.string.update_first_old_under, waiting.versionName))
+                    Text(
+                        if (playedAgain) stringResource(R.string.update_first_still_fails, BuildConfig.VERSION_NAME, waiting.versionName)
+                        else stringResource(R.string.update_first_old_under, waiting.versionName)
+                    )
                     Spacer(Modifier.height(8.dp))
                 }
                 Text(
