@@ -85,6 +85,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -320,20 +321,45 @@ fun HomeScreen(
     val keptQuickPicksRead by viewModel.keptQuickPicksRead.collectWhileShown()
     val keptRowHeld by viewModel.keptRowHeld.collectWhileShown()
     val keptChips by viewModel.keptChips.collectWhileShown()
-    val discover by viewModel.discover.collectWhileShown()
+    // Under Unreleased.HOME_PIPELINE, Quick picks as Home's runner shows it: its row, the kept one until then, or nothing yet.
+    val homeQuickPicks by viewModel.homeQuickPicks.collectWhileShown()
+    // Under Unreleased.HOME_PIPELINE every row below Quick picks is drawn from its own shelf (HomeViewModel.homeDiscover
+    // and the rest), and read only where that row is drawn: in its own items, or for whether it is there at all, through
+    // the small states below (discoverThere...). An answer for one shelf then redraws that row alone, never the whole of
+    // Home (STEP3.md). Without the flag each is read as it always was.
+    val discoverState = (if (Unreleased.HOME_PIPELINE) viewModel.homeDiscover else viewModel.discover).collectWhileShown()
+    val discover by discoverState
     val discoverReasons by viewModel.discoverReasons.collectWhileShown()
-    val forgottenFavorites by viewModel.forgottenFavorites.collectWhileShown()
-    val keepListening by viewModel.keepListening.collectWhileShown()
-    val similarRecommendations by viewModel.similarRecommendations.collectWhileShown()
-    val accountPlaylists by viewModel.accountPlaylists.collectWhileShown()
+    val forgottenState = (if (Unreleased.HOME_PIPELINE) viewModel.homeForgotten else viewModel.forgottenFavorites).collectWhileShown()
+    val forgottenFavorites by forgottenState
+    val keepListeningState = (if (Unreleased.HOME_PIPELINE) viewModel.homeKeepListening else viewModel.keepListening).collectWhileShown()
+    val keepListening by keepListeningState
+    val similarState = (if (Unreleased.HOME_PIPELINE) viewModel.homeSimilar else viewModel.similarRecommendations).collectWhileShown()
+    val similarRecommendations by similarState
+    val playlistsState = (if (Unreleased.HOME_PIPELINE) viewModel.homePlaylists else viewModel.accountPlaylists).collectWhileShown()
+    val accountPlaylists by playlistsState
     val listenBrainzShelf by viewModel.listenBrainzShelf.collectWhileShown()
-    val homePage by viewModel.homePage.collectWhileShown()
-    val explorePage by viewModel.explorePage.collectWhileShown()
+    val feedState = (if (Unreleased.HOME_PIPELINE) viewModel.homeFeed else viewModel.homePage).collectWhileShown()
+    val homePage by feedState
+    val exploreState = (if (Unreleased.HOME_PIPELINE) viewModel.homeExplore else viewModel.explorePage).collectWhileShown()
+    val explorePage by exploreState
+    val discoverThere by remember(discoverState) { derivedStateOf { !discoverState.value.isNullOrEmpty() } }
+    val forgottenThere by remember(forgottenState) { derivedStateOf { !forgottenState.value.isNullOrEmpty() } }
+    val keepListeningThere by remember(keepListeningState) { derivedStateOf { !keepListeningState.value.isNullOrEmpty() } }
+    val playlistsThere by remember(playlistsState) { derivedStateOf { !playlistsState.value.isNullOrEmpty() } }
+    val similarRowCount by remember(similarState) { derivedStateOf { similarState.value?.size ?: 0 } }
+    val feedRowCount by remember(feedState) { derivedStateOf { feedState.value?.sections?.size ?: 0 } }
+    val feedGoesOn by remember(feedState) { derivedStateOf { feedState.value?.let { it.continuation != null && it.sections.isNotEmpty() } == true } }
+    val moodsThere by remember(exploreState) { derivedStateOf { exploreState.value?.moodAndGenres != null } }
 
     val selectedChip by viewModel.selectedChip.collectWhileShown()
 
-    val allLocalItems by viewModel.allLocalItems.collectWhileShown()
-    val allYtItems by viewModel.allYtItems.collectWhileShown()
+    val allLocalState = viewModel.allLocalItems.collectWhileShown()
+    val allLocalItems by allLocalState
+    val allYtState = viewModel.allYtItems.collectWhileShown()
+    val allYtItems by allYtState
+    // Under Unreleased.HOME_PIPELINE the shuffle button reads only whether there is anything to shuffle.
+    val shuffleThere by remember(allLocalState, allYtState) { derivedStateOf { allLocalState.value.isNotEmpty() || allYtState.value.isNotEmpty() } }
 
     val isLoading by viewModel.isLoading.collectWhileShown()
     // The indicator follows its own flow, which stops when Quick picks settles rather than when
@@ -562,10 +588,17 @@ fun HomeScreen(
         }
     val keptFill: QuickPicksFill? = if (!Unreleased.KEPT_QUICK_PICKS) null
         else keptQuickPicks?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = true) }
+    // Under Unreleased.HOME_PIPELINE the runner has decided it all: the kept row for the visit, a different row only with no
+    // finger on Home (holdHome below), the skeleton while it loads with nothing to show, the empty text when it failed.
+    val pipelineFill: QuickPicksFill? = homeQuickPicks?.let { state ->
+        state.shown?.let { QuickPicksFill(it.yt, it.local, it.shownSource, it.engineFallback, kept = state.kept) }
+            ?: if (state.failed) QuickPicksFill(null, emptyList(), liveShownSource, engineFallback, kept = false) else null
+    }
     // His pick of 4 Dec 2026: the kept row, once on screen, stays for the whole visit (HomeViewModel.keptRowHeld); the
     // row this load settled waits for the next start, or for a pull, a chip or a setting, which let the kept one go.
     val liveFill: QuickPicksFill? = when {
         quickPicksSource == QuickPicksSource.OFF -> null
+        Unreleased.HOME_PIPELINE -> pipelineFill
         keptRowHeld && keptFill != null -> keptFill
         settledFill != null -> settledFill
         else -> keptFill
@@ -578,11 +611,24 @@ fun HomeScreen(
         }
     }
     var fingerOnHome by remember { mutableStateOf(false) }
+    // Under Unreleased.HOME_PIPELINE the runner holds a different row back while a finger is on Home or a list moves:
+    // Home itself, or one of its rows' grids.
+    if (Unreleased.HOME_PIPELINE) LaunchedEffect(Unit) {
+        try {
+            snapshotFlow {
+                fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress ||
+                    discoverLazyGridState.isScrollInProgress || forgottenFavoritesLazyGridState.isScrollInProgress
+            }.collect { viewModel.holdHome(it) }
+        } finally {
+            viewModel.holdHome(false)
+        }
+    }
     var heldFill by remember { mutableStateOf(liveFill) }
     if (Unreleased.KEPT_QUICK_PICKS) LaunchedEffect(liveFill) {
         val next = liveFill
         if (LoadTiming.on && next != null && !next.kept) LoadTiming.mark("quick picks live ready n=${next.ids.size} same=${next.ids == heldFill?.ids} kept=${heldFill?.kept}")
-        if (!KeptQuickPicks.swapsNow(heldFill?.ids, next?.ids, held = true)) {
+        // Under Unreleased.HOME_PIPELINE the runner has waited for the finger already.
+        if (!Unreleased.HOME_PIPELINE && !KeptQuickPicks.swapsNow(heldFill?.ids, next?.ids, held = true)) {
             snapshotFlow { fingerOnHome || lazylistState.isScrollInProgress || quickPicksLazyGridState.isScrollInProgress }.first { !it }
             LoadTiming.mark("quick picks swapped n=${next?.ids?.size}")
         }
@@ -654,38 +700,26 @@ fun HomeScreen(
     }
 
     // The Discover row is recorded and watched the same way, as a row of its own, and a new list
-    // starts from its first column, as Quick picks does.
-    LaunchedEffect(discover) {
+    // starts from its first column, as Quick picks does. Under Unreleased.HOME_PIPELINE its shelf is
+    // followed without being read here, so a new row redraws the row and nothing above it.
+    if (Unreleased.HOME_PIPELINE) LaunchedEffect(discoverState) {
+        snapshotFlow { discoverState.value }.collectLatest { songs ->
+            songs?.let { viewModel.discoverShown(it) }
+            discoverLazyGridState.scrollToItem(0)
+        }
+    } else LaunchedEffect(discover) {
         discover?.let { viewModel.discoverShown(it) }
         discoverLazyGridState.scrollToItem(0)
     }
-    LaunchedEffect(discover, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            try {
-                snapshotFlow {
-                    val outer = lazylistState.layoutInfo
-                    val holder = outer.visibleItemsInfo.firstOrNull { it.key == "discover_grid" }
-                        ?: return@snapshotFlow emptySet()
-                    val info = discoverLazyGridState.layoutInfo
-                    seenSlots(
-                        cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
-                        rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
-                        rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
-                    )
-                }.collectLatest { slots ->
-                    val at = System.currentTimeMillis()
-                    if (slots.isEmpty()) { viewModel.discoverInView(emptySet(), at); return@collectLatest }
-                    delay(500)
-                    slots.forEach(viewModel::discoverSeen)
-                    viewModel.discoverInView(slots, at)
-                }
-            } finally {
-                viewModel.discoverInView(emptySet(), System.currentTimeMillis())
-            }
-        }
+    if (Unreleased.HOME_PIPELINE) LaunchedEffect(discoverState, lifecycleOwner) {
+        snapshotFlow { discoverState.value }.collectLatest { watchDiscover(lifecycleOwner, lazylistState, discoverLazyGridState, viewModel) }
+    } else LaunchedEffect(discover, lifecycleOwner) {
+        watchDiscover(lifecycleOwner, lazylistState, discoverLazyGridState, viewModel)
     }
 
-    LaunchedEffect(forgottenFavorites) {
+    if (Unreleased.HOME_PIPELINE) LaunchedEffect(forgottenState) {
+        snapshotFlow { forgottenState.value }.collectLatest { forgottenFavoritesLazyGridState.scrollToItem(0) }
+    } else LaunchedEffect(forgottenFavorites) {
         forgottenFavoritesLazyGridState.scrollToItem(0)
     }
 
@@ -1180,7 +1214,10 @@ fun HomeScreen(
                 }
             }
 
-            discover?.takeIf { it.isNotEmpty() }?.let { discover ->
+            // Under Unreleased.HOME_PIPELINE the list asks only whether the row is there, and its songs are read in its
+            // grid's own item, so an answer for Discover redraws that item alone; without it, as the list was laid out.
+            if (if (Unreleased.HOME_PIPELINE) discoverThere else !discover.isNullOrEmpty()) {
+                val listed = if (Unreleased.HOME_PIPELINE) null else discover
                 item(key = "discover_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.discover_something_new),
@@ -1189,6 +1226,7 @@ fun HomeScreen(
                 }
 
                 item(key = "discover_grid", contentType = HOME_SONG_GRID) {
+                    val discover = (if (Unreleased.HOME_PIPELINE) discoverState.value else listed).orEmpty().ifEmpty { return@item }
                     val rows = min(4, discover.size)
                     LazyHorizontalGrid(
                         state = discoverLazyGridState,
@@ -1239,7 +1277,8 @@ fun HomeScreen(
                 }
             }
 
-            forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { forgottenFavorites ->
+            if (if (Unreleased.HOME_PIPELINE) forgottenThere else !forgottenFavorites.isNullOrEmpty()) {
+                val listed = if (Unreleased.HOME_PIPELINE) null else forgottenFavorites
                 item(key = "forgotten_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.forgotten_favorites),
@@ -1248,6 +1287,7 @@ fun HomeScreen(
                 }
 
                 item(key = "forgotten_grid", contentType = HOME_SONG_GRID) {
+                    val forgottenFavorites = (if (Unreleased.HOME_PIPELINE) forgottenState.value else listed).orEmpty().ifEmpty { return@item }
                     val queueTitle = stringResource(R.string.forgotten_favorites)
                     // take min in case list size is less than 4
                     val rows = min(4, forgottenFavorites.size)
@@ -1297,7 +1337,8 @@ fun HomeScreen(
                 }
             }
 
-            keepListening?.takeIf { it.isNotEmpty() }?.let { keepListening ->
+            if (if (Unreleased.HOME_PIPELINE) keepListeningThere else !keepListening.isNullOrEmpty()) {
+                val listed = if (Unreleased.HOME_PIPELINE) null else keepListening
                 item(key = "keep_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.keep_listening),
@@ -1306,6 +1347,7 @@ fun HomeScreen(
                 }
 
                 item(key = "keep_grid", contentType = "keep_grid") {
+                    val keepListening = (if (Unreleased.HOME_PIPELINE) keepListeningState.value else listed).orEmpty().ifEmpty { return@item }
                     val rows = if (keepListening.size > 6) 2 else 1
                     LazyHorizontalGrid(
                         state = rememberLazyGridState(),
@@ -1352,7 +1394,8 @@ fun HomeScreen(
                 }
             }
 
-            accountPlaylists?.takeIf { it.isNotEmpty() }?.let { accountPlaylists ->
+            if (if (Unreleased.HOME_PIPELINE) playlistsThere else !accountPlaylists.isNullOrEmpty()) {
+                val listed = if (Unreleased.HOME_PIPELINE) null else accountPlaylists
                 item(key = "account_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.your_youtube_playlists),
@@ -1364,6 +1407,7 @@ fun HomeScreen(
                 }
 
                 item(key = "account_row", contentType = HOME_ROW) {
+                    val accountPlaylists = (if (Unreleased.HOME_PIPELINE) playlistsState.value else listed).orEmpty().ifEmpty { return@item }
                     LazyRow(
                         contentPadding = WindowInsets.systemBars
                             .only(WindowInsetsSides.Horizontal)
@@ -1380,8 +1424,12 @@ fun HomeScreen(
                 }
             }
 
-            similarRecommendations?.forEachIndexed { index, it ->
+            // Under Unreleased.HOME_PIPELINE the list asks only how many rows Similar to has, and each reads its own in its
+            // items; without it, as the list was laid out.
+            val similarListed = if (Unreleased.HOME_PIPELINE) null else similarRecommendations
+            repeat(if (Unreleased.HOME_PIPELINE) similarRowCount else similarListed?.size ?: 0) { index ->
                 item(key = "similar_title:$index", contentType = HOME_TITLE) {
+                    val it = (if (Unreleased.HOME_PIPELINE) similarState.value else similarListed)?.getOrNull(index) ?: return@item
                     NavigationTitle(
                         label = stringResource(R.string.similar_to),
                         title = it.title.title,
@@ -1413,6 +1461,7 @@ fun HomeScreen(
                 }
 
                 item(key = "similar_row:$index", contentType = HOME_ROW) {
+                    val it = (if (Unreleased.HOME_PIPELINE) similarState.value else similarListed)?.getOrNull(index) ?: return@item
                     LazyRow(
                         contentPadding = WindowInsets.systemBars
                             .only(WindowInsetsSides.Horizontal)
@@ -1427,8 +1476,12 @@ fun HomeScreen(
                 }
             }
 
-            homePage?.sections?.forEachIndexed { index, it ->
+            // The feed's rows the same way: under Unreleased.HOME_PIPELINE the list asks how many there are and whether more
+            // follow, and each row reads its own, so a page scrolled in redraws only the rows it adds.
+            val feedListed = if (Unreleased.HOME_PIPELINE) null else homePage
+            repeat(if (Unreleased.HOME_PIPELINE) feedRowCount else feedListed?.sections?.size ?: 0) { index ->
                 item(key = "home_title:$index", contentType = HOME_TITLE) {
+                    val it = (if (Unreleased.HOME_PIPELINE) feedState.value else feedListed)?.sections?.getOrNull(index) ?: return@item
                     NavigationTitle(
                         title = it.title,
                         label = it.label,
@@ -1460,6 +1513,7 @@ fun HomeScreen(
                 }
 
                 item(key = "home_row:$index", contentType = HOME_ROW) {
+                    val it = (if (Unreleased.HOME_PIPELINE) feedState.value else feedListed)?.sections?.getOrNull(index) ?: return@item
                     LazyRow(
                         contentPadding = WindowInsets.systemBars
                             .only(WindowInsetsSides.Horizontal)
@@ -1474,7 +1528,7 @@ fun HomeScreen(
                 }
             }
 
-            if (homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
+            if (if (Unreleased.HOME_PIPELINE) feedGoesOn else homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
                 item(key = "home_more", contentType = HOME_SHIMMER) {
                     ShimmerHost(
                         modifier = Modifier.animateItem()
@@ -1494,7 +1548,8 @@ fun HomeScreen(
                 }
             }
 
-            explorePage?.moodAndGenres?.let { moodAndGenres ->
+            if (if (Unreleased.HOME_PIPELINE) moodsThere else explorePage?.moodAndGenres != null) {
+                val listed = if (Unreleased.HOME_PIPELINE) null else explorePage?.moodAndGenres
                 item(key = "moods_title", contentType = HOME_TITLE) {
                     NavigationTitle(
                         title = stringResource(R.string.mood_and_genres),
@@ -1505,6 +1560,7 @@ fun HomeScreen(
                     )
                 }
                 item(key = "moods_grid", contentType = "moods_grid") {
+                    val moodAndGenres = (if (Unreleased.HOME_PIPELINE) exploreState.value?.moodAndGenres else listed) ?: return@item
                     LazyHorizontalGrid(
                         rows = GridCells.Fixed(4),
                         contentPadding = PaddingValues(6.dp),
@@ -1552,7 +1608,7 @@ fun HomeScreen(
         )
 
         HideOnScrollFAB(
-            visible = allLocalItems.isNotEmpty() || allYtItems.isNotEmpty(),
+            visible = if (Unreleased.HOME_PIPELINE) shuffleThere else allLocalItems.isNotEmpty() || allYtItems.isNotEmpty(),
             lazyListState = lazylistState,
             icon = Icons.Rounded.Casino,
             contentDescription = stringResource(R.string.home_play_at_random),
@@ -1642,6 +1698,42 @@ fun HomeScreen(
             },
             onClose = { showPoll = false },
         )
+    }
+}
+
+/**
+ * The Discover row's cards watched while Home is resumed: each one seen once it has been at least half visible for half a
+ * second, and how long each stays in view, as Quick picks' are. Started again for each new row, which ends the last one's
+ * times (the finally).
+ */
+private suspend fun watchDiscover(
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    lazylistState: androidx.compose.foundation.lazy.LazyListState,
+    discoverLazyGridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    viewModel: HomeViewModel,
+) {
+    lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        try {
+            snapshotFlow {
+                val outer = lazylistState.layoutInfo
+                val holder = outer.visibleItemsInfo.firstOrNull { it.key == "discover_grid" }
+                    ?: return@snapshotFlow emptySet()
+                val info = discoverLazyGridState.layoutInfo
+                seenSlots(
+                    cards = info.visibleItemsInfo.map { CardBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height) },
+                    rowViewportStart = info.viewportStartOffset, rowViewportEnd = info.viewportEndOffset,
+                    rowTop = holder.offset, screenTop = outer.viewportStartOffset, screenBottom = outer.viewportEndOffset,
+                )
+            }.collectLatest { slots ->
+                val at = System.currentTimeMillis()
+                if (slots.isEmpty()) { viewModel.discoverInView(emptySet(), at); return@collectLatest }
+                delay(500)
+                slots.forEach(viewModel::discoverSeen)
+                viewModel.discoverInView(slots, at)
+            }
+        } finally {
+            viewModel.discoverInView(emptySet(), System.currentTimeMillis())
+        }
     }
 }
 
