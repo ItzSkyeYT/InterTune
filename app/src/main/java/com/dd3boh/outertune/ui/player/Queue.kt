@@ -163,6 +163,7 @@ import com.dd3boh.outertune.constants.SeekIncrement
 import com.dd3boh.outertune.constants.SeekIncrementKey
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.PlaylistSongMap
+import com.dd3boh.outertune.extensions.mediaItems
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.supportsWideScreen
@@ -1604,16 +1605,26 @@ fun BoxScope.QueueContent(
                                             onCheckedChange(window.hashCode() !in selectedItems)
                                         } else {
                                             coroutineScope.launch(Dispatchers.Main) {
-                                                if (index == currentWindowIndex && !detachedHead) {
+                                                // The song on the row, where it stands now, never the row's place as it was
+                                                // drawn (QueueRows.placeOf): one put in, moved or taken out since leaves another
+                                                // song there, and the tap played that one. Gone since, the tap plays nothing.
+                                                val player = playerConnection.player
+                                                val at = QueueRows.placeOf(
+                                                    window,
+                                                    if (detachedHead) detachedQueue?.getCurrentQueueShuffled().orEmpty() else player.mediaItems.map { it.metadata },
+                                                    index,
+                                                )
+                                                if (at == null) {
+                                                    Log.i("Queue.kt", "A song tapped in the queue had left it: nothing played")
+                                                } else if (at == player.currentMediaItemIndex && !detachedHead) {
                                                     playerConnection.togglePlayPause()
                                                 } else {
-                                                    val index = index // race condition...?
                                                     if (detachedHead) {
-                                                        detachedQueue?.setCurrentQueuePos(index)
+                                                        detachedQueue?.setCurrentQueuePos(at)
                                                         playerConnection.service.askedFor(window.id)
                                                         qb.setCurrQueue(detachedQueue, false, origin = PlayOrigin.QUEUE)
                                                     } else {
-                                                        playerConnection.markUserChoice(window.id); playerConnection.player.seekToDefaultPosition(index)
+                                                        playerConnection.markUserChoice(window.id); player.seekToDefaultPosition(at)
                                                     }
                                                     playerConnection.player.prepare() // else cannot click to play after auto-skip onError stop
                                                     playerConnection.player.playWhenReady = true
