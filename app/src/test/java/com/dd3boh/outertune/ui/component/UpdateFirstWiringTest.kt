@@ -26,7 +26,7 @@ class UpdateFirstWiringTest {
     private fun read(path: String) = code(File(sources, path).readText())
 
     @Test
-    fun `the flag is the debug app's alone, and read on the two report pages`() {
+    fun `the flag is the debug app's alone, and read on the two report pages and Home`() {
         assertTrue(
             Regex("""^\s*val UPDATE_FIRST = BuildConfig\.DEBUG && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE)
                 .containsMatchIn(read("constants/Unreleased.kt")),
@@ -34,7 +34,7 @@ class UpdateFirstWiringTest {
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" && "Unreleased.UPDATE_FIRST" in code(it.readText()) }
             .map { it.name }.toSet()
-        assertEquals(setOf("ProblemReportDialog.kt", "CrashReportDialog.kt"), readers)
+        assertEquals(setOf("ProblemReportDialog.kt", "CrashReportDialog.kt", "HomeScreen.kt", "WaitingReportCard.kt"), readers)
     }
 
     @Test

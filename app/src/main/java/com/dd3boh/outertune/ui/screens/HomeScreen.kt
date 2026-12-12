@@ -194,6 +194,7 @@ import com.dd3boh.outertune.ui.screens.recap.rememberRecapOnHome
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.TourInSheet
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeBanner
+import com.dd3boh.outertune.ui.component.WaitingReportCardIfAny
 import com.dd3boh.outertune.ui.screens.walkthrough.WelcomeCard
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -903,6 +904,14 @@ fun HomeScreen(
                         onDismiss = onWelcomeDismiss,
                         modifier = Modifier.animateItem(),
                     )
+                }
+            }
+
+            // A report kept before an update, asked about on the first open after it, beside the welcome back card
+            // (Unreleased.UPDATE_FIRST). Nothing is drawn without one.
+            if (Unreleased.UPDATE_FIRST) {
+                item(key = "waiting_report") {
+                    WaitingReportCardIfAny(Modifier.animateItem())
                 }
             }
 
