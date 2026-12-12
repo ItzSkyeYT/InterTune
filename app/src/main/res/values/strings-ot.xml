@@ -3678,4 +3678,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="local_files_similar_info" translatable="false">Looks up each of your music files on YouTube Music, a few at a time on Wi-Fi, to suggest songs like the ones you play. Only a file\'s title and artist go (or the YouTube link it came with), never your account or the file\'s name. Off, nothing about your files is sent.</string>
     <!-- Local files in the search (Unreleased.LOCAL_FILES_SEARCH): the chip at the end of the library search's chips that keeps it to the music files on the phone and what holds one. Held from translators until he has approved the words, French beside them. The button on a search that failed for want of a connection wears the bar's own words (search_library), translated already, so it has no text here. -->
     <string name="on_this_phone" translatable="false">On this phone</string>
+    <!-- Update first (Unreleased.UPDATE_FIRST, debug builds only): the card on Report a problem and the crash page when a newer version is out, and the question on Home after the update. Held from translators until he has seen them on a screen; the French drafts are with the night's results. -->
+    <string name="update_first_title" translatable="false">%1$s is out and may fix this</string>
+    <string name="update_first_body" translatable="false">Update, then check if it still happens. Your report is kept until then.</string>
+    <string name="update_first_body_fdroid" translatable="false">F-Droid gets new versions a few days later. Update there if you can, or send this now.</string>
+    <string name="update_first_send_anyway" translatable="false">Send anyway</string>
+    <string name="update_first_waiting" translatable="false">Your report from %1$s is waiting. Does it still happen in %2$s?</string>
+    <string name="update_first_yes" translatable="false">Yes, send it</string>
+    <string name="update_first_no" translatable="false">No, it\'s fixed</string>
+    <string name="update_first_fixed" translatable="false">Good. The report was deleted and nothing was sent.</string>
+    <string name="update_first_same_crash" translatable="false">It crashed the same way in %1$s. Your report from %2$s goes under this one.</string>
+    <string name="update_first_waiting_body" translatable="false">Yes sends it with what happened since. No deletes it, and nothing is sent.</string>
+    <string name="update_first_old_under" translatable="false">Your report from %1$s goes under this one.</string>
 </resources>

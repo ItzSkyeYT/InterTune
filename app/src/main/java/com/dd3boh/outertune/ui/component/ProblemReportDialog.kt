@@ -90,6 +90,16 @@ import com.dd3boh.outertune.utils.scanners.ScanCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.utils.Toaster
+import androidx.compose.material.icons.rounded.Update
+import com.dd3boh.outertune.constants.LastVersionCodeKey
+import com.dd3boh.outertune.constants.LastVersionKey
+import com.dd3boh.outertune.utils.InstallSource
+import com.dd3boh.outertune.utils.UpdateChecker
+import com.dd3boh.outertune.utils.UpdateFirst
+import com.dd3boh.outertune.utils.WaitingReport
+import com.dd3boh.outertune.utils.WaitingReports
+import com.dd3boh.outertune.utils.get
+import com.dd3boh.outertune.utils.installSource
 
 /** GitHub turns down a very long address, and what led up to the fault is what the form is for. */
 private const val FORM_LOG_LIMIT = 5000
@@ -173,8 +183,26 @@ fun ProblemReportDialog(
      * in a tap): this run's report carries it, and the issue is named after it.
      */
     playerError: PlayerErrorReport? = null,
+    /**
+     * The report kept on Update before the last update (Unreleased.UPDATE_FIRST), opened from Home's question after
+     * the person said it still happens: it goes under this one, which says so on its first line, and goes once sent.
+     */
+    waiting: WaitingReport? = null,
 ) {
     val context = LocalContext.current
+    // Update first: the newest version, asked of intertune.app once as the page opens (his yes of 11 Dec 2026), and
+    // the one the update check stored. Not for a report filed after an update: that one has been updated.
+    var newerKnown by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    val fromFdroid = remember { context.installSource() == InstallSource.F_DROID }
+    LaunchedEffect(Unit) {
+        if (!Unreleased.UPDATE_FIRST || waiting != null) return@LaunchedEffect
+        if (!UpdateFirst.ownBuild(BuildConfig.BUILD_TYPE, BuiltInKeys.official)) return@LaunchedEffect
+        val asked = runCatching { UpdateChecker(context.applicationContext).newestForReport() }.getOrNull()
+        val stored = runCatching {
+            context.dataStore.get(LastVersionCodeKey, -1) to context.dataStore.get(LastVersionKey, "")
+        }.getOrNull()
+        newerKnown = UpdateFirst.newer(listOf(asked?.let { it.versionCode to it.versionName }, stored), BuildConfig.VERSION_CODE)
+    }
     var choices by remember { mutableStateOf<List<LogChoice>?>(null) }
     var picked by rememberSaveable { mutableIntStateOf(0) }
     var showAll by rememberSaveable { mutableStateOf(false) }
@@ -223,8 +251,41 @@ fun ProblemReportDialog(
     val found = choice?.excerpt
     // The player's error goes with this run's report only: an earlier run's log is not where it happened.
     val withPlayer = playerError != null && choice != null && choice.run == null
-    val text = remember(choice, playerError) {
+    val baseText = remember(choice, playerError) {
         choice?.report()?.let { if (withPlayer) ProblemLog.withPlayerError(it, playerError!!.lines, playerError.full) else it }
+    }
+    val faultLine = found?.faultAt?.let { found.lines.getOrNull(it) }
+    val newer = newerKnown
+    val updateCard = baseText != null && waiting == null && UpdateFirst.showCard(
+        Unreleased.UPDATE_FIRST, UpdateFirst.ownBuild(BuildConfig.BUILD_TYPE, BuiltInKeys.official), newer,
+        UpdateFirst.aboutUpdate(faultLine?.tag, baseText),
+    )
+    // What is shown is what goes: marked as not updated under the card, or with the report from before the update under it.
+    val text = remember(baseText, updateCard, newer, waiting) {
+        when {
+            baseText == null -> null
+            waiting != null -> UpdateFirst.afterUpdate(baseText, waiting.text, waiting.versionName, BuildConfig.VERSION_NAME)
+            updateCard && newer != null -> UpdateFirst.marked(baseText, UpdateFirst.notUpdatedLine(newer.second, fromFdroid))
+            else -> baseText
+        }
+    }
+    val saveAndUpdate = {
+        val kind = if (withPlayer) UpdateFirst.Kind.PLAYBACK else UpdateFirst.Kind.OTHER
+        val first = if (withPlayer) playerError?.title else faultLine?.let { "${it.tag}: ${it.message}" }
+        WaitingReports.save(
+            context,
+            WaitingReport(
+                text = baseText.orEmpty(),
+                versionName = BuildConfig.VERSION_NAME,
+                versionCode = BuildConfig.VERSION_CODE,
+                at = System.currentTimeMillis(),
+                kind = kind,
+                signature = UpdateFirst.signature(kind, baseText.orEmpty(), first),
+                newerName = newer?.second.orEmpty(),
+            ),
+        )
+        openUpdate(context, fromFdroid)
+        onDismiss()
     }
 
     // Send to InterTune (Unreleased.REPORT_RELAY): the report goes to intertune.app, which files the issue
@@ -241,6 +302,12 @@ fun ProblemReportDialog(
     val scroll = rememberScrollState()
     // A failed send says so at the top, and the page goes there: the box under which it stood was out of sight.
     LaunchedEffect(outcome) { if (outcome is ReportRelay.Outcome.Failed) scroll.animateScrollTo(0) }
+    // The report kept before the update went with this one: it is not asked about again.
+    LaunchedEffect(outcome) {
+        if (waiting != null && (outcome is ReportRelay.Outcome.Sent || outcome == ReportRelay.Outcome.Held)) {
+            withContext(Dispatchers.IO) { WaitingReports.forget(context) }
+        }
+    }
     when (val done = outcome) {
         is ReportRelay.Outcome.Sent -> return SentDialog(done, onDismiss)
         ReportRelay.Outcome.Held -> return HeldDialog(onDismiss)
@@ -279,6 +346,14 @@ fun ProblemReportDialog(
                 (outcome as? ReportRelay.Outcome.Failed)?.let {
                     SendFailedNote(it)
                     Spacer(Modifier.height(12.dp))
+                }
+                if (updateCard && newer != null) {
+                    UpdateFirstCard(newer.second, fromFdroid, onUpdate = saveAndUpdate)
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (waiting != null) {
+                    Text(stringResource(R.string.update_first_old_under, waiting.versionName))
+                    Spacer(Modifier.height(8.dp))
                 }
                 Text(
                     stringResource(
@@ -375,7 +450,8 @@ fun ProblemReportDialog(
                 },
             ) {
                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(stringResource(R.string.problem_report_send))
+                // Under the update card, one tap away: the report says it was not updated. F-Droid's copy sends as usual, marked.
+                else Text(stringResource(if (updateCard && !fromFdroid) R.string.update_first_send_anyway else R.string.problem_report_send))
             }
             // A fork's reports are its own: no form on InterTune's tracker (FORKS.md). Copy stays.
             else if (BuiltInKeys.official) TextButton(enabled = text != null, onClick = openForm) {
@@ -599,5 +675,22 @@ private fun summary(context: Context, choice: LogChoice): String {
         excerpt.lines.isEmpty() -> context.getString(R.string.problem_report_no_lines, choice.version)
         at == null -> context.getString(R.string.problem_report_no_fault, choice.version)
         else -> context.getString(R.string.problem_report_went_wrong, choice.version, excerpt.lines[at].time.take(5))
+    }
+}
+
+/**
+ * Update first (Unreleased.UPDATE_FIRST): [newer] is out and may fix this. Update keeps the report and goes to the
+ * update ([onUpdate]); F-Droid's copy goes to its F-Droid page, which gets the version a few days later, so its words
+ * say it may send now. The page's own Send stays under the card, as Send anyway.
+ */
+@Composable
+internal fun UpdateFirstCard(newer: String, fromFdroid: Boolean, onUpdate: () -> Unit) {
+    NoteCard(
+        icon = Icons.Rounded.Update,
+        title = stringResource(R.string.update_first_title, newer),
+        body = stringResource(if (fromFdroid) R.string.update_first_body_fdroid else R.string.update_first_body),
+        margin = 0.dp,
+    ) {
+        NoteButton(stringResource(if (fromFdroid) R.string.update_prompt_fdroid else R.string.crash_newer_update), onUpdate)
     }
 }

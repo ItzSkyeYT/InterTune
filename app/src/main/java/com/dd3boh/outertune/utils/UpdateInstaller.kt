@@ -801,3 +801,10 @@ internal fun fakeUpdateBytes(context: Context): Long? {
     return runCatching { file.readText().trim().toLongOrNull() }.getOrNull()
         ?: File(context.cacheDir, UPDATE_APK_NAME).length()
 }
+
+/**
+ * The fake update's version, its code and name as UpdateChecker gives them, for the crash page's update card
+ * (Unreleased.UPDATE_FIRST), which asks nobody: null without the fake-update file, and always in a release.
+ */
+internal fun fakeNewerVersion(context: Context): Pair<Int, String>? =
+    fakeUpdateBytes(context)?.let { BuildConfig.VERSION_CODE + 1 to "${BuildConfig.VERSION_NAME}-test" }
