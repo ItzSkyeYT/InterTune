@@ -910,7 +910,7 @@ fun HomeScreen(
             // A report kept before an update, asked about on the first open after it, beside the welcome back card
             // (Unreleased.UPDATE_FIRST). Nothing is drawn without one.
             if (Unreleased.UPDATE_FIRST) {
-                item(key = "waiting_report") {
+                item(key = "waiting_report", contentType = "waiting_report") {
                     WaitingReportCardIfAny(Modifier.animateItem())
                 }
             }
