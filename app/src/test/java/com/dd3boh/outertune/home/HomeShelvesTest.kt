@@ -86,7 +86,18 @@ class HomeShelvesTest {
         /** Holds the engine's build back until the test opens it, as a large library's build would. */
         var engineGate: CompletableDeferred<Unit>? = null
 
-        override suspend fun feed(): FeedAnswer? = feedAnswer.also { asked += "feed" }
+        /** Holds back only a build not asked fresh (a start's), with its own row, so a pull's can be told from it. */
+        var startGate: CompletableDeferred<Unit>? = null
+        var startEngine: EngineAnswer? = null
+
+        /** Holds YouTube's feed back, as a slow network would. */
+        var feedGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun feed(): FeedAnswer? {
+            asked += "feed"
+            feedGate?.await()
+            return feedAnswer
+        }
         override suspend fun chipPage(params: String): HomePage {
             asked += "chip $params"
             return HomePage(chips = null, sections = listOf(section("Energize mix", listOf(yt("m1")), perColumn = null)))
@@ -96,6 +107,7 @@ class HomeShelvesTest {
         override suspend fun engineRow(fresh: Boolean): EngineAnswer {
             asked += "engine fresh=$fresh"
             engineGate?.await()
+            if (!fresh) startGate?.let { it.await(); return startEngine ?: engine }
             return engine
         }
 
@@ -272,6 +284,78 @@ class HomeShelvesTest {
             start.map { if (it == "engine fresh=false") "engine fresh=true" else it }.sorted(),
             asks(QuickPicksSource.ENGINE, Trigger.change(fresh = true), refused).sorted(),
         )
+    }
+
+    @Test
+    fun `a pull during a start's build takes over at once, its row lands and the start's never does`() = test { scope ->
+        // 12 Dec 2026, his "when I open the app it immediately refreshes (spinner), blocking me from actually refreshing".
+        val startRow = listOf(song("start1"), song("start2"))
+        val sources = Sources().apply { startGate = CompletableDeferred(); startEngine = EngineAnswer(startRow, null) }
+        val home = home(scope, QuickPicksSource.ENGINE, sources)
+        val picks = home.runner.state(HomeKeys.QUICK_PICKS)
+        home.runner.run(Trigger.START)
+        settle()
+        // The start's build still running (a large library), the skeleton on screen.
+        assertEquals(null, picks.value.shown)
+        assertTrue(picks.value.loading)
+        home.runner.run(Trigger.PULL, HomeShelves.ON_SCREEN)
+        settle()
+        // The pull's row, not waiting for the start's build.
+        assertEquals(engineSongs, picks.value.shown?.local)
+        assertFalse(picks.value.loading)
+        assertTrue(home.runner.done.value)
+        // The start's build ends after it: it was asked again, its row never lands, and it is not kept for the next start.
+        sources.startGate!!.complete(Unit)
+        settle()
+        assertEquals(engineSongs, picks.value.shown?.local)
+        assertTrue(home.keeps.none { it.local == startRow })
+    }
+
+    @Test
+    fun `a pull's Quick picks comes before any network shelf, and the circle waits for it alone`() = test { scope ->
+        val sources = Sources()
+        val home = home(scope, QuickPicksSource.ENGINE, sources)
+        home.runner.run(Trigger.START)
+        settle()
+        sources.feedGate = CompletableDeferred()
+        home.runner.run(Trigger.PULL, HomeShelves.ON_SCREEN)
+        settle()
+        // YouTube's feed still on its way: Quick picks (the engine's, his path) is in and the circle stops, the feed's
+        // rows still loading under it.
+        val picks = home.runner.state(HomeKeys.QUICK_PICKS).value
+        assertEquals(engineSongs, picks.shown?.local)
+        assertFalse(picks.loading)
+        assertTrue(home.runner.state(HomeKeys.FEED).value.loading)
+        assertTrue(home.runner.state(HomeKeys.FEED_ROWS).value.loading)
+        assertTrue(home.runner.done.value)
+        sources.feedGate!!.complete(Unit)
+        settle()
+        assertFalse(home.runner.state(HomeKeys.FEED_ROWS).value.loading)
+        assertEquals(engineSongs, home.runner.state(HomeKeys.QUICK_PICKS).value.shown?.local)
+    }
+
+    @Test
+    fun `a start turns the circle only over an empty Quick picks, a pull and a change of Quick picks always`() {
+        val row = QuickPicksRow(yt = null, local = listOf(song("old")), engineFallback = 0, shownSource = 2)
+        val kept = ShelfState(shown = row, kept = true, loading = true, failed = false)
+        val empty = ShelfState<QuickPicksRow>(shown = null, kept = false, loading = true, failed = false)
+        // A start never turns it by itself: only once its kept copies are read, over an empty row still loading.
+        assertFalse(HomeShelves.turnsCircle(Trigger.START))
+        assertTrue(HomeShelves.mayTurnCircle(Trigger.START))
+        assertFalse(HomeShelves.startTurnsCircle(Trigger.START, kept))
+        assertTrue(HomeShelves.startTurnsCircle(Trigger.START, empty))
+        assertFalse(HomeShelves.startTurnsCircle(Trigger.START, empty.copy(loading = false, failed = true)))
+        // Back as it was left: never, as before.
+        val asLeft = Trigger(Trigger.Why.START, topic = Trigger.Topic.AS_LEFT)
+        assertFalse(HomeShelves.mayTurnCircle(asLeft))
+        assertFalse(HomeShelves.startTurnsCircle(asLeft, empty))
+        // What the listener asked for turns it whatever is on screen; a return, a chip and Discover alone never.
+        assertTrue(HomeShelves.turnsCircle(Trigger.PULL))
+        assertTrue(HomeShelves.turnsCircle(Trigger.change(fresh = true, topic = Trigger.Topic.ENGINE)))
+        assertFalse(HomeShelves.turnsCircle(Trigger.change(fresh = false, topic = Trigger.Topic.DISCOVER)))
+        assertFalse(HomeShelves.turnsCircle(Trigger.RETURN))
+        assertFalse(HomeShelves.turnsCircle(Trigger.chip("x")))
+        for (t in listOf(Trigger.PULL, Trigger.RETURN, Trigger.chip("x"), Trigger.change(fresh = true))) assertFalse(HomeShelves.mayTurnCircle(t))
     }
 
     @Test

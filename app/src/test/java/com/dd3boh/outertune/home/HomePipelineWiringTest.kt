@@ -212,4 +212,33 @@ class HomePipelineWiringTest {
         for (step in listOf("if (!Unreleased.HOME_PIPELINE || inputAhead != null) return", "if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return",
             "if (power?.isPowerSaveMode == true) return", "engineInputLock.withLock {", "inputKeeper.whole(now, ")) assertTrue(step, step in ahead)
     }
+
+    @Test
+    fun `a build asked again gives way between its steps, and a pull is never asked again by a start that comes after it`() {
+        // A pull during a start's build: the start's build lets go of the build lock after its learning run or its input,
+        // not at its end (the input it read stays kept), so the pull's build starts at once.
+        val build = body("private suspend fun buildEngineRow(force: Boolean): List<Song>")
+        val learned = build.indexOf("LoadTiming.mark(\"engine learning done\")")
+        val input = build.indexOf("val input = engineInput(now, mode)")
+        assertTrue(learned in 0 until build.indexOf("ensureActive()"))
+        assertTrue(build.indexOf("ensureActive()", input) in input until build.indexOf("EngineRow.build("))
+        // A pull in Home's first moments, before the start was even asked: the start gives way to it.
+        val start = body("private fun startHome(")
+        assertTrue("val asked = homeAsked.get()" in start)
+        assertTrue("if (homeNow === made && homeAsked.get() == asked) homeAsk(" in start)
+        assertTrue("if (trigger.asked) homeAsked.incrementAndGet()" in body("private fun homeAsk("))
+    }
+
+    @Test
+    fun `a start turns the circle only over an empty Quick picks, decided once the kept copies are read`() {
+        val ask = body("private fun homeAsk(")
+        assertTrue("val circle = HomeShelves.turnsCircle(trigger)" in ask)
+        assertTrue("now.runner.keptRead.first { it }" in ask)
+        assertTrue("if (HomeShelves.startTurnsCircle(trigger, now.runner.state(HomeKeys.QUICK_PICKS).value)) {" in ask)
+        assertTrue(ask.indexOf("now.runner.keptRead.first { it }") < ask.indexOf("HomeShelves.startTurnsCircle("))
+        // The circle goes when Quick picks is in, and once for each time it was turned.
+        assertTrue("if (turned) now.runner.done.first { it }" in ask)
+        assertTrue("if (turned && homeCircles.decrementAndGet() == 0) refreshIndicator.value = false" in ask)
+        assertEquals(2, Regex(Regex.escape("homeCircles.incrementAndGet()")).findAll(ask).count())
+    }
 }

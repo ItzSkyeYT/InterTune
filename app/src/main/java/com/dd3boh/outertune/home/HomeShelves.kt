@@ -320,15 +320,26 @@ class HomeShelves(
         val ON_SCREEN: Set<ShelfKey<*>> = setOf(HomeKeys.QUICK_PICKS)
 
         /**
-         * Whether [trigger] turns the circle until Quick picks is in: a start that goes to YouTube, a pull, a change that
-         * asks Quick picks again. A return, a mood chip and Discover's own changes come by quietly, as they did.
+         * Whether [trigger] turns the circle until Quick picks is in, whatever is on screen: a pull, a change that asks
+         * Quick picks again. A start turns it only over an empty row ([startTurnsCircle]); a return, a mood chip and
+         * Discover's own changes come by quietly, as they did.
          */
         fun turnsCircle(trigger: Trigger): Boolean = when (trigger.why) {
-            Trigger.Why.START -> trigger.topic != Trigger.Topic.AS_LEFT
             Trigger.Why.PULL -> true
             Trigger.Why.CHANGE -> trigger.topic != Trigger.Topic.DISCOVER
-            Trigger.Why.RETURN, Trigger.Why.CHIP -> false
+            Trigger.Why.START, Trigger.Why.RETURN, Trigger.Why.CHIP -> false
         }
+
+        /** Whether [trigger] may turn the circle, depending on what Quick picks shows: a start that goes to YouTube. */
+        fun mayTurnCircle(trigger: Trigger): Boolean = trigger.why == Trigger.Why.START && trigger.topic != Trigger.Topic.AS_LEFT
+
+        /**
+         * Whether a start turns the circle, once every kept copy is read: only while Quick picks has nothing to show and
+         * is loading. A row on screen, the one kept from the last visit, is not covered by a circle at open: nothing the
+         * listener asked for is loading, and a circle there read as Home refreshing by itself (12 Dec 2026).
+         */
+        fun startTurnsCircle(trigger: Trigger, picks: ShelfState<QuickPicksRow>): Boolean =
+            mayTurnCircle(trigger) && picks.shown == null && picks.loading
 
         /**
          * Whether [trigger] is a load, which takes the just-played list again and asks ListenBrainz for what is due, as

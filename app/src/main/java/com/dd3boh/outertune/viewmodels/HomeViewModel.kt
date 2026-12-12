@@ -139,6 +139,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -963,6 +964,9 @@ class HomeViewModel @Inject constructor(
         runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
         weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
         LoadTiming.mark("engine learning done")
+        // A build asked again meanwhile (a pull during a start's build, Unreleased.HOME_PIPELINE) gives way here and after
+        // the input, not at its end: the input it read stays for the next one, and the build lock is let go at once.
+        ensureActive()
         if (lastEngineRow == null && !force) restoreEngineRow(now)
         val restored = lastEngineRow
         val session = currentSessionOf(now)
@@ -998,6 +1002,7 @@ class HomeViewModel @Inject constructor(
         }
         val input = engineInput(now, mode)
         LoadTiming.mark("engine input in")
+        ensureActive()
         val standing = lastEngineRow
         // A refresh asks for something else: the last row's songs sit this build out and its
         // seeds are damped as if they had just been used, which they were. Under Playing now the
@@ -2313,13 +2318,19 @@ class HomeViewModel @Inject constructor(
     private fun startHome() {
         newHomeRunner()
         val made = homeNow
+        val asked = homeAsked.get()
         viewModelScope.launch {
             // Nothing from YouTube when the page comes back as it was left, as refresh(localOnly = opensAsLeft()) had it.
             val asLeft = withContext(syncCoroutine) { runCatching { opensAsLeft() }.getOrDefault(false) }
-            // Unless a change has made a runner of its own meanwhile, which asks every shelf itself.
-            if (homeNow === made) homeAsk(if (asLeft) Trigger(Trigger.Why.START, topic = Trigger.Topic.AS_LEFT) else Trigger.START)
+            // Unless a change has made a runner of its own meanwhile, which asks every shelf itself, or the listener asked
+            // for something already (a pull in Home's first moments): that asks every shelf it needs, and a start coming
+            // after it would ask them again and throw its answers away.
+            if (homeNow === made && homeAsked.get() == asked) homeAsk(if (asLeft) Trigger(Trigger.Why.START, topic = Trigger.Topic.AS_LEFT) else Trigger.START)
         }
     }
+
+    /** Triggers the listener asked for (a pull, a chip, a change): a start not yet asked gives way to them. */
+    private val homeAsked = java.util.concurrent.atomic.AtomicInteger(0)
 
     /**
      * What Home is built for changed (the account, the source, the language or country): a new runner, whose kept copies
@@ -2410,12 +2421,14 @@ class HomeViewModel @Inject constructor(
      */
     private fun homeAsk(trigger: Trigger) {
         val now = homeNow ?: return
+        if (trigger.asked) homeAsked.incrementAndGet()
         val circle = HomeShelves.turnsCircle(trigger)
         if (circle) {
             homeCircles.incrementAndGet()
             refreshIndicator.value = true
         }
         now.scope.launch {
+            var turned = circle
             try {
                 if (HomeShelves.loads(trigger)) {
                     listenBrainzRecs.refresh()
@@ -2423,10 +2436,23 @@ class HomeViewModel @Inject constructor(
                     now.run.rulesChanged()
                 }
                 LoadTiming.mark("home run ${trigger.why} topic=${trigger.topic} fresh=${trigger.fresh} chip=${trigger.chip}")
-                now.runner.run(trigger, if (circle) HomeShelves.ON_SCREEN else emptySet()).join()
-                if (circle) now.runner.done.first { it }
+                val started = now.runner.run(trigger, if (circle || HomeShelves.mayTurnCircle(trigger)) HomeShelves.ON_SCREEN else emptySet())
+                // A start turns the circle only over an empty Quick picks: with a row on screen (the one kept from the last
+                // visit) it comes in quietly, and a pull is never kept waiting behind it (12 Dec 2026, his "when I open
+                // the app it immediately refreshes (spinner), blocking me from actually refreshing"). Decided once every
+                // kept copy is read, a few milliseconds in.
+                if (!circle && HomeShelves.mayTurnCircle(trigger)) {
+                    now.runner.keptRead.first { it }
+                    if (HomeShelves.startTurnsCircle(trigger, now.runner.state(HomeKeys.QUICK_PICKS).value)) {
+                        turned = true
+                        homeCircles.incrementAndGet()
+                        refreshIndicator.value = true
+                    }
+                }
+                started.join()
+                if (turned) now.runner.done.first { it }
             } finally {
-                if (circle && homeCircles.decrementAndGet() == 0) refreshIndicator.value = false
+                if (turned && homeCircles.decrementAndGet() == 0) refreshIndicator.value = false
             }
         }
     }
