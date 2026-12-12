@@ -191,4 +191,25 @@ class HomePipelineWiringTest {
             "recentlyShown.note(\"forgotten\"", "allLocalItems.value = it", "allYtItems.value = it", "selectedChip.value = homeChip",
         )) assertTrue(what, what in follow)
     }
+
+    @Test
+    fun `a pull keeps the engine's input and brings it up to date, never drops it nor reads it whole on the row's way`() {
+        // 12 Dec 2026, his "refreshing to get new songs in quick picks IS TOO SLOW": every input read goes through the kept
+        // one under the flag, read whole only when nothing is kept; the pull's branch drops nothing.
+        val input = body("private suspend fun engineInput(now: Long, mode: SimilarSource? = null): EngineInput")
+        assertTrue("if (Unreleased.HOME_PIPELINE) return@withLock keptInput(now, m)" in input)
+        assertTrue(input.indexOf("keptInput(now, m)") < input.indexOf("engineInputCache?.takeIf"))
+        assertTrue("inputKeeper.get(now, EngineInputKeeper.Key(mode, LocalMatchWork.twins(context)))" in body("private fun keptInput("))
+        assertTrue("private val inputKeeper by lazy { EngineInputKeeper(EngineLoader.KeptReads(database)) }" in model)
+        val pull = body("fun pullToRefresh(")
+        val pipelineBranch = pull.substringAfter("if (Unreleased.HOME_PIPELINE) {").substringBefore("}")
+        assertFalse("engineInputCache" in pipelineBranch)
+        assertFalse("engineInputCache" in body("private fun homeAsk("))
+        // Read ahead once the row is in, never before it, and not where Battery use or Android's saver holds rows back.
+        val engineRow = model.substringAfter("override suspend fun engineRow(fresh: Boolean): EngineAnswer = engineBuildLock.withLock {").substringBefore("override fun discoverChip()")
+        assertTrue(engineRow.indexOf("buildEngineRow(fresh)") < engineRow.indexOf("readInputAhead()"))
+        val ahead = body("private fun readInputAhead(")
+        for (step in listOf("if (!Unreleased.HOME_PIPELINE || inputAhead != null) return", "if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return",
+            "if (power?.isPowerSaveMode == true) return", "engineInputLock.withLock {", "inputKeeper.whole(now, ")) assertTrue(step, step in ahead)
+    }
 }

@@ -53,6 +53,7 @@ import com.dd3boh.outertune.engine.EngineRow
 import com.dd3boh.outertune.engine.EngineParams
 import com.dd3boh.outertune.engine.EngineLoader
 import com.dd3boh.outertune.engine.EngineInput
+import com.dd3boh.outertune.engine.EngineInputKeeper
 import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.Card
 import com.dd3boh.outertune.engine.CardImpressions
@@ -708,6 +709,15 @@ class HomeViewModel @Inject constructor(
 
     private val engineInputLock = kotlinx.coroutines.sync.Mutex()
 
+    /**
+     * The engine's input kept between builds (Unreleased.HOME_PIPELINE): read whole once, then only what changed. Declared
+     * before the init block that reads it ahead (readInputAhead).
+     */
+    private val inputKeeper by lazy { EngineInputKeeper(EngineLoader.KeptReads(database)) }
+
+    /** The read ahead under way, if any (readInputAhead). */
+    @Volatile private var inputAhead: Job? = null
+
     /** Where similar songs come from, as the app acts on it: YouTube only in a build without a Last.fm key. */
     private suspend fun similarMode(): SimilarSource = similarSourceOf(context.dataStore.data.first())
 
@@ -719,6 +729,10 @@ class HomeViewModel @Inject constructor(
     private suspend fun engineInput(now: Long, mode: SimilarSource? = null): EngineInput = withContext(Dispatchers.IO) {
         engineInputLock.withLock {
             val m = mode ?: similarMode()
+            // Under Unreleased.HOME_PIPELINE kept across loads and pulls and brought up to date with what changed since
+            // (new and replaced songs, likes, saves and downloads, the lists of what was just played, the new listens),
+            // never dropped by a pull nor read again whole because five minutes went by (EngineInputKeeper).
+            if (Unreleased.HOME_PIPELINE) return@withLock keptInput(now, m)
             engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS && engineInputMode == m }?.second
                 ?: run { LoadTiming.mark("engine input read start"); EngineLoader.load(database, now, mode = m, localTwins = LocalMatchWork.twins(context)) }
                     .also { engineInputCache = now to it; engineInputMode = m; LoadTiming.mark("engine input read end songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}") }
@@ -740,11 +754,62 @@ class HomeViewModel @Inject constructor(
         // Warmed up in the background as the app opens, so the first build or ranking does not wait
         // for the read. Not when Home opens on rows that stand: nothing reads it before they are
         // built again, by when the five minutes it is kept are long gone, and a pull reads it anew.
-        viewModelScope.launch(Dispatchers.IO) { runCatching { if (!opensOnKeptRows()) engineInput(System.currentTimeMillis()) } }
+        // Under Unreleased.HOME_PIPELINE the input is kept until something changes it, so it is read ahead on rows that
+        // stand too, for the pull that may follow the opening (readInputAhead), unless the battery is to be spared.
+        if (Unreleased.HOME_PIPELINE) readInputAhead()
+        else viewModelScope.launch(Dispatchers.IO) { runCatching { if (!opensOnKeptRows()) engineInput(System.currentTimeMillis()) } }
     }
 
-    /** Whether the engine's input would be read from the database for a build now, as [engineInput] decides. */
-    private fun engineInputWouldRead(now: Long): Boolean = engineInputCache?.let { now - it.first >= ENGINE_INPUT_TTL_MS } ?: true
+    /**
+     * Whether the engine's input would be read from the database for a build now, as [engineInput] decides: under
+     * Unreleased.HOME_PIPELINE only when nothing is kept yet, as bringing a kept one up to date reads only what changed.
+     */
+    private suspend fun engineInputWouldRead(now: Long): Boolean =
+        if (Unreleased.HOME_PIPELINE) inputKeeper.readsWhole(EngineInputKeeper.Key(similarMode(), LocalMatchWork.twins(context)))
+        else engineInputCache?.let { now - it.first >= ENGINE_INPUT_TTL_MS } ?: true
+
+    /** [engineInput] under Unreleased.HOME_PIPELINE, under its lock. */
+    private fun keptInput(now: Long, mode: SimilarSource): EngineInput {
+        val t0 = System.nanoTime()
+        return inputKeeper.get(now, EngineInputKeeper.Key(mode, LocalMatchWork.twins(context))).also {
+            LoadTiming.mark("engine input kept ${inputKeeper.lastRead} ms=${(System.nanoTime() - t0) / 1_000_000} songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}")
+        }
+    }
+
+    /**
+     * Under Unreleased.HOME_PIPELINE, the engine's input read whole in the background when none is kept yet, or the one
+     * kept is old (EngineInputKeeper.MAX_AGE_MS), so a pull finds it ready: after a start that came back as it was left
+     * (its row restored without reading anything), the first pull used to read the whole library. Not where Battery use
+     * keeps rows nobody asked for from being built (Saver), nor in Android's battery saver. One at a time: a build that
+     * comes meanwhile waits for the read under the input's lock and takes it.
+     */
+    private fun readInputAhead() {
+        if (!Unreleased.HOME_PIPELINE || inputAhead != null) return
+        if (!inputKeeper.wholeReadDue(System.currentTimeMillis())) return
+        if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return
+        val power = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        if (power?.isPowerSaveMode == true) return
+        inputAhead = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                engineInputLock.withLock {
+                    val now = System.currentTimeMillis()
+                    if (!inputKeeper.wholeReadDue(now)) return@withLock
+                    val t0 = System.nanoTime()
+                    inputKeeper.whole(now, EngineInputKeeper.Key(similarMode(), LocalMatchWork.twins(context)))
+                    LoadTiming.mark("engine input read ahead ms=${(System.nanoTime() - t0) / 1_000_000}")
+                }
+                // And what the listener knows, which a build reads next (kept until a table it is read from changes), with
+                // the input's lock let go: a build waits for neither.
+                knownNow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("HomeViewModel", "The engine's input was not read ahead", e)
+            } finally {
+                inputAhead = null
+            }
+        }
+    }
 
     /**
      * Whether Home opens on engine rows kept from before, which stand as Battery use has them
@@ -2352,11 +2417,6 @@ class HomeViewModel @Inject constructor(
         }
         now.scope.launch {
             try {
-                // A pull reads the engine's input again only when it is older than the last listen, rather than dropping it
-                // (HOME-PATHS.md's proposal, point 4): the rule Playing now had, for the build and the ranking alike.
-                if (trigger.why == Trigger.Why.PULL) engineInputCache?.let { cached ->
-                    if (LeanRow.inputBehind(runCatching { database.latestListenStart() }.getOrNull(), cached.second.listens.maxOfOrNull { it.startedAt })) engineInputCache = null
-                }
                 if (HomeShelves.loads(trigger)) {
                     listenBrainzRecs.refresh()
                     snapshotJustPlayed()
@@ -2493,6 +2553,10 @@ class HomeViewModel @Inject constructor(
             val songs = orNothing { buildEngineRow(fresh) }
             val row = lastEngineRow
             EngineAnswer(songs, if (songs.isEmpty() || row == null) null else EngineBuild(row, weightsInUse, lastEngineLean, lastEngineChip, lastEngineHeard))
+        }.also {
+            // The row is in: the input read ahead for the next build, when none is kept (a row restored as it was left
+            // reads nothing) or the one kept is old. Never in front of the row.
+            readInputAhead()
         }
 
         override fun discoverChip(): Boolean = context.dataStore.get(ContextChipKey, ContextChip.AUTO) == ContextChip.DISCOVER
