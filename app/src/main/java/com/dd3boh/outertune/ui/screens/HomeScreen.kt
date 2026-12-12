@@ -737,6 +737,13 @@ fun HomeScreen(
     var pulled by remember { mutableStateOf(false) }
     val circle = KeptQuickPicks.circleTurns(isRefreshing, pulled, fill?.ids, liveFill?.ids)
     LaunchedEffect(circle) { if (!circle) pulled = false }
+    // For the load timing on a test phone (LoadTiming): the frame each Quick picks row is first drawn in, and the circle
+    // coming and going, so a pull is timed to the row it brought and a start shows whether the circle turned.
+    LaunchedEffect(fill?.ids, fill?.kept) {
+        val drawn = fill
+        if (LoadTiming.on && drawn != null) { withFrameNanos { }; LoadTiming.mark("quick picks drawn n=${drawn.ids.size} first=${drawn.ids.firstOrNull()} kept=${drawn.kept}") }
+    }
+    LaunchedEffect(circle) { if (LoadTiming.on) { withFrameNanos { }; LoadTiming.mark("home circle $circle") } }
     QuietPullToRefreshBox(
         isRefreshing = circle,
         onRefresh = { pulled = true; viewModel.pullToRefresh() },

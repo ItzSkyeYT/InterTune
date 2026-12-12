@@ -421,6 +421,7 @@ class HomeViewModel @Inject constructor(
 
     /** Pull to refresh: a new row, not the same one again. */
     fun pullToRefresh() {
+        LoadTiming.mark("home pull")
         // Under Unreleased.HOME_PIPELINE a pull is a start that asks again (Trigger.PULL): Discover's variety and the
         // related songs go with the trigger, and the engine's input is read again only when it is older than the last
         // listen (engineRow), not dropped.
@@ -518,6 +519,7 @@ class HomeViewModel @Inject constructor(
             ).also {
                 lastDiscoverRow = it; lastDiscoverBuildAt = now; lastDiscoverSession = session
                 Log.d("HomeViewModel", "discover row: ${it.cards.size} cards, ${it.pool.size} in the pool, in ${System.currentTimeMillis() - now} ms")
+                LoadTiming.mark("discover built cards=${it.cards.size}")
             }
         }
         if (row.cards.size < EngineParams.DEFAULT.minCards) return@withContext emptyList()
@@ -718,8 +720,8 @@ class HomeViewModel @Inject constructor(
         engineInputLock.withLock {
             val m = mode ?: similarMode()
             engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS && engineInputMode == m }?.second
-                ?: EngineLoader.load(database, now, mode = m, localTwins = LocalMatchWork.twins(context))
-                    .also { engineInputCache = now to it; engineInputMode = m }
+                ?: run { LoadTiming.mark("engine input read start"); EngineLoader.load(database, now, mode = m, localTwins = LocalMatchWork.twins(context)) }
+                    .also { engineInputCache = now to it; engineInputMode = m; LoadTiming.mark("engine input read end songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}") }
         }
     }
 
@@ -892,8 +894,10 @@ class HomeViewModel @Inject constructor(
      */
     private suspend fun buildEngineRow(force: Boolean): List<Song> = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis()
+        LoadTiming.mark("engine build start force=$force")
         runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
         weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
+        LoadTiming.mark("engine learning done")
         if (lastEngineRow == null && !force) restoreEngineRow(now)
         val restored = lastEngineRow
         val session = currentSessionOf(now)
@@ -916,6 +920,7 @@ class HomeViewModel @Inject constructor(
             engineSeeds.value = restored.seeds.map { id -> id to (byId[id]?.song?.title ?: id) }
             val chipNow = context.dataStore.get(ContextChipKey, ContextChip.AUTO)
             engineReasons.value = (restored.cards + restored.pool).associate { c -> c.songId to c.reasons.map { key -> when (key) { "x_seed" -> CardReason(key, c.seedId?.let { byId[it]?.song?.title }); "x_art" -> CardReason(key, byId[c.songId]?.artists?.firstOrNull()?.name); "x_ctx" -> CardReason(key, if (chipNow in ContextChip.MOODS) chipNow.toString() else null); else -> CardReason(key, null) } } }
+            LoadTiming.mark("engine row stands")
             return@withContext wanted.mapNotNull { byId[it] }
         }
         val mode = similarMode()
@@ -927,6 +932,7 @@ class HomeViewModel @Inject constructor(
             if (cached != null && LeanRow.inputBehind(runCatching { database.latestListenStart() }.getOrNull(), cached.second.listens.maxOfOrNull { it.startedAt })) engineInputCache = null
         }
         val input = engineInput(now, mode)
+        LoadTiming.mark("engine input in")
         val standing = lastEngineRow
         // A refresh asks for something else: the last row's songs sit this build out and its
         // seeds are damped as if they had just been used, which they were. Under Playing now the
@@ -953,6 +959,7 @@ class HomeViewModel @Inject constructor(
         engineReasons.value = (row.cards + row.pool).associate { c -> c.songId to c.reasons.map { reasonOf(it, c, input) } }
         engineSeeds.value = row.seeds.map { it to (input.songs[it]?.title ?: it) }
         engineQuotas.value = row.quotas
+        LoadTiming.mark("engine row ready cards=${row.cards.size} built=${row !== standing}")
         if (row.cards.size < EngineRow.fewestShown(chip)) return@withContext emptyList()
         val wanted = (row.cards + row.pool).map { it.songId }
         val byId = database.songsByIds(wanted).first().associateBy { it.id }
@@ -966,7 +973,9 @@ class HomeViewModel @Inject constructor(
      * own input then, playlists aside.
      */
     private suspend fun knownNow(): HeardSet = withContext(Dispatchers.IO) {
+        val t0 = System.nanoTime()
         runCatching { EngineLoader.known(database) }.onFailure { reportException(it) }.getOrDefault(HeardSet.EMPTY)
+            .also { LoadTiming.mark("engine known in ms=${(System.nanoTime() - t0) / 1_000_000}") }
     }
 
     /**
@@ -1576,6 +1585,7 @@ class HomeViewModel @Inject constructor(
         // a load, and it used to find the library's songs standing in while the engine built.
         val libraryPicks = database.quickPicks()
             .first().take(60).shuffled()
+        LoadTiming.mark("home library picks in n=${libraryPicks.size}")
         if (source == QuickPicksSource.ENGINE || source == QuickPicksSource.COMPARE) {
             val engine = runCatching { buildEngineRow(force) }.onFailure { reportException(it) }.getOrDefault(emptyList())
             enginePoolForCompare = engine
