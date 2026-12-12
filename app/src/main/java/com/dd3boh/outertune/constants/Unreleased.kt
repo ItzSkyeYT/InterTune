@@ -902,10 +902,10 @@ object Unreleased {
      * one tap away under it, Send anyway, which marks the report as not updated. Report a problem asks intertune.app
      * for the newest version as it opens, from that page only. F-Droid's copy opens its F-Droid page and may send at
      * once, marked so. On Update the report is kept on the phone (WaitingReports), and the first open after the update
-     * asks on Home whether it still happens: Yes files it with the old one under it, No deletes it. His answers of
+     * asks on Home whether it still happens: Yes files it with the old one under it, No deletes it. Mel's answers of
      * 11 Dec 2026 (UpdateFirst).
      *
-     * Debug builds only, until he has seen it on a screen. Without the flag the pages are what they were.
+     * Debug builds only, until Mel has seen it on a screen. Without the flag the pages are what they were.
      */
     val UPDATE_FIRST = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 

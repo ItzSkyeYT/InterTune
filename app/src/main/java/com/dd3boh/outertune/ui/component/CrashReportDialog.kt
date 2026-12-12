@@ -104,7 +104,7 @@ fun CrashReportDialog() {
     val newer = crashNewerVersion(foundCode, foundName, BuildConfig.VERSION_CODE, skippedCode)
     val fromFdroid = remember { context.installSource() == InstallSource.F_DROID }
     // Update first (Unreleased.UPDATE_FIRST): the version the check stored, a skipped one too, or a debug build's fake
-    // update. Nothing is asked from here: only Report a problem asks intertune.app (his answer of 11 Dec 2026).
+    // update. Nothing is asked from here: only Report a problem asks intertune.app (Mel's answer of 11 Dec 2026).
     val updateFirst = Unreleased.UPDATE_FIRST && UpdateFirst.ownBuild(BuildConfig.BUILD_TYPE, BuiltInKeys.official)
     val fake = remember { if (updateFirst) fakeNewerVersion(context) else null }
     val newerFirst = if (!updateFirst) null else UpdateFirst.newer(

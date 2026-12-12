@@ -11,7 +11,7 @@ import android.content.pm.PackageInstaller
 /**
  * Update first (Unreleased.UPDATE_FIRST, experiments/night-1212/DESIGN.md part (a)): with a newer version out, Report a
  * problem and the crash page say so on top, offer Update, and keep Send anyway one tap away under it. A report sent
- * without updating says so on its first line, and an F-Droid copy says its store may not have the version yet (his
+ * without updating says so on its first line, and an F-Droid copy says its store may not have the version yet (Mel's
  * answers of 11 Dec 2026). Kept apart from the pages so the rules are tested without a phone.
  */
 object UpdateFirst {

@@ -190,7 +190,7 @@ fun ProblemReportDialog(
     waiting: WaitingReport? = null,
 ) {
     val context = LocalContext.current
-    // Update first: the newest version, asked of intertune.app once as the page opens (his yes of 11 Dec 2026), and
+    // Update first: the newest version, asked of intertune.app once as the page opens (Mel's yes of 11 Dec 2026), and
     // the one the update check stored. Not for a report filed after an update: that one has been updated.
     var newerKnown by remember { mutableStateOf<Pair<Int, String>?>(null) }
     // The report kept on Update by this version, when Android then refused the update: the card says why.

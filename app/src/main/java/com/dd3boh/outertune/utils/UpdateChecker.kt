@@ -195,7 +195,7 @@ class UpdateChecker @Inject constructor(
     }
 
     /**
-     * The newest version, for Report a problem as it opens (Unreleased.UPDATE_FIRST, his yes of 11 Dec 2026): the signed
+     * The newest version, for Report a problem as it opens (Unreleased.UPDATE_FIRST, Mel's yes of 11 Dec 2026): the signed
      * latest.json on intertune.app, where the report goes anyway, asked once, whether the checks are on or not. Nothing is
      * stored and nothing is offered from here. The fake update in a debug build; null for a fork, offline, or no answer.
      */
