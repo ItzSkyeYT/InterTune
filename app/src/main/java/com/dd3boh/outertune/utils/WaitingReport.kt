@@ -1,0 +1,96 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ */
+
+package com.dd3boh.outertune.utils
+
+import android.content.Context
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+import java.io.File
+
+/**
+ * A report kept on Update (Unreleased.UPDATE_FIRST), to ask after the update whether the problem still happens: the
+ * report's text exactly as it would have gone, the version and the time, its kind and its signature (UpdateFirst). The
+ * words typed and the way picked are kept already (ReportDraft, ReportWayKey).
+ */
+data class WaitingReport(
+    val text: String,
+    val versionName: String,
+    val versionCode: Int,
+    val at: Long,
+    val kind: UpdateFirst.Kind,
+    val signature: String,
+    /** The version the person went to update to, for the question's words. */
+    val newerName: String,
+)
+
+/**
+ * The one waiting report, in noBackupFilesDir like UpdaterNote: an update keeps it, and no backup or new phone gets it.
+ * Gone once sent, once the person says it's fixed, or after [LASTS_MS]. Nothing here throws.
+ */
+object WaitingReports {
+    const val FILE = "waiting-report.json"
+    const val LASTS_MS = 7L * 24 * 60 * 60 * 1000
+
+    fun save(dir: File, report: WaitingReport) {
+        runCatching { File(dir, FILE).writeText(encode(report)) }
+    }
+
+    /**
+     * The report kept, or null. One older than [LASTS_MS] at [now], from the future (a clock set back), or that cannot
+     * be read is deleted as it is found.
+     */
+    fun read(dir: File, now: Long = System.currentTimeMillis()): WaitingReport? {
+        val file = File(dir, FILE)
+        if (!file.exists()) return null
+        val report = runCatching { decode(file.readText()) }.getOrNull()
+        if (report == null || now - report.at > LASTS_MS || report.at - now > LASTS_MS) {
+            forget(dir)
+            return null
+        }
+        return report
+    }
+
+    /** Sent, or fixed: the file goes, and nothing is sent for it. */
+    fun forget(dir: File) {
+        runCatching { File(dir, FILE).delete() }
+    }
+
+    /** Whether the question is asked: the report was saved by an older version than the one running. */
+    fun askNow(report: WaitingReport?, runningCode: Int): Boolean = report != null && report.versionCode < runningCode
+
+    fun save(context: Context, report: WaitingReport) = save(context.noBackupFilesDir, report)
+    fun read(context: Context): WaitingReport? = runCatching { read(context.noBackupFilesDir) }.getOrNull()
+    fun forget(context: Context) = forget(context.noBackupFilesDir)
+
+    internal fun encode(r: WaitingReport): String = buildJsonObject {
+        put("text", r.text)
+        put("versionName", r.versionName)
+        put("versionCode", r.versionCode)
+        put("at", r.at)
+        put("kind", r.kind.name)
+        put("signature", r.signature)
+        put("newerName", r.newerName)
+    }.toString()
+
+    internal fun decode(json: String): WaitingReport {
+        val o = Json.parseToJsonElement(json).jsonObject
+        return WaitingReport(
+            text = o.getValue("text").jsonPrimitive.content,
+            versionName = o.getValue("versionName").jsonPrimitive.content,
+            versionCode = o.getValue("versionCode").jsonPrimitive.int,
+            at = o.getValue("at").jsonPrimitive.long,
+            kind = UpdateFirst.Kind.valueOf(o.getValue("kind").jsonPrimitive.content),
+            signature = o.getValue("signature").jsonPrimitive.content,
+            newerName = o.getValue("newerName").jsonPrimitive.content,
+        )
+    }
+}
