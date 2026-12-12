@@ -1559,6 +1559,10 @@ class MusicService : MediaLibraryService(),
             .setMediaSourceFactory(DefaultMediaSourceFactory(playerSource, seekableMp3Extractors()))
             // media3's analytics, told each queued period once: a period listed twice closed the app (#102, #103).
             .setAnalyticsCollector(UniqueQueueAnalytics())
+            // No playback metrics for Android itself (MediaMetricsManager, Android 12 and up). The app never reads them, and
+            // their listener keeps its own media3 session bookkeeping, which throws on events in an order it doesn't expect
+            // and closed the app mid-song (#437), the same way the play-time counter did before GuardedPlaybackStats.
+            .setUsePlatformDiagnostics(false)
             .setRenderersFactory(createRenderersFactory(isGaplessOffloadAllowed))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(PlayerWakeMode.initial(mayHoldWakeLock))
