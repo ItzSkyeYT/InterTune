@@ -785,11 +785,14 @@ fun BottomSheetPlayer(
     // And only while the app is on screen. A sheet left open when the phone was locked or another
     // app came up stayed "open" for as long as the activity lived, so the queue could not change
     // all evening; now the screen going off closes it as far as the service is concerned.
+    //
+    // From the moment the sheet leaves its rest, not once it is all the way up: see queueSheetUp.
     val screenLifecycle by lifecycleOwner.lifecycle.currentStateAsState()
     val onScreen = screenLifecycle.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(queueSheetState.isExpanded, tabletTwoPane, state.isCollapsed, state.isDismissed, onScreen) {
+    val queueUp by remember(queueSheetState) { derivedStateOf { queueSheetUp(queueSheetState.progress) } }
+    LaunchedEffect(queueUp, tabletTwoPane, state.isCollapsed, state.isDismissed, onScreen) {
         playerConnection.service.queueSheetOpen = computeQueueSheetOpen(
-            queueSheetExpanded = queueSheetState.isExpanded,
+            queueSheetUp = queueUp,
             tabletTwoPane = tabletTwoPane,
             playerCollapsed = state.isCollapsed,
             playerDismissed = state.isDismissed,
@@ -2624,22 +2627,32 @@ internal fun landscapeCoverSide(shortSide: Dp, gutter: Dp = PlayerHorizontalPadd
  * Whether some queue list is genuinely on screen right now, i.e. whether the adaptive queue must
  * hold what it has shown rather than replan it out from under somebody looking at it.
  *
- * True while the queue sheet is expanded, or while the tablet's permanent queue pane is showing
- * (it has no sheet to expand), but never while the player itself is collapsed or dismissed: the
- * queue sheet's own expanded state does not reset when the player sheet collapses under it, so
- * without this the flag could get stuck true after the player closes.
+ * True while the queue sheet is up ([queueSheetUp]), or while the tablet's permanent queue pane is
+ * showing (it has no sheet to expand), but never while the player itself is collapsed or dismissed:
+ * the queue sheet's own state does not reset when the player sheet collapses under it, so without
+ * this the flag could get stuck true after the player closes.
  *
  * Nor while the app is off the screen ([onScreen]: the activity at least started). Nothing about
  * the sheet changes when the phone is locked over it, so the flag stayed true until the activity
  * went, and no pass ran however many songs played with the screen off.
  */
 internal fun computeQueueSheetOpen(
-    queueSheetExpanded: Boolean,
+    queueSheetUp: Boolean,
     tabletTwoPane: Boolean,
     playerCollapsed: Boolean,
     playerDismissed: Boolean,
     onScreen: Boolean = true,
-): Boolean = (queueSheetExpanded || tabletTwoPane) && !playerCollapsed && !playerDismissed && onScreen
+): Boolean = (queueSheetUp || tabletTwoPane) && !playerCollapsed && !playerDismissed && onScreen
+
+/**
+ * Whether the queue's sheet is anywhere above its rest, from its [progress] (BottomSheetState: 0 at
+ * rest, 1 all the way up): on its way up, open, held part way by a finger or a back gesture, or on
+ * its way down. Its songs are in sight and under a finger from the moment it rises. Counted as on
+ * screen only once all the way up, which the sheet reaches at the very end of its spring, a pass
+ * that landed while it rose or was held changed the songs the person was touching: an automatic
+ * pick tapped as the sheet came up went, and another song took its row (his bug of 12 Dec 2026).
+ */
+internal fun queueSheetUp(progress: Float): Boolean = progress > 0f
 
 /**
  * Whether the queue hides all of what the player draws behind itself, so that a background which
