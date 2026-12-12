@@ -781,8 +781,10 @@ class HomeViewModel @Inject constructor(
     /** [engineInput] under Unreleased.HOME_PIPELINE, under its lock. */
     private fun keptInput(now: Long, mode: SimilarSource): EngineInput {
         val t0 = System.nanoTime()
+        // The processor's time too (this thread's: the reads run on it), for what a read costs the battery.
+        val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
         return inputKeeper.get(now, EngineInputKeeper.Key(mode, LocalMatchWork.twins(context))).also {
-            LoadTiming.mark("engine input kept ${inputKeeper.lastRead} ms=${(System.nanoTime() - t0) / 1_000_000} songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}")
+            LoadTiming.mark("engine input kept ${inputKeeper.lastRead} ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0} songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}")
         }
     }
 
@@ -805,8 +807,9 @@ class HomeViewModel @Inject constructor(
                     val now = System.currentTimeMillis()
                     if (!inputKeeper.wholeReadDue(now)) return@withLock
                     val t0 = System.nanoTime()
+                    val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
                     inputKeeper.whole(now, EngineInputKeeper.Key(similarMode(), LocalMatchWork.twins(context)))
-                    LoadTiming.mark("engine input read ahead ms=${(System.nanoTime() - t0) / 1_000_000}")
+                    LoadTiming.mark("engine input read ahead ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0}")
                 }
                 // And what the listener knows, which a build reads next (kept until a table it is read from changes), with
                 // the input's lock let go: a build waits for neither.
@@ -1093,6 +1096,10 @@ class HomeViewModel @Inject constructor(
             runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
             made.at = System.currentTimeMillis()
             made.building = true
+            // The processor's time it takes, for the timing lines: the whole app's from here (the input's update, what
+            // the listener knows, the build, and the collector's and compiler's threads meanwhile), and the build's own.
+            val t0 = System.nanoTime()
+            val cpu0 = android.os.Process.getElapsedCpuTime()
             try {
                 val now = made.at
                 val mode = similarMode()
@@ -1106,11 +1113,13 @@ class HomeViewModel @Inject constructor(
                     pastSeeds = input.pastSeeds + PastSeeds(now, after.seeds),
                     banned = LeanRow.pullBanned(after.cards, after.lean, EngineParams.DEFAULT.columns),
                 )
+                val buildCpu0 = android.os.SystemClock.currentThreadTimeMillis()
                 val row = EngineRow.build(
                     varied.copy(notSeeds = under.notSeeds, chip = under.chip, known = heard), weights = weights, p = engineParams(under.familiarity),
                     dial = under.dial / 100.0, lastFmShare = lastFmShare(mode, now), stored = under.lean, learned = learnedForAuto(),
                 )
-                LoadTiming.mark("engine next row built ahead cards=${row.cards.size}")
+                val buildCpu = android.os.SystemClock.currentThreadTimeMillis() - buildCpu0
+                LoadTiming.mark("engine next row built ahead cards=${row.cards.size} ms=${(System.nanoTime() - t0) / 1_000_000} app cpu ms=${android.os.Process.getElapsedCpuTime() - cpu0} build cpu ms=$buildCpu")
                 NextRow.Built(row, heard, weights)
             } catch (e: CancellationException) {
                 throw e
@@ -1131,12 +1140,14 @@ class HomeViewModel @Inject constructor(
     private suspend fun takeAhead(standing: BuiltRow?, under: NextRow.Under, input: EngineInput): NextRow.Built? {
         val a = ahead ?: return null
         ahead = null
+        val s0 = System.nanoTime()
         val stamp = NextRow.stampOf(input)
+        val stampMs = (System.nanoTime() - s0) / 1_000_000
         val age = input.now - a.at
         // Still waiting for Home to settle: nothing built yet, the pull builds at once.
         if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp, age)) {
             a.job.cancel()
-            LoadTiming.mark("engine next row let go")
+            LoadTiming.mark("engine next row let go stamp ms=$stampMs")
             return null
         }
         val built = try {
@@ -1146,7 +1157,7 @@ class HomeViewModel @Inject constructor(
             null
         }
         val stands = built != null && NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp, age)
-        LoadTiming.mark("engine next row ${if (stands) "taken" else "let go"}")
+        LoadTiming.mark("engine next row ${if (stands) "taken" else "let go"} stamp ms=$stampMs")
         return built?.takeIf { stands }
     }
 
