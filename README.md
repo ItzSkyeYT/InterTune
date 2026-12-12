@@ -233,6 +233,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Hide the status bar while the player is open, a switch in Look and feel\
 `[~]` Search your library for the music files on your phone only, and search your library when YouTube can't be reached\
 `[~]` Unison as a lyrics source, with its credit wherever the lyrics show ([#145](https://github.com/ItzSkyeYT/InterTune/issues/145))\
+`[~]` Report a problem asks you to update first when a newer version is out, keeps your report through the update, and sends it only if the problem is still there\
 `[ ]` Album and playlist pages redone: a big cover with its details under it, no cover beside each song, your likes and the most played songs marked, and the page in the cover's colours ([#289](https://github.com/ItzSkyeYT/InterTune/issues/289))
 
 </details>
