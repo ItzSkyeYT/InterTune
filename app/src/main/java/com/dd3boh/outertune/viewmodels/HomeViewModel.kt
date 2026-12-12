@@ -1072,9 +1072,9 @@ class HomeViewModel @Inject constructor(
     @Volatile private var ahead: Ahead? = null
 
     /**
-     * Under Unreleased.HOME_PIPELINE, the next pull's row built ahead once a pull's row is in (NextRow): the build that
-     * pull would make, from the same kept input and by the same rule (the row on screen sits it out, its seeds damped), so
-     * the next pull shows it at once. It begins once Home has settled (every shelf of this pull in, or half a minute),
+     * Under Unreleased.HOME_PIPELINE, the next pull's row built ahead once Quick picks' row is in, a start's or a pull's
+     * (NextRow): the build that pull would make, from the same kept input and by the same rule (the engine's last row
+     * sits it out, its seeds damped), so the next pull shows it at once. It begins once Home has settled (every shelf of this pull in, or half a minute),
      * never in front of what is loading, and not where Battery use or Android's saver holds back rows nobody asked for.
      * One at a time: a newer one replaces it.
      */
@@ -2692,8 +2692,9 @@ class HomeViewModel @Inject constructor(
             // The row is in: the input read ahead for the next build, when none is kept (a row restored as it was left
             // reads nothing) or the one kept is old. Never in front of the row.
             readInputAhead()
-            // After a pull, the next pull's row: the listener is pulling for new songs.
-            if (fresh) buildAhead()
+            // And the next pull's row, after a start's row as after a pull's: the first pull of a visit was the slow one
+            // left, as a new process builds its first row cold (12 Dec 2026, his "when I open the app ... blocking me").
+            if (it.songs.isNotEmpty()) buildAhead()
         }
 
         override fun discoverChip(): Boolean = context.dataStore.get(ContextChipKey, ContextChip.AUTO) == ContextChip.DISCOVER

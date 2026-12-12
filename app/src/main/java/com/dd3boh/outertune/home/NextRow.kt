@@ -15,11 +15,12 @@ import com.dd3boh.outertune.engine.Weights
 
 /**
  * The next pull's Quick picks, built ahead (Unreleased.HOME_PIPELINE, 12 Dec 2026, his "refreshing to get new songs in
- * quick picks IS TOO SLOW"): once a pull's row is on screen and Home has settled, the engine builds the row the next pull
- * would build, from the same input and by the same rule (the row on screen sits the build out, its seeds damped), so the
- * next pull shows it at once. It stands only while nothing that row is built from has changed: the row on screen, the
- * chip, the lean, Familiarity, Adventurousness, where similar songs come from, the seeds turned down, and the input (a
- * song played or liked, a list fetched, a song turned down). Otherwise the pull builds as it always did.
+ * quick picks IS TOO SLOW"): once Quick picks' row is in, a start's or a pull's, and Home has settled, the engine builds
+ * the row the next pull would build, from the same input and by the same rule (the engine's last row sits the build out,
+ * its seeds damped), so the next pull shows it at once. It stands only while nothing that row is built from has changed:
+ * the engine's last row, the chip, the lean, Familiarity, Adventurousness, where similar songs come from, the seeds turned
+ * down, and the input (a song played or liked, a list fetched, a song turned down). Otherwise the pull builds as it always
+ * did.
  */
 object NextRow {
     /** What a build is made under, beside its input. */

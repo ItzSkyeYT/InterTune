@@ -252,9 +252,10 @@ class HomePipelineWiringTest {
         val take = body("private suspend fun takeAhead(")
         assertTrue("if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp)) {" in take)
         assertTrue("NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp)" in take)
-        // Built ahead after a pull's row only, once every shelf is in (or half a minute), and never where the battery is spared.
+        // Built ahead after the engine's row, once every shelf is in (or half a minute), and never where the battery is spared.
         val engineRow = model.substringAfter("override suspend fun engineRow(fresh: Boolean): EngineAnswer = engineBuildLock.withLock {").substringBefore("override fun discoverChip()")
-        assertTrue("if (fresh) buildAhead()" in engineRow)
+        // After any row of the engine's, a start's included: the first pull of a visit too.
+        assertTrue("if (it.songs.isNotEmpty()) buildAhead()" in engineRow)
         val ahead = body("private fun buildAhead(")
         for (step in listOf("if (!Unreleased.HOME_PIPELINE) return", "if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return",
             "if (power?.isPowerSaveMode == true) return", "withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } }",
