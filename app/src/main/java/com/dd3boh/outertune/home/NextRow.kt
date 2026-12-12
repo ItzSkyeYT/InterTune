@@ -8,6 +8,7 @@ package com.dd3boh.outertune.home
 
 import com.dd3boh.outertune.constants.SimilarSource
 import com.dd3boh.outertune.engine.BuiltRow
+import com.dd3boh.outertune.engine.Edge
 import com.dd3boh.outertune.engine.EngineInput
 import com.dd3boh.outertune.engine.EngineInputKeeper
 import com.dd3boh.outertune.engine.HeardSet
@@ -58,12 +59,15 @@ object NextRow {
         val tzOffsetMin: Int,
     )
 
-    /** A row built ahead, with what its build read of the listener: put in place of the build's own when it is taken. */
-    class Built(val row: BuiltRow, val heard: HeardSet, val weights: Weights)
+    /**
+     * A row built ahead, with what its build read of the listener: put in place of the build's own when it is taken. What
+     * the listener knew ([heard]) is not kept across processes (NextRowFile): null, whatever needs it reads it again.
+     */
+    class Built(val row: BuiltRow, val heard: HeardSet?, val weights: Weights)
 
     fun stampOf(input: EngineInput): Stamp = Stamp(
         songs = input.songs.hashCode(),
-        edges = input.edges.hashCode(),
+        edges = listsHash(input.edges),
         listens = input.listens.size,
         lastListen = input.listens.lastOrNull()?.let { listOf(it.id, it.endReason.toLong(), it.startedAt) },
         exclusions = input.exclusions.hashCode(),
@@ -71,6 +75,27 @@ object NextRow {
         bucket = input.bucket,
         tzOffsetMin = input.tzOffsetMin,
     )
+
+    /**
+     * The lists' hash for the stamp: each seed's list by what it holds and in its order, the seeds in any order. A kept
+     * input brought up to date puts a list fetched again after the others (EngineInputKeeper), so the same lists come in
+     * another order of seeds after another history of updates, a new process's among them (NextRowFile); the order of the
+     * seeds is not part of what the input is (EngineInputKeeper's rule), and must not let go of a row built ahead.
+     */
+    fun listsHash(edges: List<Edge>): Int {
+        var sum = 0
+        var list = 0
+        var seed: String? = null
+        for (e in edges) {
+            if (e.seedId != seed) {
+                sum += list
+                seed = e.seedId
+                list = e.seedId.hashCode()
+            }
+            list = 31 * list + e.hashCode()
+        }
+        return sum + list
+    }
 
     /**
      * Whether a row built ahead after [builtAfter], under [builtUnder], from an input stamped [builtStamp], is the row a

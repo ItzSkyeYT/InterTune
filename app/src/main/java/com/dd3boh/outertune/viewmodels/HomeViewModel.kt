@@ -123,6 +123,7 @@ import com.dd3boh.outertune.home.HomeShelves
 import com.dd3boh.outertune.home.HomeSources
 import com.dd3boh.outertune.home.HomeTidy
 import com.dd3boh.outertune.home.NextRow
+import com.dd3boh.outertune.home.NextRowFile
 import com.dd3boh.outertune.engine.EngineInputSnapshot
 import com.dd3boh.outertune.engine.ListenLog
 import com.dd3boh.outertune.home.NotAnswered
@@ -732,7 +733,8 @@ class HomeViewModel @Inject constructor(
 
     /**
      * Where what the engine keeps outlives the process (Unreleased.HOME_PIPELINE, 12 Dec 2026, his "make it FASTER"): the
-     * kept input (EngineInputSnapshot). In the cache: the system may clear it, which costs one whole read.
+     * kept input (EngineInputSnapshot) and the next pull's row built ahead (NextRowFile). In the cache: the system may
+     * clear it, which costs one whole read.
      */
     private val engineKeptDir by lazy { java.io.File(context.cacheDir, "engine") }
 
@@ -1174,6 +1176,24 @@ class HomeViewModel @Inject constructor(
 
     @Volatile private var ahead: Ahead? = null
 
+    /** Whether this process has looked for the row the last one built ahead: once, at its first row of the engine's. */
+    @Volatile private var keptAheadLooked = false
+
+    /**
+     * The row the last process built ahead (NextRowFile), once a process, when it followed [after], the row on screen now
+     * (the same cards in the same order, the same seeds): one it read back from the database as the row that was left.
+     * Whether it is the row a pull would build now, NextRow decides at that pull. Any other is let go.
+     */
+    private fun keptAhead(after: BuiltRow): NextRowFile.Saved? {
+        if (keptAheadLooked) return null
+        keptAheadLooked = true
+        val saved = runCatching { NextRowFile.read(engineKeptDir, keptIdentity) }.getOrNull() ?: return null
+        if (NextRowFile.followed(saved, after)) return saved
+        NextRowFile.delete(engineKeptDir)
+        LoadTiming.mark("engine next row kept from the last process let go: another row on screen")
+        return null
+    }
+
     /**
      * Under Unreleased.HOME_PIPELINE, the next pull's row built ahead once Quick picks' row is in, a start's or a pull's
      * (NextRow): the build that pull would make, from the same kept input and by the same rule (the engine's last row
@@ -1188,6 +1208,35 @@ class HomeViewModel @Inject constructor(
         if (power?.isPowerSaveMode == true) return
         val after = lastEngineRow ?: return
         val runner = homeNow?.runner
+        // The row the last process built ahead after this very row, kept (NextRowFile): put in place at once, so a pull
+        // made as Home opens can take it by NextRow's rules, and checked again once Home has settled, where a row built
+        // ahead now would be built: standing, nothing is built; not, it is built as below.
+        keptAhead(after)?.let { kept ->
+            val held = Ahead(after).apply {
+                job = kotlinx.coroutines.CompletableDeferred(NextRow.Built(kept.row, null, kept.weights))
+                at = kept.at; under = kept.under; stamp = kept.stamp; building = true
+            }
+            ahead?.job?.cancel()
+            ahead = held
+            LoadTiming.mark("engine next row kept from the last process cards=${kept.row.cards.size} age min=${(System.currentTimeMillis() - kept.at) / 60_000}")
+            viewModelScope.launch(Dispatchers.Default) {
+                runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
+                if (ahead !== held) return@launch
+                val stands = try {
+                    val mode = similarMode()
+                    val input = engineInput(System.currentTimeMillis(), mode)
+                    NextRow.stands(held.after, lastEngineRow, held.under, underNow(mode), held.stamp, NextRow.stampOf(input), input.now - held.at)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("HomeViewModel", "The kept next row was not checked", e)
+                    false
+                }
+                LoadTiming.mark("engine next row kept ${if (stands) "stands" else "built again"}")
+                if (!stands && ahead === held) buildAhead()
+            }
+            return
+        }
         val made = Ahead(after)
         made.job = viewModelScope.async(Dispatchers.Default) {
             runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
@@ -1217,6 +1266,13 @@ class HomeViewModel @Inject constructor(
                 )
                 val buildCpu = android.os.SystemClock.currentThreadTimeMillis() - buildCpu0
                 LoadTiming.mark("engine next row built ahead cards=${row.cards.size} ms=${(System.nanoTime() - t0) / 1_000_000} app cpu ms=${android.os.Process.getElapsedCpuTime() - cpu0} build cpu ms=$buildCpu")
+                // Kept for the first pull of the next process too, should this one be let go before that pull (NextRowFile).
+                val stamp = made.stamp
+                if (stamp != null && row.cards.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        NextRowFile.write(engineKeptDir, NextRowFile.Saved(keptIdentity, after.cards.map { it.songId }, after.seeds, now, under, stamp, row, weights))
+                    }.onFailure { Log.w("HomeViewModel", "The next row was not kept", it) }
+                }
                 NextRow.Built(row, heard, weights)
             } catch (e: CancellationException) {
                 throw e
@@ -1237,6 +1293,8 @@ class HomeViewModel @Inject constructor(
     private suspend fun takeAhead(standing: BuiltRow?, under: NextRow.Under, input: EngineInput): NextRow.Built? {
         val a = ahead ?: return null
         ahead = null
+        // Taken or let go, it is used up: the next one is built after this pull's row, and kept in its place.
+        withContext(Dispatchers.IO) { NextRowFile.delete(engineKeptDir) }
         val s0 = System.nanoTime()
         val stamp = NextRow.stampOf(input)
         val stampMs = (System.nanoTime() - s0) / 1_000_000

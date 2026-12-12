@@ -279,7 +279,7 @@ class HomePipelineWiringTest {
     }
 
     @Test
-    fun `a new process goes on from the last one's kept input, by the same rules`() {
+    fun `a new process goes on from the last one's kept input and row built ahead, by the same rules`() {
         // 12 Dec 2026, his "make it FASTER". The snapshot (EngineInputSnapshot): looked for once a process, under the input's
         // lock, before its first read of the input, ahead of the row and at a build alike; written after a whole read only,
         // and not where the battery is spared.
@@ -299,5 +299,19 @@ class HomePipelineWiringTest {
         // Whose the files are: the app's version and install, its database's schema and file.
         val identity = model.substringAfter("private val keptIdentity by lazy {").substringBefore("\n}")
         for (part in listOf("lastUpdateTime", "BuildConfig.VERSION_CODE", "MUSIC_DATABASE_VERSION", "st_ino")) assertTrue(part, part in identity)
+        // The row built ahead (NextRowFile): kept after its build; offered once a process, after the very row it followed;
+        // taken by NextRow's rules at the pull (takeAhead, as for one built in this process); checked again once Home has
+        // settled, and built anew when it no longer stands.
+        val build = body("private fun buildAhead(")
+        assertTrue("NextRowFile.write(engineKeptDir, NextRowFile.Saved(keptIdentity, after.cards.map { it.songId }, after.seeds, now, under, stamp, row, weights))" in build)
+        assertTrue(build.indexOf("keptAhead(after)") in 0 until build.indexOf("val made = Ahead(after)"))
+        assertTrue("at = kept.at; under = kept.under; stamp = kept.stamp; building = true" in build)
+        assertTrue("NextRow.stands(held.after, lastEngineRow, held.under, underNow(mode), held.stamp, NextRow.stampOf(input), input.now - held.at)" in build)
+        assertTrue("if (!stands && ahead === held) buildAhead()" in build)
+        val keptAhead = body("private fun keptAhead(")
+        assertTrue("if (keptAheadLooked) return null" in keptAhead)
+        assertTrue("if (NextRowFile.followed(saved, after)) return saved" in keptAhead)
+        // Taken or let go, it is used up.
+        assertTrue("withContext(Dispatchers.IO) { NextRowFile.delete(engineKeptDir) }" in body("private suspend fun takeAhead("))
     }
 }
