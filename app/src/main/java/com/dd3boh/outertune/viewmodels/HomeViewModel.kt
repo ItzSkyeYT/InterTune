@@ -186,6 +186,9 @@ private const val NEXT_PASS_CHECK_MS = 100L
 /** How long a load's circle waits for the Discover row built beside it (see HomeViewModel.discoverIn). */
 private const val DISCOVER_WAIT_MS = 5_000L
 
+/** How long Discover waits for the Quick picks its trigger asked for, at most (Unreleased.HOME_PIPELINE). */
+private const val QUICK_PICKS_FIRST_MS = 30_000L
+
 /** One line under a card: a feature name and, for the seed and artist reasons, what it names. */
 data class CardReason(val key: String, val arg: String?)
 
@@ -2622,6 +2625,10 @@ class HomeViewModel @Inject constructor(
                 lastDiscoverRow = null
                 return DiscoverPools(emptyList(), emptyList())
             }
+            // Quick picks first: Discover leaves out what Quick picks shows (buildDiscoverRow reads its pool), and its build
+            // beside Quick picks' took the processor from the row the listener pulled for (12 Dec 2026). It waits for the
+            // Quick picks the same trigger asked for, never for long; for a trigger that does not ask it, not at all.
+            homeNow?.runner?.let { runner -> withTimeoutOrNull(QUICK_PICKS_FIRST_MS) { runner.state(HomeKeys.QUICK_PICKS).first { !it.loading } } }
             // The pass holds Discover's row while it builds, as refreshDiscover had it.
             discoverBuilding.incrementAndGet()
             try {

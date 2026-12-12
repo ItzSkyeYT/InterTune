@@ -241,4 +241,12 @@ class HomePipelineWiringTest {
         assertTrue("if (turned && homeCircles.decrementAndGet() == 0) refreshIndicator.value = false" in ask)
         assertEquals(2, Regex(Regex.escape("homeCircles.incrementAndGet()")).findAll(ask).count())
     }
+
+    @Test
+    fun `Discover's build waits for the Quick picks its trigger asked for, never for long`() {
+        val discover = model.substringAfter("override suspend fun discover(pull: Boolean): DiscoverPools {").substringBefore("override suspend fun forgotten()")
+        val wait = "homeNow?.runner?.let { runner -> withTimeoutOrNull(QUICK_PICKS_FIRST_MS) { runner.state(HomeKeys.QUICK_PICKS).first { !it.loading } } }"
+        assertTrue(wait in discover)
+        assertTrue(discover.indexOf(wait) < discover.indexOf("buildDiscoverRow(pull)"))
+    }
 }
