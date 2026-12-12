@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -221,6 +222,12 @@ class EngineInputKeeperTest {
             }
         }
 
+        /** The player's write as a song plays: its title and first artist fetched, into the same row (no new rowid). */
+        fun retitle(song: String) {
+            exec("UPDATE song SET title = 'Retitled $clock' WHERE id = '$song'")
+            exec("UPDATE song_artist_map SET artistId = '${artists.random(r)}' WHERE songId = '$song' AND position = 0")
+        }
+
         fun build() {
             exec("INSERT INTO row_build(builtAt, rowKey, sessionId, bucket, contextChip, dial, engineVersion, seeds, weights) VALUES ($clock, 1, $session, 0, 0, 50, 1, '[\"${songs.random(r)}\",\"${songs.random(r)}\"]', '{}')")
         }
@@ -250,7 +257,7 @@ class EngineInputKeeperTest {
         /** One of the app's writes between two builds, named. */
         fun change(): String {
             val open = query("SELECT id FROM listen WHERE endReason = ${EndReason.OPEN}") { getLong(1) }
-            return when (r.nextInt(14)) {
+            return when (r.nextInt(15)) {
                 0 -> { if (open.isNotEmpty()) exec("UPDATE listen SET endedAt = endedAt + 5000, endReason = ${EndReason.ENDED} WHERE id = ${open.last()}"); listen(open = true); "the song playing ended, the next one started" }
                 1 -> { repeat(r.nextInt(1, 5)) { listen() }; "songs played" }
                 2 -> { val s = songs.random(r); exec("UPDATE song SET liked = 1, likedDate = $clock WHERE id = '$s'"); "a like" }
@@ -264,6 +271,18 @@ class EngineInputKeeperTest {
                 10 -> { addSong(local = r.nextInt(5) == 0); "a song seen (a feed's card, a search's), not played" }
                 11 -> { exec("INSERT OR IGNORE INTO song_version_map(songId, versionId, fetchedAt) VALUES ('${songs.random(r)}', '${songs.random(r)}', $clock)"); "a version link" }
                 12 -> { seen(); clock += 60_000; "a card seen" }
+                13 -> {
+                    val newest = query("SELECT songId, endReason FROM listen ORDER BY id DESC LIMIT 1") { getString(1) to getInt(2) }.firstOrNull()
+                    if (newest != null && newest.second == EndReason.OPEN && r.nextBoolean()) {
+                        retitle(newest.first); "the song playing retitled in place"
+                    } else {
+                        if (open.isNotEmpty()) exec("UPDATE listen SET endedAt = endedAt + 5000, endReason = ${EndReason.ENDED} WHERE id = ${open.last()}")
+                        val s = songs.random(r)
+                        listen(open = true, song = s)
+                        retitle(s)
+                        "the next song started, retitled in place as it plays"
+                    }
+                }
                 else -> { build(); "a row built" }
             }
         }
@@ -339,6 +358,31 @@ class EngineInputKeeperTest {
         assertEquals(liked, after.listens.last().songId)
         // The lists untouched: the same list object.
         assertTrue(before.edges === after.edges)
+    }
+
+    @Test
+    fun `a song changed in place as it plays reaches the next build, one changed without a play waits for the whole read`() {
+        val lib = Library(Random(13)).apply { start() }
+        val keeper = EngineInputKeeper(Reads())
+        val key = EngineInputKeeper.Key(SimilarSource.YOUTUBE, twins = false)
+        val first = keeper.get(lib.clock, key)
+        val plain = lib.songs.filter { id -> !id.startsWith("file") && first.songs.getValue(id).let { !it.liked && !it.inLibrary && !it.downloaded } }
+        val played = plain.first()
+        val notPlayed = plain.last()
+        lib.listen(open = true, song = played)
+        lib.retitle(played)
+        lib.retitle(notPlayed)
+        lib.clock += 10_000
+        val kept = keeper.get(lib.clock, key)
+        val whole = wholeInput(lib.clock, key, false)
+        assertEquals(EngineInputKeeper.Read.UPDATED, keeper.lastRead)
+        assertEquals(whole.songs.getValue(played), kept.songs.getValue(played))
+        // Not played, nor liked, saved or downloaded: the next whole read brings it (EngineInputKeeper's rule).
+        assertNotEquals(whole.songs.getValue(notPlayed), kept.songs.getValue(notPlayed))
+        // The song still playing at that build, changed again before the next one: read again too.
+        lib.clock += 10_000
+        lib.retitle(played)
+        assertEquals(wholeInput(lib.clock, key, false).songs.getValue(played), keeper.get(lib.clock, key).songs.getValue(played))
     }
 
     @Test

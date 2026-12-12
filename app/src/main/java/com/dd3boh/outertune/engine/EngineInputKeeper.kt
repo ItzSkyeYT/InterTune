@@ -19,17 +19,22 @@ import java.util.TimeZone
  *   to the library or downloaded now, so a like, an unlike, a save or a download counts at the very next build;
  * - the lists of the seeds with an edge written since (a list fetched or replaced: the edge id only grows), each read
  *   again whole and put in place of the one kept, so the songs related to what was just played are there;
- * - the listens, through the caller's [Reads.listens] (HomeViewModel's reads only the new and the still open ones);
+ * - the listens, through the caller's [Reads.listens] (HomeViewModel's reads only the new and the still open ones), and
+ *   the rows of the songs played since the last build and of the one playing then, read again: the player changes a
+ *   song's row in place as it plays (a title or an artist it fetched), with no new rowid (a review, 12 Dec 2026);
  * - the small parts whole: the exclusions (and the songs YouTube no longer serves), the version links, the cards seen in
  *   the last 14 days, the seeds of the last 3 hours, the part of the day.
  *
  * Read whole: the first time; under another [Key] (where similar songs come from, the files' twins switch); when the
  * files' twins changed, or one of their files can no longer play or can again (every edge to its YouTube twin points
- * elsewhere then); when more than [MOST_SEEDS] lists changed at once (a catch-up); after [forget]; and once
+ * elsewhere then); when more than [MOST_SEEDS] lists changed at once (a catch-up), or more than [MOST_PLAYED] songs were
+ * played since (listens brought in at once); after [forget]; and once
  * [wholeReadDue], past [maxAgeMs], which the caller does off the build's way. Each seed's edges come in the order the
  * whole read gives them; only the order of the seeds in the list can differ, which nothing reads (each reader groups by
  * seed or counts). A list emptied with no new one written and a song deleted wait for the next whole read: neither adds
- * anything a build could offer, and a card for a song gone is dropped where the row's songs are read, as today.
+ * anything a build could offer, and a card for a song gone is dropped where the row's songs are read, as today. So does a
+ * song changed in place that was not played, or whose play failed (an artist renamed changes every song of theirs: those
+ * played are read again).
  *
  * Not thread-safe: the caller holds one lock around it (HomeViewModel.engineInputLock).
  */
@@ -55,7 +60,7 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         /** Every song liked, in the library or downloaded now, as input rows. */
         fun flagged(gone: Set<String>): List<SongRow>
 
-        /** [ids]' rows, read again: a song that YouTube stopped or started serving again. */
+        /** [ids]' rows, read again: a song that YouTube stopped or started serving again, a song played. */
         fun songs(ids: Collection<String>, gone: Set<String>): List<SongRow>
 
         /** The seeds with an edge written after the edge mark was [after]. */
@@ -93,6 +98,8 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         val twins: List<LocalTwins.Twin>,
         /** Each matched YouTube id's file, as the edges were pointed with it (LocalTwins.files). */
         val files: Map<String, String>,
+        /** The newest listen read: its song and the songs of every listen after it are read again at the next build. */
+        val listenMark: Long,
     )
 
     /** Written under the caller's lock; read without it only to tell whether a whole read is due. */
@@ -117,6 +124,12 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         val seeds = if (edgeMark > k.edgeMark) reads.seedsAfter(k.edgeMark) else emptyList()
         if (seeds.size > MOST_SEEDS) return whole(now, key)
         val (gone, exclusions) = reads.exclusions(now)
+        // The listens before the songs: each song played since the last build, and the one playing then, is read again
+        // below, after its listen, so a row the player changed as it played is the row the build gets.
+        val listens = reads.listens(now)
+        val played = HashSet<String>()
+        for (l in listens) if (l.id >= k.listenMark) played += l.songId
+        if (played.size > MOST_PLAYED) return whole(now, key)
 
         // The songs, copied once if anything in them changed: an input handed to a build is never changed under it.
         var songs: HashMap<String, SongRow>? = null
@@ -132,7 +145,8 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
             if (next != was) put(next)
         }
         val turned = (gone - k.gone) + (k.gone - gone)
-        if (turned.isNotEmpty()) for (row in reads.songs(turned, gone)) put(row)
+        val again = turned + played
+        if (again.isNotEmpty()) for (row in reads.songs(again, gone)) if (row != songOf(row.id)) put(row)
         val songsNow: Map<String, SongRow> = songs ?: k.songs
         // A file that can no longer play (or can again) changes where every edge to its YouTube twin points: whole.
         val files = if (key.twins) LocalTwins.files(twins) { songsNow[it]?.playable == true } else emptyMap()
@@ -147,9 +161,10 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
                 addAll(fresh)
             }
         }
-        kept = Kept(key, k.readAt, songsNow, edges, maxOf(songMark, k.songMark), maxOf(edgeMark, k.edgeMark), flagged.keys, gone, twins, files)
+        kept = Kept(key, k.readAt, songsNow, edges, maxOf(songMark, k.songMark), maxOf(edgeMark, k.edgeMark), flagged.keys, gone, twins, files,
+            maxOf(k.listenMark, listenMarkOf(listens)))
         lastRead = Read.UPDATED
-        return assemble(now, songsNow, edges, exclusions)
+        return assemble(now, songsNow, listens, edges, exclusions)
     }
 
     /** Whether a whole read is due: none yet, or the one kept is older than [maxAgeMs]. */
@@ -173,17 +188,19 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         val input = reads.whole(now, key)
         val flagged = input.songs.values.filter { it.liked || it.inLibrary || it.downloaded }.mapTo(HashSet()) { it.id }
         val files = if (key.twins) LocalTwins.files(twins) { input.songs[it]?.playable == true } else emptyMap()
-        kept = Kept(key, now, input.songs, input.edges, songMark, edgeMark, flagged, gone, twins, files)
+        kept = Kept(key, now, input.songs, input.edges, songMark, edgeMark, flagged, gone, twins, files, listenMarkOf(input.listens))
         lastRead = Read.WHOLE
         return input
     }
 
-    private fun assemble(now: Long, songs: Map<String, SongRow>, edges: List<Edge>, exclusions: List<ExclusionRow>): EngineInput {
+    private fun listenMarkOf(listens: List<ListenRow>): Long = listens.maxOfOrNull { it.id } ?: 0L
+
+    private fun assemble(now: Long, songs: Map<String, SongRow>, listens: List<ListenRow>, edges: List<Edge>, exclusions: List<ExclusionRow>): EngineInput {
         val tz = TimeZone.getDefault().getOffset(now) / 60_000
         return EngineInput(
             now = now,
             songs = songs,
-            listens = reads.listens(now),
+            listens = listens,
             edges = edges,
             versionLinks = reads.versionLinks(),
             seen = reads.seen(now - SEEN_DAYS * DAY_MS),
@@ -200,6 +217,9 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
 
         /** More lists than this changed at once (a catch-up of similar songs): one whole read is cheaper. */
         const val MOST_SEEDS = 2_000
+
+        /** More songs than this played since the last build (listens brought in at once): one whole read is cheaper. */
+        const val MOST_PLAYED = 2_000
 
         /** EngineLoader.load's windows: the cards seen in 14 days, the seeds of the last 3 hours. */
         const val SEEN_DAYS = 14L
