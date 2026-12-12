@@ -101,6 +101,12 @@ object UpdateFirst {
     /** Numbers, hex and ids in a line: they differ from one run to the next. */
     private val NUMBERS = Regex("""0x[0-9a-fA-F]+|[0-9a-fA-F]{8,}|\d+""")
 
+    /**
+     * A song's, a playlist's or a channel's id: eleven characters or more, letters with a digit among them. The same crash
+     * on another song names another id, and is still the same crash.
+     */
+    private val IDS = Regex("""(?<![\w-])(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{11,}(?![\w-])""")
+
     /** Classes whose names stay the same in every release: R8 renames the app's own. */
     private val PLATFORM = listOf("android.", "androidx.", "java.", "javax.", "kotlin.", "kotlinx.", "dalvik.", "libcore.")
 
@@ -123,6 +129,16 @@ object UpdateFirst {
             if (PLATFORM.any { head.startsWith(it) }) head else "app"
         } else head
         val screen = OPENED.findAll(report).lastOrNull()?.groupValues?.get(1).orEmpty()
-        return listOf(kind.name, cls, rest.replace(NUMBERS, "#"), screen).joinToString("|")
+        return listOf(kind.name, cls, rest.replace(IDS, "#").replace(NUMBERS, "#"), screen).joinToString("|")
     }
+
+    /**
+     * Whether [crash], a crash after the update, is the one [kept] before it: kept as a crash by an older version than the
+     * one running ([runningCode]), with the same signature. Both signatures are taken now from the two texts, never the one
+     * stored, so the rule may change from one version to the next and still find the same crash. The same: the crash page
+     * says so and sends both in one report. Not the same: the page is as it always was.
+     */
+    fun sameCrash(kept: WaitingReport?, crash: String?, runningCode: Int): Boolean =
+        kept != null && crash != null && kept.kind == Kind.CRASH && WaitingReports.askNow(kept, runningCode) &&
+            signature(Kind.CRASH, kept.text) == signature(Kind.CRASH, crash)
 }

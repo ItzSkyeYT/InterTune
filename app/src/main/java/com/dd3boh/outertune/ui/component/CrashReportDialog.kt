@@ -110,13 +110,10 @@ fun CrashReportDialog() {
     val newerFirst = if (!updateFirst) null else UpdateFirst.newer(
         listOf(foundCode to foundName, fake), BuildConfig.VERSION_CODE,
     )
-    // The crash kept before the last update, when this one is the same: it goes under this one (UpdateFirst.signature).
+    // The crash kept before the last update, when this one is the same: it goes under this one (UpdateFirst.sameCrash).
     val waiting = remember(report) {
         if (!updateFirst) null
-        else WaitingReports.read(context)?.takeIf {
-            WaitingReports.askNow(it, BuildConfig.VERSION_CODE) && it.kind == UpdateFirst.Kind.CRASH &&
-                report != null && it.signature == UpdateFirst.signature(UpdateFirst.Kind.CRASH, report!!)
-        }
+        else WaitingReports.read(context)?.takeIf { UpdateFirst.sameCrash(it, report, BuildConfig.VERSION_CODE) }
     }
     // What happened and how to reach them, kept until a report is sent: see ReportDraft.
     val words = rememberReportWords()
