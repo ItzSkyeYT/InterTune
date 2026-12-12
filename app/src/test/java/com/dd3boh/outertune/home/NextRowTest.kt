@@ -25,8 +25,8 @@ import org.junit.Test
 /**
  * The next pull's row built ahead (NextRow, 12 Dec 2026, his pulls "TOO SLOW"): it stands only for the row on screen it
  * was built after, under the same chip, lean, Familiarity, Adventurousness, source of similar songs and seeds turned
- * down, and from an input nothing was added to since (a song played or still playing ended, a like, a list, a song turned
- * down); a pull with anything else builds as before.
+ * down, from an input nothing was added to since (a song played or still playing ended, a like, a list, a song turned
+ * down), in the same part of the day and for three hours at most; a pull with anything else builds as before.
  */
 class NextRowTest {
     private fun listen(id: Long, endReason: Int = EndReason.ENDED) =
@@ -41,10 +41,10 @@ class NextRowTest {
     private val shown = BuiltRow(emptyList(), emptyList(), emptyList(), emptyMap())
 
     @Test
-    fun `the input's stamp holds while nothing is added to it, a later clock included`() {
+    fun `the input's stamp holds while nothing is added to it, a later clock in the same part of the day included`() {
         val stamp = NextRow.stampOf(input)
         // The same kept songs and lists, the clock on: the same stamp (the keeper hands the same objects).
-        assertEquals(stamp, NextRow.stampOf(input.copy(now = 99_000, bucket = 3)))
+        assertEquals(stamp, NextRow.stampOf(input.copy(now = 99_000)))
         // Listens read again, the same ones: the same.
         assertEquals(stamp, NextRow.stampOf(input.copy(listens = input.listens.toList())))
     }
@@ -59,33 +59,48 @@ class NextRowTest {
         assertNotEquals(stamp, NextRow.stampOf(input.copy(edges = edges + Edge("s2", "s1"))))
         assertNotEquals(stamp, NextRow.stampOf(input.copy(exclusions = input.exclusions + ExclusionRow(1, "s2"))))
         assertNotEquals(stamp, NextRow.stampOf(input.copy(versionLinks = emptyList())))
+        // Another part of the day (the row is built for its own: Features' bucket share, the seeds), another offset.
+        assertNotEquals(stamp, NextRow.stampOf(input.copy(bucket = 3)))
+        assertNotEquals(stamp, NextRow.stampOf(input.copy(tzOffsetMin = 120)))
     }
 
     @Test
     fun `a row built ahead stands only for the row on screen it followed, under the same choices and the same input`() {
         val stamp = NextRow.stampOf(input)
-        assertTrue(NextRow.stands(shown, shown, under, under, stamp, stamp))
+        assertTrue(NextRow.stands(shown, shown, under, under, stamp, stamp, 0))
         // Another row on screen (a chip, Playing now's return), even an equal one.
-        assertFalse(NextRow.stands(shown, shown.copy(), under, under, stamp, stamp))
-        assertFalse(NextRow.stands(shown, null, under, under, stamp, stamp))
+        assertFalse(NextRow.stands(shown, shown.copy(), under, under, stamp, stamp, 0))
+        assertFalse(NextRow.stands(shown, null, under, under, stamp, stamp, 0))
         // Another choice.
         for (other in listOf(under.copy(chip = 1), under.copy(lean = Lean.AUTO), under.copy(familiarity = 40), under.copy(dial = 70),
             under.copy(mode = SimilarSource.BOTH), under.copy(notSeeds = setOf("s1")))) {
-            assertFalse(other.toString(), NextRow.stands(shown, shown, under, other, stamp, stamp))
+            assertFalse(other.toString(), NextRow.stands(shown, shown, under, other, stamp, stamp, 0))
         }
         // Another input, or a part not read yet.
-        assertFalse(NextRow.stands(shown, shown, under, under, stamp, NextRow.stampOf(input.copy(listens = input.listens + listen(3)))))
-        assertFalse(NextRow.stands(shown, shown, null, under, stamp, stamp))
-        assertFalse(NextRow.stands(shown, shown, under, under, null, stamp))
+        assertFalse(NextRow.stands(shown, shown, under, under, stamp, NextRow.stampOf(input.copy(listens = input.listens + listen(3))), 0))
+        assertFalse(NextRow.stands(shown, shown, null, under, stamp, stamp, 0))
+        assertFalse(NextRow.stands(shown, shown, under, under, null, stamp, 0))
+    }
+
+    @Test
+    fun `a row built ahead stands three hours at most, and never from a clock set back`() {
+        val stamp = NextRow.stampOf(input)
+        assertTrue(NextRow.stands(shown, shown, under, under, stamp, stamp, NextRow.MAX_AGE_MS - 1))
+        assertFalse(NextRow.stands(shown, shown, under, under, stamp, stamp, NextRow.MAX_AGE_MS))
+        assertFalse(NextRow.stands(shown, shown, under, under, stamp, stamp, -1))
+        assertEquals(3 * 3_600_000L, NextRow.MAX_AGE_MS)
+        // A pull in the next part of the day, an hour later: its input's stamp is another.
+        assertFalse(NextRow.stands(shown, shown, under, under, stamp, NextRow.stampOf(input.copy(now = input.now + 3_600_000, bucket = 1)), 3_600_000))
+        assertFalse(NextRow.mayStand(shown, shown, under, under, stamp, stamp, NextRow.MAX_AGE_MS))
     }
 
     @Test
     fun `a build under way may still stand while what it has read so far is what the pull has`() {
         val stamp = NextRow.stampOf(input)
-        assertTrue(NextRow.mayStand(shown, shown, null, under, null, stamp))
-        assertTrue(NextRow.mayStand(shown, shown, under, under, null, stamp))
-        assertFalse(NextRow.mayStand(shown, shown, under.copy(chip = 1), under, null, stamp))
-        assertFalse(NextRow.mayStand(shown, shown, under, under, NextRow.stampOf(input.copy(listens = emptyList())), stamp))
-        assertFalse(NextRow.mayStand(shown, shown.copy(), null, under, null, stamp))
+        assertTrue(NextRow.mayStand(shown, shown, null, under, null, stamp, 0))
+        assertTrue(NextRow.mayStand(shown, shown, under, under, null, stamp, 0))
+        assertFalse(NextRow.mayStand(shown, shown, under.copy(chip = 1), under, null, stamp, 0))
+        assertFalse(NextRow.mayStand(shown, shown, under, under, NextRow.stampOf(input.copy(listens = emptyList())), stamp, 0))
+        assertFalse(NextRow.mayStand(shown, shown.copy(), null, under, null, stamp, 0))
     }
 }

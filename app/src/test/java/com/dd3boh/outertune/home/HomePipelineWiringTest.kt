@@ -250,8 +250,10 @@ class HomePipelineWiringTest {
         assertTrue(build.indexOf("val builtAhead = ") < build.indexOf("val row = if (standing != null && !force"))
         assertTrue("else (builtAhead?.let { ahead -> lastEngineHeard = ahead.heard; weightsInUse = ahead.weights; ahead.row }" in build)
         val take = body("private suspend fun takeAhead(")
-        assertTrue("if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp)) {" in take)
-        assertTrue("NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp)" in take)
+        // Its age from when its build read its input to the pull's own read (NextRow.MAX_AGE_MS).
+        assertTrue("val age = input.now - a.at" in take)
+        assertTrue("if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp, age)) {" in take)
+        assertTrue("NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp, age)" in take)
         // Built ahead after the engine's row, once every shelf is in (or half a minute), and never where the battery is spared.
         val engineRow = model.substringAfter("override suspend fun engineRow(fresh: Boolean): EngineAnswer = engineBuildLock.withLock {").substringBefore("override fun discoverChip()")
         // After any row of the engine's, a start's included: the first pull of a visit too.
@@ -261,6 +263,8 @@ class HomePipelineWiringTest {
             "if (power?.isPowerSaveMode == true) return", "withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } }",
             "LeanRow.pullBanned(after.cards, after.lean, EngineParams.DEFAULT.columns)", "PastSeeds(now, after.seeds)")) assertTrue(step, step in ahead)
         assertTrue(ahead.indexOf("it.busy.first") < ahead.indexOf("made.building = true"))
+        assertTrue(ahead.indexOf("made.at = System.currentTimeMillis()") < ahead.indexOf("made.building = true"))
+        assertTrue("val now = made.at" in ahead)
         assertTrue(ahead.indexOf("made.building = true") < ahead.indexOf("EngineRow.build("))
     }
 

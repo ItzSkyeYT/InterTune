@@ -1065,6 +1065,9 @@ class HomeViewModel @Inject constructor(
 
         /** Past its wait for Home to settle, building: a pull that comes meanwhile waits for it rather than build twice. */
         @Volatile var building = false
+
+        /** When it read its input (System.currentTimeMillis), once building. */
+        @Volatile var at = 0L
         @Volatile var under: NextRow.Under? = null
         @Volatile var stamp: NextRow.Stamp? = null
     }
@@ -1088,9 +1091,10 @@ class HomeViewModel @Inject constructor(
         val made = Ahead(after)
         made.job = viewModelScope.async(Dispatchers.Default) {
             runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
+            made.at = System.currentTimeMillis()
             made.building = true
             try {
-                val now = System.currentTimeMillis()
+                val now = made.at
                 val mode = similarMode()
                 made.under = underNow(mode)
                 val input = engineInput(now, mode)
@@ -1128,8 +1132,9 @@ class HomeViewModel @Inject constructor(
         val a = ahead ?: return null
         ahead = null
         val stamp = NextRow.stampOf(input)
+        val age = input.now - a.at
         // Still waiting for Home to settle: nothing built yet, the pull builds at once.
-        if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp)) {
+        if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp, age)) {
             a.job.cancel()
             LoadTiming.mark("engine next row let go")
             return null
@@ -1140,7 +1145,7 @@ class HomeViewModel @Inject constructor(
             if (!currentCoroutineContext().isActive) throw e
             null
         }
-        val stands = built != null && NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp)
+        val stands = built != null && NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp, age)
         LoadTiming.mark("engine next row ${if (stands) "taken" else "let go"}")
         return built?.takeIf { stands }
     }

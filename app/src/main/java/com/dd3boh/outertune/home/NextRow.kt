@@ -9,6 +9,7 @@ package com.dd3boh.outertune.home
 import com.dd3boh.outertune.constants.SimilarSource
 import com.dd3boh.outertune.engine.BuiltRow
 import com.dd3boh.outertune.engine.EngineInput
+import com.dd3boh.outertune.engine.EngineInputKeeper
 import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.Lean
 import com.dd3boh.outertune.engine.Weights
@@ -19,10 +20,17 @@ import com.dd3boh.outertune.engine.Weights
  * the row the next pull would build, from the same input and by the same rule (the engine's last row sits the build out,
  * its seeds damped), so the next pull shows it at once. It stands only while nothing that row is built from has changed:
  * the engine's last row, the chip, the lean, Familiarity, Adventurousness, where similar songs come from, the seeds turned
- * down, and the input (a song played or liked, a list fetched, a song turned down). Otherwise the pull builds as it always
- * did.
+ * down, and the input (a song played or liked, a list fetched, a song turned down); and only in the part of the day it
+ * was built for, for [MAX_AGE_MS] at most (a review of 12 Dec 2026: a pull took rows built hours before). Otherwise the
+ * pull builds as it always did.
  */
 object NextRow {
+    /**
+     * How long a row built ahead may wait for its pull: the seeds of the last three hours, which a build damps
+     * (EngineInputKeeper.PAST_SEEDS_MS), are another set past that.
+     */
+    const val MAX_AGE_MS = EngineInputKeeper.PAST_SEEDS_MS
+
     /** What a build is made under, beside its input. */
     data class Under(
         val chip: Int,
@@ -35,7 +43,8 @@ object NextRow {
 
     /**
      * What a build's input held: the kept songs and lists by identity (EngineInputKeeper hands the same ones while
-     * nothing in them changed), the listens by their number and the last one, the exclusions and the version links.
+     * nothing in them changed), the listens by their number and the last one, the exclusions and the version links, and
+     * the part of the day the row is built for (dayPartBucket) with the clock's offset from UTC.
      */
     data class Stamp(
         val songs: Int,
@@ -44,6 +53,8 @@ object NextRow {
         val lastListen: List<Long>?,
         val exclusions: Int,
         val links: Int,
+        val bucket: Int,
+        val tzOffsetMin: Int,
     )
 
     /** A row built ahead, with what its build read of the listener: put in place of the build's own when it is taken. */
@@ -56,17 +67,22 @@ object NextRow {
         lastListen = input.listens.lastOrNull()?.let { listOf(it.id, it.endReason.toLong(), it.startedAt) },
         exclusions = input.exclusions.hashCode(),
         links = input.versionLinks.size,
+        bucket = input.bucket,
+        tzOffsetMin = input.tzOffsetMin,
     )
 
     /**
      * Whether a row built ahead after [builtAfter], under [builtUnder], from an input stamped [builtStamp], is the row a
-     * pull would build now: [standing] on screen, under [under], from an input stamped [stamp]. A part not known yet
-     * (null: the build has not read it) does not stand.
+     * pull would build now: [standing] on screen, under [under], from an input stamped [stamp], its input read [age]
+     * milliseconds before the pull's. A part not known yet (null: the build has not read it) does not stand.
      */
-    fun stands(builtAfter: BuiltRow, standing: BuiltRow?, builtUnder: Under?, under: Under, builtStamp: Stamp?, stamp: Stamp): Boolean =
-        builtAfter === standing && builtUnder == under && builtStamp == stamp
+    fun stands(builtAfter: BuiltRow, standing: BuiltRow?, builtUnder: Under?, under: Under, builtStamp: Stamp?, stamp: Stamp, age: Long): Boolean =
+        builtAfter === standing && builtUnder == under && builtStamp == stamp && young(age)
 
     /** Whether a build under way can still stand: what it has read so far is what the pull has now. */
-    fun mayStand(builtAfter: BuiltRow, standing: BuiltRow?, builtUnder: Under?, under: Under, builtStamp: Stamp?, stamp: Stamp): Boolean =
-        builtAfter === standing && (builtUnder == null || builtUnder == under) && (builtStamp == null || builtStamp == stamp)
+    fun mayStand(builtAfter: BuiltRow, standing: BuiltRow?, builtUnder: Under?, under: Under, builtStamp: Stamp?, stamp: Stamp, age: Long): Boolean =
+        builtAfter === standing && (builtUnder == null || builtUnder == under) && (builtStamp == null || builtStamp == stamp) && young(age)
+
+    /** Under [MAX_AGE_MS], and not from a clock set back since. */
+    private fun young(age: Long) = age in 0 until MAX_AGE_MS
 }
