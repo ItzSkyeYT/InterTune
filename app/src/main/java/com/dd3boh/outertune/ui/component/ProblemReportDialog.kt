@@ -193,10 +193,14 @@ fun ProblemReportDialog(
     // Update first: the newest version, asked of intertune.app once as the page opens (his yes of 11 Dec 2026), and
     // the one the update check stored. Not for a report filed after an update: that one has been updated.
     var newerKnown by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    // The report kept on Update by this version, when Android then refused the update: the card says why.
+    var refused by remember { mutableStateOf<WaitingReport?>(null) }
     val fromFdroid = remember { context.installSource() == InstallSource.F_DROID }
     LaunchedEffect(Unit) {
         if (!Unreleased.UPDATE_FIRST || waiting != null) return@LaunchedEffect
         if (!UpdateFirst.ownBuild(BuildConfig.BUILD_TYPE, BuiltInKeys.official)) return@LaunchedEffect
+        refused = withContext(Dispatchers.IO) { WaitingReports.read(context) }
+            ?.takeIf { it.versionCode == BuildConfig.VERSION_CODE && it.refused != null }
         val asked = runCatching { UpdateChecker(context.applicationContext).newestForReport() }.getOrNull()
         val stored = runCatching {
             context.dataStore.get(LastVersionCodeKey, -1) to context.dataStore.get(LastVersionKey, "")
@@ -261,10 +265,15 @@ fun ProblemReportDialog(
         UpdateFirst.aboutUpdate(faultLine?.tag, baseText),
     )
     // What is shown is what goes: marked as not updated under the card, or with the report from before the update under it.
-    val text = remember(baseText, updateCard, newer, waiting) {
+    val refusal = refused?.refused?.let { name -> UpdateFirst.Refusal.entries.firstOrNull { it.name == name } }
+    val text = remember(baseText, updateCard, newer, waiting, refused) {
+        val kept = refused
         when {
             baseText == null -> null
             waiting != null -> UpdateFirst.afterUpdate(baseText, waiting.text, waiting.versionName, BuildConfig.VERSION_NAME)
+            updateCard && newer != null && kept != null && refusal != null -> UpdateFirst.refusedReport(
+                baseText, kept.text, kept.versionName, UpdateFirst.refusedLine(newer.second, refusal, kept.refusedWhy),
+            )
             updateCard && newer != null -> UpdateFirst.marked(baseText, UpdateFirst.notUpdatedLine(newer.second, fromFdroid))
             else -> baseText
         }
@@ -304,7 +313,7 @@ fun ProblemReportDialog(
     LaunchedEffect(outcome) { if (outcome is ReportRelay.Outcome.Failed) scroll.animateScrollTo(0) }
     // The report kept before the update went with this one: it is not asked about again.
     LaunchedEffect(outcome) {
-        if (waiting != null && (outcome is ReportRelay.Outcome.Sent || outcome == ReportRelay.Outcome.Held)) {
+        if ((waiting != null || refused != null) && (outcome is ReportRelay.Outcome.Sent || outcome == ReportRelay.Outcome.Held)) {
             withContext(Dispatchers.IO) { WaitingReports.forget(context) }
         }
     }
@@ -348,7 +357,7 @@ fun ProblemReportDialog(
                     Spacer(Modifier.height(12.dp))
                 }
                 if (updateCard && newer != null) {
-                    UpdateFirstCard(newer.second, fromFdroid, onUpdate = saveAndUpdate)
+                    UpdateFirstCard(newer.second, fromFdroid, refusal, onUpdate = saveAndUpdate)
                     Spacer(Modifier.height(12.dp))
                 }
                 if (waiting != null) {
@@ -684,7 +693,22 @@ private fun summary(context: Context, choice: LogChoice): String {
  * say it may send now. The page's own Send stays under the card, as Send anyway.
  */
 @Composable
-internal fun UpdateFirstCard(newer: String, fromFdroid: Boolean, onUpdate: () -> Unit) {
+internal fun UpdateFirstCard(newer: String, fromFdroid: Boolean, refusal: UpdateFirst.Refusal? = null, onUpdate: () -> Unit) {
+    // Android refused the update this report was kept for: why, and no Update, which would only be refused again.
+    if (refusal != null) return NoteCard(
+        icon = Icons.Rounded.Update,
+        title = stringResource(R.string.update_first_refused_title, newer),
+        body = stringResource(
+            when (refusal) {
+                UpdateFirst.Refusal.BLOCKED -> R.string.update_first_refused_blocked
+                UpdateFirst.Refusal.SIGNATURE -> R.string.update_first_refused_signature
+                UpdateFirst.Refusal.ANDROID -> R.string.update_first_refused_android
+                UpdateFirst.Refusal.OTHER -> R.string.update_first_refused_other
+            },
+            newer,
+        ),
+        margin = 0.dp,
+    ) {}
     NoteCard(
         icon = Icons.Rounded.Update,
         title = stringResource(R.string.update_first_title, newer),

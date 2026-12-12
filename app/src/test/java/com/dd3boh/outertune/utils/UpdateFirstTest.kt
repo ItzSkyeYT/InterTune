@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import android.content.pm.PackageInstaller
 
 /** Update first (Unreleased.UPDATE_FIRST): when the card shows, and what a report sent without updating says. */
 class UpdateFirstTest {
@@ -67,6 +68,33 @@ class UpdateFirstTest {
         assertEquals("Not updated: 0.14 is out, and F-Droid may not have it yet (installed from F-Droid).", fdroid)
         // Marked once, however often the page draws it.
         assertEquals(sent, UpdateFirst.marked(sent, UpdateFirst.notUpdatedLine("0.14", fromFdroid = false)))
+    }
+
+    @Test
+    fun `Android's refusal is told apart by its status and words`() {
+        assertEquals(UpdateFirst.Refusal.BLOCKED, UpdateFirst.refusalOf(PackageInstaller.STATUS_FAILURE_BLOCKED, null))
+        assertEquals(
+            UpdateFirst.Refusal.SIGNATURE,
+            UpdateFirst.refusalOf(PackageInstaller.STATUS_FAILURE_CONFLICT, "INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match"),
+        )
+        assertEquals(UpdateFirst.Refusal.SIGNATURE, UpdateFirst.refusalOf(PackageInstaller.STATUS_FAILURE_CONFLICT, null))
+        assertEquals(UpdateFirst.Refusal.ANDROID, UpdateFirst.refusalOf(PackageInstaller.STATUS_FAILURE_INCOMPATIBLE, "INSTALL_FAILED_OLDER_SDK: Requires newer sdk version #36"))
+        assertEquals(UpdateFirst.Refusal.OTHER, UpdateFirst.refusalOf(PackageInstaller.STATUS_FAILURE_INVALID, "INSTALL_PARSE_FAILED_NOT_APK"))
+        assertEquals(UpdateFirst.Refusal.OTHER, UpdateFirst.refusalOf(PackageInstaller.STATUS_FAILURE_STORAGE, null))
+    }
+
+    @Test
+    fun `a report sent after a refused update carries the reason, and the kept report under it`() {
+        val line = UpdateFirst.refusedLine("0.14", UpdateFirst.Refusal.SIGNATURE, " INSTALL_FAILED_UPDATE_INCOMPATIBLE ")
+        assertEquals("Not updated: 0.14 is out, and this copy is not signed like the new one: INSTALL_FAILED_UPDATE_INCOMPATIBLE.", line)
+        assertEquals(
+            "Not updated: 0.14 is out, and the phone blocked the install (Auto Blocker or a setting).",
+            UpdateFirst.refusedLine("0.14", UpdateFirst.Refusal.BLOCKED, null),
+        )
+        assertEquals(
+            "$line\nnow\n\nThe report from 0.13.5, saved before updating:\nkept",
+            UpdateFirst.refusedReport("now\n", "kept\n", "0.13.5", line),
+        )
     }
 
     @Test

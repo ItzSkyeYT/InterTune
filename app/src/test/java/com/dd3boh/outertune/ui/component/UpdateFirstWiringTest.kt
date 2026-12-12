@@ -58,6 +58,13 @@ class UpdateFirstWiringTest {
     }
 
     @Test
+    fun `Android's refusals are noted on the kept report, whether blocked or failed`() {
+        val installer = read("utils/UpdateInstaller.kt")
+        assertTrue(installer.substringAfter("private fun blocked()").substringBefore("\n    }").contains("WaitingReports.noteRefused(context, UpdateFirst.Refusal.BLOCKED"))
+        assertTrue(installer.contains("WaitingReports.noteRefused(context, UpdateFirst.refusalOf(status, msg), msg, BuildConfig.VERSION_CODE)"))
+    }
+
+    @Test
     fun `its words are English only, held from translators, two sentences at most`() {
         val res = File("src/main/res")
         val english = File(res, "values/strings-ot.xml").readText()

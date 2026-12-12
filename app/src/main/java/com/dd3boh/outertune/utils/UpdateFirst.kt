@@ -6,6 +6,8 @@
 
 package com.dd3boh.outertune.utils
 
+import android.content.pm.PackageInstaller
+
 /**
  * Update first (Unreleased.UPDATE_FIRST, experiments/night-1212/DESIGN.md part (a)): with a newer version out, Report a
  * problem and the crash page say so on top, offer Update, and keep Send anyway one tap away under it. A report sent
@@ -51,6 +53,40 @@ object UpdateFirst {
     /** [report] with [line] on top, once. */
     fun marked(report: String, line: String): String =
         if (report.startsWith(line)) report else "$line\n$report"
+
+    /**
+     * Why Android did not install the update: the phone blocked it (Auto Blocker, a setting), this copy is signed
+     * otherwise than the new version, the new version needs a newer Android, or another reason Android gave.
+     */
+    enum class Refusal { BLOCKED, SIGNATURE, ANDROID, OTHER }
+
+    /** The refusal in Android's [status] (PackageInstaller's) and its [message]. */
+    fun refusalOf(status: Int, message: String?): Refusal {
+        val words = message.orEmpty()
+        return when {
+            status == PackageInstaller.STATUS_FAILURE_BLOCKED -> Refusal.BLOCKED
+            "UPDATE_INCOMPATIBLE" in words || "signature" in words.lowercase() -> Refusal.SIGNATURE
+            "OLDER_SDK" in words || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> Refusal.ANDROID
+            status == PackageInstaller.STATUS_FAILURE_CONFLICT && words.isBlank() -> Refusal.SIGNATURE
+            else -> Refusal.OTHER
+        }
+    }
+
+    /** The first line of a report sent after Android refused the update, with Android's own words when it gave some. */
+    fun refusedLine(newerName: String, refusal: Refusal, message: String?): String {
+        val why = when (refusal) {
+            Refusal.BLOCKED -> "the phone blocked the install (Auto Blocker or a setting)"
+            Refusal.SIGNATURE -> "this copy is not signed like the new one"
+            Refusal.ANDROID -> "the new version needs a newer Android"
+            Refusal.OTHER -> "Android refused the install"
+        }
+        val said = message?.trim()?.takeIf { it.isNotEmpty() }?.let { ": ${it.take(200)}" }.orEmpty()
+        return "Not updated: $newerName is out, and $why$said."
+    }
+
+    /** The report sent after a refused update: marked with the reason, and the report kept on Update under it. */
+    fun refusedReport(newReport: String, oldReport: String, from: String, line: String): String =
+        "${marked(newReport.trimEnd(), line)}\n\n${oldReportHeader(from)}\n${oldReport.trimEnd()}"
 
     /** The first line of a report filed from the new version, after the person said it still happens. */
     fun stillHappensLine(from: String, to: String): String = "Still happens after updating from $from to $to."

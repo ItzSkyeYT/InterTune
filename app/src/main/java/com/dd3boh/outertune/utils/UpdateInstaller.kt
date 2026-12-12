@@ -663,6 +663,8 @@ class UpdateInstaller @Inject constructor(
                     UpdaterNote.forget(context)
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     Log.w(TAG, "Install failed, status $status: $msg")
+                    // A report kept on Update says why it was not updated (UpdateFirst).
+                    WaitingReports.noteRefused(context, UpdateFirst.refusalOf(status, msg), msg, BuildConfig.VERSION_CODE)
                     _state.value = State.Failed(msg ?: "status $status")
                 }
             }
@@ -696,6 +698,8 @@ class UpdateInstaller @Inject constructor(
      */
     private fun blocked() {
         _state.value = State.Blocked
+        // A report kept on Update says why it was not updated (UpdateFirst).
+        WaitingReports.noteRefused(context, UpdateFirst.Refusal.BLOCKED, null, BuildConfig.VERSION_CODE)
         if (AutoBlocker.likely()) AutoBlockerReturn.noteBlock(context, BuildConfig.VERSION_CODE)
     }
 

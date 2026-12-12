@@ -75,6 +75,23 @@ class WaitingReportTest {
     }
 
     @Test
+    fun `Android's refusal is noted on the report this version kept, and read back`() {
+        val dir = folder.newFolder()
+        // Nothing kept: nothing noted, no file made.
+        WaitingReports.noteRefused(dir, UpdateFirst.Refusal.BLOCKED, null, runningCode = 106, now = at)
+        assertFalse(File(dir, WaitingReports.FILE).exists())
+        WaitingReports.save(dir, report)
+        // A report another version kept is not this update's.
+        WaitingReports.noteRefused(dir, UpdateFirst.Refusal.BLOCKED, null, runningCode = 110, now = at)
+        assertNull(WaitingReports.read(dir, now = at)!!.refused)
+        WaitingReports.noteRefused(dir, UpdateFirst.Refusal.SIGNATURE, "INSTALL_FAILED_UPDATE_INCOMPATIBLE", runningCode = 106, now = at)
+        val noted = WaitingReports.read(dir, now = at)!!
+        assertEquals("SIGNATURE", noted.refused)
+        assertEquals("INSTALL_FAILED_UPDATE_INCOMPATIBLE", noted.refusedWhy)
+        assertEquals(report, noted.copy(refused = null, refusedWhy = null))
+    }
+
+    @Test
     fun `the question is asked only from a newer version than the one that kept it`() {
         assertTrue(WaitingReports.askNow(report, runningCode = 110))
         assertFalse(WaitingReports.askNow(report, runningCode = 106))

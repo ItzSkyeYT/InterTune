@@ -9,6 +9,7 @@ package com.dd3boh.outertune.utils
 import android.content.Context
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -30,6 +31,9 @@ data class WaitingReport(
     val signature: String,
     /** The version the person went to update to, for the question's words. */
     val newerName: String,
+    /** Android refused the update ([UpdateFirst.Refusal]'s name), and what it said: null until then. */
+    val refused: String? = null,
+    val refusedWhy: String? = null,
 )
 
 /**
@@ -64,12 +68,23 @@ object WaitingReports {
         runCatching { File(dir, FILE).delete() }
     }
 
+    /**
+     * Android refused the update the report was kept for: noted on the report kept by this version ([runningCode]),
+     * so Report a problem says why and offers Send anyway with the reason. Nothing without such a report.
+     */
+    fun noteRefused(dir: File, refusal: UpdateFirst.Refusal, message: String?, runningCode: Int, now: Long = System.currentTimeMillis()) {
+        val kept = read(dir, now)?.takeIf { it.versionCode == runningCode } ?: return
+        save(dir, kept.copy(refused = refusal.name, refusedWhy = message?.take(200)))
+    }
+
     /** Whether the question is asked: the report was saved by an older version than the one running. */
     fun askNow(report: WaitingReport?, runningCode: Int): Boolean = report != null && report.versionCode < runningCode
 
     fun save(context: Context, report: WaitingReport) = save(context.noBackupFilesDir, report)
     fun read(context: Context): WaitingReport? = runCatching { read(context.noBackupFilesDir) }.getOrNull()
     fun forget(context: Context) = forget(context.noBackupFilesDir)
+    fun noteRefused(context: Context, refusal: UpdateFirst.Refusal, message: String?, runningCode: Int) =
+        runCatching { noteRefused(context.noBackupFilesDir, refusal, message, runningCode) }
 
     internal fun encode(r: WaitingReport): String = buildJsonObject {
         put("text", r.text)
@@ -79,6 +94,8 @@ object WaitingReports {
         put("kind", r.kind.name)
         put("signature", r.signature)
         put("newerName", r.newerName)
+        r.refused?.let { put("refused", it) }
+        r.refusedWhy?.let { put("refusedWhy", it) }
     }.toString()
 
     internal fun decode(json: String): WaitingReport {
@@ -91,6 +108,8 @@ object WaitingReports {
             kind = UpdateFirst.Kind.valueOf(o.getValue("kind").jsonPrimitive.content),
             signature = o.getValue("signature").jsonPrimitive.content,
             newerName = o.getValue("newerName").jsonPrimitive.content,
+            refused = o["refused"]?.jsonPrimitive?.contentOrNull,
+            refusedWhy = o["refusedWhy"]?.jsonPrimitive?.contentOrNull,
         )
     }
 }

@@ -3689,5 +3689,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_first_fixed" translatable="false">Good. The report was deleted and nothing was sent.</string>
     <string name="update_first_same_crash" translatable="false">It crashed the same way in %1$s. Your report from %2$s goes under this one.</string>
     <string name="update_first_waiting_body" translatable="false">Yes sends it with what happened since. No deletes it, and nothing is sent.</string>
+    <string name="update_first_refused_title" translatable="false">Android didn\'t install %1$s</string>
+    <string name="update_first_refused_blocked" translatable="false">Your phone blocked the install, often Auto Blocker or a setting. Send anyway sends your report with the reason.</string>
+    <string name="update_first_refused_signature" translatable="false">This copy isn\'t signed like %1$s, so Android won\'t update it. Send anyway sends your report with the reason.</string>
+    <string name="update_first_refused_android" translatable="false">%1$s needs a newer Android than this phone has. Send anyway sends your report with the reason.</string>
+    <string name="update_first_refused_other" translatable="false">Android said no, and gave a reason. Send anyway sends your report with it.</string>
     <string name="update_first_old_under" translatable="false">Your report from %1$s goes under this one.</string>
 </resources>
