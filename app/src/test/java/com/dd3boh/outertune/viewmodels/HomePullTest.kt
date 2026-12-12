@@ -118,7 +118,9 @@ class HomePullTest {
         // Your playlists on every pass, signed in, as before; signed out, emptied at once.
         val playlists = model.substringAfter("private fun askAccountPlaylists(): Deferred<Unit>? {").substringBefore("\nprivate ")
         assertTrue(playlists.contains("if (YouTube.cookie == null) {\naccountPlaylists.value = null\nreturn null\n}"))
-        assertTrue(playlists.contains("YouTube.library(\"FEmusic_liked_playlists\").completed().onSuccess {"))
+        assertTrue(playlists.contains("likedPlaylists().onSuccess {"))
+        // Asked in one place, every page, for today's load and the runner (Unreleased.HOME_PIPELINE) alike.
+        assertTrue(model.contains("private suspend fun likedPlaylists() = YouTube.library(\"FEmusic_liked_playlists\").completed()"))
         assertEquals(1, Regex(Regex.escape("YouTube.library(\"FEmusic_liked_playlists\")")).findAll(model).count())
     }
 
@@ -137,9 +139,11 @@ class HomePullTest {
 
     @Test
     fun `Moods and genres is asked once the feed is in, never beside the row's own answers`() {
-        val asked = at(load, "val exploreAsked = viewModelScope.async(syncCoroutine) { YouTube.explore() }")
+        val asked = at(load, "val exploreAsked = viewModelScope.async(syncCoroutine) { askExplore() }")
         assertTrue(at(load, "feedAsked.await().onSuccess { (page, batches) ->") < asked)
         assertTrue(asked < at(load, "quickPicksLoading.value = false\nLoadTiming.mark(\"home quick picks settled"))
+        // Asked in one place, for today's load and the runner (Unreleased.HOME_PIPELINE) alike.
+        assertTrue(model.contains("private suspend fun askExplore() = YouTube.explore()"))
         assertEquals(1, Regex(Regex.escape("YouTube.explore()")).findAll(model).count())
     }
 

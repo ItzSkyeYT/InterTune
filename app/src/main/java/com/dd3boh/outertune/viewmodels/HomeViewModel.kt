@@ -1675,7 +1675,7 @@ class HomeViewModel @Inject constructor(
         }
         // Asked once the feed is in, so it never shares the network with the row's own answers,
         // and taken in after the row, where it always was: Moods and genres, at the foot of Home.
-        val exploreAsked = viewModelScope.async(syncCoroutine) { YouTube.explore() }
+        val exploreAsked = viewModelScope.async(syncCoroutine) { askExplore() }
         // The row is kept across loads now, so a shelf that has actually disappeared has to be
         // cleared here or last load's songs would sit there indefinitely.
         if (ytShelfWanted() && !foundQuickPicksThisLoad) {
@@ -1781,7 +1781,7 @@ class HomeViewModel @Inject constructor(
             return null
         }
         return viewModelScope.async(syncCoroutine) {
-            YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
+            likedPlaylists().onSuccess {
                 // Asked as the account always: the request that tells a sign-in still works.
                 YouTubeTrouble.answered(asAccount = true)
                 accountPlaylists.value = it.items.filterIsInstance<PlaylistItem>()
@@ -1795,6 +1795,12 @@ class HomeViewModel @Inject constructor(
             Unit
         }
     }
+
+    /** Moods and genres and the new releases (Explore): the one place they are asked, by load() and the runner alike. */
+    private suspend fun askExplore() = YouTube.explore()
+
+    /** Your own playlists as YouTube lists them, every page: the one place they are asked, by load() and the runner alike. */
+    private suspend fun likedPlaylists() = YouTube.library("FEmusic_liked_playlists").completed()
 
     /**
      * The feed as a load reads it, the first answer and up to [HOME_REFRESH_BATCHES] continuations merged, with how
@@ -2463,19 +2469,10 @@ class HomeViewModel @Inject constructor(
     /** Where each shelf's answer comes from under Unreleased.HOME_PIPELINE: today's code for it, as load() asked it. */
     private inner class Sources : HomeSources {
         override suspend fun feed(): FeedAnswer? {
-            LoadTiming.mark("home feed asked")
             var answer: FeedAnswer? = null
-            YouTube.home().onSuccess { page ->
-                // As load() reads it: the first answer and up to HOME_REFRESH_BATCHES continuations, and the shelf chosen
-                // over all of them at once.
-                var merged = page
-                var batches = 0
-                while (batches < HOME_REFRESH_BATCHES) {
-                    val next = merged.continuation ?: break
-                    val page2 = YouTube.home(next).getOrNull() ?: break
-                    merged = merged.copy(sections = merged.sections + page2.sections, continuation = page2.continuation)
-                    batches++
-                }
+            // As load() reads it (askFeed): the first answer and up to HOME_REFRESH_BATCHES continuations, and the shelf
+            // chosen over all of them at once.
+            askFeed().onSuccess { (merged, batches) ->
                 val lift = picksShelf(merged)
                 LoadTiming.mark("home feed done, $batches continuations, Quick picks shelf found=${lift != null}")
                 answer = FeedAnswer(merged, lift)
@@ -2571,7 +2568,7 @@ class HomeViewModel @Inject constructor(
         override suspend fun playlists(): List<PlaylistItem>? {
             // Signed out: none, never the last account's.
             if (YouTube.cookie == null) return null
-            val page = YouTube.library("FEmusic_liked_playlists").completed()
+            val page = likedPlaylists()
                 .onSuccess { YouTubeTrouble.answered(asAccount = true) }
                 .onFailure { reportException(it); YouTubeTrouble.failed(it) }
                 .getOrThrow()
@@ -2582,7 +2579,7 @@ class HomeViewModel @Inject constructor(
             withContext(syncCoroutine) { fetchSimilar(System.currentTimeMillis() - 86400000 * 7 * 2) }
 
         override suspend fun explore(): ExplorePage {
-            val page = YouTube.explore().onFailure { reportException(it) }.getOrThrow()
+            val page = askExplore().onFailure { reportException(it) }.getOrThrow()
             return page.copy(newReleaseAlbums = AiFilter.current.recommendations(ContentFilter.current.apply(page.newReleaseAlbums)))
         }
 
