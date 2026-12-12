@@ -435,14 +435,19 @@ abstract class EmbedArtProfile : DefaultTask() {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        val name = variant.name.replaceFirstChar { it.uppercase() }
-        val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
-            // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
-            dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
-            dependsOn("compile${name}ArtProfile")
+    // The release, and the Preview since it is not debuggable (12 Dec 2026): adb installs it with no profile either, and
+    // his phone runs Android 16. Not a debuggable Preview (-PpreviewDebuggable=true): AGP compiles no profile for one.
+    val debuggablePreview = providers.gradleProperty("previewDebuggable").orNull == "true"
+    for (type in if (debuggablePreview) listOf("release") else listOf("release", "preview")) {
+        onVariants(selector().withBuildType(type)) { variant ->
+            val name = variant.name.replaceFirstChar { it.uppercase() }
+            val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
+                // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
+                dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
+                dependsOn("compile${name}ArtProfile")
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
     }
 }
 
