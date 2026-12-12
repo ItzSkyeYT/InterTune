@@ -2885,9 +2885,28 @@ class MainActivity : ComponentActivity() {
                             // A setting named in an explanation, jumped to and flashed.
                             SettingJumpHost(navController)
 
-                            // Update first's checks after an update (Unreleased.UPDATE_FIRST): Report a problem with both errors when
-                            // Play it again failed the same way, wherever the app is.
-                            UpdateFirstHost()
+                            // Update first's checks after an update (Unreleased.UPDATE_FIRST), wherever the app is: Show me's way back
+                            // and its bar, "Still happening?", where the messages below stand (they come over it), and Report a
+                            // problem with both errors when Play it again failed the same way.
+                            UpdateFirstHost(
+                                onGo = { route ->
+                                    if (navigationItems.any { it.route == route }) {
+                                        navigateToNavTab(navController, route, navigationItems, navController.currentBackStackEntry)
+                                    } else if (navController.currentDestination?.route != route && navController.graph.findNode(route) != null) {
+                                        navController.navigate(route)
+                                    }
+                                },
+                                onOpenPlayer = { if (!playerBottomSheetState.isDismissed) playerBottomSheetState.expandSoft() },
+                                modifier = if (playerBottomSheetState.isExpanded) {
+                                    Modifier
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .align(Alignment.TopCenter)
+                                } else {
+                                    Modifier
+                                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
+                                        .align(Alignment.BottomCenter)
+                                },
+                            )
 
                             // Messages come at the bottom, over the mini player's place; with the full player open they come at
                             // the top, under the status bar: at the bottom they sat on the player's own Play and Pause (his

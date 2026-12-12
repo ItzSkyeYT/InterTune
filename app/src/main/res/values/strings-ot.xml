@@ -3701,4 +3701,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_first_still_fails" translatable="false">It still fails in %1$s. Your report from %2$s goes under this one.</string>
     <string name="update_first_plays_now" translatable="false">It plays now. Nothing was sent.</string>
     <string name="update_first_play_again_failed" translatable="false">Couldn\'t load the song. Try again later.</string>
+    <!-- Update first's Show me (Unreleased.UPDATE_FIRST): Home's card for any other kept report goes back to where it happened, and a bar asks there. A page that needs an id is only named. French drafts as above. -->
+    <string name="update_first_show_me" translatable="false">Show me</string>
+    <string name="update_first_still_happening" translatable="false">Still happening?</string>
+    <string name="update_first_was_album" translatable="false">It was on an album page.</string>
+    <string name="update_first_was_artist" translatable="false">It was on an artist page.</string>
+    <string name="update_first_was_playlist" translatable="false">It was on a playlist page.</string>
 </resources>

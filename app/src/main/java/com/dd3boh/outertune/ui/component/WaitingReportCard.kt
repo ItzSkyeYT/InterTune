@@ -9,8 +9,23 @@ package com.dd3boh.outertune.ui.component
 import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,6 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.dd3boh.outertune.BuildConfig
@@ -52,7 +71,9 @@ import kotlinx.coroutines.withContext
  * The first open after an update, for a report kept on Update (Unreleased.UPDATE_FIRST): "Your report from 0.13.5 is
  * waiting. Does it still happen in 0.14?" Yes opens Report a problem with it under this version's report, which files
  * only on a tap on Send. No deletes it and sends nothing, not even a count. A playback report whose log names its song
- * has Play it again first, which checks it by playing it ([playItAgain]). Nothing shows without such a report.
+ * has Play it again first, which checks it by playing it ([playItAgain]); any other has Show me when its steps name a
+ * screen, which goes back there and asks "Still happening?" in a bar ([UpdateFirstHost]). Nothing shows without such a
+ * report.
  */
 @Composable
 fun WaitingReportCardIfAny(modifier: Modifier = Modifier) {
@@ -82,6 +103,10 @@ fun WaitingReportCardIfAny(modifier: Modifier = Modifier) {
         if (how == UpdateFirst.Check.PlayAgain && connection != null && !inRoom && check !is CheckAgain.Replaying) {
             NoteButton(stringResource(R.string.update_first_play_again)) { playItAgain(report, connection, database, context) }
         }
+        // Back to where it happened, or its page named, and the bar asks there.
+        if (how is UpdateFirst.Check.ShowMe && check !is CheckAgain.Asking) {
+            NoteButton(stringResource(R.string.update_first_show_me)) { CheckAgain.state.value = CheckAgain.Asking(report, how.where) }
+        }
         NoteButton(stringResource(R.string.update_first_yes)) { reporting = true }
         NoteButton(stringResource(R.string.update_first_no)) {
             WaitingReports.forget(context)
@@ -93,8 +118,12 @@ fun WaitingReportCardIfAny(modifier: Modifier = Modifier) {
     if (reporting) ProblemReportDialog(
         onDismiss = {
             reporting = false
-            // Sent: the report went with it, and the card with it. Closed without sending: the question stays.
-            if (WaitingReports.read(context) == null) waiting = null
+            // Sent: the report went with it, and the card with it, and a check under way (Show me's bar, Play it again)
+            // with them. Closed without sending: the question stays.
+            if (WaitingReports.read(context) == null) {
+                waiting = null
+                CheckAgain.state.value = null
+            }
         },
         waiting = report,
     )
@@ -102,12 +131,19 @@ fun WaitingReportCardIfAny(modifier: Modifier = Modifier) {
 
 /**
  * The checks after an update that outlive Home's card (Unreleased.UPDATE_FIRST): a song played again for a kept playback
- * report, and what it came to. In memory only: the kept report itself is WaitingReports', and a check ends with the app.
+ * report and what it came to, and Show me's bar. In memory only: the kept report itself is WaitingReports', and a check
+ * ends with the app.
  */
 object CheckAgain {
     sealed interface State {
         val report: WaitingReport
     }
+
+    /**
+     * Show me: back to [where] (once, [went] then), and a bar over every page asks "Still happening?" until it is answered
+     * ([UpdateFirstHost]).
+     */
+    data class Asking(override val report: WaitingReport, val where: UpdateFirst.Where, val went: Boolean = false) : State
 
     /** Play it again: the song plays from just before where it failed, and is looked at ([PlayItAgain.Watch]). */
     data class Replaying(override val report: WaitingReport) : State
@@ -207,13 +243,64 @@ internal fun playItAgain(report: WaitingReport, connection: PlayerConnection, da
 private fun signatureOf(error: PlaybackException) = UpdateFirst.playbackSignature(error.errorCodeName, Recovery.status(error))
 
 /**
- * What the checks after an update show wherever the app is (Unreleased.UPDATE_FIRST): Report a problem with both errors
- * when Play it again failed the same way. Drawn by the activity, over every page and the player.
+ * What the checks after an update show wherever the app is (Unreleased.UPDATE_FIRST), drawn by the activity over every
+ * page and the player: Show me's way back ([onGo] a page by its route, [onOpenPlayer] the player) and its bar, "Still
+ * happening?", where the app's messages stand ([modifier]); and Report a problem with both errors when Play it again
+ * failed the same way.
  */
 @Composable
-fun UpdateFirstHost() {
+fun UpdateFirstHost(onGo: (String) -> Unit, onOpenPlayer: () -> Unit, modifier: Modifier = Modifier) {
     if (!Unreleased.UPDATE_FIRST) return
+    val context = LocalContext.current
     val check by CheckAgain.state.collectAsState()
+    // Show me, once: back to the page, or the player opened. A page with an id is only named, in the bar.
+    LaunchedEffect(check) {
+        val asking = check as? CheckAgain.Asking ?: return@LaunchedEffect
+        if (asking.went) return@LaunchedEffect
+        when (val where = asking.where) {
+            is UpdateFirst.Where.Screen -> onGo(where.route)
+            UpdateFirst.Where.Player -> onOpenPlayer()
+            is UpdateFirst.Where.Named -> Unit
+        }
+        CheckAgain.state.value = asking.copy(went = true)
+    }
+    var reporting by remember { mutableStateOf<WaitingReport?>(null) }
+    val asking = check as? CheckAgain.Asking
+    // The last one asked, so the bar leaves with its words on it.
+    var shown by remember { mutableStateOf(asking) }
+    if (asking != null) shown = asking
+    AnimatedVisibility(
+        visible = asking != null && reporting == null,
+        enter = slideInVertically { it / 2 } + fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .widthIn(max = 560.dp)
+            .fillMaxWidth(),
+    ) {
+        shown?.let { bar ->
+            StillHappeningBar(
+                page = (bar.where as? UpdateFirst.Where.Named)?.page,
+                // Report a problem with the kept report under this one, sent only on a tap on Send.
+                onYes = { reporting = bar.report },
+                onNo = {
+                    WaitingReports.forget(context)
+                    CheckAgain.state.value = null
+                    Toaster.show(context, R.string.update_first_fixed, Toast.LENGTH_SHORT)
+                },
+            )
+        }
+    }
+    reporting?.let { report ->
+        ProblemReportDialog(
+            // Sent, or closed: the bar's question is answered either way; one not sent still waits on Home.
+            onDismiss = {
+                reporting = null
+                if (CheckAgain.state.value is CheckAgain.Asking) CheckAgain.state.value = null
+            },
+            waiting = report,
+        )
+    }
     (check as? CheckAgain.StillFails)?.let { fails ->
         ProblemReportDialog(
             onDismiss = { CheckAgain.state.value = null },
@@ -222,4 +309,32 @@ fun UpdateFirstHost() {
             playedAgain = true,
         )
     }
+}
+
+/** "Still happening?", with the page it was on when that one can't be gone back to, and the two answers. */
+@Composable
+private fun StillHappeningBar(page: UpdateFirst.Page?, onYes: () -> Unit, onNo: () -> Unit) {
+    val answer = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)
+    Snackbar(
+        actionOnNewLine = true,
+        action = {
+            Row {
+                TextButton(onClick = onYes, colors = answer) { Text(stringResource(R.string.update_first_yes)) }
+                TextButton(onClick = onNo, colors = answer) { Text(stringResource(R.string.update_first_no)) }
+            }
+        },
+    ) {
+        // Said by TalkBack as it comes.
+        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(stringResource(R.string.update_first_still_happening), style = MaterialTheme.typography.titleSmall)
+            if (page != null) Text(stringResource(pageWords(page)), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** The page a problem was on, named: its id was never kept. */
+internal fun pageWords(page: UpdateFirst.Page): Int = when (page) {
+    UpdateFirst.Page.ALBUM -> R.string.update_first_was_album
+    UpdateFirst.Page.ARTIST -> R.string.update_first_was_artist
+    UpdateFirst.Page.PLAYLIST -> R.string.update_first_was_playlist
 }

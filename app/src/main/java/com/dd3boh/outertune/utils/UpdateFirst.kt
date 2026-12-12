@@ -166,7 +166,70 @@ object UpdateFirst {
 
         /** Play it again: the song from just before where it failed (PlayItAgain). */
         data object PlayAgain : Check
+
+        /** Show me: back to [where] it happened, and a bar asks "Still happening?". */
+        data class ShowMe(val where: Where) : Check
     }
 
-    fun checkFor(report: WaitingReport): Check = if (replayable(report)) Check.PlayAgain else Check.Ask
+    /**
+     * A crash is asked about (and checked by itself on the crash page), a playback report whose log names its song is played
+     * again, one that names none shows the player, and anything else goes back to the screen its steps name, or is asked.
+     */
+    fun checkFor(report: WaitingReport): Check = when {
+        report.kind == Kind.CRASH -> Check.Ask
+        replayable(report) -> Check.PlayAgain
+        report.kind == Kind.PLAYBACK -> Check.ShowMe(Where.Player)
+        else -> showMe(problemScreen(report.text))?.let { Check.ShowMe(it) } ?: Check.Ask
+    }
+
+    /** Where Show me goes. */
+    sealed interface Where {
+        /** A page that needs no id, by its route in the app's navigation: Home, Library and its tabs, Search, a settings page. */
+        data class Screen(val route: String) : Where
+
+        /** The player, for a playback report whose log names no song to play again. */
+        data object Player : Where
+
+        /** A page that needs an id, which was never kept: only named. */
+        data class Named(val page: Page) : Where
+    }
+
+    enum class Page { ALBUM, ARTIST, PLAYLIST }
+
+    /** The pages that need no id, gone back to by their route alone; a settings page is one too ("settings/..."). */
+    internal val SHOW_ME_ROUTES = setOf("home", "library", "songs", "folders", "artists", "albums", "playlists", "search", "history", "stats", "mood_and_genres")
+
+    private val PLAYLISTS = setOf("online_playlist", "local_playlist", "auto_playlist")
+
+    /** The way to Report a problem in About: the last screens before a report made from there, never where it happened. */
+    private val WAY_TO_REPORT = setOf("settings", "settings/about")
+
+    /** A step that opened a screen, as a report shows the steps ([ReportTrail.view]): "-1:02 opened album". */
+    private val STEP_OPENED = Regex("""^[-+]?\d+:\d\d opened ([a-z][a-z_/]*)$""")
+
+    /**
+     * The screen a report's problem happened on, from its steps ([ReportTrail]): the last one opened before the fault, or
+     * before the report when no fault was found, the way to Report a problem in About left out. Null for a report without
+     * steps (an earlier run's has none) or without a screen among them.
+     */
+    fun problemScreen(report: String): String? {
+        val lines = report.lines()
+        val header = lines.indexOfFirst { it.startsWith(ReportTrail.HEADER_START) }
+        if (header < 0) return null
+        val steps = lines.drop(header + 1).takeWhile { it.isNotBlank() }
+        val mark = steps.indexOfFirst { it.endsWith(">>> here") || it.endsWith(">>> now") }
+        val screens = (if (mark < 0) steps else steps.take(mark)).mapNotNull { STEP_OPENED.matchEntire(it.trim())?.groupValues?.get(1) }
+        val atFault = mark >= 0 && steps[mark].endsWith(">>> here")
+        return (if (atFault) screens else screens.dropLastWhile { it in WAY_TO_REPORT }).lastOrNull()
+    }
+
+    /** Where Show me goes for [screen] ([problemScreen]): back there when it needs no id, only named when it does, or none. */
+    fun showMe(screen: String?): Where? = when {
+        screen == null -> null
+        screen in SHOW_ME_ROUTES || screen == "settings" || screen.startsWith("settings/") -> Where.Screen(screen)
+        screen == "album" -> Where.Named(Page.ALBUM)
+        screen == "artist" || screen.startsWith("artist/") -> Where.Named(Page.ARTIST)
+        screen in PLAYLISTS -> Where.Named(Page.PLAYLIST)
+        else -> null
+    }
 }
