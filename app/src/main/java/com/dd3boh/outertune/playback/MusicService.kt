@@ -1263,18 +1263,23 @@ class MusicService : MediaLibraryService(),
     }.stateIn(scope + playerCoroutine, SharingStarted.Lazily, null)
 
     /**
-     * Format row for the current song, paired with whether that song is a local file.
+     * Format row for the current song, paired with the song's id and whether it is a local file.
      *
      * Paired inside the flatMapLatest rather than combined downstream on purpose. This flow is
      * derived from currentMediaMetadata, so adding the metadata as a separate combine input would
      * emit the new song's flag against the previous song's format for one round, and apply the
-     * wrong gain for the opening moments of every single track change.
+     * wrong gain for the opening moments of every single track change. The id rides along for the
+     * same reason: a song with no row yet has no id in its row, and the observer has to know which
+     * song a row is for (levelAtSongStart).
      */
     private val currentFormat = currentMediaMetadata.flatMapLatest { mediaMetadata ->
         database.format(mediaMetadata?.id).map { format ->
-            format to (mediaMetadata?.isLocal == true)
+            PlayingFormat(mediaMetadata?.id, format, mediaMetadata?.isLocal == true)
         }
     }
+
+    /** What [currentFormat] gives: the song's id, its format row (null before it has one), and whether it is a local file. */
+    private data class PlayingFormat(val id: String?, val format: FormatEntity?, val isLocal: Boolean)
 
     private val normalizeFactor = MutableStateFlow(1f)
 
@@ -1283,6 +1288,23 @@ class MusicService : MediaLibraryService(),
 
     /** Whether normalisation is on, for the raw audio cast from the phone, which reads it from its own threads. */
     @Volatile private var castNormalizeAudio = true
+
+    /**
+     * Whether normalisation is on, for a song's start: read at construction, so the first song
+     * already knows it, then kept by the format row's observer in onCreate. Main thread.
+     */
+    private var normalizeAudioOn = dataStore.get(AudioNormalizationKey, true)
+
+    /** The stored loudness of the songs about to play and just played, for a song's start: see [levelAtSongStart]. */
+    private val knownLoudness = KnownLoudness()
+
+    /** The song [normalizeFactor] was last set for, and whether normalisation was on then: see LoudnessRamp.ramps. Main thread. */
+    private var leveledId: String? = null
+    private var leveledWith: Boolean? = null
+
+    /** The ramp the level is on, to a loudness that came once the song was heard, and where it goes: see [levelTo]. Main thread. */
+    private var levelRamp: Job? = null
+    private var levelRampTo = 1f
 
     private val audioDecoder = dataStore.get(AudioDecoderKey, DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
@@ -1977,43 +1999,8 @@ class MusicService : MediaLibraryService(),
             ) { playerVolume, normalizeFactor, fadeFactor, proximityFactor, transitionFactor ->
                 playerVolume * normalizeFactor * fadeFactor * proximityFactor * transitionFactor
             }.collectLatest(scope) { _ ->
-                // Signal order is still decode -> normalise -> amplify -> soft clip. What changed
-                // is WHERE each stage runs, and the split is by what survives audio offload rather
-                // than by what the gain means.
-                //
-                // Everything at or below unity goes to player.volume, because that is the only
-                // gain stage offload cannot skip: DefaultAudioSink.setVolumeInternal is guarded
-                // only by "is there an AudioTrack", it never looks at outputMode. Offload skips
-                // the processor chain entirely, since DefaultAudioSink.configure builds an empty
-                // AudioProcessingPipeline for any sampleMimeType other than audio/raw.
-                //
-                // Normalisation only ever attenuates, so it is ALWAYS in that half. That is the
-                // whole point: loudness normalisation now behaves identically with offload on or
-                // off, and there is no setting for anyone to get wrong.
-                //
-                // Only gain above unity goes to the processor, which is where the soft clip lives.
-                // min(total, 1f) is exactly 1f whenever total > 1, so the two stages are disjoint
-                // and their product is exact, with no division to reconstruct.
-                val normalize = normalizeFactor.value
-                val volume = heardVolume
-                val total = normalize * volume
-                gainProcessor.gain = total
-                withContext(Dispatchers.Main) {
-                    // Proximity belongs on this side of the split for the same reason
-                    // normalisation does: it only ever attenuates, so it goes where offload
-                    // cannot skip it. So do both fades, the sleep timer's and the one between
-                    // songs. The combine above only decides when to recompute, so anything left
-                    // out of this line does nothing at all.
-                    //
-                    // While AutoMix's stage is in the chain it scales each song by its own
-                    // normalisation instead, so that the two songs of a blend keep theirs, and the
-                    // volume leaves it out; the product is the same (AutomixVolume). Without AutoMix
-                    // this is min(total, 1) times the rest, as it always was.
-                    exoPlayer.volume = AutomixVolume.playerVolume(
-                        normalize, volume, sleepTimer.fadeFactor.value, proximityVolume.factor.value,
-                        transitionFade.factor.value, stageNormalises?.value == true,
-                    )
-                }
+                // The combine only decides when to recompute: applyVolume reads every part itself.
+                applyVolume()
             }
 
             playerVolume.debounce(1000).collect(scope) { volume ->
@@ -2533,13 +2520,28 @@ class MusicService : MediaLibraryService(),
                 dataStore.data
                     .map { it[AudioNormalizationKey] ?: true }
                     .distinctUntilChanged()
-            ) { formatAndLocal, normalizeAudio ->
-                formatAndLocal to normalizeAudio
-            }.collectLatest(scope) { (formatAndLocal, normalizeAudio) ->
-                val (format, isLocal) = formatAndLocal
-                // The rule is in Normalization, which AutoMix also asks about the next song.
-                normalizeFactor.value = Normalization.factor(format?.loudnessDb, isLocal, normalizeAudio)
+            ) { song, normalizeAudio ->
+                song to normalizeAudio
+            }.collectLatest(scope) { (song, normalizeAudio) ->
+                val (id, format, isLocal) = song
                 castNormalizeAudio = normalizeAudio
+                normalizeAudioOn = normalizeAudio
+                if (id != null) knownLoudness.remember(id, format?.loudnessDb)
+                // The last song's row, read again just as the next one began: the level the new
+                // song started at (levelAtSongStart) stays. Its own row is on its way.
+                if (id != currentMediaMetadata.value?.id) return@collectLatest
+                // The loudness kept for the song while its row has none yet: the stream's answer is
+                // in hand a moment before its row is written (KnownLoudness). The rule is in
+                // Normalization, which AutoMix also asks about the next song.
+                val loudness = format?.loudnessDb ?: id?.let { knownLoudness[it] }
+                val level = Normalization.factor(loudness, isLocal, normalizeAudio)
+                // At once for the song's first level and with the switch just turned. A loudness
+                // that comes once the song is heard, from its stream fetched again or a download,
+                // ramps there (LoudnessRamp): it used to jump, by as much as 13 dB.
+                val sameSong = id != null && id == leveledId && normalizeAudio == leveledWith
+                leveledId = id
+                leveledWith = normalizeAudio
+                levelTo(level, ramp = LoudnessRamp.ramps(sameSong, exoPlayer.isPlaying, exoPlayer.currentPosition))
                 if (Unreleased.AUTOMIX) {
                     // AutoMix's stage scales the song playing by this as well, from the moment its
                     // row is written, as the volume does: not at the player's next event.
@@ -3603,6 +3605,117 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
+     * Sets the player's volume and the gain on the samples from everything that goes into them. On
+     * the main thread: from the volume's observer in onCreate whenever any part changes, and at a
+     * song's start (levelAtSongStart), which cannot wait for that observer to come round.
+     */
+    private fun applyVolume() {
+        // Signal order is still decode -> normalise -> amplify -> soft clip. What changed
+        // is WHERE each stage runs, and the split is by what survives audio offload rather
+        // than by what the gain means.
+        //
+        // Everything at or below unity goes to player.volume, because that is the only
+        // gain stage offload cannot skip: DefaultAudioSink.setVolumeInternal is guarded
+        // only by "is there an AudioTrack", it never looks at outputMode. Offload skips
+        // the processor chain entirely, since DefaultAudioSink.configure builds an empty
+        // AudioProcessingPipeline for any sampleMimeType other than audio/raw.
+        //
+        // Normalisation only ever attenuates, so it is ALWAYS in that half. That is the
+        // whole point: loudness normalisation now behaves identically with offload on or
+        // off, and there is no setting for anyone to get wrong.
+        //
+        // Only gain above unity goes to the processor, which is where the soft clip lives.
+        // min(total, 1f) is exactly 1f whenever total > 1, so the two stages are disjoint
+        // and their product is exact, with no division to reconstruct.
+        val normalize = normalizeFactor.value
+        val volume = heardVolume
+        val total = normalize * volume
+        gainProcessor.gain = total
+        // Proximity belongs on this side of the split for the same reason
+        // normalisation does: it only ever attenuates, so it goes where offload
+        // cannot skip it. So do both fades, the sleep timer's and the one between
+        // songs. The volume's combine only decides when to recompute, so anything left
+        // out of this line does nothing at all.
+        //
+        // While AutoMix's stage is in the chain it scales each song by its own
+        // normalisation instead, so that the two songs of a blend keep theirs, and the
+        // volume leaves it out; the product is the same (AutomixVolume). Without AutoMix
+        // this is min(total, 1) times the rest, as it always was.
+        val stageNormalises = automix?.stageNormalises
+        exoPlayer.volume = AutomixVolume.playerVolume(
+            normalize, volume, sleepTimer.fadeFactor.value, proximityVolume.factor.value,
+            transitionFade.factor.value, stageNormalises?.value == true,
+        )
+    }
+
+    /**
+     * Sets the new song's level the moment it starts, from its loudness kept in memory
+     * ([knownLoudness]), and the volume with it. The row's observer set it only once the database
+     * had answered, a moment into the song, so every song began at the level of the one before and
+     * stepped to its own: as much as the whole difference between the two, under the listener.
+     * With no loudness kept for the song it is left to that observer, as before. Main thread.
+     */
+    private fun levelAtSongStart(mediaItem: MediaItem) {
+        val isLocal = mediaItem.metadata?.isLocal == true
+        val loudness = knownLoudness[mediaItem.mediaId]
+        if (normalizeAudioOn && !isLocal && loudness == null) {
+            // Not a guess for a song whose loudness is not kept: the level it has stays until its
+            // row is read, or that would be two steps. Only no longer on its way to the last song's.
+            levelRamp?.cancel()
+            return
+        }
+        leveledId = mediaItem.mediaId
+        leveledWith = normalizeAudioOn
+        levelTo(Normalization.factor(loudness, isLocal, normalizeAudioOn), ramp = false)
+        // At once rather than when the volume's observer comes round after this callback, by
+        // which time the song is playing. Both are made in onCreate before any song is loaded.
+        if (::sleepTimer.isInitialized && ::transitionFade.isInitialized) applyVolume()
+    }
+
+    /**
+     * Moves the levelling of the song playing to [level]: at once, or with [ramp] over a short
+     * ramp (LoudnessRamp), for a loudness that came once the song was heard. Main thread.
+     */
+    private fun levelTo(level: Float, ramp: Boolean) {
+        // On its way there already: the row read again unchanged, as any write to the table has it read.
+        if (ramp && levelRamp?.isActive == true && levelRampTo == level) return
+        levelRamp?.cancel()
+        levelRamp = null
+        val from = normalizeFactor.value
+        if (!ramp || from == level) {
+            normalizeFactor.value = level
+            return
+        }
+        // In every build, for Report a problem: the level moved under the listener, from where to where.
+        Log.i(TAG, "levelling: a loudness came ${exoPlayer.currentPosition} ms into the song, ramping from $from to $level")
+        levelRampTo = level
+        val started = SystemClock.elapsedRealtime()
+        levelRamp = scope.launch {
+            var elapsed = 0L
+            while (true) {
+                normalizeFactor.value = LoudnessRamp.factorAt(from, level, elapsed)
+                // AutoMix's stage scales the song playing by it too, while it is in the chain.
+                if (Unreleased.AUTOMIX) automix?.levelsChanged(normalizationSettingChanged = false)
+                delay(LoudnessRamp.nextStepMs(elapsed) ?: break)
+                elapsed = SystemClock.elapsedRealtime() - started
+            }
+        }
+    }
+
+    /**
+     * Reads the stored loudness of the song [player] plays next into [knownLoudness], for its
+     * start (levelAtSongStart), unless it is kept already. A song played before has its row and is
+     * not fetched again, so nothing else would bring its loudness in time. Main thread; the read
+     * is on IO.
+     */
+    private fun rememberNextLoudness(player: Player) {
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: return
+        val id = runCatching { player.getMediaItemAt(next).mediaId }.getOrNull() ?: return
+        if (id in knownLoudness) return
+        scope.launch(Dispatchers.IO) { knownLoudness.remember(id, database.readOrNull { formatLoudnessDb(id) }) }
+    }
+
+    /**
      * The volume the app plays [songId] at, before any fade: the player's own volume and the song's
      * levelling, as the song playing gets them. For the Recap's players, so that its songs are
      * neither louder nor quieter than the app plays them, and the last one does not jump when it
@@ -4577,6 +4690,9 @@ class MusicService : MediaLibraryService(),
                     )
                 )
             }
+            // Kept for the song's start as well: the next song is resolved ahead, before its row
+            // could be read for it (levelAtSongStart).
+            knownLoudness.remember(mediaId, playbackData.audioConfig?.effectiveLoudnessDb)
             // The stream's answer, when it says what it is, before any sound (Unreleased.PODCASTS): an episode reached from
             // a radio, a link or Home is then known as one from its first moment. Not every client's answer carries it;
             // an episode's own metadata says so on its way to the player too (Episodes.says, onMediaItemTransition).
@@ -7296,6 +7412,8 @@ class MusicService : MediaLibraryService(),
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         super.onMediaItemTransition(mediaItem, reason)
+        // The song's level first: it is playing while everything below is worked out.
+        if (mediaItem != null) levelAtSongStart(mediaItem)
         // The song the Recap's last song went in front of, come round by itself after it: from
         // where it was, before its listen opens, so that the listen carries on the one before.
         resumeAfterSlideIn?.let { (id, at) ->
@@ -7752,6 +7870,14 @@ class MusicService : MediaLibraryService(),
             val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }
                 ?.let { runCatching { player.getMediaItemAt(it).mediaId }.getOrNull() }
             sabrAhead.queueAt(player.currentMediaItem?.mediaId, next)
+        }
+        // The next song's loudness, read while this one plays, for its start: see levelAtSongStart.
+        if (events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION, EVENT_TIMELINE_CHANGED,
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+            )
+        ) {
+            rememberNextLoudness(player)
         }
         // The songs the player has open, the one playing and the next it may read ahead: the downloads
         // neither move their files nor replace their bytes under it (HeldWhilePlaying). None once it

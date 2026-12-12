@@ -62,7 +62,7 @@ class RecapSoundRulesTest {
         assertTrue("volumes[song.id] ?: service.volumeFor(song.id, song.local)" in player)
         assertEquals(2, Regex("""val volume = volumeOf\(song\)""").findAll(player).count())
         val service = code("playback/MusicService.kt")
-        assertTrue("normalizeFactor.value = Normalization.factor(format?.loudnessDb, isLocal, normalizeAudio)" in service)
+        assertTrue("val level = Normalization.factor(loudness, isLocal, normalizeAudio)" in service)
         assertTrue("val level = Normalization.factor(loudness, isLocal, dataStore.get(AudioNormalizationKey, true))" in service)
     }
 

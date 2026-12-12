@@ -126,7 +126,7 @@ class AutomixHeldBackTest {
     fun `the volume is today's unless the stage is in the chain`() {
         val text = code(source("playback/MusicService.kt"))
         assertTrue(text.contains(Regex("""exoPlayer\.volume = AutomixVolume\.playerVolume\(\s*normalize, volume, sleepTimer\.fadeFactor\.value, proximityVolume\.factor\.value,\s*transitionFade\.factor\.value, stageNormalises\?\.value == true,\s*\)""")))
-        assertTrue("normalizeFactor.value = Normalization.factor(format?.loudnessDb, isLocal, normalizeAudio)" in service)
+        assertTrue("val level = Normalization.factor(loudness, isLocal, normalizeAudio)" in service)
     }
 
     @Test

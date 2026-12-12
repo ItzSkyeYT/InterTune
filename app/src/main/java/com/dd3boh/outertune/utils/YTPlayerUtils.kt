@@ -54,6 +54,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 object YTPlayerUtils {
@@ -2602,39 +2603,86 @@ object YTPlayerUtils {
     sealed interface LoudnessResult {
         data class Found(val loudnessDb: Double) : LoudnessResult
 
-        /** The request succeeded but carried no loudness, or a value outside the plausible range. */
+        /** A client answered with no loudness, or a value outside the plausible range, and no other client had one. */
         data object Unavailable : LoudnessResult
 
-        /** Network or server problem. Worth retrying later; NOT worth writing anything for. */
+        /** Network or server problem, or every client turned the song away. Worth retrying later; NOT worth writing anything for. */
         data class Failed(val cause: Throwable?) : LoudnessResult
     }
 
     /**
+     * The clients a song's loudness is asked of, in this order, the next only when the ones before
+     * gave none ([loudnessFor]). Each is asked anonymously: no cookie, no signature timestamp and
+     * no poToken.
+     *
+     * VISIONOS first, as it always was: probed directly it is the client that answers, where
+     * WEB_REMIX returns UNPLAYABLE on the poToken check and ANDROID_VR returns LOGIN_REQUIRED. Then
+     * its two other identities ([VISIONOS_IDENTITIES]): the same client to YouTube, said the way
+     * other projects say it, which is how it gets through on a day its own way is turned away. Then
+     * IOS, whose streams are refused but whose answer carries the loudness (the stream probe of
+     * 8 Oct 2026: experiments/features/stream-first-try/NOTES.md).
+     *
+     * Not ANDROID_VR: it sends no audioConfig even when it plays (see [MAIN_CLIENT]), so its OK
+     * would say that a song has no loudness when it has. Not the web client: asked without a
+     * poToken it is turned away, and a refusal carries no loudness.
+     */
+    internal val LOUDNESS_CLIENTS: List<YouTubeClient> = listOf(VISIONOS, YouTubeClient.VISIONOS_1_04, YouTubeClient.VISIONOS_SAFARI, IOS)
+
+    /**
      * Fetches just the loudness for one video id, without touching playback.
      *
-     * VISIONOS because it is the client that actually answers: probed directly, WEB_REMIX returns
-     * UNPLAYABLE on the poToken check and ANDROID_VR returns LOGIN_REQUIRED. It also needs no
-     * cookie, no signature timestamp and no poToken, so this is a plain anonymous request.
+     * [LOUDNESS_CLIENTS] in turn, the next only when the one before gave no loudness: turned away,
+     * failed, or answered without it. [pace] is asked before each request, with whether it is one
+     * of the extra clients, and may hold it or say no: LoudnessRepair keeps the extra ones to a pace
+     * (LoudnessPacing). Each request has [timeoutMs].
+     *
+     * Unavailable only when a client answered without loudness and none had it. A refusal carries
+     * no loudness whatever the song has, and this used to take VISIONOS turned away for a song with
+     * none: the repair then said "no volume information on YouTube" of every song it asked, and
+     * asked about none of them again until the app was restarted. That is Failed now, and the song
+     * is asked again at the next run.
      *
      * Nothing here is written to the database and no stream is resolved, so a failure costs only
-     * the request. The caller decides what to do about each outcome.
+     * the requests. The caller decides what to do about each outcome.
      */
-    suspend fun loudnessFor(videoId: String): LoudnessResult {
-        // hl=en for the same reason as playerResponseForMetadata. LoudnessRepair's batch is
-        // exactly the background work the back off exists to stop on a refused network.
-        val response = playerOverBestFamily { policy ->
-            YouTube.player(videoId, client = VISIONOS, hlOverride = "en", addressPolicy = policy)
-        }.noteThrottle()
-            .getOrElse { return LoudnessResult.Failed(it) }
+    suspend fun loudnessFor(videoId: String, timeoutMs: Long, pace: suspend (extra: Boolean) -> Boolean): LoudnessResult =
+        loudnessFromClients(LOUDNESS_CLIENTS, pace) { client ->
+            // hl=en for the same reason as playerResponseForMetadata. LoudnessRepair's batch is
+            // exactly the background work the back off exists to stop on a refused network.
+            withTimeoutOrNull(timeoutMs) {
+                playerOverBestFamily { policy ->
+                    YouTube.player(videoId, client = client, hlOverride = "en", addressPolicy = policy)
+                }.noteThrottle()
+            } ?: Result.failure(TimeoutException("${labelOf(client, isLoggedIn = false)} gave no answer in $timeoutMs ms"))
+        }
 
-        val db = response.playerConfig?.audioConfig?.effectiveLoudnessDb
-            ?: return LoudnessResult.Unavailable
-
-        // Same sanity band the player applies. Observed range over 3178 real rows is -16.5 to
-        // +12.6, so anything outside this is not a loudness figure and must not be stored.
-        if (!db.isFinite() || db !in -60.0..40.0) return LoudnessResult.Unavailable
-
-        return LoudnessResult.Found(db)
+    /** The walk of [loudnessFor] over [clients], its requests made by [ask], so that a test can answer them. */
+    internal suspend fun loudnessFromClients(
+        clients: List<YouTubeClient>,
+        pace: suspend (extra: Boolean) -> Boolean,
+        ask: suspend (YouTubeClient) -> Result<PlayerResponse>,
+    ): LoudnessResult {
+        var answeredWithout = false
+        var lastError: Throwable? = null
+        for ((index, client) in clients.withIndex()) {
+            if (!pace(index > 0)) break
+            val answer = ask(client)
+            val response = answer.getOrNull()
+            if (response == null) {
+                lastError = answer.exceptionOrNull()
+                continue
+            }
+            val db = response.playerConfig?.audioConfig?.effectiveLoudnessDb
+            // Same sanity band the player applies. Observed range over 3178 real rows is -16.5 to
+            // +12.6, so anything outside this is not a loudness figure and must not be stored.
+            if (db != null && db.isFinite() && db in -60.0..40.0) return LoudnessResult.Found(db)
+            val status = response.playabilityStatus
+            // An answer that plays and has no loudness says the song has none, unless another
+            // client has it: one client's silence is not the song's.
+            if (status.status == "OK") answeredWithout = true
+            else lastError = IllegalStateException("${labelOf(client, isLoggedIn = false)} answered ${status.status}: ${status.reason.orEmpty()}")
+        }
+        return if (answeredWithout) LoudnessResult.Unavailable else LoudnessResult.Failed(lastError)
     }
 
     /** Prints what YouTube offered and what was taken. Debug only; four tiers, three outcomes. */

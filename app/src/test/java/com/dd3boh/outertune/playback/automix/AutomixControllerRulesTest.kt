@@ -43,7 +43,7 @@ class AutomixControllerRulesTest {
     @Test
     fun `the song playing takes the level the service works out from its stored loudness as soon as it is written`() {
         assertTrue("now == null || c.normalizeNowId == now -> c.normalizeNow" in body(controller, "private fun publishLevels()"))
-        val collector = service.substringAfter("normalizeFactor.value = Normalization.factor(format?.loudnessDb, isLocal, normalizeAudio)").substringBefore("\n            }\n")
+        val collector = service.substringAfter("val level = Normalization.factor(loudness, isLocal, normalizeAudio)").substringBefore("\n            }\n")
         assertTrue(collector, "automixNormalizeId = format?.id" in collector)
         assertTrue(collector, "automix?.levelsChanged(normalizationSettingChanged = false)" in collector)
         assertTrue(collector, "if (Unreleased.AUTOMIX) {" in collector)
