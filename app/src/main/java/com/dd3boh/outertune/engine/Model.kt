@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
+import com.dd3boh.outertune.utils.SongVersions
 
 /**
  * The engine's view of the world: plain rows, no Android and no Room, so the JVM tests run the
@@ -94,7 +95,23 @@ data class SongRow(
     val playable: Boolean = true,
     /** Downloaded to the phone: a song the listener knows, whatever the listen log says. */
     val downloaded: Boolean = false,
-)
+) {
+    /*
+     * Its base title and version key, worked out once for the row (12 Dec 2026, home-fast-014): a build reads them for
+     * every song of the library, two or three times over (VersionGroups, the pool's door), which was a third of a pull's
+     * build on a large library, and the kept input (EngineInputKeeper) hands the same rows to build after build. Not part
+     * of what the row is: equals, hashCode and copy leave them out. Worked out twice at worst, by two builds at once,
+     * with the same result.
+     */
+    @Volatile private var base: String? = null
+    @Volatile private var key: String? = null
+
+    /** SongVersions.baseTitle of its title and artist. */
+    val baseTitle: String get() = base ?: SongVersions.baseTitle(title, artistName).also { base = it }
+
+    /** [versionKey] of its title and artist. */
+    val versionKey: String get() = key ?: versionKeyOf(baseTitle, artistName).also { key = it }
+}
 
 /** Seed to candidate, with the [Provenance] bits of the lists that hold it: YouTube's, Last.fm's or both. */
 data class Edge(val seedId: String, val songId: String, val sources: Int = Provenance.YOUTUBE)

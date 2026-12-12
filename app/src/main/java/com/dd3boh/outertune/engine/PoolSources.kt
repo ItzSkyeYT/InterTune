@@ -141,12 +141,11 @@ internal class PoolDoor(private val input: EngineInput) {
 
     // By id as well as by key, so a ban still holds on a song whose row has since gone.
     private val bannedIds: Set<String> = (input.exclusions.filter { it.kind == 1 }.map { it.targetId } + input.banned).toHashSet()
-    private val bannedKeys: Set<String> = bannedIds.mapNotNullTo(HashSet()) { id -> input.songs[id]?.let { versionKey(it.title, it.artistName) } }
+    private val bannedKeys: Set<String> = bannedIds.mapNotNullTo(HashSet()) { id -> input.songs[id]?.versionKey }
 
-    // Each song's key worked out once, for the bans and for what the listener knows.
-    private val keys = HashMap<String, String>()
-
-    fun keyOf(s: SongRow): String = keys.getOrPut(s.id) { versionKey(s.title, s.artistName) }
+    // Each song's key worked out once, for the bans and for what the listener knows: the row keeps it (SongRow.versionKey),
+    // from build to build.
+    fun keyOf(s: SongRow): String = s.versionKey
 
     fun keeps(id: String): Boolean {
         val s = input.songs[id] ?: return false
