@@ -164,6 +164,21 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `Home's one run stays in the debug app, read by Home's view model and screen alone`() {
+        // The rewrite of Home's loading for 0.14 (home/HomeRunner.kt, home/HomeShelves.kt): step 1 the runner, step 2 every
+        // shelf on it. Debug builds only, out of the previews testers get, until it is measured on a phone. Named here so
+        // that shipping it takes more than adding a name to the list above.
+        assertEquals(DEBUG_ONLY, flags["HOME_PIPELINE"])
+        assertFalse("HOME_PIPELINE" in inEveryBuild)
+        assertEquals(setOf("ui/screens/HomeScreen.kt", "viewmodels/HomeViewModel.kt"), readers("HOME_PIPELINE"))
+        // Without it Home loads as it did: the start through refresh(localOnly = opensAsLeft()), a change through refresh(force),
+        // and Quick picks drawn from the view model's own flows.
+        assertWritten("viewmodels/HomeViewModel.kt", "if (Unreleased.HOME_PIPELINE) startHome() else viewModelScope.launch(syncCoroutine) {")
+        assertWritten("viewmodels/HomeViewModel.kt", "if (Unreleased.HOME_PIPELINE) homeAsk(Trigger.change(fresh = true, topic = topic)) else refresh(force = true)")
+        assertWritten("ui/screens/HomeScreen.kt", "Unreleased.HOME_PIPELINE -> pipelineFill")
+    }
+
+    @Test
     fun `the developer's switch for the web client is not a flag to ship`() {
         // Its doc comment says never in a release. Named here so that shipping it takes more
         // than adding a name to the list above.

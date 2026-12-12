@@ -26,6 +26,48 @@ object EngineSql {
     """
 
     /**
+     * [SONGS] for the songs written since the song table's [SONG_MARK] was [after] (a new row, or one replaced): what a
+     * kept input (EngineInputKeeper) adds instead of reading every song again. The rowid only grows.
+     */
+    const val SONGS_AFTER = """
+        SELECT s.id, s.title, s.liked, s.likedDate, s.inLibrary, s.isLocal, s.localPath, s.dateDownload, m.artistId AS artistId, a.name AS artistName
+        FROM song s
+        LEFT JOIN song_artist_map m ON m.songId = s.id
+            AND m.position = (SELECT MIN(m2.position) FROM song_artist_map m2 WHERE m2.songId = s.id)
+        LEFT JOIN artist a ON a.id = m.artistId
+        WHERE s.rowid > :after
+        GROUP BY s.id
+    """
+
+    /**
+     * [SONGS] for every song liked, in the library or downloaded now: what a kept input (EngineInputKeeper) reads at each
+     * build to follow a like, an unlike, a song saved or downloaded, without reading every song again.
+     */
+    const val SONGS_FLAGGED = """
+        SELECT s.id, s.title, s.liked, s.likedDate, s.inLibrary, s.isLocal, s.localPath, s.dateDownload, m.artistId AS artistId, a.name AS artistName
+        FROM song s
+        LEFT JOIN song_artist_map m ON m.songId = s.id
+            AND m.position = (SELECT MIN(m2.position) FROM song_artist_map m2 WHERE m2.songId = s.id)
+        LEFT JOIN artist a ON a.id = m.artistId
+        WHERE s.liked = 1 OR s.inLibrary IS NOT NULL OR s.dateDownload IS NOT NULL
+        GROUP BY s.id
+    """
+
+    /** [SONGS] for [ids] alone: a song YouTube stopped or started serving, read again by a kept input. */
+    const val SONGS_BY_IDS = """
+        SELECT s.id, s.title, s.liked, s.likedDate, s.inLibrary, s.isLocal, s.localPath, s.dateDownload, m.artistId AS artistId, a.name AS artistName
+        FROM song s
+        LEFT JOIN song_artist_map m ON m.songId = s.id
+            AND m.position = (SELECT MIN(m2.position) FROM song_artist_map m2 WHERE m2.songId = s.id)
+        LEFT JOIN artist a ON a.id = m.artistId
+        WHERE s.id IN (:ids)
+        GROUP BY s.id
+    """
+
+    /** The newest song row's rowid, 0 with none: where [SONGS_AFTER] goes on from. */
+    const val SONG_MARK = "SELECT COALESCE(MAX(rowid), 0) FROM song"
+
+    /**
      * [SONGS], cut down to the songs the adaptive queue can need to know about: those the listen
      * log names, the liked ones and the songs an exclusion names (to match a ban's other uploads
      * by title and artist). EngineLoader.loadHeard reads this in the service, where reading every

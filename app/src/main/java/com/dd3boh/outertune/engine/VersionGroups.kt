@@ -6,7 +6,6 @@
 
 package com.dd3boh.outertune.engine
 
-import com.dd3boh.outertune.utils.SongVersions
 
 /**
  * Which songs are one song to a listener: equal non-empty base titles, or a version link from
@@ -40,7 +39,8 @@ class VersionGroups(songs: Collection<SongRow>, links: Collection<VersionLink> =
         val byTitle = HashMap<String, String>()
         for (s in songs) {
             parent.putIfAbsent(s.id, s.id)
-            val base = SongVersions.baseTitle(s.title, s.artistName)
+            // Each row's own, worked out once for it (SongRow.baseTitle).
+            val base = s.baseTitle
             if (base.isEmpty()) continue
             val first = byTitle.putIfAbsent(base, s.id)
             if (first != null) union(s.id, first)

@@ -290,7 +290,10 @@ class ListenBrainzRecsTest {
         assertTrue("$keep < $shelf < $account", keep in 0 until shelf && shelf < account)
         assertTrue("origin = PlayOrigin.HOME_ROW" in home.substring(shelf, account))
         val model = code("viewmodels/HomeViewModel.kt")
-        assertTrue(Regex("""LbRecs\.intoDiscover\(\s*songs\(discoverPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST\),\s*songs\(listenBrainzPool, fresh = true, maxPerArtist = QUICK_PICKS_PER_ARTIST\),\s*\)""").containsMatchIn(model))
+        // The rows' rules are one copy since Home's step 3 (home/HomeTidy.kt), which today's pass calls with Discover's pools.
+        val rules = code("home/HomeTidy.kt")
+        assertTrue(Regex("""LbRecs\.intoDiscover\(\s*songRow\(pass, block\.library\(songs\), again, fresh = true, maxPerArtist = PER_ARTIST\),\s*songRow\(pass, block\.library\(listenBrainz\), again, fresh = true, maxPerArtist = PER_ARTIST\),\s*\)""").containsMatchIn(rules))
+        assertTrue("rows.discover(pass, discoverPool, listenBrainzPool, discoverWanted(), againIds)" in model)
         assertTrue("\"lb\"" in model && "LISTENBRAINZ_REASON -> stringResource(R.string.reason_listenbrainz)" in home)
     }
 

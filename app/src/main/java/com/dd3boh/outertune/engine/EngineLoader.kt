@@ -55,18 +55,16 @@ object EngineLoader {
         mode: SimilarSource = SimilarSource.YOUTUBE,
         listenBrainz: Boolean = Unreleased.LB_SIMILAR,
         localTwins: Boolean = false,
+        /** The listens as already read for [now] (KeptReads reads them a little at a time); null reads them here. */
+        readListens: List<ListenRow>? = null,
     ): EngineInput {
         val tz = TimeZone.getDefault().getOffset(now) / 60_000
         val (gone, exclusions) = splitGone(database.engineExclusions(now))
         val songs = HashMap<String, SongRow>()
-        for (r in database.engineSongs()) {
-            val likedAt = r.likedDate?.let { storedLocalToInstant(it) }
-            val playable = r.id !in gone && (!r.isLocal || r.localPath.isNullOrEmpty() || File(r.localPath).exists())
-            songs[r.id] = SongRow(r.id, r.title, r.artistId, r.artistName, r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable, r.dateDownload != null)
-        }
+        for (r in database.engineSongs()) songs[r.id] = songRow(r, gone)
         // A row still open is the song playing now: it ends, for the engine's purposes, now. A play
         // that failed is left out.
-        val listens = EngineListens.forBuild(database.engineListens(), now)
+        val listens = readListens ?: EngineListens.forBuild(database.engineListens(), now)
         val day = 86_400_000L
         val edges = when (mode) {
             SimilarSource.YOUTUBE -> database.engineEdges(0)
@@ -89,6 +87,64 @@ object EngineLoader {
             tzOffsetMin = tz,
             chip = chip,
         )
+    }
+
+    /**
+     * One song as the engine reads it: liked from when, and playable unless YouTube no longer serves it ([gone]) or it is
+     * a file no longer there. The whole read's rule and a kept input's (EngineInputKeeper) alike.
+     */
+    fun songRow(r: EngineSongRow, gone: Set<String>): SongRow {
+        val likedAt = r.likedDate?.let { storedLocalToInstant(it) }
+        val playable = r.id !in gone && (!r.isLocal || r.localPath.isNullOrEmpty() || File(r.localPath).exists())
+        return SongRow(r.id, r.title, r.artistId, r.artistName, r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable, r.dateDownload != null)
+    }
+
+    /**
+     * What a kept input (EngineInputKeeper) reads, with [load]'s queries: the whole input, or only what changed. The
+     * listens through a [ListenLog], so a build reads the rows new or still open since the last one, not the whole log.
+     * Blocking, on the calling (background) thread; one caller at a time (HomeViewModel's input lock).
+     */
+    class KeptReads(
+        private val database: MusicDatabase,
+        private val listenBrainz: Boolean = Unreleased.LB_SIMILAR,
+    ) : EngineInputKeeper.Reads {
+        private val log = ListenLog()
+
+        override fun whole(now: Long, key: EngineInputKeeper.Key): EngineInput =
+            load(database, now, mode = key.mode, listenBrainz = listenBrainz, localTwins = key.twins, readListens = listens(now))
+
+        override fun songMark(): Long = database.engineSongMark()
+        override fun edgeMark(): Long = database.engineEdgeMark()
+        override fun songsAfter(after: Long, gone: Set<String>): List<SongRow> = database.engineSongsAfter(after).map { songRow(it, gone) }
+        override fun flagged(gone: Set<String>): List<SongRow> = database.engineSongsFlagged().map { songRow(it, gone) }
+
+        override fun songs(ids: Collection<String>, gone: Set<String>): List<SongRow> =
+            ids.chunked(IDS_AT_ONCE).flatMap { database.engineSongsByIds(it) }.map { songRow(it, gone) }
+
+        override fun seedsAfter(after: Long): List<String> = database.engineSeedsAfter(after)
+
+        override fun edgesOf(seeds: List<String>, key: EngineInputKeeper.Key): List<Edge> = seeds.chunked(IDS_AT_ONCE).flatMap { chunk ->
+            when (key.mode) {
+                SimilarSource.YOUTUBE -> database.engineEdgesOf(0, chunk)
+                SimilarSource.LASTFM -> database.engineEdgesOf(if (listenBrainz) RelatedSongMap.SOURCE_LISTENBRAINZ else 1, chunk)
+                SimilarSource.BOTH -> if (listenBrainz) database.engineEdgesAllListenBrainzOf(chunk) else database.engineEdgesAllOf(chunk)
+            }
+        }.map { Edge(it.songId, it.relatedSongId, it.sources) }
+
+        override fun twins(): List<LocalTwins.Twin> = database.localTwins().map { LocalTwins.Twin(it.songId, it.youtubeId) }
+        override fun exclusions(now: Long): Pair<Set<String>, List<ExclusionRow>> = splitGone(database.engineExclusions(now))
+
+        // A row still open is the song playing now: it ends, for the engine's purposes, now (as load reads them).
+        override fun listens(now: Long): List<ListenRow> = EngineListens.forBuild(log.read(RoomListens(database)), now)
+
+        override fun versionLinks(): List<VersionLink> = database.engineVersionLinks().map { VersionLink(it.songId, it.versionId) }
+        override fun seen(since: Long): List<SeenCard> = database.engineSeen(since).map { SeenCard(it.songId, it.visibleAt) }
+        override fun pastSeeds(since: Long): List<PastSeeds> = database.engineRecentSeeds(since).map { PastSeeds(it.builtAt, parseSeeds(it.seeds)) }
+
+        private companion object {
+            /** Host parameters per query: under the 999 older phones' SQLite allows. */
+            const val IDS_AT_ONCE = 500
+        }
     }
 
     /**
