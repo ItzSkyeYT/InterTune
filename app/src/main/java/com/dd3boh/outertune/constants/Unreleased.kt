@@ -897,6 +897,19 @@ object Unreleased {
     val REFUSALS_SAY_WHY = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * Update first, the smarter reporter's part (a) (experiments/night-1212/DESIGN.md), for 0.14: with a newer version
+     * out, Report a problem and the crash page put a card on top, "0.14 is out and may fix this", with Update and,
+     * one tap away under it, Send anyway, which marks the report as not updated. Report a problem asks intertune.app
+     * for the newest version as it opens, from that page only. F-Droid's copy opens its F-Droid page and may send at
+     * once, marked so. On Update the report is kept on the phone (WaitingReports), and the first open after the update
+     * asks on Home whether it still happens: Yes files it with the old one under it, No deletes it. His answers of
+     * 11 Dec 2026 (UpdateFirst).
+     *
+     * Debug builds only, until he has seen it on a screen. Without the flag the pages are what they were.
+     */
+    val UPDATE_FIRST = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song
      * downloaded into a folder set under Storage and downloads is saved as a file every player and
      * car opens, "Artist - Title.opus" for YouTube's Opus and "Artist - Title.m4a" for its AAC, the
