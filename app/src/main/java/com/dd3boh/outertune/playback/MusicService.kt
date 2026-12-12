@@ -1298,6 +1298,14 @@ class MusicService : MediaLibraryService(),
     /** The stored loudness of the songs about to play and just played, for a song's start: see [levelAtSongStart]. */
     private val knownLoudness = KnownLoudness()
 
+    /** The song [normalizeFactor] was last set for, and whether normalisation was on then: see LoudnessRamp.ramps. Main thread. */
+    private var leveledId: String? = null
+    private var leveledWith: Boolean? = null
+
+    /** The ramp the level is on, to a loudness that came once the song was heard, and where it goes: see [levelTo]. Main thread. */
+    private var levelRamp: Job? = null
+    private var levelRampTo = 1f
+
     private val audioDecoder = dataStore.get(AudioDecoderKey, DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
     /**
@@ -2522,8 +2530,18 @@ class MusicService : MediaLibraryService(),
                 // The last song's row, read again just as the next one began: the level the new
                 // song started at (levelAtSongStart) stays. Its own row is on its way.
                 if (id != currentMediaMetadata.value?.id) return@collectLatest
-                // The rule is in Normalization, which AutoMix also asks about the next song.
-                normalizeFactor.value = Normalization.factor(format?.loudnessDb, isLocal, normalizeAudio)
+                // The loudness kept for the song while its row has none yet: the stream's answer is
+                // in hand a moment before its row is written (KnownLoudness). The rule is in
+                // Normalization, which AutoMix also asks about the next song.
+                val loudness = format?.loudnessDb ?: id?.let { knownLoudness[it] }
+                val level = Normalization.factor(loudness, isLocal, normalizeAudio)
+                // At once for the song's first level and with the switch just turned. A loudness
+                // that comes once the song is heard, from its stream fetched again or a download,
+                // ramps there (LoudnessRamp): it used to jump, by as much as 13 dB.
+                val sameSong = id != null && id == leveledId && normalizeAudio == leveledWith
+                leveledId = id
+                leveledWith = normalizeAudio
+                levelTo(level, ramp = LoudnessRamp.ramps(sameSong, exoPlayer.isPlaying, exoPlayer.currentPosition))
                 if (Unreleased.AUTOMIX) {
                     // AutoMix's stage scales the song playing by this as well, from the moment its
                     // row is written, as the volume does: not at the player's next event.
@@ -3640,13 +3658,48 @@ class MusicService : MediaLibraryService(),
     private fun levelAtSongStart(mediaItem: MediaItem) {
         val isLocal = mediaItem.metadata?.isLocal == true
         val loudness = knownLoudness[mediaItem.mediaId]
-        // Not a guess for a song whose loudness is not kept: the level it has stays until its row
-        // is read, or that would be two steps.
-        if (normalizeAudioOn && !isLocal && loudness == null) return
-        normalizeFactor.value = Normalization.factor(loudness, isLocal, normalizeAudioOn)
+        if (normalizeAudioOn && !isLocal && loudness == null) {
+            // Not a guess for a song whose loudness is not kept: the level it has stays until its
+            // row is read, or that would be two steps. Only no longer on its way to the last song's.
+            levelRamp?.cancel()
+            return
+        }
+        leveledId = mediaItem.mediaId
+        leveledWith = normalizeAudioOn
+        levelTo(Normalization.factor(loudness, isLocal, normalizeAudioOn), ramp = false)
         // At once rather than when the volume's observer comes round after this callback, by
         // which time the song is playing. Both are made in onCreate before any song is loaded.
         if (::sleepTimer.isInitialized && ::transitionFade.isInitialized) applyVolume()
+    }
+
+    /**
+     * Moves the levelling of the song playing to [level]: at once, or with [ramp] over a short
+     * ramp (LoudnessRamp), for a loudness that came once the song was heard. Main thread.
+     */
+    private fun levelTo(level: Float, ramp: Boolean) {
+        // On its way there already: the row read again unchanged, as any write to the table has it read.
+        if (ramp && levelRamp?.isActive == true && levelRampTo == level) return
+        levelRamp?.cancel()
+        levelRamp = null
+        val from = normalizeFactor.value
+        if (!ramp || from == level) {
+            normalizeFactor.value = level
+            return
+        }
+        // In every build, for Report a problem: the level moved under the listener, from where to where.
+        Log.i(TAG, "levelling: a loudness came ${exoPlayer.currentPosition} ms into the song, ramping from $from to $level")
+        levelRampTo = level
+        val started = SystemClock.elapsedRealtime()
+        levelRamp = scope.launch {
+            var elapsed = 0L
+            while (true) {
+                normalizeFactor.value = LoudnessRamp.factorAt(from, level, elapsed)
+                // AutoMix's stage scales the song playing by it too, while it is in the chain.
+                if (Unreleased.AUTOMIX) automix?.levelsChanged(normalizationSettingChanged = false)
+                delay(LoudnessRamp.nextStepMs(elapsed) ?: break)
+                elapsed = SystemClock.elapsedRealtime() - started
+            }
+        }
     }
 
     /**
