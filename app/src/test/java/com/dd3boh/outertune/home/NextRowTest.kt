@@ -43,8 +43,11 @@ class NextRowTest {
     @Test
     fun `the input's stamp holds while nothing is added to it, a later clock in the same part of the day included`() {
         val stamp = NextRow.stampOf(input)
-        // The same kept songs and lists, the clock on: the same stamp (the keeper hands the same objects).
+        // The same kept songs and lists, the clock on: the same stamp.
         assertEquals(stamp, NextRow.stampOf(input.copy(now = 99_000)))
+        // Rebuilt but equal (a whole read again, a copy): the same.
+        assertEquals(stamp, NextRow.stampOf(input.copy(songs = HashMap(songs), edges = ArrayList(edges), versionLinks = input.versionLinks.toList(),
+            exclusions = input.exclusions.toList())))
         // Listens read again, the same ones: the same.
         assertEquals(stamp, NextRow.stampOf(input.copy(listens = input.listens.toList())))
     }
@@ -59,6 +62,18 @@ class NextRowTest {
         assertNotEquals(stamp, NextRow.stampOf(input.copy(edges = edges + Edge("s2", "s1"))))
         assertNotEquals(stamp, NextRow.stampOf(input.copy(exclusions = input.exclusions + ExclusionRow(1, "s2"))))
         assertNotEquals(stamp, NextRow.stampOf(input.copy(versionLinks = emptyList())))
+        // Changed in place, the same objects: changed all the same.
+        val inPlaceSongs = HashMap(songs)
+        val inPlaceEdges = ArrayList(edges)
+        val inPlace = input.copy(songs = inPlaceSongs, edges = inPlaceEdges)
+        val first = NextRow.stampOf(inPlace)
+        inPlaceSongs["s2"] = inPlaceSongs.getValue("s2").copy(title = "Deux")
+        val second = NextRow.stampOf(inPlace)
+        assertNotEquals(first, second)
+        inPlaceEdges[0] = Edge("s1", "s2", 3)
+        assertNotEquals(second, NextRow.stampOf(inPlace))
+        // A version link replaced by another, as many as before.
+        assertNotEquals(stamp, NextRow.stampOf(input.copy(versionLinks = listOf(VersionLink("s2", "s1")))))
         // Another part of the day (the row is built for its own: Features' bucket share, the seeds), another offset.
         assertNotEquals(stamp, NextRow.stampOf(input.copy(bucket = 3)))
         assertNotEquals(stamp, NextRow.stampOf(input.copy(tzOffsetMin = 120)))

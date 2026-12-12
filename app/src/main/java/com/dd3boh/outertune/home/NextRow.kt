@@ -42,9 +42,10 @@ object NextRow {
     )
 
     /**
-     * What a build's input held: the kept songs and lists by identity (EngineInputKeeper hands the same ones while
-     * nothing in them changed), the listens by their number and the last one, the exclusions and the version links, and
-     * the part of the day the row is built for (dayPartBucket) with the clock's offset from UTC.
+     * What a build's input held: the songs, the lists, the exclusions and the version links by what they hold (their
+     * hash: a list rebuilt equal is the same, one changed in place is not; a review of 12 Dec 2026, where identity had
+     * stood in for both), the listens by their number and the last one, and the part of the day the row is built for
+     * (dayPartBucket) with the clock's offset from UTC.
      */
     data class Stamp(
         val songs: Int,
@@ -61,12 +62,12 @@ object NextRow {
     class Built(val row: BuiltRow, val heard: HeardSet, val weights: Weights)
 
     fun stampOf(input: EngineInput): Stamp = Stamp(
-        songs = System.identityHashCode(input.songs),
-        edges = System.identityHashCode(input.edges),
+        songs = input.songs.hashCode(),
+        edges = input.edges.hashCode(),
         listens = input.listens.size,
         lastListen = input.listens.lastOrNull()?.let { listOf(it.id, it.endReason.toLong(), it.startedAt) },
         exclusions = input.exclusions.hashCode(),
-        links = input.versionLinks.size,
+        links = input.versionLinks.hashCode(),
         bucket = input.bucket,
         tzOffsetMin = input.tzOffsetMin,
     )
