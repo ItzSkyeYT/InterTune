@@ -81,4 +81,20 @@ class DevBuildTest {
         assertEquals(1, Regex("\"DEV_BUILD\"").findAll(code(gradle)).count())
         assertEquals(BuildConfig.BUILD_TYPE in setOf("debug", "preview"), BuildConfig.DEV_BUILD)
     }
+
+    @Test
+    fun `the Preview is not debuggable, and keeps its name, its key and readable traces`() {
+        val preview = gradle.substringAfter("\n        create(\"preview\") {").substringBefore("\n        }")
+        // Compiled ahead of time: not debuggable unless asked for (-PpreviewDebuggable=true), profileable when it is not.
+        assertTrue(preview, "isDebuggable = providers.gradleProperty(\"previewDebuggable\").orNull == \"true\"" in preview)
+        assertTrue(preview, "isProfileable = !isDebuggable" in preview)
+        // His phone's package, another only when asked for (two Previews side by side on a test phone).
+        assertTrue(preview, "applicationIdSuffix = providers.gradleProperty(\"previewAppSuffix\").orNull ?: \".preview\"" in preview)
+        // This PC's debug key and the debug type's fields, from initWith; never shrunk, so his reports' traces read.
+        assertTrue(preview, "initWith(getByName(\"debug\"))" in preview)
+        for (never in listOf("signingConfig", "isMinifyEnabled", "isShrinkResources", "proguardFiles")) {
+            assertTrue("$never in the preview type", never !in preview)
+        }
+        assertTrue("isMinifyEnabled" !in gradle.substringAfter("\n        debug {").substringBefore("\n        }"))
+    }
 }

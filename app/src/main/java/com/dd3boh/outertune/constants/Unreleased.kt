@@ -30,8 +30,9 @@ import com.dd3boh.outertune.BuildConfig
  * What is held back reads [BuildConfig.PREVIEW_FEATURES]: on in the debug app, the Preview and the
  * Tester app, off in a release. What is for the debug app alone reads [BuildConfig.DEV_BUILD] beside
  * its build type; developer rows and test switches read DEV_BUILD too (the debug app and the Preview,
- * never testers). None reads BuildConfig.DEBUG, which only says whether a build is debuggable: the
- * Tester app is not (it is shrunk and optimized like a release, so that it runs as smooth as one).
+ * never testers). None reads BuildConfig.DEBUG, which only says whether a build is debuggable: neither
+ * the Tester app nor the Preview is (both are compiled ahead like a release, so that they run as smooth
+ * as one).
  * DEBUG is for debugging aids alone (DevBuildTest lists them). ReleasedFlagsTest fails, with the
  * flag's name, for a flag that reads DEBUG.
  *

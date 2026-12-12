@@ -192,8 +192,16 @@ android {
         // real library. Its name and shortcuts are in src/preview.
         create("preview") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".preview"
+            // Another name, to time two Previews side by side on a test phone: -PpreviewAppSuffix=.fastpv.
+            applicationIdSuffix = providers.gradleProperty("previewAppSuffix").orNull ?: ".preview"
             matchingFallbacks += listOf("debug")
+            // Not debuggable since 12 Dec 2026 ("make it FASTER"): Android never compiles a debuggable app ahead of time,
+            // and runs one slower besides. What it shows stays: features and developer rows read BuildConfig.DEV_BUILD
+            // (devBuildTypes). Still not shrunk, so the traces in his reports stay readable, and signed with this PC's
+            // debug key (initWith), so it installs over the debuggable one and keeps its data. Debuggable again, for
+            // run-as or a debugger: -PpreviewDebuggable=true. Profilers can still attach (simpleperf, Perfetto).
+            isDebuggable = providers.gradleProperty("previewDebuggable").orNull == "true"
+            isProfileable = !isDebuggable
             // A preview published for testers carries its own version, so Obtainium can tell one
             // build from the next: tools/preview/publish-preview.sh passes -PpreviewVersion=<stamp>.
             // Without the property nothing changes.
