@@ -88,6 +88,6 @@ class HeardKeptTest {
         assertTrue("invalidationTracker.addObserver(" in db)
         assertTrue("InvalidationTracker.Observer(com.dd3boh.outertune.engine.EngineSql.KNOWN_SONGS_TABLES)" in db)
         val loader = File(sources, "engine/EngineLoader.kt").readText()
-        assertTrue("fun known(database: MusicDatabase): HeardSet = database.heardKept.get { HeardSet.of(database.knownSongs()) }" in loader)
+        assertTrue("fun known(database: MusicDatabase, rows: Map<String, SongRow>? = null): HeardSet = database.heardKept.get { HeardSet.of(database.knownSongs(), rows) }" in loader)
     }
 }

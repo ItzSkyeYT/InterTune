@@ -8,6 +8,7 @@ package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.recs.CandidatePool
 import com.dd3boh.outertune.recs.Origin
+import com.dd3boh.outertune.recs.Pooled
 import com.dd3boh.outertune.recs.rank.Played
 import com.dd3boh.outertune.recs.rank.RankFeatures
 import com.dd3boh.outertune.recs.rank.RankInput
@@ -53,12 +54,18 @@ object LearnedOrder {
         val terms: Boolean = true,
     )
 
-    /** One build's candidates: every song of the pool the row may hold, its features and kind, and the row's share of new cards. */
+    /**
+     * One build's candidates: every song of the pool the row may hold, its features and kind, and the row's share of new
+     * cards. Made for a prefilter ([candidates]), only the songs it keeps ([kept]) have all their features and their latest
+     * song heard; the others have what the prefilter reads.
+     */
     class Candidates(
         val ids: List<String>, val rows: List<DoubleArray>, val isNew: BooleanArray, val artist: List<String?>, val group: List<String>,
         val pool: CandidatePool, val newCards: Int, val share: Double,
         /** The latest song heard whose related list names each, or null. */
         val latest: List<String?>,
+        /** The songs the prefilter they were made for keeps; null when made for none. */
+        val kept: BooleanArray? = null,
     )
 
     /** Whether this build's row is the learned one: the new Auto's parameters, Familiar first applied, Auto's chip, not Discover. */
@@ -79,9 +86,21 @@ object LearnedOrder {
         return RankInput(input.now, input.tzOffsetMin, played, { input.songs[it]?.artistId }, pool)
     }
 
-    /** Every song of [pool] the row may hold, with its features. */
-    fun candidates(input: EngineInput, pool: CandidatePool, p: EngineParams): Candidates {
-        val groups = VersionGroups(input.songs.values, input.versionLinks)
+    /**
+     * Every song of [pool] the row may hold, with its features. With a [prefilter] whose criteria are known
+     * (RankPrefilter.reads), only the songs it keeps get all their features and their latest song heard: the others get
+     * what its criteria read and no more (RankFeatures.prefilterRow), which it keeps the very same songs by (12 Dec 2026,
+     * his "make it FASTER"; LearnedOrderTest). Without one, every song gets everything, as the judges read them.
+     */
+    fun candidates(
+        input: EngineInput,
+        pool: CandidatePool,
+        p: EngineParams,
+        groups: VersionGroups = VersionGroups(input.songs.values, input.versionLinks),
+        prefilter: RankPrefilter? = null,
+    ): Candidates {
+        val reads = prefilter?.reads
+        val sparse = reads != null && RankFeatures.PREFILTERED.first.containsAll(reads.first) && RankFeatures.PREFILTERED.second.containsAll(reads.second)
         val ri = rankInput(input, pool, p)
         val heardWell = ri.played.mapTo(HashSet()) { it.songId }
         val heardWellGroups = heardWell.mapTo(HashSet()) { groups.groupOf(it) }
@@ -99,16 +118,26 @@ object LearnedOrder {
         for ((d, l) in ri.played.asReversed().withIndex()) if (l.songId !in since) since[l.songId] = d
         val ids = ArrayList<String>(); val rows = ArrayList<DoubleArray>(); val isNew = ArrayList<Boolean>()
         val artist = ArrayList<String?>(); val group = ArrayList<String>(); val latest = ArrayList<String?>()
+        val entries = ArrayList<Pooled>()
+        fun latestOf(e: Pooled): String? = e.places.filter { it.origin in RELATED && it.via != null && it.via in since }.minByOrNull { since.getValue(it.via!!) }?.via
         for (e in pool.all) {
             val g = groups.groupOf(e.songId)
             if (g in excluded) continue
             val new = g !in heardWellGroups
             if (!new && e.songId !in heardWell) continue   // another version of a song heard: neither kind
-            ids += e.songId; rows += features.of(e, new); isNew += new; artist += input.songs[e.songId]?.artistId; group += g
-            latest += e.places.filter { it.origin in RELATED && it.via != null && it.via in since }.minByOrNull { since.getValue(it.via!!) }?.via
+            ids += e.songId; rows += if (sparse) features.prefilterRow(e, new) else features.of(e, new); isNew += new
+            artist += input.songs[e.songId]?.artistId; group += g
+            latest += if (sparse) null else latestOf(e)
+            if (sparse) entries += e
+        }
+        val kinds = isNew.toBooleanArray()
+        val kept = if (sparse) prefilter!!.keep(rows, kinds) else null
+        if (kept != null) for (i in ids.indices) if (kept[i]) {
+            rows[i] = features.of(entries[i], kinds[i])
+            latest[i] = latestOf(entries[i])
         }
         val share = MixShare.of(input, groups, p)
-        return Candidates(ids, rows, isNew.toBooleanArray(), artist, group, pool, MixShare.newCards(share, p), share, latest)
+        return Candidates(ids, rows, kinds, artist, group, pool, MixShare.newCards(share, p), share, latest, kept)
     }
 
     /**
@@ -127,15 +156,17 @@ object LearnedOrder {
         candidates: Candidates? = null,
         options: Options = Options(),
     ): BuiltRow? {
-        val thePool = pool ?: PoolSources.pool(input, p)
-        val c = candidates ?: candidates(input, thePool, p)
+        // The library's numbers, the version groups and the edges by seed and by song, made once and shared by the pool,
+        // the candidates and the row (each made them again before: a pass over every listen, song or edge each time).
         val stats = LibraryStats(input, p)
         val groups = VersionGroups(input.songs.values, input.versionLinks)
+        val edges = EdgeIndex(input.edges)
+        val thePool = pool ?: PoolSources.pool(input, p, stats, edges.bySeed)
+        val c = candidates ?: candidates(input, thePool, p, groups, options.prefilter)
         // The build's seeds, drawn as EngineRow draws them under Familiar first: what x_seed counts on the cards, their
         // captions' seed, the related lists whose bits a card carries, and the seeds the next build damps.
-        val edgesBySeed = input.edges.groupBy { it.seedId }
-        val referrersAll = HashMap<String, MutableList<String>>()
-        for (e in input.edges) referrersAll.getOrPut(e.songId) { ArrayList() }.add(e.seedId)
+        val edgesBySeed = edges.bySeed
+        val referrersAll = edges.referrers
         val sampler = SeedSampler(input, stats, Features.Context(stats, groups, input, referrersAll, p), p, random, Lean.FAMILIAR)
         val seeds = sampler.sample()
         val referrers = HashMap<String, MutableList<String>>()
@@ -145,7 +176,8 @@ object LearnedOrder {
         // The trees' score, and on top of it the two terms the crowd could not teach, as Features works them out.
         val wImp = if (options.terms) weights[Features.names[Features.IMP]] else 0.0
         val wLike = if (options.terms) weights[Features.names[Features.LIKE]] else 0.0
-        val keep = options.prefilter.keep(c.rows, c.isNew)
+        // Kept already when the candidates were made for this very prefilter (their rows then hold its criteria, no more).
+        val keep = c.kept?.takeIf { candidates == null } ?: options.prefilter.keep(c.rows, c.isNew)
         val ranked = ArrayList<Ranked>()
         for (i in c.ids.indices) {
             if (!keep[i]) continue
@@ -159,8 +191,7 @@ object LearnedOrder {
 
         // Each card as EngineRow makes it: its lane by its kind and sources, its 13 features and its reasons at [weights],
         // its seed for the caption, its Provenance bits (a seed of this build with both sources' lists marks it contested).
-        val listsOf = HashMap<String, Int>()
-        for (e in input.edges) listsOf[e.seedId] = (listsOf[e.seedId] ?: 0) or (e.sources and Provenance.LISTS)
+        val listsOf = edges.lists
         fun sourcesOf(id: String): Int {
             var bits = 0
             for (s in referrers[id].orEmpty()) {

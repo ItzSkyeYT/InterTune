@@ -39,14 +39,14 @@ class HeardSet private constructor(private val ids: Set<String>, private val key
      * their titles, so a set read from the database costs next to nothing to complete with what
      * the engine's own input says.
      */
-    fun plus(more: Iterable<KnownSong>): HeardSet {
+    fun plus(more: Iterable<KnownSong>, rows: Map<String, SongRow>? = null): HeardSet {
         var newIds: HashSet<String>? = null
         var newKeys: HashSet<String>? = null
         for (s in more) {
             if (s.id in ids || newIds?.contains(s.id) == true) continue
             if (newIds == null) { newIds = HashSet(ids); newKeys = HashSet(keys) }
             newIds += s.id
-            keyOf(s)?.let { newKeys!! += it }
+            keyOf(s, rows)?.let { newKeys!! += it }
         }
         return if (newIds == null) this else HeardSet(newIds, newKeys!!)
     }
@@ -54,14 +54,22 @@ class HeardSet private constructor(private val ids: Set<String>, private val key
     companion object {
         val EMPTY = HeardSet(emptySet(), emptySet())
 
-        fun of(songs: Iterable<KnownSong>): HeardSet = EMPTY.plus(songs)
+        /**
+         * The set of [songs]. With the engine's [rows] (its kept input's), a song whose row has the same title and first
+         * artist takes the row's base title, already worked out for its builds (SongRow.baseTitle), instead of working it
+         * out again: the same key, without a regex pass over every song the listener knows (12 Dec 2026, his "make it
+         * FASTER": 2.3 s of a new process's first pull on the test emulator).
+         */
+        fun of(songs: Iterable<KnownSong>, rows: Map<String, SongRow>? = null): HeardSet = EMPTY.plus(songs, rows)
 
         /**
          * The key another upload of [song] shares with it, [versionKey]'s own, or none when its
          * title has nothing to compare.
          */
-        private fun keyOf(song: KnownSong): String? {
-            val base = SongVersions.baseTitle(song.title ?: return null, song.artistName)
+        private fun keyOf(song: KnownSong, rows: Map<String, SongRow>?): String? {
+            val title = song.title ?: return null
+            val row = rows?.get(song.id)
+            val base = if (row != null && row.title == title && row.artistName == song.artistName) row.baseTitle else SongVersions.baseTitle(title, song.artistName)
             return if (base.isEmpty()) null else base + "|" + song.artistName.orEmpty().trim().lowercase()
         }
     }
