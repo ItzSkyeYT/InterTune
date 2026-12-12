@@ -184,7 +184,7 @@ class HomeShelvesTest {
     }
 
     private val start = listOf(
-        "feed", "library", "engine fresh=false", "discover pull=false", "forgotten", "keep listening", "playlists", "similar", "explore",
+        "feed", "engine fresh=false", "discover pull=false", "forgotten", "keep listening", "playlists", "similar", "explore",
     )
 
     @Test
@@ -201,7 +201,7 @@ class HomeShelvesTest {
 
     @Test
     fun `a start that comes back as left, or YouTube refusing us, asks nothing of YouTube but Your playlists`() {
-        val phone = listOf("library", "engine fresh=false", "discover pull=false", "forgotten", "keep listening", "playlists")
+        val phone = listOf("engine fresh=false", "discover pull=false", "forgotten", "keep listening", "playlists")
         val sources = Sources()
         test { scope ->
             home(scope, QuickPicksSource.ENGINE, sources).runner.run(Trigger(Trigger.Why.START, topic = Trigger.Topic.AS_LEFT))
@@ -263,19 +263,19 @@ class HomeShelvesTest {
     @Test
     fun `back to Home asks nothing, unless Playing now is due a new row, which only Quick picks answers`() {
         assertEquals(emptyList<String>(), asks(QuickPicksSource.ENGINE, Trigger.RETURN))
-        assertEquals(listOf("library", "engine fresh=false"), asks(QuickPicksSource.ENGINE, Trigger(Trigger.Why.RETURN, topic = Trigger.Topic.PLAYING_NOW)))
+        assertEquals(listOf("engine fresh=false"), asks(QuickPicksSource.ENGINE, Trigger(Trigger.Why.RETURN, topic = Trigger.Topic.PLAYING_NOW)))
         // Try both drafts again from the shelf it has: nothing asked of YouTube.
         assertEquals(
-            listOf("library", "engine fresh=false", "try both's other half"),
+            listOf("engine fresh=false", "try both's other half"),
             asks(QuickPicksSource.COMPARE, Trigger(Trigger.Why.RETURN, topic = Trigger.Topic.PLAYING_NOW)),
         )
     }
 
     @Test
     fun `a change asks the shelves it is about, and a change of everything asks every one`() {
-        val engine = listOf("library", "engine fresh=true")
+        val engine = listOf("engine fresh=true")
         assertEquals(engine, asks(QuickPicksSource.ENGINE, Trigger.change(fresh = true, topic = Trigger.Topic.ENGINE)))
-        assertEquals(listOf("library", "engine fresh=false"), asks(QuickPicksSource.ENGINE, Trigger.change(fresh = false, topic = Trigger.Topic.EXCLUSION)))
+        assertEquals(listOf("engine fresh=false"), asks(QuickPicksSource.ENGINE, Trigger.change(fresh = false, topic = Trigger.Topic.EXCLUSION)))
         assertEquals((engine + "discover pull=false").sorted(), asks(QuickPicksSource.ENGINE, Trigger.change(fresh = true, topic = Trigger.Topic.GRAPH)).sorted())
         assertEquals(listOf("discover pull=false"), asks(QuickPicksSource.ENGINE, Trigger.change(fresh = false, topic = Trigger.Topic.DISCOVER)))
         // The note's Retry, another account, source or language: everything, YouTube's back-off or not.
@@ -284,6 +284,20 @@ class HomeShelvesTest {
             start.map { if (it == "engine fresh=false") "engine fresh=true" else it }.sorted(),
             asks(QuickPicksSource.ENGINE, Trigger.change(fresh = true), refused).sorted(),
         )
+    }
+
+    @Test
+    fun `the library's picks are read only when they can stand in for the engine's row`() {
+        // His path: the engine has a row, and the library's query (every played song's list) is not read at all.
+        assertFalse("library" in asks(QuickPicksSource.ENGINE, Trigger.PULL))
+        // The engine with nothing: read after the build, and standing in.
+        val none = asks(QuickPicksSource.ENGINE, Trigger.PULL, Sources().apply { engine = EngineAnswer(emptyList(), null) })
+        assertTrue(none.indexOf("engine fresh=true") < none.indexOf("library"))
+        // Under Discover nothing stands in: not read either.
+        assertFalse("library" in asks(QuickPicksSource.ENGINE, Trigger.PULL, Sources().apply { engine = EngineAnswer(emptyList(), null); discoverChipOn = true }))
+        assertTrue(QuickPicksRules.libraryStandsIn(emptyList(), discover = false))
+        assertFalse(QuickPicksRules.libraryStandsIn(emptyList(), discover = true))
+        assertFalse(QuickPicksRules.libraryStandsIn(engineSongs, discover = false))
     }
 
     @Test

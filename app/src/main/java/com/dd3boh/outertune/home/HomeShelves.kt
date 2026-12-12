@@ -252,9 +252,12 @@ class HomeShelves(
     /** Quick picks from its source, as today's load put it together (load, rankPools, draftCompareRow). */
     private suspend fun quickPicks(input: ShelfInput): QuickPicksRow = when (source) {
         QuickPicksSource.ENGINE, QuickPicksSource.COMPARE -> {
-            val library = sources.libraryPicks()
             val engine = sources.engineRow(fresh = input.trigger.fresh)
-            val (pool, fallback) = QuickPicksRules.engineFallback(engine.songs, library, sources.discoverChip())
+            val discover = sources.discoverChip()
+            // Your library's picks only where they can stand in (QuickPicksRules.engineFallback): the engine with no row,
+            // outside Discover. Asked before the build, they were read at every load and thrown away.
+            val library = if (QuickPicksRules.libraryStandsIn(engine.songs, discover)) sources.libraryPicks() else emptyList()
+            val (pool, fallback) = QuickPicksRules.engineFallback(engine.songs, library, discover)
             val compare = source == QuickPicksSource.COMPARE
             when (fallback) {
                 // Try both: the engine's half and the other source's, drafted once YouTube's shelf is in or failed.
@@ -406,6 +409,9 @@ object QuickPicksRules {
      * shelf (2). Under Discover nothing stands in: the library's row and YouTube's shelf are songs heard, so a Discover
      * row with nothing yet stays empty, the chips above it to leave by.
      */
+    /** Whether the library's songs can stand in for the engine's row, which [engineFallback] reads them for: none, outside Discover. */
+    fun libraryStandsIn(engine: List<Song>, discover: Boolean): Boolean = engine.isEmpty() && !discover
+
     fun engineFallback(engine: List<Song>, library: List<Song>, discover: Boolean, minCards: Int = EngineParams.DEFAULT.minCards): Pair<List<Song>, Int> =
         engine.ifEmpty { if (discover) emptyList() else library } to when {
             engine.isNotEmpty() || discover -> 0
