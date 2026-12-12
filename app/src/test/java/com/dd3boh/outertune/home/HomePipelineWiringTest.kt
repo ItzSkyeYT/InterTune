@@ -243,6 +243,27 @@ class HomePipelineWiringTest {
     }
 
     @Test
+    fun `a pull takes the row built ahead for it when it stands, and the next is built ahead once Home has settled`() {
+        // Only under the flag, only for a pull (a build asked fresh), and checked against what the pull would build.
+        val build = body("private suspend fun buildEngineRow(force: Boolean): List<Song>")
+        assertTrue("val builtAhead = if (Unreleased.HOME_PIPELINE && force) takeAhead(standing, underNow(mode), input) else null" in build)
+        assertTrue(build.indexOf("val builtAhead = ") < build.indexOf("val row = if (standing != null && !force"))
+        assertTrue("else (builtAhead?.let { ahead -> lastEngineHeard = ahead.heard; weightsInUse = ahead.weights; ahead.row }" in build)
+        val take = body("private suspend fun takeAhead(")
+        assertTrue("if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp)) {" in take)
+        assertTrue("NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp)" in take)
+        // Built ahead after a pull's row only, once every shelf is in (or half a minute), and never where the battery is spared.
+        val engineRow = model.substringAfter("override suspend fun engineRow(fresh: Boolean): EngineAnswer = engineBuildLock.withLock {").substringBefore("override fun discoverChip()")
+        assertTrue("if (fresh) buildAhead()" in engineRow)
+        val ahead = body("private fun buildAhead(")
+        for (step in listOf("if (!Unreleased.HOME_PIPELINE) return", "if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return",
+            "if (power?.isPowerSaveMode == true) return", "withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } }",
+            "LeanRow.pullBanned(after.cards, after.lean, EngineParams.DEFAULT.columns)", "PastSeeds(now, after.seeds)")) assertTrue(step, step in ahead)
+        assertTrue(ahead.indexOf("it.busy.first") < ahead.indexOf("made.building = true"))
+        assertTrue(ahead.indexOf("made.building = true") < ahead.indexOf("EngineRow.build("))
+    }
+
+    @Test
     fun `Discover's build waits for the Quick picks its trigger asked for, never for long`() {
         val discover = model.substringAfter("override suspend fun discover(pull: Boolean): DiscoverPools {").substringBefore("override suspend fun forgotten()")
         val wait = "homeNow?.runner?.let { runner -> withTimeoutOrNull(QUICK_PICKS_FIRST_MS) { runner.state(HomeKeys.QUICK_PICKS).first { !it.loading } } }"

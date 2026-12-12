@@ -122,6 +122,7 @@ import com.dd3boh.outertune.home.HomeRunner
 import com.dd3boh.outertune.home.HomeShelves
 import com.dd3boh.outertune.home.HomeSources
 import com.dd3boh.outertune.home.HomeTidy
+import com.dd3boh.outertune.home.NextRow
 import com.dd3boh.outertune.home.NotAnswered
 import com.dd3boh.outertune.home.QuickPicksRow
 import com.dd3boh.outertune.home.QuickPicksRules
@@ -139,7 +140,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -188,6 +191,9 @@ private const val DISCOVER_WAIT_MS = 5_000L
 
 /** How long Discover waits for the Quick picks its trigger asked for, at most (Unreleased.HOME_PIPELINE). */
 private const val QUICK_PICKS_FIRST_MS = 30_000L
+
+/** How long the next pull's row waits for Home to settle before it is built ahead, at most (Unreleased.HOME_PIPELINE). */
+private const val AHEAD_AFTER_MS = 30_000L
 
 /** One line under a card: a feature name and, for the seed and artist reasons, what it names. */
 data class CardReason(val key: String, val arg: String?)
@@ -1019,9 +1025,13 @@ class HomeViewModel @Inject constructor(
         val familiarity = context.dataStore.get(FamiliarityKey, 25)
         val chip = context.dataStore.get(ContextChipKey, ContextChip.AUTO)
         engineChipTagged.value = if (chip in ContextChip.MOODS) input.listens.count { it.contextChip == chip } else -1
+        // Under Unreleased.HOME_PIPELINE a pull takes the row built ahead for it (buildAhead), when it is still the row this
+        // build would make; else it builds, as always.
+        val builtAhead = if (Unreleased.HOME_PIPELINE && force) takeAhead(standing, underNow(mode), input) else null
         val row = if (standing != null && !force && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
-        else EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow, learned = learnedForAuto()).also {
+        else (builtAhead?.let { ahead -> lastEngineHeard = ahead.heard; weightsInUse = ahead.weights; ahead.row }
+            ?: EngineRow.build(varied.copy(notSeeds = rejectedSeeds.toSet(), chip = chip, known = knownNow().also { lastEngineHeard = it }), weights = weightsInUse, p = engineParams(familiarity), dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness) / 100.0, lastFmShare = lastFmShare(mode, now), stored = leanNow, learned = learnedForAuto())).also {
             lastEngineRow = it; lastEngineBuildAt = now; lastEngineSession = session; lastEngineBucket = input.bucket; lastEngineFamiliarity = familiarity; lastEngineChip = chip
             // The share the row was given, for the Recommendations page's picture of the new Auto.
             it.mixShare?.let { share -> viewModelScope.launch(Dispatchers.IO) { context.dataStore.edit { prefs -> prefs[MixShareKey] = share.toFloat() } } }
@@ -1037,6 +1047,102 @@ class HomeViewModel @Inject constructor(
         val wanted = (row.cards + row.pool).map { it.songId }
         val byId = database.songsByIds(wanted).first().associateBy { it.id }
         wanted.mapNotNull { byId[it] }
+    }
+
+    /** What the engine's row is built under now, beside its input (NextRow.Under). */
+    private fun underNow(mode: SimilarSource) = NextRow.Under(
+        chip = context.dataStore.get(ContextChipKey, ContextChip.AUTO),
+        lean = storedLean(),
+        familiarity = context.dataStore.get(FamiliarityKey, 25),
+        dial = context.dataStore.get(AdventurousnessKey, DefaultAdventurousness),
+        mode = mode,
+        notSeeds = rejectedSeeds.toSet(),
+    )
+
+    /** The next pull's row, built ahead after [after], with what it was built under and from once it has read them. */
+    private class Ahead(val after: BuiltRow) {
+        lateinit var job: Deferred<NextRow.Built?>
+
+        /** Past its wait for Home to settle, building: a pull that comes meanwhile waits for it rather than build twice. */
+        @Volatile var building = false
+        @Volatile var under: NextRow.Under? = null
+        @Volatile var stamp: NextRow.Stamp? = null
+    }
+
+    @Volatile private var ahead: Ahead? = null
+
+    /**
+     * Under Unreleased.HOME_PIPELINE, the next pull's row built ahead once a pull's row is in (NextRow): the build that
+     * pull would make, from the same kept input and by the same rule (the row on screen sits it out, its seeds damped), so
+     * the next pull shows it at once. It begins once Home has settled (every shelf of this pull in, or half a minute),
+     * never in front of what is loading, and not where Battery use or Android's saver holds back rows nobody asked for.
+     * One at a time: a newer one replaces it.
+     */
+    private fun buildAhead() {
+        if (!Unreleased.HOME_PIPELINE) return
+        if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return
+        val power = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        if (power?.isPowerSaveMode == true) return
+        val after = lastEngineRow ?: return
+        val runner = homeNow?.runner
+        val made = Ahead(after)
+        made.job = viewModelScope.async(Dispatchers.Default) {
+            runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
+            made.building = true
+            try {
+                val now = System.currentTimeMillis()
+                val mode = similarMode()
+                made.under = underNow(mode)
+                val input = engineInput(now, mode)
+                made.stamp = NextRow.stampOf(input)
+                val under = made.under!!
+                val weights = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
+                val heard = knownNow()
+                val varied = input.copy(
+                    pastSeeds = input.pastSeeds + PastSeeds(now, after.seeds),
+                    banned = LeanRow.pullBanned(after.cards, after.lean, EngineParams.DEFAULT.columns),
+                )
+                val row = EngineRow.build(
+                    varied.copy(notSeeds = under.notSeeds, chip = under.chip, known = heard), weights = weights, p = engineParams(under.familiarity),
+                    dial = under.dial / 100.0, lastFmShare = lastFmShare(mode, now), stored = under.lean, learned = learnedForAuto(),
+                )
+                LoadTiming.mark("engine next row built ahead cards=${row.cards.size}")
+                NextRow.Built(row, heard, weights)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("HomeViewModel", "The next row was not built ahead", e)
+                null
+            }
+        }
+        ahead?.job?.cancel()
+        ahead = made
+    }
+
+    /**
+     * The row built ahead for this pull, when it is still the row the pull would build: [standing] on screen, built
+     * [under] the same, from an input that has not changed since (NextRow.stands). One under way that can still stand
+     * is waited for: it is this pull's own build, begun earlier. Null otherwise, and it is let go.
+     */
+    private suspend fun takeAhead(standing: BuiltRow?, under: NextRow.Under, input: EngineInput): NextRow.Built? {
+        val a = ahead ?: return null
+        ahead = null
+        val stamp = NextRow.stampOf(input)
+        // Still waiting for Home to settle: nothing built yet, the pull builds at once.
+        if (!a.building || !NextRow.mayStand(a.after, standing, a.under, under, a.stamp, stamp)) {
+            a.job.cancel()
+            LoadTiming.mark("engine next row let go")
+            return null
+        }
+        val built = try {
+            a.job.await()
+        } catch (e: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+            null
+        }
+        val stands = built != null && NextRow.stands(a.after, standing, a.under, under, a.stamp, stamp)
+        LoadTiming.mark("engine next row ${if (stands) "taken" else "let go"}")
+        return built?.takeIf { stands }
     }
 
     /**
@@ -2586,6 +2692,8 @@ class HomeViewModel @Inject constructor(
             // The row is in: the input read ahead for the next build, when none is kept (a row restored as it was left
             // reads nothing) or the one kept is old. Never in front of the row.
             readInputAhead()
+            // After a pull, the next pull's row: the listener is pulling for new songs.
+            if (fresh) buildAhead()
         }
 
         override fun discoverChip(): Boolean = context.dataStore.get(ContextChipKey, ContextChip.AUTO) == ContextChip.DISCOVER

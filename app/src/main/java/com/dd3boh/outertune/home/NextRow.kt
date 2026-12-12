@@ -1,0 +1,71 @@
+/*
+ * Copyright (C) 2026 InterTune
+ *
+ * SPDX-License-Identifier: GPL-3.0
+ */
+
+package com.dd3boh.outertune.home
+
+import com.dd3boh.outertune.constants.SimilarSource
+import com.dd3boh.outertune.engine.BuiltRow
+import com.dd3boh.outertune.engine.EngineInput
+import com.dd3boh.outertune.engine.HeardSet
+import com.dd3boh.outertune.engine.Lean
+import com.dd3boh.outertune.engine.Weights
+
+/**
+ * The next pull's Quick picks, built ahead (Unreleased.HOME_PIPELINE, 12 Dec 2026, his "refreshing to get new songs in
+ * quick picks IS TOO SLOW"): once a pull's row is on screen and Home has settled, the engine builds the row the next pull
+ * would build, from the same input and by the same rule (the row on screen sits the build out, its seeds damped), so the
+ * next pull shows it at once. It stands only while nothing that row is built from has changed: the row on screen, the
+ * chip, the lean, Familiarity, Adventurousness, where similar songs come from, the seeds turned down, and the input (a
+ * song played or liked, a list fetched, a song turned down). Otherwise the pull builds as it always did.
+ */
+object NextRow {
+    /** What a build is made under, beside its input. */
+    data class Under(
+        val chip: Int,
+        val lean: Lean,
+        val familiarity: Int,
+        val dial: Int,
+        val mode: SimilarSource,
+        val notSeeds: Set<String>,
+    )
+
+    /**
+     * What a build's input held: the kept songs and lists by identity (EngineInputKeeper hands the same ones while
+     * nothing in them changed), the listens by their number and the last one, the exclusions and the version links.
+     */
+    data class Stamp(
+        val songs: Int,
+        val edges: Int,
+        val listens: Int,
+        val lastListen: List<Long>?,
+        val exclusions: Int,
+        val links: Int,
+    )
+
+    /** A row built ahead, with what its build read of the listener: put in place of the build's own when it is taken. */
+    class Built(val row: BuiltRow, val heard: HeardSet, val weights: Weights)
+
+    fun stampOf(input: EngineInput): Stamp = Stamp(
+        songs = System.identityHashCode(input.songs),
+        edges = System.identityHashCode(input.edges),
+        listens = input.listens.size,
+        lastListen = input.listens.lastOrNull()?.let { listOf(it.id, it.endReason.toLong(), it.startedAt) },
+        exclusions = input.exclusions.hashCode(),
+        links = input.versionLinks.size,
+    )
+
+    /**
+     * Whether a row built ahead after [builtAfter], under [builtUnder], from an input stamped [builtStamp], is the row a
+     * pull would build now: [standing] on screen, under [under], from an input stamped [stamp]. A part not known yet
+     * (null: the build has not read it) does not stand.
+     */
+    fun stands(builtAfter: BuiltRow, standing: BuiltRow?, builtUnder: Under?, under: Under, builtStamp: Stamp?, stamp: Stamp): Boolean =
+        builtAfter === standing && builtUnder == under && builtStamp == stamp
+
+    /** Whether a build under way can still stand: what it has read so far is what the pull has now. */
+    fun mayStand(builtAfter: BuiltRow, standing: BuiltRow?, builtUnder: Under?, under: Under, builtStamp: Stamp?, stamp: Stamp): Boolean =
+        builtAfter === standing && (builtUnder == null || builtUnder == under) && (builtStamp == null || builtStamp == stamp)
+}
