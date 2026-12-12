@@ -93,6 +93,8 @@ fun WaitingReportCardIfAny(modifier: Modifier = Modifier) {
     }
     val report = waiting ?: return
     val how = UpdateFirst.checkFor(report)
+    // Show me's bar is asking the same question: the card steps aside until it is answered, one question on screen.
+    if (check is CheckAgain.Asking) return
     NoteCard(
         icon = Icons.Rounded.Update,
         title = stringResource(R.string.update_first_waiting, report.versionName, BuildConfig.VERSION_NAME),

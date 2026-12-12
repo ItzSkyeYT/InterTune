@@ -79,4 +79,11 @@ class UpdateFirstWiringTest {
             dir.listFiles()!!.forEach { assertFalse("${dir.name}/${it.name} has update_first", "update_first_" in it.readText()) }
         }
     }
+
+    @Test
+    fun `while Show me's bar asks, Home's card steps aside`() {
+        val card = java.io.File("src/main/java/com/dd3boh/outertune/ui/component/WaitingReportCard.kt").readText()
+        val body = card.substring(card.indexOf("fun WaitingReportCardIfAny("), card.indexOf("NoteCard(", card.indexOf("fun WaitingReportCardIfAny(")))
+        org.junit.Assert.assertTrue("the card must not repeat the bar's Yes and No", "if (check is CheckAgain.Asking) return" in body)
+    }
 }
