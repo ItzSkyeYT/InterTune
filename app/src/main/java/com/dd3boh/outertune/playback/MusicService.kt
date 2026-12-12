@@ -1388,7 +1388,7 @@ class MusicService : MediaLibraryService(),
         if (latency < MIN_PLAUSIBLE_LATENCY || latency > MAX_PLAUSIBLE_LATENCY) return
         val now = headTracking.lookaheadSeconds
         headTracking.lookaheadSeconds = now + (latency - now) * LATENCY_SMOOTHING
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             Log.d(TAG, "output latency ${(latency * 1000).toInt()} ms, using ${(headTracking.lookaheadSeconds * 1000).toInt()} ms")
         }
     }
@@ -1918,7 +1918,7 @@ class MusicService : MediaLibraryService(),
             castSession = CastSession(this, connectivityManager)
         }
 
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             runCatching {
                 androidx.core.content.ContextCompat.registerReceiver(
                     this, fakeBluetoothOutput, android.content.IntentFilter("$packageName.FAKE_BLUETOOTH_OUTPUT"),
@@ -2581,7 +2581,7 @@ class MusicService : MediaLibraryService(),
                         automix?.levelsChanged(normalizationSettingChanged = true)
                     }
                 playerVolume.collectLatest(scope) { automix?.levelsChanged(normalizationSettingChanged = false) }
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEV_BUILD) {
                     dataStore.data.map { it[AutomixStyleKey] }.distinctUntilChanged()
                         .collectLatest(scope) { name -> automixForcedStyle = name?.let { runCatching { Style.valueOf(it) }.getOrNull() } }
                 }
@@ -4778,8 +4778,8 @@ class MusicService : MediaLibraryService(),
                 source,
                 wifi.address,
                 isServable = { id -> queueBoard.getCurrentQueue()?.findSong(id) != null },
-                port = if (BuildConfig.DEBUG) CastServer.DEBUG_PORT else 0,
-                alsoLoopback = BuildConfig.DEBUG,
+                port = if (BuildConfig.DEV_BUILD) CastServer.DEBUG_PORT else 0,
+                alsoLoopback = BuildConfig.DEV_BUILD,
                 // For a renderer that takes only raw audio: the song decoded on the phone.
                 pcmDecoder = if (Unreleased.CAST_PCM) MediaCodecPcmDecoder() else null,
             )
@@ -4961,7 +4961,7 @@ class MusicService : MediaLibraryService(),
         normalizeNow = normalizeFactor.value,
         normalizeNowId = automixNormalizeId,
         volume = heardVolume,
-        forcedStyle = if (BuildConfig.DEBUG) automixForcedStyle else null,
+        forcedStyle = if (BuildConfig.DEV_BUILD) automixForcedStyle else null,
         soundBeforeMix = gainProcessor.gain > 1f || !equalizerProcessor.settings.isFlat || binauralProcessor.enabled || spatialUpmixProcessor.enabled,
     )
 

@@ -140,13 +140,13 @@ class LastFmEndTest {
 
     @Test
     fun `a debug build can act as after the date for similar songs, and that closes nothing`() {
-        assertEquals(BuildConfig.DEBUG, LastFmEnd.similarGone(dayBefore, mutablePreferencesOf(LastFmActAsEndedKey to true)))
+        assertEquals(BuildConfig.DEV_BUILD, LastFmEnd.similarGone(dayBefore, mutablePreferencesOf(LastFmActAsEndedKey to true)))
         assertFalse(LastFmEnd.similarGone(dayBefore, mutablePreferencesOf(LastFmActAsEndedKey to false)))
         assertFalse(LastFmEnd.closed(mutablePreferencesOf(LastFmActAsEndedKey to true)))
         // Read through the settings the app attached, as Scrobbler reads it.
         LastFmEnd.clock = { dayBefore }
         LastFmEnd.attach(settings(LastFmActAsEndedKey to true))
-        assertEquals(BuildConfig.DEBUG, LastFmEnd.similarGone())
+        assertEquals(BuildConfig.DEV_BUILD, LastFmEnd.similarGone())
         assertFalse(LastFmEnd.closed())
     }
 

@@ -130,7 +130,7 @@ class InstrumentalTest {
 
     @Test
     fun `the line is held behind its flag, in English and French`() {
-        assertTrue(code("constants/Unreleased.kt").contains("val INSTRUMENTAL_LINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\""))
+        assertTrue(code("constants/Unreleased.kt").contains("val INSTRUMENTAL_LINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\""))
         val english = File("src/main/res/values/strings-ot.xml").readText()
         val french = File("src/main/res/values-fr/strings-ot.xml").readText()
         assertTrue(english.contains("<string name=\"lyrics_instrumental\">No lyrics, this one\\'s instrumental</string>"))

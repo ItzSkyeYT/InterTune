@@ -40,7 +40,7 @@ class CrossfadeHeldBackTest {
 
     @Test
     fun `Crossfade is on in debug builds only, as AutoMix is`() {
-        assertTrue(Regex("""val CROSSFADE = BuildConfig\.DEBUG && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(code(source("constants/Unreleased.kt"))))
+        assertTrue(Regex("""val CROSSFADE = BuildConfig\.DEV_BUILD && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(code(source("constants/Unreleased.kt"))))
     }
 
     @Test
@@ -97,7 +97,7 @@ class CrossfadeHeldBackTest {
         assertTrue(wanted, "else -> dataStore.data.map { if (it[CrossfadeKey] == true) Crossfade.seconds(it[CrossfadeSecondsKey]) else null }" in wanted)
         assertTrue("{ fade, seconds, automixOn, crossfade -> (fade && !automixOn && crossfade == null) to seconds }" in service)
         // One collector hands both settings to the controller, inside the flag's check.
-        val modes = service.substringAfter("if (Unreleased.AUTOMIX) {\n                if (Unreleased.AUTOMIX_EDITOR) {").substringBefore("if (BuildConfig.DEBUG) {")
+        val modes = service.substringAfter("if (Unreleased.AUTOMIX) {\n                if (Unreleased.AUTOMIX_EDITOR) {").substringBefore("if (BuildConfig.DEV_BUILD) {")
         assertTrue(modes, "combine(automixWanted(), crossfadeWanted()) { on, crossfade -> on to crossfade }" in modes)
         assertTrue(modes, "automix?.setModes(on, crossfade, mixPlaylist = Unreleased.AUTOMIX_EDITOR && on)" in modes)
         assertEquals(2, Regex("""crossfadeWanted\(\)""").findAll(service.substringBefore("private fun crossfadeWanted()")).count())

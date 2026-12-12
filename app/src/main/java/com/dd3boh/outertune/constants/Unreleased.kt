@@ -28,10 +28,12 @@ import com.dd3boh.outertune.BuildConfig
  * and `assembleCoreRelease` is what proves the gate still holds.
  *
  * What is held back reads [BuildConfig.PREVIEW_FEATURES]: on in the debug app, the Preview and the
- * Tester app, off in a release. Not BuildConfig.DEBUG: the Tester app is not debuggable (it is shrunk
- * and optimized like a release, so that it runs as smooth as one), and DEBUG is off in it. DEBUG is
- * for developer tooling only (logs, files that make the app pretend, fault injection), which testers
- * are not given. ReleasedFlagsTest fails, with the flag's name, for a held-back flag that reads DEBUG.
+ * Tester app, off in a release. What is for the debug app alone reads [BuildConfig.DEV_BUILD] beside
+ * its build type; developer rows and test switches read DEV_BUILD too (the debug app and the Preview,
+ * never testers). None reads BuildConfig.DEBUG, which only says whether a build is debuggable: the
+ * Tester app is not (it is shrunk and optimized like a release, so that it runs as smooth as one).
+ * DEBUG is for debugging aids alone (DevBuildTest lists them). ReleasedFlagsTest fails, with the
+ * flag's name, for a flag that reads DEBUG.
  *
  * For 0.11: the widget is on already (both components enabled in AndroidManifest.xml), and [ENGINE]
  * is on in releases too, decided on 27 Sep 2026. The file stays for what is still held back.
@@ -568,7 +570,7 @@ object Unreleased {
      *
      * Debug builds only since 26 Oct 2026: kept out of the previews that testers get.
      */
-    val AUTOMIX = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val AUTOMIX = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Mix, the next step of AutoMix: a Mix switch on each playlist, a line between two songs that
@@ -583,7 +585,7 @@ object Unreleased {
      *
      * Debug builds only, as AutoMix is: kept out of the previews that testers get.
      */
-    val AUTOMIX_EDITOR = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val AUTOMIX_EDITOR = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Crossfade, under Player and audio beside Fade between tracks and AutoMix: a song that ends by
@@ -607,7 +609,7 @@ object Unreleased {
      * Debug builds only, as AutoMix is, whose stage it plays on (his word of 5 Nov 2026: into 0.13
      * behind its debug switch).
      */
-    val CROSSFADE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val CROSSFADE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Casting to a Chromecast opens InterTune's own receiver first (Chromecast.INTERTUNE_RECEIVER:
@@ -894,7 +896,7 @@ object Unreleased {
      *
      * Debug builds only, until he has seen it on a screen. Without the flag the error screen is what it was.
      */
-    val REFUSALS_SAY_WHY = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val REFUSALS_SAY_WHY = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Update first, the smarter reporter's part (a) (experiments/night-1212/DESIGN.md), for 0.14: with a newer version
@@ -907,7 +909,7 @@ object Unreleased {
      *
      * Debug builds only, until Mel has seen it on a screen. Without the flag the pages are what they were.
      */
-    val UPDATE_FIRST = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val UPDATE_FIRST = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song
@@ -1098,7 +1100,7 @@ object Unreleased {
      * to know which files are whole before it removes one. Debug builds only until then, so not for
      * testers; its texts stay open to translators.
      */
-    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * The adaptive queue reads a skip by what the skipped song is like (an idea of 9 Nov 2026). A song
@@ -1138,7 +1140,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_BLUR = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_BLUR = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Downloading songs, simpler (12 Nov 2026, his words after 360 downloads never reached the
@@ -1180,7 +1182,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_WORDS_LOOKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_WORDS_LOOKS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * "No lyrics, this one's instrumental" in the lyrics view, where "Lyrics not found" is, for a
@@ -1194,7 +1196,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val INSTRUMENTAL_LINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val INSTRUMENTAL_LINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Unison among the lyrics sources (UnisonLyricsProvider; Ti-Die's #145, his yes of 23 Nov 2026): lyrics people
@@ -1359,7 +1361,7 @@ object Unreleased {
      * beside them. Without the flag there is no switch and no row, the room's words and moves are as they were, and a word
      * of the lock from another phone changes nothing.
      */
-    val ROOM_LOCK = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Reactions in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light,
@@ -1376,7 +1378,7 @@ object Unreleased {
      * true, or delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow and
      * RoomReactionsOnCover, and make its texts translatable.
      */
-    val ROOM_REACTIONS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val ROOM_REACTIONS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
@@ -1421,7 +1423,7 @@ object Unreleased {
      *
      * Debug builds only, until he has seen it on a phone with a real account.
      */
-    val LB_RECS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LB_RECS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
@@ -1479,7 +1481,7 @@ object Unreleased {
      * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag
      * the pages are what they were.
      */
-    val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val COVER_PAGES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * YouTube links play and download like songs (his word of 15 Nov 2026, from Ti-Die's idea: "keep it youtube only"; built
@@ -1494,7 +1496,7 @@ object Unreleased {
      * Without the flag links do what they did, the clipboard is never looked at and no request is added. To ship: set this to
      * true, or delete it with its checks in MainActivityUtils.youtubeNavigator and SearchScreen, and make its texts translatable.
      */
-    val YOUTUBE_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val YOUTUBE_LINKS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Smart Shuffle (#379, Nitmareas): a third step of the shuffle button while a playlist or an album plays, which mixes
@@ -1509,7 +1511,7 @@ object Unreleased {
      * or kept. To ship: set this to true. To drop it: delete it with SmartShuffle.kt, SmartShuffleMarks.kt and the checks
      * that read it (SmartShuffleRulesTest names them); its settings keys can stay unread.
      */
-    val SMART_SHUFFLE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val SMART_SHUFFLE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
@@ -1572,7 +1574,7 @@ object Unreleased {
      * previews testers get, until it is measured on the Pixel against today's numbers and on his kind of setup (signed in,
      * the engine's row, a large library).
      */
-    val HOME_PIPELINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val HOME_PIPELINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
@@ -1606,7 +1608,7 @@ object Unreleased {
      * service never asks whether a song is an episode. To drop it: this flag and its reads (PodcastsKeptOutTest lists the
      * files), the podcast screens and menu, the strings; the tables stay, since a schema step is never taken back.
      */
-    val PODCASTS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val PODCASTS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Local files' artist and genre tags kept whole at "&" and "," (his plan of 14 Nov 2026, after PhatDawg's duplicates:
@@ -1622,7 +1624,7 @@ object Unreleased {
      * it: this flag, TagNames, TagNamesFrag, its reads in LocalMediaScanner, MainActivityUtils, LocalPlayerSettings and
      * SettingsIndex, LocalScannerFrag's rescanOwed, the three keys and the tag_names_ texts.
      */
-    val TAGS_KEEP_AMPERSAND = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val TAGS_KEEP_AMPERSAND = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Liquid glass's layout drawn without the glass, his ask of 21 Nov 2026 (README, After 0.13, his yes that evening). A
@@ -1637,7 +1639,7 @@ object Unreleased {
      * glass is drawn as today. To drop it: this flag, the row in ThemeFrag and its SETTINGS_INDEX entry, GlassLayoutPlainKey,
      * LocalGlassPlain and its reads, GlassPlaces' plainSwitch, two strings. plainPanel stays: the plain dock draws with it.
      */
-    val GLASS_LAYOUT_PLAIN = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val GLASS_LAYOUT_PLAIN = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * A switch in Look and feel that hides Android's status bar (the clock, the battery) while the player is open

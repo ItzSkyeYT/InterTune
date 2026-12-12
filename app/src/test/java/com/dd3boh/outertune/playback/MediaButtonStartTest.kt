@@ -573,7 +573,7 @@ class MediaButtonStartTest {
         val fault = removed.indexOf("if (FaultInjection.resumeFault(this)?.refreshOnStop == true) refreshNotificationAfterStop()")
         assertTrue(removed, fault > removed.indexOf("pauseAllPlayersAndStopSelf()") && fault < removed.indexOf("super.onTaskRemoved(rootIntent)"))
         assertEquals("called there alone", 1, Regex("""(?<!fun )refreshNotificationAfterStop\(\)""").findAll(source("MusicService.kt")).count())
-        assertTrue("read only by a debug build", "internal var enabled: Boolean = BuildConfig.DEBUG" in File("src/main/java/com/dd3boh/outertune/utils/FaultInjection.kt").readText())
+        assertTrue("read only by a debug build", "internal var enabled: Boolean = BuildConfig.DEV_BUILD" in File("src/main/java/com/dd3boh/outertune/utils/FaultInjection.kt").readText())
     }
 
     @Test

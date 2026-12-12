@@ -16,8 +16,9 @@ import java.io.File
  * What a release has of Unreleased.kt.
  *
  * A flag that is `true` is on in every build. One that is `BuildConfig.PREVIEW_FEATURES` is on in the debug app,
- * the Preview and the Tester app and off in a release (BuildConfig.DEBUG is not what it reads: the Tester app is
- * not debuggable). Which flags a release has on is a decision each time, and
+ * the Preview and the Tester app and off in a release. One for the debug app alone reads BuildConfig.DEV_BUILD with
+ * its build type. None reads BuildConfig.DEBUG, which only says whether a build is debuggable, and the Tester app
+ * is not (DevBuildTest lists what still reads it). Which flags a release has on is a decision each time, and
  * the list here is those decisions: a flag turned on by mistake, or by a merge, fails here with
  * its name, and so does one of these turned off again. To ship a flag, set it to true in
  * Unreleased.kt and add its name here. A new flag that is held back needs nothing here.
@@ -57,12 +58,13 @@ class ReleasedFlagsTest {
 
     private fun code(file: File) = code(file.readText())
 
-    /** Every flag with what it is set to, as written. */
-    private val DEBUG_ONLY = "BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\""
+    /** The debug app alone: DEV_BUILD (the debug app and the Preview) with its build type. */
+    private val DEBUG_ONLY = "BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\""
 
     /** The debug app and his own Preview, never the Tester app (beta) or a release: setting links, his word of 10 Dec 2026. */
     private val HIS_PREVIEW = "BuildConfig.BUILD_TYPE == \"debug\" || BuildConfig.BUILD_TYPE == \"preview\""
 
+    /** Every flag with what it is set to, as written. */
     private val flags: Map<String, String> =
         Regex("""^\s*val ([A-Z][A-Z0-9_]*) = (.+?)\s*$""", RegexOption.MULTILINE)
             .findAll(code(File(sources, "constants/Unreleased.kt")))
@@ -93,26 +95,29 @@ class ReleasedFlagsTest {
         for ((flag, value) in flags - inEveryBuild) {
             assertTrue(
                 "$flag is neither on in every build nor held back: $value" +
-                    (if (value == "BuildConfig.DEBUG") " (a held-back flag reads BuildConfig.PREVIEW_FEATURES: the Tester app is not debuggable, so DEBUG is off there)" else ""),
+                    (if ("BuildConfig.DEBUG" in value) " (no flag reads BuildConfig.DEBUG, which is off in a build that is not debuggable, as the Tester app is: a held-back flag reads BuildConfig.PREVIEW_FEATURES, one for the debug app alone $DEBUG_ONLY)" else ""),
                 value in held,
             )
         }
     }
 
     @Test
-    fun `no read of a held-back flag asks for BuildConfig DEBUG beside it, which the Tester app does not have`() {
+    fun `no read of a flag asks for BuildConfig DEBUG beside it, nor a held-back one for DEV_BUILD, which the Tester app does not have`() {
         // The Tester app is not debuggable (it is shrunk and optimized like a release), so BuildConfig.DEBUG is off in it: a test switch
-        // written `BuildConfig.DEBUG && Unreleased.X` would be gone for testers. It reads BuildConfig.PREVIEW_FEATURES. Only a flag
-        // that is for the debug app alone may keep DEBUG beside it.
-        val debugOnly = flags.filterValues { it == DEBUG_ONLY }.keys
-        val before = Regex("""BuildConfig\.DEBUG\s*&&\s*Unreleased\.([A-Z][A-Z0-9_]*)""")
-        val after = Regex("""Unreleased\.([A-Z][A-Z0-9_]*)\s*&&\s*BuildConfig\.DEBUG""")
+        // written `BuildConfig.DEBUG && Unreleased.X` would be gone for testers. It reads BuildConfig.PREVIEW_FEATURES. DEV_BUILD is the
+        // debug app's and the Preview's alone: only a flag that is for those (the debug app's, his Preview's) may have it beside it.
+        val ours = flags.filterValues { it == DEBUG_ONLY || it == HIS_PREVIEW }.keys
+        fun beside(gate: String) = Regex(
+            """BuildConfig\.$gate\s*&&\s*Unreleased\.([A-Z][A-Z0-9_]*)|Unreleased\.([A-Z][A-Z0-9_]*)\s*&&\s*BuildConfig\.$gate\b"""
+        )
         val offenders = sources.walkTopDown().filter { it.extension == "kt" && it.name != "Unreleased.kt" }.flatMap { file ->
             val text = code(file)
-            (before.findAll(text) + after.findAll(text)).map { it.groupValues[1] }.filter { it !in debugOnly }
-                .map { "${file.relativeTo(sources).path}: $it" }
+            val debug = beside("DEBUG").findAll(text).map { "DEBUG beside " + it.groupValues[1] + it.groupValues[2] }
+            val dev = beside("DEV_BUILD").findAll(text).map { it.groupValues[1] + it.groupValues[2] }.filter { it !in ours }
+                .map { "DEV_BUILD beside $it" }
+            (debug + dev).map { "${file.relativeTo(sources).path}: $it" }
         }.toList()
-        assertTrue("read BuildConfig.PREVIEW_FEATURES instead of BuildConfig.DEBUG next to: $offenders", offenders.isEmpty())
+        assertTrue("read BuildConfig.PREVIEW_FEATURES (or DEV_BUILD for the debug app's own) instead: $offenders", offenders.isEmpty())
     }
 
     @Test

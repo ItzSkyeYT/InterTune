@@ -47,6 +47,14 @@ if (localPropertiesFile.exists()) {
 fun service(key: String): String =
     servicesProperties.getProperty(key)?.takeIf { it.isNotBlank() } ?: localProperties.getProperty(key, "")
 
+/**
+ * The debug app and the Preview: BuildConfig.DEV_BUILD is true in these two and false in every other build (the
+ * release, userdebug, the Tester app's beta, the baseline profile's own types). What turns on a feature, a developer
+ * row or a test switch reads it. BuildConfig.DEBUG only says whether a build is debuggable: debugging aids alone read
+ * it. Decided by the type's name (androidComponents below), so that no initWith carries it to a type made from these.
+ */
+val devBuildTypes = setOf("debug", "preview")
+
 android {
     namespace = "com.dd3boh.outertune"
     compileSdk = 36
@@ -363,6 +371,18 @@ baselineProfile {
     // R8 puts the classes the start needs first in the first dex file (src/main/generated/baselineProfiles/startup-prof.txt):
     // a start reads fewer pages of it, compiled or not.
     dexLayoutOptimization = true
+}
+
+androidComponents {
+    // BuildConfig.DEV_BUILD (devBuildTypes, at the top).
+    onVariants { variant ->
+        variant.buildConfigFields?.put(
+            "DEV_BUILD",
+            com.android.build.api.variant.BuildConfigField(
+                "boolean", (variant.buildType in devBuildTypes).toString(), "the debug app and the Preview",
+            ),
+        )
+    }
 }
 
 androidComponents {

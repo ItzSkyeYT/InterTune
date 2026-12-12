@@ -77,9 +77,9 @@ object FaultInjection {
     /** How much sound an Opus decoder puts out before [Mode.DECODER_DIES] has it die: see [DyingDecoder]. */
     const val DECODER_LIFE_US = 15_000_000L
 
-    /** Only a debug build has the row, and only a debug build obeys it. */
+    /** Only the debug app and the Preview have the row, and only they obey it. */
     @Volatile
-    internal var enabled: Boolean = BuildConfig.DEBUG
+    internal var enabled: Boolean = BuildConfig.DEV_BUILD
 
     @Volatile
     var mode: Mode = Mode.NONE

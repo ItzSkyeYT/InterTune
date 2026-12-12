@@ -36,7 +36,7 @@ class AutomixHeldBackTest {
 
     @Test
     fun `AutoMix is on in debug builds only, not in the previews testers get`() {
-        assertTrue(Regex("""val AUTOMIX = BuildConfig\.DEBUG && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(code(source("constants/Unreleased.kt"))))
+        assertTrue(Regex("""val AUTOMIX = BuildConfig\.DEV_BUILD && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(code(source("constants/Unreleased.kt"))))
     }
 
     @Test
