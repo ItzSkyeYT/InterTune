@@ -199,8 +199,10 @@ class HomePipelineWiringTest {
         val input = body("private suspend fun engineInput(now: Long, mode: SimilarSource? = null): EngineInput")
         assertTrue("if (Unreleased.HOME_PIPELINE) return@withLock keptInput(now, m)" in input)
         assertTrue(input.indexOf("keptInput(now, m)") < input.indexOf("engineInputCache?.takeIf"))
-        assertTrue("inputKeeper.get(now, EngineInputKeeper.Key(mode, LocalMatchWork.twins(context)))" in body("private fun keptInput("))
-        assertTrue("private val inputKeeper by lazy { EngineInputKeeper(EngineLoader.KeptReads(database)) }" in model)
+        val kept = body("private fun keptInput(")
+        assertTrue("val key = EngineInputKeeper.Key(mode, LocalMatchWork.twins(context))" in kept && "inputKeeper.get(now, key)" in kept)
+        assertTrue("private val keptReads by lazy { EngineLoader.KeptReads(database) }" in model)
+        assertTrue("private val inputKeeper by lazy { EngineInputKeeper(keptReads) }" in model)
         val pull = body("fun pullToRefresh(")
         val pipelineBranch = pull.substringAfter("if (Unreleased.HOME_PIPELINE) {").substringBefore("}")
         assertFalse("engineInputCache" in pipelineBranch)
@@ -274,5 +276,28 @@ class HomePipelineWiringTest {
         val wait = "homeNow?.runner?.let { runner -> withTimeoutOrNull(QUICK_PICKS_FIRST_MS) { runner.state(HomeKeys.QUICK_PICKS).first { !it.loading } } }"
         assertTrue(wait in discover)
         assertTrue(discover.indexOf(wait) < discover.indexOf("buildDiscoverRow(pull)"))
+    }
+
+    @Test
+    fun `a new process goes on from the last one's kept input, by the same rules`() {
+        // 12 Dec 2026, his "make it FASTER". The snapshot (EngineInputSnapshot): looked for once a process, under the input's
+        // lock, before its first read of the input, ahead of the row and at a build alike; written after a whole read only,
+        // and not where the battery is spared.
+        val kept = body("private fun keptInput(")
+        assertTrue(kept.indexOf("restoreSnapshot(now, key)") in 0 until kept.indexOf("inputKeeper.get(now, "))
+        assertTrue("if (inputKeeper.lastRead == EngineInputKeeper.Read.WHOLE) keepSnapshot()" in kept)
+        val ahead = body("private fun readInputAhead(")
+        assertTrue(ahead.indexOf("engineInputLock.withLock {") < ahead.indexOf("restoreSnapshot(now, key)"))
+        assertTrue(ahead.indexOf("restoreSnapshot(now, key)") < ahead.indexOf("inputKeeper.whole(now, key)"))
+        assertTrue(ahead.indexOf("inputKeeper.whole(now, key)") < ahead.lastIndexOf("keepSnapshot()"))
+        val restore = body("private fun restoreSnapshot(")
+        assertTrue("if (snapshotLooked || inputKeeper.state() != null) return false" in restore)
+        assertTrue("snap.keeper.key != key" in restore)
+        assertTrue("EngineInputSnapshot.young(snap.keeper.readAt, now)" in restore)
+        assertTrue(restore.indexOf("keptReads.log.restore(snap.log)") in 0 until restore.indexOf("inputKeeper.restore(snap.keeper)"))
+        assertTrue("if (!aheadAllowed()) return" in body("private fun keepSnapshot("))
+        // Whose the files are: the app's version and install, its database's schema and file.
+        val identity = model.substringAfter("private val keptIdentity by lazy {").substringBefore("\n}")
+        for (part in listOf("lastUpdateTime", "BuildConfig.VERSION_CODE", "MUSIC_DATABASE_VERSION", "st_ino")) assertTrue(part, part in identity)
     }
 }
