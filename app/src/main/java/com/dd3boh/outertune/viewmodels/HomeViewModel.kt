@@ -123,6 +123,9 @@ import com.dd3boh.outertune.home.HomeShelves
 import com.dd3boh.outertune.home.HomeSources
 import com.dd3boh.outertune.home.HomeTidy
 import com.dd3boh.outertune.home.NextRow
+import com.dd3boh.outertune.home.NextRowFile
+import com.dd3boh.outertune.engine.EngineInputSnapshot
+import com.dd3boh.outertune.engine.ListenLog
 import com.dd3boh.outertune.home.NotAnswered
 import com.dd3boh.outertune.home.QuickPicksRow
 import com.dd3boh.outertune.home.QuickPicksRules
@@ -719,11 +722,35 @@ class HomeViewModel @Inject constructor(
 
     private val engineInputLock = kotlinx.coroutines.sync.Mutex()
 
+    /** The kept input's reads, with the listen log they keep (a snapshot keeps it too). */
+    private val keptReads by lazy { EngineLoader.KeptReads(database) }
+
     /**
      * The engine's input kept between builds (Unreleased.HOME_PIPELINE): read whole once, then only what changed. Declared
      * before the init block that reads it ahead (readInputAhead).
      */
-    private val inputKeeper by lazy { EngineInputKeeper(EngineLoader.KeptReads(database)) }
+    private val inputKeeper by lazy { EngineInputKeeper(keptReads) }
+
+    /**
+     * Where what the engine keeps outlives the process (Unreleased.HOME_PIPELINE, 12 Dec 2026, his "make it FASTER"): the
+     * kept input (EngineInputSnapshot) and the next pull's row built ahead (NextRowFile). In the cache: the system may
+     * clear it, which costs one whole read.
+     */
+    private val engineKeptDir by lazy { java.io.File(context.cacheDir, "engine") }
+
+    /**
+     * Whose those files are: this app, its version and its install (a new build is a new install time, so a file another
+     * build wrote is never read), its database schema, and the database file itself (a backup put back is another file,
+     * moved into place: BackupRestoreViewModel), so they are never read over another library.
+     */
+    private val keptIdentity by lazy {
+        val installed = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        val file = runCatching { android.system.Os.stat(context.getDatabasePath(com.dd3boh.outertune.db.InternalDatabase.DB_NAME).path).st_ino }.getOrDefault(-1L)
+        "${context.packageName}:${com.dd3boh.outertune.BuildConfig.VERSION_CODE}:$installed:${MusicDatabase.MUSIC_DATABASE_VERSION}:$file"
+    }
+
+    /** Whether this process has looked for the last one's snapshot yet: once, before its first read of the input. */
+    @Volatile private var snapshotLooked = false
 
     /** The read ahead under way, if any (readInputAhead). */
     @Volatile private var inputAhead: Job? = null
@@ -780,12 +807,69 @@ class HomeViewModel @Inject constructor(
 
     /** [engineInput] under Unreleased.HOME_PIPELINE, under its lock. */
     private fun keptInput(now: Long, mode: SimilarSource): EngineInput {
+        val key = EngineInputKeeper.Key(mode, LocalMatchWork.twins(context))
+        // The last process's, when nothing is kept yet and its snapshot stands: brought up to date below like any kept input.
+        restoreSnapshot(now, key)
         val t0 = System.nanoTime()
         // The processor's time too (this thread's: the reads run on it), for what a read costs the battery.
         val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
-        return inputKeeper.get(now, EngineInputKeeper.Key(mode, LocalMatchWork.twins(context))).also {
+        return inputKeeper.get(now, key).also {
             LoadTiming.mark("engine input kept ${inputKeeper.lastRead} ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0} songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}")
+            if (inputKeeper.lastRead == EngineInputKeeper.Read.WHOLE) keepSnapshot()
         }
+    }
+
+    /**
+     * Under the input's lock, once a process: the kept input of the last one put back (EngineInputSnapshot), when nothing is
+     * kept yet and its snapshot stands (this app's, this install's, its whole read younger than six hours). The keeper then
+     * brings it up to date by its own marks, as it does what it kept in memory, instead of reading the library whole.
+     */
+    private fun restoreSnapshot(now: Long, key: EngineInputKeeper.Key): Boolean {
+        if (snapshotLooked || inputKeeper.state() != null) return false
+        snapshotLooked = true
+        val t0 = System.nanoTime()
+        val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
+        val snap = runCatching { EngineInputSnapshot.read(engineKeptDir, keptIdentity) }.onFailure { Log.w("HomeViewModel", "The engine's snapshot was not read", it) }.getOrNull()
+        val took = "ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0}"
+        // Read under another source of similar songs or files' twins, it would be read whole at once: not worth putting back.
+        if (snap == null || snap.keeper.key != key || !EngineInputSnapshot.young(snap.keeper.readAt, now)) {
+            LoadTiming.mark("engine input snapshot none found=${snap != null} $took")
+            return false
+        }
+        keptReads.log.restore(snap.log)
+        inputKeeper.restore(snap.keeper)
+        LoadTiming.mark("engine input snapshot read $took songs=${snap.keeper.songs.size} edges=${snap.keeper.edges.size} age min=${(now - snap.keeper.readAt) / 60_000}")
+        return true
+    }
+
+    /**
+     * Under the input's lock, right after a whole read: what is kept now, and the listen log with it, written for the next
+     * process (EngineInputSnapshot), in the background. Each song's base title is worked out first, which the next build
+     * would do anyway, so the file holds them and a new process's first build works none out. Not where Battery use or
+     * Android's saver holds back work done ahead.
+     */
+    private fun keepSnapshot() {
+        if (!aheadAllowed()) return
+        val state = inputKeeper.state() ?: return
+        val log = keptReads.log.state()
+        viewModelScope.launch(Dispatchers.IO) {
+            val t0 = System.nanoTime()
+            val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
+            runCatching {
+                // From the end, while a build that came meanwhile works them out from the start: met in the middle, each once.
+                for (s in state.songs.values.toList().asReversed()) s.baseTitle
+                val keys = android.os.SystemClock.currentThreadTimeMillis() - cpu0
+                val size = EngineInputSnapshot.write(engineKeptDir, EngineInputSnapshot.Snap(keptIdentity, state, log))
+                LoadTiming.mark("engine input snapshot written ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0} keys cpu ms=$keys bytes=$size")
+            }.onFailure { Log.w("HomeViewModel", "The engine's snapshot was not written", it) }
+        }
+    }
+
+    /** Whether work done ahead for a pull to come is wanted: not where Battery use keeps to Saver, nor in Android's saver. */
+    private fun aheadAllowed(): Boolean {
+        if (!BatteryUse.buildsUnseenRows(context.batteryModeNow())) return false
+        val power = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        return power?.isPowerSaveMode != true
     }
 
     /**
@@ -805,11 +889,24 @@ class HomeViewModel @Inject constructor(
             try {
                 engineInputLock.withLock {
                     val now = System.currentTimeMillis()
-                    if (!inputKeeper.wholeReadDue(now)) return@withLock
+                    val key = EngineInputKeeper.Key(similarMode(), LocalMatchWork.twins(context))
+                    // The last process's kept input first, when its snapshot stands: then nothing is due (six hours).
+                    val restored = restoreSnapshot(now, key)
+                    if (!inputKeeper.wholeReadDue(now)) {
+                        if (!restored) return@withLock
+                        // Restored: brought up to date now, still ahead of the pull, which then reads only what it adds.
+                        val t0 = System.nanoTime()
+                        val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
+                        inputKeeper.get(now, key)
+                        LoadTiming.mark("engine input read ahead ${inputKeeper.lastRead} ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0}")
+                        if (inputKeeper.lastRead == EngineInputKeeper.Read.WHOLE) keepSnapshot()
+                        return@withLock
+                    }
                     val t0 = System.nanoTime()
                     val cpu0 = android.os.SystemClock.currentThreadTimeMillis()
-                    inputKeeper.whole(now, EngineInputKeeper.Key(similarMode(), LocalMatchWork.twins(context)))
+                    inputKeeper.whole(now, key)
                     LoadTiming.mark("engine input read ahead ms=${(System.nanoTime() - t0) / 1_000_000} cpu ms=${android.os.SystemClock.currentThreadTimeMillis() - cpu0}")
+                    keepSnapshot()
                 }
                 // And what the listener knows, which a build reads next (kept until a table it is read from changes), with
                 // the input's lock let go: a build waits for neither.
@@ -973,9 +1070,19 @@ class HomeViewModel @Inject constructor(
     private suspend fun buildEngineRow(force: Boolean): List<Song> = withContext(Dispatchers.Default) {
         val now = System.currentTimeMillis()
         LoadTiming.mark("engine build start force=$force")
-        runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
-        weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
-        LoadTiming.mark("engine learning done")
+        // Under Unreleased.HOME_PIPELINE a pull's learning run goes on beside its input and the row built ahead for it (12
+        // Dec 2026, his "make it FASTER": a second of each pull): that row was built with the weights it had and is shown
+        // as it is, and what this run learns reaches the row built after it (buildAhead waits for it). A row built now
+        // waits for it, as before.
+        val pullLearning = if (Unreleased.HOME_PIPELINE && force) viewModelScope.async(Dispatchers.Default) {
+            runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
+            Unit
+        }.also { learningAfterPull = it } else null
+        if (pullLearning == null) {
+            runCatching { learning.run(now) }.onFailure { Log.w("HomeViewModel", "The loop failed", it) }
+            weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
+            LoadTiming.mark("engine learning done")
+        }
         // A build asked again meanwhile (a pull during a start's build, Unreleased.HOME_PIPELINE) gives way here and after
         // the input, not at its end: the input it read stays for the next one, and the build lock is let go at once.
         ensureActive()
@@ -1014,6 +1121,8 @@ class HomeViewModel @Inject constructor(
         }
         val input = engineInput(now, mode)
         LoadTiming.mark("engine input in")
+        // The whole app's processor time from here to the row (the build, and the compiler and collector meanwhile).
+        val rowCpu0 = android.os.Process.getElapsedCpuTime()
         ensureActive()
         val standing = lastEngineRow
         // A refresh asks for something else: the last row's songs sit this build out and its
@@ -1031,6 +1140,12 @@ class HomeViewModel @Inject constructor(
         // Under Unreleased.HOME_PIPELINE a pull takes the row built ahead for it (buildAhead), when it is still the row this
         // build would make; else it builds, as always.
         val builtAhead = if (Unreleased.HOME_PIPELINE && force) takeAhead(standing, underNow(mode), input) else null
+        // None to take: this pull builds its own row, with what its learning run learned.
+        if (pullLearning != null && builtAhead == null) {
+            pullLearning.await()
+            weightsInUse = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
+            LoadTiming.mark("engine learning done")
+        }
         val row = if (standing != null && !force && familiarity == lastEngineFamiliarity && chip == lastEngineChip && leanNow == lastEngineLean &&
             rowStands(lastEngineBuildAt, session == lastEngineSession, input.bucket == lastEngineBucket, now)) standing
         else (builtAhead?.let { ahead -> lastEngineHeard = ahead.heard; weightsInUse = ahead.weights; ahead.row }
@@ -1045,7 +1160,7 @@ class HomeViewModel @Inject constructor(
         engineReasons.value = (row.cards + row.pool).associate { c -> c.songId to c.reasons.map { reasonOf(it, c, input) } }
         engineSeeds.value = row.seeds.map { it to (input.songs[it]?.title ?: it) }
         engineQuotas.value = row.quotas
-        LoadTiming.mark("engine row ready cards=${row.cards.size} built=${row !== standing}")
+        LoadTiming.mark("engine row ready cards=${row.cards.size} built=${row !== standing} app cpu ms=${android.os.Process.getElapsedCpuTime() - rowCpu0}")
         if (row.cards.size < EngineRow.fewestShown(chip)) return@withContext emptyList()
         val wanted = (row.cards + row.pool).map { it.songId }
         val byId = database.songsByIds(wanted).first().associateBy { it.id }
@@ -1077,6 +1192,27 @@ class HomeViewModel @Inject constructor(
 
     @Volatile private var ahead: Ahead? = null
 
+    /** The learning run of the last pull, which may go on after its row is shown (buildEngineRow): a row built ahead waits for it. */
+    @Volatile private var learningAfterPull: Deferred<Unit>? = null
+
+    /** Whether this process has looked for the row the last one built ahead: once, at its first row of the engine's. */
+    @Volatile private var keptAheadLooked = false
+
+    /**
+     * The row the last process built ahead (NextRowFile), once a process, when it followed [after], the row on screen now
+     * (the same cards in the same order, the same seeds): one it read back from the database as the row that was left.
+     * Whether it is the row a pull would build now, NextRow decides at that pull. Any other is let go.
+     */
+    private fun keptAhead(after: BuiltRow): NextRowFile.Saved? {
+        if (keptAheadLooked) return null
+        keptAheadLooked = true
+        val saved = runCatching { NextRowFile.read(engineKeptDir, keptIdentity) }.getOrNull() ?: return null
+        if (NextRowFile.followed(saved, after)) return saved
+        NextRowFile.delete(engineKeptDir)
+        LoadTiming.mark("engine next row kept from the last process let go: another row on screen")
+        return null
+    }
+
     /**
      * Under Unreleased.HOME_PIPELINE, the next pull's row built ahead once Quick picks' row is in, a start's or a pull's
      * (NextRow): the build that pull would make, from the same kept input and by the same rule (the engine's last row
@@ -1091,6 +1227,35 @@ class HomeViewModel @Inject constructor(
         if (power?.isPowerSaveMode == true) return
         val after = lastEngineRow ?: return
         val runner = homeNow?.runner
+        // The row the last process built ahead after this very row, kept (NextRowFile): put in place at once, so a pull
+        // made as Home opens can take it by NextRow's rules, and checked again once Home has settled, where a row built
+        // ahead now would be built: standing, nothing is built; not, it is built as below.
+        keptAhead(after)?.let { kept ->
+            val held = Ahead(after).apply {
+                job = kotlinx.coroutines.CompletableDeferred(NextRow.Built(kept.row, null, kept.weights))
+                at = kept.at; under = kept.under; stamp = kept.stamp; building = true
+            }
+            ahead?.job?.cancel()
+            ahead = held
+            LoadTiming.mark("engine next row kept from the last process cards=${kept.row.cards.size} age min=${(System.currentTimeMillis() - kept.at) / 60_000}")
+            viewModelScope.launch(Dispatchers.Default) {
+                runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
+                if (ahead !== held) return@launch
+                val stands = try {
+                    val mode = similarMode()
+                    val input = engineInput(System.currentTimeMillis(), mode)
+                    NextRow.stands(held.after, lastEngineRow, held.under, underNow(mode), held.stamp, NextRow.stampOf(input), input.now - held.at)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("HomeViewModel", "The kept next row was not checked", e)
+                    false
+                }
+                LoadTiming.mark("engine next row kept ${if (stands) "stands" else "built again"}")
+                if (!stands && ahead === held) buildAhead()
+            }
+            return
+        }
         val made = Ahead(after)
         made.job = viewModelScope.async(Dispatchers.Default) {
             runner?.let { withTimeoutOrNull(AHEAD_AFTER_MS) { it.busy.first { busy -> !busy } } }
@@ -1107,6 +1272,8 @@ class HomeViewModel @Inject constructor(
                 val input = engineInput(now, mode)
                 made.stamp = NextRow.stampOf(input)
                 val under = made.under!!
+                // What the last pull's learning run learned, which may still be under way.
+                learningAfterPull?.await()
                 val weights = runCatching { learning.weights() }.getOrDefault(Weights.PRIORS)
                 val heard = knownNow()
                 val varied = input.copy(
@@ -1120,6 +1287,13 @@ class HomeViewModel @Inject constructor(
                 )
                 val buildCpu = android.os.SystemClock.currentThreadTimeMillis() - buildCpu0
                 LoadTiming.mark("engine next row built ahead cards=${row.cards.size} ms=${(System.nanoTime() - t0) / 1_000_000} app cpu ms=${android.os.Process.getElapsedCpuTime() - cpu0} build cpu ms=$buildCpu")
+                // Kept for the first pull of the next process too, should this one be let go before that pull (NextRowFile).
+                val stamp = made.stamp
+                if (stamp != null && row.cards.isNotEmpty()) viewModelScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        NextRowFile.write(engineKeptDir, NextRowFile.Saved(keptIdentity, after.cards.map { it.songId }, after.seeds, now, under, stamp, row, weights))
+                    }.onFailure { Log.w("HomeViewModel", "The next row was not kept", it) }
+                }
                 NextRow.Built(row, heard, weights)
             } catch (e: CancellationException) {
                 throw e
@@ -1140,6 +1314,8 @@ class HomeViewModel @Inject constructor(
     private suspend fun takeAhead(standing: BuiltRow?, under: NextRow.Under, input: EngineInput): NextRow.Built? {
         val a = ahead ?: return null
         ahead = null
+        // Taken or let go, it is used up: the next one is built after this pull's row, and kept in its place.
+        withContext(Dispatchers.IO) { NextRowFile.delete(engineKeptDir) }
         val s0 = System.nanoTime()
         val stamp = NextRow.stampOf(input)
         val stampMs = (System.nanoTime() - s0) / 1_000_000
@@ -1169,7 +1345,8 @@ class HomeViewModel @Inject constructor(
      */
     private suspend fun knownNow(): HeardSet = withContext(Dispatchers.IO) {
         val t0 = System.nanoTime()
-        runCatching { EngineLoader.known(database) }.onFailure { reportException(it) }.getOrDefault(HeardSet.EMPTY)
+        // With the kept input's rows under the flag, whose base titles its builds work out anyway (HeardSet.of).
+        runCatching { EngineLoader.known(database, if (Unreleased.HOME_PIPELINE) inputKeeper.state()?.songs else null) }.onFailure { reportException(it) }.getOrDefault(HeardSet.EMPTY)
             .also { LoadTiming.mark("engine known in ms=${(System.nanoTime() - t0) / 1_000_000}") }
     }
 

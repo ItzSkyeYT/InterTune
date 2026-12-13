@@ -138,4 +138,46 @@ class RankFeaturesTest {
         val again = RankFeatures(RankInput(now, 0, played.toList(), { artist[it] }, pool))
         for (e in pool.all) assertTrue(e.songId, features.of(e, e.songId.startsWith("n")).contentEquals(again.of(e, e.songId.startsWith("n"))))
     }
+
+    @Test
+    fun `what the prefilter reads of a song is the very number its whole row gives, for every song and both kinds`() {
+        // 12 Dec 2026, his "make it FASTER": a build works out these alone for every song of the pool, and the whole row for
+        // the songs kept, so the prefilter keeps the same songs.
+        val random = kotlin.random.Random(5)
+        for (round in 0 until 20) {
+            val ids = (0 until 60).map { "s$it" }
+            val artists = (0 until 8).map { "a$it" }
+            val artistOf = ids.associateWith { artists[random.nextInt(artists.size)] }
+            var t = 0L
+            var session = 0L
+            val heard = ArrayList<Played>()
+            repeat(random.nextInt(0, 120)) {
+                if (random.nextInt(6) == 0) session++
+                t += random.nextLong(60_000L, 3 * hour)
+                heard += Played(ids[random.nextInt(30)], t, t + 170_000L, session)
+            }
+            val lists = ArrayList<SourceList>()
+            for (via in ids.shuffled(random).take(25)) {
+                val origin = listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR, Origin.YOUTUBE_RADIO).random(random)
+                lists += SourceList(origin, via, List(random.nextInt(1, 12)) { ids[random.nextInt(ids.size)] })
+            }
+            lists += SourceList(Origin.HEARD, null, heard.map { it.songId }.distinct().reversed())
+            lists += SourceList(Origin.ARTIST_SONGS, artists[0], ids.filter { artistOf[it] == artists[0] })
+            val pool = CandidatePool.gather(lists)
+            val f = RankFeatures(RankInput(t + random.nextLong(0, 5 * day), random.nextInt(-120, 121), heard, { artistOf[it] }, pool))
+            for (e in pool.all) for (isNew in listOf(true, false)) {
+                val whole = f.of(e, isNew)
+                val some = f.prefilterRow(e, isNew)
+                val names = if (isNew) RankFeatures.PREFILTERED.second else RankFeatures.PREFILTERED.first
+                for (name in names) {
+                    val at = RankFeatures.NAMES.indexOf(name)
+                    assertEquals("round $round, ${e.songId} new=$isNew, $name", whole[at], some[at], 0.0)
+                }
+            }
+        }
+        // And what the app's prefilter reads is what it works out.
+        assertTrue(RankFeatures.PREFILTERED.first.containsAll(RankPrefilter.OF_READS.first))
+        assertTrue(RankFeatures.PREFILTERED.second.containsAll(RankPrefilter.OF_READS.second))
+        assertEquals(RankPrefilter.OF_READS, RankPrefilter.DUMP.reads)
+    }
 }

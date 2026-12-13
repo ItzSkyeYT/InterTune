@@ -17,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -142,7 +143,7 @@ class EngineInputKeeperTest {
     /** EngineLoader.KeptReads over JDBC: the same queries, each parameter written in as Room binds it. */
     private inner class Reads(private val listenBrainz: Boolean = false) : EngineInputKeeper.Reads {
         var wholeReads = 0
-        private val log = ListenLog()
+        val log = ListenLog()
         private val logSource = object : ListenLog.Source {
             override fun all() = query(EngineSql.LISTENS_IN_ORDER) { listen() }
             override fun newOrOpen(after: Long, open: Collection<Long>) =
@@ -448,5 +449,126 @@ class EngineInputKeeperTest {
             val cut = edges(key, listenBrainz, some).groupBy { it.seedId }
             assertEquals("$mode lb=$listenBrainz", whole.filterKeys { it in some }, cut)
         }
+    }
+
+    /** A new process's keeper, from [file] as the app reads it back (HomeViewModel.restoreSnapshot): its own reads and log. */
+    private fun restored(file: ByteArray, listenBrainz: Boolean = false): Pair<EngineInputKeeper, Reads> {
+        val snap = checkNotNull(EngineInputSnapshot.decode(file, "this app")) { "the snapshot did not read back" }
+        val reads = Reads(listenBrainz)
+        reads.log.restore(snap.log)
+        return EngineInputKeeper(reads).apply { restore(snap.keeper) } to reads
+    }
+
+    /** As the app writes one, right after a whole read: the base titles worked out first, then the keeper's state and its log. */
+    private fun snapshotOf(keeper: EngineInputKeeper, reads: Reads): ByteArray {
+        val state = keeper.state()!!
+        for (s in state.songs.values) s.baseTitle
+        return EngineInputSnapshot.encode(EngineInputSnapshot.Snap("this app", state, reads.log.state()))
+    }
+
+    @Test
+    fun `a snapshot read back by a new process is brought up to date by the same marks, a whole read's input after every write`() {
+        // 12 Dec 2026, his "make it FASTER": a new process goes on from the last one's kept input instead of reading the
+        // library whole. Written after a whole read, the old process going on with writes and builds after it, then let go
+        // with writes it never built from; the new one must never read whole and always hold a whole read's input.
+        for (key in listOf(
+            EngineInputKeeper.Key(SimilarSource.YOUTUBE, twins = false),
+            EngineInputKeeper.Key(SimilarSource.LASTFM, twins = false),
+            EngineInputKeeper.Key(SimilarSource.BOTH, twins = true),
+        )) for (listenBrainz in listOf(false, true)) for (seed in 1..2) {
+            db.createStatement().use { st -> for (t in listOf("impression", "row_build", "listen", "related_song_map", "song_version_map", "local_match", "recommendation_exclusion", "song_artist_map", "song", "artist")) st.execute("DELETE FROM $t") }
+            val lib = Library(Random(seed * 17 + key.hashCode()))
+            lib.start()
+            val oldReads = Reads(listenBrainz)
+            val old = EngineInputKeeper(oldReads)
+            old.get(lib.clock, key)
+            val file = snapshotOf(old, oldReads)
+            repeat(15) { lib.change(); lib.clock += 30_000; old.get(lib.clock, key) }
+            repeat(Random(seed).nextInt(0, 4)) { lib.change() }
+            lib.clock += 60_000
+            val (kept, reads) = restored(file, listenBrainz)
+            assertEquals(false, kept.readsWhole(key))
+            assertSame("$key lb=$listenBrainz seed $seed: the first build of the new process", wholeInput(lib.clock, key, listenBrainz), kept.get(lib.clock, key))
+            assertEquals(EngineInputKeeper.Read.UPDATED, kept.lastRead)
+            repeat(30) { step ->
+                val what = (0 until Random(step).nextInt(1, 4)).joinToString(", ") { lib.change() }
+                lib.clock += 30_000
+                val input = kept.get(lib.clock, key)
+                assertEquals("$key lb=$listenBrainz, step $step ($what): no whole read", EngineInputKeeper.Read.UPDATED, kept.lastRead)
+                assertSame("$key lb=$listenBrainz, step $step ($what)", wholeInput(lib.clock, key, listenBrainz), input)
+            }
+            assertEquals("$key: the new process never read whole", 0, reads.wholeReads)
+        }
+    }
+
+    @Test
+    fun `a snapshot reads back as written, base titles included, and only as this app's whole file`() {
+        val lib = Library(Random(23)).apply { start() }
+        val reads = Reads()
+        val keeper = EngineInputKeeper(reads)
+        keeper.get(lib.clock, EngineInputKeeper.Key(SimilarSource.BOTH, twins = true))
+        repeat(10) { lib.change(); lib.clock += 30_000; keeper.get(lib.clock, EngineInputKeeper.Key(SimilarSource.BOTH, twins = true)) }
+        val state = keeper.state()!!
+        val file = snapshotOf(keeper, reads)
+        val back = EngineInputSnapshot.decode(file, "this app")!!
+        assertEquals(state.key, back.keeper.key)
+        assertEquals(listOf(state.readAt, state.songMark, state.edgeMark, state.listenMark),
+            listOf(back.keeper.readAt, back.keeper.songMark, back.keeper.edgeMark, back.keeper.listenMark))
+        assertEquals(state.songs, back.keeper.songs)
+        assertEquals("the edges, in their order", state.edges, back.keeper.edges)
+        assertEquals(state.flagged, back.keeper.flagged)
+        assertEquals(state.gone, back.keeper.gone)
+        assertEquals(state.twins, back.keeper.twins)
+        assertEquals(state.files, back.keeper.files)
+        // Each song's base title as worked out from its own title and artist, held without working it out again.
+        for (s in back.keeper.songs.values) {
+            assertTrue(s.id, s.baseKnown)
+            assertEquals(s.id, com.dd3boh.outertune.utils.SongVersions.baseTitle(s.title, s.artistName), s.baseTitle)
+        }
+        // The log as it was read: its rows, its top, the rows still open, its mark.
+        val log = reads.log.state()
+        assertEquals(log.rows, back.log.rows)
+        assertEquals(log.top, back.log.top)
+        assertEquals(log.open, back.log.open)
+        assertEquals(log.settled, back.log.settled)
+        // Another app's (version, install, schema or database file), a byte changed, a file cut short: none.
+        assertEquals(null, EngineInputSnapshot.decode(file, "another app"))
+        for (at in listOf(9, file.size / 2, file.size - 3)) {
+            val bad = file.copyOf().also { it[at] = (it[at] + 1).toByte() }
+            assertEquals("a byte changed at $at", null, EngineInputSnapshot.decode(bad, "this app"))
+        }
+        assertEquals(null, EngineInputSnapshot.decode(file.copyOf(file.size - 100), "this app"))
+        assertEquals(null, EngineInputSnapshot.decode(ByteArray(0), "this app"))
+    }
+
+    @Test
+    fun `a snapshot stands six hours from its whole read, never from a clock set back, and a mark gone back reads whole`() {
+        val read = 1_790_000_000_000L
+        assertTrue(EngineInputSnapshot.young(read, read))
+        assertTrue(EngineInputSnapshot.young(read, read + EngineInputKeeper.MAX_AGE_MS - 1))
+        assertFalse(EngineInputSnapshot.young(read, read + EngineInputKeeper.MAX_AGE_MS))
+        assertFalse(EngineInputSnapshot.young(read, read - 1))
+        // Restored, it is as old as its own whole read (below).
+        val lib = Library(Random(29)).apply { start() }
+        val key = EngineInputKeeper.Key(SimilarSource.YOUTUBE, twins = false)
+        val oldReads = Reads()
+        val old = EngineInputKeeper(oldReads)
+        old.get(lib.clock, key)
+        // Songs written after the whole read, that the snapshot holds once the old process brought them in...
+        repeat(3) { lib.addSong() }
+        lib.clock += 1_000
+        old.get(lib.clock, key)
+        val file = snapshotOf(old, oldReads)
+        val (kept, reads) = restored(file)
+        assertFalse(kept.wholeReadDue(lib.clock))
+        assertTrue(kept.wholeReadDue(kept.state()!!.readAt + EngineInputKeeper.MAX_AGE_MS + 1))
+        // ...and gone from the database it is read over (rows at the top deleted, a library put back): read whole.
+        for (id in lib.songs.takeLast(3)) {
+            exec("DELETE FROM song_artist_map WHERE songId = '$id'")
+            exec("DELETE FROM song WHERE id = '$id'")
+        }
+        assertSame("the songs gone", wholeInput(lib.clock, key, false), kept.get(lib.clock, key))
+        assertEquals(EngineInputKeeper.Read.WHOLE, kept.lastRead)
+        assertEquals(1, reads.wholeReads)
     }
 }

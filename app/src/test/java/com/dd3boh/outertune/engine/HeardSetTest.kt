@@ -69,4 +69,28 @@ class HeardSetTest {
         // A song the table no longer holds is known by its id alone, and matches no other.
         assertFalse(heard.knows("x", null, null))
     }
+
+    @Test
+    fun `with the engine's rows the set is the one made without them, a row of another title or artist read as before`() {
+        // 12 Dec 2026, his "make it FASTER": the known songs take their base titles from the kept input's rows.
+        val titles = listOf("Take Me Away (Official Audio)", "Toto - Africa", "【MV】", "Song 2 - Remastered 2011", "Plain", "Plain (Live)")
+        val artists = listOf("Someone", "Toto", null, "Blur", "Someone Else")
+        val random = kotlin.random.Random(8)
+        val known = List(200) { KnownSong("k$it", if (it % 17 == 0) null else titles.random(random), artists.random(random)) }
+        // Rows for most of them: the same title and artist, or another title, or another artist, or none at all.
+        val rows = HashMap<String, SongRow>()
+        for (k in known) when (random.nextInt(4)) {
+            0 -> rows[k.id] = SongRow(k.id, k.title ?: "x", "a", k.artistName)
+            1 -> rows[k.id] = SongRow(k.id, titles.random(random), "a", k.artistName)
+            2 -> rows[k.id] = SongRow(k.id, k.title ?: "x", "a", artists.random(random))
+            else -> {}
+        }
+        val plain = HeardSet.of(known)
+        val fromRows = HeardSet.of(known, rows)
+        assertEquals(plain.size, fromRows.size)
+        for (title in titles) for (artist in artists) for (id in listOf("k1", "k77", "new")) {
+            assertEquals("$id $title $artist", plain.knows(id, title, artist), fromRows.knows(id, title, artist))
+        }
+        for (k in known) assertEquals(plain.knowsKey("new", k.title?.let { versionKey(it, k.artistName) }), fromRows.knowsKey("new", k.title?.let { versionKey(it, k.artistName) }))
+    }
 }

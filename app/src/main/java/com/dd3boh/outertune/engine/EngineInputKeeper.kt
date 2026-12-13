@@ -25,8 +25,9 @@ import java.util.TimeZone
  * - the small parts whole: the exclusions (and the songs YouTube no longer serves), the version links, the cards seen in
  *   the last 14 days, the seeds of the last 3 hours, the part of the day.
  *
- * Read whole: the first time; under another [Key] (where similar songs come from, the files' twins switch); when the
- * files' twins changed, or one of their files can no longer play or can again (every edge to its YouTube twin points
+ * Read whole: the first time; under another [Key] (where similar songs come from, the files' twins switch); when the song
+ * or edge mark has gone back (rows deleted at the top, a database put back); when the files' twins changed, or one of
+ * their files can no longer play or can again (every edge to its YouTube twin points
  * elsewhere then); when more than [MOST_SEEDS] lists changed at once (a catch-up), or more than [MOST_PLAYED] songs were
  * played since (listens brought in at once); after [forget]; and once
  * [wholeReadDue], past [maxAgeMs], which the caller does off the build's way. Each seed's edges come in the order the
@@ -85,9 +86,13 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         fun pastSeeds(since: Long): List<PastSeeds>
     }
 
-    /** What was read, and where each part goes on from. */
-    private class Kept(
+    /**
+     * What was read, and where each part goes on from. Never changed once made: an update makes a new one, so a [State]
+     * handed out ([state]) can be written to a snapshot (EngineInputSnapshot) while builds go on.
+     */
+    class State(
         val key: Key,
+        /** When it was read whole: the [MAX_AGE_MS] rule counts from here, also for a state restored from a snapshot. */
         val readAt: Long,
         val songs: Map<String, SongRow>,
         val edges: List<Edge>,
@@ -104,7 +109,7 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
 
     /** Written under the caller's lock; read without it only to tell whether a whole read is due. */
     @Volatile
-    private var kept: Kept? = null
+    private var kept: State? = null
 
     /** How the last [get] read: for the timing lines and the tests. */
     var lastRead: Read = Read.NONE
@@ -121,6 +126,8 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         // Each mark before what it marks is read: a write landing during the read is read again next time.
         val songMark = reads.songMark()
         val edgeMark = reads.edgeMark()
+        // A mark gone back: rows at the top deleted, or the table replaced (a backup put back under a snapshot): whole.
+        if (songMark < k.songMark || edgeMark < k.edgeMark) return whole(now, key)
         val seeds = if (edgeMark > k.edgeMark) reads.seedsAfter(k.edgeMark) else emptyList()
         if (seeds.size > MOST_SEEDS) return whole(now, key)
         val (gone, exclusions) = reads.exclusions(now)
@@ -161,7 +168,7 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
                 addAll(fresh)
             }
         }
-        kept = Kept(key, k.readAt, songsNow, edges, maxOf(songMark, k.songMark), maxOf(edgeMark, k.edgeMark), flagged.keys, gone, twins, files,
+        kept = State(key, k.readAt, songsNow, edges, maxOf(songMark, k.songMark), maxOf(edgeMark, k.edgeMark), flagged.keys, gone, twins, files,
             maxOf(k.listenMark, listenMarkOf(listens)))
         lastRead = Read.UPDATED
         return assemble(now, songsNow, listens, edges, exclusions)
@@ -178,6 +185,20 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         kept = null
     }
 
+    /** What is kept now, for a snapshot that outlives the process (EngineInputSnapshot); null with nothing kept. */
+    fun state(): State? = kept
+
+    /**
+     * A state kept by an earlier process (EngineInputSnapshot) put in place, as if this keeper had read it whole at its
+     * [State.readAt] and brought it up to date since: the next [get] reads only what changed after it, by the same marks
+     * and rules, and reads whole where they say so ([MAX_AGE_MS] from its own whole read, another key, a mark gone back).
+     * The caller restores the listen log the state's listens were read through along with it (ListenLog.restore).
+     */
+    fun restore(state: State) {
+        kept = state
+        lastRead = Read.NONE
+    }
+
     /** A whole read now, kept for the next [get]: the first, or one the caller asks for off a build's way. */
     fun whole(now: Long, key: Key): EngineInput {
         // Before the read, as the marks: a song gone or back during it is read again next time.
@@ -188,7 +209,7 @@ class EngineInputKeeper(private val reads: Reads, private val maxAgeMs: Long = M
         val input = reads.whole(now, key)
         val flagged = input.songs.values.filter { it.liked || it.inLibrary || it.downloaded }.mapTo(HashSet()) { it.id }
         val files = if (key.twins) LocalTwins.files(twins) { input.songs[it]?.playable == true } else emptyMap()
-        kept = Kept(key, now, input.songs, input.edges, songMark, edgeMark, flagged, gone, twins, files, listenMarkOf(input.listens))
+        kept = State(key, now, input.songs, input.edges, songMark, edgeMark, flagged, gone, twins, files, listenMarkOf(input.listens))
         lastRead = Read.WHOLE
         return input
     }

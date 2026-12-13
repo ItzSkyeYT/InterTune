@@ -74,6 +74,25 @@ class ListenLog {
         return all
     }
 
+    /** The log as last read, whole: for a snapshot that outlives the process (EngineInputSnapshot). */
+    class State(val rows: List<ListenRow>, val top: Long, val open: Set<Long>, val settled: Mark?)
+
+    /** What was read last, to be put back by [restore] in a later process. */
+    @Synchronized
+    fun state(): State = State(rows, top, open, settled)
+
+    /**
+     * A log read by an earlier process put back: the next [read] asks the database for its [Mark] first, as after any
+     * read, so a row changed or gone since (a listen forgotten, a backup put back) reads the whole log again.
+     */
+    @Synchronized
+    fun restore(state: State) {
+        rows = state.rows
+        top = state.top
+        open = state.open
+        settled = state.settled
+    }
+
     /** Forgets everything read, so the next read reads the whole log. */
     @Synchronized
     fun clear() {

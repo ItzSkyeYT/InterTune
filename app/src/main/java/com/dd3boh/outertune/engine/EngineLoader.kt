@@ -108,7 +108,8 @@ object EngineLoader {
         private val database: MusicDatabase,
         private val listenBrainz: Boolean = Unreleased.LB_SIMILAR,
     ) : EngineInputKeeper.Reads {
-        private val log = ListenLog()
+        /** The listens as last read, kept with the input; a snapshot (EngineInputSnapshot) keeps it too. */
+        val log = ListenLog()
 
         override fun whole(now: Long, key: EngineInputKeeper.Key): EngineInput =
             load(database, now, mode = key.mode, listenBrainz = listenBrainz, localTwins = key.twins, readListens = listens(now))
@@ -214,7 +215,7 @@ object EngineLoader {
      * table it comes from changes (MusicDatabase.heardKept), since most builds come with nothing
      * changed. Blocking, on the calling thread, when it has to read.
      */
-    fun known(database: MusicDatabase): HeardSet = database.heardKept.get { HeardSet.of(database.knownSongs()) }
+    fun known(database: MusicDatabase, rows: Map<String, SongRow>? = null): HeardSet = database.heardKept.get { HeardSet.of(database.knownSongs(), rows) }
 
     /** The seeds column is a JSON array of ids; no library is needed to read one. */
     fun parseSeeds(json: String): List<String> =

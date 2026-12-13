@@ -111,6 +111,16 @@ data class SongRow(
 
     /** [versionKey] of its title and artist. */
     val versionKey: String get() = key ?: versionKeyOf(baseTitle, artistName).also { key = it }
+
+    /** Whether [baseTitle] has been worked out for this row already: a snapshot keeps it then (EngineInputSnapshot). */
+    internal val baseKnown: Boolean get() = base != null
+
+    /**
+     * This row with [baseTitle] handed over as an earlier process worked it out from the same title and artist
+     * (EngineInputSnapshot, which an app of another version never reads): a new process's first build then works out no
+     * base title again, a regex pass over every title of the library.
+     */
+    internal fun withBase(baseTitle: String): SongRow = also { base = baseTitle }
 }
 
 /** Seed to candidate, with the [Provenance] bits of the lists that hold it: YouTube's, Last.fm's or both. */

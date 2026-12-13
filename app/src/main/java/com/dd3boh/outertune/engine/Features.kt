@@ -58,6 +58,14 @@ object Features {
         val currentSessionArtists: Set<String> = stats.sessionArtists.firstOrNull() ?: emptySet()
 
         /**
+         * Every artist's positive plays of the last week and of the overplay window, added up once for the row (x_over):
+         * [of] added them up again for every song it scored (12 Dec 2026, his "make it FASTER": thousands of artists for
+         * each of the hundreds of songs a build scores), always the same sums in the same order.
+         */
+        val totalShort: Double = stats.artists.values.sumOf { it.positiveShort }
+        val totalLong: Double = stats.artists.values.sumOf { it.positiveLong }
+
+        /**
          * The version groups with a listen heard well. New to the listener is judged by the song's
          * group, not its id: a live take of a song heard well is that song, and was offered as new
          * (36 of 533 explore cards on one real history, 16 Oct 2026).
@@ -145,10 +153,8 @@ object Features {
             if (w <= 0.0) run else w * ChipPrior.fit(c.input.chip, tags) + (1 - w) * run
         }
         x[OVER] = if (art == null || art.positiveLong <= 0) 0.0 else {
-            val totalShort = c.stats.artists.values.sumOf { it.positiveShort }
-            val totalLong = c.stats.artists.values.sumOf { it.positiveLong }
-            val share7 = if (totalShort > 0) art.positiveShort / totalShort else 0.0
-            val share90 = if (totalLong > 0) art.positiveLong / totalLong else 0.0
+            val share7 = if (c.totalShort > 0) art.positiveShort / c.totalShort else 0.0
+            val share90 = if (c.totalLong > 0) art.positiveLong / c.totalLong else 0.0
             maxOf(0.0, share7 - share90)
         }
         return x

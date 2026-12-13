@@ -199,8 +199,10 @@ class HomePipelineWiringTest {
         val input = body("private suspend fun engineInput(now: Long, mode: SimilarSource? = null): EngineInput")
         assertTrue("if (Unreleased.HOME_PIPELINE) return@withLock keptInput(now, m)" in input)
         assertTrue(input.indexOf("keptInput(now, m)") < input.indexOf("engineInputCache?.takeIf"))
-        assertTrue("inputKeeper.get(now, EngineInputKeeper.Key(mode, LocalMatchWork.twins(context)))" in body("private fun keptInput("))
-        assertTrue("private val inputKeeper by lazy { EngineInputKeeper(EngineLoader.KeptReads(database)) }" in model)
+        val kept = body("private fun keptInput(")
+        assertTrue("val key = EngineInputKeeper.Key(mode, LocalMatchWork.twins(context))" in kept && "inputKeeper.get(now, key)" in kept)
+        assertTrue("private val keptReads by lazy { EngineLoader.KeptReads(database) }" in model)
+        assertTrue("private val inputKeeper by lazy { EngineInputKeeper(keptReads) }" in model)
         val pull = body("fun pullToRefresh(")
         val pipelineBranch = pull.substringAfter("if (Unreleased.HOME_PIPELINE) {").substringBefore("}")
         assertFalse("engineInputCache" in pipelineBranch)
@@ -274,5 +276,59 @@ class HomePipelineWiringTest {
         val wait = "homeNow?.runner?.let { runner -> withTimeoutOrNull(QUICK_PICKS_FIRST_MS) { runner.state(HomeKeys.QUICK_PICKS).first { !it.loading } } }"
         assertTrue(wait in discover)
         assertTrue(discover.indexOf(wait) < discover.indexOf("buildDiscoverRow(pull)"))
+    }
+
+    @Test
+    fun `a new process goes on from the last one's kept input and row built ahead, by the same rules`() {
+        // 12 Dec 2026, his "make it FASTER". The snapshot (EngineInputSnapshot): looked for once a process, under the input's
+        // lock, before its first read of the input, ahead of the row and at a build alike; written after a whole read only,
+        // and not where the battery is spared.
+        val kept = body("private fun keptInput(")
+        assertTrue(kept.indexOf("restoreSnapshot(now, key)") in 0 until kept.indexOf("inputKeeper.get(now, "))
+        assertTrue("if (inputKeeper.lastRead == EngineInputKeeper.Read.WHOLE) keepSnapshot()" in kept)
+        val ahead = body("private fun readInputAhead(")
+        assertTrue(ahead.indexOf("engineInputLock.withLock {") < ahead.indexOf("restoreSnapshot(now, key)"))
+        assertTrue(ahead.indexOf("restoreSnapshot(now, key)") < ahead.indexOf("inputKeeper.whole(now, key)"))
+        assertTrue(ahead.indexOf("inputKeeper.whole(now, key)") < ahead.lastIndexOf("keepSnapshot()"))
+        val restore = body("private fun restoreSnapshot(")
+        assertTrue("if (snapshotLooked || inputKeeper.state() != null) return false" in restore)
+        assertTrue("snap.keeper.key != key" in restore)
+        assertTrue("EngineInputSnapshot.young(snap.keeper.readAt, now)" in restore)
+        assertTrue(restore.indexOf("keptReads.log.restore(snap.log)") in 0 until restore.indexOf("inputKeeper.restore(snap.keeper)"))
+        assertTrue("if (!aheadAllowed()) return" in body("private fun keepSnapshot("))
+        // Whose the files are: the app's version and install, its database's schema and file.
+        val identity = model.substringAfter("private val keptIdentity by lazy {").substringBefore("\n}")
+        for (part in listOf("lastUpdateTime", "BuildConfig.VERSION_CODE", "MUSIC_DATABASE_VERSION", "st_ino")) assertTrue(part, part in identity)
+        // The row built ahead (NextRowFile): kept after its build; offered once a process, after the very row it followed;
+        // taken by NextRow's rules at the pull (takeAhead, as for one built in this process); checked again once Home has
+        // settled, and built anew when it no longer stands.
+        val build = body("private fun buildAhead(")
+        assertTrue("NextRowFile.write(engineKeptDir, NextRowFile.Saved(keptIdentity, after.cards.map { it.songId }, after.seeds, now, under, stamp, row, weights))" in build)
+        assertTrue(build.indexOf("keptAhead(after)") in 0 until build.indexOf("val made = Ahead(after)"))
+        assertTrue("at = kept.at; under = kept.under; stamp = kept.stamp; building = true" in build)
+        assertTrue("NextRow.stands(held.after, lastEngineRow, held.under, underNow(mode), held.stamp, NextRow.stampOf(input), input.now - held.at)" in build)
+        assertTrue("if (!stands && ahead === held) buildAhead()" in build)
+        val keptAhead = body("private fun keptAhead(")
+        assertTrue("if (keptAheadLooked) return null" in keptAhead)
+        assertTrue("if (NextRowFile.followed(saved, after)) return saved" in keptAhead)
+        // Taken or let go, it is used up.
+        assertTrue("withContext(Dispatchers.IO) { NextRowFile.delete(engineKeptDir) }" in body("private suspend fun takeAhead("))
+    }
+
+    @Test
+    fun `a pull's learning run goes on beside its input, a row built at the pull waits for it, and so does the next built ahead`() {
+        // 12 Dec 2026, his "make it FASTER": a row built ahead was built with the weights it had, so its pull shows it
+        // without waiting for the learning run; a pull that builds its own row waits for it, as every build did before.
+        val build = body("private suspend fun buildEngineRow(force: Boolean): List<Song>")
+        assertTrue("val pullLearning = if (Unreleased.HOME_PIPELINE && force) viewModelScope.async(Dispatchers.Default) {" in build)
+        assertTrue("if (pullLearning != null && builtAhead == null) {" in build)
+        val taken = build.indexOf("val builtAhead = ")
+        val waited = build.indexOf("pullLearning.await()")
+        assertTrue(taken in 0 until waited)
+        assertTrue(waited < build.indexOf("EngineRow.build("))
+        // Every other build learns first, as before.
+        assertTrue(build.indexOf("runCatching { learning.run(now) }") < build.indexOf("ensureActive()"))
+        val ahead = body("private fun buildAhead(")
+        assertTrue(ahead.indexOf("learningAfterPull?.await()") in 0 until ahead.indexOf("learning.weights()"))
     }
 }
