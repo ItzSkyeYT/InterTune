@@ -240,7 +240,7 @@ class LyricsWordsTest {
     @Test
     fun `only the debug app has the looks, and they have no words of their own`() {
         val flag = Regex("""val LYRICS_WORDS_LOOKS = (.+)""").find(code("constants/Unreleased.kt"))?.groupValues?.get(1)?.trim()
-        assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag)
+        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", flag)
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" }
             .filter { Regex("""Unreleased\.LYRICS_WORDS_LOOKS\b""").containsMatchIn(code(it.relativeTo(sources).path)) }
@@ -253,7 +253,7 @@ class LyricsWordsTest {
         // The choice is read behind the flag, its row is a debug build's, and so is the trial's way in.
         val lyrics = code("ui/component/Lyrics.kt")
         assertTrue(lyrics.contains("val wordsLook = if (Unreleased.LYRICS_WORDS_LOOKS) LyricsWordsLook.of(wordsLookStored) else null"))
-        assertTrue(code("ui/screens/settings/fragments/DeveloperFrag.kt").contains("if (BuildConfig.DEBUG && Unreleased.LYRICS_WORDS_LOOKS) {\n            LyricsWordsLookRow()"))
+        assertTrue(code("ui/screens/settings/fragments/DeveloperFrag.kt").contains("if (BuildConfig.DEV_BUILD && Unreleased.LYRICS_WORDS_LOOKS) {\n            LyricsWordsLookRow()"))
         assertTrue(code("MainActivity.kt").contains("if (Unreleased.LYRICS_WORDS_LOOKS) setLyricsWordsTrial(intent)"))
         // The stored choice is read nowhere else, so nothing but the flag's readers can act on it.
         val keyReaders = sources.walkTopDown()

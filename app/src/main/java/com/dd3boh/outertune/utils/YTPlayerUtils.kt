@@ -2685,8 +2685,8 @@ object YTPlayerUtils {
         return if (answeredWithout) LoudnessResult.Unavailable else LoudnessResult.Failed(lastError)
     }
 
-    /** Prints what YouTube offered and what was taken. Debug only; four tiers, three outcomes. */
-    private val TRACE_FORMATS = com.dd3boh.outertune.BuildConfig.DEBUG
+    /** Prints what YouTube offered and what was taken, in the debug app and the Preview (their run logs keep it). */
+    private val TRACE_FORMATS = com.dd3boh.outertune.BuildConfig.DEV_BUILD
 
     private fun findFormat(
         playerResponse: PlayerResponse,

@@ -197,7 +197,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
 
         Spacer(Modifier.height(20.dp))
 
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             HistoryAddressCheckRow()
             PremiumCheckRow()
             // Faults made on purpose, to see the player keep the music going: see FaultInjection.
@@ -312,13 +312,13 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                 onCheckedChange = onEveryDirectRefusedChange,
             )
         }
-        if (BuildConfig.DEBUG && Unreleased.AUTOMIX) {
+        if (BuildConfig.DEV_BUILD && Unreleased.AUTOMIX) {
             AutomixStyleRow()
         }
-        if (BuildConfig.DEBUG && Unreleased.LYRICS_BLUR) {
+        if (BuildConfig.DEV_BUILD && Unreleased.LYRICS_BLUR) {
             LyricsBlurRow()
         }
-        if (BuildConfig.DEBUG && Unreleased.LYRICS_WORDS_LOOKS) {
+        if (BuildConfig.DEV_BUILD && Unreleased.LYRICS_WORDS_LOOKS) {
             LyricsWordsLookRow()
         }
 

@@ -260,7 +260,7 @@ class ListenBrainzRecsTest {
 
     @Test
     fun `nothing is asked, kept or drawn without the flag, a debug one`() {
-        assertTrue("val LB_RECS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"" in code("constants/Unreleased.kt"))
+        assertTrue("val LB_RECS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in code("constants/Unreleased.kt"))
         val recs = code("listenbrainz/ListenBrainzRecs.kt")
         assertTrue(recs.substringAfter("fun refresh() {").trimStart().startsWith("if (!Unreleased.LB_RECS) return"))
         assertTrue("if (Unreleased.LB_RECS) scope.launch {" in recs)

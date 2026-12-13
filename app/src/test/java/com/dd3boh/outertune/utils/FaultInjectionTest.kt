@@ -44,7 +44,7 @@ class FaultInjectionTest {
 
     @Test
     fun `the switch is the build's own debug flag`() {
-        assertTrue(source("utils/FaultInjection.kt").contains("internal var enabled: Boolean = BuildConfig.DEBUG"))
+        assertTrue(source("utils/FaultInjection.kt").contains("internal var enabled: Boolean = BuildConfig.DEV_BUILD"))
     }
 
     @Test
@@ -62,7 +62,7 @@ class FaultInjectionTest {
     fun `the developer options' row is in a debug build only`() {
         val frag = source("ui/screens/settings/fragments/DeveloperFrag.kt")
         val row = frag.indexOf("FaultInjection.Mode.entries")
-        val guard = frag.lastIndexOf("if (BuildConfig.DEBUG) {", row)
+        val guard = frag.lastIndexOf("if (BuildConfig.DEV_BUILD) {", row)
         assertTrue(row > 0 && guard > 0)
         assertFalse("the guard is closed before the row", frag.substring(guard, row).contains("\n        }\n"))
     }

@@ -30,11 +30,11 @@ object CastLinks {
                 device, scope, sockets,
                 bindUdp = { socket -> network?.bindSocket(socket) },
                 userAgent = "${sender.appName}/${sender.appVersion}",
-                audit = BuildConfig.DEBUG,
+                audit = BuildConfig.DEV_BUILD,
                 sound = sound,
                 // The debug app alone answers a speaker from any address, for the emulator's NAT. Not the
-                // Preview, which is debuggable too: it is the release's trial and answers only the speaker.
-                anyAddress = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug",
+                // Preview, which has DEV_BUILD too: it is the release's trial and answers only the speaker.
+                anyAddress = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug",
             )
         }
     }

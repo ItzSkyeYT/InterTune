@@ -35,7 +35,7 @@ class RefusalSaysWhyTest {
         val flags = code(File(sources, "constants/Unreleased.kt").readText())
         assertTrue(
             "REFUSALS_SAY_WHY is not written as the debug app's own",
-            Regex("""^\s*val REFUSALS_SAY_WHY = BuildConfig\.DEBUG && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(flags),
+            Regex("""^\s*val REFUSALS_SAY_WHY = BuildConfig\.DEV_BUILD && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(flags),
         )
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" }

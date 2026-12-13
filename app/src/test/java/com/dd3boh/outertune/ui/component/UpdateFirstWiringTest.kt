@@ -28,7 +28,7 @@ class UpdateFirstWiringTest {
     @Test
     fun `the flag is the debug app's alone, and read on the two report pages and Home`() {
         assertTrue(
-            Regex("""^\s*val UPDATE_FIRST = BuildConfig\.DEBUG && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE)
+            Regex("""^\s*val UPDATE_FIRST = BuildConfig\.DEV_BUILD && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE)
                 .containsMatchIn(read("constants/Unreleased.kt")),
         )
         val readers = sources.walkTopDown()

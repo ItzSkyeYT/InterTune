@@ -73,13 +73,15 @@ class BaselineProfileTest {
     }
 
     @Test
-    fun `the release carries the profile where Android 15 reads it at the install`() {
+    fun `the release and the Preview carry the profile where Android 15 reads it at the install`() {
         val build = File("build.gradle.kts").readText()
         // assets/art-profile/baseline.prof, from the dex metadata AGP writes for Android 12 and later (format 015).
         assertTrue(build.contains("""resolve("art-profile")"""))
         assertTrue(build.contains("""map.getProperty("31")"""))
         assertTrue(build.contains("""variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)"""))
-        assertTrue(build.contains("""onVariants(selector().withBuildType("release"))"""))
+        // The Preview too since it is not debuggable (12 Dec 2026), unless built debuggable (AGP has no profile for one).
+        assertTrue(build.contains("""for (type in if (debuggablePreview) listOf("release") else listOf("release", "preview")) {"""))
+        assertTrue(build.contains("""onVariants(selector().withBuildType(type)) { variant ->"""))
     }
 
     @Test
