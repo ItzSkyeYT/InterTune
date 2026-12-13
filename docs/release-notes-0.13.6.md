@@ -17,6 +17,7 @@ This update fixes search, playlists, lyrics and a few crashes, and lets you choo
 - A search could leave out its top result, the very song you searched for, and show one of its extras in its place.
 - A song only Premium members can play no longer slows down the songs after it (#420).
 - Casting to some TVs stopped at once; InterTune now sends the song in a format the TV takes (#423).
+- Android Auto played nothing in the car when Let other apps play at the same time was on.
 - Song recognition could close the app when Android refused to let it listen (#424).
 - A play press from headphones or the widget with the app closed could close it.
 - Signing in to Last.fm or YouTube could close the app when the phone's web view stopped.
