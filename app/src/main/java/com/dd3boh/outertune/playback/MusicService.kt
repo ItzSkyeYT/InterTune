@@ -790,13 +790,38 @@ class MusicService : MediaLibraryService(),
 
     /** Whether a car is showing the player: its row of buttons is then laid out for a driver. */
     private var inCar = false
+
+    /**
+     * Whether Android Auto or a car's own system is connected, in every build: a car plays only the app that holds audio
+     * focus, so while one is the player takes it, whatever Let other apps play at the same time says ([applyAudioFocus]).
+     */
+    private var carConnected = false
+
+    /** Let other apps play at the same time (ShareAudioFocusKey), as last read. */
+    private var sharesFocus = false
     private val carType by lazy { androidx.car.app.connection.CarConnection(this).type }
     private val carWatch = androidx.lifecycle.Observer<Int> { type ->
         val now = type != androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED
-        if (now != inCar) {
-            inCar = now
+        if (now != carConnected) {
+            carConnected = now
+            if (::exoPlayer.isInitialized) applyAudioFocus()
+        }
+        // The driver's row of buttons is the held-back car rework's alone.
+        val shown = Unreleased.AUTO_REWORK && now
+        if (shown != inCar) {
+            inCar = shown
             if (::mediaSession.isInitialized) updateNotification()
         }
+    }
+
+    /**
+     * Audio focus as Let other apps play at the same time asks ([sharesFocus]), except while a car is connected: Android
+     * Auto sends the car only the sound of the app holding focus, and with the setting on a 0.13.5 user's car stayed silent
+     * while the phone said it played (mail of 13 Dec 2026). Shown on the desktop head unit: without focus the car never got
+     * an audio stream, with it the head unit's "Audio start". The same attributes, so only the flag flips: no gap.
+     */
+    private fun applyAudioFocus() {
+        exoPlayer.setAudioAttributes(musicAudioAttributes, !sharesFocus || carConnected)
     }
 
     // Player components
@@ -1577,8 +1602,8 @@ class MusicService : MediaLibraryService(),
                 // has to, because the player is built once per service and the service outlives
                 // every visit to the settings screen: it is created when the interface starts and
                 // then held up by its own MediaController, so nothing short of the process dying
-                // ever builds another one.
-                !dataStore.get(ShareAudioFocusKey, false)
+                // ever builds another one. No car is known yet: the car watch below takes focus if one is.
+                !dataStore.get(ShareAudioFocusKey, false).also { sharesFocus = it }
             )
             .setSeekBackIncrementMs(5000)
             .setSeekForwardIncrementMs(5000)
@@ -1793,8 +1818,9 @@ class MusicService : MediaLibraryService(),
             .build()
         leftSession = WeakReference(mediaSession)
 
-        // In a car the player's row of buttons is laid out for a driver (MediaControlButtons.CAR).
-        if (Unreleased.AUTO_REWORK) carType.observeForever(carWatch)
+        // In a car the player takes audio focus, in every build (applyAudioFocus), and with the car rework its row of
+        // buttons is laid out for a driver (MediaControlButtons.CAR).
+        carType.observeForever(carWatch)
 
         activePlayer.repeatMode = dataStore.get(RepeatModeKey, REPEAT_MODE_OFF)
 
@@ -2322,7 +2348,8 @@ class MusicService : MediaLibraryService(),
                 .distinctUntilChanged()
                 .collectLatest(scope) { share ->
                     withContext(Dispatchers.Main) {
-                        exoPlayer.setAudioAttributes(musicAudioAttributes, !share)
+                        sharesFocus = share
+                        applyAudioFocus()
                     }
                 }
 
@@ -8359,7 +8386,7 @@ class MusicService : MediaLibraryService(),
         castSession?.release()
         castSession = null
         automix?.release()
-        if (Unreleased.AUTO_REWORK) carType.removeObserver(carWatch)
+        carType.removeObserver(carWatch)
         headTracking.stop(glideHome = false)
         proximityVolume.stop()
         isRunning = false
