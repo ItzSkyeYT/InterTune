@@ -32,7 +32,7 @@ class SupportTest {
         // Ko-fi first, the big button, then GitHub Sponsors beside it (his ask of 21 Nov 2026), on his own account's page.
         assertEquals(listOf("https://ko-fi.com/intertune", "https://github.com/sponsors/ItzSkyeYT"), today.donate.map { it.url })
         assertEquals(listOf("Ko-fi", "GitHub Sponsors"), today.donate.map { it.name })
-        assertEquals(listOf("https://discord.gg/68jmqhMjXk"), today.community.map { it.url })
+        assertEquals(listOf("https://discord.gg/68jmqhMjXk", "https://www.instagram.com/intertune.official/"), today.community.map { it.url })
         // Each in the app's own words while it is the one it is today.
         assertTrue(dialog.contains("AddressBook.isNamed(way, AddressBook.KO_FI) -> stringResource(R.string.support_kofi)"))
         assertTrue(dialog.contains("AddressBook.isNamed(way, AddressBook.GITHUB_SPONSORS) -> stringResource(R.string.support_github)"))

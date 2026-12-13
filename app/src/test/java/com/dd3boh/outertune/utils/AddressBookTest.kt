@@ -82,7 +82,7 @@ class AddressBookTest {
         assertEquals("https://intertune.app/together/", today.room)
         assertEquals("https://hosted.weblate.org/engage/intertune/", today.translate)
         assertEquals("intertune.dev@gmail.com", today.mail)
-        assertEquals(listOf(NamedAddress("Discord", "https://discord.gg/68jmqhMjXk")), today.community)
+        assertEquals(listOf(NamedAddress("Discord", "https://discord.gg/68jmqhMjXk"), NamedAddress("Instagram", "https://www.instagram.com/intertune.official/")), today.community)
         assertEquals(
             listOf(NamedAddress("Ko-fi", "https://ko-fi.com/intertune"), NamedAddress("GitHub Sponsors", "https://github.com/sponsors/ItzSkyeYT")),
             today.donate,
