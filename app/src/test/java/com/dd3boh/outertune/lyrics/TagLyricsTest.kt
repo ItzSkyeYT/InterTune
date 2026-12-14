@@ -42,7 +42,7 @@ class TagLyricsTest {
 
     @Test
     fun `timed ones in a tag are read as timed lyrics`() {
-        val read = LrcUtils.parseLyrics(TagLyrics.pick(tags("LYRICS" to timed))!!, null, LrcUtils.LrcParserOptions(trim = true, multiLine = true, errorText = null), null)
+        val read = LrcUtils.parseLyrics(TagLyrics.pick(tags("LYRICS" to timed))!!, null, LrcUtils.LrcParserOptions(trim = true, multiLine = true, errorText = null), LrcUtils.LyricFormat.LRC)
         assertTrue("$read", read is SemanticLyrics.SyncedLyrics)
         assertEquals(listOf(1_000uL, 3_500uL), (read as SemanticLyrics.SyncedLyrics).text.map { it.start })
     }
