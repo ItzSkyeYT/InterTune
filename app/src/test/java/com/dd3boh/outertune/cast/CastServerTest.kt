@@ -608,9 +608,9 @@ class CastServerTest {
             FakeSource("a" to FakeSong(100_000, gate = gate)), loopback, { true }, maxConnections = 1, maxPerPeer = 100,
         ).also { servers += it; it.start() }
         val held = get(server.url("a"))
-        // Each is refused and then waited on for a moment, since it never closes; twelve of them one
-        // after another took the accept loop three seconds.
-        val silent = List(12) { Socket("127.0.0.1", server.boundPort) }
+        // Each is refused and then waited on for a quarter of a second, since it never closes: one after another, these
+        // would take the accept loop ten seconds. Far from what is allowed below, which a busy machine needs some of.
+        val silent = List(40) { Socket("127.0.0.1", server.boundPort) }
         try {
             Thread.sleep(200)
             gate.countDown()
@@ -623,7 +623,7 @@ class CastServerTest {
             }
             val elapsedMs = (System.nanoTime() - started) / 1_000_000
             assertEquals(200, code)
-            assertTrue("answered after $elapsedMs ms", elapsedMs < 1_500)
+            assertTrue("answered after $elapsedMs ms", elapsedMs < 4_000)
         } finally {
             silent.forEach { runCatching { it.close() } }
         }
