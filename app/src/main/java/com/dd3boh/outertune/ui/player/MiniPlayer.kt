@@ -9,6 +9,9 @@
 
 package com.dd3boh.outertune.ui.player
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.em
 import com.dd3boh.outertune.ui.utils.LocalPlainDock
 import com.dd3boh.outertune.ui.utils.plainPanel
 import androidx.compose.animation.fadeIn
@@ -350,23 +353,58 @@ fun MiniMediaInfo(
             // direction a title written the other way lost its first letter where it was cut
             // short: "nstant Crush (feat.…" in the Arabic app. The column keeps it on its side.
             val ownDirection = LocalTextStyle.current.copy(textDirection = TextDirection.Content)
-            Text(
-                text = mediaMetadata.title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = ownDirection,
-            )
-            Text(
-                text = mediaMetadata.artists.joinToString { it.name },
-                color = MaterialTheme.colorScheme.secondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = ownDirection,
-            )
+            // The bar's height is fixed. At the phone's largest text the artist's line was cut in half under the title
+            // (14 Dec 2026): there the two lines stand closer and stop growing where both still show whole. At any size
+            // they fit at, they are as they always were.
+            val density = LocalDensity.current
+            val lines = MiniPlayerLines.of(density.fontScale, with(density) { ownDirection.lineHeight.takeIf { it.isSp }?.toDp()?.value })
+            CompositionLocalProvider(LocalDensity provides if (lines.scale == null) density else Density(density.density, lines.scale)) {
+                val style = if (lines.scale == null) ownDirection else ownDirection.copy(lineHeight = MiniPlayerLines.TIGHT.em)
+                Text(
+                    text = mediaMetadata.title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = style,
+                )
+                Text(
+                    text = mediaMetadata.artists.joinToString { it.name },
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = style,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The size of the mini player's two lines, title and artist, in a bar of a fixed height ([MiniPlayerHeight]).
+ *
+ * @param scale the text size they are drawn at instead of the phone's, with lines [TIGHT] high; null where the two lines
+ *   fit as they are, which is every size but the largest ones.
+ */
+internal data class MiniPlayerLines(val scale: Float?) {
+    companion object {
+        /** A line's height when the two stand close, in its own letters' size: room for accents above and tails below. */
+        const val TIGHT = 1.2f
+
+        /** The title's and the artist's sizes together, in sp. */
+        private const val BOTH_SP = 16f + 12f
+
+        /** The bar's height without the line of progress at its foot, in dp. */
+        val ROOM = MiniPlayerHeight.value - 2f
+
+        /** For the phone's text size [fontScale] and a line's height as the theme has it there, [lineDp] (null: it has none). */
+        fun of(fontScale: Float, lineDp: Float?): MiniPlayerLines {
+            val needed = 2 * (lineDp ?: (BOTH_SP / 2 * fontScale * 1.5f))
+            // As much over as never showed: the bar's height itself, which the lines are centred in.
+            if (needed <= MiniPlayerHeight.value + 2f) return MiniPlayerLines(null)
+            return MiniPlayerLines(minOf(fontScale, ROOM / (BOTH_SP * TIGHT)))
         }
     }
 }
