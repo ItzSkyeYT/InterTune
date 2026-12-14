@@ -38,7 +38,7 @@ class LyricsTranslateRulesTest {
     @Test
     fun `the flag is the debug app's alone`() {
         val flag = Regex("""^\s*val LYRICS_TRANSLATE = (.+?)\s*$""", RegexOption.MULTILINE).find(codeAt("constants/Unreleased.kt"))
-        assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
+        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
     }
 
     @Test
@@ -61,7 +61,7 @@ class LyricsTranslateRulesTest {
     @Test
     fun `Latin letters as they are said have a flag of their own, the debug app's, read by the lyrics view alone`() {
         val flag = Regex("""^\s*val LYRICS_LATIN_AS_SAID = (.+?)\s*$""", RegexOption.MULTILINE).find(codeAt("constants/Unreleased.kt"))
-        assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
+        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
         val readers = kotlinFiles(sources)
             .filter { it.name != "Unreleased.kt" && Regex("""Unreleased\.LYRICS_LATIN_AS_SAID\b""").containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(sources).path }
@@ -194,7 +194,7 @@ class LyricsTranslateRulesTest {
                 .associate { it.groupValues[1] to (it.groupValues[3] to ("translatable=\"false\"" in it.groupValues[2])) }
         val english = texts("values")
         val french = texts("values-fr")
-        assertEquals(34, english.size)
+        assertEquals(35, english.size)
         assertEquals(english.keys, french.keys)
         for ((name, text) in english + french.mapKeys { "fr:" + it.key }) {
             assertTrue("$name is open to translators", text.second)

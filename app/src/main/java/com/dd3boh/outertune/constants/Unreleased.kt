@@ -1231,7 +1231,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_TRANSLATE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_TRANSLATE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Show in Latin letters writes Japanese and Korean closer to how they are sung (Zahir's request of 7 Dec 2026 on
@@ -1243,7 +1243,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_LATIN_AS_SAID = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_LATIN_AS_SAID = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
