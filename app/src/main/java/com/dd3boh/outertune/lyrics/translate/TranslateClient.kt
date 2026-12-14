@@ -50,7 +50,9 @@ class TranslateClient(private val http: OkHttpClient) {
             if (checked is Answer.Failed) return checked
         }
         return when (val answer = text(get("$address/models", key), "Models", failureOf)) {
-            is Answer.Ok -> TranslateProviders.modelsOf(answer.value)?.let { Answer.Ok(it) }
+            is Answer.Ok -> TranslateProviders.modelsOf(answer.value)
+                // The others it lists want a key, which nobody was asked for.
+                ?.let { listed -> Answer.Ok(if (provider?.keyless == true) listed.filter(TranslateProviders::freeModel) else listed) }
                 ?: if (provider == null) Answer.Ok(null) else Answer.Failed(TranslateFailure.SETUP, 200)
             is Answer.Failed -> if (provider == null && answer.status == 404) Answer.Ok(null) else answer
         }
@@ -64,7 +66,7 @@ class TranslateClient(private val http: OkHttpClient) {
         val request = try {
             Request.Builder()
                 .url("$address/chat/completions")
-                .header("Authorization", "Bearer $key")
+                .withKey(key)
                 .post(body.toRequestBody(JSON))
                 .build()
         } catch (_: IllegalArgumentException) {
@@ -77,8 +79,12 @@ class TranslateClient(private val http: OkHttpClient) {
         }
     }
 
+    /** The key in its header, and no header at all for a provider that needs none ([TranslateProviders.NO_KEY]). */
+    private fun Request.Builder.withKey(key: String): Request.Builder =
+        if (key == TranslateProviders.NO_KEY) this else header("Authorization", "Bearer $key")
+
     private fun get(url: String, key: String): Request? = try {
-        Request.Builder().url(url).header("Authorization", "Bearer $key").get().build()
+        Request.Builder().url(url).withKey(key).get().build()
     } catch (_: IllegalArgumentException) {
         null
     }

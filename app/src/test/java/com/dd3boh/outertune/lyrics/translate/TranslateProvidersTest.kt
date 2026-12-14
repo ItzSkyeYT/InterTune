@@ -25,6 +25,7 @@ class TranslateProvidersTest {
                 "groq" to "https://api.groq.com/openai/v1",
                 "mistral" to "https://api.mistral.ai/v1",
                 "deepseek" to "https://api.deepseek.com",
+                "kilo" to "https://ai-gateway.kilo.ai/api/v1",
             ),
             TranslateProviders.PRESETS.map { it.id to it.address },
         )
@@ -38,6 +39,9 @@ class TranslateProvidersTest {
         assertEquals(listOf("gemini"), TranslateProviders.PRESETS.filter { it.badKeyIs400 }.map { it.id })
         // OpenRouter's errors page: 403 is its moderation flagging the words of one request.
         assertEquals(listOf("openrouter"), TranslateProviders.PRESETS.filter { it.flagsWith403 }.map { it.id })
+        // Kilo alone needs no key, and is never the one picked when nothing is: the first is (LyricsTranslateProviderDialog).
+        assertEquals(listOf("kilo"), TranslateProviders.PRESETS.filter { it.keyless }.map { it.id })
+        assertFalse(TranslateProviders.PRESETS.first().keyless)
         assertNull(TranslateProviders.byId(TranslateProviders.OTHER))
     }
 

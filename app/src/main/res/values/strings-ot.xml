@@ -3607,15 +3607,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
     <!-- Translate lyrics (Unreleased.LYRICS_TRANSLATE): its switch and rows in Settings > Lyrics, the AI provider dialog, the lyrics view's button, menu entry and notes. Held from translators until he has read them, French beside them. -->
     <string name="lyrics_translate" translatable="false">Translate lyrics</string>
-    <string name="lyrics_translate_explain" translatable="false">Adds a translation under each line, done by an AI with your own key. The lyrics, title and artist go to the provider you pick, and translations stay on your phone.</string>
+    <string name="lyrics_translate_explain" translatable="false">Adds a translation under each line, done by the AI you pick. The lyrics, title and artist go to it, and translations stay on your phone.</string>
     <string name="lyrics_translate_provider" translatable="false">AI provider</string>
     <string name="lyrics_translate_not_set" translatable="false">Not set</string>
     <string name="lyrics_translate_to" translatable="false">Translate to</string>
     <string name="lyrics_translate_like_app" translatable="false">%1$s, like the app</string>
-    <string name="lyrics_translate_dialog_body" translatable="false">Pick a provider and paste a key from your account. Any OpenAI-compatible address works too.</string>
+    <string name="lyrics_translate_dialog_body" translatable="false">Pick a provider. Most need a key from your account, Kilo\'s free models don\'t. Any OpenAI-compatible address works too.</string>
     <string name="lyrics_translate_other" translatable="false">Other address</string>
     <string name="lyrics_translate_address" translatable="false">Address</string>
     <string name="lyrics_translate_key" translatable="false">Key</string>
+    <string name="lyrics_translate_no_key" translatable="false">No key needed. These free models may keep the lyrics you send.</string>
     <string name="lyrics_translate_get_key" translatable="false">Get a key</string>
     <string name="lyrics_translate_connect" translatable="false">Connect</string>
     <string name="lyrics_translate_model" translatable="false">Model</string>

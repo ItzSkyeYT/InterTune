@@ -25,6 +25,8 @@ import java.util.Locale
  *   to a translation is the model's: Connect has taken the key by then.
  * @param flagsWith403 it turns one request down with 403 when its moderation flags the words (OpenRouter's errors
  *   page): those lyrics' alone, where a 403 from the others is the key's.
+ * @param keyless it answers with no key, for its free models alone (Kilo's): the dialog asks for none, lists only those
+ *   ([TranslateProviders.freeModel]) and says that they may keep what they are sent.
  * @param suggested the model picked after Connect, the first of these the provider lists: quick, cheap ones that
  *   translate well. Any other is a tap away in the list.
  */
@@ -36,6 +38,7 @@ data class TranslateProvider(
     val keyCheck: String? = null,
     val badKeyIs400: Boolean = false,
     val flagsWith403: Boolean = false,
+    val keyless: Boolean = false,
     val suggested: List<String> = emptyList(),
 )
 
@@ -94,7 +97,24 @@ object TranslateProviders {
             keyPage = "https://platform.deepseek.com/api_keys",
             suggested = listOf("deepseek-chat"),
         ),
+        // Last, and never picked for anybody (his yes of 14 Dec 2026): its free models need no key, 200 requests an hour
+        // for each address (kilo.ai/docs/gateway/authentication), but some keep what they are sent and use it
+        // (its models-and-providers page), which the dialog says. The router among them first: the list changes.
+        TranslateProvider(
+            id = "kilo",
+            name = "Kilo (free, no key)",
+            address = "https://ai-gateway.kilo.ai/api/v1",
+            keyPage = "https://kilo.ai/gateway",
+            keyless = true,
+            suggested = listOf("kilo-auto/free"),
+        ),
     )
+
+    /** Kept in a key's place for a provider that needs none ([TranslateProvider.keyless]), and never sent (TranslateClient). */
+    const val NO_KEY = "no key"
+
+    /** Whether [model] answers with no key: the ones a keyless provider marks free, and its router over them. */
+    fun freeModel(model: String): Boolean = model.endsWith(":free") || model == "kilo-auto/free"
 
     fun byId(id: String): TranslateProvider? = PRESETS.firstOrNull { it.id == id }
 

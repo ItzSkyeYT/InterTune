@@ -68,6 +68,24 @@ class TranslateClientTest {
     }
 
     @Test
+    fun `Kilo is asked with no key at all, and only its free models are offered`() = runBlocking {
+        val kilo = TranslateProviders.byId("kilo")!!
+        val provider = Provider { request ->
+            200 to if (request.url.encodedPath.endsWith("/models")) {
+                """{"data":[{"id":"anthropic/claude-sonnet-4.6"},{"id":"kilo-auto/free"},{"id":"kilo-auto/frontier"},{"id":"meta/muse-ember-1.1:free"}]}"""
+            } else chat
+        }
+        val listed = client(provider).models(kilo.address, TranslateProviders.NO_KEY, kilo)
+        assertEquals(TranslateClient.Answer.Ok(listOf("kilo-auto/free", "meta/muse-ember-1.1:free")), listed)
+        assertEquals("kilo-auto/free", TranslateProviders.suggestedModel(kilo, listOf("kilo-auto/free", "meta/muse-ember-1.1:free")))
+        val body = LyricsTranslation.body("kilo-auto/free", listOf("Hello"), "French", "Song", "Someone")
+        assertEquals(TranslateClient.Answer.Ok("1: Bonjour"), client(provider).translate(kilo.address, TranslateProviders.NO_KEY, body, kilo))
+        // The words kept in the key's place are never sent as one.
+        assertEquals(2, provider.asked.size)
+        for (request in provider.asked) assertEquals(null, request.header("Authorization"))
+    }
+
+    @Test
     fun `a key turned down is said by its status, and the provider's words, which repeat the key, go nowhere`() = runBlocking {
         val provider = Provider { 401 to """{"error":{"message":"Incorrect API key provided: sk-test-****6789."}}""" }
         val answer = client(provider).translate("https://api.openai.com/v1", key, "{}", TranslateProviders.byId("openai"))

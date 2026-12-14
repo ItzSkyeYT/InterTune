@@ -195,6 +195,7 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
     var headed by remember { mutableStateOf("") }
 
     val preset = TranslateProviders.byId(provider)
+    val keyless = preset?.keyless == true
     // The key kept is used when none is typed, for the provider and address it was saved with.
     val keptApplies = keySet && provider == savedProvider &&
         (provider != TranslateProviders.OTHER || TranslateProviders.addressOf(provider, address) == savedAddress)
@@ -212,7 +213,7 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
                 return
             }
         }
-        val typed = typedKey.trim().takeIf { it.isNotEmpty() }
+        val typed = if (keyless) TranslateProviders.NO_KEY else typedKey.trim().takeIf { it.isNotEmpty() }
         if (typed == null && !keptApplies) return
         checking = true
         problem = null
@@ -288,7 +289,7 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
             )
         },
-        buttonsStart = if (listed == null && preset != null) {
+        buttonsStart = if (listed == null && preset != null && !keyless) {
             // A phone with no browser has nothing to open it with: runCatching, as the app's other links.
             { TextButton(onClick = { runCatching { uriHandler.openUri(preset.keyPage) } }) { Text(stringResource(R.string.lyrics_translate_get_key)) } }
         } else null,
@@ -302,7 +303,7 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
             if (listed == null) {
                 TextButton(
                     onClick = ::connect,
-                    enabled = !checking && (typedKey.isNotBlank() || keptApplies) &&
+                    enabled = !checking && (keyless || typedKey.isNotBlank() || keptApplies) &&
                         (preset != null || address.isNotBlank()),
                 ) {
                     if (checking) CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -361,7 +362,15 @@ internal fun LyricsTranslateProviderDialog(onDismiss: () -> Unit, onSaved: () ->
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            OutlinedTextField(
+            if (keyless) {
+                // No field, so what went wrong is said in its place.
+                Text(
+                    text = stringResource(said ?: R.string.lyrics_translate_no_key),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (said != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            } else OutlinedTextField(
                 value = typedKey,
                 onValueChange = {
                     typedKey = it
