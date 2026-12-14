@@ -544,28 +544,13 @@ private fun SleepSwitches(letFinishApplies: Boolean) {
         }
         // Its timer starts by itself at night, with no screen to ask on: turning it on is the use that asks (NotificationAsk).
         SwitchRow(checked = night, onChange = { onNight(it); if (it) NotificationAsk.atUse() }) {
-            // The words wrap before the time does: "7:00 AM" in two was what the largest text made of it.
-            Text(stringResource(R.string.sleep_every_night), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
-            // The gaps either side of the dot are the width of a space, as in "Fade out · 30 s" above.
-            Spacer(Modifier.width(SPACE_WIDTH))
-            Text("·", style = MaterialTheme.typography.bodyLarge)
-            // The time is its own button: the same picker as in Player and audio, and the same stored time.
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClickLabel = stringResource(R.string.sleep_schedule_start)) { showStart = true }
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = SPACE_WIDTH),
-            ) {
-                Text(
-                    text = formatTimeOfDay(LocalContext.current, start),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            // The same picker as in Player and audio, and the same stored time.
+            WordsAndTime(
+                words = stringResource(R.string.sleep_every_night),
+                time = formatTimeOfDay(LocalContext.current, start),
+                change = stringResource(R.string.sleep_schedule_start),
+                onTime = { showStart = true },
+            )
         }
         if (Unreleased.WAKE_UP) WakeUpRow()
     }
@@ -621,25 +606,12 @@ private fun WakeUpRow() {
             }
         },
     ) {
-        Text(stringResource(R.string.wake_up), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.width(SPACE_WIDTH))
-        Text("·", style = MaterialTheme.typography.bodyLarge)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClickLabel = stringResource(R.string.wake_up_at)) { showTime = true }
-                .heightIn(min = 40.dp)
-                .padding(horizontal = SPACE_WIDTH),
-        ) {
-            Text(
-                text = formatTimeOfDay(context, time),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        WordsAndTime(
+            words = stringResource(R.string.wake_up),
+            time = formatTimeOfDay(context, time),
+            change = stringResource(R.string.wake_up_at),
+            onTime = { showTime = true },
+        )
     }
 
     if (showTime) {
@@ -668,6 +640,32 @@ private fun WakeUpRow() {
                 }) { Text(stringResource(R.string.wake_ask_open)) }
             },
         )
+    }
+}
+
+/**
+ * A row's [words] and its [time], which is a button of its own ([change] says what for): on one line, or the time whole on the
+ * next one where the text is too large for both. "7:00 AM" was broken in two by the largest text.
+ */
+@Composable
+private fun WordsAndTime(words: String, time: String, change: String, onTime: () -> Unit) {
+    FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(words, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+            // The gaps either side of the dot are the width of a space, as in "Fade out · 30 s" above.
+            Spacer(Modifier.width(SPACE_WIDTH))
+            Text("·", style = MaterialTheme.typography.bodyLarge)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = change, onClick = onTime)
+                .heightIn(min = 40.dp)
+                .padding(horizontal = SPACE_WIDTH),
+        ) {
+            Text(time, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, softWrap = false)
+        }
     }
 }
 
