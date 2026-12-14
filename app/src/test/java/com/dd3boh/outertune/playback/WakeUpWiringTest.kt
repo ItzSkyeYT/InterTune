@@ -50,6 +50,16 @@ class WakeUpWiringTest {
     }
 
     @Test
+    fun `the notification comes only after the phone's own songs were tried`() {
+        val wake = source("playback/MusicService.kt").substringAfter("private fun wakeUp() {").substringBefore("} finally {")
+        val tries = Regex("""started = wakeFromThePhone\(\)""").findAll(wake).map { it.range.first }.toList()
+        assertEquals(2, tries.size)
+        assertTrue(tries.last() < wake.indexOf("                    tell()"))
+        // The same question the Offline tab and the radio ask: a local file, a download, or a whole copy in a cache.
+        assertTrue("playsOffline(it)" in source("playback/MusicService.kt").substringAfter("private suspend fun wakeFromThePhone()"))
+    }
+
+    @Test
     fun `the switch goes on only where Android allows the alarm`() {
         val row = source("ui/component/SleepTimer.kt").substringAfter("private fun WakeUpRow()").substringBefore("private fun SwitchRow(")
         assertEquals("two ways on: the tap with the alarm allowed, and the way back from Android's settings", 2, Regex("""onOn\(true\)""").findAll(row).count())

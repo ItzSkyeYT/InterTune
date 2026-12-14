@@ -89,6 +89,23 @@ class WakeUpRulesTest {
     }
 
     @Test
+    fun `with no internet a song on the phone plays, the one it stopped in first`() {
+        val none = List(5) { false }
+        fun on(vararg places: Int) = List(5) { it in places }
+        // The song it stopped in is whole on the phone: it goes on there, whatever else is.
+        assertEquals(2, WakeUp.offlineStart(on(0, 2, 4), at = 2))
+        // Else the next one that is, in the order the queue plays, not the nearest behind.
+        assertEquals(4, WakeUp.offlineStart(on(1, 4), at = 2))
+        // Nothing further on: one already heard, from the queue's beginning.
+        assertEquals(0, WakeUp.offlineStart(on(0, 1), at = 2))
+        assertEquals(null, WakeUp.offlineStart(none, at = 2))
+        // An empty queue, or a place the player does not know: never a crash at seven in the morning.
+        assertEquals(null, WakeUp.offlineStart(emptyList(), at = -1))
+        assertEquals(3, WakeUp.offlineStart(on(3), at = -1))
+        assertEquals(3, WakeUp.offlineStart(on(3), at = 9))
+    }
+
+    @Test
     fun `the music comes up from silence to its own volume in a minute`() {
         assertEquals(0f, WakeUp.fadeIn(0L), 0f)
         assertEquals(0.5f, WakeUp.fadeIn(30_000L), 0.001f)

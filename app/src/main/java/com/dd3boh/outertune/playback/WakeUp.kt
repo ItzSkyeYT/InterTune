@@ -92,6 +92,20 @@ object WakeUp {
     /** How long the music has to start before the person is told that it has not (his choice: a notification, no alarm sound). */
     const val START_WITHIN_MS = 45_000L
 
+    /** How long the song it stopped in has to start by itself before a song on the phone is tried instead, with no internet. */
+    const val OFFLINE_AFTER_MS = 8_000L
+
+    /**
+     * Where the queue goes on with no internet (his word of 14 Dec 2026: "if no internet try to skip to a cached/downloaded
+     * song"): the place, in the order the queue plays, of the song it stopped in ([at]) when that one is [onPhone], else of
+     * the next one after it that is, and the songs before it last: those have been heard, so they are the likeliest to be
+     * kept whole. Null when no song of the queue plays from the phone.
+     */
+    fun offlineStart(onPhone: List<Boolean>, at: Int): Int? {
+        val from = at.coerceIn(0, onPhone.size)
+        return (from until onPhone.size).firstOrNull { onPhone[it] } ?: (0 until from).firstOrNull { onPhone[it] }
+    }
+
     /**
      * The volume's factor [elapsedMs] into the wake-up's music: the sleep timer's fade the other way round, from nothing
      * to the volume as it is set.

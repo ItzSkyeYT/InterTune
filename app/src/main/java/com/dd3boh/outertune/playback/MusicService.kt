@@ -7459,11 +7459,16 @@ class MusicService : MediaLibraryService(),
             }
             try {
                 applyOffload()
-                started = withTimeoutOrNull(WakeUp.START_WITHIN_MS) { playingNow.first { it } } != null
+                started = musicWithin(WakeUp.OFFLINE_AFTER_MS)
+                // No internet: a song on the phone instead, rather than a notification that nobody asleep hears.
+                if (!started && WakeUpNotice.why(this@MusicService) == WakeUpNotice.Why.NO_INTERNET) started = wakeFromThePhone()
+                if (!started) started = musicWithin(WakeUp.START_WITHIN_MS - WakeUp.OFFLINE_AFTER_MS)
+                // A Wi-Fi with no internet behind it, or YouTube out of reach: the same.
+                if (!started) started = wakeFromThePhone()
                 if (!started) {
-                    Log.w(TAG, "WAKE-UP: no music after ${WakeUp.START_WITHIN_MS / 1000} s, player state ${player.playbackState}")
+                    Log.w(TAG, "WAKE-UP: no music, and none on the phone to play instead; player state ${player.playbackState}")
                     tell()
-                    started = withTimeoutOrNull(WakeUp.LATE_MS) { playingNow.first { it } } != null
+                    started = musicWithin(WakeUp.LATE_MS)
                     if (started) WakeUpNotice.hide(this@MusicService) else player.pause()
                 }
                 if (started) {
@@ -7477,6 +7482,41 @@ class MusicService : MediaLibraryService(),
                 if (!destroyed) applyOffload()
             }
         }
+    }
+
+    private suspend fun musicWithin(ms: Long): Boolean = withTimeoutOrNull(ms) { playingNow.first { it } } != null
+
+    /**
+     * The wake-up's music from what the phone has ([WakeUp.offlineStart]): a song of the queue, or with none there the
+     * downloads and the phone's own files, as a queue of their own. True once it plays. Main thread.
+     */
+    private suspend fun wakeFromThePhone(): Boolean {
+        val timeline = player.currentTimeline
+        val order = buildList {
+            var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(player.shuffleModeEnabled)
+            while (index != C.INDEX_UNSET && size < timeline.windowCount) {
+                add(index)
+                index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            }
+        }
+        val songs = order.map { player.getMediaItemAt(it).metadata }
+        val at = order.indexOf(player.currentMediaItemIndex)
+        val place = withContext(Dispatchers.IO) { WakeUp.offlineStart(songs.map { it != null && playsOffline(it) }, at) }
+        if (place != null) {
+            Log.i(TAG, "WAKE-UP: from the phone, ${if (place == at) "the song it stopped in" else "song ${place + 1} of ${order.size} in the queue"}")
+            // The song it stopped in goes on from its place; another one starts at its beginning.
+            if (place != at) player.seekTo(order[place], 0L)
+            player.prepare()
+            player.play()
+        } else {
+            val kept = withContext(Dispatchers.IO) {
+                (database.downloadedSongs().first() + database.allLocalSongs()).map { it.toMediaMetadata() }.filter(::playsOffline)
+            }
+            if (kept.isEmpty()) return false
+            Log.i(TAG, "WAKE-UP: nothing of the queue is on the phone, ${kept.size} other songs are")
+            playQueue(ListQueue(title = getString(R.string.wake_up), items = kept.shuffled().take(WAKE_SONGS)), origin = PlayOrigin.UNKNOWN)
+        }
+        return musicWithin(WakeUp.OFFLINE_AFTER_MS)
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -9698,6 +9738,9 @@ class MusicService : MediaLibraryService(),
 
         /** How long the sleep timer's notification waits for a burst of changes to end before it is posted. */
         private const val SLEEP_TIMER_NOTIF_SETTLE_MS = 250L
+
+        /** How many songs of the phone's own a wake-up with no internet queues, when its queue has none of them. */
+        private const val WAKE_SONGS = 50
 
         const val CHANNEL_ID = "music_channel_01"
         const val CHANNEL_NAME = "fgs_workaround"
