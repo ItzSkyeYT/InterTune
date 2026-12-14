@@ -3655,6 +3655,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_translate_err_setup_body" translatable="false">Pick another one.</string>
     <string name="lyrics_translate_err_limit_title" translatable="false">You\'ve hit your provider\'s limit</string>
     <string name="lyrics_translate_err_limit_body" translatable="false">Check the credit on your account, or try again in a minute.</string>
+    <string name="lyrics_translate_err_limit_free_title" translatable="false">Kilo\'s free limit is reached</string>
+    <string name="lyrics_translate_err_limit_free_body" translatable="false">Try again in an hour, or pick another provider.</string>
     <string name="lyrics_translate_err_offline_title" translatable="false">Couldn\'t reach your provider</string>
     <string name="lyrics_translate_err_provider_title" translatable="false">Your provider had a problem</string>
     <string name="lyrics_translate_err_provider_body" translatable="false">Try again in a bit.</string>

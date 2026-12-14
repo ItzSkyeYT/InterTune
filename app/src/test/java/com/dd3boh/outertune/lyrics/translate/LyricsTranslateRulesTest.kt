@@ -194,7 +194,7 @@ class LyricsTranslateRulesTest {
                 .associate { it.groupValues[1] to (it.groupValues[3] to ("translatable=\"false\"" in it.groupValues[2])) }
         val english = texts("values")
         val french = texts("values-fr")
-        assertEquals(35, english.size)
+        assertEquals(37, english.size)
         assertEquals(english.keys, french.keys)
         for ((name, text) in english + french.mapKeys { "fr:" + it.key }) {
             assertTrue("$name is open to translators", text.second)

@@ -82,6 +82,7 @@ import org.akanework.gramophone.logic.utils.SemanticLyrics
  * @param lines each line's translation by the line, while the button is on and one is there for these lyrics.
  * @param fade how far the translation has faded in, read as it is drawn: from nothing as it comes from the provider.
  * @param again asks the provider again for these lyrics (Translate again in the lyrics menu); null with none shown.
+ * @param keyless the provider needs no key (Kilo): its limit is an hour's, for everyone behind one address, and no credit.
  */
 internal class LyricsTranslationNow(
     val shown: Boolean,
@@ -92,6 +93,7 @@ internal class LyricsTranslationNow(
     val toggle: () -> Unit,
     val retry: () -> Unit,
     val again: (() -> Unit)?,
+    val keyless: Boolean,
 )
 
 /**
@@ -174,6 +176,7 @@ internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetad
         toggle = { onShownChange(!shown) },
         retry = translating::again,
         again = if (!lines.isNullOrEmpty()) translating::again else null,
+        keyless = setup.preset?.keyless == true,
     )
 }
 
@@ -279,16 +282,19 @@ internal fun LyricsTranslationLine(
 
 /**
  * Why the lyrics on screen have no translation, over their foot (NoteCard, the app's notes): the cause in plain words,
- * Retry, and AI provider where a key, a model or these lyrics were turned down. No connection is the quiet line Home
- * has for it, not a card: songs translated before still show, and the rest wait for the connection.
+ * Retry, and AI provider where a key, a model or these lyrics were turned down, or a [keyless] provider's free limit is
+ * reached. No connection is the quiet line Home has for it, not a card: songs translated before still show, and the rest
+ * wait for the connection.
  */
 @Composable
 internal fun LyricsTranslateNote(
     failure: TranslateFailure,
+    keyless: Boolean,
     onProvider: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val freeLimit = failure == TranslateFailure.LIMIT && keyless
     val (icon, title, body) = when (failure) {
         TranslateFailure.OFFLINE -> {
             UnreachableLine(onRetry, modifier, text = stringResource(R.string.lyrics_translate_err_offline_title))
@@ -297,13 +303,15 @@ internal fun LyricsTranslateNote(
         TranslateFailure.KEY -> Triple(Icons.Rounded.Key, R.string.lyrics_translate_err_key_title, R.string.lyrics_translate_err_key_body)
         TranslateFailure.SETUP -> Triple(Icons.Rounded.Tune, R.string.lyrics_translate_err_setup_title, R.string.lyrics_translate_err_setup_body)
         TranslateFailure.SONG -> Triple(Icons.Rounded.SubtitlesOff, R.string.lyrics_translate_err_song_title, R.string.lyrics_translate_err_song_body)
-        TranslateFailure.LIMIT -> Triple(Icons.Rounded.HourglassEmpty, R.string.lyrics_translate_err_limit_title, R.string.lyrics_translate_err_limit_body)
+        TranslateFailure.LIMIT ->
+            if (freeLimit) Triple(Icons.Rounded.HourglassEmpty, R.string.lyrics_translate_err_limit_free_title, R.string.lyrics_translate_err_limit_free_body)
+            else Triple(Icons.Rounded.HourglassEmpty, R.string.lyrics_translate_err_limit_title, R.string.lyrics_translate_err_limit_body)
         TranslateFailure.PROVIDER -> Triple(Icons.Rounded.ErrorOutline, R.string.lyrics_translate_err_provider_title, R.string.lyrics_translate_err_provider_body)
     }
     NoteCard(icon = icon, title = stringResource(title), body = stringResource(body), modifier = modifier) {
         NoteButton(stringResource(R.string.retry), onRetry)
-        // Where the fix is another key or another model.
-        if (failure == TranslateFailure.KEY || failure == TranslateFailure.SETUP || failure == TranslateFailure.SONG) {
+        // Where the fix is another key, another model or another provider.
+        if (freeLimit || failure == TranslateFailure.KEY || failure == TranslateFailure.SETUP || failure == TranslateFailure.SONG) {
             NoteButton(stringResource(R.string.lyrics_translate_provider), onProvider)
         }
     }

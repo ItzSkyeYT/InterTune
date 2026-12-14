@@ -1217,6 +1217,7 @@ fun Lyrics(
             if (translation != null && translateFailure != null && !picking && !timingOpen) {
                 LyricsTranslateNote(
                     failure = translateFailure,
+                    keyless = translation.keyless,
                     onProvider = { translateProviderOpen = true },
                     onRetry = translation.retry,
                     modifier = Modifier

@@ -3447,6 +3447,8 @@
     <string name="lyrics_translate_err_setup_body" translatable="false">Choisissez-en un autre.</string>
     <string name="lyrics_translate_err_limit_title" translatable="false">Limite atteinte chez votre fournisseur</string>
     <string name="lyrics_translate_err_limit_body" translatable="false">Vérifiez le crédit de votre compte, ou réessayez dans une minute.</string>
+    <string name="lyrics_translate_err_limit_free_title" translatable="false">Limite gratuite de Kilo atteinte</string>
+    <string name="lyrics_translate_err_limit_free_body" translatable="false">Réessayez dans une heure, ou choisissez un autre fournisseur.</string>
     <string name="lyrics_translate_err_offline_title" translatable="false">Impossible de joindre votre fournisseur</string>
     <string name="lyrics_translate_err_provider_title" translatable="false">Votre fournisseur a eu un souci</string>
     <string name="lyrics_translate_err_provider_body" translatable="false">Réessayez un peu plus tard.</string>
