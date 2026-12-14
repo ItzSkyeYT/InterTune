@@ -1587,14 +1587,24 @@ class MainActivity : ComponentActivity() {
                         searchFromShortcut = false
                     }
 
+                    // Made before the links are opened below: a song link with no album opens its menu.
+                    // One for as long as this is on screen. It was made anew here whenever this
+                    // was composed again, and the colours above follow the cover of the song
+                    // playing: so every change of song handed the whole app a new menu, closed
+                    // and empty, in place of the one somebody had open.
+                    val menuSheetState = rememberModalBottomSheetState()
+                    val menuState = remember(menuSheetState) { MenuState(menuSheetState) }
+
                     // A page opened from outside the app goes in front of whatever was left open: the
                     // player, on its queue or not, and the search overlay are put away first, as a
                     // tab's tap puts them away, or the page opens behind them. A song found on the
                     // phone opened its results under the queue he had left open (his note of 30 Oct
-                    // 2026), and the recognition tile listened under it.
+                    // 2026), and the recognition tile listened under it. An open menu goes too: an album's
+                    // link opened its page behind the player's menu (14 Dec 2026).
                     fun putAwayForPage() {
                         if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
                         searchActive = false
+                        menuState.dismiss()
                     }
 
                     // The recognition tile and widget: the recognition screen, listening, over
@@ -1676,13 +1686,6 @@ class MainActivity : ComponentActivity() {
                     // which arrives before this composition runs. Each is held until the player is
                     // connected, which on a cold start comes a moment later, and until setup is
                     // finished, then cleared, so a rotation does not open it again.
-                    // Made before the links are opened below: a song link with no album opens its menu.
-                    // One for as long as this is on screen. It was made anew here whenever this
-                    // was composed again, and the colours above follow the cover of the song
-                    // playing: so every change of song handed the whole app a new menu, closed
-                    // and empty, in place of the one somebody had open.
-                    val menuSheetState = rememberModalBottomSheetState()
-                    val menuState = remember(menuSheetState) { MenuState(menuSheetState) }
                     var pendingLaunchLink by rememberSaveable {
                         mutableStateOf(
                             launchLink(
