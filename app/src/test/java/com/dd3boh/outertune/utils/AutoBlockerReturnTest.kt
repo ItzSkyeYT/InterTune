@@ -17,8 +17,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -136,8 +138,9 @@ class AutoBlockerReturnTest {
     fun `the tap outlives the app being ended in Settings`() = runBlocking {
         val before = store()
         AutoBlockerReturn.ask(before, tapped)
-        // The process dies: its store goes with it, and the next process opens the same file.
-        scopes.forEach { it.cancel() }
+        // The process dies: its store goes with it, and the next process opens the same file. Waited for, as a process is
+        // gone before the next one starts: DataStore refuses a second store on a file until the first has let go of it.
+        scopes.forEach { it.coroutineContext.job.cancelAndJoin() }
         scopes.clear()
 
         val after = store()

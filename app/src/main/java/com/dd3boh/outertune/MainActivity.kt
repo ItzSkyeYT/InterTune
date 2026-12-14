@@ -9,6 +9,7 @@
 
 package com.dd3boh.outertune
 
+import com.dd3boh.outertune.ui.utils.WebPages
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.ArtistCreditRepair
 import android.content.Context
@@ -1424,7 +1425,8 @@ class MainActivity : ComponentActivity() {
                 val plainDock = glassPlaces.plainDock
                 // Saver keeps the glass where it is and draws it still: no layer is recorded for it
                 // and no panel blurs or bends one (BatteryUse.glassStill, LocalGlassStill).
-                val glassStill = BatteryUse.glassStill(batteryMode)
+                // And while a web page is on screen, which can't be drawn into a layer (WebPages).
+                val glassStill = BatteryUse.glassStill(batteryMode) || WebPages.onScreen
                 val appBackdrop = rememberLayerBackdrop()
 
                 val navController = rememberNavController()
