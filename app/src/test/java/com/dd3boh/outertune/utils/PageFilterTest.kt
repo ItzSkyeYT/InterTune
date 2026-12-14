@@ -73,10 +73,10 @@ class PageFilterTest {
 
     @Test
     fun `both sign-in pages ask the filter before anything loads`() {
-        val screens = File("src/main/java/com/dd3boh/outertune/ui/screens")
-        val lastFm = File(screens, "LastFmLoginScreen.kt").readText()
-        assertTrue(lastFm.contains("override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =\n                            PageFilter.forLastFm(request)"))
-        val youTube = File(screens, "LoginScreen.kt").readText()
-        assertTrue(youTube.contains("override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =\n                                    PageFilter.forSignIn(request)"))
+        // The page's own words, however deep they are set in it.
+        fun page(name: String) = File("src/main/java/com/dd3boh/outertune/ui/screens/$name").readText().replace(Regex("\\s+"), " ")
+        val asks = "override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = "
+        assertTrue(asks + "PageFilter.forLastFm(request)" in page("LastFmLoginScreen.kt"))
+        assertTrue(asks + "PageFilter.forSignIn(request)" in page("LoginScreen.kt"))
     }
 }
