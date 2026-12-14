@@ -133,6 +133,7 @@ import com.dd3boh.outertune.lyrics.KeptCredits
 import com.dd3boh.outertune.lyrics.LyricsShare
 import com.dd3boh.outertune.lyrics.LyricsTiming
 import com.dd3boh.outertune.lyrics.LyricsLatin
+import com.dd3boh.outertune.lyrics.TagLyrics
 import com.dd3boh.outertune.lyrics.latinTools
 import com.dd3boh.outertune.lyrics.LyricsVideoPlan
 import com.dd3boh.outertune.models.MediaMetadata
@@ -1122,7 +1123,7 @@ fun Lyrics(
 
                                         // eye bleach to try to load local file for editor
                                         if (dbLyric == null && mediaMetadata.localPath != null) {
-                                            LrcUtils.loadLyricsFile(File(mediaMetadata.localPath))?.let {
+                                            (LrcUtils.loadLyricsFile(File(mediaMetadata.localPath)) ?: TagLyrics.read(mediaMetadata.localPath))?.let {
                                                 dbLyric = LyricsEntity(mediaMetadata.id, it)
                                             }
                                         }
