@@ -3620,7 +3620,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Discord presence under Account and sync (Unreleased.DISCORD_PRESENCE): held from translators until his yes on the words, French beside them. -->
     <string name="grp_discord" translatable="false">Discord</string>
     <string name="discord_show" translatable="false">Show what I play on Discord</string>
-    <string name="discord_show_explain" translatable="false">Sent to Discord while music plays:\n• the song\'s title, artists and album\n• its cover\'s address and a link to the song\n• when it started and how long it is\n• how many are in your room, and a link to ask to join\nYour own files show InterTune\'s logo as the cover. Nothing shows while \"Pause listen history\" is on.</string>
+    <string name="discord_show_explain" translatable="false">Sent to Discord while music plays:\n• the song\'s title, artists and album\n• its cover\'s address, a link to the song\n• when it started and how long it is\n• how many are in your room, a link to ask to join, with your name\nYour own files show InterTune\'s logo as the cover. Nothing shows while \"Pause listen history\" is on.</string>
     <string name="discord_way_app" translatable="false">With the Discord app</string>
     <string name="discord_way_app_description" translatable="false">Recommended. No sign-in needed, the app just has to be on this phone.</string>
     <string name="discord_addon_missing" translatable="false">You also need InterTune for Discord, a small free app.</string>
@@ -3650,6 +3650,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="listen_request_title" translatable="false">%1$s wants to listen with you</string>
     <string name="listen_request_from_you" translatable="false">From your Discord profile</string>
     <string name="listen_request_from_guest" translatable="false">From %1$s\'s Discord profile</string>
+    <string name="listen_request_from_somewhere" translatable="false">From a Discord profile</string>
     <string name="listen_request_let_in" translatable="false">Let in</string>
     <string name="listen_request_answer" translatable="false">Answer</string>
     <string name="listen_requests_channel" translatable="false">Requests to listen together</string>

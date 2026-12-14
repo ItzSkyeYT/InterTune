@@ -26,7 +26,7 @@ import java.net.URLEncoder
  * everyone who sees the profile has. So a request is sealed for the door, and its answer for a key the asker made for this
  * one time (PairSeal), and both are signed (NostrEvent): somebody else with the link can ask too, but reads neither a
  * request nor its answer, and can't answer in the person's place. Both phones speak over the relays rooms use, which see
- * only that something was said at a door.
+ * that something was said at a door, every word as long as the next ([DoorWord.encode]), and not what.
  */
 class Door private constructor(val key: String) {
     /** What the relays file the words for this key under. */
@@ -80,6 +80,9 @@ object DoorLink {
     /** What Discord takes as a button's address at most (PresencePlan.URL_MAX). */
     const val LENGTH_MAX = 512
 
+    private const val LETTERS = 24
+    private const val LETTERS_FEW = 12
+
     /**
      * The page a request starts at, beside the [rooms]' own (AddressBook). With a path of its own, which the versions from
      * before requests leave to the browser, where the page says what asking needs: under /together/ they took it for a
@@ -98,8 +101,11 @@ object DoorLink {
             listOf(name, via).map { it?.let(::spoken)?.cut(letters).orEmpty() }.dropLastWhile { it.isEmpty() }
                 .forEach { append(PART).append(URLEncoder.encode(it, "UTF-8").replace("+", "%20")) }
         }
-        return link(24).takeIf { it.length <= LENGTH_MAX } ?: link(12)
+        return link(LETTERS).takeIf { it.length <= LENGTH_MAX } ?: link(LETTERS_FEW)
     }
+
+    /** How a link may say [name]: cut as [of] cuts it. */
+    fun forms(name: String): Set<String> = setOf(name.cut(LETTERS), name.cut(LETTERS_FEW))
 
     /** Whose door a link leads to: the names it says, if any ([of]). */
     class Ask(val door: Door, val name: String?, val via: String?)
@@ -114,11 +120,44 @@ object DoorLink {
     }
 }
 
-/** A name from outside as it may be shown: one line, nothing that turns the text round, at most 40 letters; null when none is left. */
-internal fun spoken(name: String): String? =
-    name.map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }
-        .filterNot { it in '‎'..'‏' || it in '‪'..'‮' || it in '⁦'..'⁩' }
-        .joinToString("").split(' ').filter { it.isNotEmpty() }.joinToString(" ").cut(40).ifEmpty { null }
+/**
+ * A name from outside as it may be shown: one line, nothing that turns the text round or that can't be seen, [MARKS_MOST] marks on
+ * a letter and 40 letters at most; null when nothing to see is left. Whoever asks writes their own.
+ */
+internal fun spoken(name: String): String? {
+    val out = StringBuilder()
+    var marks = 0
+    var seen = false
+    var at = 0
+    while (at < name.length) {
+        val c = name.codePointAt(at)
+        at += Character.charCount(c)
+        when (Character.getType(c).toByte()) {
+            Character.NON_SPACING_MARK, Character.ENCLOSING_MARK -> if (++marks <= MARKS_MOST) out.appendCodePoint(c)
+            // Of those that are never seen, the joiners alone: they make one picture of several, and words of Persian and Hindi.
+            Character.FORMAT -> if (c in JOINERS) out.appendCodePoint(c)
+            Character.SURROGATE, Character.PRIVATE_USE -> Unit
+            else -> {
+                marks = 0
+                if (Character.isWhitespace(c) || Character.isSpaceChar(c) || Character.isISOControl(c) || c in BLANKS) out.append(' ')
+                else {
+                    out.appendCodePoint(c)
+                    seen = true
+                }
+            }
+        }
+    }
+    fun String.bare() = trim { it.code in JOINERS }
+    return if (seen) out.split(' ').map { it.bare() }.filter { it.isNotEmpty() }.joinToString(" ").cut(40).bare() else null
+}
+
+private const val MARKS_MOST = 3
+
+/** Zero width non-joiner and joiner. */
+private val JOINERS = 0x200C..0x200D
+
+/** Letters with nothing to see: the Hangul fillers and the empty Braille pattern. */
+private val BLANKS = setOf(0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800)
 
 /** The first [most] characters, one that takes two units counted as one and never cut in half. */
 private fun String.cut(most: Int): String =
@@ -139,7 +178,10 @@ internal sealed interface DoorWord {
 
     data object NotNow : DoorWord
 
-    fun encode(): String = buildJsonObject {
+    /** With spaces after it to a length every word has: by that alone a relay could tell Let in from Not now. */
+    fun encode(): String = json().let { it + " ".repeat(Math.floorMod(-it.toByteArray().size, SAID_LENGTH)) }
+
+    private fun json(): String = buildJsonObject {
         when (val word = this@DoorWord) {
             is Ask -> {
                 put("t", "ask"); put("name", word.name)
@@ -158,6 +200,9 @@ internal sealed interface DoorWord {
         /** Ephemeral, as a room's words are (TogetherMessage.KIND): relays pass it on and don't keep it. A number of its own. */
         const val KIND = 21431
 
+        /** More than the longest request takes: two names of 40 letters, four bytes each. */
+        const val SAID_LENGTH = 512
+
         fun decode(text: String): DoorWord? = runCatching {
             val o = Json.parseToJsonElement(text) as JsonObject
             fun s(key: String) = o[key]?.jsonPrimitive?.contentOrNull
@@ -174,44 +219,69 @@ internal sealed interface DoorWord {
 }
 
 /**
- * Who asks at this phone's door, and whether the person is told: plain Kotlin, tested whole (DoorTest). One request shows
- * at a time and two more wait behind it, each over after [PATIENCE_MS], when its asker stops waiting too. Anyone who sees
- * the profile can ask, so at most [MOST] are let through in [WINDOW_MS], and a name told Not now is told so again for
- * [HOLD_MS] without the person being asked.
+ * Who asks at this phone's door, and how loudly the person is told: plain Kotlin, tested whole (DoorTest). Everyone who asks is
+ * heard, and waits on their own for [PATIENCE_MS], when their phone stops waiting too: one at a time, a friend behind a stranger
+ * nobody answered was on the screen for two seconds (the review of 14 Dec 2026). Anyone who sees the profile can ask, so what
+ * has a limit is the noise: [LOUD_MOST] requests in [WINDOW_MS] make themselves heard, and one by a name told Not now in the
+ * last [HOLD_MS] doesn't. The others wait on the Listen together sheet like any, the [MOST] newest of them.
  */
-internal class DoorDesk {
-    /** Somebody who asks: the name they say, the guest whose profile they came by, if any, and their key for this one time. */
-    class Request(val name: String, val via: String?, val from: String, val heardAt: Long)
+internal class DoorDesk(
+    /** The guest in this phone's room whom an asker says it came by, as they are called; null where nobody is ([Request.via]). */
+    private val guest: (String) -> String? = { it },
+    /** Whether the room somebody was let into is still open to them. */
+    private val stands: (RoomCode) -> Boolean = { true },
+) {
+    /**
+     * Somebody who asks: the name they say, the guest whose profile they came by, if one is there ([via]; [elsewhere] where they
+     * said one who isn't), and their key for this one time. [quiet]: it waits, and nothing calls the person to it.
+     */
+    class Request(val name: String, val via: String?, val elsewhere: Boolean, val from: String, val heardAt: Long, val quiet: Boolean)
 
     private class Answer(val word: DoorWord, val at: Long)
 
-    private val line = ArrayDeque<Request>()
-    private val letThrough = ArrayDeque<Long>()
-    private val held = HashMap<String, Long>()
+    private val line = ArrayList<Request>()
+
+    /** When the requests that were heard came, for [WINDOW_MS]. */
+    private val loud = ArrayDeque<Long>()
+
+    /** The names told Not now, and when. */
+    private val turnedDown = HashMap<String, Long>()
 
     /** What each asker was told, for one that asks again because the answer never reached it. */
     private val answers = HashMap<String, Answer>()
 
-    /** The request the person is asked about now. */
-    val showing: Request? get() = line.firstOrNull()
+    /** When each asker was last told anything. */
+    private val told = HashMap<String, Long>()
 
-    /** What to say back to the [ask] of the one with the key [from]; null for nothing, past the limits. */
+    /** Everyone the person is asked about, in an order that holds: those that were heard first, then the quiet ones. */
+    val waiting: List<Request> get() = line.sortedWith(ORDER)
+
+    /** What to say back to the [ask] of the one with the key [from]; null for nothing: it was told a moment ago. */
     fun heard(from: String, ask: DoorWord.Ask, now: Long): DoorWord? {
         expire(now)
-        answers[from]?.let { return it.word }
-        if (line.any { it.from == from }) return DoorWord.Rings
-        if (ask.name.lowercase() in held) return DoorWord.NotNow
-        if (letThrough.size >= MOST || line.size >= LINE) return null
-        letThrough.addLast(now)
-        line.addLast(Request(ask.name, ask.via, from, now))
-        return DoorWord.Rings
+        // Let in, but that room is over or locked by now: it asks anew.
+        if ((answers[from]?.word as? DoorWord.LetIn)?.let { stands(it.room) } == false) answers.remove(from)
+        val answer = answers[from]?.word
+        if (answer == null && line.none { it.from == from }) {
+            val quiet = loud.size >= LOUD_MOST || ask.name.lowercase() in turnedDown
+            if (!quiet) loud.addLast(now)
+            if (line.size >= MOST) line.remove(line.firstOrNull { it.quiet } ?: line.first())
+            val via = ask.via?.let(guest)
+            line.add(Request(ask.name, via, elsewhere = ask.via != null && via == null, from, now, quiet))
+        }
+        // Each word costs a signature here, and goes to every relay.
+        if (told[from].let { it != null && now - it < TELL_AGAIN_MS }) return null
+        told[from] = now
+        return answer ?: DoorWord.Rings
     }
 
-    /** The person's answer to [request]: it is over, and the next one shows. False when it was over already. */
+    /** The person's answer to [request], which is over then. False when it was over already. */
     fun answer(request: Request, word: DoorWord, now: Long): Boolean {
         if (!line.remove(request)) return false
         answers[request.from] = Answer(word, now)
-        if (word == DoorWord.NotNow) held[request.name.lowercase()] = now
+        if (word == DoorWord.NotNow) turnedDown[request.name.lowercase()] = now
+        // Somebody let in was no noise: the next one is heard too.
+        else if (!request.quiet) loud.removeLastOrNull()
         return true
     }
 
@@ -223,8 +293,9 @@ internal class DoorDesk {
     fun expire(now: Long) {
         line.removeAll { now - it.heardAt >= PATIENCE_MS }
         answers.values.removeAll { now - it.at >= PATIENCE_MS }
-        held.values.removeAll { now - it >= HOLD_MS }
-        while (letThrough.isNotEmpty() && now - letThrough.first() >= WINDOW_MS) letThrough.removeFirst()
+        told.values.removeAll { now - it >= PATIENCE_MS }
+        turnedDown.values.removeAll { now - it >= HOLD_MS }
+        while (loud.isNotEmpty() && now - loud.first() >= WINDOW_MS) loud.removeFirst()
     }
 
     /** The door closes: those who still wait, taken off the line. */
@@ -233,10 +304,15 @@ internal class DoorDesk {
     companion object {
         /** How long a request waits for its answer, on both phones. */
         const val PATIENCE_MS = 120_000L
-        const val LINE = 3
-        const val MOST = 5
+        const val MOST = 10
+        const val LOUD_MOST = 3
         const val WINDOW_MS = 600_000L
         const val HOLD_MS = 600_000L
+
+        /** Less than the asker's phone lets pass before it asks again ([DoorAsk.ASK_AGAIN_MS]). */
+        const val TELL_AGAIN_MS = 3_000L
+
+        val ORDER: Comparator<Request> = compareBy<Request> { it.quiet }.thenBy { it.heardAt }
     }
 }
 
@@ -253,8 +329,17 @@ data class JoinOffer(val link: String, val people: Int) {
  * host's door, once the host lets guests' profiles have it.
  */
 internal object DoorPlan {
-    /** The room this phone is in: [people] with this phone; [guestShows]: a guest shows what plays on Discord; [door] and [host]: whose it is, as the host says it. */
-    data class Room(val hosts: Boolean, val locked: Boolean, val people: Int, val guestShows: Boolean, val door: Door?, val host: String?)
+    /**
+     * The room this phone is in: [people] with this phone; [showing]: the guests who show what plays on Discord, by name; [door]
+     * and [host]: whose it is, as the host says it; [hostAway]: whose host isn't there now, to answer anybody.
+     */
+    data class Room(
+        val hosts: Boolean, val locked: Boolean, val people: Int, val showing: List<String>, val door: Door?, val host: String?,
+        val hostAway: Boolean = false,
+    ) {
+        /** The guest an asker says it came by, as they are called here: only the asker says so, in the link's shorter form. */
+        fun guestCalled(via: String): String? = showing.firstOrNull { name -> spoken(name).let { it != null && via in DoorLink.forms(it) } }
+    }
 
     /** [IDLE]: the music stopped, so it closes once nobody waits for an answer. [SHUT]: at once. */
     enum class Stand { OPEN, IDLE, SHUT }
@@ -262,7 +347,7 @@ internal object DoorPlan {
     /** [mine]: what plays goes to the person's own profile, and requests are allowed. [guests]: the host's switch for its guests' profiles. */
     fun stand(mine: Boolean, playing: Boolean, guests: Boolean, room: Room?): Stand = when {
         room != null && (!room.hosts || room.locked) -> Stand.SHUT
-        room != null && guests && room.guestShows -> Stand.OPEN
+        room != null && guests && room.showing.isNotEmpty() -> Stand.OPEN
         !mine -> Stand.SHUT
         playing -> Stand.OPEN
         else -> Stand.IDLE
@@ -273,6 +358,6 @@ internal object DoorPlan {
         !mine || room?.locked == true -> null
         room == null -> own?.let { JoinOffer(DoorLink.of(it, name), people = 0) }
         room.hosts -> own?.let { JoinOffer(DoorLink.of(it, name), room.people) }
-        else -> room.door?.let { JoinOffer(DoorLink.of(it, room.host, via = name), room.people) }
+        else -> room.door?.takeIf { !room.hostAway }?.let { JoinOffer(DoorLink.of(it, room.host, via = name), room.people) }
     }
 }

@@ -319,7 +319,7 @@ fun TogetherSheet(onDismiss: () -> Unit) {
                         .padding(bottom = 16.dp)
                 ) {
                     // Somebody asks to listen together, from a Discord profile: first on the sheet, room or not.
-                    ListenRequestCard(service.listenRequests)
+                    ListenRequestCards(service.listenRequests)
                     if (room == null) {
                         // As the player draws it: a song from a file has the file's path there, and showed nothing.
                         val coverPx = with(LocalDensity.current) { 46.dp.roundToPx() }

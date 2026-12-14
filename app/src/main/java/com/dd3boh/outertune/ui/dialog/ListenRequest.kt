@@ -8,6 +8,7 @@ package com.dd3boh.outertune.ui.dialog
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +42,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.datastore.preferences.core.edit
@@ -65,6 +69,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.TogetherNameKey
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.together.DoorAsk
+import com.dd3boh.outertune.together.DoorDesk
 import com.dd3boh.outertune.together.DoorLink
 import com.dd3boh.outertune.together.DoorPool
 import com.dd3boh.outertune.together.ListenRequests
@@ -77,12 +82,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Who asks to listen together, at the top of the Listen together sheet, with a room or without: Let in or Not now
- * (ListenRequests). While a sheet is up the request is there, and the app's message doesn't say it a second time.
+ * Who asks to listen together, at the top of the Listen together sheet, with a room or without: a card for each, with its own
+ * Let in and Not now (ListenRequests). While a sheet is up the requests are there, and the app's message doesn't say them a
+ * second time.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ListenRequestCard(requests: ListenRequests?) {
+internal fun ListenRequestCards(requests: ListenRequests?) {
     requests ?: return
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -92,64 +97,94 @@ internal fun ListenRequestCard(requests: ListenRequests?) {
         onDispose { requests.sheets-- }
     }
     val waiting by requests.waiting.collectAsState()
-    // The last one shown, so that the card leaves with its words still on it.
-    var shown by remember { mutableStateOf(waiting) }
-    waiting?.let { shown = it }
 
-    // Opening a room with no name set asks for one first, as Start does: the friend sees it there.
-    var askingName by remember { mutableStateOf(false) }
-    if (askingName) NameBeforeRoomDialog(
-        onDismiss = { askingName = false },
-        onContinue = { name ->
-            askingName = false
-            scope.launch {
-                context.dataStore.edit { it[TogetherNameKey] = name }
-                waiting?.let(requests::letIn)
-            }
-        },
-    )
+    // Opening a room with no name set asks for one first, as Start does: the friend sees it there. The one who was tapped is
+    // kept meanwhile: theirs can be over by the end, and somebody else on the sheet in their place.
+    var tapped by remember { mutableStateOf<DoorDesk.Request?>(null) }
+    tapped?.let { request ->
+        NameBeforeRoomDialog(
+            onDismiss = { tapped = null },
+            onContinue = { name ->
+                tapped = null
+                scope.launch {
+                    context.dataStore.edit { it[TogetherNameKey] = name }
+                    requests.letIn(request)
+                }
+            },
+        )
+    }
 
-    AnimatedVisibility(visible = waiting != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-        val request = shown ?: return@AnimatedVisibility
-        // As on a proposal's card: a tap already on its way to what was here before lands on nothing.
-        var armed by remember(request) { mutableStateOf(false) }
-        LaunchedEffect(request) {
-            delay(PROPOSAL_TAP_GUARD_MS)
-            armed = true
+    // Those who were there too, until their card has left with its words still on it.
+    val atOpen = remember { waiting }
+    val cards = remember { mutableStateListOf<DoorDesk.Request>().apply { addAll(waiting) } }
+    LaunchedEffect(waiting) {
+        val all = (cards + waiting).distinct().sortedWith(DoorDesk.ORDER)
+        if (all != cards.toList()) {
+            cards.clear()
+            cards.addAll(all)
         }
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
-        ) {
-            Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 10.dp, bottom = 6.dp)) {
-                // Said by TalkBack as it comes.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.listen_request_title, request.name), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            listenRequestFrom(context, request),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                    TextButton(onClick = { if (armed) requests.notNow(request) }) { Text(stringResource(R.string.together_proposal_later)) }
-                    FilledTonalButton(onClick = {
-                        if (armed) {
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            scope.launch {
-                                if (needsName(context.dataStore.data.first()[TogetherNameKey])) askingName = true else requests.letIn(request)
-                            }
+    }
+    cards.toList().forEach { request ->
+        key(request.from) {
+            val here = remember { MutableTransitionState(request in atOpen) }.apply { targetState = request in waiting }
+            LaunchedEffect(here.isIdle, here.currentState) { if (here.isIdle && !here.currentState && request !in requests.waiting.value) cards.remove(request) }
+            AnimatedVisibility(visibleState = here, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                RequestCard(
+                    request,
+                    place = waiting.indexOf(request),
+                    onNotNow = { requests.notNow(request) },
+                    onLetIn = {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        scope.launch {
+                            if (needsName(context.dataStore.data.first()[TogetherNameKey])) tapped = request else requests.letIn(request)
                         }
-                    }) { Text(stringResource(R.string.listen_request_let_in)) }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** [place]: where it stands among those who wait, under none when its request is over. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RequestCard(request: DoorDesk.Request, place: Int, onNotNow: () -> Unit, onLetIn: () -> Unit) {
+    // As on a proposal's card: a tap already on its way to what was here before lands on nothing. A card moves up as the one
+    // above it is answered, under a finger that may tap twice.
+    var armed by remember(place) { mutableStateOf(false) }
+    LaunchedEffect(place) {
+        delay(PROPOSAL_TAP_GUARD_MS)
+        armed = place >= 0
+    }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+    ) {
+        Column(Modifier.padding(start = 16.dp, top = 14.dp, end = 10.dp, bottom = 6.dp)) {
+            // Said by TalkBack as it comes.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Icon(Icons.Rounded.Group, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.listen_request_title, request.name), style = MaterialTheme.typography.titleMedium,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        listenRequestFrom(LocalContext.current, request),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
                 }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                TextButton(onClick = { if (armed) onNotNow() }) { Text(stringResource(R.string.together_proposal_later)) }
+                FilledTonalButton(onClick = { if (armed) onLetIn() }) { Text(stringResource(R.string.listen_request_let_in)) }
             }
         }
     }
@@ -158,18 +193,21 @@ internal fun ListenRequestCard(requests: ListenRequests?) {
 /**
  * Somebody asks while InterTune is in front: the app's own message says who, and its button opens the Listen together sheet
  * ([onOpen]), where the answer is given (his word of 14 Dec 2026). Not while the sheet is up, which has it. Out of the app
- * it is a notification (RequestNotice); back in, the message comes while they still wait.
+ * it is a notification (RequestNotice); back in, the message comes while they still wait. Past what a few friends make, one
+ * message stands for all who wait quietly (DoorDesk).
  */
 @Composable
 internal fun ListenRequestMessage(connection: PlayerConnection?, messages: SnackbarHostState, onOpen: () -> Unit) {
     val requests = connection?.service?.listenRequests ?: return
-    val request = requests.waiting.collectAsState().value ?: return
+    val waiting = requests.waiting.collectAsState().value
+    val heard = waiting.lastOrNull { !it.quiet }
+    val request = heard ?: waiting.firstOrNull() ?: return
     val inFront = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
     if (!inFront || requests.sheets > 0) return
     val open by rememberUpdatedState(onOpen)
     val words = stringResource(R.string.listen_request_title, request.name)
     val answer = stringResource(R.string.listen_request_answer)
-    LaunchedEffect(request) {
+    LaunchedEffect(heard?.from) {
         if (messages.showSnackbar(words, actionLabel = answer, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) open()
     }
 }

@@ -51,6 +51,7 @@ class DoorTest {
 
         private inner class Phone(private val request: Request, private val listener: WebSocketListener) : WebSocket {
             @Volatile var tag: String? = null
+            @Volatile var authors: Set<String>? = null
             @Volatile var open = true
             fun tell(text: String) = thread.execute { if (open) listener.onMessage(this, text) }
 
@@ -59,13 +60,15 @@ class DoorTest {
                 when (said[0].jsonPrimitive.content) {
                     "REQ" -> {
                         tag = said[2].jsonObject.getValue("#t").jsonArray.single().jsonPrimitive.content
+                        authors = said[2].jsonObject["authors"]?.jsonArray?.map { it.jsonPrimitive.content }?.toSet()
                         tell("""["EOSE","room"]""")
                     }
                     "EVENT" -> {
                         val event = said[1].jsonObject
                         published += event
                         val about = event.getValue("tags").jsonArray.map { it.jsonArray }.first { it[0].jsonPrimitive.content == "t" }[1].jsonPrimitive.content
-                        phones.filter { it !== this && it.tag == about }.forEach { it.tell("""["EVENT","room",$event]""") }
+                        val by = event.getValue("pubkey").jsonPrimitive.content
+                        phones.filter { it !== this && it.tag == about && it.authors?.contains(by) != false }.forEach { it.tell("""["EVENT","room",$event]""") }
                     }
                 }
                 return open
@@ -86,6 +89,9 @@ class DoorTest {
 
         private val phones = CopyOnWriteArrayList<Phone>()
         val published = CopyOnWriteArrayList<JsonObject>()
+
+        /** Whose words the phone that waits under [tag] asked for. */
+        fun authorsAt(tag: String): Set<String>? = phones.last { it.tag == tag }.authors
         override fun newWebSocket(request: Request, listener: WebSocketListener): WebSocket = Phone(request, listener).also { phones += it; it.opened() }
     }
 
@@ -97,7 +103,7 @@ class DoorTest {
     private val door = Door.of(secret)
 
     /** Who shows on the asked phone. */
-    private val showing = MutableStateFlow<DoorDesk.Request?>(null)
+    private val showing = MutableStateFlow<List<DoorDesk.Request>>(emptyList())
 
     @After
     fun end() = scope.cancel()
@@ -108,7 +114,7 @@ class DoorTest {
         withContext(main) { DoorAsk(to, name, via, over, relay, scope, clock = { System.nanoTime() / 1_000_000 * hurry }).also { it.start() } }
 
     private suspend fun DoorAsk.until(reached: (DoorAsk.State) -> Boolean): DoorAsk.State = withTimeout(20_000) { state.first(reached) }
-    private suspend fun shows(): DoorDesk.Request = withTimeout(10_000) { showing.first { it != null } }!!
+    private suspend fun shows(): DoorDesk.Request = withTimeout(10_000) { showing.first { it.isNotEmpty() } }.first()
 
     @Test
     fun `a friend asks, the person is shown who, and Let in hands over the room's code`() = runBlocking {
@@ -120,7 +126,7 @@ class DoorTest {
         val room = RoomCode.generate()
         assertTrue(withContext(main) { line.answer(request, DoorWord.LetIn(room)) })
         assertEquals(room, (friend.until { it is DoorAsk.State.LetIn } as DoorAsk.State.LetIn).room)
-        assertNull("the request is over", showing.value)
+        assertEquals("the request is over", emptyList<DoorDesk.Request>(), showing.value)
         assertFalse("and can't be answered twice", withContext(main) { line.answer(request, DoorWord.NotNow) })
         // Nothing of it can be read on the way: no name, nobody's door, no room.
         assertTrue(relay.published.size >= 3)
@@ -153,16 +159,19 @@ class DoorTest {
     }
 
     @Test
-    fun `Not now reaches the friend, and asked again soon is told so without the person being asked`() = runBlocking {
+    fun `Not now reaches the friend, and the same name asked again soon waits without a sound, never refused for the person`() = runBlocking {
         val line = asked()
         val friend = ask("Alex")
         val request = shows()
+        assertFalse(request.quiet)
         withContext(main) { line.answer(request, DoorWord.NotNow) }
         friend.until { it == DoorAsk.State.NotNow }
-        ask("alex").until { it == DoorAsk.State.NotNow }
-        assertNull(showing.value)
+        // A stranger can ask as Alex: the real one is heard all the same.
+        ask("alex").until { it == DoorAsk.State.Rings }
+        assertEquals("alex" to true, shows().let { it.name to it.quiet })
         ask("Bo").until { it == DoorAsk.State.Rings }
-        assertEquals("somebody else still rings", "Bo", shows().name)
+        withTimeout(10_000) { showing.first { it.size == 2 } }
+        assertEquals("somebody else still calls, and comes first", listOf("Bo" to false, "alex" to true), showing.value.map { it.name to it.quiet })
     }
 
     @Test
@@ -172,31 +181,81 @@ class DoorTest {
         friend.until { it == DoorAsk.State.Rings }
         shows()
         withContext(main) { friend.end() }
-        withTimeout(10_000) { showing.first { it == null } }
+        withTimeout(10_000) { showing.first { it.isEmpty() } }
         val other = ask("Bo")
         other.until { it == DoorAsk.State.Rings }
         withContext(main) { line.stop() }
         other.until { it == DoorAsk.State.NotNow }
-        assertNull(showing.value)
+        assertTrue(showing.value.isEmpty())
+    }
+
+    /** The music stopped, and the door stays open for the one who waits alone: the answer ends the wait, and with it the line. */
+    @Test
+    fun `an answer is said before the door closes after it`() = runBlocking {
+        val line = asked()
+        val friend = ask("Alex")
+        friend.until { it == DoorAsk.State.Rings }
+        val request = shows()
+        val room = RoomCode.generate()
+        withContext(main) {
+            line.answer(request, DoorWord.LetIn(room))
+            line.stop()
+        }
+        assertEquals(room, (friend.until { it is DoorAsk.State.LetIn } as DoorAsk.State.LetIn).room)
+        // And nobody is heard at a door that is shut.
+        assertEquals(DoorAsk.State.Nobody, ask("Bo", hurry = 20).until { it != DoorAsk.State.Asking })
+        assertTrue(showing.value.isEmpty())
     }
 
     /** The door's link is public: anyone can throw events at it, each signed well and sealed for nobody. */
-    @Test
-    fun `a flood at the door is dropped unread, and the next minute hears again`() = runBlocking {
-        val now = AtomicLong(0)
-        withContext(main) { DoorLine(secret, door, relays, relay, scope, clock = now::get) { showing.value = it }.also { it.start() } }
+    private suspend fun flood(over: List<String>, with: String = "") = withContext(main) {
         val theirs = Secp256k1.newSecretKey()
-        withContext(main) {
-            val pool = RelayPool(relays, buildJsonObject { put("#t", JsonArray(listOf(JsonPrimitive("theirs")))) }, relay, scope).also { it.start() }
-            withTimeout(5_000) { pool.connected.first { it > 0 } }
-            repeat(DoorPool.MOST_A_MINUTE + 20) { n -> pool.publish(NostrEvent.signed(theirs, DoorWord.KIND, listOf(listOf("t", door.tag)), "$n")) }
-        }
-        val friend = ask("Alex")
-        delay(2_000)
-        assertNull("nothing more is looked at in this minute", showing.value)
-        now.set(60_000)
+        val pool = RelayPool(over, buildJsonObject { put("#t", JsonArray(listOf(JsonPrimitive("theirs")))) }, relay, scope).also { it.start() }
+        withTimeout(5_000) { pool.connected.first { it == over.size } }
+        repeat(DoorPool.EVENTS_A_MINUTE + 10) { n -> pool.publish(NostrEvent.signed(theirs, DoorWord.KIND, listOf(listOf("t", door.tag)), "$n$with")) }
+    }
+
+    @Test
+    fun `a relay that hands on a flood is left alone, the others still carry the door, and one relay alone is no reason for a new one`() = runBlocking {
+        val two = listOf("wss://one.example", "wss://two.example")
+        var floods = 0
+        val other = PretendRelay()
+        // Two relays, each with its own phones, as two servers have.
+        val both = WebSocket.Factory { request, listener -> (if ("two" in request.url.host) other else relay).newWebSocket(request, listener) }
+        val line = withContext(main) { DoorLine(secret, door, two, both, scope, flooded = { floods++ }) { showing.value = it }.also { it.start() } }
+        withTimeout(5_000) { line.connected.first { it == 2 } }
+        flood(listOf("wss://one.example"))
+        withTimeout(10_000) { line.connected.first { it == 1 } }
+        delay(300)
+        assertEquals(0, floods)
+        val friend = withContext(main) { DoorAsk(door, "Alex", null, two, both, scope).also { it.start() } }
         friend.until { it == DoorAsk.State.Rings }
         assertEquals("Alex", shows().name)
+    }
+
+    @Test
+    fun `a flood through two relays calls for a new door, once`() = runBlocking {
+        val two = listOf("wss://one.example", "wss://two.example")
+        var floods = 0
+        val line = withContext(main) { DoorLine(secret, door, two, relay, scope, flooded = { floods++ }) { showing.value = it }.also { it.start() } }
+        withTimeout(5_000) { line.connected.first { it == 2 } }
+        flood(listOf("wss://one.example"))
+        withTimeout(10_000) { line.connected.first { it == 0 } }
+        delay(300)
+        assertEquals(1, floods)
+    }
+
+    @Test
+    fun `a friend listens to the door alone, whoever else knows where they wait`() = runBlocking {
+        val line = asked()
+        val friend = ask("Alex")
+        friend.until { it == DoorAsk.State.Rings }
+        val friends = Door.of(relay.published.first { door.tag in it.toString() }.getValue("pubkey").jsonPrimitive.content)!!
+        // Their tag can be worked out by anybody who saw the request: a flood there isn't handed on to them.
+        assertEquals(setOf(door.key), relay.authorsAt(friends.tag))
+        val room = RoomCode.generate()
+        withContext(main) { line.answer(shows(), DoorWord.LetIn(room)) }
+        assertEquals(room, (friend.until { it is DoorAsk.State.LetIn } as DoorAsk.State.LetIn).room)
     }
 
     @Test
@@ -249,57 +308,115 @@ class DoorTest {
         for (text in listOf("", "{}", "[]", """{"t":"dance"}""", """{"t":"ask"}""", """{"t":"ask","name":" "}""", """{"t":"in","room":"short"}""")) {
             assertNull(text, DoorWord.decode(text))
         }
+        // Every word is as long as the next: a relay can't tell by that who was let in.
+        assertEquals(1, listOf(DoorWord.Rings, DoorWord.NotNow, DoorWord.Gone, DoorWord.LetIn(room), DoorWord.Ask("🎵".repeat(40), "é".repeat(40))).map { it.encode().toByteArray().size }.toSet().size)
         assertEquals("Skye is next", spoken("  Skye\n\tis ‮next\u0000 "))
+        // Nothing to see is no name, and what hides or piles up is left out. A family stays one picture, and Persian one word.
+        for (empty in listOf("\u3164", "\u200B\u2800", "\u200D\u200D", "\u0301\u0301", "\uFEFF \u115F")) assertNull(empty, spoken(empty))
+        assertEquals("Alex", spoken("\u200BAl\u2060ex\u200D"))
+        assertEquals("Z\u0301\u0301\u0301oe", spoken("Z" + "\u0301".repeat(39) + "oe"))
+        for (whole in listOf("👩‍👩‍👧‍👦", "علی‌رضا", "❤️ Zoé", "ꉂ(˵˃ ᗜ ˂˵)")) assertEquals(whole, spoken(whole))
         assertEquals(40, spoken("🎵".repeat(60))!!.let { it.codePointCount(0, it.length) })
         assertNull(spoken(" \n "))
     }
 
     private fun DoorDesk.ask(name: String, now: Long, from: String = name) = heard(from, DoorWord.Ask(name, null), now)
 
+    private val DoorDesk.names: List<String> get() = waiting.map { it.name }
+
     @Test
-    fun `one request shows at a time, two wait, and each is over when its asker has stopped waiting`() {
-        val desk = DoorDesk()
-        assertEquals(DoorWord.Rings, desk.ask("Alex", 0))
-        assertEquals("asked again by the same phone: it rings, and is no second request", DoorWord.Rings, desk.ask("Alex", 4_000))
-        assertEquals(DoorWord.Rings, desk.ask("Bo", 10_000))
-        assertEquals(DoorWord.Rings, desk.ask("Cleo", 20_000))
-        assertNull("a fourth is passed over", desk.ask("Dan", 21_000))
-        val alex = desk.showing!!
+    fun `everyone who asks shows at once, each over when their phone has stopped waiting`() {
+        var open = true
+        val desk = DoorDesk(stands = { open })
+        assertEquals(DoorWord.Rings, desk.ask("Stranger", 0))
+        assertEquals(DoorWord.Rings, desk.ask("Alex", 2_000))
+        assertEquals("nobody hides behind the first", listOf("Stranger", "Alex"), desk.names)
+        assertEquals("asked again by the same phone: it rings, and is no second request", DoorWord.Rings, desk.ask("Alex", 6_000))
+        assertNull("told a moment ago", desk.ask("Alex", 7_000))
+        assertEquals(listOf("Stranger", "Alex"), desk.names)
+        val alex = desk.waiting.last()
         val room = DoorWord.LetIn(RoomCode.generate())
         assertTrue(desk.answer(alex, room, 30_000))
         assertFalse("an answer given twice counts once", desk.answer(alex, DoorWord.NotNow, 30_000))
-        assertEquals("Bo", desk.showing!!.name)
+        assertEquals("and is nobody else's", listOf("Stranger"), desk.names)
         // The answer never reached it: asked again, it is said again, and nobody is bothered.
         assertEquals(room, desk.ask("Alex", 40_000))
-        assertEquals("Bo", desk.showing!!.name)
-        desk.gone("Bo")
-        assertEquals("Cleo", desk.showing!!.name)
-        desk.expire(20_000 + DoorDesk.PATIENCE_MS - 1)
-        assertEquals("Cleo", desk.showing!!.name)
-        desk.expire(20_000 + DoorDesk.PATIENCE_MS)
-        assertNull(desk.showing)
-        // The asker stops asking before its request is over here, or it would ring a second time.
+        assertEquals(listOf("Stranger"), desk.names)
+        // That room is over by now: they ask anew, and aren't sent to it.
+        open = false
+        assertEquals(DoorWord.Rings, desk.ask("Alex", 50_000))
+        assertEquals(listOf("Stranger", "Alex"), desk.names)
+        desk.gone("Stranger")
+        desk.expire(50_000 + DoorDesk.PATIENCE_MS - 1)
+        assertEquals(listOf("Alex"), desk.names)
+        desk.expire(50_000 + DoorDesk.PATIENCE_MS)
+        assertEquals(emptyList<String>(), desk.names)
+        // The asker stops asking before its request is over here, or it would ring a second time, and asks again later than it is told.
         assertTrue(DoorAsk.STILL_HERE_MS < DoorDesk.PATIENCE_MS / 2)
+        assertTrue(DoorAsk.ASK_AGAIN_MS > DoorDesk.TELL_AGAIN_MS)
     }
 
     @Test
-    fun `at most five requests in ten minutes, and Not now holds a name for ten`() {
+    fun `past a few in ten minutes requests wait without a sound, the newest ten, and nobody is dropped for it`() {
         val desk = DoorDesk()
-        repeat(DoorDesk.MOST) { n ->
-            assertEquals("$n", DoorWord.Rings, desk.ask("Friend $n", n * 1_000L))
-            assertTrue(desk.answer(desk.showing!!, DoorWord.LetIn(RoomCode.generate()), n * 1_000L + 500))
+        // A script's: asked and taken back at once, which closed the door to everybody for ten minutes.
+        repeat(DoorDesk.LOUD_MOST) { n ->
+            desk.ask("Script $n", n * 10L)
+            desk.gone("Script $n")
         }
-        assertNull(desk.ask("One more", 60_000))
-        assertEquals(DoorWord.Rings, desk.ask("One more", DoorDesk.WINDOW_MS))
-        desk.answer(desk.showing!!, DoorWord.NotNow, DoorDesk.WINDOW_MS + 1_000)
-        val later = DoorDesk.WINDOW_MS + 1_000
-        assertEquals("from another phone, by the same name", DoorWord.NotNow, desk.ask("ONE MORE", later + DoorDesk.HOLD_MS - 1, from = "another"))
-        assertEquals(DoorWord.Rings, desk.ask("One more", later + DoorDesk.HOLD_MS, from = "another"))
+        assertEquals(DoorWord.Rings, desk.ask("Alex", 1_000))
+        assertEquals(listOf("Alex" to true), desk.waiting.map { it.name to it.quiet })
+        repeat(DoorDesk.MOST + 3) { n -> assertEquals(DoorWord.Rings, desk.ask("More $n", 2_000L + n)) }
+        assertEquals(DoorDesk.MOST, desk.waiting.size)
+        assertEquals("the newest stay", "More ${DoorDesk.MOST + 2}", desk.names.last())
+        desk.expire(DoorDesk.WINDOW_MS)
+        desk.ask("Bo", DoorDesk.WINDOW_MS + 100)
+        assertFalse("ten minutes on, one is heard again", desk.waiting.single().quiet)
+        desk.ask("Quiet", DoorDesk.WINDOW_MS + 200)
+        desk.ask("Cleo", DoorDesk.WINDOW_MS + 300)
+    }
+
+    @Test
+    fun `those that were heard keep their place and aren't pushed out, and friends let in are no noise`() {
+        val desk = DoorDesk()
+        repeat(DoorDesk.LOUD_MOST) { n -> desk.ask("Friend $n", n * 1_000L) }
+        repeat(30) { n -> desk.ask("Flood $n", 10_000L + n) }
+        assertEquals(DoorDesk.MOST, desk.waiting.size)
+        assertEquals((0 until DoorDesk.LOUD_MOST).map { "Friend $it" }, desk.names.take(DoorDesk.LOUD_MOST))
+        // One after another let in: each is heard, however many come.
+        val party = DoorDesk()
+        repeat(20) { n ->
+            party.ask("Guest $n", n * 1_000L)
+            val guest = party.waiting.single()
+            assertFalse("$n", guest.quiet)
+            assertTrue(party.answer(guest, DoorWord.LetIn(RoomCode.generate()), n * 1_000L + 500))
+        }
+        party.ask("Pest", 30_000)
+        party.answer(party.waiting.single(), DoorWord.NotNow, 31_000)
+        party.ask("PEST", 40_000, from = "another")
+        assertTrue("the same name soon after Not now", party.waiting.single().quiet)
+        party.gone("another")
+        party.ask("Pest", 31_000 + DoorDesk.HOLD_MS, from = "a third")
+        assertFalse(party.waiting.single().quiet)
+    }
+
+    /** Whose profile somebody came by is what they say, and InterTune says it in its own voice. */
+    @Test
+    fun `a guest's profile is named only where that guest is in the room`() {
+        val long = "A very long name of a guest who shows"
+        val here = DoorPlan.Room(hosts = true, locked = false, people = 3, showing = listOf("Lena", long), door = null, host = "Skye")
+        val desk = DoorDesk(guest = here::guestCalled)
+        fun via(said: String?) = DoorLink.parse(DoorLink.of(door, "Skye", said))!!.via.also { desk.heard("$said", DoorWord.Ask("Alex", it), 0) }.let { desk.waiting.first { r -> r.from == "$said" } }
+        assertEquals("Lena" to false, via("Lena").let { it.via to it.elsewhere })
+        assertEquals("cut in the link, and whole here", long to false, via(long).let { it.via to it.elsewhere })
+        assertEquals(null to true, via("Mallory").let { it.via to it.elsewhere })
+        assertEquals("a piece of a name is nobody's", null to true, via("Le").let { it.via to it.elsewhere })
+        assertEquals(null to false, via(null).let { it.via to it.elsewhere })
     }
 
     private val theirs = Door.of("cd".repeat(32))!!
-    private fun room(hosts: Boolean = true, locked: Boolean = false, people: Int = 3, guestShows: Boolean = false, door: Door? = null) =
-        DoorPlan.Room(hosts, locked, people, guestShows, door, host = "Skye")
+    private fun room(hosts: Boolean = true, locked: Boolean = false, people: Int = 3, guestShows: Boolean = false, door: Door? = null, hostAway: Boolean = false) =
+        DoorPlan.Room(hosts, locked, people, if (guestShows) listOf("Alex") else emptyList(), door, host = "Skye", hostAway = hostAway)
 
     @Test
     fun `the door is open while the profile shows music, or a guest's may offer the room, and never in a locked room or somebody else's`() {
@@ -333,6 +450,7 @@ class DoorTest {
         assertEquals(listOf(theirs, "Skye", "Alex", 3), listOf(read.door, read.name, read.via, through.people))
         assertNull(offer(mine = false, room = room(hosts = false, door = theirs)))
         assertNull(offer(room = room(hosts = false, locked = true, door = theirs)))
+        assertNull("nobody there to answer", offer(room = room(hosts = false, door = theirs, hostAway = true)))
     }
 
     @Test
@@ -390,7 +508,15 @@ class DoorTest {
         assertTrue("if (Unreleased.LISTEN_REQUESTS && togetherAvailable) listenRequests = ListenRequests(this, player, presence.on).also { it.begin() }" in code("playback/MusicService.kt"))
         assertTrue("if (Unreleased.LISTEN_REQUESTS && togetherAvailable) DoorLink.parse(link) else null" in code("MainActivity.kt"))
         // On by default, and the guests' profiles off.
-        assertTrue("Kept(it[ListenRequestsKey] ?: true, it[ListenRequestsGuestsKey] ?: false," in code("together/ListenRequests.kt"))
+        val keeper = code("together/ListenRequests.kt")
+        assertTrue("Kept(it[ListenRequestsKey] ?: true, it[ListenRequestsGuestsKey] ?: false," in keeper)
+        // Off ends it for the guests' profiles too, and a door left from before a start with it off; locked, no guest hears of a door.
+        assertTrue("val guests: Boolean get() = asks && guestsOn" in keeper)
+        assertTrue("if (!new.kept.asks && now?.kept?.asks != false ||" in keeper)
+        assertTrue("takeIf { new.kept.guests && new.room?.locked != true }" in keeper)
+        // Let in is for the one who was tapped, also after the question for a name, and opens a room only where there is none.
+        assertTrue("tapped?.let { request ->" in code("ui/dialog/ListenRequest.kt") && "requests.letIn(request)" in code("ui/dialog/ListenRequest.kt"))
+        assertTrue("if (here != null) here.takeIf { it.owner && !it.status.value.roomLocked }?.code" in keeper)
         val card = code("ui/screens/settings/fragments/DiscordFrag.kt")
         assertTrue("rememberPreference(ListenRequestsKey, defaultValue = true)" in card && "rememberPreference(ListenRequestsGuestsKey, defaultValue = false)" in card)
         assertTrue("rememberPreference(ListenRequestsGuestsKey, defaultValue = false)" in code("ui/dialog/RoomSettingsSwitches.kt"))

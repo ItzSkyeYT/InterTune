@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,10 +27,15 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import okhttp3.WebSocket
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
-/** One end of the talk at a door, over the rooms' relays: hears what is sealed for [own], whose secret half is [secret], and says words to another key. */
+/**
+ * One end of the talk at a door, over the rooms' relays: hears what is sealed for [own], whose secret half is [secret], from
+ * [only] one key or from anybody, and says words to another key. [flooded] is called for each relay that is left alone for a
+ * while, as it handed on more than people asking make.
+ */
 internal class DoorPool(
     private val secret: ByteArray,
     own: Door,
@@ -37,6 +43,8 @@ internal class DoorPool(
     client: WebSocket.Factory,
     private val scope: CoroutineScope,
     clock: () -> Long,
+    only: Door? = null,
+    flooded: (relay: String) -> Unit = {},
     private val heard: (event: NostrEvent, word: DoorWord, live: Boolean) -> Unit,
 ) {
     private val pool = RelayPool(
@@ -44,14 +52,21 @@ internal class DoorPool(
         filter = buildJsonObject {
             put("kinds", JsonArray(listOf(JsonPrimitive(DoorWord.KIND))))
             put("#t", JsonArray(listOf(JsonPrimitive(own.tag))))
+            // Whoever saw a request go by knows the asker's tag: the relays hand on the door's words alone.
+            only?.let { put("authors", JsonArray(listOf(JsonPrimitive(it.key)))) }
             // Wide enough for a phone whose clock is off by minutes: a relay goes by it for what comes live too.
             put("since", (System.currentTimeMillis() - CLOCKS_APART_MS) / 1000)
         },
         client = client,
         scope = scope,
         clock = clock,
-        mostAMinute = MOST_A_MINUTE,
+        limit = RelayPool.Limit(EVENTS_A_MINUTE, BYTES_A_MINUTE, LEFT_ALONE_MS),
+        onLimit = flooded,
     )
+
+    /** The words being said now, for the door to close after them ([finish]). */
+    private val saying: MutableSet<Job> = ConcurrentHashMap.newKeySet()
+
     private val listening = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         pool.events.collect { incoming ->
             val event = incoming.event
@@ -75,10 +90,23 @@ internal class DoorPool(
             }
             if (event != null) pool.publish(event)
         }
+    }.also { job ->
+        saying += job
+        job.invokeOnCompletion { saying -= job }
+    }
+
+    /** Hears nothing more: what comes from now on is for a door that is shut. */
+    fun deafen() = listening.cancel()
+
+    /** Closes once what is being said has been said, [FINISH_MS] at most. Closed at once, the answer just given never went out. */
+    suspend fun finish() {
+        deafen()
+        withTimeoutOrNull(FINISH_MS) { saying.toList().joinAll() }
+        stop()
     }
 
     fun stop() {
-        listening.cancel()
+        deafen()
         pool.stop()
     }
 
@@ -88,8 +116,15 @@ internal class DoorPool(
         /** A door's words are short: a longer one is nobody's. */
         private const val LONGEST = 2_000
 
-        /** Far more than people asking make, and little enough for a phone to check. */
-        const val MOST_A_MINUTE = 120
+        /** Far more than people asking make, and little enough for a phone to check: each relay's own, and the bytes with it. */
+        const val EVENTS_A_MINUTE = 60
+        const val BYTES_A_MINUTE = 256 * 1024
+
+        /** How long a relay that handed on more is left alone: what is dropped unread has already cost its data. */
+        const val LEFT_ALONE_MS = 600_000L
+
+        /** Longer than an answer takes, which is said twice. */
+        private const val FINISH_MS = 4_000L
 
         /** How far apart two phones' clocks may be. */
         const val CLOCKS_APART_MS = 600_000L
@@ -103,9 +138,10 @@ internal class DoorPool(
 }
 
 /**
- * The asked phone's end: hears who asks at [door], rings back, and says the person's answer (DoorDesk). [showing] is called
- * with the request the person is to be asked about, or null for none, as it changes, and every couple of seconds while
- * somebody waits: InterTune may have left the screen meanwhile. Main thread.
+ * The asked phone's end: hears who asks at [door], rings back, and says the person's answers (DoorDesk). [showing] is called
+ * with everyone the person is asked about as that changes, and every couple of seconds while somebody waits: InterTune may
+ * have left the screen meanwhile. [flooded] once as two of its [relays] hand on more than people asking make. [scope] outlasts
+ * the line, which says its goodbyes after [stop]. Main thread.
  */
 internal class DoorLine(
     secret: ByteArray,
@@ -114,25 +150,30 @@ internal class DoorLine(
     client: WebSocket.Factory,
     private val scope: CoroutineScope,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
-    private val showing: (DoorDesk.Request?) -> Unit,
+    private val desk: DoorDesk = DoorDesk(),
+    private val flooded: () -> Unit = {},
+    private val showing: (List<DoorDesk.Request>) -> Unit,
 ) {
-    private val desk = DoorDesk()
     private var looking: Job? = null
-    private val pool = DoorPool(secret, door, relays, client, scope, clock) { event, word, live -> heard(event, word, live) }
+    private val flooding = HashSet<String>()
+    private val pool = DoorPool(secret, door, relays, client, scope, clock, flooded = { relay -> scope.launch { flood(relay) } }) { event, word, live -> heard(event, word, live) }
 
     /** How many relays carry the line: with none, nobody who asks is heard. */
     val connected: StateFlow<Int> get() = pool.connected
 
     fun start() = pool.start()
 
+    /** One relay alone may be at fault itself: a flood at the door comes through all of them. */
+    private fun flood(relay: String) {
+        if (flooding.add(relay) && flooding.size == 2) flooded()
+    }
+
     private fun heard(event: NostrEvent, word: DoorWord, live: Boolean) {
         when (word) {
             is DoorWord.Ask -> {
                 // What a relay kept, or hands on again later, is no one waiting now.
                 if (!live || abs(System.currentTimeMillis() / 1000 - event.createdAt) * 1000 > DoorPool.CLOCKS_APART_MS) return
-                val back = desk.heard(event.pubkey, word, clock())
-                if (back == null) Log.i(TAG, "Too many requests to listen: one passed over")
-                else Door.of(event.pubkey)?.let { pool.say(it, back) }
+                desk.heard(event.pubkey, word, clock())?.let { back -> Door.of(event.pubkey)?.let { pool.say(it, back) } }
             }
             DoorWord.Gone -> desk.gone(event.pubkey)
             else -> return
@@ -149,25 +190,24 @@ internal class DoorLine(
     }
 
     private fun look() {
-        showing(desk.showing)
-        if (desk.showing != null && looking?.isActive != true) looking = scope.launch {
-            while (desk.showing != null) {
+        showing(desk.waiting)
+        if (desk.waiting.isNotEmpty() && looking?.isActive != true) looking = scope.launch {
+            while (desk.waiting.isNotEmpty()) {
                 delay(LOOK_MS)
                 desk.expire(clock())
-                showing(desk.showing)
+                showing(desk.waiting)
             }
         }
     }
 
-    /** The door closes: whoever still waits is told Not now, then the line ends. */
+    /** The door closes: nobody is heard any more, whoever still waits is told Not now, and the line ends once all is said. */
     fun stop() {
+        pool.deafen()
         looking?.cancel()
         val waiting = desk.clear()
-        showing(null)
-        if (waiting.isEmpty()) pool.stop() else scope.launch {
-            waiting.forEach { request -> Door.of(request.from)?.let { pool.say(it, DoorWord.NotNow).join() } }
-            pool.stop()
-        }
+        showing(emptyList())
+        waiting.forEach { request -> Door.of(request.from)?.let { pool.say(it, DoorWord.NotNow) } }
+        scope.launch { pool.finish() }
     }
 
     private companion object {
@@ -218,7 +258,7 @@ internal class DoorAsk(
         scope.launch {
             val secret = Secp256k1.newSecretKey()
             val me = withContext(Dispatchers.Default) { Door.of(secret) }
-            val pool = DoorPool(secret, me, relays, client, scope, clock) { event, word, _ -> if (event.pubkey == door.key) heard(word) }
+            val pool = DoorPool(secret, me, relays, client, scope, clock, only = door) { event, word, _ -> if (event.pubkey == door.key) heard(word) }
             this@DoorAsk.pool = pool
             pool.start()
             val from = clock()
@@ -267,8 +307,8 @@ internal class DoorAsk(
             line?.stop()
             scope.cancel()
         } else scope.launch {
-            line.say(door, DoorWord.Gone).join()
-            line.stop()
+            line.say(door, DoorWord.Gone)
+            line.finish()
             scope.cancel()
         }
     }

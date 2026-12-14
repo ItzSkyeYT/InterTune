@@ -3412,7 +3412,7 @@
     <!-- Discord presence under Account and sync (Unreleased.DISCORD_PRESENCE): held from translators, French beside the English. -->
     <string name="grp_discord" translatable="false">Discord</string>
     <string name="discord_show" translatable="false">Afficher ce que j\'écoute sur Discord</string>
-    <string name="discord_show_explain" translatable="false">Envoyé à Discord pendant l\'écoute :\n• le titre, ses artistes et son album\n• l\'adresse de sa pochette, un lien vers le titre\n• quand il a commencé et sa durée\n• combien vous êtes dans le salon, un lien pour demander à entrer\nPour vos propres fichiers, le logo d\'InterTune remplace la pochette. Rien ne s\'affiche tant que « Suspendre l’historique d’écoute » est activé.</string>
+    <string name="discord_show_explain" translatable="false">Envoyé à Discord pendant l\'écoute :\n• le titre, ses artistes et son album\n• l\'adresse de sa pochette, un lien vers le titre\n• son début et sa durée\n• combien vous êtes dans le salon, un lien avec votre nom pour demander à entrer\nPour vos fichiers, le logo d\'InterTune remplace la pochette. Rien ne s\'affiche tant que « Suspendre l’historique d’écoute » est activé.</string>
     <string name="discord_way_app" translatable="false">Avec l\'appli Discord</string>
     <string name="discord_way_app_description" translatable="false">Recommandé. Pas besoin de vous connecter, il faut juste l\'appli sur ce téléphone.</string>
     <string name="discord_addon_missing" translatable="false">Il vous faut aussi InterTune for Discord, une petite appli gratuite.</string>
@@ -3441,6 +3441,7 @@
     <string name="listen_request_title" translatable="false">%1$s veut écouter avec vous</string>
     <string name="listen_request_from_you" translatable="false">Depuis votre profil Discord</string>
     <string name="listen_request_from_guest" translatable="false">Depuis le profil Discord de %1$s</string>
+    <string name="listen_request_from_somewhere" translatable="false">Depuis un profil Discord</string>
     <string name="listen_request_let_in" translatable="false">Laisser entrer</string>
     <string name="listen_request_answer" translatable="false">Répondre</string>
     <string name="listen_requests_channel" translatable="false">Demandes pour écouter ensemble</string>

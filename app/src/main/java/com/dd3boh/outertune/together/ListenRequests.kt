@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,8 +48,8 @@ import java.io.File
 
 /**
  * Asking to listen together, on the phone that is asked (Unreleased.LISTEN_REQUESTS): keeps this phone's door open while it
- * should be (DoorPlan), shows who asks, and gives the person's answer. Let in brings them into the room this phone hosts,
- * or opens one.
+ * should be (DoorPlan), shows everyone who asks, and gives the person's answer to each. Let in brings them into the room this
+ * phone hosts, or opens one.
  *
  * Who asks shows where the person is (his word of 14 Dec 2026): in InterTune, a message that opens the Listen together
  * sheet, where Let in and Not now are (ui/dialog/ListenRequest); elsewhere a notification with the same two (RequestNotice),
@@ -64,14 +65,24 @@ internal class ListenRequests(
     /** Whether what plays goes to the person's Discord profile (DiscordPresence.on). */
     private val presence: StateFlow<Boolean>,
 ) {
-    private data class Kept(val asks: Boolean, val guests: Boolean, val name: String?)
-    private data class Now(val kept: Kept, val presence: Boolean, val playing: Boolean, val room: DoorPlan.Room?) {
+    private data class Kept(val asks: Boolean, private val guestsOn: Boolean, val name: String?) {
+        /** The guests' profiles offer the room only while requests are allowed at all. */
+        val guests: Boolean get() = asks && guestsOn
+    }
+
+    /** [renewals]: how many new doors a flood at this phone's has asked for ([renew]); [idle]: nobody waits. */
+    private data class Now(
+        val kept: Kept, val presence: Boolean, val playing: Boolean, val room: DoorPlan.Room?, val idle: Boolean, val renewals: Int,
+    ) {
         /** What plays goes to the person's own profile, and requests are allowed. */
         val mine: Boolean get() = presence && kept.asks
     }
     private class Key(val secret: ByteArray, val door: Door)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** The lines' own, never cancelled: a line says its goodbyes after this has ended, and is done with by itself. */
+    private val lines = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val memory = DoorMemory(File(service.noBackupFilesDir, DoorMemory.FILE))
     private val notice = RequestNotice(service)
     private val playing = MutableStateFlow(false)
@@ -81,10 +92,14 @@ internal class ListenRequests(
     private var lineWatch: Job? = null
     private var reached = false
     private var letting = false
+    private val renewals = MutableStateFlow(0)
+    private var renewedAt = -RENEW_MS
+    /** Of [renewals], those done. */
+    private var renewed = 0
 
-    private val _waiting = MutableStateFlow<DoorDesk.Request?>(null)
-    /** The request the person is asked about now. */
-    val waiting: StateFlow<DoorDesk.Request?> = _waiting
+    private val _waiting = MutableStateFlow<List<DoorDesk.Request>>(emptyList())
+    /** Everyone the person is asked about (DoorDesk.waiting). */
+    val waiting: StateFlow<List<DoorDesk.Request>> = _waiting
 
     private val _offer = MutableStateFlow<JoinOffer?>(null)
     /** The Listen together button on the person's own profile (DiscordPresence); null for none. */
@@ -98,7 +113,7 @@ internal class ListenRequests(
     /** Whether this phone's own profile can have the button: a guest's word to its host (TogetherMessage.Here.shows). */
     val mine: StateFlow<Boolean> = _mine
 
-    /** How many Listen together sheets are on screen: the request is on the sheet then, and no message says it too. */
+    /** How many Listen together sheets are on screen: the requests are on the sheet then, and no message says them too. */
     var sheets by mutableIntStateOf(0)
 
     private val listener = object : Player.Listener {
@@ -107,10 +122,12 @@ internal class ListenRequests(
         }
     }
 
-    /** The notification's buttons, for as long as this lasts: one left from before a restart answers nothing. */
+    /** The notifications' buttons, for as long as this lasts: one left from before a restart answers nothing. */
     private val answered = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val request = waiting.value?.takeIf { it.from == intent.getStringExtra(RequestNotice.EXTRA_FROM) } ?: return
+            val request = waiting.value.firstOrNull { it.from == intent.getStringExtra(RequestNotice.EXTRA_FROM) } ?: return
+            // A tap already on its way to what was under the finger before this one came.
+            if (notice.justShown(request)) return
             if (intent.getStringExtra(RequestNotice.EXTRA_ANSWER) == RequestNotice.LET_IN) letIn(request) else notNow(request)
         }
     }
@@ -120,9 +137,10 @@ internal class ListenRequests(
         player.addListener(listener)
         ContextCompat.registerReceiver(service, answered, IntentFilter(RequestNotice.action(service)), ContextCompat.RECEIVER_NOT_EXPORTED)
         scope.launch {
-            // Looked at again as a request is over too: the music may have stopped while it waited.
-            combine(kept(), presence, playingLately(), room(), waiting) { kept, presence, playing, room, _ -> Now(kept, presence, playing, room) }
-                .collect { follow(it) }
+            // Looked at again as the last request is over too: the music may have stopped while it waited.
+            combine(kept(), presence, playingLately(), room(), combine(waiting, renewals) { waiting, due -> waiting.isEmpty() to due }) {
+                kept, presence, playing, room, (idle, due) -> Now(kept, presence, playing, room, idle, due)
+            }.distinctUntilChanged().collect { follow(it) }
         }
     }
 
@@ -153,16 +171,19 @@ internal class ListenRequests(
                 hosts = session.owner,
                 locked = status.roomLocked,
                 people = status.others + 1,
-                guestShows = status.members.any { it.shows },
+                showing = status.members.filter { it.shows }.map { it.name },
                 door = status.settings?.door,
                 host = status.members.firstOrNull { it.owner }?.name,
+                hostAway = status.hostAway,
             )
         } ?: flowOf(null)
     }.distinctUntilChanged()
 
     private suspend fun follow(new: Now) {
-        // Switched off: the links given out until now stop for good. On again, the door is a new one.
-        if (now?.kept?.asks == true && !new.kept.asks) {
+        // Switched off, now or while the app wasn't there to see it: the links given out until then stop for good. On again, the
+        // door is a new one. So it is after a flood, once nobody waits.
+        if (!new.kept.asks && now?.kept?.asks != false || new.idle && new.renewals != renewed) {
+            renewed = new.renewals
             close()
             key = null
             withContext(Dispatchers.IO) { memory.forget() }
@@ -173,17 +194,19 @@ internal class ListenRequests(
             key = withContext(Dispatchers.IO) { memory.secret().let { Key(it, Door.of(it)) } }
         }
         _mine.value = new.mine
-        _forGuests.value = key?.door?.takeIf { new.kept.guests }
+        // Not while the room is locked: a guest whose version knows no locks would go on offering it.
+        _forGuests.value = key?.door?.takeIf { new.kept.guests && new.room?.locked != true }
         when {
             stand == DoorPlan.Stand.OPEN -> if (line == null) open()
-            stand == DoorPlan.Stand.SHUT || waiting.value == null -> close()
+            stand == DoorPlan.Stand.SHUT || waiting.value.isEmpty() -> close()
         }
         tell()
     }
 
     private suspend fun open() {
         val key = key ?: return
-        val opened = DoorLine(key.secret, key.door, togetherRelays(service).take(RELAYS), DoorPool.client, scope, showing = ::show)
+        val desk = DoorDesk(guest = { via -> now?.takeIf { it.kept.guests }?.room?.guestCalled(via) }, stands = ::stands)
+        val opened = DoorLine(key.secret, key.door, togetherRelays(service).take(RELAYS), DoorPool.client, lines, desk = desk, flooded = ::renew, showing = ::show)
         line = opened
         opened.start()
         lineWatch = scope.launch {
@@ -211,19 +234,36 @@ internal class ListenRequests(
         _offer.value = DoorPlan.offer(now.mine, key?.door?.takeIf { reached }, now.kept.name, now.room)
     }
 
-    private fun show(request: DoorDesk.Request?) {
-        _waiting.value = request
-        notice.follow(request, inFront = appInFront())
+    private fun show(requests: List<DoorDesk.Request>) {
+        _waiting.value = requests
+        notice.follow(requests, inFront = appInFront())
     }
+
+    /**
+     * More comes to the door than people asking make: a new one, which the button on the profile leads to from now on, and the
+     * flood is left at the old. Once in [RENEW_MS]: whoever follows it there is waited out (RelayPool.Limit).
+     */
+    private fun renew() {
+        val at = SystemClock.elapsedRealtime()
+        if (at - renewedAt < RENEW_MS) return
+        renewedAt = at
+        Log.i(TAG, "Too much at the door: a new one")
+        renewals.value++
+    }
+
+    /** Whether the room with this [code] is the one this phone hosts, and open: whom it was given to may be told so again. */
+    private fun stands(code: RoomCode): Boolean = service.together.value?.let { it.owner && !it.status.value.roomLocked && it.code == code } == true
 
     /** Brings the one who asks into the room this phone hosts, or into a new one. Nothing for a request that is over. */
     fun letIn(request: DoorDesk.Request) {
-        if (letting || waiting.value !== request) return
+        if (letting || request !in waiting.value) return
         letting = true
         scope.launch {
             try {
-                val code = service.together.value?.takeIf { it.owner && !it.status.value.roomLocked }?.code
-                    ?: service.startTogether(RoomCode.generate(), owner = true, relays = togetherRelays(service), name = togetherName(service))?.code
+                val here = service.together.value
+                // A new room only where there is none: never in place of a locked one, or of one this phone is a guest in.
+                val code = if (here != null) here.takeIf { it.owner && !it.status.value.roomLocked }?.code
+                else service.startTogether(RoomCode.generate(), owner = true, relays = togetherRelays(service), name = togetherName(service))?.code
                 line?.answer(request, if (code != null) DoorWord.LetIn(code) else DoorWord.NotNow)
             } finally {
                 letting = false
@@ -244,6 +284,7 @@ internal class ListenRequests(
         /** The room's relays this many of, the first ones, carry a door's line: who asks says it to all of them. */
         private const val RELAYS = 4
         private const val LINGER_MS = 120_000L
+        private const val RENEW_MS = 600_000L
         private const val LOST_MS = 30_000L
 
         /** The notification's tap: the app opens with the Listen together sheet, where the request is (MainActivity). */
