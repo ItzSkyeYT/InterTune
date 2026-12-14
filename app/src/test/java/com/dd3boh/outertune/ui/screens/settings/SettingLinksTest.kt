@@ -143,9 +143,9 @@ class SettingLinksTest {
         val activities = manifest.getElementsByTagName("activity")
         val links = (0 until activities.length).map { activities.item(it) as Element }
             .single { it.getAttribute("android:name") == "com.dd3boh.outertune.OpenLinksActivity" }
-        val filters = links.getElementsByTagName("intent-filter")
-        assertEquals(1, filters.length)
-        val filter = filters.item(0) as Element
+        // Beside it, the link that asks to listen together has a filter of its own (ListenLinkPlaceTest).
+        val filter = links.getElementsByTagName("intent-filter").let { list -> (0 until list.length).map { list.item(it) as Element } }
+            .single { one -> one.getElementsByTagName("data").let { list -> (0 until list.length).any { "/s/" in (list.item(it) as Element).getAttribute("android:pathPrefix") } } }
         assertEquals("true", filter.getAttribute("android:autoVerify"))
         val data = filter.getElementsByTagName("data").let { list -> (0 until list.length).map { list.item(it) as Element } }
         fun all(attribute: String) = data.map { it.getAttribute("android:$attribute") }.filter { it.isNotEmpty() }.toSet()

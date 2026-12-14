@@ -27,6 +27,9 @@ import java.io.ByteArrayInputStream
  *   nothing.
  * - The YouTube Music sign-in needs Google's own hosts, so there the ad and tracking hosts are
  *   refused by name ([isTracker]) and everything else loads as before.
+ * - The Discord sign-in (Unreleased.DISCORD_PRESENCE) loads Discord's hosts alone ([discordAllows]),
+ *   with the two checks its page may ask for, hCaptcha's and Cloudflare's, and none of the counting
+ *   of what you do there that Discord's page sends home.
  */
 object PageFilter {
 
@@ -52,6 +55,18 @@ object PageFilter {
         "taboola.com", "outbrain.com", "facebook.net", "hotjar.com",
     )
 
+    /**
+     * Discord's own hosts, each the host itself or any under it, and the two checks its sign-in may
+     * show: hCaptcha's puzzle and Cloudflare's challenge.
+     */
+    private val DISCORD = listOf(
+        "discord.com", "discordapp.com", "discordapp.net", "discord.gg",
+        "hcaptcha.com", "challenges.cloudflare.com",
+    )
+
+    /** Discord's counting of what is done on its page ("science") and its error reports: nothing a sign-in needs. */
+    private val DISCORD_REFUSED = Regex("""^/(api(/v\d+)?/science|error-reporting-proxy)(/|$)""")
+
     private fun under(host: String, domain: String) = host == domain || host.endsWith(".$domain")
 
     /** Whether the Last.fm sign-in page may load this address. Anything that is not the web goes through. */
@@ -60,6 +75,20 @@ object PageFilter {
         val h = host?.lowercase() ?: return false
         if (LAST_FM.any { under(h, it) }) return true
         return h in CAPTCHA_HOSTS && (path ?: "").startsWith("/recaptcha/")
+    }
+
+    /**
+     * Whether the Discord sign-in page may load this address: Discord's hosts and its two checks,
+     * over https only, without Discord's counting. Anything that is not the web (data:, blob:) goes
+     * through, as on the Last.fm page.
+     */
+    fun discordAllows(scheme: String?, host: String?, path: String?): Boolean {
+        val s = scheme?.lowercase() ?: return false
+        if (s != "https" && s != "http") return true
+        if (s == "http") return false
+        val h = host?.lowercase() ?: return false
+        if (DISCORD.none { under(h, it) }) return false
+        return !DISCORD_REFUSED.containsMatchIn(path ?: "")
     }
 
     /** Whether this host is an ad or tracking host. */
@@ -77,6 +106,14 @@ object PageFilter {
         val url = request.url
         if (lastFmAllows(url.scheme, url.host, url.path)) return null
         Log.d(TAG, "Last.fm page: refused ${url.host}")
+        return refused()
+    }
+
+    /** For the Discord sign-in's WebViewClient.shouldInterceptRequest: null loads the request as usual. */
+    fun forDiscord(request: WebResourceRequest): WebResourceResponse? {
+        val url = request.url
+        if (discordAllows(url.scheme, url.host, url.path)) return null
+        Log.d(TAG, "Discord page: refused ${url.host}")
         return refused()
     }
 

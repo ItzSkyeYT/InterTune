@@ -72,6 +72,10 @@
         <intent>
             <action android:name="samsung.myfiles.intent.action.LAUNCH_MY_FILES" />
         </intent>
+        <!-- InterTune for Discord, the add-on that shows what plays on Discord (Unreleased.DISCORD_PRESENCE,
+             discord/DiscordAddon.kt): whether it is installed, whose it is, and its service, which is bound while a
+             song shows there. -->
+        <package android:name="dev.skye.intertune.discord" />
     </queries>
     <!--
       requestLegacyExternalStorage: on Android 10 the app reads the phone's storage by the files'

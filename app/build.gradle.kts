@@ -55,6 +55,15 @@ fun service(key: String): String =
  */
 val devBuildTypes = setOf("debug", "preview")
 
+/**
+ * InterTune's application at Discord (discord/DiscordApp), for the debug app and the Preview alone: Discord's developer
+ * terms keep it out of open source code, so it comes from the gitignored local.properties (discord.applicationId, as in
+ * InterTune for Discord) and never from services.properties. Every other build has none, so that a release built from the
+ * public source, as F-Droid does, is still the same file. Absent is fine: a profile then shows no cover.
+ */
+val discordApplicationId = localProperties.getProperty("discord.applicationId").orEmpty().trim()
+    .takeIf { Regex("[0-9]{17,20}").matches(it) }.orEmpty()
+
 android {
     namespace = "com.dd3boh.outertune"
     compileSdk = 36
@@ -382,12 +391,18 @@ baselineProfile {
 }
 
 androidComponents {
-    // BuildConfig.DEV_BUILD (devBuildTypes, at the top).
+    // BuildConfig.DEV_BUILD (devBuildTypes, at the top) and DISCORD_APPLICATION_ID (discordApplicationId, beside it).
     onVariants { variant ->
         variant.buildConfigFields?.put(
             "DEV_BUILD",
             com.android.build.api.variant.BuildConfigField(
                 "boolean", (variant.buildType in devBuildTypes).toString(), "the debug app and the Preview",
+            ),
+        )
+        variant.buildConfigFields?.put(
+            "DISCORD_APPLICATION_ID",
+            com.android.build.api.variant.BuildConfigField(
+                "String", "\"${if (variant.buildType in devBuildTypes) discordApplicationId else ""}\"", "never in a release (discordApplicationId)",
             ),
         )
     }

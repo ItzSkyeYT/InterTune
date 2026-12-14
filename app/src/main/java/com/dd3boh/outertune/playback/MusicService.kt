@@ -218,6 +218,7 @@ import androidx.media3.common.audio.AudioProcessorChain
 import com.dd3boh.outertune.constants.TransitionFadeSecondsKey
 import com.dd3boh.outertune.constants.minPlaybackDurKey
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.discord.DiscordPresence
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.ListenSignal
@@ -260,6 +261,7 @@ import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.AfterRoom
+import com.dd3boh.outertune.together.ListenRequests
 import com.dd3boh.outertune.together.listensOnly
 import com.dd3boh.outertune.together.RoomListen
 import com.dd3boh.outertune.extensions.nextRepeatMode
@@ -586,6 +588,10 @@ class MusicService : MediaLibraryService(),
     /** A room this phone was in is on its way back with this service ([rejoinSavedRoom]): the sheet keeps showing it. */
     val togetherComing = MutableStateFlow(false)
 
+    /** Who asks to listen together from the person's Discord profile (Unreleased.LISTEN_REQUESTS); null without it. */
+    internal var listenRequests: ListenRequests? = null
+        private set
+
     /**
      * A command the listener gives by hand comes in now: a seek, a skip or a list asked of the app's player (RoutedPlayer:
      * the screens, the notification, a headset, a car, a watch) or of the player the screens act on in the same tap
@@ -897,6 +903,10 @@ class MusicService : MediaLibraryService(),
     /** In Last.fm's place for similar songs with Unreleased.LB_SIMILAR, asked where lastFmSimilar was. */
     @Inject
     lateinit var listenBrainzSimilar: ListenBrainzSimilar
+
+    /** What plays, on the person's Discord profile (Unreleased.DISCORD_PRESENCE): made only with the flag on. */
+    @Inject
+    lateinit var discordPresence: dagger.Lazy<DiscordPresence>
 
     lateinit var connectivityObserver: NetworkConnectivityObserver
     val waitingForNetworkConnection = MutableStateFlow(false)
@@ -1847,6 +1857,13 @@ class MusicService : MediaLibraryService(),
             player = routed
             sleepTimer = SleepTimer(scope, routed)
             routed.addListener(sleepTimer)
+        }
+        // Discord presence follows the player everything talks to, the phone's and a cast alike. Its Listen together button
+        // leads to this phone's door, which is open while the presence is there to show it (ListenRequests).
+        if (Unreleased.DISCORD_PRESENCE) {
+            val presence = discordPresence.get()
+            if (Unreleased.LISTEN_REQUESTS && togetherAvailable) listenRequests = ListenRequests(this, player, presence.on).also { it.begin() }
+            presence.attach(player, listenRequests?.offer ?: flowOf(null))
         }
 
         mediaLibrarySessionCallback.apply {
@@ -9390,6 +9407,9 @@ class MusicService : MediaLibraryService(),
     override fun onDestroy() {
         // A room is paused with the service, not ended: the next service joins it again.
         pauseTogether()
+        // The music service stops: what shows on Discord goes at once, and nobody is asked here any more.
+        if (Unreleased.DISCORD_PRESENCE) discordPresence.get().detach()
+        listenRequests?.end()
         // Checked by playQueue's resolve coroutine each time it resumes: that coroutine belongs to
         // no scope this method cancels (see the comment at its launch site), so this is the only
         // way it can find out the service is gone before touching the queue board or the player.

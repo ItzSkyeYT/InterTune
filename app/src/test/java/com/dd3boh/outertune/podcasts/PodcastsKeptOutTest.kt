@@ -170,6 +170,15 @@ class PodcastsKeptOutTest {
     }
 
     @Test
+    fun `Discord's profile shows nothing of an episode`() {
+        // Discord presence (Unreleased.DISCORD_PRESENCE) marks an episode as one, and PresencePlan shows nothing for it.
+        val presence = File(sources, "discord/DiscordPresence.kt").readText()
+        assertTrue("episode = Unreleased.PODCASTS && (Episodes.isKnown(meta.id) || Episodes.says(meta))," in presence.lines().map { it.trim() })
+        val plan = File(sources, "discord/PresencePlan.kt").readText()
+        assertTrue("val song = s.song?.takeUnless { it.episode } ?: return Plan.Clear" in plan.lines().map { it.trim() })
+    }
+
+    @Test
     fun `the lyrics sites hear nothing of an episode`() {
         val connection = File(sources, "playback/PlayerConnection.kt").readText()
         assertTrue("if (Unreleased.PODCASTS && service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)) uninitializedLyric" in connection)
@@ -214,6 +223,8 @@ class PodcastsKeptOutTest {
                 "utils/ActivityLog.kt",
                 // Clear listen history: the player's copy of the episodes' places goes with the table's.
                 "ui/screens/settings/fragments/LibraryFrag.kt",
+                // Discord's profile, in the debug app (Unreleased.DISCORD_PRESENCE): nothing of an episode shows there.
+                "discord/DiscordPresence.kt",
             ),
             readers,
         )

@@ -108,6 +108,12 @@ object AddressBook {
     private const val SHARE = "$SITE/s/"
     private const val ROOM = "$SITE/together/"
 
+    /**
+     * InterTune for Discord's releases (Unreleased.DISCORD_PRESENCE). A stand-in: the add-on isn't published, so nothing is
+     * there yet. Once it is, this becomes a field of the book like the others, so that a signed one can move it.
+     */
+    const val DISCORD_ADDON = "https://github.com/ItzSkyeYT/intertune-for-discord/releases"
+
     /** The names the app has words of its own for (support_discord, support_kofi, support_github, help_discord). */
     const val DISCORD = "Discord"
     const val INSTAGRAM = "Instagram"

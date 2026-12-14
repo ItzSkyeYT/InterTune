@@ -42,6 +42,10 @@ class AddressGuardTest {
         "utils/AddressBook.kt" to null,
         // The credits name the people who made the app, each by their own page: his among them, as the others'.
         "ui/screens/settings/AttributionScreen.kt" to setOf("https://github.com/ItzSkyeYT"),
+        // Discord presence (Unreleased.DISCORD_PRESENCE) talks to Discord's own gateway, on Discord's domain discord.gg,
+        // and its sign-in page loads Discord's hosts: Discord's addresses, not InterTune's invite, which is the book's.
+        "discord/DiscordApp.kt" to setOf("wss://gateway.discord.gg/?v=10&encoding=json", "discord.gg", ".discord.gg"),
+        "utils/PageFilter.kt" to setOf("discord.gg"),
     )
 
     private val root = File("src/main/java/com/dd3boh/outertune")

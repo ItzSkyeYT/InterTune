@@ -3617,6 +3617,56 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="listenbrainz_account_refused">ListenBrainz isn\'t taking your listens</string>
     <string name="listenbrainz_account_refused_description">Your token works, but ListenBrainz won\'t take listens from your account right now. Listens waiting here go out once it does.</string>
     <string name="search_words_listenbrainz">listenbrainz, scrobble, scrobbling</string>
+    <!-- Discord presence under Account and sync (Unreleased.DISCORD_PRESENCE): held from translators until his yes on the words, French beside them. -->
+    <string name="grp_discord" translatable="false">Discord</string>
+    <string name="discord_show" translatable="false">Show what I play on Discord</string>
+    <string name="discord_show_explain" translatable="false">Sent to Discord while music plays:\n• the song\'s title, artists and album\n• its cover\'s address and a link to the song\n• when it started and how long it is\n• how many are in your room, and a link to ask to join\nYour own files show InterTune\'s logo as the cover. Nothing shows while \"Pause listen history\" is on.</string>
+    <string name="discord_way_app" translatable="false">With the Discord app</string>
+    <string name="discord_way_app_description" translatable="false">Recommended. No sign-in needed, the app just has to be on this phone.</string>
+    <string name="discord_addon_missing" translatable="false">You also need InterTune for Discord, a small free app.</string>
+    <string name="discord_addon_not_ours" translatable="false">The InterTune for Discord on this phone isn\'t the real one, so it gets nothing. Uninstall it first.</string>
+    <string name="discord_addon_get" translatable="false">Get it</string>
+    <string name="discord_addon_asleep" translatable="false">Your phone put InterTune for Discord to sleep. Open it to wake it up.</string>
+    <string name="discord_addon_open" translatable="false">Open it</string>
+    <string name="discord_way_account" translatable="false">With your Discord account</string>
+    <string name="discord_risk" translatable="false">Discord doesn\'t allow apps to sign in as you, so your account could be limited or closed.</string>
+    <string name="discord_sign_in" translatable="false">Sign in to Discord</string>
+    <string name="discord_signing_in" translatable="false">Signing in…</string>
+    <string name="discord_signed_in_as" translatable="false">Signed in as %1$s</string>
+    <string name="discord_sign_out_description" translatable="false">Tap to sign out. InterTune forgets your sign-in.</string>
+    <string name="discord_signed_out" translatable="false">Discord signed you out</string>
+    <string name="discord_signed_out_description" translatable="false">Sign in again to keep showing what you play.</string>
+    <string name="discord_sign_in_failed" translatable="false">Couldn\'t finish signing in</string>
+    <string name="discord_sign_in_failed_body" translatable="false">Try again in a moment.</string>
+    <string name="discord_login_reassurance" translatable="false">InterTune never sees your password. It keeps only your Discord sign-in, on this phone.</string>
+    <string name="discord_listen_together" translatable="false">Listen together</string>
+    <string name="discord_open_in_app" translatable="false">Open in InterTune</string>
+    <!-- Asking to listen together (Unreleased.LISTEN_REQUESTS): held from translators until his yes on the words, French beside them. -->
+    <string name="discord_listen_together_with" translatable="false">Listen together · %d in the room</string>
+    <string name="discord_let_ask" translatable="false">Let people ask to listen</string>
+    <string name="discord_let_ask_explain" translatable="false">\"Listen together\" on your profile sends you a request. Nobody joins unless you tap \"Let in\".</string>
+    <string name="discord_let_ask_guests" translatable="false">Show the room on guests\' Discord profiles</string>
+    <string name="discord_let_ask_guests_explain" translatable="false">Whoever taps \"Listen together\" there still asks you first.</string>
+    <string name="listen_request_title" translatable="false">%1$s wants to listen with you</string>
+    <string name="listen_request_from_you" translatable="false">From your Discord profile</string>
+    <string name="listen_request_from_guest" translatable="false">From %1$s\'s Discord profile</string>
+    <string name="listen_request_let_in" translatable="false">Let in</string>
+    <string name="listen_request_answer" translatable="false">Answer</string>
+    <string name="listen_requests_channel" translatable="false">Requests to listen together</string>
+    <string name="listen_ask_title" translatable="false">Ask %1$s to listen together?</string>
+    <string name="listen_ask_title_guest" translatable="false">Ask to listen with %1$s?</string>
+    <string name="listen_ask_body" translatable="false">%1$s gets your request and can let you in.</string>
+    <string name="listen_ask_body_guest" translatable="false">%1$s hosts the room and can let you in.</string>
+    <string name="listen_ask_ask" translatable="false">Ask</string>
+    <string name="listen_ask_asking" translatable="false">Asking %1$s…</string>
+    <string name="listen_ask_asked" translatable="false">Asked %1$s. Waiting for an answer…</string>
+    <string name="listen_ask_not_now" translatable="false">%1$s can\'t listen right now.</string>
+    <string name="listen_ask_no_answer" translatable="false">%1$s didn\'t answer.</string>
+    <string name="listen_ask_nobody" translatable="false">Couldn\'t reach %1$s. The music may have stopped.</string>
+    <string name="listen_ask_no_line" translatable="false">No connection. Check your internet, then ask again.</string>
+    <string name="listen_ask_again" translatable="false">Ask again</string>
+    <string name="listen_ask_friend" translatable="false">your friend</string>
+    <string name="search_words_discord">discord, rich presence, status, activity</string>
     <!-- Vibration under Look and feel: how strong the app's taps and ticks feel. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Off</string>

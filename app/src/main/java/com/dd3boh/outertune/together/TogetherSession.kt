@@ -58,6 +58,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -204,9 +206,12 @@ class TogetherSession(
 
     /**
      * Someone else in the room: [key] is their key for this session, the name their phone's. [dev]: their Here proved
-     * it is InterTune's developer's phone (DevBadge), checked here against the developer key.
+     * it is InterTune's developer's phone (DevBadge), checked here against the developer key. [shows]: what plays there is
+     * on its person's Discord profile (TogetherMessage.Here.shows).
      */
-    data class Member(val key: String, val name: String, val owner: Boolean, val leader: Boolean, val dev: Boolean = false) {
+    data class Member(
+        val key: String, val name: String, val owner: Boolean, val leader: Boolean, val dev: Boolean = false, val shows: Boolean = false,
+    ) {
         val id: String get() = key.take(8)
     }
 
@@ -581,11 +586,7 @@ class TogetherSession(
         // The owner's room settings, set once and kept for every room it makes, as its name in rooms is (his word of
         // 22 Nov 2026), in Settings > Listen together or the room's sheet, the same keys (RoomSettings): said in its Here
         // as the room opens, and at once as they change.
-        if (owner) scope.launch {
-            service.dataStore.data.collect { prefs ->
-                ownSettings(RoomSettings(everyoneControls = RoomSettings.kept(prefs[TogetherEveryoneControlsKey], prefs[TogetherEveryoneSeeksKey], prefs[TogetherEveryoneArrangesKey])))
-            }
-        }
+        if (owner) keepOwnSettings()
         scope.launch {
             while (isActive) {
                 // A room never outlives the service that holds it. One made on a service that has stopped has nothing
@@ -753,6 +754,7 @@ class TogetherSession(
             settings = if (owner) _status.value.settings else null, arranges = true, dev = devProof, takesRoom = true,
             controls = true,
             locked = owner && roomLock.locked,
+            shows = service.listenRequests?.mine?.value == true,
         )
     )
 
@@ -1077,6 +1079,8 @@ class TogetherSession(
             if (message.arranges) arrangers += from else arrangers -= from
             // And a guest's moves while the host lets everyone control the music (Control): a build before 27 Nov drops them.
             if (message.controls) controllers += from else controllers -= from
+            // Whether what plays there is on its person's Discord profile, for the host's switch (RoomSettings.door).
+            if (message.shows) showing += from else showing -= from
         }
         said.keys.retainAll(heard.keys)
         handOn.keep(heard.keys)
@@ -1295,7 +1299,7 @@ class TogetherSession(
     private fun publish() {
         val members = heard.keys.map { key ->
             val (name, saidOwner) = said[key] ?: ("" to false)
-            Member(key, name, owner = saidOwner || key == ownerKey, leader = key == leaderKey, dev = devs.proven(key))
+            Member(key, name, owner = saidOwner || key == ownerKey, leader = key == leaderKey, dev = devs.proven(key), shows = key in showing)
         }.sortedWith(compareByDescending<Member> { it.owner }.thenByDescending { it.leader })
         _status.value = _status.value.copy(
             others = heard.size,
@@ -1326,6 +1330,9 @@ class TogetherSession(
 
     /** Who said in their Here that, given control, they take a guest's change to the queue (Arrange). */
     private val arrangers = mutableSetOf<String>()
+
+    /** Whose Here says that what plays there is on their person's Discord profile (TogetherMessage.Here.shows). */
+    private val showing = mutableSetOf<String>()
 
     /** Who said in their Here that, given control, they take a guest's moves (Control): see [guestControls]. */
     private val controllers = mutableSetOf<String>()
@@ -1377,6 +1384,19 @@ class TogetherSession(
         Log.i(TAG, "${from.take(8)} ${if (message.remove) "took out" else "moved"} ${message.songId} in the queue")
         val by = said[from]?.first?.ifBlank { null } ?: service.getString(R.string.together_someone)
         Toaster.show(service, service.getString(R.string.together_arranged, by))
+    }
+
+    /**
+     * The owner's room settings as this phone keeps them, taken as they change (RoomSettings): the same for a room made here
+     * and for one handed to this phone. The door is there while its person lets the guests' profiles offer the room.
+     */
+    private fun keepOwnSettings() = scope.launch {
+        combine(service.dataStore.data, service.listenRequests?.forGuests ?: flowOf(null)) { prefs, door ->
+            RoomSettings(
+                everyoneControls = RoomSettings.kept(prefs[TogetherEveryoneControlsKey], prefs[TogetherEveryoneSeeksKey], prefs[TogetherEveryoneArrangesKey]),
+                door = door,
+            )
+        }.collect { ownSettings(it) }
     }
 
     /** The owner's room settings are [settings] now: everyone hears them at once, a newcomer as it comes. */
@@ -1785,11 +1805,7 @@ class TogetherSession(
         backWithRoom()
         if (!leading) lead(me)
         // Its own room settings from now on, kept in its settings as for a room made here (start), said at once as they change.
-        scope.launch {
-            service.dataStore.data.collect { prefs ->
-                ownSettings(RoomSettings(everyoneControls = RoomSettings.kept(prefs[TogetherEveryoneControlsKey], prefs[TogetherEveryoneSeeksKey], prefs[TogetherEveryoneArrangesKey])))
-            }
-        }
+        keepOwnSettings()
         sayHere()
         service.roomHosted(code)
         Toaster.show(service, R.string.together_host_yours, Toast.LENGTH_LONG)

@@ -43,6 +43,9 @@ fun PreferenceEntry(
      *  stop announcing it as something you can activate. */
     onClick: (() -> Unit)?,
     isEnabled: Boolean = true,
+    /** Where the icon stands: by the middle of the words, or at the top, by the title, for a radio
+     *  button whose choice has lines under its name, as [ListPreference]'s choices have. */
+    iconAlignment: Alignment.Vertical = Alignment.CenterVertically,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -57,7 +60,9 @@ fun PreferenceEntry(
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier.padding(horizontal = 4.dp)
+                modifier = Modifier
+                    .align(iconAlignment)
+                    .padding(horizontal = 4.dp)
             ) {
                 icon()
             }

@@ -183,6 +183,8 @@ class SettingsIndexTest {
             "listenbrainz_refused" to "Shown only once ListenBrainz refuses the token, in the connected row's place: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
             "listenbrainz_needs_email" to "Shown only once ListenBrainz takes the token but wants a verified email for listens, in the connected row's place: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
             "listenbrainz_account_refused" to "Shown only once ListenBrainz takes the token but no listens from the account, in the connected row's place: \"Connect a ListenBrainz account\" lights the Scrobble switch beside it instead.",
+            "discord_signed_in_as" to "The signed-in Discord account, named, in Sign in to Discord's place: \"Show what I play on Discord\" is the row to find.",
+            "discord_signed_out" to "Shown only once Discord has ended the sign-in itself, in Sign in to Discord's place: \"Show what I play on Discord\" is the row to find.",
             "polls_unavailable" to "Says that this build has no questions; there is nothing to set.",
             "polls_one_waiting" to "A question waiting, shown only then.",
             "audio_quality_now" to "What is playing now, a reading.",

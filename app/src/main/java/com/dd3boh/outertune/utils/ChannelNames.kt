@@ -18,6 +18,7 @@ import com.dd3boh.outertune.playback.SleepTimerNotification
 import com.dd3boh.outertune.recognition.RecogniseLaterWorker
 import com.dd3boh.outertune.recognition.RecognitionService
 import com.dd3boh.outertune.together.ProposalNotice
+import com.dd3boh.outertune.together.RequestNotice
 
 /**
  * The names of the app's notification channels, as Android's own Settings > Notifications > InterTune lists them,
@@ -42,6 +43,7 @@ object ChannelNames {
         RecogniseLaterWorker.CHANNEL_ID to R.string.recognise_later_channel,
         BackgroundCheckWorker.CHANNEL_ID to R.string.background_channel,
         ProposalNotice.CHANNEL_ID to R.string.together_proposals_channel,
+        RequestNotice.CHANNEL_ID to R.string.listen_requests_channel,
         RecapAlert.CHANNEL_ID to R.string.recap_name,
     )
 

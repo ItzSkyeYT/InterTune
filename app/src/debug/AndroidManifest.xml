@@ -25,6 +25,21 @@
                 <data android:host="intertune.app" />
                 <data android:pathPrefix="/s/settings/" />
             </intent-filter>
+
+            <!-- Asking to listen together, from a Discord profile (intertune.app/listen/, together/DoorLink): the debug app and the
+                 Preview take it.
+                 A release leaves it to the browser, where the page asks by itself (Unreleased.LISTEN_REQUESTS).
+                 To ship: this path goes into the main manifest's filter, beside /together/. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="intertune.app" />
+                <data android:pathPrefix="/listen/" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

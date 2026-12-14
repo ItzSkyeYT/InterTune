@@ -94,19 +94,20 @@ object BuiltInKeys {
     }
 
     /**
-     * SHA-256 of every certificate the installed package is signed with. From API 28 that includes
-     * the rotation history, and a history that contains the release key could only have been
-     * produced by whoever holds it.
+     * SHA-256 of every certificate the installed package is signed with: this app's, or that of
+     * [packageName] (DiscordAddon), which throws NameNotFoundException when it isn't installed.
+     * From API 28 that includes the rotation history, and a history that contains the release key
+     * could only have been produced by whoever holds it.
      */
     @Suppress("DEPRECATION")
-    private fun signingCerts(context: Context): Set<String> {
+    internal fun signingCerts(context: Context, packageName: String = context.packageName): Set<String> {
         val pm = context.packageManager
         val signatures: Array<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+            val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
                 ?: return emptySet()
             if (info.hasMultipleSigners()) info.apkContentsSigners else info.signingCertificateHistory
         } else {
-            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures
+            pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
         } ?: return emptySet()
         val sha256 = MessageDigest.getInstance("SHA-256")
         return signatures.map { signature ->

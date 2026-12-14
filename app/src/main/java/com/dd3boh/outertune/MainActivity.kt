@@ -218,12 +218,16 @@ import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.search.SystemSearch
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
+import com.dd3boh.outertune.ui.dialog.ListenAskDialog
+import com.dd3boh.outertune.ui.dialog.ListenRequestMessage
 import com.dd3boh.outertune.ui.dialog.TogetherInviteDialog
 import com.dd3boh.outertune.ui.dialog.TogetherSheet
 import com.dd3boh.outertune.together.InviteAnswer
 import com.dd3boh.outertune.ui.dialog.TogetherProposalCard
 import com.dd3boh.outertune.ui.dialog.RoomTourOnFirstRoom
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
+import com.dd3boh.outertune.together.DoorLink
+import com.dd3boh.outertune.together.ListenRequests
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.utils.urlEncode
 import com.dd3boh.outertune.ui.component.rememberFeltHaptics
@@ -1703,6 +1707,11 @@ class MainActivity : ComponentActivity() {
                     togetherInvite?.let { code -> OpensOnScreen { TogetherInviteDialog(code, playerConnection, onDone = { togetherInvite = null }) } }
                     // An invite to the room this phone is in already opens that room's screen.
                     var roomScreen by remember { mutableStateOf(false) }
+                    // Listen together, tapped on somebody's Discord profile: they are asked first (ListenAskDialog). And who
+                    // asks here, said by the app's own message, whose button opens the sheet with the answer on it.
+                    var listenAsk by remember { mutableStateOf<DoorLink.Ask?>(null) }
+                    listenAsk?.let { ask -> OpensOnScreen { ListenAskDialog(ask, playerConnection, onDone = { listenAsk = null }) } }
+                    ListenRequestMessage(playerConnection, snackbarHostState, onOpen = { roomScreen = true })
                     if (roomScreen && playerConnection != null) OpensOnScreen {
                         CompositionLocalProvider(LocalPlayerConnection provides playerConnection) {
                             TogetherSheet(onDismiss = { roomScreen = false })
@@ -1725,6 +1734,7 @@ class MainActivity : ComponentActivity() {
                         val libraryPlaylist = SystemSearch.playlistOf(link)
                         val searchWords = SystemSearch.searchOf(link)
                         val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null
+                        val ask = if (Unreleased.LISTEN_REQUESTS && togetherAvailable) DoorLink.parse(link) else null
                         // A setting's link (Unreleased.SETTING_LINKS): its screen with the setting lit, or Settings' top page.
                         val setting = if (Unreleased.SETTING_LINKS) SettingLinks.target(link) else null
                         if (invite != null) {
@@ -1733,6 +1743,13 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 togetherInvite = invite
                             }
+                        } else if (ask != null) {
+                            // One's own button, or the host's whose room this phone is in: the room's sheet, nobody to ask.
+                            val inTheirs = connection.service.together.value?.status?.value?.settings?.door == ask.door
+                            if (inTheirs || connection.service.listenRequests?.isOwn(ask.door) == true) roomScreen = true else listenAsk = ask
+                        } else if (link == ListenRequests.OPEN_LINK) {
+                            // The notification of somebody who asks, tapped: the sheet has the answer.
+                            roomScreen = true
                         } else if (libraryPlaylist != null) {
                             navController.navigate("local_playlist/$libraryPlaylist")
                         } else if (SystemSearch.isHeard(link)) {

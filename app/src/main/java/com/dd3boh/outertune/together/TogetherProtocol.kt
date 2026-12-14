@@ -86,6 +86,11 @@ sealed interface TogetherMessage {
          */
         val controls: Boolean = false,
         val locked: Boolean = false,
+        /**
+         * This phone's person shows what plays on their Discord profile, where the host may let this room be offered
+         * (RoomSettings.door): the host's switch for it comes up then. A build before 14 Dec 2026 says nothing.
+         */
+        val shows: Boolean = false,
     ) : TogetherMessage
 
     /**
@@ -256,6 +261,7 @@ sealed interface TogetherMessage {
                 if (message.arranges) put("arranges", true)
                 if (message.controls) put("controls", true)
                 if (message.locked) put("locked", true)
+                if (message.shows) put("shows", true)
                 message.lead?.let { put("lead", it) }
                 message.leadSince?.let { put("since", it) }
                 if (message.takesRoom) put("takes", true)
@@ -405,6 +411,7 @@ sealed interface TogetherMessage {
                 arranges = o["arranges"]?.jsonPrimitive?.content == "true",
                 controls = o["controls"]?.jsonPrimitive?.content == "true",
                 locked = o["locked"]?.jsonPrimitive?.content == "true",
+                shows = o["shows"]?.jsonPrimitive?.content == "true",
             ) else message
         }
     }

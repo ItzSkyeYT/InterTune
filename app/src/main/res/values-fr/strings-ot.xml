@@ -3409,6 +3409,55 @@
     <string name="listenbrainz_account_refused">ListenBrainz refuse vos écoutes</string>
     <string name="listenbrainz_account_refused_description">Votre jeton fonctionne, mais ListenBrainz n\'accepte pas les écoutes de votre compte pour l\'instant. Les écoutes en attente partiront dès qu\'il les acceptera.</string>
     <string name="search_words_listenbrainz">listenbrainz, scrobble, scrobbling</string>
+    <!-- Discord presence under Account and sync (Unreleased.DISCORD_PRESENCE): held from translators, French beside the English. -->
+    <string name="grp_discord" translatable="false">Discord</string>
+    <string name="discord_show" translatable="false">Afficher ce que j\'écoute sur Discord</string>
+    <string name="discord_show_explain" translatable="false">Envoyé à Discord pendant l\'écoute :\n• le titre, ses artistes et son album\n• l\'adresse de sa pochette, un lien vers le titre\n• quand il a commencé et sa durée\n• combien vous êtes dans le salon, un lien pour demander à entrer\nPour vos propres fichiers, le logo d\'InterTune remplace la pochette. Rien ne s\'affiche tant que « Suspendre l’historique d’écoute » est activé.</string>
+    <string name="discord_way_app" translatable="false">Avec l\'appli Discord</string>
+    <string name="discord_way_app_description" translatable="false">Recommandé. Pas besoin de vous connecter, il faut juste l\'appli sur ce téléphone.</string>
+    <string name="discord_addon_missing" translatable="false">Il vous faut aussi InterTune for Discord, une petite appli gratuite.</string>
+    <string name="discord_addon_not_ours" translatable="false">L\'appli InterTune for Discord de ce téléphone n\'est pas la vraie, donc elle ne reçoit rien. Désinstallez-la d\'abord.</string>
+    <string name="discord_addon_get" translatable="false">Télécharger</string>
+    <string name="discord_addon_asleep" translatable="false">Votre téléphone a mis InterTune for Discord en veille. Ouvrez l\'appli pour la réveiller.</string>
+    <string name="discord_addon_open" translatable="false">Ouvrir</string>
+    <string name="discord_way_account" translatable="false">Avec votre compte Discord</string>
+    <string name="discord_risk" translatable="false">Discord n\'autorise pas les applis à se connecter à votre place, donc votre compte pourrait être limité ou fermé.</string>
+    <string name="discord_sign_in" translatable="false">Se connecter à Discord</string>
+    <string name="discord_signing_in" translatable="false">Connexion…</string>
+    <string name="discord_signed_in_as" translatable="false">Compte connecté : %1$s</string>
+    <string name="discord_sign_out_description" translatable="false">Appuyez pour vous déconnecter. InterTune efface votre connexion.</string>
+    <string name="discord_signed_out" translatable="false">Discord a fermé votre session</string>
+    <string name="discord_signed_out_description" translatable="false">Reconnectez-vous pour continuer à afficher ce que vous écoutez.</string>
+    <string name="discord_sign_in_failed" translatable="false">La connexion n\'a pas abouti</string>
+    <string name="discord_sign_in_failed_body" translatable="false">Réessayez dans un instant.</string>
+    <string name="discord_login_reassurance" translatable="false">InterTune ne voit jamais votre mot de passe et ne garde que votre connexion Discord, sur ce téléphone.</string>
+    <string name="discord_listen_together" translatable="false">Écouter ensemble</string>
+    <string name="discord_open_in_app" translatable="false">Ouvrir dans InterTune</string>
+    <string name="discord_listen_together_with" translatable="false">Écouter ensemble · %d personnes</string>
+    <string name="discord_let_ask" translatable="false">Laisser les gens demander à écouter</string>
+    <string name="discord_let_ask_explain" translatable="false">« Écouter ensemble » sur votre profil vous envoie une demande. Personne n\'entre sans votre accord.</string>
+    <string name="discord_let_ask_guests" translatable="false">Montrer le salon sur le profil Discord des invités</string>
+    <string name="discord_let_ask_guests_explain" translatable="false">Là aussi, c\'est vous qui laissez entrer les gens.</string>
+    <string name="listen_request_title" translatable="false">%1$s veut écouter avec vous</string>
+    <string name="listen_request_from_you" translatable="false">Depuis votre profil Discord</string>
+    <string name="listen_request_from_guest" translatable="false">Depuis le profil Discord de %1$s</string>
+    <string name="listen_request_let_in" translatable="false">Laisser entrer</string>
+    <string name="listen_request_answer" translatable="false">Répondre</string>
+    <string name="listen_requests_channel" translatable="false">Demandes pour écouter ensemble</string>
+    <string name="listen_ask_title" translatable="false">Demander à écouter avec %1$s ?</string>
+    <string name="listen_ask_title_guest" translatable="false">Demander à écouter avec %1$s ?</string>
+    <string name="listen_ask_body" translatable="false">%1$s reçoit votre demande et peut vous laisser entrer.</string>
+    <string name="listen_ask_body_guest" translatable="false">%1$s est l\'hôte du salon et peut vous laisser entrer.</string>
+    <string name="listen_ask_ask" translatable="false">Demander</string>
+    <string name="listen_ask_asking" translatable="false">Envoi de la demande à %1$s…</string>
+    <string name="listen_ask_asked" translatable="false">Demande envoyée à %1$s. En attente d\'une réponse…</string>
+    <string name="listen_ask_not_now" translatable="false">%1$s ne peut pas écouter pour le moment.</string>
+    <string name="listen_ask_no_answer" translatable="false">%1$s n\'a pas répondu.</string>
+    <string name="listen_ask_nobody" translatable="false">Impossible de joindre %1$s. La musique s\'est peut-être arrêtée.</string>
+    <string name="listen_ask_no_line" translatable="false">Pas d\'internet. Vérifiez votre connexion, puis réessayez.</string>
+    <string name="listen_ask_again" translatable="false">Redemander</string>
+    <string name="listen_ask_friend" translatable="false">votre ami</string>
+    <string name="search_words_discord">discord, rich presence, statut, activité</string>
     <!-- Vibration under Look and feel (Unreleased.HAPTICS_FEEL): held from translators until his pick. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Désactivée</string>

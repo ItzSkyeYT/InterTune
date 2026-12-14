@@ -37,7 +37,7 @@ class WebViewsSurviveTheirPageTest {
 
     @Test
     fun `the sign-in pages keep the app alive and say why`() {
-        for (name in listOf("ui/screens/LoginScreen.kt", "ui/screens/LastFmLoginScreen.kt")) {
+        for (name in listOf("ui/screens/LoginScreen.kt", "ui/screens/LastFmLoginScreen.kt", "ui/screens/DiscordLoginScreen.kt")) {
             val source = File(main, "com/dd3boh/outertune/$name").readText()
             assertTrue("$name doesn't hand the gone page to WebViewCheck.signInPageGone", "WebViewCheck.signInPageGone(view)" in source)
             assertTrue("$name doesn't show SignInPageStoppedNote", "SignInPageStoppedNote(" in source)

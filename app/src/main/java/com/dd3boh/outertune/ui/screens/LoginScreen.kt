@@ -629,10 +629,11 @@ internal fun addressBarHost(url: String): String = url.toHttpUrlOrNull()?.host ?
  * says nothing more about whose page it is. A host too long for the line loses its start, never its
  * end, since the end is what says whose it is: accounts.google.com.example.net is not Google's. The
  * page is called Google's own sign-in only over https on exactly accounts.google.com, and before a
- * page has arrived ([url] null) nothing is claimed at all.
+ * page has arrived ([url] null) nothing is claimed at all. Another sign-in page (Discord's) says its
+ * own line on what InterTune keeps ([reassurance]).
  */
 @Composable
-private fun LoginAddressBar(url: String?) {
+internal fun LoginAddressBar(url: String?, reassurance: String? = null) {
     val secure = isHttpsPage(url)
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -674,7 +675,7 @@ private fun LoginAddressBar(url: String?) {
                 )
             }
             Text(
-                text = stringResource(
+                text = reassurance ?: stringResource(
                     if (isGoogleSignInPage(url)) R.string.login_reassurance else R.string.login_reassurance_other_page
                 ),
                 style = MaterialTheme.typography.bodySmall,

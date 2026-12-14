@@ -14,6 +14,7 @@ import com.dd3boh.outertune.playback.SleepTimerNotification
 import com.dd3boh.outertune.recognition.RecogniseLaterWorker
 import com.dd3boh.outertune.recognition.RecognitionService
 import com.dd3boh.outertune.together.ProposalNotice
+import com.dd3boh.outertune.together.RequestNotice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +43,7 @@ class ChannelNamesTest {
         Triple("recognition/RecogniseLaterWorker.kt", RecogniseLaterWorker.CHANNEL_ID, "recognise_later_channel"),
         Triple("utils/BackgroundChecks.kt", BackgroundCheckWorker.CHANNEL_ID, "background_channel"),
         Triple("together/ProposalNotice.kt", ProposalNotice.CHANNEL_ID, "together_proposals_channel"),
+        Triple("together/RequestNotice.kt", RequestNotice.CHANNEL_ID, "listen_requests_channel"),
         Triple("recap/RecapAlert.kt", RecapAlert.CHANNEL_ID, "recap_name"),
     )
 

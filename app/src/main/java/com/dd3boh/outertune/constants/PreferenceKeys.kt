@@ -150,6 +150,19 @@ val ListenBrainzUserKey = stringPreferencesKey("listenBrainzUser")
 val ListenBrainzScrobbleKey = booleanPreferencesKey("listenBrainzScrobble")
 
 /**
+ * Discord presence (Unreleased.DISCORD_PRESENCE): how what plays reaches the person's Discord profile, by the name of a
+ * DiscordWay; absent is off, until turned on. The Discord sign-in is never a setting: it is sealed in a file of its own
+ * (discord/DiscordVault), out of the settings, the backups and the logs.
+ */
+val DiscordWayKey = stringPreferencesKey("discordWay")
+
+/** Whether others may ask to listen together from the person's Discord profile (Unreleased.LISTEN_REQUESTS); unset is yes. */
+val ListenRequestsKey = booleanPreferencesKey("listenRequests")
+
+/** The host's: whether its guests' Discord profiles offer the room too, always by asking the host; unset is no. */
+val ListenRequestsGuestsKey = booleanPreferencesKey("listenRequestsGuests")
+
+/**
  * When ListenBrainz last refused the token (a 401 or a 403, for a token it does not know), absent
  * while it takes it. Nothing is sent until a token is pasted again; plays keep waiting in the
  * outbox for it.

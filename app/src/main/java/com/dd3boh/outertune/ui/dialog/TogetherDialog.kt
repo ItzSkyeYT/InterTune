@@ -318,6 +318,8 @@ fun TogetherSheet(onDismiss: () -> Unit) {
                         .padding(horizontal = 24.dp)
                         .padding(bottom = 16.dp)
                 ) {
+                    // Somebody asks to listen together, from a Discord profile: first on the sheet, room or not.
+                    ListenRequestCard(service.listenRequests)
                     if (room == null) {
                         // As the player draws it: a song from a file has the file's path there, and showed nothing.
                         val coverPx = with(LocalDensity.current) { 46.dp.roundToPx() }
@@ -735,6 +737,7 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
             SectionLabel(stringResource(R.string.together_room_settings))
             Spacer(Modifier.height(4.dp))
             RoomSettingsSwitches()
+            LocalPlayerConnection.current?.service?.listenRequests?.let { RoomOnProfilesSwitch(it, status) }
             // Last, for the room under way alone (RoomLock).
             if (Unreleased.ROOM_LOCK) RoomLockSwitch(locked = status.roomLocked, onChange = { if (it) room.lock() else room.unlock() })
             WalkTo(WalkStop.SETTINGS)
@@ -1349,7 +1352,7 @@ private const val NAME_LENGTH = 40
 
 /** Asked when someone starts or joins a room and has no name set: one field, Continue saves it and goes on. */
 @Composable
-private fun NameBeforeRoomDialog(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
+internal fun NameBeforeRoomDialog(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     val ready = name.isNotBlank()
     AlertDialog(

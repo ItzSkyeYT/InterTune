@@ -145,6 +145,11 @@ class RelayPool(
     private val scope: CoroutineScope,
     /** Milliseconds that only go forward: a test's own, or the JVM's. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /**
+     * How many events a minute are looked at, the rest dropped unread: for a line whose tag is public, a door's (DoorPool),
+     * where anyone could keep the phone busy with signatures to check. A room's has no such limit.
+     */
+    private val mostAMinute: Int = Int.MAX_VALUE,
 ) {
     private val sockets = ConcurrentHashMap<String, WebSocket>()
     private val seen = Collections.synchronizedSet(LinkedHashSet<String>())
@@ -193,6 +198,20 @@ class RelayPool(
         return sockets.values.count { it.send(text) }
     }
 
+    private var minute = Long.MIN_VALUE
+    private var lookedAt = 0
+
+    /** Whether one more event is looked at in this minute ([mostAMinute]). Called from every relay's own thread. */
+    @Synchronized
+    private fun looksAtOneMore(): Boolean {
+        val now = clock() / 60_000
+        if (now != minute) {
+            minute = now
+            lookedAt = 0
+        }
+        return ++lookedAt <= mostAMinute
+    }
+
     private fun remember(id: String): Boolean = synchronized(seen) {
         if (!seen.add(id)) return false
         if (seen.size > SEEN_KEPT) seen.iterator().run { next(); remove() }
@@ -227,7 +246,7 @@ class RelayPool(
                 if (message.size >= 3 && message[0].jsonPrimitive.content == "EVENT") {
                     val event = (message[2] as? JsonObject)?.let(NostrEvent::parse) ?: return
                     // Every relay passes each event on: a copy of one already taken is not checked again.
-                    if (event.id in seen) return
+                    if (event.id in seen || !looksAtOneMore()) return
                     // Only what its author signed, as itself: a relay could resend any member's sealed word under a new
                     // id or another key, and a suggestion was queued again, a proposal asked again, someone gone kept on
                     // the list (review of 0.13, 18 Nov 2026). Before it is remembered, so a forged copy cannot shut

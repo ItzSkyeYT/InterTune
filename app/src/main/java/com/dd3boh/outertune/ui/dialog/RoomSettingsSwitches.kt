@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,10 +31,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.ListenRequestsGuestsKey
 import com.dd3boh.outertune.constants.TogetherEveryoneArrangesKey
 import com.dd3boh.outertune.constants.TogetherEveryoneControlsKey
 import com.dd3boh.outertune.constants.TogetherEveryoneSeeksKey
+import com.dd3boh.outertune.together.ListenRequests
 import com.dd3boh.outertune.together.RoomSettings
+import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.rememberPreference
@@ -62,6 +66,28 @@ internal fun RoomSettingsSwitches() {
         onChange = {
             felt(it)
             everyoneControls = it
+        },
+    )
+}
+
+/**
+ * Whether the room is on its guests' Discord profiles too (RoomSettings.door, his word of 14 Dec 2026): Listen together
+ * there asks the host. Kept for the next rooms, and on the Discord card as well (DiscordFrag). Here only while it means
+ * something: somebody in the room, this phone's person or a guest, shows what they play on Discord.
+ */
+@Composable
+internal fun RoomOnProfilesSwitch(requests: ListenRequests, status: TogetherSession.Status) {
+    val mine by requests.mine.collectAsState()
+    if (!mine && status.members.none { it.shows }) return
+    val haptics = LocalHapticFeedback.current
+    var on by rememberPreference(ListenRequestsGuestsKey, defaultValue = false)
+    SettingSwitch(
+        title = stringResource(R.string.discord_let_ask_guests),
+        explain = stringResource(R.string.discord_let_ask_guests_explain),
+        on = on,
+        onChange = {
+            haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+            on = it
         },
     )
 }

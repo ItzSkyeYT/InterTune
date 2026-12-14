@@ -23,6 +23,9 @@ object Links {
     val DISCUSSIONS: String get() = AddressBook.current.forum
     val RELEASES: String get() = AddressBook.current.releases
 
+    /** Where InterTune for Discord, the add-on, is downloaded (DiscordFrag): not published yet. */
+    const val DISCORD_ADDON = AddressBook.DISCORD_ADDON
+
     /** Weblate's page for newcomers to the project: pick a language and start. */
     val TRANSLATE: String get() = AddressBook.current.translate
 

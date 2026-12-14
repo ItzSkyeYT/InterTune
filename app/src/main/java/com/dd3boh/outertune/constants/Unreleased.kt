@@ -1724,4 +1724,45 @@ object Unreleased {
      * four files, the three wakeUpToMusic keys, its lines in MusicService and the sheet, the wake_ texts, the manifests'.
      */
     val WAKE_UP = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Discord Rich Presence. Under Account and sync, a Discord card: Show what I play on Discord, off until turned on. While
+     * music plays the profile shows Listening to InterTune with the song, its artists, album, cover and time bar; it goes 5 s
+     * after a pause and at once when the music stops, and never while Pause listen history is on (discord/PresencePlan).
+     *
+     * Two ways there, the person's choice (discord/DiscordWay), his words of 13 Dec 2026: "Discord way = official way", then
+     * "ppl can do the way they want", then "Yes do both":
+     * - With the Discord app, the one recommended and the one the switch turns on: the song is handed to InterTune for
+     *   Discord, an add-on app of its own on GitHub alone, which gives it to the Discord app on the phone with Discord's
+     *   closed library. No sign-in. InterTune sends it nothing before checking whose it is (discord/DiscordAddon).
+     * - With your Discord account (his yes of 21 Nov 2026, README 407376473): signed in to Discord in the app, as Kizzy does,
+     *   on Discord's own page in a web view (DiscordLoginScreen), beside one line on what that risks. The sign-in is sealed
+     *   with a Keystore key, kept out of the settings, backups and logs, and goes to Discord alone; Sign out ends it at
+     *   Discord and forgets it (discord/DiscordVault, DiscordAccount).
+     *
+     * The debug app and his Preview (from 14 Dec 2026, to try it on his phone), kept out of what testers get. Its texts are
+     * held from translators, French beside them. Without the flag there is no card, no page, no search entry, and the service
+     * never makes the presence: no connection, no Keystore, no web view, nothing bound. The manifest names the add-on's
+     * package in every build (its queries), which asks for nothing and does nothing by itself. To ship: set this to true, or
+     * delete it with the checks that read it, in AccountSyncSettings, AppNavGraph, SettingsIndex, MusicService and
+     * DiscordPresence, make its texts translatable, and put the published add-on's certificate and address in
+     * (DiscordAddon.CERTIFICATES, AddressBook.DISCORD_ADDON). To drop the feature: delete those checks with what they guard,
+     * the discord folder, DiscordFrag, DiscordLoginScreen, the key, the texts and the manifest's query.
+     */
+    val DISCORD_PRESENCE = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Asking to listen together (his idea of 13 Dec 2026, built on the 14th): Listen together on somebody's Discord profile
+     * asks them, whether they host a room or not, and Let in opens one or brings the friend into theirs. Nobody joins from a
+     * profile unasked: the room's own link, which lets in whoever has it, is only ever what its host shares (together/Door,
+     * DoorPlan). The button needs DISCORD_PRESENCE; asking, by its link, needs this alone.
+     *
+     * The debug app and his Preview, as the presence is. Its texts are held from translators, French beside them. To ship:
+     * set this to true, or delete it with the checks that read it, in MusicService, MainActivity, DiscordFrag, SettingsIndex
+     * and TogetherDialog, make its texts translatable, and put its link's path in the main manifest (the debug app's and the
+     * Preview's have it, so that a release leaves intertune.app/listen/ to the browser, which asks too). To drop it: delete
+     * those checks with what they guard, Door, DoorLine, ListenRequests, RequestNotice, ui/dialog/ListenRequest, the keys
+     * and the texts.
+     */
+    val LISTEN_REQUESTS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

@@ -7,7 +7,6 @@
 package com.dd3boh.outertune.together
 
 import android.Manifest
-import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -35,11 +34,7 @@ internal class ProposalNotice(private val context: Context) {
         private set
 
     /** InterTune on screen and in front: the card asks there, and no notification is needed. */
-    fun inFront(): Boolean {
-        val info = ActivityManager.RunningAppProcessInfo()
-        ActivityManager.getMyMemoryState(info)
-        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
-    }
+    fun inFront(): Boolean = appInFront()
 
     fun show(proposal: Proposal) {
         // Android 13 and later: only with the person's leave. Before 13, whether notifications are on for the app.
