@@ -3468,4 +3468,15 @@
     <string name="local_files_similar_info" translatable="false">Cherche chacun de vos fichiers audio sur YouTube Music, quelques-uns à la fois en Wi-Fi, pour vous proposer des titres comme ceux que vous écoutez. Seuls le titre et l\'artiste d\'un fichier sont envoyés (ou le lien YouTube d\'où il vient), jamais votre compte ni le nom du fichier. Désactivé, rien sur vos fichiers n\'est envoyé.</string>
     <!-- Local files in the search (Unreleased.LOCAL_FILES_SEARCH): held from translators until he has approved the words, French beside the English. -->
     <string name="on_this_phone" translatable="false">Sur ce téléphone</string>
+    <string name="wake_up">Réveil en musique</string>
+    <string name="wake_up_at">La musique démarre à</string>
+    <string name="wake_up_again_at">La musique reprend à %1$s</string>
+    <string name="wake_ask_title">Autoriser les alarmes</string>
+    <string name="wake_ask_body">Pour lancer votre musique à %1$s pendant que le téléphone dort, activez « Alarmes et rappels » pour InterTune dans les réglages d\'Android.</string>
+    <string name="wake_ask_open">Ouvrir les réglages</string>
+    <string name="wake_failed_title">La musique n\'a pas pu démarrer</string>
+    <string name="wake_failed_no_internet">Pas d\'internet à %1$s.</string>
+    <string name="wake_failed_nothing">Il n\'y avait rien à jouer dans la file d\'attente.</string>
+    <string name="wake_failed_other">Elle était prévue à %1$s. Ouvrez InterTune et appuyez sur lecture.</string>
+    <string name="wake_failed_alarms">Android n\'autorise pas InterTune à créer des alarmes. Activez « Alarmes et rappels » dans les réglages d\'Android.</string>
 </resources>

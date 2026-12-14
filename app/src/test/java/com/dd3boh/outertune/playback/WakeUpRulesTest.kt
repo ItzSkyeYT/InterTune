@@ -78,14 +78,24 @@ class WakeUpRulesTest {
     }
 
     @Test
-    fun `music put on by hand in the night disarms it, the wake-up's own start never does`() {
+    fun `music put on by hand in the night disarms it, and nothing armed is nothing to disarm`() {
         val armed = ms(at(12, 14, 7))
-        assertTrue(WakeUp.disarmedBy(armed, ms(at(12, 14, 3)), byWakeUp = false))
-        assertFalse(WakeUp.disarmedBy(armed, armed, byWakeUp = true))
-        assertFalse(WakeUp.disarmedBy(armed, ms(at(12, 14, 3)), byWakeUp = true))
-        // Music after the wake time is a morning like any other: nothing armed is left to disarm by then.
-        assertFalse(WakeUp.disarmedBy(armed, armed + minute, byWakeUp = false))
-        assertFalse(WakeUp.disarmedBy(WakeUp.NONE, ms(at(12, 14, 3)), byWakeUp = false))
+        assertTrue(WakeUp.disarmedBy(armed, ms(at(12, 14, 3))))
+        // Music at the wake time or after it is a morning like any other.
+        assertFalse(WakeUp.disarmedBy(armed, armed))
+        assertFalse(WakeUp.disarmedBy(armed, armed + minute))
+        // The wake-up's own start: the alarm has cleared what was armed by then.
+        assertFalse(WakeUp.disarmedBy(WakeUp.NONE, ms(at(12, 14, 3))))
+    }
+
+    @Test
+    fun `the music comes up from silence to its own volume in a minute`() {
+        assertEquals(0f, WakeUp.fadeIn(0L), 0f)
+        assertEquals(0.5f, WakeUp.fadeIn(30_000L), 0.001f)
+        assertEquals(1f, WakeUp.fadeIn(WakeUp.FADE_IN_MS), 0f)
+        // A clock that jumps never leaves the music silent or louder than it is set.
+        assertEquals(0f, WakeUp.fadeIn(-5L), 0f)
+        assertEquals(1f, WakeUp.fadeIn(10 * minute), 0f)
     }
 
     @Test

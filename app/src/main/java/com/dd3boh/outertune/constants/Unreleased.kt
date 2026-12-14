@@ -1682,4 +1682,15 @@ object Unreleased {
      * FailedNote, WhyStoppedNote and LoadFailed, OnlineSearchViewModel's libraryAsked, the on_this_phone text.
      */
     val LOCAL_FILES_SEARCH = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Wake up to music (#435, khanasparuh's idea; his "Get started on #435" of 13 Dec 2026, for 0.14): a row in the sleep
+     * timer's sheet with a time. The sleep timer stops the music, and at that time the queue starts again where it
+     * stopped, fading in (playback/WakeUp, WakeUpAlarm, WakeFade, WakeUpNotice).
+     *
+     * The debug app and his Preview for now. A release says nothing of it: its manifest takes out the alarm permission and
+     * the receiver (src/release/AndroidManifest.xml), which go back in when this is true. To drop it: this flag, those
+     * four files, the three wakeUpToMusic keys, its lines in MusicService and the sheet, the wake_ texts, the manifests'.
+     */
+    val WAKE_UP = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

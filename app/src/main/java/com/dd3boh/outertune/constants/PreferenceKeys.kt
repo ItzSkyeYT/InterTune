@@ -232,6 +232,14 @@ val SleepScheduleStartKey = intPreferencesKey("sleepScheduleStart")
 val SleepScheduleLengthKey = intPreferencesKey("sleepScheduleLength")
 
 /**
+ * Wake up to music (playback/WakeUp, #435): off by default, at 07:00, in minutes after midnight. Armed is the wake-up
+ * the sleep timer last armed, in epoch milliseconds, or WakeUp.NONE: kept here because an alarm is gone with a restart.
+ */
+val WakeUpKey = booleanPreferencesKey("wakeUpToMusic")
+val WakeUpTimeKey = intPreferencesKey("wakeUpToMusicTime")
+val WakeUpArmedKey = longPreferencesKey("wakeUpToMusicArmed")
+
+/**
  * The day the schedule last served, as an ISO date, so that it starts once a day and a restart of
  * the app in the evening does not give the music a second timer. Written by the service only.
  */

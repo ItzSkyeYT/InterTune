@@ -10,6 +10,7 @@
 package com.dd3boh.outertune.playback
 
 import kotlin.math.abs
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.drop
 import com.dd3boh.outertune.models.blockedArtists
@@ -161,6 +162,8 @@ import com.dd3boh.outertune.constants.SmartShufflePicksKey
 import com.dd3boh.outertune.constants.EqualizerEnabledKey
 import com.dd3boh.outertune.constants.EqualizerGainsKey
 import com.dd3boh.outertune.constants.AdaptiveQueueMode
+import com.dd3boh.outertune.constants.WakeUpKey
+import com.dd3boh.outertune.constants.WakeUpTimeKey
 import com.dd3boh.outertune.constants.isOn
 import com.dd3boh.outertune.constants.PlaybackAuthModeKey
 import com.dd3boh.outertune.constants.OwnVisionosRefusedKey
@@ -1261,6 +1264,10 @@ class MusicService : MediaLibraryService(),
 
     private val sleepTimerNotification by lazy { SleepTimerNotification(this) }
 
+    /** Wake up to music ([WakeUp], Unreleased.WAKE_UP): the fade-in of its music, and the watch on its start. */
+    private val wakeFade = WakeFade()
+    private var wakeUpWatch: Job? = null
+
     /**
      * Measures the music for the player's living background, on its way into the audio output. It
      * looks at nothing unless that background is on screen (LevelTap.wanted).
@@ -2023,7 +2030,8 @@ class MusicService : MediaLibraryService(),
                 // low-power path never sees (BatteryUse.volume).
                 combine(playerVolume, batteryModeNow, roomMuted) { volume, mode, muted -> if (muted) 0f else BatteryUse.volume(volume, mode) },
                 normalizeFactor,
-                sleepTimer.fadeFactor,
+                // A wake-up's fade-in beside the sleep timer's fade-out (WakeFade): never both at once.
+                combine(sleepTimer.fadeFactor, wakeFade.factor) { out, up -> out * up },
                 proximityVolume.factor,
                 if (Unreleased.AUTOMIX && stageNormalises != null) combine(transitionFade.factor, stageNormalises) { fade, _ -> fade } else transitionFade.factor,
             ) { playerVolume, normalizeFactor, fadeFactor, proximityFactor, transitionFactor ->
@@ -2466,6 +2474,8 @@ class MusicService : MediaLibraryService(),
                     shown = true
                 }
             }
+
+            if (Unreleased.WAKE_UP) followWakeUp()
 
             // The fade and Let the song finish are the sleep timer sheet's switches as well as
             // Player and audio's: one stored setting each, and a running timer takes a change at once.
@@ -3674,7 +3684,7 @@ class MusicService : MediaLibraryService(),
         // this is min(total, 1) times the rest, as it always was.
         val stageNormalises = automix?.stageNormalises
         exoPlayer.volume = AutomixVolume.playerVolume(
-            normalize, volume, sleepTimer.fadeFactor.value, proximityVolume.factor.value,
+            normalize, volume, sleepTimer.fadeFactor.value * wakeFade.factor.value, proximityVolume.factor.value,
             transitionFade.factor.value, stageNormalises?.value == true,
         )
     }
@@ -4149,7 +4159,7 @@ class MusicService : MediaLibraryService(),
     private fun applyOffload() {
         val needsAppPath = spatialUpmixProcessor.enabled || binauralProcessor.enabled || transitionFade.enabled ||
             !equalizerProcessor.settings.isFlat || exoPlayer.skipSilenceEnabled ||
-            exoPlayer.playbackParameters != PlaybackParameters.DEFAULT || sleepTimer.isActive ||
+            exoPlayer.playbackParameters != PlaybackParameters.DEFAULT || sleepTimer.isActive || wakeFade.running ||
             (Unreleased.AUTOMIX && automix?.enabled == true)
         val outputSafe = SoundRoute.offloadSafe(this)
         if (outputSafe != lastOutputSafe) {
@@ -7404,6 +7414,71 @@ class MusicService : MediaLibraryService(),
         }
     }
 
+    /**
+     * Wake up to music while the service runs ([WakeUp]): armed as the sleep timer stops the music, called off by music
+     * put on by hand before its time, and moved or called off as its row in the sheet changes.
+     */
+    private fun followWakeUp() {
+        val stop = sleepTimer.onFinish
+        sleepTimer.onFinish = {
+            stop()
+            scope.launch {
+                if (!WakeUpAlarm.arm(applicationContext)) WakeUpNotice.show(this@MusicService, WakeUpNotice.Why.NO_ALARMS, System.currentTimeMillis())
+            }
+        }
+        playingNow.filter { it }.collect(scope) {
+            if (WakeUp.disarmedBy(WakeUpAlarm.armed(applicationContext), System.currentTimeMillis()))
+                WakeUpAlarm.disarm(applicationContext, "music was put on before its time")
+        }
+        dataStore.data
+            .map { (it[WakeUpKey] ?: false) to WakeUp.timeOf(it[WakeUpTimeKey]) }
+            .distinctUntilChanged()
+            .drop(1)
+            .collectLatest(scope) { (on, _) ->
+                if (!on) WakeUpAlarm.disarm(applicationContext, "the switch was turned off")
+                else if (WakeUpAlarm.armed(applicationContext) != WakeUp.NONE) WakeUpAlarm.arm(applicationContext)
+            }
+    }
+
+    /**
+     * The wake-up's alarm has pressed play: the music comes up from silence, and the person is told when it did not start
+     * (WakeUpNotice). It may still start by itself a little later, as the network comes back; past [WakeUp.LATE_MS] the
+     * player is paused, so that it does not start at noon.
+     */
+    private fun wakeUp() {
+        Log.i(TAG, "WAKE-UP: the alarm presses play")
+        wakeUpWatch?.cancel()
+        wakeFade.hold()
+        val due = System.currentTimeMillis()
+        wakeUpWatch = scope.launch {
+            var started = false
+            var told = false
+            fun tell() {
+                told = true
+                WakeUpNotice.show(this@MusicService, WakeUpNotice.why(this@MusicService), due)
+            }
+            try {
+                applyOffload()
+                started = withTimeoutOrNull(WakeUp.START_WITHIN_MS) { playingNow.first { it } } != null
+                if (!started) {
+                    Log.w(TAG, "WAKE-UP: no music after ${WakeUp.START_WITHIN_MS / 1000} s, player state ${player.playbackState}")
+                    tell()
+                    started = withTimeoutOrNull(WakeUp.LATE_MS) { playingNow.first { it } } != null
+                    if (started) WakeUpNotice.hide(this@MusicService) else player.pause()
+                }
+                if (started) {
+                    Log.i(TAG, "WAKE-UP: the music plays, ${System.currentTimeMillis() - due} ms after the alarm")
+                    wakeFade.rise { playingNow.value }
+                }
+            } finally {
+                // The service stopped before any music came: nobody else is left to say so.
+                if (!started && !told) tell()
+                wakeFade.end()
+                if (!destroyed) applyOffload()
+            }
+        }
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         playingNow.value = isPlaying
         // The widget is redrawn in onEvents when its button changes, not here: see widgetMeantToPlay.
@@ -9215,6 +9290,8 @@ class MusicService : MediaLibraryService(),
         // saved queue, the service just stays started (from Android 8, Android stops it once the
         // app is idle). No intent at all is Android bringing the service back after the app's
         // process died, with what the old process still owed it.
+        // The alarm's press of play, which goes on below as any other (WakeUpAlarm.play).
+        if (Unreleased.WAKE_UP && WakeUpAlarm.isWakeUp(intent)) wakeUp()
         if (intent == null) settleAfterRestart()
         else if (intent.action == Intent.ACTION_MEDIA_BUTTON && !MediaButtonStart.isPlain(intent))
             holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))

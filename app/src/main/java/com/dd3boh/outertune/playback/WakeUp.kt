@@ -82,10 +82,21 @@ object WakeUp {
 
     /**
      * Whether music that starts at [nowMs] disarms the wake-up armed for [armedMs]: music put on by hand before the
-     * wake time. The wake-up's own start never does: it is the wake-up.
+     * wake time. The wake-up's own start finds nothing armed: the alarm clears it first ([WakeUpReceiver]).
      */
-    fun disarmedBy(armedMs: Long, nowMs: Long, byWakeUp: Boolean): Boolean =
-        !byWakeUp && armedMs != NONE && nowMs < armedMs - EARLY_MS
+    fun disarmedBy(armedMs: Long, nowMs: Long): Boolean = armedMs != NONE && nowMs < armedMs - EARLY_MS
+
+    /** How long the music takes to come up to its own volume. */
+    const val FADE_IN_MS = 60_000L
+
+    /** How long the music has to start before the person is told that it has not (his choice: a notification, no alarm sound). */
+    const val START_WITHIN_MS = 45_000L
+
+    /**
+     * The volume's factor [elapsedMs] into the wake-up's music: the sleep timer's fade the other way round, from nothing
+     * to the volume as it is set.
+     */
+    fun fadeIn(elapsedMs: Long): Float = SleepTimerRules.fadeFactor(elapsedMs.coerceIn(0L, FADE_IN_MS), FADE_IN_MS)
 
     /** What a phone that has just started does with the wake-up armed for [armedMs]: set it again, or drop it. */
     fun atBoot(armedMs: Long, nowMs: Long, switchOn: Boolean): Boolean =
