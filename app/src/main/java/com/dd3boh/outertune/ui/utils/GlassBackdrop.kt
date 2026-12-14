@@ -6,6 +6,9 @@
 
 package com.dd3boh.outertune.ui.utils
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import com.kyant.backdrop.drawBackdrop
@@ -169,6 +172,29 @@ fun Modifier.stillGlass(shape: () -> Shape): Modifier = drawBackdrop(backdrop = 
  * a layer that was not recorded.
  */
 val LocalGlassStill = staticCompositionLocalOf { false }
+
+/**
+ * A web page on screen (a sign-in page), under Liquid glass. The glass records the pages into layers for its panels to
+ * read, and a web view drawn into a layer ends the whole app where Android draws the app's windows with Vulkan: a native
+ * crash in the web view's drawVk (his S25U on Android 17, 14 Dec 2026, and the Pixel 5 set to Vulkan, glass on alone).
+ *
+ * So the glass holds still for as long as one is there, as it does on Saver ([LocalGlassStill], MainActivity.glassStill),
+ * and the page itself is only made once it does: not for one frame is a web view recorded. Its way out counts as there.
+ */
+object WebPages {
+    private var showing by mutableIntStateOf(0)
+
+    val onScreen: Boolean get() = showing > 0
+
+    @Composable
+    fun Page(page: @Composable () -> Unit) {
+        DisposableEffect(Unit) {
+            showing++
+            onDispose { showing-- }
+        }
+        if (LocalGlassStill.current) page()
+    }
+}
 
 /**
  * The glass intensity, handed down by MainActivity, which already reads the preference.
