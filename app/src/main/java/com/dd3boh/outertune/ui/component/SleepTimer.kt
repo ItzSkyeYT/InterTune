@@ -544,7 +544,8 @@ private fun SleepSwitches(letFinishApplies: Boolean) {
         }
         // Its timer starts by itself at night, with no screen to ask on: turning it on is the use that asks (NotificationAsk).
         SwitchRow(checked = night, onChange = { onNight(it); if (it) NotificationAsk.atUse() }) {
-            Text(stringResource(R.string.sleep_every_night), style = MaterialTheme.typography.bodyLarge)
+            // The words wrap before the time does: "7:00 AM" in two was what the largest text made of it.
+            Text(stringResource(R.string.sleep_every_night), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
             // The gaps either side of the dot are the width of a space, as in "Fade out · 30 s" above.
             Spacer(Modifier.width(SPACE_WIDTH))
             Text("·", style = MaterialTheme.typography.bodyLarge)
@@ -561,6 +562,8 @@ private fun SleepSwitches(letFinishApplies: Boolean) {
                     text = formatTimeOfDay(LocalContext.current, start),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
@@ -618,7 +621,7 @@ private fun WakeUpRow() {
             }
         },
     ) {
-        Text(stringResource(R.string.wake_up), style = MaterialTheme.typography.bodyLarge)
+        Text(stringResource(R.string.wake_up), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(SPACE_WIDTH))
         Text("·", style = MaterialTheme.typography.bodyLarge)
         Box(
@@ -633,6 +636,8 @@ private fun WakeUpRow() {
                 text = formatTimeOfDay(context, time),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
