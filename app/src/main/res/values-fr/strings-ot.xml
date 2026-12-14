@@ -3418,6 +3418,42 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- Translate lyrics (Unreleased.LYRICS_TRANSLATE): held from translators until he has read them, French beside the English. -->
+    <string name="lyrics_translate" translatable="false">Traduire les paroles</string>
+    <string name="lyrics_translate_explain" translatable="false">Ajoute une traduction sous chaque ligne, faite par l\'IA de votre choix. Les paroles, le titre et l\'artiste lui sont envoyés, et les traductions restent sur votre téléphone.</string>
+    <string name="lyrics_translate_provider" translatable="false">Fournisseur d\'IA</string>
+    <string name="lyrics_translate_not_set" translatable="false">Pas configuré</string>
+    <string name="lyrics_translate_to" translatable="false">Traduire en</string>
+    <string name="lyrics_translate_like_app" translatable="false">%1$s, comme l\'appli</string>
+    <string name="lyrics_translate_dialog_body" translatable="false">Choisissez un fournisseur. La plupart demandent une clé de votre compte, pas les modèles gratuits de Kilo. Toute adresse compatible avec OpenAI marche aussi.</string>
+    <string name="lyrics_translate_other" translatable="false">Autre adresse</string>
+    <string name="lyrics_translate_address" translatable="false">Adresse</string>
+    <string name="lyrics_translate_key" translatable="false">Clé</string>
+    <string name="lyrics_translate_no_key" translatable="false">Pas besoin de clé. Ces modèles gratuits peuvent garder les paroles envoyées.</string>
+    <string name="lyrics_translate_get_key" translatable="false">Obtenir une clé</string>
+    <string name="lyrics_translate_connect" translatable="false">Connecter</string>
+    <string name="lyrics_translate_model" translatable="false">Modèle</string>
+    <string name="lyrics_translate_type_model" translatable="false">Tapez le nom du modèle</string>
+    <string name="lyrics_translate_remove" translatable="false">Supprimer</string>
+    <string name="lyrics_translate_key_refused" translatable="false">Cette clé a été refusée. Copiez-la à nouveau depuis votre compte.</string>
+    <string name="lyrics_translate_unreachable" translatable="false">Impossible de joindre votre fournisseur. Vérifiez votre connexion.</string>
+    <string name="lyrics_translate_https" translatable="false">L\'adresse doit commencer par https://</string>
+    <string name="lyrics_translate_cant_keep" translatable="false">Ce téléphone ne peut pas protéger la clé, elle n\'a donc pas été enregistrée.</string>
+    <string name="lyrics_translation" translatable="false">Traduction</string>
+    <string name="lyrics_translate_again" translatable="false">Traduire à nouveau</string>
+    <string name="lyrics_translate_err_key_title" translatable="false">Votre clé n\'a pas marché</string>
+    <string name="lyrics_translate_err_key_body" translatable="false">Votre fournisseur l\'a refusée. Collez-la à nouveau ou créez-en une autre.</string>
+    <string name="lyrics_translate_err_setup_title" translatable="false">Ce modèle n\'a pas marché</string>
+    <string name="lyrics_translate_err_setup_body" translatable="false">Choisissez-en un autre.</string>
+    <string name="lyrics_translate_err_limit_title" translatable="false">Limite atteinte chez votre fournisseur</string>
+    <string name="lyrics_translate_err_limit_body" translatable="false">Vérifiez le crédit de votre compte, ou réessayez dans une minute.</string>
+    <string name="lyrics_translate_err_offline_title" translatable="false">Impossible de joindre votre fournisseur</string>
+    <string name="lyrics_translate_err_provider_title" translatable="false">Votre fournisseur a eu un souci</string>
+    <string name="lyrics_translate_err_provider_body" translatable="false">Réessayez un peu plus tard.</string>
+    <string name="lyrics_translate_unreachable_address" translatable="false">Impossible de joindre cette adresse. Vérifiez l\'adresse et votre connexion.</string>
+    <string name="lyrics_translate_err_song_title" translatable="false">Ce titre n\'a pas été traduit</string>
+    <string name="lyrics_translate_err_song_body" translatable="false">L\'IA l\'a refusé, ou sa réponse était illisible. Réessayez, ou choisissez un autre modèle.</string>
+    <string name="lyrics_translating" translatable="false">Traduction en cours</string>
     <!-- YouTube links (Unreleased.YOUTUBE_LINKS): held from translators, French beside the English. -->
     <string name="copied_link" translatable="false">Lien copié</string>
     <string name="play_from_time" translatable="false">Lire à partir de %1$s</string>

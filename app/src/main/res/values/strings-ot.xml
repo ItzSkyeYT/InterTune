@@ -3626,6 +3626,42 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- Translate lyrics (Unreleased.LYRICS_TRANSLATE): its switch and rows in Settings > Lyrics, the AI provider dialog, the lyrics view's button, menu entry and notes. Held from translators until he has read them, French beside them. -->
+    <string name="lyrics_translate" translatable="false">Translate lyrics</string>
+    <string name="lyrics_translate_explain" translatable="false">Adds a translation under each line, done by the AI you pick. The lyrics, title and artist go to it, and translations stay on your phone.</string>
+    <string name="lyrics_translate_provider" translatable="false">AI provider</string>
+    <string name="lyrics_translate_not_set" translatable="false">Not set</string>
+    <string name="lyrics_translate_to" translatable="false">Translate to</string>
+    <string name="lyrics_translate_like_app" translatable="false">%1$s, like the app</string>
+    <string name="lyrics_translate_dialog_body" translatable="false">Pick a provider. Most need a key from your account, Kilo\'s free models don\'t. Any OpenAI-compatible address works too.</string>
+    <string name="lyrics_translate_other" translatable="false">Other address</string>
+    <string name="lyrics_translate_address" translatable="false">Address</string>
+    <string name="lyrics_translate_key" translatable="false">Key</string>
+    <string name="lyrics_translate_no_key" translatable="false">No key needed. These free models may keep the lyrics you send.</string>
+    <string name="lyrics_translate_get_key" translatable="false">Get a key</string>
+    <string name="lyrics_translate_connect" translatable="false">Connect</string>
+    <string name="lyrics_translate_model" translatable="false">Model</string>
+    <string name="lyrics_translate_type_model" translatable="false">Type the model\'s name</string>
+    <string name="lyrics_translate_remove" translatable="false">Remove</string>
+    <string name="lyrics_translate_key_refused" translatable="false">This key was turned down. Copy it again from your account.</string>
+    <string name="lyrics_translate_unreachable" translatable="false">Couldn\'t reach your provider. Check your connection.</string>
+    <string name="lyrics_translate_https" translatable="false">The address has to start with https://</string>
+    <string name="lyrics_translate_cant_keep" translatable="false">This phone can\'t keep the key safe, so it wasn\'t saved.</string>
+    <string name="lyrics_translation" translatable="false">Translation</string>
+    <string name="lyrics_translate_again" translatable="false">Translate again</string>
+    <string name="lyrics_translate_err_key_title" translatable="false">Your key didn\'t work</string>
+    <string name="lyrics_translate_err_key_body" translatable="false">Your provider turned it down. Paste it again or make a new one.</string>
+    <string name="lyrics_translate_err_setup_title" translatable="false">This model didn\'t work</string>
+    <string name="lyrics_translate_err_setup_body" translatable="false">Pick another one.</string>
+    <string name="lyrics_translate_err_limit_title" translatable="false">You\'ve hit your provider\'s limit</string>
+    <string name="lyrics_translate_err_limit_body" translatable="false">Check the credit on your account, or try again in a minute.</string>
+    <string name="lyrics_translate_err_offline_title" translatable="false">Couldn\'t reach your provider</string>
+    <string name="lyrics_translate_err_provider_title" translatable="false">Your provider had a problem</string>
+    <string name="lyrics_translate_err_provider_body" translatable="false">Try again in a bit.</string>
+    <string name="lyrics_translate_unreachable_address" translatable="false">Couldn\'t reach this address. Check it and your connection.</string>
+    <string name="lyrics_translate_err_song_title" translatable="false">This song wasn\'t translated</string>
+    <string name="lyrics_translate_err_song_body" translatable="false">The AI turned it down, or its answer couldn\'t be read. Try again, or pick another model.</string>
+    <string name="lyrics_translating" translatable="false">Translating</string>
     <!-- YouTube links that play and download like songs (Unreleased.YOUTUBE_LINKS): "Link you copied" over an empty search, Play from a link's time in Play's place, and what a link that can't play says. Held from translators until he has seen them, French beside them. -->
     <string name="copied_link" translatable="false">Link you copied</string>
     <string name="play_from_time" translatable="false">Play from %1$s</string>

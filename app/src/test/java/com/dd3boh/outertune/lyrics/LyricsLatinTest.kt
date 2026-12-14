@@ -322,6 +322,59 @@ class LyricsLatinTest {
         assertEquals("hikari kaze", LyricsLatin.tidy("hikari・kaze"))
     }
 
+    // ---- as said (asSaid, Translate lyrics' flag) ----
+
+    @Test
+    fun `as said, づ and ぢ are asked of ICU as the ず and じ they sound like, and today's spelling stays without it`() {
+        // ICU 78.3's answers (uconv): ず is zu on the emulator too (probe: ずっと, zutto).
+        val icu = Icu(answers = mapOf(kana to "つずく" to "tsuzuku", kana to "ちじむ" to "chijimu", kana to "じゃ" to "ja"))
+        assertEquals(
+            mapOf("つづく" to "tsuzuku", "ちぢむ" to "chijimu", "ぢゃ" to "ja"),
+            LyricsLatin.of(listOf("つづく", "ちぢむ", "ぢゃ"), icu, asSaid = true),
+        )
+        assertEquals(listOf(kana to "つずく", kana to "ちじむ", kana to "じゃ"), icu.asked)
+        // Without it, the kana as they are written, and ICU's own spelling of them (uconv, ICU 78.3).
+        val today = Icu(answers = mapOf(kana to "つづく" to "tsudzuku"))
+        assertEquals(mapOf("つづく" to "tsudzuku"), LyricsLatin.of(listOf("つづく"), today))
+        assertEquals("つずくズジじゃ", LyricsLatin.saidAlike("つづくヅヂぢゃ"))
+    }
+
+    @Test
+    fun `as said, the long vowel mark is its vowel twice, as kana's own long vowels are written`() {
+        // ICU's own answers on the emulator (probe): the mark as a line over the vowel.
+        val icu = Icu(answers = mapOf(kana to "コーヒー" to "kōhī", kana to "らーめん" to "rāmen", kana to "とうきょう" to "toukyou"))
+        assertEquals(
+            mapOf("コーヒー" to "koohii", "らーめん" to "raamen", "とうきょう" to "toukyou"),
+            LyricsLatin.of(listOf("コーヒー", "らーめん", "とうきょう"), icu, asSaid = true),
+        )
+        assertEquals(mapOf("コーヒー" to "kōhī"), LyricsLatin.of(listOf("コーヒー"), Icu(answers = mapOf(kana to "コーヒー" to "kōhī"))))
+    }
+
+    @Test
+    fun `as said, ja, ju and jo lose the y ICU's katakana leaves, and every other spelling stays`() {
+        // ICU 78.3 (uconv) writes ジャンプ as ji~yanpu, ジュース as ji~yūsu, ジョー as ji~yō.
+        assertEquals("jyanpu", LyricsLatin.kanaFixes("ji~yanpu"))
+        assertEquals("janpu", LyricsLatin.kanaFixes("ji~yanpu", asSaid = true))
+        assertEquals("juusu", LyricsLatin.kanaFixes("ji~yūsu", asSaid = true))
+        assertEquals("joo", LyricsLatin.kanaFixes("ji~yō", asSaid = true))
+        assertEquals("wootaa", LyricsLatin.kanaFixes("u~ōtā", asSaid = true))
+        assertEquals("kyaa", LyricsLatin.kanaFixes("kyā", asSaid = true))
+        // あーー and んー: ICU puts a second line over the vowel, and one over the n.
+        assertEquals("aaa", LyricsLatin.kanaFixes("ā\u0304", asSaid = true))
+        assertEquals("nn", LyricsLatin.kanaFixes("n\u0304", asSaid = true))
+        assertEquals("va vi ve vo vu", LyricsLatin.kanaFixes("vu~a vu~i vu~e vu~o vu", asSaid = true))
+        assertEquals("ti di tu du dyu", LyricsLatin.kanaFixes("ti de~i to~u do~u de~yu", asSaid = true))
+        assertEquals("konnichiha", LyricsLatin.kanaFixes("kon'nichiha", asSaid = true))
+    }
+
+    @Test
+    fun `as said reaches Korean too`() {
+        val icu = Icu()
+        assertEquals(mapOf("밟고 가요" to "bapgo gayo"), LyricsLatin.of(listOf("밟고 가요"), icu, asSaid = true))
+        assertEquals(mapOf("밟고 가요" to "balgo gayo"), LyricsLatin.of(listOf("밟고 가요"), icu))
+        assertTrue(icu.asked.isEmpty())
+    }
+
     // ---- the Indian scripts ----
 
     @Test

@@ -1215,6 +1215,37 @@ object Unreleased {
     val LYRICS_UNISON = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * Lyrics translated by an AI with the listener's own key (Ti-Die's #177, his yes of 14 Nov 2026; Zahir's request of
+     * 7 Dec 2026 on Discord). Translate lyrics in Settings > Lyrics, off by default, takes an OpenAI-compatible provider
+     * (a preset or an address), a key and a model, and a language, the app's by default (LyricsTranslateRows). A
+     * Translate button left of the lyrics' close and menu buttons then shows each line's translation under it, asked
+     * once per lyrics and language and kept on the phone (lyrics/translate, LyricsTranslateView). The key is sealed by
+     * the phone's keystore in a file of its own, out of the settings, backups and transfers, never logged or shown.
+     * Nothing is sent without the switch, a key, a connection and the lyrics on screen for a moment, one request at a
+     * time (TranslateAsking); a failure is said over the lyrics with Retry.
+     *
+     * Without the flag: no row, no button, no menu entry, no request, no file. To drop it: delete lyrics/translate,
+     * LyricsTranslateRows.kt and LyricsTranslateView.kt, its lines in Lyrics.kt, LyricsMenu.kt, LyricFrag.kt (the
+     * rows, and Show in Latin letters' icon) and SettingsIndex.kt, its keys in PreferenceKeys.kt, its texts and this
+     * flag.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_TRANSLATE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Show in Latin letters writes Japanese and Korean closer to how they are sung (Zahir's request of 7 Dec 2026 on
+     * Discord; built with LYRICS_TRANSLATE and held apart from it on 7 Dec 2026, so it can go out first, on his yes):
+     * づ and ぢ as zu and ji, the long vowel mark as a doubled vowel (koohii), ジャ as ja, and 밟 as bap (LyricsLatin,
+     * HangulLatin: asSaid). Kanji are still left as they are.
+     *
+     * Without the flag, Latin letters as before. To drop it: its asSaid in Lyrics.kt, and this flag.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_LATIN_AS_SAID = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
      * "allow swiping away an entire selection, the same way you'd do with one song"). The picked rows on screen move
      * under the finger as one, each with the bin behind it, and go only when the finger lets go past the line, as one

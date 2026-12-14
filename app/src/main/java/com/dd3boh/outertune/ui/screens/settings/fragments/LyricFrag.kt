@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Abc
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Speed
@@ -103,10 +104,15 @@ fun ColumnScope.LyricFormatFrag() {
         SwitchPreference(
             modifier = Modifier.settingRow(R.string.lyrics_latin_title),
             title = { Text(stringResource(R.string.lyrics_latin_title)) },
-            icon = { Icon(Icons.Rounded.Translate, null) },
+            // 文A is Translate lyrics' just below, with its flag: Latin letters wear Abc beside it.
+            icon = { Icon(if (Unreleased.LYRICS_TRANSLATE) Icons.Rounded.Abc else Icons.Rounded.Translate, null) },
             checked = lyricLatin,
             onCheckedChange = onLyricLatinChange
         )
+    }
+    // Translate lyrics, by an AI with the listener's own key, under Show in Latin letters (LyricsTranslateRows).
+    if (Unreleased.LYRICS_TRANSLATE) {
+        LyricsTranslateRows()
     }
 
 
