@@ -26,6 +26,7 @@ import com.zionhuang.innertube.models.PlaylistItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import com.dd3boh.outertune.utils.LikedSync
 
 private const val TAG = "PlaylistsDao"
 
@@ -90,6 +91,11 @@ interface PlaylistsDao {
     @Transaction
     @Query(LibrarySql.SEARCH_PLAYLISTS)
     fun searchPlaylists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
+
+    /** The library search under On this phone (Unreleased.LOCAL_FILES_SEARCH): playlists that hold a file on the phone. */
+    @Transaction
+    @Query(LibrarySql.SEARCH_PHONE_PLAYLISTS)
+    fun searchPhonePlaylists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
 
     @Transaction
     @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position")
@@ -189,7 +195,7 @@ interface PlaylistsDao {
             isEditable = playlistItem.isEditable,
             // A cover chosen in the app stays; Automatic (nothing) takes YouTube's.
             thumbnailUrl = PlaylistCovers.keepOrRemote(playlistEntity.thumbnailUrl, playlistItem.thumbnail),
-            remoteSongCount = playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+            remoteSongCount = LikedSync.parseSongCount(playlistItem.songCountText),
             playEndpointParams = playlistItem.playEndpoint?.params,
             shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
             radioEndpointParams = playlistItem.radioEndpoint?.params

@@ -46,15 +46,26 @@ class SentSongTest {
 
     @Test
     fun `a failure with nothing to retry fails once`() {
-        // The receiver listed our type and still failed it.
+        // The receiver listed our type, still failed it, and takes no AAC.
         val listed = sent()
-        val webm = FormatSupport.Listed(setOf("audio/webm", "audio/mp4"))
+        val webm = FormatSupport.Listed(setOf("audio/webm", "audio/flac"))
         assertEquals(ReportAction.FAILED, listed.onReport(report(ReceiverState.FAILED), 3, webm))
         assertEquals(ReportAction.IGNORE, listed.onReport(report(ReceiverState.FAILED, at = 6_000L), 3, webm))
 
         // A song on the phone has no AAC copy, and AAC already sent is not sent again.
         assertEquals(ReportAction.FAILED, sent(local = true).onReport(report(ReceiverState.FAILED), 3, FormatSupport.Unknown))
         assertEquals(ReportAction.FAILED, sent(mimeType = "audio/mp4").onReport(report(ReceiverState.FAILED), 3, FormatSupport.Unknown))
+    }
+
+    @Test
+    fun `a TV that lists our type and takes AAC gets the one retry too`() {
+        // #423: a listed type is no promise that the TV decodes what is inside.
+        val tv = FormatSupport.Listed(setOf("video/x-matroska", "video/mp4"))
+        val song = sent()
+        assertEquals(ReportAction.RETRY_AS_AAC, song.onReport(report(ReceiverState.FAILED), 3, tv))
+        assertEquals(ReportAction.IGNORE, song.onReport(report(ReceiverState.FAILED, at = 6_000L), 3, tv))
+        val retry = sent(linkLoad = 8, choice = FormatChoice.Aac, retry = true)
+        assertEquals(ReportAction.FAILED, retry.onReport(report(ReceiverState.FAILED, load = 8), 3, tv))
     }
 
     @Test

@@ -74,6 +74,23 @@ class ContentFilterTest {
     }
 
     @Test
+    fun `a podcast is hidden without the feature and shown with it, and nothing else changes`() {
+        val show = playlist("PLdaily").copy(podcast = true)
+        val without = ContentFilter(podcasts = false)
+        assertTrue(without.hides(show))
+        assertFalse(without.isOff)
+        assertFalse(without.hides(playlist("PLmix")))
+        assertFalse(without.hides(song("episode", type = MUSIC_VIDEO_TYPE_PODCAST_EPISODE)))
+        val page = SearchSummaryPage(listOf(SearchSummary("", listOf(show)), SearchSummary("Playlists", listOf(playlist("PLmix"), show))))
+        // The top result that was only the podcast goes, and the podcast leaves the playlists.
+        assertEquals(listOf("Playlists" to listOf("PLmix")), without.search(page).summaries.map { s -> s.title to s.items.map { it.id } })
+        val with = ContentFilter(podcasts = true)
+        assertFalse(with.hides(show))
+        assertTrue(with.isOff)
+        assertSame(page, with.search(page))
+    }
+
+    @Test
     fun `lists are never hidden, and there is no switch for Shorts`() {
         // Taken out before 0.12 (his word, 18 Oct 2026): YouTube Music sends no Shorts to Home,
         // search, artist pages or a radio, so a switch for them hid nothing.

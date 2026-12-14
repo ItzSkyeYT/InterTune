@@ -25,7 +25,7 @@ internal object RadioAnswers {
     private const val TAG = "RadioAnswers"
 
     /**
-     * Refusals made on purpose, for debug builds only: the developer options' "DEBUG: Refuse radios"
+     * Refusals made on purpose, for the debug app and the Preview only: the developer options' "DEBUG: Refuse radios"
      * row, to see each step of the ladder on a phone or the emulator without a network YouTube
      * distrusts. In memory only, off at every start; a refused step fails as YouTube's 401 would.
      */
@@ -41,13 +41,13 @@ internal object RadioAnswers {
         private set
 
     fun setTest(mode: Test) {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEV_BUILD) return
         test = mode
         ladder.forget()
         Log.w(TAG, "radio test: ${mode.words}")
     }
 
-    private fun refusedByTest(rung: RadioLadder.Rung): Boolean = BuildConfig.DEBUG && when (test) {
+    private fun refusedByTest(rung: RadioLadder.Rung): Boolean = BuildConfig.DEV_BUILD && when (test) {
         Test.OFF -> false
         Test.MUSIC -> rung == RadioLadder.Rung.MUSIC
         Test.MUSIC_AND_VISITOR -> rung == RadioLadder.Rung.MUSIC || rung == RadioLadder.Rung.MUSIC_AS_VISITOR

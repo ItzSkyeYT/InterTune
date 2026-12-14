@@ -22,12 +22,12 @@ import kotlin.random.Random
  * that it goes on its own and not when the app is opened.
  *
  * And never near the daily count, which carries the install's name of the month: the two are kept
- * apart so that nothing can join them, the time they arrive included. The daily count goes once a
- * local day, at the first opening of the app (ActiveCount), so a report goes only on a day whose
- * count has gone, [GAP] after it at least and [GAP] before the local midnight after which the next
- * one may go. With the daily count off there is nothing to keep away from. ActiveCount keeps the
- * same distance the other way ([nearReport]), for the day somebody turns the daily count on just
- * after a report went.
+ * apart so that nothing can join them, the time they arrive included. A report goes [GAP] after the
+ * last daily count at least; the daily count, which goes once a local day at the first opening of the
+ * app (ActiveCount), keeps the same distance after a report ([nearReport]). Until 0.13.5's release
+ * scan (7 Dec 2026) a report also waited for the day's count and for [GAP] before midnight: a phone
+ * first opened in the evening never sent, and one not opened was woken every few hours. With the
+ * daily count off there is nothing to keep away from.
  *
  * No Android in here, so it is tested (SettingsCountTimingTest).
  */
@@ -82,11 +82,16 @@ object SettingsCountTiming {
         due: Long?,
         daily: Daily,
         random: Random,
+        soon: Boolean = false,
     ): Plan {
         val start = weekStart(now)
         val end = start + WEEK
         // Not before this week's start, nor sooner than APART after the last report.
         val earliest = maxOf(start, (sentAt ?: Long.MIN_VALUE / 2) + APART)
+        // Just turned on (the switch, or setup's yes): the report goes at once, his word of 7 Dec 2026 ("as soon as
+        // the person flips it on it must send it"), once a week still and APART after the last one. The daily
+        // count's gap is not waited for: the counter keeps no time for a report, only its week.
+        if (soon && sentWeek != week(now) && now >= earliest) return Plan(send = true, due = now, next = now)
         if (sentWeek == week(now) || maxOf(now, earliest) >= end) {
             // This week's has gone, or there is no time left in it: a moment of the next week.
             val until = end + WEEK
@@ -109,25 +114,21 @@ object SettingsCountTiming {
      */
     fun dailyWait(now: Long, zone: ZoneId, daily: Daily, random: Random): Long? {
         if (!daily.on) return null
-        val midnight = nextMidnight(now, zone)
         val countedToday = daily.lastDay == ActivePeriod.day(now, zone)
         val at = daily.lastAt
         if (!countedToday) {
-            // Today's count goes when the app is next opened, which nobody knows: look again later.
-            return now + random.nextLong(HOUR, 4 * HOUR)
+            // Not counted yet today: the report may go now, GAP after the last count (yesterday's, maybe late).
+            // The day's count keeps the same distance itself at the next opening (ActiveCount through
+            // nearReport), so the phone is not woken every few hours for an opening that may never come, and a
+            // phone first opened in the evening still sends (both found by 0.13.5's release scan, 7 Dec 2026).
+            return if (at == null || at > now || now - at >= GAP) null else at + GAP + random.nextLong(0, HOUR)
         }
         if (at == null || at > now) {
             // Counted today by a build that kept no time, or a clock that went back: after midnight.
-            return midnight + random.nextLong(GAP, 8 * HOUR)
+            return nextMidnight(now, zone) + random.nextLong(GAP, 8 * HOUR)
         }
-        val since = now - at
-        val left = midnight - now
-        if (since >= GAP && left >= GAP) return null
-        if (since < GAP) {
-            val later = at + GAP + random.nextLong(0, HOUR)
-            if (later <= midnight - GAP) return later
-        }
-        return midnight + random.nextLong(GAP, 8 * HOUR)
+        // GAP after today's count, late in the evening too: tomorrow's count keeps its own distance (nearReport).
+        return if (now - at >= GAP) null else at + GAP + random.nextLong(0, HOUR)
     }
 
     /**
@@ -149,6 +150,8 @@ data class SettingsCountState(
     val sentAt: Long?,
     val due: Long?,
     val daily: SettingsCountTiming.Daily,
+    /** Just turned on: the first report goes at once (SettingsCountTiming.plan). */
+    val soon: Boolean = false,
 )
 
 /**
@@ -162,6 +165,8 @@ data class SettingsCountOutcome(
     val sentWeek: String? = null,
     val due: Long? = null,
     val next: Long? = null,
+    /** The report was to go and could not be sent (no answer, a busy counter): the next look tries again. */
+    val failed: Boolean = false,
 )
 
 /** What the counter did with a report's text. */
@@ -208,7 +213,7 @@ object SettingsCountRun {
     ): SettingsCountOutcome {
         // Off is nothing at all: no report made, nothing sent, nothing planned.
         if (!on || state.enabled != true) return SettingsCountOutcome()
-        val plan = SettingsCountTiming.plan(now, zone, state.sentWeek, state.sentAt, state.due, state.daily, random)
+        val plan = SettingsCountTiming.plan(now, zone, state.sentWeek, state.sentAt, state.due, state.daily, random, state.soon)
         if (!plan.send) return SettingsCountOutcome(due = plan.due, next = plan.next)
         val text = report().text
         val week = SettingsCountTiming.week(now)
@@ -226,6 +231,7 @@ object SettingsCountRun {
             SettingsCountPosted.FAILED -> SettingsCountOutcome(
                 due = plan.due,
                 next = now + random.nextLong(SettingsCountTiming.HOUR, 4 * SettingsCountTiming.HOUR),
+                failed = true,
             )
         }
     }

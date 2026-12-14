@@ -642,9 +642,9 @@ class AirPlayLinkTest {
 
     @Test
     fun `only the debug app answers other addresses than the speaker's, for the emulator's NAT`() {
-        // The Preview is debuggable too (initWith debug), so BuildConfig.DEBUG alone would let it answer anyone.
+        // The Preview has DEV_BUILD too (the debug app's and its own), so BuildConfig.DEV_BUILD alone would let it answer anyone.
         val links = File("src/main/java/com/dd3boh/outertune/cast/CastLinks.kt").readText()
-        assertTrue(links, "anyAddress = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\",\n" in links)
+        assertTrue(links, "anyAddress = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\",\n" in links)
         val link = File("src/main/java/com/dd3boh/outertune/cast/AirPlayLink.kt").readText()
         assertTrue("private val anyAddress: Boolean = false," in link && "anyAddress = anyAddress," in link)
     }

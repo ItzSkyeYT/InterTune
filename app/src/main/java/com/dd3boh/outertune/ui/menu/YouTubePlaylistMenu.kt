@@ -47,6 +47,9 @@ import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.SmartShuffle
+import com.dd3boh.outertune.playback.queues.YouTubePlaylistPlay
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.YouTubeListItem
@@ -68,6 +71,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.dd3boh.outertune.ui.component.tapTick
 import com.dd3boh.outertune.ui.player.likeName
+import com.dd3boh.outertune.utils.LikedSync
 
 @Composable
 fun YouTubePlaylistMenu(
@@ -123,7 +127,7 @@ fun YouTubePlaylistMenu(
                                     browseId = playlist.id,
                                     isEditable = false,
                                     thumbnailUrl = playlist.thumbnail,
-                                    remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                                    remoteSongCount = LikedSync.parseSongCount(playlist.songCountText),
                                     playEndpointParams = playlist.playEndpoint?.params,
                                     shuffleEndpointParams = playlist.shuffleEndpoint?.params,
                                     radioEndpointParams = playlist.radioEndpoint?.params
@@ -174,7 +178,10 @@ fun YouTubePlaylistMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        playlist.playEndpoint?.let { playEndpoint ->
+        // With the songs (the playlist's page passes them), Play and Shuffle are there whatever
+        // endpoints the page gave, as on the page (YouTubePlaylistPlay); without, as before, only
+        // with YouTube's own.
+        if (YouTubePlaylistPlay.showsPlay(playlist, songs.isNotEmpty())) {
             GridMenuItem(
                 icon = Icons.Rounded.PlayArrow,
                 title = R.string.play
@@ -183,11 +190,13 @@ fun YouTubePlaylistMenu(
                 // else (Home, Library, search, an artist) there are none, and a queue of nothing
                 // played nothing, leaving the old queue going. The playlist's endpoint plays it
                 // from YouTube instead, fetching the rest as it goes.
+                val playEndpoint = playlist.playEndpoint
                 playerConnection.playQueue(
-                    if (songs.isEmpty()) YouTubeQueue(playEndpoint) else ListQueue(
-                        playlistId = playEndpoint.playlistId,
+                    if (songs.isEmpty() && playEndpoint != null) YouTubeQueue(playEndpoint) else ListQueue(
+                        playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist),
                         title = playlist.title,
                         items = songs.map { it.toMediaMetadata() },
+                        smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.PLAYLIST,
                 )
@@ -196,18 +205,20 @@ fun YouTubePlaylistMenu(
             }
         }
 
-        playlist.shuffleEndpoint?.let { shuffleEndpoint ->
+        if (YouTubePlaylistPlay.showsShuffle(playlist, songs.isNotEmpty())) {
             GridMenuItem(
                 icon = Icons.Rounded.Shuffle,
                 title = R.string.shuffle
             ) {
                 // As Play: with no songs passed, YouTube's own shuffle of the playlist.
+                val shuffleEndpoint = playlist.shuffleEndpoint
                 playerConnection.playQueue(
-                    if (songs.isEmpty()) YouTubeQueue(shuffleEndpoint) else ListQueue(
-                        playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
+                    if (songs.isEmpty() && shuffleEndpoint != null) YouTubePlaylistPlay.shuffleQueue(shuffleEndpoint) else ListQueue(
+                        playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist),
                         title = playlist.title,
                         items = songs.map { it.toMediaMetadata() },
                         startShuffled = true,
+                        smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.PLAYLIST,
                 )

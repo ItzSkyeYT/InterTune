@@ -358,14 +358,33 @@ class InnerTube {
         params: String? = null,
         continuation: String? = null,
         setLogin: Boolean = false,
+        // True asks as a visitor whatever setLogin and useLoginForBrowse say. See browseRequest.
+        anonymous: Boolean = false,
     ) = httpClient.post("browse") {
-        ytClient(client, setLogin = setLogin || useLoginForBrowse)
+        browseRequest(client, browseId, params, continuation, setLogin, anonymous)
+    }
+
+    /**
+     * What a browse sends, apart from where it goes, as [searchRequest]. [anonymous] leaves the account out of it: no
+     * cookie, no Authorization, nobody the request is on behalf of; the visitor's id and the locale stay. For the related
+     * songs of a file's match (the app's LocalMatchWork), which are not the account's listening.
+     */
+    fun HttpRequestBuilder.browseRequest(
+        client: YouTubeClient,
+        browseId: String?,
+        params: String?,
+        continuation: String?,
+        setLogin: Boolean,
+        anonymous: Boolean,
+    ) {
+        val asAccount = !anonymous && (setLogin || useLoginForBrowse)
+        ytClient(client, setLogin = asAccount)
         setBody(
             BrowseBody(
                 context = client.toContext(
                     locale,
                     visitorData,
-                    if (setLogin || useLoginForBrowse) accountId else null
+                    if (asAccount) accountId else null
                 ),
                 browseId = browseId,
                 params = params,

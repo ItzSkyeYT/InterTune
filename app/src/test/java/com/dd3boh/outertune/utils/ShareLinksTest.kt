@@ -161,4 +161,17 @@ class ShareLinksTest {
         assertEquals("Song", link.caption)
         assertFalse(link.page!!.contains("&a="))
     }
+
+    @Test
+    fun `a video YouTube Music doesn't carry goes out as its youtube_com link, with no page and no question`() {
+        // A link's video opened as a song (LinkVideo, Unreleased.YOUTUBE_LINKS): sent as the youtube.com link, where it
+        // lives. The page looks for songs on the other services, which don't have it.
+        val lecture = ShareLinks.video("3dT8Wm5oI_o", "Lecture 1: Introduction to China's History", listOf("MIT OpenCourseWare"))
+        assertEquals("https://www.youtube.com/watch?v=3dT8Wm5oI_o", lecture.youTubeMusic)
+        assertNull(lecture.page)
+        assertEquals("Lecture 1: Introduction to China's History · MIT OpenCourseWare", lecture.caption)
+        for (kind in ShareLinkKind.values()) {
+            assertEquals("$kind", ShareAction.Send("https://www.youtube.com/watch?v=3dT8Wm5oI_o"), ShareLinks.decide(lecture, kind))
+        }
+    }
 }

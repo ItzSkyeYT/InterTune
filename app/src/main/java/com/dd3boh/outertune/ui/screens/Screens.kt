@@ -37,7 +37,12 @@ sealed class Screens(
     data object Library : Screens(R.string.library, Icons.Rounded.LibraryMusic, "library")
 
     enum class LibraryFilter {
-        ALL, ALBUMS, ARTISTS, PLAYLISTS, SONGS, FOLDERS, CACHED
+        ALL, ALBUMS, ARTISTS, PLAYLISTS, SONGS, FOLDERS, CACHED,
+        /**
+         * The podcasts added on the phone (Unreleased.PODCASTS): a chip after the others whenever the flag is on, not in
+         * the chips setting yet, so never in [filterPairs].
+         */
+        PODCASTS,
     }
 
     companion object {
@@ -103,8 +108,7 @@ sealed class Screens(
             LibraryFilter.PLAYLISTS to 'P',
             LibraryFilter.SONGS to 'S',
             LibraryFilter.FOLDERS to 'F',
-            // 'C' for cached. Off by default like Folders: a tab for a cache is useful to the
-            // people who want it and noise to everybody else.
+            // 'C' for cached: the Offline chip, on by default since 9 Dec 2026 (DEFAULT_ENABLED_FILTERS).
             LibraryFilter.CACHED to 'C',
             LibraryFilter.ALL to 'L'
         )

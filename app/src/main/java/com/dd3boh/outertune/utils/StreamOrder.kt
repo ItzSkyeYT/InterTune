@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.zionhuang.innertube.models.response.PlayerResponse
 import java.io.IOException
 
 /**
@@ -164,6 +165,23 @@ object StreamOrder {
      * whether the client serves; neither does a timeout, which never reaches here.
      */
     fun strikes(reason: String?): Boolean = !StreamCheck.saysGone(reason) && !Throttle.looksLikeAgeGate(reason)
+
+    /**
+     * Whether the main client's refusal, made in the app's language and so in words [strikes] may not read, was the
+     * song's own: a client asked in English ([english]) refused the song in words that say it is gone, region locked,
+     * kept for Premium or age gated. Then the main client gets no strike for it. Before, every such song refused in
+     * French counted one (#420: ANDROID_VR rested with 97 strikes), and the clients were asked in the wrong order.
+     */
+    fun songsOwnRefusal(english: List<PlayerResponse.PlayabilityStatus>): Boolean =
+        english.any { it.status != "OK" && !strikes(it.reason) }
+
+    /**
+     * Whether the main client's refusal [said] may be the song's, to be judged by [songsOwnRefusal]: YouTube refuses a
+     * song that is gone, kept for Premium or region locked as UNPLAYABLE or ERROR. A sign-in asked for (LOGIN_REQUIRED:
+     * the bot check, a private song, the age gate) and the bot check in any status stay the client's strike at once.
+     */
+    fun mayBeTheSongs(said: PlayerResponse.PlayabilityStatus?): Boolean =
+        said != null && (said.status == "UNPLAYABLE" || said.status == "ERROR") && !Throttle.looksLikeBlock(said.reason)
 
     private val CLIENT_NAME = Regex("""[A-Za-z0-9_]{1,40}""")
 

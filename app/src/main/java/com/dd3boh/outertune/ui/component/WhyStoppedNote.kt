@@ -48,6 +48,7 @@ import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
+import com.dd3boh.outertune.ui.screens.search.searchLibraryLabel
 import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.WhyStopped.Cause
 import com.dd3boh.outertune.utils.YouTubeRegion
@@ -62,7 +63,9 @@ import com.dd3boh.outertune.utils.rememberPreference
  *
  * The look of [RegionNote] ([NoteCard]), since it is the same kind of thing: a word from the app
  * about why something is missing. [onRetry] null leaves Retry out, for Home, which loads again by
- * itself once the sign-in changes and has its pull.
+ * itself once the sign-in changes and has its pull. [onSearchLibrary], for a search that did not
+ * reach YouTube (FailedNote, Unreleased.LOCAL_FILES_SEARCH), adds the library's search for the same
+ * words after the others.
  */
 @Composable
 fun WhyStoppedNote(
@@ -72,6 +75,7 @@ fun WhyStoppedNote(
     modifier: Modifier = Modifier,
     onProxy: () -> Unit = ::openProxySetting,
     margin: Dp = NoteMargin,
+    onSearchLibrary: (() -> Unit)? = null,
 ) {
     when (cause) {
         Cause.SIGN_IN -> NoteCard(
@@ -98,6 +102,7 @@ fun WhyStoppedNote(
         ) {
             NoteButton(stringResource(R.string.region_note_proxy), onProxy)
             if (onRetry != null) NoteButton(stringResource(R.string.retry), onRetry)
+            if (onSearchLibrary != null) NoteButton(searchLibraryLabel(stringResource(R.string.search_library)), onSearchLibrary)
         }
 
         Cause.REGION -> RegionNote(onProxy = onProxy, onDone = null, modifier = modifier, margin = margin)
@@ -131,6 +136,11 @@ fun RetryWhenSignInChanges(failed: Boolean, retry: () -> Unit) {
  * or [LoadFailed] as it was when the cause is not clear. For a closed country the region's note
  * stands over [LoadFailed], as on the album page since #68; [region] false leaves that to a note
  * the page shows anyway (search, Home). [onRetry] null draws nothing when no cause is clear.
+ *
+ * [onSearchLibrary], from a search on YouTube Music (Unreleased.LOCAL_FILES_SEARCH), is offered
+ * beside Retry when the search failed for want of a connection (WhyStopped.noConnection): with no
+ * network, where [LoadFailed] says so, or with no answer from YouTube, where its note says so. The
+ * library needs neither.
  */
 @Composable
 fun FailedNote(
@@ -141,22 +151,25 @@ fun FailedNote(
     region: Boolean = true,
     onProxy: () -> Unit = ::openProxySetting,
     margin: Dp = NoteMargin,
+    onSearchLibrary: (() -> Unit)? = null,
 ) {
     val seen by YouTubeRegion.seen.collectAsState()
+    val online = LocalNetworkConnected.current
     val cause = WhyStopped.cause(
         kind,
         signedIn = rememberSignedIn(),
-        online = LocalNetworkConnected.current,
+        online = online,
         regionClosed = region && YouTubeRegion.closed(seen),
     )
+    val library = onSearchLibrary?.takeIf { WhyStopped.noConnection(kind, online) }
     when (cause) {
-        Cause.SIGN_IN, Cause.UNREACHABLE -> WhyStoppedNote(cause, onSignIn, onRetry, modifier, onProxy, margin)
+        Cause.SIGN_IN, Cause.UNREACHABLE -> WhyStoppedNote(cause, onSignIn, onRetry, modifier, onProxy, margin, onSearchLibrary = library)
         Cause.REGION -> Column(modifier) {
             RegionNote(onProxy = onProxy, onDone = null, margin = margin)
             if (onRetry != null) LoadFailed(onRetry = onRetry)
         }
 
-        null -> if (onRetry != null) LoadFailed(onRetry = onRetry, modifier = modifier)
+        null -> if (onRetry != null) LoadFailed(onRetry = onRetry, modifier = modifier, onSearchLibrary = library)
     }
 }
 

@@ -1,0 +1,43 @@
+{
+ "_fixture": "VISIONOS /player answer for 3dT8Wm5oI_o, a lecture YouTube Music doesn't carry (MIT, 1:20:20): asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "videoDetails": {
+  "videoId": "3dT8Wm5oI_o",
+  "title": "Lecture 1: Introduction to China's History",
+  "lengthSeconds": "4820",
+  "keywords": [
+   "21h-151-dynastic-china-fall-2024",
+   "dongbei",
+   "forbidden city"
+  ],
+  "channelId": "UCEBb1b_L6zDS3xTUrIALZOw",
+  "isOwnerViewing": false,
+  "shortDescription": "MIT 21H.151 Dynastic China, Fall 2024 \nInstructor: Tristan G. Brown \nView the complete course: https://ocw.mit.edu/cours",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/3dT8Wm5oI_o/mqdefault.jpg",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/3dT8Wm5oI_o/hq720.jpg",
+     "width": 1280,
+     "height": 720
+    }
+   ]
+  },
+  "allowRatings": true,
+  "viewCount": "876714",
+  "author": "MIT OpenCourseWare",
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "isLiveContent": false,
+  "isTvfilmVideo": false
+ }
+}

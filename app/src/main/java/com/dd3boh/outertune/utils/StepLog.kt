@@ -72,6 +72,26 @@ object StepLog {
 
     fun lateAnswer(videoId: String, client: String, status: Int): String = "[$videoId] $client late HEAD $status"
 
+    /**
+     * A web client's address refused on HEAD and past 512 KB, read at its start as well ([start],
+     * null when no answer came), with [token] (Pot's words) [at] ("at once", "after 6 s"). Served
+     * at the start and refused past 512 KB is YouTube's cap on a stream whose po token it does not
+     * take; refused at the start too is the address itself, a signature or n solved wrong or a
+     * client refused. On 8 Dec 2026 the Dell's emulator logged only the refusals, and the two
+     * could not be told apart (experiments/features/web-403-1208):
+     * "[id] [WEB_REMIX] its first 16 bytes got 206 with no token, at once: the address is right, refused past 512 KB for want of a token YouTube takes".
+     */
+    fun firstBytes(videoId: String, client: String, start: Int?, past: Int?, token: String, at: String): String {
+        val meaning = when {
+            start == null -> null
+            StreamCheck.accept(start) && past != null && !StreamCheck.accept(past) ->
+                "the address is right, refused past 512 KB for want of a token YouTube takes"
+            !StreamCheck.accept(start) -> "the address itself is refused"
+            else -> null
+        }
+        return "[$videoId] [$client] its first 16 bytes got ${start ?: "no answer"} with $token, $at" + (meaning?.let { ": $it" } ?: "")
+    }
+
     fun slowNetwork(videoId: String, capMs: Long): String =
         "[$videoId] slow network: /player limit ${limit(capMs)} for the rest of this walk"
 

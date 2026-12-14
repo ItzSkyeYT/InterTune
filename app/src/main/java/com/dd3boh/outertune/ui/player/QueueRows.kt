@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.player
 
 import com.dd3boh.outertune.models.MediaMetadata
+import kotlin.math.abs
 
 /**
  * The rows of the queue's list, each under a name of its own that it keeps.
@@ -41,6 +42,31 @@ internal object QueueRows {
     /** Whether [shown] is what the list [has] already: the same rows in the same order. */
     fun same(shown: List<MediaMetadata>, has: List<MediaMetadata>): Boolean =
         shown.size == has.size && shown.indices.all { shown[it] == has[it] }
+
+    /**
+     * Where the song of [row], a row of the list as [of] made it, stands now in [songs], the list
+     * as it is at the moment of a tap (the player's, or before play the saved queue's): its place in
+     * [songs], an entry with no song taking a place of its own, or null once it has gone. Found by
+     * the row's own name, as [key] has it, never by the place it was drawn at: a song put in, moved
+     * or taken out since the list was drawn leaves another song at that place, and a tap played that
+     * one (his bug of 12 Dec 2026: an automatic pick tapped, another song in its row). The nearest
+     * to [shownAt] should one name ever stand twice.
+     */
+    fun placeOf(row: MediaMetadata, songs: List<MediaMetadata?>, shownAt: Int): Int? {
+        // Named as [of] names them: a song queued twice as the same entry is told apart by how
+        // many came before it.
+        val met = HashMap<Double, Int>()
+        var found: Int? = null
+        songs.forEachIndexed { at, song ->
+            if (song == null) return@forEachIndexed
+            val before = met[song.composeUidWorkaround] ?: 0
+            met[song.composeUidWorkaround] = before + 1
+            val uid = if (before == 0) song.composeUidWorkaround else song.composeUidWorkaround + before
+            if (song.id != row.id || uid != row.composeUidWorkaround) return@forEachIndexed
+            if (found.let { it == null || abs(at - shownAt) < abs(it - shownAt) }) found = at
+        }
+        return found
+    }
 
     /**
      * The songs the queue's list shows: [kept], the sheet's own copy, where a drag moves a row and a

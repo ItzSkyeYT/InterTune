@@ -126,6 +126,8 @@ internal fun QueueHeldRow(
     isPlaying: Boolean,
     isNew: Boolean,
     thumbnailSize: Int,
+    /** One of Smart Shuffle's songs (Unreleased.SMART_SHUFFLE): its mark, as its row in the list wears it. */
+    smartPick: Boolean = false,
     /** The list's room at its sides, which its rows keep: the bar goes edge to edge, the row inside it. */
     rowPadding: PaddingValues,
     onShowPlaying: () -> Unit,
@@ -163,6 +165,7 @@ internal fun QueueHeldRow(
             isActive = true,
             isPlaying = isPlaying,
             isNew = isNew,
+            smartPick = smartPick,
             preferredSize = thumbnailSize,
             trailingContent = {
                 IconButton(onClick = onMenu) {

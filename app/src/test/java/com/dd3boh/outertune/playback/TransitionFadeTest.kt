@@ -122,11 +122,11 @@ class TransitionFadeTest {
     }
 
     /** Switched on while paused, so no tick job is launched by the switch itself. */
-    private fun fadeFor(s: State): TransitionFade {
+    private fun fadeFor(s: State, seconds: Int = TransitionFadeEnvelope.DEFAULT_SECONDS): TransitionFade {
         val wasPlaying = s.playing
         s.playing = false
         val fade = TransitionFade(scope, fakePlayer(s))
-        fade.fadeMs = TransitionFadeEnvelope.fadeMsFor(TransitionFadeEnvelope.DEFAULT_SECONDS)
+        fade.fadeMs = TransitionFadeEnvelope.fadeMsFor(seconds)
         fade.enabled = true
         s.playing = wasPlaying
         reevaluate(fade)
@@ -152,12 +152,16 @@ class TransitionFadeTest {
         /* adIndexInAdGroup = */ C.INDEX_UNSET,
     )
 
-    /** The two callbacks media3 sends, in its order, for a song that ends into the next. */
-    private fun playsInto(fade: TransitionFade, s: State, to: Int) {
+    /**
+     * The two callbacks media3 sends, in its order, for a song that ends into the next. [lengthThen]:
+     * the length the player gives for the song it moved on to, at the change.
+     */
+    private fun playsInto(fade: TransitionFade, s: State, to: Int, lengthThen: Long = s.duration) {
         val from = s.index
         val old = positionInfo(s, from, s.duration)
         s.index = to
         s.position = 0L
+        s.duration = lengthThen
         fade.onPositionDiscontinuity(old, positionInfo(s, to, 0L), Player.DISCONTINUITY_REASON_AUTO_TRANSITION)
         fade.onMediaItemTransition(
             s.items[to],
@@ -230,6 +234,38 @@ class TransitionFadeTest {
         s.position = 6_000L
         reevaluate(fade)
         assertEquals(1f, fade.factor.value, 0f)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // A song whose length comes after its start (#410).
+    // ---------------------------------------------------------------------------------------
+
+    @Test
+    fun `a song played into before its length is known fades in from its start, not when the length comes`() {
+        // #410, at 2 s: "the song starts normally", then "there's delay in the fade in". The player
+        // gave no length yet for the song it moved on to. The fade in waited for one, so the song
+        // began at full volume, and when the length came with the timeline a moment later the
+        // volume fell back into the fade in from wherever the song had got to.
+        val s = state("a", "b", "c", index = 0, position = song - 500L).apply { playing = true }
+        val fade = fadeFor(s, seconds = 2)
+        playsInto(fade, s, to = 1, lengthThen = C.TIME_UNSET)
+        reevaluate(fade)
+        val heard = mutableListOf(fade.factor.value)
+        for (at in listOf(400L, 800L)) {
+            s.position = at
+            reevaluate(fade)
+            heard += fade.factor.value
+        }
+        // Its length comes with the timeline, part way into the fade in.
+        s.duration = song
+        for (at in listOf(900L, 1_400L, 2_000L, 3_000L)) {
+            s.position = at
+            reevaluate(fade)
+            heard += fade.factor.value
+        }
+        assertEquals("silent at its very start: $heard", 0f, heard.first(), 0f)
+        assertEquals("rising all through the fade in, never down again: $heard", heard.sorted(), heard)
+        assertEquals("at full volume once the fade in is over: $heard", 1f, heard.last(), 0f)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -334,11 +370,22 @@ class TransitionFadeTest {
     }
 
     @Test
-    fun `a song of unknown length is left alone even when it was played into`() {
+    fun `a song of unknown length fades in when played into, and is never faded out`() {
         val s = state("a", "b", "c", index = 0, position = song - 500L).apply { playing = true }
         val fade = fadeFor(s)
-        playsInto(fade, s, to = 1)
-        s.duration = C.TIME_UNSET
+        playsInto(fade, s, to = 1, lengthThen = C.TIME_UNSET)
+        reevaluate(fade)
+        assertEquals(0f, fade.factor.value, 0f)
+        // Long past its fade in, c next and still no length: no end to fade out towards.
+        s.position = 200_000L
+        reevaluate(fade)
+        assertEquals(1f, fade.factor.value, 0f)
+        // Skipped from there to c, still of unknown length: full volume, as any song skipped to.
+        val old = positionInfo(s, 1, 200_000L)
+        s.index = 2
+        s.position = 0L
+        fade.onPositionDiscontinuity(old, positionInfo(s, 2, 0L), Player.DISCONTINUITY_REASON_SEEK)
+        fade.onMediaItemTransition(s.items[2], Player.MEDIA_ITEM_TRANSITION_REASON_SEEK)
         reevaluate(fade)
         assertEquals(1f, fade.factor.value, 0f)
     }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -44,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -104,6 +102,8 @@ import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
+import com.dd3boh.outertune.playback.queues.YouTubePlaylistPlay
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FailedNote
@@ -535,14 +535,17 @@ fun OnlinePlaylistScreen(
         }
         // Play and Shuffle.
         val playlistButtons: @Composable RowScope.(PlaylistItem) -> Unit = { playlist ->
-            playlist.playEndpoint?.let { playEndpoint ->
+            // Whenever there are songs (YouTubePlaylistPlay): each was drawn only with the
+            // endpoint the page gave for it, and a page read without them had neither.
+            if (YouTubePlaylistPlay.showsPlay(playlist, songs.isNotEmpty())) {
                 Button(
                     onClick = {
                         playerConnection.playQueue(
                             ListQueue(
-                                playlistId = playEndpoint.playlistId,
+                                playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist),
                                 title = playlist.title,
                                 items = songs.map { it.toMediaMetadata() },
+                                smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                             ),
                             origin = PlayOrigin.PLAYLIST,
                         )
@@ -560,17 +563,18 @@ fun OnlinePlaylistScreen(
                 }
             }
 
-            playlist.shuffleEndpoint?.let { shuffleEndpoint ->
+            if (YouTubePlaylistPlay.showsShuffle(playlist, songs.isNotEmpty())) {
                 OutlinedButton(
                     onClick = {
                         playerConnection.playQueue(
                             ListQueue(
-                                // A page can give Shuffle without Play (each is read from its
-                                // own button), and `!!` here closed the app; as the menu does.
-                                playlistId = playlist.playEndpoint?.playlistId ?: shuffleEndpoint.playlistId,
+                                // Play's, else Shuffle's, else the playlist's own: a page can give
+                                // Shuffle without Play, or neither, and `!!` here closed the app.
+                                playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist),
                                 title = playlist.title,
                                 items = songs.map { it.toMediaMetadata() },
                                 startShuffled = true,
+                                smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                             ),
                             origin = PlayOrigin.PLAYLIST,
                         )
@@ -738,6 +742,7 @@ fun OnlinePlaylistScreen(
                                                             .indexOfFirst { it.first == index }
                                                             .coerceAtLeast(0),
                                                         songPicked = true,
+                                                        smartList = SmartShuffle.onlineList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                                                     ),
                                                     origin = PlayOrigin.PLAYLIST,
                                                 )
@@ -915,12 +920,6 @@ fun OnlinePlaylistScreen(
                 onDismiss = onExitSelectionMode
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
-                .align(Alignment.BottomCenter)
-        )
     }
     }
 }

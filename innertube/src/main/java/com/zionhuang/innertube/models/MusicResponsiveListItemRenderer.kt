@@ -60,6 +60,13 @@ data class MusicResponsiveListItemRenderer(
         get() = navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType == MUSIC_PAGE_TYPE_ARTIST
                 || navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType == MUSIC_PAGE_TYPE_LIBRARY_ARTIST
 
+    /**
+     * A podcast among the results: a row that opens the show's page (browse id MPSP and the show's
+     * playlist id). No parser knew that page, so these rows were dropped before podcasts.
+     */
+    val isPodcastShow: Boolean
+        get() = navigationEndpoint?.browseEndpoint?.isPodcastEndpoint == true
+
     @Serializable
     data class FlexColumn(
         @JsonNames("musicResponsiveListItemFixedColumnRenderer")

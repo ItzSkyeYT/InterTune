@@ -57,6 +57,8 @@ object AutomixGuards {
         val sleepTimer: Boolean,
         /** Crossfade's setting (Unreleased.CROSSFADE), which may make a change with AutoMix off. */
         val crossfadeOn: Boolean = false,
+        /** Whether either side is a podcast episode (Unreleased.PODCASTS): talk is never blended into music. */
+        val episode: Boolean = false,
     )
 
     /** Why a change may not be mixed: the reason a pill or the queue's line names, and the line for the log. */
@@ -74,6 +76,7 @@ object AutomixGuards {
             // Never on a screen: with AutoMix off nothing is said about the next change.
             !s.settingOn && !s.crossfadeOn -> no(PlainReason.YOUR_CHOICE, "AutoMix is off")
             s.casting -> no(PlainReason.CASTING, "casting")
+            s.episode -> no(PlainReason.NO_FIT, "a podcast episode is on one side")
             current == null -> no(PlainReason.NOT_READY, "nothing is playing")
             s.repeatOne -> no(PlainReason.REPEAT_ONE, "repeat one is on")
             next == null -> no(PlainReason.NO_FIT, "nothing comes next")

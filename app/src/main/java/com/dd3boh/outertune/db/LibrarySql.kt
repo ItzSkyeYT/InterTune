@@ -163,6 +163,109 @@ object LibrarySql {
         LIMIT :previewSize
     """
 
+    /*
+     * The same search under On this phone (Unreleased.LOCAL_FILES_SEARCH): the music files on the phone, and the albums,
+     * artists and playlists that hold one. A file is a song the scan found (isLocal) that is still there (inLibrary, which
+     * the scan takes away while the file is missing, and gives back when it returns). A download has a path on the phone
+     * too, but it is YouTube's song, so it is left out. Each is put in the order of the search above.
+     */
+
+    /** The files on the phone, by title. */
+    const val SEARCH_PHONE_SONGS = """
+        SELECT * FROM song
+        WHERE title LIKE '%' || :query || '%' AND isLocal = 1 AND inLibrary IS NOT NULL
+        ORDER BY
+            CASE
+                WHEN lower(title) = lower(:query) THEN 0
+                WHEN title LIKE :query || '%' THEN 1
+                WHEN title LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            title COLLATE NOCASE
+        LIMIT :previewSize
+    """
+
+    /** The files on the phone by an artist of that name, as the library's search finds an artist's songs. */
+    const val SEARCH_PHONE_ARTIST_SONGS = """
+        SELECT song.*
+        FROM song_artist_map JOIN song ON song_artist_map.songId = song.id
+        WHERE song_artist_map.artistId IN (SELECT id FROM artist WHERE name LIKE '%' || :query || '%')
+            AND song.isLocal = 1 AND song.inLibrary IS NOT NULL
+        LIMIT :previewSize
+    """
+
+    /**
+     * Albums with a file on the phone. Joined as the search above is, so the albums are gone through by their titles
+     * first and each one's songs found by its index, not every song of the library first.
+     */
+    const val SEARCH_PHONE_ALBUMS = """
+        SELECT album.*, count(song.dateDownload) downloadCount
+        FROM album
+            LEFT JOIN song ON song.albumId = album.id AND song.isLocal = 1 AND song.inLibrary IS NOT NULL
+        WHERE album.title LIKE '%' || :query || '%'
+        GROUP BY album.id
+        HAVING count(song.id) > 0
+        ORDER BY
+            CASE
+                WHEN lower(album.title) = lower(:query) THEN 0
+                WHEN album.title LIKE :query || '%' THEN 1
+                WHEN album.title LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            album.title COLLATE NOCASE
+        LIMIT :previewSize
+    """
+
+    /** Artists with a file on the phone, each counting its files. Joined as the search above is, artists first. */
+    const val SEARCH_PHONE_ARTISTS = """
+        SELECT
+            artist.*,
+            COUNT(song.id) AS songCount,
+            SUM(CASE WHEN song.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+        FROM artist
+            LEFT JOIN song_artist_map sam ON artist.id = sam.artistId
+            LEFT JOIN song ON sam.songId = song.id AND song.isLocal = 1 AND song.inLibrary IS NOT NULL
+        WHERE artist.name LIKE '%' || :query || '%'
+        GROUP BY artist.id
+        HAVING songCount > 0
+        ORDER BY
+            CASE
+                WHEN lower(artist.name) = lower(:query) THEN 0
+                WHEN artist.name LIKE :query || '%' THEN 1
+                WHEN artist.name LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            artist.name COLLATE NOCASE
+        LIMIT :previewSize
+    """
+
+    /** The playlists Library lists that hold a file on the phone, each counting all its songs, as Library does. */
+    const val SEARCH_PHONE_PLAYLISTS = """
+        SELECT
+            p.*,
+            COUNT(psm.playlistId) AS songCount,
+            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+        FROM playlist p
+            LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
+            LEFT JOIN song s ON psm.songId = s.id
+        WHERE p.name LIKE '%' || :query || '%'
+            AND (p.bookmarkedAt IS NOT NULL OR p.isLocal = 1)
+        GROUP BY p.id
+        HAVING SUM(CASE WHEN s.isLocal = 1 AND s.inLibrary IS NOT NULL THEN 1 ELSE 0 END) > 0
+        ORDER BY
+            CASE
+                WHEN lower(p.name) = lower(:query) THEN 0
+                WHEN p.name LIKE :query || '%' THEN 1
+                WHEN p.name LIKE '% ' || :query || '%' THEN 2
+                ELSE 3
+            END,
+            p.name COLLATE NOCASE
+        LIMIT :previewSize
+    """
+
+    /** Whether the library holds a file on the phone at all: On this phone is offered only then. */
+    const val HAS_PHONE_SONGS = "SELECT EXISTS(SELECT 1 FROM song WHERE isLocal = 1 AND inLibrary IS NOT NULL)"
+
     /**
      * Library > Artists under [filter].
      *

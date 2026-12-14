@@ -10,6 +10,7 @@ import com.dd3boh.outertune.constants.EndReason
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.engine.rank.LtrArm
 import com.dd3boh.outertune.recs.rank.RankFeatures
+import com.dd3boh.outertune.recs.rank.RankPrefilter
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -207,5 +208,57 @@ class LearnedOrderTest {
         assertEquals(RankFeatures.NAMES, m!!.featureNames)
         assertEquals(200, m.trees)
         assertNull("a model that names other features is refused", LearnedOrder.read(asset.readText().replaceFirst("f c_gap_h", "f c_gap")))
+    }
+
+    /** Each field of two rows, each card's features by value. */
+    private fun assertSameRow(why: String, expected: BuiltRow, actual: BuiltRow) {
+        fun cards(c: List<Card>) = c.map { listOf(it.songId, it.lane, it.z, it.p, it.features.toList(), it.reasons, it.seedId, it.sampled, it.sources, it.origins) }
+        assertEquals("$why: the cards", cards(expected.cards), cards(actual.cards))
+        assertEquals("$why: the pool", cards(expected.pool), cards(actual.pool))
+        assertEquals("$why: the rest", listOf(expected.seeds, expected.quotas, expected.lean, expected.leanPlaced, expected.leadArtistCap, expected.leadWeight, expected.mixShare),
+            listOf(actual.seeds, actual.quotas, actual.lean, actual.leanPlaced, actual.leadArtistCap, actual.leadWeight, actual.mixShare))
+    }
+
+    @Test
+    fun `the app's build, with every feature of the kept songs alone, is the very row of the build with every song's`() {
+        // 12 Dec 2026, his "make it FASTER": the pool's songs get only what the prefilter reads, and the songs it keeps the
+        // rest; the judges' build, with every feature of every song, must give the same row, to the bit. A library larger
+        // than the prefilter keeps: 700 songs heard, 2,500 never heard on their lists, some liked, some cards passed over.
+        val random = Random(17)
+        val songs = LinkedHashMap<String, SongRow>()
+        for (i in 0 until 700) songs["h$i"] = SongRow("h$i", "Heard ${i % 350}", "ah${i % 150}", "Artist ${i % 150}", liked = i % 41 == 0, likedAt = if (i % 41 == 0) NOW - (i % 90) * DAY else null)
+        for (j in 0 until 2_500) songs["n$j"] = SongRow("n$j", "New $j", "an${j % 400}", "New artist ${j % 400}")
+        val listens = ArrayList<ListenRow>()
+        var id = 1L
+        var t = NOW - 120 * DAY
+        for (s in 0 until 600) {
+            t += random.nextLong(2 * HOUR, 9 * HOUR)
+            repeat(random.nextInt(1, 6)) {
+                val song = "h${random.nextInt(700)}"
+                listens += ListenRow(song, t, t + 190_000L, 190_000L, 200_000L, EndReason.ENDED, PlayOrigin.SEARCH.code, 0, s.toLong(), 60, id = id++)
+                t += 200_000L
+            }
+        }
+        val edges = ArrayList<Edge>()
+        for (i in 0 until 700) repeat(random.nextInt(0, 14)) { edges += Edge("h$i", if (random.nextInt(5) == 0) "h${random.nextInt(700)}" else "n${random.nextInt(2_500)}", if (random.nextInt(4) == 0) 3 else 1) }
+        val seen = (0 until 80).map { SeenCard("h${random.nextInt(700)}", NOW - random.nextLong(1, 10 * DAY)) }
+        val input = EngineInput(NOW, songs, listens.filter { it.startedAt < NOW }, edges, seen = seen, bucket = dayPartBucket(NOW, 60), tzOffsetMin = 60)
+        val weights = Weights(mapOf(Features.names[Features.IMP] to -1.6, Features.names[Features.LIKE] to 0.7))
+        val pool = PoolSources.pool(input, p)
+        val all = LearnedOrder.candidates(input, pool, p)
+        val kept = RankPrefilter.DUMP.keep(all.rows, all.isNew)
+        assertTrue("the prefilter leaves songs out here: ${kept.count { it }} of ${kept.size}", kept.count { it } < kept.size)
+        for (seed in 1..4) {
+            val judges = checkNotNull(LearnedOrder.build(input, weights, p, 0.5, Random(seed), model, pool = pool, candidates = all))
+            val app = checkNotNull(LearnedOrder.build(input, weights, p, 0.5, Random(seed), model))
+            assertSameRow("dice $seed", judges, app)
+        }
+        // The kept songs' rows are their whole rows; the others hold the prefilter's numbers and nothing else.
+        val sparse = LearnedOrder.candidates(input, pool, p, prefilter = RankPrefilter.DUMP)
+        assertEquals(kept.toList(), sparse.kept!!.toList())
+        for (i in all.ids.indices) if (kept[i]) {
+            assertArrayEquals(all.ids[i], all.rows[i], sparse.rows[i], 0.0)
+            assertEquals(all.ids[i], all.latest[i], sparse.latest[i])
+        }
     }
 }

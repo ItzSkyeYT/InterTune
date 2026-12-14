@@ -83,8 +83,9 @@ class NewAutoTest {
         assertTrue("storedLean reads NewAuto.lean under the flag", "NewAuto.lean(Lean.ofName(context.dataStore[QuickPicksLeanKey]), Unreleased.NEW_ENGINE)" in home)
         assertTrue("engineParams reads NewAuto.params under the flag", Regex("""NewAuto\.params\(it, Lean\.ofName\(context\.dataStore\[QuickPicksLeanKey]\), Unreleased\.NEW_ENGINE""").containsMatchIn(home))
         assertTrue("Settings asks NewAuto whether Auto is the new one", "val newAuto = NewAuto.applies(lean, Unreleased.NEW_ENGINE)" in code("ui/screens/settings/RecommendationsSettings.kt"))
-        // Track B: Auto's two builds (Quick picks and its shadow) hand the learned order its model, read only under the flag.
-        assertEquals("Auto's builds hand the learned model over", 2, Regex("""learned = learnedForAuto\(\)""").findAll(home).count())
+        // Track B: Auto's builds (Quick picks, the next pull's row built ahead under Unreleased.HOME_PIPELINE, and its
+        // shadow) hand the learned order its model, read only under the flag.
+        assertEquals("Auto's builds hand the learned model over", 3, Regex("""learned = learnedForAuto\(\)""").findAll(home).count())
         assertTrue("the model is read only under the flag", "private fun learnedForAuto(): TreeEnsemble? = if (Unreleased.NEW_ENGINE) learnedModel else null" in home)
         assertTrue("the model is the app's asset", "context.assets.open(LearnedOrder.ASSET)" in home)
         val left = main.walkTopDown().filter { it.extension == "kt" }

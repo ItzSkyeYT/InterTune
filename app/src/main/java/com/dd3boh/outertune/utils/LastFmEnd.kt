@@ -62,13 +62,13 @@ object LastFmEnd {
 
     /**
      * Whether Last.fm's similar songs are out of reach at [nowMs], with these [settings]: from
-     * [PRO_FROM_MS] on (track.getSimilar needs Pro), once Last.fm is [closed], and in a debug build
-     * told to act as after the date (Developer, to walk it before then).
+     * [PRO_FROM_MS] on (track.getSimilar needs Pro), once Last.fm is [closed], and in the debug app or
+     * the Preview told to act as after the date (Developer, to walk it before then).
      */
     fun similarGone(nowMs: Long, settings: Preferences?): Boolean =
         nowMs >= PRO_FROM_MS ||
             closed(settings) ||
-            (BuildConfig.DEBUG && settings?.get(LastFmActAsEndedKey) == true)
+            (BuildConfig.DEV_BUILD && settings?.get(LastFmActAsEndedKey) == true)
 
     /** The same now, with the app's settings once App has started. */
     fun similarGone(): Boolean = similarGone(clock(), read?.invoke())

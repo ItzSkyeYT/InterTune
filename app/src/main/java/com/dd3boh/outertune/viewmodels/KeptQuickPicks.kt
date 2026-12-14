@@ -94,6 +94,15 @@ object KeptQuickPicks {
     fun swapsNow(shown: List<String>?, next: List<String>?, held: Boolean): Boolean =
         shown == null || next == null || shown == next || !held
 
+    /**
+     * Whether a pull's circle turns: while the load says so ([loading], HomeViewModel.refreshIndicator), and after a
+     * pull ([pulled]) for as long as the row it brought ([next]) still waits to take the place of the one on screen
+     * ([shown]), under a finger on Home or a list moving ([swapsNow]). So the circle ends with the new row on screen,
+     * never before it (8 Dec 2026, his "the spinner spins, goes away and then 5s later the new things appear").
+     */
+    fun circleTurns(loading: Boolean, pulled: Boolean, shown: List<String>?, next: List<String>?): Boolean =
+        loading || (pulled && shown != next)
+
     private val json = Json { ignoreUnknownKeys = true }
 
     fun encode(saved: Saved): String = buildJsonObject {

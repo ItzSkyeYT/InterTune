@@ -65,7 +65,7 @@ class PremiumFormatsTest {
     @Test
     fun `the developer row sits after the history address check, in debug builds only, and asks nothing signed out`() {
         val dev = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/fragments/DeveloperFrag.kt").readText()
-        assertTrue("if (BuildConfig.DEBUG) {\n            HistoryAddressCheckRow()\n            PremiumCheckRow()" in dev)
+        assertTrue("if (BuildConfig.DEV_BUILD) {\n            HistoryAddressCheckRow()\n            PremiumCheckRow()" in dev)
         val check = File("src/main/java/com/dd3boh/outertune/playback/PremiumCheck.kt").readText()
         val signedOut = check.substringAfter("if (YouTube.cookie == null) {").substringBefore("}")
         assertTrue(signedOut, "return@withContext lines" in signedOut)

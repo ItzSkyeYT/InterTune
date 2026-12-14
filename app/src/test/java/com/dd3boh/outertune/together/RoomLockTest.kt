@@ -185,13 +185,13 @@ class RoomLockTest {
 
     @Test
     fun `an answer goes once to a phone every few seconds, so one whose answer was lost hears it again`() {
-        val answers = DoorAnswers(everyMs = 5_000L)
+        val answers = LockedOutReplies(everyMs = 5_000L)
         assertTrue(answers.answer(newcomer, now = 0L))
         assertFalse(answers.answer(newcomer, now = 4_999L))
         assertTrue(answers.answer(dvd, now = 4_999L))
         assertTrue(answers.answer(newcomer, now = 5_000L))
         // Each Here comes every ten seconds: each one is answered.
-        assertTrue(DoorAnswers.EVERY_MS < TogetherMessage.HERE_MS)
+        assertTrue(LockedOutReplies.EVERY_MS < TogetherMessage.HERE_MS)
     }
 
     @Test
@@ -337,7 +337,7 @@ class RoomLockTest {
     @Test
     fun `the lock is for debug builds only, and without it a room is as it was`() {
         val flags = File(src, "constants/Unreleased.kt").readText()
-        assertTrue("    val ROOM_LOCK = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"\n" in flags)
+        assertTrue("    val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"\n" in flags)
         assertTrue("internal var roomLock: RoomLock = if (Unreleased.ROOM_LOCK) roomLock else RoomLock()" in session)
         val out = body(session, "private fun onEvent(event: NostrEvent)").substringAfter("is TogetherMessage.LockedOut ->")
         assertTrue(out.trimStart().startsWith("if (Unreleased.ROOM_LOCK && !owner) {"))

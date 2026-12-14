@@ -196,6 +196,19 @@ interface ListenDao {
     @Query(EngineSql.SONGS)
     fun engineSongs(): List<EngineSongRow>
 
+    /** The input's songs written since [after], and those flagged now: a kept input's reads (EngineInputKeeper). */
+    @Query(EngineSql.SONGS_AFTER)
+    fun engineSongsAfter(after: Long): List<EngineSongRow>
+
+    @Query(EngineSql.SONGS_FLAGGED)
+    fun engineSongsFlagged(): List<EngineSongRow>
+
+    @Query(EngineSql.SONG_MARK)
+    fun engineSongMark(): Long
+
+    @Query(EngineSql.SONGS_BY_IDS)
+    fun engineSongsByIds(ids: List<String>): List<EngineSongRow>
+
     /** Every song the listener knows, for Discover's rule: see [EngineSql.KNOWN_SONGS] and HeardSet. */
     @Query(EngineSql.KNOWN_SONGS)
     fun knownSongs(): List<com.dd3boh.outertune.engine.KnownSong>
@@ -300,6 +313,23 @@ interface ListenDao {
     /** The same with ListenBrainz's in Last.fm's place (Unreleased.LB_SIMILAR). */
     @Query(RelatedSql.ENGINE_EDGES_ALL_LISTENBRAINZ)
     fun engineEdgesAllListenBrainz(): List<EngineEdgeRow>
+
+    /** The newest edge's id, and the seeds with an edge written after one: a kept input's reads (EngineInputKeeper). */
+    @Query(RelatedSql.EDGE_MARK)
+    fun engineEdgeMark(): Long
+
+    @Query(RelatedSql.SEEDS_AFTER)
+    fun engineSeedsAfter(after: Long): List<String>
+
+    /** [engineEdges], [engineEdgesAll] and [engineEdgesAllListenBrainz] for [seeds] alone. */
+    @Query(RelatedSql.ENGINE_EDGES_OF)
+    fun engineEdgesOf(source: Int, seeds: List<String>): List<EngineEdgeRow>
+
+    @Query(RelatedSql.ENGINE_EDGES_ALL_OF)
+    fun engineEdgesAllOf(seeds: List<String>): List<EngineEdgeRow>
+
+    @Query(RelatedSql.ENGINE_EDGES_ALL_LISTENBRAINZ_OF)
+    fun engineEdgesAllListenBrainzOf(seeds: List<String>): List<EngineEdgeRow>
 
     /** What the Last.fm share in Both is learned from, see SourceMix. */
     @Query(EngineSql.SOURCE_EVIDENCE)

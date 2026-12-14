@@ -1,0 +1,44 @@
+{
+ "_fixture": "VISIONOS /player answer for 6kLq3WMV1nU, an age-gated video: LOGIN_REQUIRED, 'Sign in to confirm your age', with its details: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "LOGIN_REQUIRED",
+  "reason": "Sign in to confirm your age",
+  "desktopLegacyAgeGateReason": 1
+ },
+ "videoDetails": {
+  "videoId": "6kLq3WMV1nU",
+  "title": "Lloyd - Dedication To My Ex (Miss That) (Lyric Video) ft. André 3000, Lil Wayne",
+  "lengthSeconds": "246",
+  "keywords": [
+   "Lloyd",
+   "new video",
+   "Dedication to my Ex"
+  ],
+  "channelId": "UCYvy_rZWF3udXeDHy3PBdtw",
+  "isOwnerViewing": false,
+  "shortDescription": "Lloyd performing Dedication To My Ex (Miss That) (Lyric Video) feat. André 3000 & Lil Wayne. Buy Now! http://glnk.it/5r ",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/6kLq3WMV1nU/mqdefault.jpg",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/6kLq3WMV1nU/hq720.jpg",
+     "width": 1280,
+     "height": 720
+    }
+   ]
+  },
+  "allowRatings": true,
+  "viewCount": "1716750",
+  "author": "LloydVEVO",
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "isLiveContent": false,
+  "isTvfilmVideo": false
+ }
+}

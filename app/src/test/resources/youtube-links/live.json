@@ -1,0 +1,58 @@
+{
+ "_fixture": "VISIONOS /player answer for rFZHOHl-L8A, a live on air (Lofi Girl's radio): isLive: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true,
+  "liveStreamability": {
+   "liveStreamabilityRenderer": {
+    "videoId": "rFZHOHl-L8A",
+    "broadcastId": "1",
+    "pollDelayMs": "15000",
+    "creatorRedirect": {
+     "hideAutoplayToggle": true
+    }
+   }
+  }
+ },
+ "videoDetails": {
+  "videoId": "rFZHOHl-L8A",
+  "title": "lofi hip hop radio 📚 beats to relax/study to",
+  "lengthSeconds": "0",
+  "isLive": true,
+  "keywords": [
+   "lo-fi",
+   "lo fi",
+   "lofi"
+  ],
+  "channelId": "UCSJ4gkVC6NrvII8umztf0Ow",
+  "isOwnerViewing": false,
+  "shortDescription": "Holiday season is approaching 🎄 2026 Christmas playlist available now: https://lnk.to/Christmas_lofi02\n\n🎼 | Listen on Sp",
+  "isCrawlable": true,
+  "isLiveDvrEnabled": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/rFZHOHl-L8A/mqdefault.jpg?v=6ad62bed",
+     "width": 320,
+     "height": 180
+    },
+    {
+     "url": "https://i.ytimg.com/vi/rFZHOHl-L8A/hq720.jpg?v=6ad62bed",
+     "width": 1280,
+     "height": 720
+    }
+   ]
+  },
+  "liveChunkReadahead": 2,
+  "allowRatings": true,
+  "viewCount": "29526054",
+  "author": "Lofi Girl",
+  "isLowLatencyLiveStream": false,
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "latencyClass": "MDE_STREAM_OPTIMIZATIONS_RENDERER_LATENCY_NORMAL",
+  "isLiveContent": true,
+  "isTvfilmVideo": false
+ }
+}

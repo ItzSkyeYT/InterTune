@@ -92,9 +92,9 @@ class ActiveCount @Inject constructor(
 
         val now = System.currentTimeMillis()
         // Not right after a weekly settings count, which carries no name: the two are kept apart, the
-        // time they arrive included (SettingsCountTiming). A report only goes once today is counted,
-        // so this waits only on the day somebody turns this on just after one went. The next opening
-        // of the app counts the day.
+        // time they arrive included (SettingsCountTiming). A report may go before the day is counted;
+        // then the count keeps two hours away from it here, and the next opening of the app counts
+        // the day.
         if (Unreleased.SETTINGS_COUNT && SettingsCountTiming.nearReport(now, context.dataStore[SettingsCountSentAtKey])) return
 
         val ping = ActivePeriod.decide(

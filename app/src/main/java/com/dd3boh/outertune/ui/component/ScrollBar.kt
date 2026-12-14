@@ -99,10 +99,13 @@ private fun Scrollbar(list: Scrolling, modifier: Modifier) {
     val snapshot by remember(list) { derivedStateOf { list.layout() } }
     val atRest by remember(list) { derivedStateOf { ScrollbarGeometry.of(snapshot) } }
     val restingTop by remember(list) { derivedStateOf { atRest?.thumbTop(snapshot) ?: 0f } }
+    // A list under four screens has no thumb, whatever scrolls it (ScrollbarGeometry.offersThumb): One UI's Scroll
+    // capture drags a list and matches its screenshots, and a thumb shown by its drag spoiled the match.
+    val offered by remember(list) { derivedStateOf { atRest?.offersThumb == true } }
     var held by remember(list) { mutableStateOf<HeldThumb?>(null) }
     var letGo by remember(list) { mutableStateOf<ScrollbarLetGo?>(null) }
 
-    val shown = held != null || list.isScrolling
+    val shown = held != null || (list.isScrolling && offered)
     val visibility by animateFloatAsState(
         if (shown) 1f else 0f,
         tween(if (shown) 125 else 500, if (shown) 0 else HideDelayMillis, FastOutSlowInEasing),
@@ -121,7 +124,8 @@ private fun Scrollbar(list: Scrolling, modifier: Modifier) {
     // A thumb that has faded away takes no touch, so the rows have the edge to themselves.
     val touchable by remember { derivedStateOf { visibility > 0f } }
     val draggableState = rememberDraggableState { delta -> held?.moveBy(delta) }
-    if (held == null && letGo == null && atRest == null) return
+    // Nothing to scroll, or a list too short for a thumb once one it had has faded away.
+    if (held == null && letGo == null && (atRest == null || (!offered && !touchable))) return
 
     // Gone from a long screenshot: Android's scrolling of the list would leave the thumb down its edge (LongScreenshots.kt).
     BoxWithConstraints(modifier.fillMaxSize().hiddenWhileScrollCapture()) {

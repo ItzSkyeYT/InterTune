@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.utils
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.extensions.isInternetConnected
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,6 +40,8 @@ import javax.inject.Singleton
  *  - It never repairs the song that is currently playing. After the presumed-loudness fallback an
  *    unrepaired track sits at heavy attenuation, so writing its real value mid-track would make it
  *    jump louder under the listener. It is picked up on the next run instead.
+ *  - It never asks the clients after VISIONOS faster than [pacing] lets it, nor at all while
+ *    YouTube is refusing the network (LoudnessPacing).
  *  - It never runs without the user asking, and it stops the moment they say stop.
  */
 @Singleton
@@ -110,10 +112,17 @@ class LoudnessRepair @Inject constructor(
     @Volatile
     var nowPlayingIdProvider: () -> String? = { null }
 
+    /**
+     * The pace of the clients a song's lookup asks after VISIONOS gave no loudness: over this run,
+     * and over the last minute whichever run that was. See LoudnessPacing.
+     */
+    private val pacing = LoudnessPacing()
+
     fun start() {
         if (isRunning) return
         val token = generation.incrementAndGet()
         _state.value = State.Running(done = 0, total = 0, repaired = 0)
+        pacing.newRun()
 
         // Publishes only if this run is still the current one.
         fun publish(s: State) {
@@ -154,14 +163,12 @@ class LoudnessRepair @Inject constructor(
                         return@forEachIndexed
                     }
 
-                    when (val result = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
-                        YTPlayerUtils.loudnessFor(id)
-                    }) {
+                    when (val result = YTPlayerUtils.loudnessFor(id, REQUEST_TIMEOUT_MS) { extra -> turnFor(extra) }) {
                         is YTPlayerUtils.LoudnessResult.Found -> {
                             consecutiveFailures = 0
                             // Checked again rather than relying on the check before the request:
-                            // the lookup can take up to REQUEST_TIMEOUT_MS and the queue may have
-                            // moved onto this very song while it was in flight.
+                            // the lookup can take a while, several clients at their pace, and the
+                            // queue may have moved onto this very song while it was in flight.
                             if (id != nowPlayingIdProvider() &&
                                 database.fillMissingLoudness(id, result.loudnessDb) > 0
                             ) {
@@ -175,8 +182,8 @@ class LoudnessRepair @Inject constructor(
                             unavailableCount++
                         }
 
-                        // Includes the null case, which is the timeout.
-                        else -> {
+                        // Every client turned it away or failed, a request out of time included.
+                        is YTPlayerUtils.LoudnessResult.Failed -> {
                             failed++
                             consecutiveFailures++
                             if (consecutiveFailures >= FAILURE_ABORT_THRESHOLD) {
@@ -203,11 +210,26 @@ class LoudnessRepair @Inject constructor(
                         stoppedEarly = !isActive,
                     )
                 )
-                Log.i(TAG, "Loudness repair done: $repaired repaired, $unavailableCount unavailable, $failed failed")
+                Log.i(TAG, "Loudness repair done: $repaired repaired, $unavailableCount unavailable, $failed failed, ${pacing.extrasThisRun} requests to other clients")
             } catch (e: Exception) {
                 // Cancellation lands here too; report what was achieved rather than losing it.
                 Log.w(TAG, "Loudness repair ended early", e)
                 publish(State.Finished(repaired, unavailableCount, failed, stoppedEarly = true))
+            }
+        }
+    }
+
+    /**
+     * Holds a request of a song's lookup until [pacing] lets it go, and says whether it may go at
+     * all. A song's first request always goes; another client is not asked while YouTube is
+     * refusing this network, nor once this run has asked as many as it may.
+     */
+    private suspend fun turnFor(extra: Boolean): Boolean {
+        while (true) {
+            when (val turn = pacing.turn(SystemClock.elapsedRealtime(), extra, Throttle.isBlocked)) {
+                LoudnessPacing.Turn.Go -> return true
+                LoudnessPacing.Turn.Stop -> return false
+                is LoudnessPacing.Turn.Wait -> delay(turn.ms)
             }
         }
     }
@@ -250,6 +272,7 @@ class LoudnessRepair @Inject constructor(
          */
         private const val REQUEST_GAP_MS = 350L
 
+        /** How long each request of a song's lookup may take: each client's, not the lookup's as a whole. */
         private const val REQUEST_TIMEOUT_MS = 15_000L
 
         /**

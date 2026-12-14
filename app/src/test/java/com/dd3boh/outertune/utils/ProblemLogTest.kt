@@ -188,6 +188,17 @@ class ProblemLogTest {
     }
 
     @Test
+    fun `the server of a song somebody uploaded is no more named than any other`() {
+        // Uploads are streamed from YouTube's own site, from servers named as googlevideo.com's are (#282).
+        val line = ProblemLog.scrub("10-13 18:44:09.966 D/YTPlayerUtils( 6711): [aaaaaaaaaaa] stream url: rr3---sn-2oaig5-5n.c.youtube.com, itag 141, mime audio/mp4, expire 1791931449, parameters: 40")
+        assertFalse(line, "sn-2oaig5" in line)
+        assertTrue(line, "stream url: a stream host, itag 141" in line)
+        assertEquals("a stream host could not be reached", ProblemLog.scrub("rr3---sn-2oaig5-5n.c.youtube.com could not be reached"))
+        // YouTube Music's own address says nothing of where the phone is, and stays.
+        assertEquals("Unable to resolve host \"music.youtube.com\"", ProblemLog.scrub("Unable to resolve host \"music.youtube.com\""))
+    }
+
+    @Test
     fun `what goes into the form's address is cut from the front, never the fault`() {
         val long = List(40) { "10-13 18:00:00.000 D/MusicService( 6711): earlier line number $it of the forty that led up to it" } + fault
         val report = ProblemLog.report(ProblemLog.excerpt(long), build = "b", device = "d", installedFrom = "F-Droid")

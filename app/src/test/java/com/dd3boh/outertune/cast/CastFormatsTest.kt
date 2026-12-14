@@ -57,7 +57,8 @@ class CastFormatsTest {
         assertFalse(CastFormats.retryAsAac(unknown, FormatChoice.Aac, "audio/webm", canFetchAac = true))
         assertFalse(CastFormats.retryAsAac(unknown, FormatChoice.AsIs, "audio/mp4", canFetchAac = true))
         assertFalse(CastFormats.retryAsAac(unknown, FormatChoice.AsIs, "audio/webm", canFetchAac = false))
-        assertFalse(CastFormats.retryAsAac(tv, FormatChoice.AsIs, "audio/webm", canFetchAac = true))
+        // A renderer that takes no AAC has nothing to retry with.
+        assertFalse(CastFormats.retryAsAac(FormatSupport.Listed(setOf("audio/webm", "audio/flac")), FormatChoice.AsIs, "audio/webm", canFetchAac = true))
     }
 
     @Test
@@ -69,8 +70,23 @@ class CastFormatsTest {
         assertEquals(FormatChoice.AsIs, CastFormats.choose(unknown, "audio/flac", canFetchAac = true, refused = refused))
         // A file on the phone has only itself to send.
         assertEquals(FormatChoice.AsIs, CastFormats.choose(unknown, "audio/webm", canFetchAac = false, refused = refused))
-        // A receiver that listed what it plays is taken at its word.
+        // A receiver that takes no AAC keeps getting the song as it is.
         assertEquals(FormatChoice.AsIs, CastFormats.choose(FormatSupport.Listed(setOf("audio/webm")), "audio/webm", canFetchAac = true, refused = refused))
+    }
+
+    @Test
+    fun `a TV that lists Matroska but fails Opus gets one retry as AAC, then AAC from the start`() {
+        // #423, 10 Dec 2026: a TCL TV stopped the same song twice and was never sent AAC.
+        val tv = FormatSupport.Listed(setOf("video/x-matroska", "video/mp4", "audio/mpeg"))
+        val opus = "audio/webm; codecs=\"opus\""
+        assertEquals(FormatChoice.AsIs, CastFormats.choose(tv, opus, canFetchAac = true))
+        assertTrue(CastFormats.retryAsAac(tv, FormatChoice.AsIs, opus, canFetchAac = true))
+        val refused = setOf("audio/webm")
+        assertEquals(FormatChoice.Aac, CastFormats.choose(tv, opus, canFetchAac = true, refused = refused))
+        // A file on the phone has only itself, and AAC is not sent twice.
+        assertFalse(CastFormats.retryAsAac(tv, FormatChoice.AsIs, opus, canFetchAac = false))
+        assertFalse(CastFormats.retryAsAac(tv, FormatChoice.Aac, opus, canFetchAac = true))
+        assertEquals(FormatChoice.AsIs, CastFormats.choose(tv, opus, canFetchAac = false, refused = refused))
     }
 
     @Test

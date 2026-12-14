@@ -1171,6 +1171,49 @@ class QueueStartTest {
         assertEquals("add 'Playlist' [A, B, C, D, E] at 3 replace", service.board().first())
     }
 
+    // A link's time: Play from 1:30 (Unreleased.YOUTUBE_LINKS).
+
+    @Test
+    fun `a list that starts its song part way in, played resuming, starts it there`() = runBlocking {
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "Lecture", items = listOf(song("L")), position = 754_000L), shouldResume = true)
+
+        assertEquals(listOf("L from 754000 ms"), service.heard)
+        assertEquals("add 'Lecture' [L] at 0 replace", service.board().first())
+    }
+
+    @Test
+    fun `and not from where a queue of the same title stopped last`() = runBlocking {
+        val service = Service()
+        val start = QueueStart(service)
+        start.play(ListQueue(title = "Lecture", items = listOf(song("L"))))
+        // It played on to 40:00, and something else came after it.
+        service.queues.single().lastSongPos = 2_400_000L
+        service.playing = "other"
+        start.play(ListQueue(title = "Lecture", items = listOf(song("L")), position = 754_000L), shouldResume = true)
+
+        assertEquals(listOf("L from the top", "L from 754000 ms"), service.heard)
+    }
+
+    @Test
+    fun `a list with no time starts its song from the top, as it always did`() = runBlocking {
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "Lecture", items = listOf(song("L"))))
+
+        assertEquals(listOf("L from the top"), service.heard)
+    }
+
+    @Test
+    fun `a position played without resuming starts from the top and leaves the queue no resume point`() = runBlocking {
+        // The Living blur sample's play, in every build: a position, and no resuming.
+        val service = Service()
+        QueueStart(service).play(ListQueue(title = "Sample", items = listOf(song("S")), position = 60_000L))
+
+        assertEquals(listOf("S from the top"), service.heard)
+        // What the saved queue would bring back after a crash: nothing part way in.
+        assertEquals(C.TIME_UNSET, service.queues.single().lastSongPos)
+    }
+
     // What runs right before the player is told to start (Mix links the queue to its playlist there).
 
     @Test

@@ -58,6 +58,7 @@ import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.LocalAppScope
 import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.utils.scanners.LocalMediaScanner
@@ -123,6 +124,13 @@ fun SongMenu(
     val clipboardManager = LocalClipboard.current
     val playerConnection = LocalPlayerConnection.current ?: return
 
+    // A podcast episode has its own menu (Unreleased.PODCASTS): played and marked, never liked or kept among the songs,
+    // with every way back from a playlist, the library, a like and History that this one has.
+    if (Unreleased.PODCASTS && playerConnection.service.episodes.isEpisode(originalSong.id, originalSong.toMediaMetadata())) {
+        EpisodeMenu(originalSong.toMediaMetadata(), navController, onDismiss, playlistSong = playlistSong, playlist = playlist, event = event)
+        return
+    }
+
     val syncMode by rememberEnumPreference(key = YtmSyncModeKey, defaultValue = SyncMode.RW)
 
     /**
@@ -174,6 +182,7 @@ fun SongMenu(
     // A file of the phone's: the line Excluded scan paths gets for it, so that Remove from library holds through
     // every scan (LocalRemoval). Null on a volume the folder picker does not know: then nothing is offered.
     val snackbarHostState = LocalSnackbarHostState.current
+    val appScope = LocalAppScope.current
     val localAddress = remember(song.song.localPath) {
         if (Unreleased.LOCAL_REMOVE && song.song.isLocal) song.song.localPath?.let { LocalRemoval.addressOf(context, it) } else null
     }
@@ -260,6 +269,7 @@ fun SongMenu(
         ) {
             onDismiss()
             playerConnection.enqueueNext(song.toMediaItem())
+            sayPlaysNext(appScope, context, snackbarHostState, song.song.title)
         }
         GridMenuItem(
             icon = Icons.Rounded.Edit,

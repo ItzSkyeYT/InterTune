@@ -14,6 +14,7 @@ import com.zionhuang.innertube.models.SubscriptionButton
 import com.zionhuang.innertube.models.Tabs
 import com.zionhuang.innertube.models.ThumbnailRenderer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class BrowseResponse(
@@ -23,7 +24,13 @@ data class BrowseResponse(
     val header: Header?,
     val microformat: Microformat?,
     val responseContext: ResponseContext,
-    val background: ThumbnailRenderer?
+    val background: ThumbnailRenderer?,
+    /**
+     * The commands that a button only names by key, as the newer playlist header's Play and Shuffle do
+     * (PlaylistPage.headerEndpoints). Kept as YouTube sends it and read only where it is needed: modelled, a field
+     * of an unexpected kind in any of its entities would fail every page that has them.
+     */
+    val frameworkUpdates: JsonElement? = null,
 ) {
     @Serializable
     data class Contents(

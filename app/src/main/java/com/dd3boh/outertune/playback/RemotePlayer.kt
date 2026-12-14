@@ -76,7 +76,7 @@ internal const val QUIET_START = 25
  *
  * Each song goes in the form the receiver plays (CastFormats): as it is, as AAC, or, for a renderer
  * that lists only raw audio, decoded on the phone and sent as L16 (with Unreleased.CAST_PCM). One
- * it fails is tried once more as AAC when the receiver never said what it plays. A song the phone
+ * it fails is tried once more as AAC when the receiver never said what it plays or takes AAC. A song the phone
  * cannot get, or that the receiver cannot be sent, is a player error, so the skip-or-stop setting
  * applies as it does for a song the phone cannot play.
  *
@@ -117,8 +117,8 @@ class RemotePlayer(
 
     /**
      * Types this receiver failed and then played as AAC, which its later songs skip straight to
-     * (CastFormats.choose). Only a receiver that never said what it plays ends up here, and only
-     * for this cast.
+     * (CastFormats.choose). Only a receiver that never said what it plays or takes AAC ends up
+     * here, and only for this cast.
      */
     private val refusedAsIs: MutableSet<String> = ConcurrentHashMap.newKeySet()
 

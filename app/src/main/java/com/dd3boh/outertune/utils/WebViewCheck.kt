@@ -10,6 +10,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.annotation.MainThread
 import androidx.core.net.toUri
@@ -61,6 +62,21 @@ object WebViewCheck {
         } catch (_: ActivityNotFoundException) {
             runCatching { context.startActivity(web) }.onFailure { Log.w(TAG, "Nothing can open the store's page", it) }
         }
+    }
+
+    /**
+     * What a sign-in page's WebViewClient answers when the page's own process is gone (onRenderProcessGone): a crash,
+     * or Android ending it for memory. Answered false, or not at all, Android ends the whole app with it, after a few
+     * seconds of blank page (#401, Last.fm's sign-in on a realme). The page is taken off the screen and dropped,
+     * [stopped] is told so the screen can say why, and the app stays.
+     */
+    @MainThread
+    fun signInPageGone(view: WebView, stopped: () -> Unit): Boolean {
+        Log.w(TAG, "The sign-in page's process is gone")
+        (view.parent as? ViewGroup)?.removeView(view)
+        runCatching { view.destroy() }
+        stopped()
+        return true
     }
 
     const val SYSTEM_WEBVIEW = "com.google.android.webview"

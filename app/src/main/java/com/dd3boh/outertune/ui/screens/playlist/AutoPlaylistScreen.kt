@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -105,6 +103,7 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.DownloadCopiesNote
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
@@ -233,6 +232,10 @@ fun AutoPlaylistScreen(
         "favourites" -> PlaylistType.FAVOURITES
         else -> PlaylistType.OTHER
     }
+    // Smart Shuffle's list (Unreleased.SMART_SHUFFLE): Liked songs only, whose plus likes. Downloaded songs, played
+    // offline or to save data, and the other lists here keep the shuffle button's two steps.
+    val smartList = SmartShuffle.LIKED.takeIf { playlistType == PlaylistType.LIKE }
+        .takeIf { Unreleased.SMART_SHUFFLE }
     val playlist = PlaylistEntity(
         id = playlistId,
         name = when (playlistType) {
@@ -559,7 +562,8 @@ fun AutoPlaylistScreen(
                                         ListQueue(
                                             title = playlist.name,
                                             items = songs.map { it.toMediaMetadata() },
-                                            playlistId = playlist.browseId
+                                            playlistId = playlist.browseId,
+                                            smartList = smartList,
                                         ),
                                         origin = PlayOrigin.PLAYLIST,
                                     )
@@ -583,7 +587,8 @@ fun AutoPlaylistScreen(
                                             title = playlist.name,
                                             items = songs.map { it.toMediaMetadata() },
                                             startShuffled = true,
-                                            playlistId = playlist.browseId
+                                            playlistId = playlist.browseId,
+                                            smartList = smartList,
                                         ),
                                         origin = PlayOrigin.PLAYLIST,
                                     )
@@ -683,6 +688,7 @@ fun AutoPlaylistScreen(
                                 startIndex = index,
                                 playlistId = playlist.browseId,
                                 songPicked = true,
+                                smartList = smartList,
                             ),
                             origin = PlayOrigin.PLAYLIST,
                         )
@@ -791,11 +797,5 @@ fun AutoPlaylistScreen(
                 onDismiss = onExitSelectionMode
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
     }
 }

@@ -25,7 +25,8 @@ class ControlNamesTest {
     private val queue = File("src/main/java/com/dd3boh/outertune/ui/player/Queue.kt").readText()
 
     private val row = listOf(
-        ".named(shuffleName(shuffleModeEnabled))",
+        // Shuffle's name follows its step, Smart Shuffle's third included (Unreleased.SMART_SHUFFLE).
+        ".named(shuffleName(shuffleStep))",
         ".named(stringResource(R.string.widget_previous))",
         ".named(stringResource(R.string.widget_next))",
         ".named(repeatName(repeatMode))",

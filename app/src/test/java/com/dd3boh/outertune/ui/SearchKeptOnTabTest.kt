@@ -39,6 +39,7 @@ class SearchKeptOnTabTest {
                                                 }"""
         assertEquals(2, main.split(tap).size - 1)
         val otherTab = """} else {
+                                                    lastPageChangeAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)"""
         assertEquals("the bottom bar and the side rail, before the tab is navigated to", 2, main.split(otherTab).size - 1)

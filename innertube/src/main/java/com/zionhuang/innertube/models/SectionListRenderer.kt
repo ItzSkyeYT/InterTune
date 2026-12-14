@@ -24,7 +24,9 @@ data class SectionListRenderer(
             ) {
                 @Serializable
                 data class ChipCloudChipRenderer(
-                    val isSelected: Boolean,
+                    // A podcast's page has a chip with no isSelected (its Latest and Oldest, 7 Dec 2026): without a
+                    // default, the whole page failed to read.
+                    val isSelected: Boolean = false,
                     val navigationEndpoint: NavigationEndpoint,
                     val onDeselectedCommand: NavigationEndpoint? = null,
                     // The close button doesn't have the following two fields

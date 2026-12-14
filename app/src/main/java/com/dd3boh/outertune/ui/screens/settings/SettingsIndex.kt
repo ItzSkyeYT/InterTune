@@ -114,6 +114,8 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_strict_file_name_title, R.string.scanner_strict_file_name_description, under = R.string.local_library_enable_title),
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_strict_file_paths_title, R.string.scanner_strict_file_paths_description, under = R.string.local_library_enable_title),
     SettingEntry(Tour.ROUTE_LOCAL, R.string.scanner_type_title, under = R.string.local_library_enable_title),
+    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_split, under = R.string.local_library_enable_title, words = listOf(R.string.tag_names_search_words), there = Unreleased.TAGS_KEEP_AMPERSAND),
+    SettingEntry(Tour.ROUTE_LOCAL, R.string.tag_names_keep, under = R.string.local_library_enable_title, words = listOf(R.string.tag_names_search_words), there = Unreleased.TAGS_KEEP_AMPERSAND),
 
     // Look and feel
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.animations_title, R.string.animations_description, words = listOf(R.string.search_words_animations), there = Unreleased.ANIMATIONS_SWITCH),
@@ -127,7 +129,9 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // opened the tuner until 28 Nov 2026, when the sample's pencil took its place.
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_background_style, words = listOf(R.string.player_background_blur, R.string.player_background_living, R.string.player_background_gradient, R.string.player_living_colours, R.string.player_living_strength, R.string.player_living_smoothing, R.string.living_tune_open)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_liquid_glass, R.string.player_liquid_glass_description, words = listOf(R.string.search_words_glass)),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.glass_plain, R.string.glass_plain_description, under = R.string.player_liquid_glass, there = Unreleased.GLASS_LAYOUT_PLAIN),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_glass_intensity, under = R.string.player_liquid_glass),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_hide_status_bar, R.string.player_hide_status_bar_description, there = Unreleased.PLAYER_HIDE_STATUS_BAR),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_buttons_style, R.string.player_buttons_style_description),
     // The three-dots button's Top and Bottom had a row of their own until 28 Nov 2026: it is moved in Pinned buttons
     // now, which its name finds.
@@ -159,6 +163,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_use, words = listOf(R.string.battery_use_full, R.string.battery_use_balanced, R.string.battery_use_saver, R.string.search_words_battery_use), there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_BATTERY, R.string.battery_follow_phone, R.string.battery_follow_phone_description, under = R.string.battery_use, there = Unreleased.BATTERY_MODES),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.adaptive_queue, words = listOf(R.string.search_words_radio)),
+    SettingEntry(Tour.ROUTE_PLAYER, R.string.smart_shuffle, there = Unreleased.SMART_SHUFFLE),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.transition_fade, R.string.transition_fade_description, words = listOf(R.string.search_words_crossfade)),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.transition_fade_length, under = R.string.transition_fade),
     SettingEntry(Tour.ROUTE_PLAYER, R.string.crossfade, there = Unreleased.CROSSFADE),
@@ -295,6 +300,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.adventurousness),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.familiarity),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.similar_source, words = listOf(R.string.similar_source_youtube, if (Unreleased.LB_SIMILAR) R.string.similar_source_listenbrainz else R.string.similar_source_lastfm)),
+    SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.local_files_similar, R.string.local_files_similar_description, there = Unreleased.NEW_ENGINE),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.learn_from_listening, R.string.learn_from_listening_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rest_songs_i_skip, R.string.rest_songs_i_skip_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rests_everywhere, R.string.rests_everywhere_description, under = R.string.rest_songs_i_skip),
@@ -350,6 +356,8 @@ internal fun SettingEntry.jump(): Jump = Jump(
  * Quiet until it is asked for. It says that it is there and how big it is, and no more: it does
  * not report where it is on every frame of a scroll, as the tour's marks do. The light is the
  * row's own, drawn behind its words, so it moves with the row, as a linked song's on its album.
+ *
+ * With Unreleased.SETTING_LINKS a long press on the row copies the setting's link (copiesSettingLink).
  */
 @Composable
 fun Modifier.settingRow(@StringRes title: Int): Modifier {
@@ -365,6 +373,7 @@ fun Modifier.settingRow(@StringRes title: Int): Modifier {
         .drawBehind {
             if (SettingJump.lit == id) drawRect(colour.copy(alpha = ROW_LIGHT_ALPHA * SettingJump.light.value))
         }
+        .then(if (Unreleased.SETTING_LINKS) Modifier.copiesSettingLink(title) else Modifier)
 }
 
 /** As bright as the album's light on a linked song. */

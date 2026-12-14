@@ -46,6 +46,8 @@ import com.dd3boh.outertune.constants.DiscoverRowKey
 import com.dd3boh.outertune.constants.FamiliarityKey
 import com.dd3boh.outertune.constants.MixShareKey
 import com.dd3boh.outertune.constants.LearnFromListeningKey
+import com.dd3boh.outertune.constants.LocalFilesSimilarKey
+import com.dd3boh.outertune.constants.LocalLibraryEnableKey
 import com.dd3boh.outertune.constants.QuickPicksLeanKey
 import com.dd3boh.outertune.constants.QuickPicksSource
 import com.dd3boh.outertune.constants.QuickPicksSourceKey
@@ -78,6 +80,7 @@ import com.dd3boh.outertune.ui.screens.leanOptionName
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.lastFmSimilarReachable
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.RecommendationsViewModel
@@ -125,6 +128,9 @@ fun RecommendationsSettings(
     // Unset, the old Last.fm switch decides, as it does everywhere else; see SimilarSources.stored.
     val similarDefault = remember { SimilarSources.stored(null, context.dataStore[SimilarFromLastFmKey]) }
     val (similarSource, onSimilarSourceChange) = rememberEnumPreference(SimilarSourceKey, similarDefault)
+    // Similar songs for your files (Unreleased.NEW_ENGINE, LocalMatchWork), shown while local media is on.
+    val (localFilesSimilar, _) = rememberPreference(LocalFilesSimilarKey, defaultValue = LocalMatchWork.DEFAULT_ON)
+    val (localMedia, _) = rememberPreference(LocalLibraryEnableKey, defaultValue = true)
     val sourceMix by viewModel.sourceMix.collectAsState(initial = null)
 
     ColumnWithContentPadding(
@@ -289,6 +295,18 @@ fun RecommendationsSettings(
                         meaning = stringResource(R.string.similar_mix_meaning),
                     )
                 }
+            }
+            // The 0.14 engine's local part: each file looked up on YouTube Music once by its title and artist, so it has
+            // similar songs as a streamed song does. Beside where they come from, since it says what is sent.
+            if (Unreleased.NEW_ENGINE && localMedia) {
+                ExplainedSwitchPreference(
+                    modifier = Modifier.settingRow(R.string.local_files_similar),
+                    title = stringResource(R.string.local_files_similar),
+                    explanation = stringResource(R.string.local_files_similar_info),
+                    description = stringResource(R.string.local_files_similar_description),
+                    checked = localFilesSimilar,
+                    onCheckedChange = { viewModel.setLocalFilesSimilar(it) },
+                )
             }
             Spacer(Modifier.height(16.dp))
 

@@ -97,13 +97,28 @@ class TransitionFadeEnvelopeTest {
     }
 
     @Test
-    fun `a song of unknown length is not faded at all`() {
-        for (position in listOf(0L, 500L, 5_000L)) {
-            assertEquals(1f, factor(position, duration = C.TIME_UNSET), 0f)
-            assertEquals(1f, factor(position, duration = 0L), 0f)
+    fun `a song of unknown length fades in over the whole fade but never out`() {
+        // #410: a fade in is measured from the start and needs no length. It used to wait for one,
+        // and a song whose length came after its start began at full volume.
+        for (unknown in listOf(C.TIME_UNSET, 0L)) {
+            assertEquals(0f, factor(0L, duration = unknown), 0f)
+            assertEquals(sqrt(0.5f), factor(fade / 2, duration = unknown), step)
+            assertEquals(1f, factor(fade, duration = unknown), 0f)
+            assertEquals(1f, factor(5 * 60_000L, duration = unknown), 0f)
+            // No end to fade out towards, so a song that does not fade in is not faded at all.
+            assertEquals(1f, factor(0L, duration = unknown, fadeIn = false), 0f)
+            assertEquals(1f, factor(5 * 60_000L, duration = unknown, fadeIn = false), 0f)
+            assertEquals(fade, TransitionFadeEnvelope.fadeInMs(unknown, fade))
+            assertEquals(0L, TransitionFadeEnvelope.lengthMs(unknown, fade))
+            // A tick through the fade in, then nothing until the length comes with the timeline.
+            assertEquals(TransitionFadeEnvelope.TICK_MS, nextCheck(0L, fadeIn = true, fadeOut = true, duration = unknown))
+            assertNull(nextCheck(fade, fadeIn = true, fadeOut = true, duration = unknown))
+            assertNull(nextCheck(0L, fadeIn = false, fadeOut = true, duration = unknown))
         }
-        assertEquals(0L, TransitionFadeEnvelope.lengthMs(C.TIME_UNSET, fade))
-        assertNull(nextCheck(0L, fadeIn = true, fadeOut = true, duration = C.TIME_UNSET))
+        // Once the length is known the fade in follows the same curve, so its arrival changes nothing.
+        for (position in 0L..fade step 500) {
+            assertEquals(factor(position, fadeOut = false), factor(position, duration = C.TIME_UNSET, fadeOut = false), 0f)
+        }
     }
 
     @Test

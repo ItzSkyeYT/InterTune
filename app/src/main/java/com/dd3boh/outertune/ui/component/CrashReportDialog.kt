@@ -8,6 +8,7 @@ package com.dd3boh.outertune.ui.component
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -68,6 +70,10 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import kotlinx.coroutines.launch
 import com.dd3boh.outertune.utils.Toaster
+import com.dd3boh.outertune.utils.fakeNewerVersion
+import com.dd3boh.outertune.utils.UpdateFirst
+import com.dd3boh.outertune.utils.WaitingReport
+import com.dd3boh.outertune.utils.WaitingReports
 
 /**
  * The trace's characters looked at for the issue's link, at most. The link itself is cut to FORM_LINK_LIMIT
@@ -97,6 +103,18 @@ fun CrashReportDialog() {
     val skippedCode by rememberPreference(DismissedUpdateCodeKey, -1)
     val newer = crashNewerVersion(foundCode, foundName, BuildConfig.VERSION_CODE, skippedCode)
     val fromFdroid = remember { context.installSource() == InstallSource.F_DROID }
+    // Update first (Unreleased.UPDATE_FIRST): the version the check stored, a skipped one too, or a debug build's fake
+    // update. Nothing is asked from here: only Report a problem asks intertune.app (Mel's answer of 11 Dec 2026).
+    val updateFirst = Unreleased.UPDATE_FIRST && UpdateFirst.ownBuild(BuildConfig.BUILD_TYPE, BuiltInKeys.official)
+    val fake = remember { if (updateFirst) fakeNewerVersion(context) else null }
+    val newerFirst = if (!updateFirst) null else UpdateFirst.newer(
+        listOf(foundCode to foundName, fake), BuildConfig.VERSION_CODE,
+    )
+    // The crash kept before the last update, when this one is the same: it goes under this one (UpdateFirst.sameCrash).
+    val waiting = remember(report) {
+        if (!updateFirst) null
+        else WaitingReports.read(context)?.takeIf { UpdateFirst.sameCrash(it, report, BuildConfig.VERSION_CODE) }
+    }
     // What happened and how to reach them, kept until a report is sent: see ReportDraft.
     val words = rememberReportWords()
     var sending by remember { mutableStateOf(false) }
@@ -109,12 +127,25 @@ fun CrashReportDialog() {
         CrashLog.clear(context)
         report = null
     }
+    // The same crash from before the update went with this one: it is not asked about again.
+    LaunchedEffect(outcome) {
+        if (waiting != null && (outcome is ReportRelay.Outcome.Sent || outcome == ReportRelay.Outcome.Held)) WaitingReports.forget(context)
+    }
     when (val done = outcome) {
         is ReportRelay.Outcome.Sent -> return SentDialog(done) { outcome = null; forget() }
         ReportRelay.Outcome.Held -> return HeldDialog { outcome = null; forget() }
+        // Fixed in a version that is out: nothing was filed, and the crash is not offered again.
+        is ReportRelay.Outcome.Known -> return KnownCrashDialog(done, fromFdroid) { outcome = null; forget() }
         else -> Unit
     }
-    val text = report ?: return
+    val baseText = report ?: return
+    val updateCard = waiting == null && UpdateFirst.showCard(updateFirst, true, newerFirst, UpdateFirst.aboutUpdate(null, baseText))
+    // What is shown is what goes: marked as not updated under the card, or with the same crash from before the update under it.
+    val text = when {
+        waiting != null -> UpdateFirst.afterUpdate(baseText, waiting.text, waiting.versionName, BuildConfig.VERSION_NAME)
+        updateCard && newerFirst != null -> UpdateFirst.marked(baseText, UpdateFirst.notUpdatedLine(newerFirst.second, fromFdroid))
+        else -> baseText
+    }
     // The exception line, the first one after the device header, makes the title.
     val cause = text.substringAfter("\n\n").lineSequence().firstOrNull().orEmpty().take(120)
     val openGitHub = {
@@ -143,8 +174,31 @@ fun CrashReportDialog() {
                     SendFailedNote(it)
                     Spacer(Modifier.height(12.dp))
                 }
+                if (updateCard && newerFirst != null) {
+                    UpdateFirstCard(newerFirst.second, fromFdroid, onUpdate = {
+                        WaitingReports.save(
+                            context,
+                            WaitingReport(
+                                text = baseText,
+                                versionName = BuildConfig.VERSION_NAME,
+                                versionCode = BuildConfig.VERSION_CODE,
+                                at = System.currentTimeMillis(),
+                                kind = UpdateFirst.Kind.CRASH,
+                                signature = UpdateFirst.signature(UpdateFirst.Kind.CRASH, baseText),
+                                newerName = newerFirst.second,
+                            ),
+                        )
+                        openUpdate(context, fromFdroid)
+                        forget()
+                    })
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (waiting != null) {
+                    Text(stringResource(R.string.update_first_same_crash, BuildConfig.VERSION_NAME, waiting.versionName))
+                    Spacer(Modifier.height(8.dp))
+                }
                 Text(stringResource(R.string.crash_report_text))
-                if (newer != null) {
+                if (newer != null && !updateFirst) {
                     NoteCard(
                         icon = Icons.Rounded.Update,
                         title = stringResource(R.string.crash_newer_title, newer),
@@ -152,16 +206,7 @@ fun CrashReportDialog() {
                         margin = 0.dp,
                     ) {
                         NoteButton(stringResource(if (fromFdroid) R.string.update_prompt_fdroid else R.string.crash_newer_update)) {
-                            if (fromFdroid) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, fdroidPageUrl(context.packageName).toUri())
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            } else {
-                                SettingJump.go(SETTINGS_INDEX.first { it.title == R.string.check_for_update }.jump())
-                            }
+                            openUpdate(context, fromFdroid)
                             // Update first, report if it comes back: this crash is not offered again.
                             forget()
                         }
@@ -235,7 +280,7 @@ fun CrashReportDialog() {
                 },
             ) {
                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                else Text(stringResource(R.string.problem_report_send))
+                else Text(stringResource(if (updateCard && !fromFdroid) R.string.update_first_send_anyway else R.string.problem_report_send))
             }
             // A fork's crashes are its own: no form on InterTune's tracker (FORKS.md).
             else if (BuiltInKeys.official) TextButton(onClick = openGitHub) { Text(stringResource(R.string.crash_report_github)) }
@@ -257,6 +302,41 @@ fun CrashReportDialog() {
             }
         },
     )
+}
+
+/**
+ * The site knew this crash, and the version that fixes it is out ([ReportRelay.Outcome.Known]): nothing was filed.
+ * The page says what the crash page's own note says when the update check found that version, with the same button.
+ */
+@Composable
+internal fun KnownCrashDialog(known: ReportRelay.Outcome.Known, fromFdroid: Boolean, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Update, contentDescription = null) },
+        title = { Text(stringResource(R.string.crash_newer_title, known.fixedIn)) },
+        text = { Text(stringResource(R.string.crash_newer_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                openUpdate(context, fromFdroid)
+                onDismiss()
+            }) { Text(stringResource(if (fromFdroid) R.string.update_prompt_fdroid else R.string.crash_newer_update)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.problem_report_close)) } },
+    )
+}
+
+/** Where this install updates: its F-Droid page, or the Updates page in the settings. */
+internal fun openUpdate(context: Context, fromFdroid: Boolean) {
+    if (fromFdroid) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, fdroidPageUrl(context.packageName).toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    } else {
+        SettingJump.go(SETTINGS_INDEX.first { it.title == R.string.check_for_update }.jump())
+    }
 }
 
 /**

@@ -39,6 +39,29 @@ object LyricsLookup {
         }
 
     /**
+     * The album to ask the lyrics sources with: [known], the player's, when it names one, else the first of [lookups]
+     * that does, each given [waitMs] at most; a lookup that fails or takes longer is passed over. A song tapped in a
+     * search's top result reaches the player with no album, and Better Lyrics keeps its lyrics under the album too (its
+     * cache key), so it never found them there: Stray Kids' "Holiday" answered with "DO IT" and 401 without (8 Dec 2026).
+     */
+    suspend fun albumFor(known: String?, waitMs: Long, vararg lookups: suspend () -> String?): String? {
+        known?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        for (lookup in lookups) {
+            val found = try {
+                withTimeoutOrNull(waitMs) { lookup() }
+            } catch (e: CancellationException) {
+                // The lookup as a whole was cancelled (another song): that goes on up. Anything else is this one failing.
+                currentCoroutineContext().ensureActive()
+                null
+            } catch (e: Exception) {
+                null
+            }
+            found?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        return null
+    }
+
+    /**
      * The song's length in seconds: [known] when the player has it, or else the first real length
      * [lengths] gives within [waitMs], or -1 when none comes.
      */

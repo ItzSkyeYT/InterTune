@@ -134,7 +134,7 @@ class LyricsBlurTest {
     @Test
     fun `only the debug app has it, and it has no words of its own`() {
         val flag = Regex("""val LYRICS_BLUR = (.+)""").find(code("constants/Unreleased.kt"))?.groupValues?.get(1)?.trim()
-        assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", flag)
+        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", flag)
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" }
             .filter { Regex("""Unreleased\.LYRICS_BLUR\b""").containsMatchIn(code(it.relativeTo(sources).path)) }
@@ -146,7 +146,7 @@ class LyricsBlurTest {
         )
         // The choice is read behind the flag, its row is a debug build's, and so is the trial's way in.
         assertTrue(code("ui/component/Lyrics.kt").contains("val blur = if (Unreleased.LYRICS_BLUR) LyricsBlur.strengthOf(blurStored) else null"))
-        assertTrue(code("ui/screens/settings/fragments/DeveloperFrag.kt").contains("if (BuildConfig.DEBUG && Unreleased.LYRICS_BLUR) {\n            LyricsBlurRow()"))
+        assertTrue(code("ui/screens/settings/fragments/DeveloperFrag.kt").contains("if (BuildConfig.DEV_BUILD && Unreleased.LYRICS_BLUR) {\n            LyricsBlurRow()"))
         assertTrue(code("MainActivity.kt").contains("if (Unreleased.LYRICS_BLUR) setLyricsBlurTrial(intent)"))
         // Nothing for testers or translators yet.
         for (texts in listOf("src/main/res/values/strings-ot.xml", "src/main/res/values-fr/strings-ot.xml")) {

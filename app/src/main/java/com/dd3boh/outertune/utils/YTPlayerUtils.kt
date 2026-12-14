@@ -54,6 +54,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 object YTPlayerUtils {
@@ -599,7 +600,11 @@ object YTPlayerUtils {
      */
     const val TRIAL_LIMIT_MS = 12_000L
 
-    /** Well past the 512 KB a capped address serves: the stream check's own distance. */
+    /**
+     * Where a web client's address is read when its HEAD is refused and its length is not known:
+     * well past the 512 KB a capped app client's address serves. With a length it is read at its
+     * end: see [checkTrialAddress].
+     */
     private const val PAST = 2L * 1024 * 1024
 
     /** [TRIAL_LIMIT_MS], and something shorter in the tests that run out of it on purpose. */
@@ -715,9 +720,20 @@ object YTPlayerUtils {
      * The experiment's address, asked for the way a page that plays it would ask.
      *
      * The address gets a po token and a cpn ([StreamCipher.withPot], [StreamCipher.withCpn]) and
-     * is checked with a HEAD request and, when that is refused, a read from far in, which is
-     * what says whether the song would play: on 9 Oct 2026 nothing said yet whether HEAD means
+     * is checked with a HEAD request and, when that is refused, a read of its last 16 bytes, which
+     * is what says whether the song would play: on 9 Oct 2026 nothing said yet whether HEAD means
      * for a web client what it means for an app client. A read that is served counts as served.
+     * One that is refused is followed by a read of the first 16 bytes, for the log alone: see
+     * [StepLog.firstBytes].
+     *
+     * At its end, and no longer 2 MB in (#420). YouTube serves an address whose po token it does
+     * not take for about 70 s of music, and refuses at once any request that reaches further: a
+     * visitor's address on 10 Dec 2026 was served 60 s in and refused 80 s in at 133 kbps, served
+     * 60 s in and refused 100 s in (0.6 MB) at 51 kbps, and refused HEAD, "bytes=0-" and the whole
+     * file at once while it served its first megabyte. The player asks from the start to the end
+     * (StreamRange), so the end is what decides. 2 MB in is 65 s of a Premium account's 256 kbps
+     * stream: the read there was served, the song called working, and the player refused at once,
+     * three times. Without a length, 2 MB in as before.
      *
      * The first token ([potsToTry]: the video's, unless another served the last song) is tried
      * at once, then again after the pauses [StartAds.pausesMs] gives for the ads [answer] puts
@@ -747,7 +763,10 @@ object YTPlayerUtils {
         val pots = potsToTry(videoPot, sessionPot)
         val cpn = wire.cpn()
         val adMs = StartAds.waitMs(answer.adPlacements, answer.adSlots)
-        val from = if (length != null && length > 16) minOf(PAST, length - 16) else PAST
+        // Its last 16 bytes, where the player's request ends: see above.
+        val end = length?.takeIf { it > 16 }?.let { it - 16 }
+        val from = end ?: PAST
+        val where = if (end != null) "at its end" else "past 512 KB"
         Log.i(
             TAG,
             "[$videoId] [${client.clientName}] " +
@@ -763,13 +782,19 @@ object YTPlayerUtils {
             var byReading = false
             if (status != null && !StreamCheck.accept(status)) {
                 val past = wire.readPast(url, from)
-                Log.i(TAG, "[$videoId] [${client.clientName}] a read past 512 KB got ${past ?: "no answer"} with ${kind.words}, $at")
+                Log.i(TAG, "[$videoId] [${client.clientName}] a read $where got ${past ?: "no answer"} with ${kind.words}, $at")
                 if (past != null && StreamCheck.accept(past)) {
                     status = past
                     byReading = true
+                } else {
+                    // And its first 16 bytes, which tell a token YouTube does not take (served at the
+                    // start, refused past 512 KB) from an address refused as it stands (refused at the
+                    // start too). The Dell's emulator could not tell them apart on 8 Dec 2026.
+                    val start = wire.readPast(url, 0L)
+                    Log.i(TAG, StepLog.firstBytes(videoId, client.clientName, start, past, kind.words, at))
                 }
             }
-            val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read past 512 KB".takeIf { byReading })
+            val how = listOfNotNull(kind.words, at.takeIf { afterMs > 0 }, "by a read $where".takeIf { byReading })
             return TrialCheck(url, status, kind, how.joinToString(", "))
         }
         fun settles(check: TrialCheck) = check.status == null || StreamCheck.accept(check.status)
@@ -926,6 +951,35 @@ object YTPlayerUtils {
      */
     class SignInWanted(youtubeSaid: String?) :
         PlaybackException(youtubeSaid?.takeIf { it.isNotBlank() } ?: StreamCheck.SIGN_IN_WORDS, null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+
+    /**
+     * The walk found no stream because the song is private to the account: every other client
+     * turned it down, and the account's web client was given it at an address on none of
+     * YouTube's stream hosts ([StreamCipher.onStreamHost]), and that gave nothing either. An
+     * upload's address on YouTube's own site is fetched with the account's cookie
+     * ([StreamCipher.isUploadAddress]), and this is the end when its host refused it; any other
+     * such address is on no host the app fetches from.
+     *
+     * Issue #400, 0.13.5 signed in: song after song every client answered LOGIN_REQUIRED (to a
+     * visitor YouTube calls it "This video is private"), the account's web client answered OK,
+     * its address was refused as not on a stream host, and the walk ended in that last answer as
+     * "Missing stream expire time", which the player showed as "Unknown error". A
+     * PlaybackException with the code that failure had, and no cause: Recovery takes it for
+     * YouTube's word on the song. The player says what it is by its type: see [isPrivateSong].
+     */
+    class PrivateSong :
+        PlaybackException("YouTube gives this song to the account only, at an address off its stream hosts", null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+
+    /** Whether [error] is a [PrivateSong], or was caused by one, looked for as [isSignInWanted] looks. */
+    fun isPrivateSong(error: Throwable?): Boolean {
+        var t = error
+        var depth = 0
+        while (t != null && depth++ < 8) {
+            if (t is PrivateSong) return true
+            t = t.cause
+        }
+        return false
+    }
 
     /**
      * Whether [error] is YouTube turning the request down for a sign-in: a [SignInWanted], or the
@@ -1594,8 +1648,9 @@ object YTPlayerUtils {
         // all, not even the video's, which needs no session: the account's web stream went out
         // bare and was refused 403 on every try (#332, a song behind the age gate). Without one
         // the account's tokens are the walk's own, made for the visitor: the video's token is the
-        // same whichever page made it, and it is the one that served as the account.
-        val accountSession = YouTube.dataSyncId?.takeIf { isLoggedIn && it.isNotBlank() }
+        // same whichever page made it, and it is the one that served as the account. The id as
+        // YouTube Music's page writes it, with its "||": see StreamCheck.accountSessionForTokens (#419).
+        val accountSession = StreamCheck.accountSessionForTokens(YouTube.dataSyncId?.takeIf { isLoggedIn })
         val sessionId =
             if (accountSession != null && !webInChain && !(trial != null && trialAsVisitor)) {
                 // signed in sessions use dataSyncId as identifier
@@ -1740,6 +1795,9 @@ object YTPlayerUtils {
         // What each client asked gave, for StreamOrder to remember. A client the network never
         // reached, or whose url could not be checked, is left out: nothing was learned of it.
         val asked = mutableListOf<StreamOrder.Asked>()
+        // The main client's refusal in words not read, and where in [asked] it goes should it be a strike: see
+        // StreamOrder.songsOwnRefusal, decided in chainDone once the clients asked in English have spoken.
+        var mainHeld: Pair<Int, StreamOrder.Asked>? = null
         // A check that did not answer, and the first VISIONOS address it left unchecked: see
         // StreamCheck.verdict and the end of the loop.
         var checkUnanswered = false
@@ -1754,6 +1812,11 @@ object YTPlayerUtils {
         // one player script, so the next would wait as long for the same fetch: 8 s per VISIONOS
         // name took the walk past its limit before the web client, which needs no NewPipe, was asked.
         var nStepUnanswered = false
+        // Whether the account's web client, at its turn, was given an address on none of the
+        // stream hosts: the song is private to the account. See PrivateSong.
+        var accountOffStreamHost = false
+        // The clients that turned the song down for a sign-in, not with the bot check: see privateSong after the loop.
+        val askedForSignIn = mutableSetOf<String>()
 
         // Says what was asked and answered, and remembers it. Whichever client the loop ended on,
         // successfully or not, and also when a failure ends it early, so a song that failed is
@@ -1762,6 +1825,11 @@ object YTPlayerUtils {
             lastStreamClient = lastClient?.let { label(it) }
             lastStreamTrail = trail.joinToString(", ")
             Log.d(TAG, "[$videoId] chain: $lastStreamTrail")
+            mainHeld?.let { (at, held) ->
+                if (StreamOrder.songsOwnRefusal(fallbackSaid)) Log.d(TAG, "[$videoId] ${held.client}: the song's own refusal, no strike")
+                else asked.add(at.coerceAtMost(asked.size), held)
+                mainHeld = null
+            }
             // Not the experiment's client: remembered, it would be looked for in a chain that
             // does not have it once the switch is off again.
             rememberAsked(if (trial == null) asked else asked.filterNot { it.client == label(trial) })
@@ -1966,8 +2034,19 @@ object YTPlayerUtils {
             // A song YouTube calls gone, region locked or age gated says nothing of the client:
             // no strike. See StreamOrder.strikes.
             if (streamPlayerResponse != null && !beforeGone && StreamOrder.strikes(streamPlayerResponse?.playabilityStatus?.reason)) {
-                asked += StreamOrder.Asked(clientLabel, worked = false, asAccount)
+                val struck = StreamOrder.Asked(clientLabel, worked = false, asAccount)
+                // The main client answers in the app's language (hlOverride above), whose words for a song that is gone
+                // StreamOrder.strikes does not read: a refusal of the song (UNPLAYABLE, ERROR) is held until the clients
+                // asked in English have answered (#420: ANDROID_VR rested with 97 strikes, one per Premium-only song,
+                // refused in French). A sign-in asked for (the bot check above all) is the client's: a strike at once.
+                if (isMain && StreamOrder.mayBeTheSongs(streamPlayerResponse?.playabilityStatus)) mainHeld = asked.size to struck
+                else asked += struck
             }
+            // A sign-in asked for in words other than the bot check's: the song's, should the walk
+            // end as a private song. See privateSong after the loop.
+            streamPlayerResponse?.playabilityStatus
+                ?.takeIf { it.status == "LOGIN_REQUIRED" && !Throttle.looksLikeBlock(it.reason) }
+                ?.let { askedForSignIn += clientLabel }
             if (!isMain && !isTrial && !beforeGone) streamPlayerResponse?.rememberBlock()
             // The account calling the song gone, wherever it stood in the chain: see SongUnavailable.byTheAccountToo.
             if (asAccount && !isTrial && streamPlayerResponse?.playabilityStatus?.let { it.status != "OK" && StreamCheck.saysGone(it.reason) } == true) {
@@ -2023,12 +2102,21 @@ object YTPlayerUtils {
                     ) ?: continue
                 // What kept a web client's address from being deciphered, for the log: see StreamCipher.whyNotSolved.
                 var notDeciphered: String? = null
+                // The account's own web client given an upload's address: see StreamCipher.isUploadAddress.
+                var accountUpload = false
                 val address =
                     if (isWeb) {
                         // A web client's address is read here and solved by the solver, in what
                         // is left of its time: see TRIAL_CLIENT.
                         val asIssued = StreamCipher.read(format.url, format.signatureCipher)
-                        val answers = asIssued?.takeIf { it.needsSolving }?.let {
+                        // An upload's address is taken from the account's own web client and from
+                        // no other client (#282, #400).
+                        val forTheAccount = client === ACCOUNT_WEB_CLIENT
+                        val onStreamHost = asIssued?.let { StreamCipher.onStreamHost(it) } == true
+                        accountUpload = forTheAccount && asIssued != null && StreamCipher.isUploadAddress(asIssued.url)
+                        // An address that is not fetched is not solved either: the song fails at
+                        // once, and for that reason (#400).
+                        val answers = asIssued?.takeIf { it.needsSolving && (onStreamHost || accountUpload) }?.let {
                             withinTrialTime {
                                 runCatchingCancellable { wire.solve(checkNotNull(playerScript()), listOfNotNull(it.signature), listOfNotNull(it.n)) }
                                     // Only what kind of failure: its words are the solver's own.
@@ -2040,13 +2128,16 @@ object YTPlayerUtils {
                             notDeciphered = "the cipher could not be read"
                             null
                         } else {
+                            // Not before a song is called gone, where what the account says counts only
+                            // if it plays the song or calls it gone too: see AccountBeforeGone.
+                            if (forTheAccount && !beforeGone && !onStreamHost) accountOffStreamHost = true
                             val signature = asIssued.signature?.let { answers?.signatures?.get(it) }
                             val n = asIssued.n?.let { answers?.ns?.get(it) }
-                            StreamCipher.solved(asIssued, signature = signature, n = n).also { solvedAddress ->
+                            StreamCipher.solved(asIssued, signature = signature, n = n, forTheAccount = forTheAccount).also { solvedAddress ->
                                 if (solvedAddress == null) {
                                     notDeciphered =
-                                        if (asIssued.needsSolving && answers == null) "the solver gave no answer"
-                                        else StreamCipher.whyNotSolved(asIssued, signature, n)
+                                        if ((onStreamHost || accountUpload) && asIssued.needsSolving && answers == null) "the solver gave no answer"
+                                        else StreamCipher.whyNotSolved(asIssued, signature, n, forTheAccount)
                                 }
                             }
                         }
@@ -2066,7 +2157,9 @@ object YTPlayerUtils {
                         decipherUnanswered = got == null
                         if (got == null && needsScript) nStepUnanswered = true
                         steps += StepLog.deciphered(msSince(decipheredAt), answered = got != null)
-                        got?.address
+                        // An upload's address goes with the account's cookie, so it is never taken
+                        // from a client asked as a visitor: see StreamCipher.isUploadAddress.
+                        got?.address?.takeUnless { StreamCipher.isUploadAddress(it) }
                     }
                 if (address == null) {
                     // Playable, and nothing the player could fetch. Said in the trail, where this
@@ -2195,11 +2288,14 @@ object YTPlayerUtils {
                 // the way of the others calling it gone. IOS answers OK for songs every other client
                 // calls unavailable, then has its address refused (issue #29, 19 Oct 2026), and the
                 // song failed with YouTube's raw words instead of being looked for under another id.
-                if (saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
+                // Not so the account's upload refused by its host: the song is the account's, and
+                // the walk ends as a private song (see privateSong after the loop), not in the words
+                // of the clients that were never to have it.
+                if (!accountUpload && saidOkAt in fallbackSaid.indices && fallbackSaid[saidOkAt].status == "OK") {
                     fallbackSaid.removeAt(saidOkAt)
                     saidOkAt = -1
                 }
-                if (!isTrial && !beforeGone) {
+                if (!isTrial && !beforeGone && !accountUpload) {
                     refusedStatus = status
                     if (isVisionos) notes.visionosRefused = true
                 }
@@ -2221,6 +2317,20 @@ object YTPlayerUtils {
             Log.w(TAG, StepLog.playedUnchecked(videoId, kept.label, RouteTimes.headWaitMs))
             watchLate(videoId, songId, kept)
         }
+
+        // The account was given the song at an address on none of the stream hosts: the song is
+        // private to it, one uploaded to YouTube Music above all (issues #282 and #400). Not over
+        // the bot check, which is the network's (#124). Known before what was asked is remembered:
+        // the routes' sign-ins asked for it were the song's, and are no strike, whether the upload
+        // then played or not (#400's log: after three private songs VISIONOS's other identities
+        // rested 6 h). The bot check, the main client's included, is one as always.
+        val privateToTheAccount = accountOffStreamHost && fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) }
+        if (privateToTheAccount) asked.removeAll { !it.worked && it.client in askedForSignIn }
+        // And nothing played: the host refused the account's upload, or the address was on no host
+        // the app fetches from. A private song, unless one of the endings said before it below.
+        val privateSong = privateToTheAccount && streamUrl == null &&
+            StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen) == null &&
+            refusedStatus == null && !checkUnanswered && !nStepUnanswered
 
         // Written before the throws below, so a failure is reported with the client that failed.
         chainDone()
@@ -2259,6 +2369,12 @@ object YTPlayerUtils {
         // where "Missing stream expire time" used to stop the song for good.
         if (streamUrl == null && nStepUnanswered) {
             throw StepTimedOut("n step", RouteTimes.decipherWaitMs)
+        }
+        // A private song (see privateSong above) is said so, where the walk ended in whatever came
+        // last: "Missing stream expire time" with the account asked last, and the last refusal's
+        // raw words with playback always as the account.
+        if (privateSong) {
+            throw PrivateSong()
         }
 
         if (streamPlayerResponse == null) {
@@ -2458,7 +2574,7 @@ object YTPlayerUtils {
 
             // The identifier the stream chain would use, so that a chain that asks for a token
             // again finds the same WebView and not one made for another session.
-            val session = YouTube.dataSyncId?.takeIf { YouTube.cookie != null && it.isNotBlank() } ?: YouTube.visitorData
+            val session = StreamCheck.accountSessionForTokens(YouTube.dataSyncId?.takeIf { YouTube.cookie != null }) ?: YouTube.visitorData
             val webPlayerPot = getWebClientPoTokenOrNull(videoId, session)?.playerRequestPoToken
             stepDone(ListenReporting.AccountStep.PO_TOKEN, ListenReporting.AccountStep.ANSWER, missing = webPlayerPot == null)
 
@@ -2487,43 +2603,90 @@ object YTPlayerUtils {
     sealed interface LoudnessResult {
         data class Found(val loudnessDb: Double) : LoudnessResult
 
-        /** The request succeeded but carried no loudness, or a value outside the plausible range. */
+        /** A client answered with no loudness, or a value outside the plausible range, and no other client had one. */
         data object Unavailable : LoudnessResult
 
-        /** Network or server problem. Worth retrying later; NOT worth writing anything for. */
+        /** Network or server problem, or every client turned the song away. Worth retrying later; NOT worth writing anything for. */
         data class Failed(val cause: Throwable?) : LoudnessResult
     }
 
     /**
+     * The clients a song's loudness is asked of, in this order, the next only when the ones before
+     * gave none ([loudnessFor]). Each is asked anonymously: no cookie, no signature timestamp and
+     * no poToken.
+     *
+     * VISIONOS first, as it always was: probed directly it is the client that answers, where
+     * WEB_REMIX returns UNPLAYABLE on the poToken check and ANDROID_VR returns LOGIN_REQUIRED. Then
+     * its two other identities ([VISIONOS_IDENTITIES]): the same client to YouTube, said the way
+     * other projects say it, which is how it gets through on a day its own way is turned away. Then
+     * IOS, whose streams are refused but whose answer carries the loudness (the stream probe of
+     * 8 Oct 2026: experiments/features/stream-first-try/NOTES.md).
+     *
+     * Not ANDROID_VR: it sends no audioConfig even when it plays (see [MAIN_CLIENT]), so its OK
+     * would say that a song has no loudness when it has. Not the web client: asked without a
+     * poToken it is turned away, and a refusal carries no loudness.
+     */
+    internal val LOUDNESS_CLIENTS: List<YouTubeClient> = listOf(VISIONOS, YouTubeClient.VISIONOS_1_04, YouTubeClient.VISIONOS_SAFARI, IOS)
+
+    /**
      * Fetches just the loudness for one video id, without touching playback.
      *
-     * VISIONOS because it is the client that actually answers: probed directly, WEB_REMIX returns
-     * UNPLAYABLE on the poToken check and ANDROID_VR returns LOGIN_REQUIRED. It also needs no
-     * cookie, no signature timestamp and no poToken, so this is a plain anonymous request.
+     * [LOUDNESS_CLIENTS] in turn, the next only when the one before gave no loudness: turned away,
+     * failed, or answered without it. [pace] is asked before each request, with whether it is one
+     * of the extra clients, and may hold it or say no: LoudnessRepair keeps the extra ones to a pace
+     * (LoudnessPacing). Each request has [timeoutMs].
+     *
+     * Unavailable only when a client answered without loudness and none had it. A refusal carries
+     * no loudness whatever the song has, and this used to take VISIONOS turned away for a song with
+     * none: the repair then said "no volume information on YouTube" of every song it asked, and
+     * asked about none of them again until the app was restarted. That is Failed now, and the song
+     * is asked again at the next run.
      *
      * Nothing here is written to the database and no stream is resolved, so a failure costs only
-     * the request. The caller decides what to do about each outcome.
+     * the requests. The caller decides what to do about each outcome.
      */
-    suspend fun loudnessFor(videoId: String): LoudnessResult {
-        // hl=en for the same reason as playerResponseForMetadata. LoudnessRepair's batch is
-        // exactly the background work the back off exists to stop on a refused network.
-        val response = playerOverBestFamily { policy ->
-            YouTube.player(videoId, client = VISIONOS, hlOverride = "en", addressPolicy = policy)
-        }.noteThrottle()
-            .getOrElse { return LoudnessResult.Failed(it) }
+    suspend fun loudnessFor(videoId: String, timeoutMs: Long, pace: suspend (extra: Boolean) -> Boolean): LoudnessResult =
+        loudnessFromClients(LOUDNESS_CLIENTS, pace) { client ->
+            // hl=en for the same reason as playerResponseForMetadata. LoudnessRepair's batch is
+            // exactly the background work the back off exists to stop on a refused network.
+            withTimeoutOrNull(timeoutMs) {
+                playerOverBestFamily { policy ->
+                    YouTube.player(videoId, client = client, hlOverride = "en", addressPolicy = policy)
+                }.noteThrottle()
+            } ?: Result.failure(TimeoutException("${labelOf(client, isLoggedIn = false)} gave no answer in $timeoutMs ms"))
+        }
 
-        val db = response.playerConfig?.audioConfig?.effectiveLoudnessDb
-            ?: return LoudnessResult.Unavailable
-
-        // Same sanity band the player applies. Observed range over 3178 real rows is -16.5 to
-        // +12.6, so anything outside this is not a loudness figure and must not be stored.
-        if (!db.isFinite() || db !in -60.0..40.0) return LoudnessResult.Unavailable
-
-        return LoudnessResult.Found(db)
+    /** The walk of [loudnessFor] over [clients], its requests made by [ask], so that a test can answer them. */
+    internal suspend fun loudnessFromClients(
+        clients: List<YouTubeClient>,
+        pace: suspend (extra: Boolean) -> Boolean,
+        ask: suspend (YouTubeClient) -> Result<PlayerResponse>,
+    ): LoudnessResult {
+        var answeredWithout = false
+        var lastError: Throwable? = null
+        for ((index, client) in clients.withIndex()) {
+            if (!pace(index > 0)) break
+            val answer = ask(client)
+            val response = answer.getOrNull()
+            if (response == null) {
+                lastError = answer.exceptionOrNull()
+                continue
+            }
+            val db = response.playerConfig?.audioConfig?.effectiveLoudnessDb
+            // Same sanity band the player applies. Observed range over 3178 real rows is -16.5 to
+            // +12.6, so anything outside this is not a loudness figure and must not be stored.
+            if (db != null && db.isFinite() && db in -60.0..40.0) return LoudnessResult.Found(db)
+            val status = response.playabilityStatus
+            // An answer that plays and has no loudness says the song has none, unless another
+            // client has it: one client's silence is not the song's.
+            if (status.status == "OK") answeredWithout = true
+            else lastError = IllegalStateException("${labelOf(client, isLoggedIn = false)} answered ${status.status}: ${status.reason.orEmpty()}")
+        }
+        return if (answeredWithout) LoudnessResult.Unavailable else LoudnessResult.Failed(lastError)
     }
 
-    /** Prints what YouTube offered and what was taken. Debug only; four tiers, three outcomes. */
-    private val TRACE_FORMATS = com.dd3boh.outertune.BuildConfig.DEBUG
+    /** Prints what YouTube offered and what was taken, in the debug app and the Preview (their run logs keep it). */
+    private val TRACE_FORMATS = com.dd3boh.outertune.BuildConfig.DEV_BUILD
 
     private fun findFormat(
         playerResponse: PlayerResponse,

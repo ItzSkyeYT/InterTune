@@ -174,11 +174,12 @@ object EngineRow {
         val stats = LibraryStats(input, p)
         val groups = VersionGroups(input.songs.values, input.versionLinks)
         val heard = heardOf(input)
+        val edges = EdgeIndex(input.edges)
         val share = if (p.mixLearned && stored == Lean.FAMILIAR) MixShare.of(input, groups, p) else null
         val mixNew = share?.let { MixShare.newCards(it, p) }
         val shape = shape(p, dial, neverPlayed, input.chip, stored, mixNew)
         // No lean to follow: the ordinary row, from the caller's dice as they come.
-        if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, weights, p, shape, random, lastFmShare, trace))
+        if (shape.lean == Lean.AUTO) return checkNotNull(row(input, stats, groups, heard, edges, weights, p, shape, random, lastFmShare, trace))
 
         // A lean never leaves the listener with less than Auto would. When its lane has nothing to
         // give, the row is Auto's, whole: built from the same dice, so it is the very row a build
@@ -186,9 +187,9 @@ object EngineRow {
         // leaned row comes out too short to be shown and Auto's does not, Auto's is the row as well.
         // A leaned row long enough to show stands, even where Auto's would have been longer.
         val dice = RememberedDice(random)
-        val leaned = row(input, stats, groups, heard, weights, p, shape, dice, lastFmShare, trace)
+        val leaned = row(input, stats, groups, heard, edges, weights, p, shape, dice, lastFmShare, trace)
         if (leaned != null && leaned.cards.size >= p.minCards) return if (share != null && leaned.lean == Lean.FAMILIAR) leaned.copy(mixShare = share) else leaned
-        val auto = checkNotNull(row(input, stats, groups, heard, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare, trace))
+        val auto = checkNotNull(row(input, stats, groups, heard, edges, weights, p, shape(p, dial, neverPlayed, input.chip), dice.again(), lastFmShare, trace))
         return when {
             leaned == null -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = true))
             auto.cards.size >= p.minCards -> auto.copy(gaveWay = LeanGaveWay(shape.lean, nothing = leaned.cards.isEmpty()))
@@ -235,7 +236,7 @@ object EngineRow {
         val more = ArrayList<KnownSong>()
         for (s in input.songs.values) if (s.liked || s.inLibrary || s.isLocal || s.downloaded || s.id in listened) more += KnownSong(s.id, s.title, s.artistName)
         for (id in listened) if (id !in input.songs) more += KnownSong(id, null, null)
-        return input.known.plus(more)
+        return input.known.plus(more, input.songs)
     }
 
     /**
@@ -261,6 +262,7 @@ object EngineRow {
         stats: LibraryStats,
         groups: VersionGroups,
         heard: HeardSet,
+        edges: EdgeIndex,
         weights: Weights,
         p: EngineParams,
         shape: Shape,
@@ -272,9 +274,8 @@ object EngineRow {
         val lean = shape.lean
 
         // Referrers first, since seeds are scored with the same features as everything else.
-        val edgesBySeed = input.edges.groupBy { it.seedId }
-        val referrersAll = HashMap<String, MutableList<String>>()
-        for (e in input.edges) referrersAll.getOrPut(e.songId) { ArrayList() }.add(e.seedId)
+        val edgesBySeed = edges.bySeed
+        val referrersAll = edges.referrers
         val ctxAll = Features.Context(stats, groups, input, referrersAll, p)
         val sampler = SeedSampler(input, stats, ctxAll, p, random, lean)
         val seeds = sampler.sample()
@@ -286,8 +287,7 @@ object EngineRow {
         // sources is where the two compete for the same places, which is the only kind of card
         // that says anything about which one the listener prefers. In YouTube only and Last.fm
         // only no seed has both, so no card is ever marked contested.
-        val listsOf = HashMap<String, Int>()
-        for (e in input.edges) listsOf[e.seedId] = (listsOf[e.seedId] ?: 0) or (e.sources and Provenance.LISTS)
+        val listsOf = edges.lists
         fun proposedBy(from: Iterable<String>): Map<String, Int> {
             val out = HashMap<String, Int>()
             for (s in from) {

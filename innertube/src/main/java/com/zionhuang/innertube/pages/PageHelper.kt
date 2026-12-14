@@ -137,7 +137,7 @@ object PageHelper {
      * magnitude and then a space and a word, or at once a letter of a script written without spaces. Not "2Pac",
      * "6LACK", "4K", "1991" or "19:26".
      */
-    private val NUMBER_FIRST = Regex("""^$NUMBER(?: \S|[\p{L}.]{1,6} \S|[\p{L}&&[^\p{IsLatin}]])""")
+    private val NUMBER_FIRST = Regex("""^$NUMBER(?: \S|[\p{L}.]{1,6} \S|[\p{L}&&[^\p{sc=Latin}]])""")
 
     /**
      * A count that starts with a word: "再生回数 660万 回", "播放次数：660万", "เล่น 6.6 ล้าน ครั้ง", "Dimainkan 6.6J kali",
@@ -145,7 +145,7 @@ object PageHelper {
      * space with a magnitude or a word straight after it, or inside a word of a script other than Latin. Not
      * "Maroon 5", "Sum 41", "Blink-182" or "乃木坂46".
      */
-    private val NUMBER_AFTER = Regex("""^[^\p{Nd}]*\p{L}[^\p{Nd}]*?(?:[:：] ?$NUMBER| $NUMBER ?\p{L}|[\p{L}\p{M}&&[^\p{IsLatin}]]$NUMBER\p{L})""")
+    private val NUMBER_AFTER = Regex("""^[^\p{Nd}]*\p{L}[^\p{Nd}]*?(?:[:：] ?$NUMBER| $NUMBER ?\p{L}|[\p{L}\p{M}&&[^\p{sc=Latin}]]$NUMBER\p{L})""")
 
     /**
      * A count that ends with its number after a word in small letters: "Umechezwa mara 277", "Umechezwa mara elfu
@@ -177,6 +177,17 @@ object PageHelper {
      */
     fun isCount(part: List<Run>): Boolean =
         part.singleOrNull()?.let { it.navigationEndpoint == null && readsAsCount(it.text) } == true
+
+    /**
+     * The song count in a playlist header's second line, the part before the length, which comes last: "20 songs •
+     * 59 minutes", and for somebody's own playlist "286K views • 31 tracks • 2 hours, 13 minutes", whose first part
+     * is its views (Dec 2026: the page said "286K views" where the count goes, and saving it stored 286 songs).
+     */
+    fun songCountIn(runs: List<Run>?): String? {
+        val parts = runs?.splitBySeparator()?.filter { it.isNotEmpty() }.orEmpty()
+        val part = parts.getOrNull(if (parts.size >= 2) parts.size - 2 else 0) ?: return null
+        return part.joinToString("") { it.text }
+    }
 
     private val BULLET = Run(" • ", null)
 

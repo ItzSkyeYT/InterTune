@@ -52,6 +52,7 @@ import com.dd3boh.outertune.ui.component.items.SongListItem
 import com.dd3boh.outertune.viewmodels.CachedSongsViewModel
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.remember
+import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
 
 /**
  * Songs the app kept because you played them, and will therefore play with no network.
@@ -169,5 +170,9 @@ fun LibraryCachedScreen(
                 }
             }
         }
+        // The same scrollbar as the other Library lists: a full cache holds hundreds of songs.
+        LazyColumnScrollbar(
+            state = lazyListState,
+        )
     }
 }

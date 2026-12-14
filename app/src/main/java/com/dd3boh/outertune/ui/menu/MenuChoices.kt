@@ -65,6 +65,8 @@ object MenuChoices {
         "mix_menu_off" to "mix_menu_on",
         // The player menu's Tempo and Pitch was called Advanced until 0.13: hidden under that name, it stays hidden.
         "tempo_and_pitch" to "advanced",
+        // Mark as played is Mark as unplayed on a played podcast episode (Unreleased.PODCASTS).
+        "podcast_mark_unplayed" to "podcast_mark_played",
     )
 
     /** The name an entry is hidden under, from its text's resource name. */

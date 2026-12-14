@@ -36,6 +36,12 @@ import com.dd3boh.outertune.utils.LastFmEnd
 import com.dd3boh.outertune.utils.PageFilter
 import com.dd3boh.outertune.utils.WebViewCheck
 import kotlinx.coroutines.launch
+import android.os.Build
+import android.webkit.RenderProcessGoneDetail
+import androidx.annotation.RequiresApi
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import com.dd3boh.outertune.ui.component.SignInPageStoppedNote
 
 /**
  * Last.fm login, in the app rather than in a browser.
@@ -63,6 +69,10 @@ fun LastFmLoginScreen(
     // Last.fm closed by the time the login failed (LastFmEnd): the refusal of the key was the
     // reason, and the card's own words say it better than Last.fm's.
     var closed by remember { mutableStateOf(false) }
+    // The page's own process stopped (#401, WebViewCheck.signInPageGone): said, with the page again on a tap. A new
+    // attempt makes a new web view; the token is still good, since Last.fm takes it only once it is approved.
+    var pageStopped by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
 
     // Ask for the token before showing anything, since the page to load is built from it.
     LaunchedEffect(Unit) {
@@ -106,7 +116,19 @@ fun LastFmLoginScreen(
                 textAlign = TextAlign.Center,
             )
         }
-    } else if (url != null) {
+    } else if (pageStopped) {
+        Box(
+            modifier = Modifier
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                .fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            SignInPageStoppedNote(onRetry = {
+                pageStopped = false
+                attempt++
+            })
+        }
+    } else if (url != null) key(attempt) {
         AndroidView(
             modifier = Modifier
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
@@ -121,6 +143,10 @@ fun LastFmLoginScreen(
                         // InterTune's trackers (PageFilter, 22 Nov 2026).
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                             PageFilter.forLastFm(request)
+
+                        @RequiresApi(Build.VERSION_CODES.O)
+                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                            WebViewCheck.signInPageGone(view) { pageStopped = true }
 
                         override fun onPageFinished(view: WebView, pageUrl: String?) {
                             if (finishing) return

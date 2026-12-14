@@ -79,11 +79,12 @@ fun HapticFeedback.segmentTick(view: View, live: Boolean, frequent: Boolean = fa
 }
 
 /**
- * The queue's wheel tick (QueueWheel; Ti-Die, #testers 26 Nov 2026): as light as the seek bar's, the low tick under the
- * Vibration setting's steps, Light's own frequent tick under Light, nothing under Off.
+ * The queue's wheel tick (QueueWheel; Ti-Die, #testers 26 Nov 2026): the seek bar's frequent tick, a little stronger
+ * under the Vibration setting's steps (Feel.MED_TICK, Ti-Die's PR #322), Light's own frequent tick under Light,
+ * nothing under Off.
  */
 fun HapticFeedback.wheelTick(view: View, live: Boolean) {
-    if (Unreleased.HAPTICS_MORE) segmentTick(view, live, frequent = true)
+    if (Unreleased.HAPTICS_MORE) segmentTick(view, live, frequent = true, strong = Feel.MED_TICK)
 }
 
 /**

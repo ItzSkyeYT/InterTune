@@ -67,6 +67,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
 import com.dd3boh.outertune.utils.rememberPreference
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -124,8 +125,10 @@ fun WelcomeBack(
     onDone: () -> Unit,
 ) {
     // With Liquid glass on, the close button is frosted over the page itself: the page is a window
-    // of its own, so it records its own content as the backdrop rather than the app's.
-    val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    // of its own, so it records its own content as the backdrop rather than the app's. Drawn without
+    // the glass (LocalGlassPlain), the plain button in the same place, as with Liquid glass off.
+    val liquidGlassOn by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
+    val liquidGlass = liquidGlassOn && !LocalGlassPlain.current
     val pageBackdrop = rememberLayerBackdrop()
     Dialog(
         onDismissRequest = onDone,

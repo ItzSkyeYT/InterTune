@@ -23,8 +23,10 @@ import com.dd3boh.outertune.db.MusicDatabase.Companion.MUSIC_DATABASE_VERSION
 import com.dd3boh.outertune.db.entities.AlbumArtistMap
 import com.dd3boh.outertune.db.entities.AlbumEntity
 import com.dd3boh.outertune.db.entities.ArtistEntity
+import com.dd3boh.outertune.db.entities.EpisodeEntity
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.ListenSignal
+import com.dd3boh.outertune.db.entities.LocalMatch
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.RecommendationExclusion
 import com.dd3boh.outertune.db.entities.EngineWeight
@@ -39,6 +41,7 @@ import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.db.entities.PlaylistEntity.Companion.generatePlaylistId
 import com.dd3boh.outertune.db.entities.PlaylistSongMap
 import com.dd3boh.outertune.db.entities.PlaylistSongMapPreview
+import com.dd3boh.outertune.db.entities.PodcastEntity
 import com.dd3boh.outertune.db.entities.QueueEntity
 import com.dd3boh.outertune.db.entities.QueueSongMap
 import com.dd3boh.outertune.db.entities.RecentActivityEntity
@@ -125,7 +128,7 @@ class MusicDatabase(
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 27
+        const val MUSIC_DATABASE_VERSION = 29
     }
 }
 
@@ -157,6 +160,9 @@ class MusicDatabase(
         RecommendationExclusion::class,
         SongVersionMap::class,
         ListenSignal::class,
+        PodcastEntity::class,
+        EpisodeEntity::class,
+        LocalMatch::class,
     ],
     views = [
         SortedSongArtistMap::class,
@@ -210,6 +216,12 @@ class MusicDatabase(
         // playlist_song_map.addedAt (when a song went into a playlist) and impression.signals (what the new engine
         // would have known of a card). Additive, and 0 and null are the truth for every row written before: not known.
         AutoMigration(from = 26, to = 27),
+        // Podcasts (Unreleased.PODCASTS): the podcasts added on the phone and their episodes' places, two new tables
+        // and nothing existing touched. In every build, empty and untouched without the flag.
+        AutoMigration(from = 27, to = 28),
+        // The 0.14 engine's local part (Unreleased.NEW_ENGINE): which YouTube Music song each file on the phone is
+        // (LocalMatch), one new table and nothing existing touched. In every build, empty and untouched without the flag.
+        AutoMigration(from = 28, to = 29),
     ]
 )
 @TypeConverters(Converters::class)

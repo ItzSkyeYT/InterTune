@@ -4,12 +4,10 @@ import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import com.dd3boh.outertune.ui.utils.dpadOverlay
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -22,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,9 +28,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -64,6 +62,7 @@ import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
 import com.dd3boh.outertune.ui.component.shimmer.ShimmerHost
 import com.dd3boh.outertune.ui.menu.YouTubeAlbumMenu
 import com.dd3boh.outertune.ui.menu.YouTubeArtistMenu
+import com.dd3boh.outertune.ui.menu.PodcastMenu
 import com.dd3boh.outertune.ui.menu.YouTubePlaylistMenu
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.menu.BlockedNote
@@ -74,7 +73,9 @@ import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ALBUM
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_ARTIST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_COMMUNITY_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_EPISODE
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_FEATURED_PLAYLIST
+import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_SONG
 import com.zionhuang.innertube.YouTube.SearchFilter.Companion.FILTER_VIDEO
 import com.zionhuang.innertube.models.AlbumItem
@@ -151,7 +152,12 @@ fun OnlineSearchResult(
                         onDismiss = menuState::dismiss
                     )
 
-                    is PlaylistItem -> YouTubePlaylistMenu(
+                    // A podcast's own: Add to library and Share (Unreleased.PODCASTS).
+                    is PlaylistItem -> if (Unreleased.PODCASTS && item.podcast) PodcastMenu(
+                        podcast = item,
+                        navController = navController,
+                        onDismiss = menuState::dismiss
+                    ) else YouTubePlaylistMenu(
                         navController = navController,
                         playlist = item,
                         coroutineScope = coroutineScope,
@@ -169,8 +175,10 @@ fun OnlineSearchResult(
                     },
                     isPlaying = isPlaying,
                     trailingContent = {
+                        val haptic = LocalHapticFeedback.current
                         IconButton(
-                            onClick = { menuState.show { menu() } }
+                            onClick = { menuState.show { menu() }
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)}
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
@@ -186,6 +194,13 @@ fun OnlineSearchResult(
                                     is SongItem -> {
                                         if (item.id == mediaMetadata?.id) {
                                             playerConnection.togglePlayPause()
+                                        } else if (Unreleased.PODCASTS && item.isEpisode) {
+                                            // A podcast episode plays alone, from where it stopped, never a radio of
+                                            // songs around it: a queue of its own that ends with it.
+                                            playerConnection.playQueue(
+                                                ListQueue(title = item.title, items = listOf(item.toMediaMetadata())),
+                                                origin = PlayOrigin.SEARCH,
+                                            )
                                         } else {
                                             // Radio, not the rest of the search. Tapping a result used to queue every other song the
                                             // search happened to return, so looking up one track left you playing
@@ -202,7 +217,8 @@ fun OnlineSearchResult(
 
                                     is AlbumItem -> navController.navigate("album/${item.id}")
                                     is ArtistItem -> navController.navigate("artist/${item.id}")
-                                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                                    // A podcast opens its own page (Unreleased.PODCASTS).
+                                    is PlaylistItem -> navController.navigate(if (Unreleased.PODCASTS && item.podcast) "podcast/${item.id}" else "online_playlist/${item.id}")
                                 }
                             },
                             onLongClick = { menuState.show { menu() } }
@@ -323,6 +339,9 @@ fun OnlineSearchResult(
                         onSignIn = { navController.navigate("login") },
                         onRetry = viewModel::retry,
                         region = false,
+                        // Search library beside Retry when it failed for want of a connection: the bar turns
+                        // to the library with these words (SearchBarContainer).
+                        onSearchLibrary = if (Unreleased.LOCAL_FILES_SEARCH) viewModel::searchLibrary else null,
                     )
                 } else {
                     ShimmerHost {
@@ -338,17 +357,6 @@ fun OnlineSearchResult(
         state = lazyListState,
     )
 
-    Box(
-        modifier = Modifier.fillMaxSize()
-    ) {
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .align(Alignment.BottomCenter)
-        )
-    }
-
     ChipsRow(
         chips = listOf(
             null to stringResource(R.string.filter_all),
@@ -358,7 +366,11 @@ fun OnlineSearchResult(
             FILTER_ARTIST to stringResource(R.string.filter_artists),
             FILTER_COMMUNITY_PLAYLIST to stringResource(R.string.filter_community_playlists),
             FILTER_FEATURED_PLAYLIST to stringResource(R.string.filter_featured_playlists)
-        ),
+        ) + if (Unreleased.PODCASTS) listOf(
+            // At the end of the row, as YouTube Music has them.
+            FILTER_PODCAST to stringResource(R.string.podcasts),
+            FILTER_EPISODE to stringResource(R.string.filter_episodes),
+        ) else emptyList(),
         currentValue = searchFilter,
         onValueUpdate = {
             if (viewModel.filter.value != it) {

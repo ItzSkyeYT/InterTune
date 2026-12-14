@@ -11,7 +11,6 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
-import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.extensions.metadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -73,6 +72,9 @@ class TransitionFade(
      */
     private var fadeInArmed = false
 
+    /** Whether the player gave a length for the song at the last reading: see update(). */
+    private var lengthKnown = true
+
     private var tickJob: Job? = null
     private val window = Timeline.Window()
 
@@ -92,7 +94,9 @@ class TransitionFade(
                     to = newPosition.mediaItem?.toTrack(),
                     startPositionMs = newPosition.positionMs,
                 )
-                if (BuildConfig.DEBUG) Log.d(TAG, "next song fades in: $fadeInArmed")
+                // In every build, for Report a problem (#410): whether the song fades in, and whether
+                // the player knew its length as it began. Log.d is stripped from release builds.
+                Log.i(TAG, "next song fades in: $fadeInArmed, ${lengthOf(player.duration)} at the change")
             }
 
             // The same song carrying on: silence skipped, or the source adjusting its own
@@ -169,11 +173,15 @@ class TransitionFade(
         val duration = player.duration
         val fadeIn = fadeInArmed
         val fadeOut = fadesIntoNext()
+        // A length that comes after the song began, said once with where the song was then (#410).
+        val known = duration > 0L
+        if (known && !lengthKnown && fadeIn) Log.i(TAG, "its length came $position ms into the song: $duration ms")
+        lengthKnown = known
         val value = TransitionFadeEnvelope.factor(position, duration, fadeMs, fadeIn, fadeOut)
         // Only where it leaves full volume and where it comes back, which is enough to check a
-        // fade against the song's clock without a line for every step in between.
-        if (BuildConfig.DEBUG && (value < 1f) != (_factor.value < 1f)) {
-            Log.d(TAG, "${if (value < 1f) "below" else "back to"} full volume at $position of $duration ms")
+        // fade against the song's clock without a line for every step in between. In every build.
+        if ((value < 1f) != (_factor.value < 1f)) {
+            Log.i(TAG, "${if (value < 1f) "below" else "back to"} full volume at $position ms, ${lengthOf(duration)}")
         }
         _factor.value = value
         return TransitionFadeEnvelope.nextCheckMs(
@@ -201,6 +209,9 @@ class TransitionFade(
     }
 
     private fun MediaItem.toTrack() = TransitionFadeEnvelope.Track(mediaId, metadata?.album?.id)
+
+    /** A song's length for the log: in milliseconds, or that the player has not given it yet. */
+    private fun lengthOf(durationMs: Long) = if (durationMs > 0L) "$durationMs ms long" else "length not known yet"
 
     companion object {
         private const val TAG = "TransitionFade"

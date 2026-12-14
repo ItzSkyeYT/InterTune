@@ -1,0 +1,38 @@
+{
+ "_fixture": "VISIONOS /player answer for jNQXAC9IVRw, the first YouTube video, 19 s: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "videoDetails": {
+  "videoId": "jNQXAC9IVRw",
+  "title": "Me at the zoo",
+  "lengthSeconds": "19",
+  "keywords": [
+   "me at the zoo",
+   "jawed karim",
+   "first youtube video"
+  ],
+  "channelId": "UC4QobU6STFB0P71PMvOGN5A",
+  "isOwnerViewing": false,
+  "shortDescription": "Microplastics are accumulating in human brains at an alarming rate\nhttps://www.youtube.com/watch?v=0PT5c1z3LL8\n\n“Nanopla",
+  "isCrawlable": true,
+  "thumbnail": {
+   "thumbnails": [
+    {
+     "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg?sqp=-oaymwEmCMACELQB8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLBRVpapZEM7Lkg18qfB9zqpZTRA8Q",
+     "width": 320,
+     "height": 180
+    }
+   ]
+  },
+  "allowRatings": true,
+  "viewCount": "450466707",
+  "author": "jawed",
+  "isPrivate": false,
+  "isUnpluggedCorpus": false,
+  "isLiveContent": false,
+  "isTvfilmVideo": false
+ }
+}

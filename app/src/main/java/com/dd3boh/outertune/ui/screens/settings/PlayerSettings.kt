@@ -59,6 +59,7 @@ import com.dd3boh.outertune.ui.dialog.InfoLabel
 import com.dd3boh.outertune.ui.screens.settings.fragments.AudioEffectsFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.AudioQualityFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.AdaptiveQueueFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.SmartShuffleFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.SpatialAudioFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.HeadTrackingFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.StageWidthFrag
@@ -130,6 +131,8 @@ fun PlayerSettings(
             // switch is on is a screen nobody can read.
             AudioQualityFrag()
             AdaptiveQueueFrag()
+            // The shuffle button's third step while a playlist or an album plays, off until turned on.
+            if (Unreleased.SMART_SHUFFLE) SmartShuffleFrag()
             TransitionFadeFrag()
             // A plain crossfade, on AutoMix's stage and beside it.
             if (Unreleased.CROSSFADE) CrossfadeFrag()

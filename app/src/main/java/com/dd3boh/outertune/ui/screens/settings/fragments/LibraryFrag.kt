@@ -38,6 +38,7 @@ import com.dd3boh.outertune.constants.QuickPicksSource
 import com.dd3boh.outertune.constants.QuickPicksSourceKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.orOffered
+import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.ui.component.EnumListPreference
 import com.dd3boh.outertune.ui.component.ExplainButton
 import com.dd3boh.outertune.ui.component.PreferenceEntry
@@ -159,6 +160,9 @@ fun ColumnScope.ListenHistoryFrag() {
                         showClearListenHistoryDialog = false
                         database.query {
                             clearListenHistory()
+                            // The episodes' places went with it (Unreleased.PODCASTS): the player's copy goes too, so
+                            // none is written back or resumed from.
+                            if (Unreleased.PODCASTS) MusicService.alive()?.episodes?.forget()
                         }
                         onCopyLoadedChange(false)
                     }

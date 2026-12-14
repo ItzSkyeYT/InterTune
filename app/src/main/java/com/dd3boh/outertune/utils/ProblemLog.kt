@@ -169,7 +169,12 @@ object ProblemLog {
 
     private val FRAME_MESSAGE = Regex("""^\s*(?:at [\w$.<>/]+\(|\.\.\. (\d+) more)""")
 
-    private val STREAM_HOST = Regex("""[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.googlevideo\.com""")
+    /**
+     * A stream server's name: under googlevideo.com, or under c.youtube.com for a song somebody
+     * uploaded to YouTube Music (StreamCipher.isUploadAddress), whose servers are named the same
+     * way. YouTube Music's own address, music.youtube.com, says nothing of the phone and stays.
+     */
+    private val STREAM_HOST = Regex("""[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:googlevideo|c\.youtube)\.com""")
 
     /**
      * A file's folders on the phone, up to its name: a folder can be named after whoever owns the
@@ -230,6 +235,11 @@ object ProblemLog {
         phoneNow: String? = null,
         /** How playback has gone this run, for this run's report only (PlayHealth); an earlier run's is in its lines. */
         playback: String? = null,
+        /**
+         * What the last local scan did with the files it found (ScanCount), in numbers: for this run's report only, as
+         * they are kept in memory. In the heading, which every cut keeps (#413).
+         */
+        scan: String? = null,
         /** The settings that matter for what went wrong ([ReportSettings.lines]), changed from the default first. */
         settings: List<String> = emptyList(),
         /** The steps before the problem ([ReportTrail.View.text]): this run's only, they are not kept past it. */
@@ -240,6 +250,7 @@ object ProblemLog {
         appendLine("Installed from: $installedFrom")
         phoneNow?.let { appendLine("Phone now: $it") }
         playback?.let { appendLine("Playback this run: $it") }
+        scan?.let { appendLine("Last local scan: $it") }
         settings.forEach { appendLine(it) }
         // A run before this one: which, since its lines carry the time of day and not the date.
         started?.let { appendLine("From the run that began ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(it)}") }

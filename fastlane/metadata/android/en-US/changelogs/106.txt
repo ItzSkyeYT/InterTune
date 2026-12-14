@@ -1,0 +1,11 @@
+Version 0.13.5
+
+- Crash fixes: swiping the app away, and some custom Android 15 ROMs.
+- Signed in, some age-restricted songs play again.
+- Songs play when YouTube's first server doesn't answer.
+- Removing a download never deletes your own files.
+- Fixes for car stereos, watches, wired headphones and DLNA.
+- Starts faster after an update.
+- New, off unless you turn it on: a weekly settings count.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.5

@@ -14,6 +14,8 @@ data class MusicShelfRenderer(
     data class Content(
         val musicResponsiveListItemRenderer: MusicResponsiveListItemRenderer?,
         val continuationItemRenderer: ContinuationItemRenderer?,
+        /** An episode on a podcast's page (PodcastPage). */
+        val musicMultiRowListItemRenderer: MusicMultiRowListItemRenderer? = null,
     )
 }
 

@@ -403,7 +403,6 @@
     <string name="player_glass_intensity">Intensidade do vidro</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">A prévia ao vivo do vidro precisa do Android 13 ou mais recente</string>
-    <string name="player_glass_preview_side_navigation">A prévia ao vivo do vidro não está disponível com a navegação lateral</string>
     <string name="sleep_timer_fade">Diminuir o som antes de parar</string>
     <string name="sleep_timer_fade_description">Baixar o volume aos poucos quando o timer para dormir acaba, em vez de cortar de repente</string>
     <string name="sleep_timer_fade_duration">Duração do fade</string>

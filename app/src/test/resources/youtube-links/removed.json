@@ -1,0 +1,8 @@
+{
+ "_fixture": "VISIONOS /player answer for aaaaaaaaaaa, an id with no video behind it: ERROR, 'This video is unavailable', no details: asked signed out with hl=en on 7 Dec 2026 (experiments/features/youtube-links/fetch_answers.py), trimmed by trim_answers.py: no response context, error screen, stream addresses, tracking or ads.",
+ "responseContext": {},
+ "playabilityStatus": {
+  "status": "ERROR",
+  "reason": "This video is unavailable"
+ }
+}

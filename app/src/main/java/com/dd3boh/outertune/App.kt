@@ -10,6 +10,7 @@
 package com.dd3boh.outertune
 
 import com.dd3boh.outertune.utils.LoadTiming
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.recap.RecapAlert
 import com.dd3boh.outertune.ui.component.Haptics
 import com.dd3boh.outertune.utils.AppLanguage
@@ -174,6 +175,9 @@ class App : Application(), SingletonImageLoader.Factory {
         if (Unreleased.LISTENBRAINZ) GlobalScope.launch(Dispatchers.IO) {
             if (ListenOutbox.anyWaiting(this@App)) ListenBrainzWorker.schedule(this@App)
         }
+        // Files on the phone looked up on YouTube Music a few at a time, while Similar songs for your files is on (the 0.14
+        // engine's local part, LocalMatchWork): the passes kept going, or taken away once it is off. Off the main thread.
+        if (Unreleased.NEW_ENGINE) GlobalScope.launch(Dispatchers.IO) { runCatching { LocalMatchWork.follow(this@App) } }
 
         if (BuildConfig.DEBUG) {
             System.setProperty("kotlinx.coroutines.debug", "on")

@@ -21,12 +21,15 @@ import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.LocalBatteryMode
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.runtime.snapshotFlow
+import com.dd3boh.outertune.ui.menu.episodeLink
 import com.dd3boh.outertune.ui.menu.rememberShareLink
 import com.dd3boh.outertune.utils.ShareLinks
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
 import com.dd3boh.outertune.ui.utils.LocalPlainDock
+import com.dd3boh.outertune.ui.utils.LocalGlassPlain
+import com.dd3boh.outertune.ui.utils.plainPanel
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.ui.utils.LocalLandscape
@@ -260,6 +263,7 @@ import com.dd3boh.outertune.constants.LivingColoursKey
 import com.dd3boh.outertune.constants.LivingSmoothingKey
 import com.dd3boh.outertune.constants.LivingStrengthKey
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.constants.PlayerHorizontalPadding
 import com.dd3boh.outertune.constants.QueuePeekHeight
 import com.dd3boh.outertune.constants.SeekIncrement
@@ -270,6 +274,7 @@ import com.dd3boh.outertune.constants.TabletUiKey
 import com.dd3boh.outertune.constants.SwipeToDismissPlayerKey
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
+import com.dd3boh.outertune.constants.PlayerHideStatusBarKey
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.supportsWideScreen
 import com.dd3boh.outertune.extensions.tabMode
@@ -354,6 +359,8 @@ fun BottomSheetPlayer(
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
+    // A podcast episode is played and marked, never liked (Unreleased.PODCASTS): its hearts are greyed in their places.
+    val isEpisode by playerConnection.isEpisode.collectAsState()
 
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
     val canSkipNext by playerConnection.canSkipNext.collectAsState()
@@ -431,6 +438,10 @@ fun BottomSheetPlayer(
     // Battery use on Saver: the glass keeps its shapes and places and is drawn still, so the
     // player's background is not recorded for it and nothing blurs or bends it (LocalGlassStill).
     val glassStill = LocalGlassStill.current
+    // Liquid glass drawn without the glass (LocalGlassPlain, Unreleased.GLASS_LAYOUT_PLAIN): the bar of five buttons keeps
+    // its place and size as a plain panel, the other buttons take their look with Liquid glass off, and the background
+    // is not recorded, since nothing reads it then.
+    val glassPlain = LocalGlassPlain.current
 
     val seekIncrement by rememberEnumPreference(
         key = SeekIncrementKey,
@@ -774,11 +785,14 @@ fun BottomSheetPlayer(
     // And only while the app is on screen. A sheet left open when the phone was locked or another
     // app came up stayed "open" for as long as the activity lived, so the queue could not change
     // all evening; now the screen going off closes it as far as the service is concerned.
+    //
+    // From the moment the sheet leaves its rest, not once it is all the way up: see queueSheetUp.
     val screenLifecycle by lifecycleOwner.lifecycle.currentStateAsState()
     val onScreen = screenLifecycle.isAtLeast(Lifecycle.State.STARTED)
-    LaunchedEffect(queueSheetState.isExpanded, tabletTwoPane, state.isCollapsed, state.isDismissed, onScreen) {
+    val queueUp by remember(queueSheetState) { derivedStateOf { queueSheetUp(queueSheetState.progress) } }
+    LaunchedEffect(queueUp, tabletTwoPane, state.isCollapsed, state.isDismissed, onScreen) {
         playerConnection.service.queueSheetOpen = computeQueueSheetOpen(
-            queueSheetExpanded = queueSheetState.isExpanded,
+            queueSheetUp = queueUp,
             tabletTwoPane = tabletTwoPane,
             playerCollapsed = state.isCollapsed,
             playerDismissed = state.isDismissed,
@@ -821,18 +835,41 @@ fun BottomSheetPlayer(
      *
      * Gated on [state].isExpanded so the mini player does not take over the screen.
      */
+    /**
+     * Upright, the switch in Look and feel hides the status bar alone while the player is open (dvd in #testers, his
+     * yes of 10 Dec 2026, Unreleased.PLAYER_HIDE_STATUS_BAR), latched as [immersiveLandscape] is: set when fully open,
+     * cleared once the sheet has settled closed, held mid-drag, so the insets change once and never under the finger.
+     */
+    val hideStatusBar by rememberPreference(PlayerHideStatusBarKey, defaultValue = false)
+    var openFully by remember { mutableStateOf(false) }
+    LaunchedEffect(state.isExpanded, state.isCollapsed, state.isDismissed) {
+        openFully = when {
+            state.isExpanded -> true
+            state.isCollapsed || state.isDismissed -> false
+            else -> openFully // mid-drag, hold
+        }
+    }
+    val statusBarHidden = Unreleased.PLAYER_HIDE_STATUS_BAR && hideStatusBar && openFully && !immersiveLandscape
+
     val currentView = LocalView.current
-    DisposableEffect(immersiveLandscape) {
+    DisposableEffect(immersiveLandscape, statusBarHidden) {
         val controller = (currentView.context as? Activity)?.window?.let {
             WindowCompat.getInsetsController(it, currentView)
         }
 
-        if (immersiveLandscape) {
-            controller?.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
+        when {
+            immersiveLandscape -> {
+                controller?.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsetsCompat.Type.systemBars())
+            }
+            statusBarHidden -> {
+                controller?.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.show(WindowInsetsCompat.Type.navigationBars())
+                controller?.hide(WindowInsetsCompat.Type.statusBars())
+            }
+            else -> controller?.show(WindowInsetsCompat.Type.systemBars())
         }
 
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
@@ -914,8 +951,8 @@ fun BottomSheetPlayer(
                     // Publishes the artwork and gradient we already draw as a backdrop so the glass
                     // panel can refract it. Capturing here keeps this self-contained: no MainActivity
                     // change, and the lens only ever sees pixels the player itself drew. Not while the
-                    // glass is still, when nothing reads it.
-                    .then(if (glassStill) Modifier else Modifier.layerBackdrop(playerBackdrop))
+                    // glass is still, or drawn without the glass, when nothing reads it.
+                    .then(if (glassStill || glassPlain) Modifier else Modifier.layerBackdrop(playerBackdrop))
             ) {
                 // "Glass" look, requested in upstream #1282. The one-off
                 // pre_rel-0.10.1-b1-glass build differed from stock only in this background: it
@@ -1142,8 +1179,8 @@ fun BottomSheetPlayer(
             val roomByTitle = roomApart && !compactPlayer
 
             // Glass for the connected buttons whenever the player has it: they are separate buttons,
-            // apart from the transport buttons' bar.
-            val buttonBackdrop = if (liquidGlass) playerBackdrop else null
+            // apart from the transport buttons' bar. Drawn without the glass, their look with it off.
+            val buttonBackdrop = if (liquidGlass && !glassPlain) playerBackdrop else null
 
             val shareLink = rememberShareLink()
             val shareSong: () -> Unit = {
@@ -1154,8 +1191,16 @@ fun BottomSheetPlayer(
                         return@let
                     }
                     ActivityLog.note(context, database, song.id, SignalKind.SHARE)
-                    shareLink(ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration, song.album != null)) {}
+                    // A podcast episode's own link, YouTube Music's (Unreleased.PODCASTS): the song page is for music.
+                    shareLink(if (isEpisode) episodeLink(song) else ShareLinks.song(song.id, song.title, song.artists.map { it.name }, song.duration, song.album != null)) {}
                 }
+            }
+
+            // The heart on a podcast episode (Unreleased.PODCASTS): greyed in its place, and a tap says why, as a greyed
+            // pin's does; a like it had before podcasts came can still be taken back (MusicService.toggleLike).
+            val likeSong: () -> Unit = {
+                if (isEpisode && currentSong?.song?.liked != true) Toaster.show(context, R.string.pin_not_for_episode)
+                else playerConnection.toggleLike()
             }
 
             // With the queue on a button, this is the only way the queue sheet comes up.
@@ -1192,9 +1237,10 @@ fun BottomSheetPlayer(
                     contentDescription = likeName(currentSong?.song?.liked == true),
                     container = MaterialTheme.colorScheme.primary,
                     content = MaterialTheme.colorScheme.onPrimary,
-                    onClick = playerConnection::toggleLike,
+                    onClick = likeSong,
                     // Under Strong a like is two clicks, taking it back the pop.
                     tap = if (currentSong?.song?.liked == true) Feel.POP else Feel.DOUBLE,
+                    greyed = isEpisode && currentSong?.song?.liked != true,
                 )
             }
             val roomCircle: @Composable () -> Unit = {
@@ -1361,10 +1407,11 @@ fun BottomSheetPlayer(
                         shape = shape,
                         container = MaterialTheme.colorScheme.primary,
                         content = MaterialTheme.colorScheme.onPrimary,
-                        onClick = playerConnection::toggleLike,
+                        onClick = likeSong,
                         backdrop = buttonBackdrop,
                         glassIntensity = glassIntensity,
                         tap = if (liked) Feel.POP else Feel.DOUBLE,
+                        greyed = isEpisode && !liked,
                     )
                     PlayerPin.TIMER -> PlayerActionSegment(
                         painter = rememberVectorPainter(Icons.Rounded.Timer),
@@ -1631,8 +1678,9 @@ fun BottomSheetPlayer(
                                 width = actionWidth,
                                 backdrop = buttonBackdrop,
                                 glassIntensity = glassIntensity,
-                                onClick = playerConnection::toggleLike,
+                                onClick = likeSong,
                                 tap = if (liked) Feel.POP else Feel.DOUBLE,
+                                greyed = isEpisode && !liked,
                             )
                             PlayerPin.CAST -> castLook?.let { cast ->
                                 PlayerActionSegment(
@@ -1863,7 +1911,10 @@ fun BottomSheetPlayer(
                                 Modifier
                                     .matchParentSize()
                                     .then(
-                                        if (glassStill) {
+                                        if (glassPlain) {
+                                            // Drawn without the glass: the same bar in the same place, a plain panel as the dock is.
+                                            Modifier.plainPanel(RoundedCornerShape(32.dp))
+                                        } else if (glassStill) {
                                             // The same bar, still: its rim and shadow, and a light wash where the lens was.
                                             Modifier.stillGlass { RoundedCornerShape(32.dp) }.background(onBackgroundColor.copy(alpha = 0.10f), RoundedCornerShape(32.dp))
                                         } else {
@@ -1889,18 +1940,22 @@ fun BottomSheetPlayer(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+                            // With Smart Shuffle (Unreleased.SMART_SHUFFLE) a third look, in the same place and size;
+                            // without it, Shuffle's two, from the player's shuffle alone.
+                            val shuffleStep = if (Unreleased.SMART_SHUFFLE) playerConnection.shuffleStep.collectAsState().value
+                                else SmartShuffle.step(shuffleModeEnabled, smart = false)
                             // A guest following a room plays the room's order: shuffle and repeat say who decides (RoomOnBar.kt).
                             val orderHeld by rememberOrderHeld(playerConnection)
 
                             Box(modifier = Modifier.weight(1f)) {
                                 // Off is the plain shuffle icon, on stands on repeat's lit box (ShuffleLook, 19 Nov 2026).
                                 ShuffleButton(
-                                    on = shuffleModeEnabled,
+                                    step = shuffleStep,
                                     modifier = Modifier
                                         .size(transportIconSize)
                                         .padding(4.dp)
                                         .align(Alignment.Center)
-                                        .named(shuffleName(shuffleModeEnabled)),
+                                        .named(shuffleName(shuffleStep)),
                                     color = onBackgroundColor,
                                     // Shown disabled while this phone only listens in a room (RoomListen).
                                     enabled = !orderHeld,
@@ -2449,7 +2504,7 @@ fun BottomSheetPlayer(
             if (outputPill) OutputButton(
                 tint = onBackgroundColor,
                 wide = false,
-                backdrop = if (liquidGlass) playerBackdrop else null,
+                backdrop = if (liquidGlass && !glassPlain) playerBackdrop else null,
                 glassIntensity = glassIntensity,
                 modifier = Modifier
                     .align(if (menuInCorner) Alignment.BottomStart else Alignment.BottomEnd)
@@ -2495,7 +2550,7 @@ fun BottomSheetPlayer(
             OutputButton(
                 tint = onBackgroundColor,
                 wide = false,
-                backdrop = if (liquidGlass) playerBackdrop else null,
+                backdrop = if (liquidGlass && !glassPlain) playerBackdrop else null,
                 glassIntensity = glassIntensity,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -2572,22 +2627,32 @@ internal fun landscapeCoverSide(shortSide: Dp, gutter: Dp = PlayerHorizontalPadd
  * Whether some queue list is genuinely on screen right now, i.e. whether the adaptive queue must
  * hold what it has shown rather than replan it out from under somebody looking at it.
  *
- * True while the queue sheet is expanded, or while the tablet's permanent queue pane is showing
- * (it has no sheet to expand), but never while the player itself is collapsed or dismissed: the
- * queue sheet's own expanded state does not reset when the player sheet collapses under it, so
- * without this the flag could get stuck true after the player closes.
+ * True while the queue sheet is up ([queueSheetUp]), or while the tablet's permanent queue pane is
+ * showing (it has no sheet to expand), but never while the player itself is collapsed or dismissed:
+ * the queue sheet's own state does not reset when the player sheet collapses under it, so without
+ * this the flag could get stuck true after the player closes.
  *
  * Nor while the app is off the screen ([onScreen]: the activity at least started). Nothing about
  * the sheet changes when the phone is locked over it, so the flag stayed true until the activity
  * went, and no pass ran however many songs played with the screen off.
  */
 internal fun computeQueueSheetOpen(
-    queueSheetExpanded: Boolean,
+    queueSheetUp: Boolean,
     tabletTwoPane: Boolean,
     playerCollapsed: Boolean,
     playerDismissed: Boolean,
     onScreen: Boolean = true,
-): Boolean = (queueSheetExpanded || tabletTwoPane) && !playerCollapsed && !playerDismissed && onScreen
+): Boolean = (queueSheetUp || tabletTwoPane) && !playerCollapsed && !playerDismissed && onScreen
+
+/**
+ * Whether the queue's sheet is anywhere above its rest, from its [progress] (BottomSheetState: 0 at
+ * rest, 1 all the way up): on its way up, open, held part way by a finger or a back gesture, or on
+ * its way down. Its songs are in sight and under a finger from the moment it rises. Counted as on
+ * screen only once all the way up, which the sheet reaches at the very end of its spring, a pass
+ * that landed while it rose or was held changed the songs the person was touching: an automatic
+ * pick tapped as the sheet came up went, and another song took its row (his bug of 12 Dec 2026).
+ */
+internal fun queueSheetUp(progress: Float): Boolean = progress > 0f
 
 /**
  * Whether the queue hides all of what the player draws behind itself, so that a background which
@@ -2917,6 +2982,9 @@ private fun Modifier.onOffState(on: Boolean?): Modifier =
         toggleableState = ToggleableState(on)
     }
 
+/** How a button that can do nothing for the song draws its icon: Material's disabled content, as PinGreyed fades a pin. */
+private const val DISABLED_ICON_ALPHA = 0.38f
+
 @Composable
 private fun PlayerCircleButton(
     painter: Painter,
@@ -2931,6 +2999,8 @@ private fun PlayerCircleButton(
     tap: Feel = buttonFeel(turnsOff = on),
     /** On the circle itself: the tour's mark, for the cast button (Tour.PLAYER_CAST). */
     modifier: Modifier = Modifier,
+    /** Greyed in its place at its size, as a greyed pin is, its tap left to say why: the heart on a podcast episode. */
+    greyed: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     // A long press says the button's own name (LongPressLabel), nothing shown otherwise. The label's box
@@ -2951,7 +3021,7 @@ private fun PlayerCircleButton(
             Icon(
                 painter = painter,
                 contentDescription = contentDescription,
-                tint = content,
+                tint = if (greyed) content.copy(alpha = DISABLED_ICON_ALPHA) else content,
                 modifier = Modifier.offset(x = nudge).size(24.dp)
             )
         }
@@ -2983,6 +3053,8 @@ private fun PlayerActionSegment(
     circle: Boolean = false,
     /** On the segment itself: the tour's mark, for the cast button (Tour.PLAYER_CAST). */
     modifier: Modifier = Modifier,
+    /** Greyed in its place at its size, as a greyed pin is, its tap left to say why: the heart on a podcast episode. */
+    greyed: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
     // A long press says the button's own name (LongPressLabel), nothing shown otherwise.
@@ -3027,7 +3099,7 @@ private fun PlayerActionSegment(
             Icon(
                 painter = painter,
                 contentDescription = contentDescription,
-                tint = content,
+                tint = if (greyed) content.copy(alpha = DISABLED_ICON_ALPHA) else content,
                 modifier = Modifier.offset(x = nudge).size(22.dp)
             )
             if (label != null) {

@@ -350,8 +350,11 @@ fun AddToPlaylistDialog(
  * would already be cancelled. The database leaves out a song that is not a row in the song table
  * and everything if the playlist is gone, rather than failing on a foreign key and closing the
  * app (#62); the sizes say how many, and nobody is told something went in that did not.
+ *
+ * Smart Shuffle's plus in the queue sheet (Unreleased.SMART_SHUFFLE) adds through here too, in one tap, to the playlist
+ * its queue was started from when the picker would offer it: the listener's tap is the only way a song goes in.
  */
-private fun addAndSay(
+internal fun addAndSay(
     context: Context,
     database: MusicDatabase,
     playlist: Playlist,

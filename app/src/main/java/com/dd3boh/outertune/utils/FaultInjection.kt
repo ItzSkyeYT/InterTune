@@ -56,11 +56,13 @@ object FaultInjection {
         STREAM_STOPS("The stream stops after 1 MB, once"),
         STREAM_403("The stream gets 403 after 1 MB"),
         SONG_GONE("The next song fetched is gone from YouTube"),
+        SONG_NOT_HERE("The next song fetched isn't available in your country"),
         TURNED_AWAY("YouTube turns the connection away"),
         NOT_AUDIO("The stream answers with a page, not audio"),
         FIRST_NODE_SILENT("The stream's own server gives no answer"),
         EVERY_NODE_SILENT("No server of the stream gives an answer"),
         DECODER_DIES("The Opus decoder dies 15 s into a song"),
+        SITE_KNOWS_CRASH("The site knows the crash reported, fixed in the next version"),
     }
 
     /** Where an interceptor sits. */
@@ -75,9 +77,9 @@ object FaultInjection {
     /** How much sound an Opus decoder puts out before [Mode.DECODER_DIES] has it die: see [DyingDecoder]. */
     const val DECODER_LIFE_US = 15_000_000L
 
-    /** Only a debug build has the row, and only a debug build obeys it. */
+    /** Only the debug app and the Preview have the row, and only they obey it. */
     @Volatile
-    internal var enabled: Boolean = BuildConfig.DEBUG
+    internal var enabled: Boolean = BuildConfig.DEV_BUILD
 
     @Volatile
     var mode: Mode = Mode.NONE
@@ -104,13 +106,21 @@ object FaultInjection {
     }
 
     /**
+     * YouTube's words for the song [callsGone] fails: gone, or, with [Mode.SONG_NOT_HERE], not offered in this country,
+     * which the player's refusal note (Unreleased.REFUSALS_SAY_WHY) names with its own words and no report button.
+     */
+    fun goneWords(): String =
+        if (mode == Mode.SONG_NOT_HERE) "The uploader has not made this video available in your country (fault injection)"
+        else "This video is not available (fault injection)"
+
+    /**
      * Whether the player's fetch of [videoId] fails as a song every client calls gone
      * ([Mode.SONG_GONE]): the first song whose stream is fetched once the mode is on, and from
      * then on that one only, so that a queue can be played up to it and past it, as past a real
      * one (issue #82, GoneSkip). Put a song next with Play next after choosing the mode.
      */
     fun callsGone(videoId: String): Boolean {
-        if (!enabled || mode != Mode.SONG_GONE) return false
+        if (!enabled || (mode != Mode.SONG_GONE && mode != Mode.SONG_NOT_HERE)) return false
         val first = synchronized(this) { gone ?: videoId.also { gone = it } }
         if (first == videoId) Log.w(TAG, "fault injection: $videoId is called gone")
         return first == videoId
@@ -127,10 +137,19 @@ object FaultInjection {
      * time is up). "refreshonstop" has the app swiped away send the notification's buttons again
      * just after the service stopped, before media3 has heard of the pause, which has media3 ask a
      * service that is gone for the foreground (issue #345); with "nohold" the start that comes of it
-     * is left alone too, as before MusicService.settleStartSelf. Removed with `rm files/fault-resume`.
-     * Read only by a debug build.
+     * is left alone too, as before MusicService.settleStartSelf. "holdmain <ms>" holds the main
+     * thread that long as the resumption hands its queue to media3, the phone of issue #414: media3's
+     * notification and the guard's look wait behind it, and the side look must meet the start.
+     * Removed with `rm files/fault-resume`. Read only by a debug build.
      */
-    class ResumeFault(val delayMs: Long, val empty: Boolean, val noHold: Boolean, val createDelayMs: Long = 0L, val refreshOnStop: Boolean = false)
+    class ResumeFault(
+        val delayMs: Long,
+        val empty: Boolean,
+        val noHold: Boolean,
+        val createDelayMs: Long = 0L,
+        val refreshOnStop: Boolean = false,
+        val holdMainMs: Long = 0L,
+    )
 
     fun resumeFault(context: Context): ResumeFault? {
         if (!enabled) return null
@@ -145,7 +164,7 @@ object FaultInjection {
         fun msAfter(word: String) = words.indexOf(word).takeIf { it >= 0 }?.let { words.getOrNull(it + 1)?.toLongOrNull() } ?: 0L
         return ResumeFault(
             delayMs = msAfter("slow"), empty = "empty" in words, noHold = "nohold" in words, createDelayMs = msAfter("slowcreate"),
-            refreshOnStop = "refreshonstop" in words,
+            refreshOnStop = "refreshonstop" in words, holdMainMs = msAfter("holdmain"),
         )
     }
 
@@ -344,6 +363,25 @@ object FaultInjection {
         override fun needsReconfiguration(): Boolean = real.needsReconfiguration()
         @RequiresApi(26)
         override fun getMetrics(): PersistableBundle = real.metrics
+    }
+
+    /**
+     * The site's answer to a report while [Mode.SITE_KNOWS_CRASH] is on, given in place of sending anything: held, as a
+     * crash it knows (issue #414) fixed in the version after this one ([nextVersion]), so the crash page's update note
+     * can be seen with no report filed. Null otherwise, and always in a release build.
+     */
+    fun siteAnswer(): String? =
+        if (enabled && mode == Mode.SITE_KNOWS_CRASH) {
+            """{"held":true,"known":{"issue":414,"fixedIn":"${nextVersion(BuildConfig.VERSION_NAME)}"}}"""
+        } else {
+            null
+        }
+
+    /** The version after [name] by its numbers, its last part plus one: "0.13.6" for "0.13.5" or "0.13.5-debug". */
+    internal fun nextVersion(name: String): String {
+        val parts = Regex("""^\d{1,4}(\.\d{1,4}){0,3}""").find(name.trim())?.value?.split('.')?.map { it.toInt() }
+            ?: return "999.0"
+        return (parts.dropLast(1) + (parts.last() + 1)).joinToString(".")
     }
 
     /**

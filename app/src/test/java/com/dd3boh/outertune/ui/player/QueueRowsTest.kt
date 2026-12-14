@@ -9,6 +9,7 @@ package com.dd3boh.outertune.ui.player
 import com.dd3boh.outertune.models.MediaMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -135,5 +136,58 @@ class QueueRowsTest {
         // Filled and marked in one go, in the effect that fills the list from the player's.
         val effect = queue.substringAfter("val shown = playerSongs").substringBefore("val showing = \"playing \"")
         assertTrue(effect, "songsFrom = queueWindows" in effect)
+    }
+
+    // His bug of 12 Dec 2026: an automatic pick tapped in the queue went from under his finger and
+    // another song took its row. A row was played by the place it was drawn at, and when the queue
+    // had changed round it by then, the place held another song: the tap played that one.
+
+    private val pick = song("p", 0.66)
+
+    @Test
+    fun `a tapped song is played where it stands now, after a song before it went or came`() {
+        val drawn = QueueRows.of(listOf(a, b, pick, c))
+        val tapped = drawn[2]
+        assertEquals("where it was drawn", 2, QueueRows.placeOf(tapped, listOf(a, b, pick, c), 2))
+        assertEquals("one before it taken out", 1, QueueRows.placeOf(tapped, listOf(a, pick, c), 2))
+        assertEquals("two put in before it", 4, QueueRows.placeOf(tapped, listOf(a, b, d, e, pick, c), 2))
+    }
+
+    @Test
+    fun `a tapped song that has left the queue plays nothing, not the song now in its place`() {
+        val tapped = QueueRows.of(listOf(a, b, pick, c))[2]
+        // Taken out: the song after it moved up into its place.
+        assertNull(QueueRows.placeOf(tapped, listOf(a, b, c), 2))
+        // Swapped for another song in its own place.
+        assertNull(QueueRows.placeOf(tapped, listOf(a, b, e, c), 2))
+        // The same song, but another entry of it: put in again by the radio or by hand, it is not the row tapped.
+        assertNull(QueueRows.placeOf(tapped, listOf(a, b, pick.copy(composeUidWorkaround = 0.77), c), 2))
+    }
+
+    @Test
+    fun `of one song queued twice as the same entry, the copy tapped is the one played`() {
+        val drawn = QueueRows.of(listOf(a, pick, b, pick))
+        assertEquals(1, QueueRows.placeOf(drawn[1], listOf(a, pick, b, pick), 1))
+        assertEquals(3, QueueRows.placeOf(drawn[3], listOf(a, pick, b, pick), 3))
+        // One song put in before both: each copy is still found, one place on.
+        assertEquals(4, QueueRows.placeOf(drawn[3], listOf(e, a, pick, b, pick), 3))
+    }
+
+    @Test
+    fun `an entry with no song keeps its place in the count`() {
+        val tapped = QueueRows.of(listOf(a, pick))[1]
+        assertEquals("the place is the player's own, a song it holds with no details counted", 2, QueueRows.placeOf(tapped, listOf(a, null, pick), 1))
+    }
+
+    @Test
+    fun `the queue's rows play the song tapped where it stands, never the place it was drawn at`() {
+        val queue = code("src/main/java/com/dd3boh/outertune/ui/player/Queue.kt")
+        assertFalse("seekToDefaultPosition(index)" in queue)
+        assertFalse("detachedQueue?.setCurrentQueuePos(index)" in queue)
+        val tap = queue.substringAfter("val at = QueueRows.placeOf(").substringBefore("exitDetachHead()")
+        assertTrue(tap, "player.seekToDefaultPosition(at)" in tap)
+        assertTrue(tap, "detachedQueue?.setCurrentQueuePos(at)" in tap)
+        assertTrue("its own song plays or pauses where it stands", "at == player.currentMediaItemIndex && !detachedHead" in tap)
+        assertTrue("player.mediaItems.map { it.metadata }" in tap)
     }
 }

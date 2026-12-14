@@ -22,6 +22,8 @@ import com.dd3boh.outertune.constants.ListThumbnailSize
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.ui.utils.getNSongsString
 import com.dd3boh.outertune.utils.albumSongsToPlay
 import com.dd3boh.outertune.utils.getDownloadState
@@ -147,7 +149,8 @@ fun AlbumGridItem(
                             playerConnection.playQueue(
                                 ListQueue(
                                     title = album.album.title,
-                                    items = it
+                                    items = it,
+                                    smartList = SmartShuffle.albumList(album.id).takeIf { Unreleased.SMART_SHUFFLE },
                                 ),
                                 origin = PlayOrigin.ALBUM,
                             )

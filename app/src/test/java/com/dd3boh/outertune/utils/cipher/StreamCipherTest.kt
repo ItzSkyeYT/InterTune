@@ -118,6 +118,45 @@ class StreamCipherTest {
     }
 
     @Test
+    fun `an upload's address on YouTube's own site is taken for the account's web client alone, and its n solved as anywhere else`() {
+        // Songs people upload to YouTube Music are streamed from rrN---sn-....c.youtube.com, where
+        // every other song comes from googlevideo.com, and only to the account they belong to: the
+        // address goes with the account's cookie, so no other client's is ever taken (#282, #400).
+        val url = "https://rr1---sn-test.c.youtube.com/videoplayback?expire=1791548840&itag=141&mime=audio%2Fmp4&c=WEB_REMIX"
+        assertTrue(StreamCipher.isUploadAddress(url))
+        val address = StreamCipher.read(url, null)!!
+        assertFalse(address.needsSolving)
+        assertFalse("no stream host, which is what tells a private song", StreamCipher.onStreamHost(address))
+        assertEquals(url, StreamCipher.solved(address, null, null, forTheAccount = true))
+        assertNull(StreamCipher.whyNotSolved(address, null, null, forTheAccount = true))
+        assertNull("any other client's", StreamCipher.solved(address, null, null))
+        assertEquals("the address is not on a stream host: youtube.com", StreamCipher.whyNotSolved(address, null, null))
+        val withN = StreamCipher.read("$url&n=AbC_dEf", null)!!
+        assertEquals("$url&n=zYx987", StreamCipher.solved(withN, null, "zYx987", forTheAccount = true))
+    }
+
+    @Test
+    fun `of YouTube's own site only the stream's path is taken, over https, on its usual port and with no user part`() {
+        for (url in listOf(
+            "https://music.youtube.com/watch?v=aaaaaaaaaaa",
+            "https://rr1---sn-test.c.youtube.com/videoplayback/../watch?itag=141",
+            "https://rr1---sn-test.c.youtube.com.example.com/videoplayback?itag=141",
+            "https://notyoutube.com/videoplayback?itag=141",
+            "http://rr1---sn-test.c.youtube.com/videoplayback?itag=141",
+            "https://user@rr1---sn-test.c.youtube.com/videoplayback?itag=141",
+            "https://rr1---sn-test.c.youtube.com:8443/videoplayback?itag=141",
+        )) {
+            assertFalse(url, StreamCipher.isUploadAddress(url))
+            assertNull(url, StreamCipher.read(url, null)?.let { StreamCipher.solved(it, null, null, forTheAccount = true) })
+        }
+        assertTrue(StreamCipher.isUploadAddress("https://rr1---sn-test.c.youtube.com:443/videoplayback?itag=141"))
+        // A song on googlevideo.com is no upload, and is taken as it always was, whoever asked.
+        assertFalse(StreamCipher.isUploadAddress("$host?itag=251"))
+        assertEquals("$host?itag=251", StreamCipher.solved(StreamCipher.read("$host?itag=251", null)!!, null, null))
+        assertEquals("$host?itag=251", StreamCipher.solved(StreamCipher.read("$host?itag=251", null)!!, null, null, forTheAccount = true))
+    }
+
+    @Test
     fun `a po token goes on the end of an address, and none leaves it alone`() {
         assertEquals("$host?itag=251&pot=TOKEN", StreamCipher.withPot("$host?itag=251", "TOKEN"))
         assertEquals("$host?itag=251", StreamCipher.withPot("$host?itag=251", null))
@@ -158,7 +197,28 @@ class StreamCipherTest {
         assertNull(StreamCipher.whyNotSolved(ciphered, "UNSCRAMBLED", null))
 
         val elsewhere = StreamCipher.read("https://example.com/videoplayback?itag=251", null)!!
-        assertEquals("the address is not on a stream host", StreamCipher.whyNotSolved(elsewhere, null, null))
+        assertEquals("the address is not on a stream host: example.com", StreamCipher.whyNotSolved(elsewhere, null, null))
+    }
+
+    @Test
+    fun `an address on YouTube's own site is no stream host's, and the log says where it is by its domain alone`() {
+        // Where InnerTubeX finds the account's address for a song uploaded to YouTube Music (issue #400).
+        val uploaded = StreamCipher.read(null, cipher("s" to "SCRAMBLED", "sp" to "sig", "url" to "https://rr1---sn-test0000.c.youtube.com/videoplayback?itag=251&n=AbC_dEf"))!!
+        assertFalse(StreamCipher.onStreamHost(uploaded))
+        assertNull("never fetched, whatever was solved", StreamCipher.solved(uploaded, "UNSCRAMBLED", "zYx987"))
+        val why = StreamCipher.whyNotSolved(uploaded, "UNSCRAMBLED", "zYx987")
+        assertEquals("the address is not on a stream host: youtube.com", why)
+        assertFalse("the server's own name says the provider and the town", why!!.contains("sn-"))
+
+        assertTrue(StreamCipher.onStreamHost(StreamCipher.read("$host?itag=251", null)!!))
+        assertEquals(
+            "the address is not on a stream host: not https",
+            StreamCipher.whyNotSolved(StreamCipher.read("http://rr1---sn-test.googlevideo.com/videoplayback?itag=251", null)!!, null, null),
+        )
+        assertEquals(
+            "the address is not on a stream host: no host that can be read",
+            StreamCipher.whyNotSolved(StreamCipher.read("https://user@rr1---sn-test.googlevideo.com/videoplayback?itag=251", null)!!, null, null),
+        )
     }
 
     @Test

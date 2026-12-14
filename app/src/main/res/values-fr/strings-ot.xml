@@ -336,8 +336,12 @@
     <string name="player_glass_intensity">Intensité du verre</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_liquid_glass">Liquid glass</string>
+    <string name="player_hide_status_bar">Masquer la barre d\'état dans le lecteur</string>
+    <string name="player_hide_status_bar_description">L\'heure et la batterie reviennent en balayant vers le bas depuis le haut.</string>
     <string name="player_liquid_glass_description">Des panneaux de verre flottants pour la barre de navigation, le mini lecteur et les commandes, avec des couleurs plus riches derrière le lecteur.</string>
     <string name="player_liquid_glass_description_legacy">Des couleurs de pochette plus riches derrière l\'écran de lecture, et les onglets et le mini-lecteur flottent comme un dock. Le verre lui-même nécessite Android 13 ou plus récent</string>
+    <string name="glass_plain" translatable="false">Sans le verre</string>
+    <string name="glass_plain_description" translatable="false">Garde les panneaux flottants, mais opaques.</string>
     <string name="sleep_timer_fade">Fondu avant l\'arrêt</string>
     <string name="sleep_timer_fade_description">Baisse doucement le volume à la fin de la minuterie de sommeil, au lieu de couper net</string>
     <string name="sleep_timer_fade_duration">Durée du fondu</string>
@@ -594,6 +598,11 @@
     <string name="err_age_restricted">YouTube ne lira pas ce titre sans un compte ayant l\'âge requis.</string>
     <string name="err_age_sign_in">YouTube ne lit ce titre que pour un compte connecté ayant l\'âge requis.</string>
     <string name="err_song_unavailable">YouTube n\'a plus ce titre, ou pas là où vous êtes.</string>
+    <string name="err_private_song">Ce titre est privé, réservé à votre compte, comme ceux que vous mettez en ligne sur YouTube Music, et InterTune n\'a pas pu le jouer.</string>
+    <!-- A song YouTube calls gone, by YouTube's words (Unreleased.REFUSALS_SAY_WHY): held from translators, French beside the English for his yes. -->
+    <string name="err_song_region" translatable="false">Ce titre n\'est pas disponible sur YouTube dans votre pays. Un proxy dans un autre pays permet de l\'écouter.</string>
+    <string name="err_song_removed" translatable="false">Ce titre a été retiré de YouTube.</string>
+    <string name="err_song_paid" translatable="false">Sur YouTube, ce titre est réservé aux abonnés payants.</string>
     <string name="err_not_audio">Ce qui est arrivé pour ce titre n\'est pas de l\'audio. Quelque chose sur cette connexion répond peut-être à la place de YouTube, comme un VPN ou un bloqueur de pubs.</string>
     <string name="err_sign_in_wanted">YouTube demande de se connecter pour lire depuis ce réseau. Les VPN et les connexions partagées sont souvent refusés.</string>
     <string name="gone_song_skipped">Titre passé, indisponible sur YouTube : « %1$s »</string>
@@ -618,6 +627,12 @@
     <string name="media_control_buttons">Boutons des commandes multimédias</string>
     <string name="media_control_buttons_explain">Visibles dans la notification et sur l\'écran de verrouillage. Touchez les deux que vous voulez, dans l\'ordre.</string>
     <string name="media_control_repeat">Répéter</string>
+    <string name="media_control_notification">Notification</string>
+    <string name="media_control_instead_of_previous">À la place du précédent</string>
+    <string name="media_control_instead_of_next">À la place du suivant</string>
+    <string name="media_control_at_the_end">À la fin</string>
+    <string name="media_control_put_back">Remettre</string>
+    <string name="media_control_own_place">Sa place seulement</string>
     <string name="quick_picks_source_engine">Meilleures recommandations (expérimental)</string>
     <string name="quick_picks_source_compare">Essayer les deux (expérimental)</string>
     <string name="quick_picks_source_off">Désactivée</string>
@@ -670,7 +685,6 @@
     <!-- Storage setting -->
     <string name="clear_downloads_confirm">Supprimer tous les téléchargements internes ? Les téléchargements externes et les importations supplémentaires ne sont pas touchés.</string>
     <string name="player_glass_preview_needs_13">L\'aperçu en direct du verre nécessite Android 13 ou plus récent</string>
-    <string name="player_glass_preview_side_navigation">L\'aperçu en direct du verre n\'est pas disponible avec la navigation latérale</string>
     <string name="liked_autodownload_running_failed">Téléchargement de %1$d sur %2$d, %3$d en échec. Appuyez pour arrêter.</string>
     <string name="liked_autodownload_finished_failed">%1$d sur %2$d titres aimés téléchargés. %3$d en échec.</string>
     <string name="liked_autodownload_stopped_failed">Arrêté. %1$d téléchargés et %2$d en échec, le reste a été annulé.</string>
@@ -1072,6 +1086,7 @@
     <string name="error_cached_part_stale">La partie enregistrée de ce titre ne correspond plus à ce que YouTube fournit. Appuyez sur lecture pour le charger à nouveau.</string>
     <string name="error_connection_turned_away">YouTube refuse cette connexion. Essayez sans VPN ou un autre Wi-Fi.</string>
     <string name="error_sign_in_wanted">YouTube demande de se connecter sur ce réseau. Essayez sans VPN.</string>
+    <string name="error_private_song">InterTune n\'a pas pu jouer ce titre privé.</string>
     <string name="menu_not_this_song">Pas ce titre</string>
     <string name="menu_less_of_artist">Moins de cet artiste</string>
     <string name="menu_never_artist">Jamais cet artiste (recommandations)</string>
@@ -2595,7 +2610,7 @@
     <string name="remove_download_selection_confirm">Supprimer les téléchargements des titres choisis ?</string>
     <string name="remove_download_refused">Fichier non supprimé. Vérifiez le dossier de téléchargement.</string>
     <string name="remove_download_read_only">Dans un emplacement d’importation, en lecture seule : supprimez-le là.</string>
-    <string name="remove_download_not_ours">InterTune n\'a pas créé ce fichier : il reste. Supprimez-le vous-même.</string>
+    <string name="remove_download_not_ours">Le fichier reste : peut-être pas d\'InterTune. Supprimez-le vous-même.</string>
     <string name="queue_held_row_label">revenir au titre en cours</string>
     <string name="stats_found">InterTune vous a fait découvrir %1$s des titres que vous aimez.</string>
     <string name="found_way_radios">Radios</string>
@@ -2701,7 +2716,7 @@
     <string name="together_role_guest">%1$s choisit la musique. Vous pouvez ajouter des titres, et couper le son juste pour vous.</string>
     <string name="together_role_guest_controls">%1$s a la main, et tout le monde peut contrôler la musique.</string>
     <string name="together_control_older">%1$s a une version plus ancienne d\'InterTune : lui seul contrôle la musique.</string>
-    <string name="together_take_back">Reprendre la main</string>
+    <string name="together_take_back">Choisir la musique</string>
     <string name="together_give_control">Donner la main</string>
     <string name="together_give_control_to">Donner la main à %1$s</string>
     <string name="together_control_yours">Vous avez la main : vous choisissez la musique pour tout le monde.</string>
@@ -2819,6 +2834,8 @@
     <string name="no_web_view_title">La page de connexion ne peut pas s\'ouvrir ici</string>
     <string name="no_web_view_body">La connexion se fait sur une page web, et la vue web de ce téléphone ne démarre pas. Mettre à jour Android System WebView ou Chrome depuis le Play Store règle le problème la plupart du temps.</string>
     <string name="no_web_view_store">Ouvrir le Play Store</string>
+    <string name="sign_in_page_stopped_title">La page de connexion s\'est arrêtée</string>
+    <string name="sign_in_page_stopped_body">Android System WebView, qui affiche la page, s\'est arrêté sur ce téléphone. Réessayez, et mettez-le à jour depuis le Play Store si ça recommence.</string>
     <string name="sleep_row_in">Dans</string>
     <string name="sleep_row_at">À</string>
     <string name="sleep_row_end_of">Fin de</string>
@@ -3343,6 +3360,9 @@
     <string name="metrolist_import_failed">Impossible de lire cette sauvegarde</string>
     <string name="restore_is_metrolist">C\'est une sauvegarde de Metrolist. Importez-la pour récupérer vos j\'aime, vos playlists et vos écoutes.</string>
     <string name="err_download_not_on_phone">Ce titre est marqué comme téléchargé, mais son fichier manque ou est incomplet sur ce téléphone. Téléchargez-le à nouveau une fois en ligne.</string>
+    <!-- A damaged download (#327, DamagedDownload): held from translators until his yes on the words, as in values. -->
+    <string name="err_download_damaged" translatable="false">Téléchargement corrompu, impossible de le jouer. Retéléchargez-le.</string>
+    <string name="download_again" translatable="false">Retélécharger</string>
     <!-- The library search when it finds nothing (#200), under "No results found", held from translators. -->
     <string name="library_search_none">Pas dans votre bibliothèque</string>
     <string name="menu_dislike" translatable="false">Je n\'aime pas</string>
@@ -3434,4 +3454,54 @@
     <string name="lyrics_translate_err_song_title" translatable="false">Ce titre n\'a pas été traduit</string>
     <string name="lyrics_translate_err_song_body" translatable="false">L\'IA l\'a refusé, ou sa réponse était illisible. Réessayez, ou choisissez un autre modèle.</string>
     <string name="lyrics_translating" translatable="false">Traduction en cours</string>
+    <!-- YouTube links (Unreleased.YOUTUBE_LINKS): held from translators, French beside the English. -->
+    <string name="copied_link" translatable="false">Lien copié</string>
+    <string name="play_from_time" translatable="false">Lire à partir de %1$s</string>
+    <string name="link_live_video" translatable="false">InterTune ne peut pas lire les vidéos en direct.</string>
+    <string name="link_not_started" translatable="false">Cette vidéo n\'a pas encore commencé.</string>
+    <string name="link_kind_not_opened" translatable="false">InterTune ne peut pas ouvrir ce type de lien.</string>
+    <!-- Podcasts from YouTube Music (Unreleased.PODCASTS): held from translators, French beside the English. -->
+    <string name="podcasts" translatable="false">Podcasts</string>
+    <string name="filter_episodes" translatable="false">Épisodes</string>
+    <string name="podcast_minutes" translatable="false">%1$d min</string>
+    <string name="podcast_hours_minutes" translatable="false">%1$d h %2$d min</string>
+    <string name="podcast_hours" translatable="false">%1$d h</string>
+    <string name="podcast_time_left" translatable="false">Il reste %1$s</string>
+    <string name="podcast_played" translatable="false">Écouté</string>
+    <string name="podcast_mark_played" translatable="false">Marquer comme écouté</string>
+    <string name="podcast_mark_unplayed" translatable="false">Marquer comme non écouté</string>
+    <string name="podcast_go_to" translatable="false">Voir le podcast</string>
+    <string name="podcasts_empty" translatable="false">Les podcasts que vous ajoutez apparaissent ici.</string>
+    <string name="pin_not_for_episode" translatable="false">Pas pour un épisode de podcast</string>
+    <!-- Artists and genres of local files kept whole at "&" and "," (Unreleased.TAGS_KEEP_AMPERSAND): held from translators, French beside the English. -->
+    <string name="tag_names_split" translatable="false">Séparateurs d\'artistes</string>
+    <string name="tag_names_none" translatable="false">Aucun</string>
+    <string name="tag_names_feat" translatable="false">feat. et ft.</string>
+    <string name="tag_names_rescan_note" translatable="false">Vos fichiers sont réanalysés quand vous enregistrez.</string>
+    <string name="tag_names_keep_hint" translatable="false">Pour que %1$s reste un seul artiste, ajoutez-le à la liste « Ne jamais séparer ».</string>
+    <string name="tag_names_keep" translatable="false">Ne jamais séparer</string>
+    <string name="tag_names_keep_empty" translatable="false">Aucun nom pour l\'instant</string>
+    <string name="tag_names_keep_field" translatable="false">Nom de l\'artiste</string>
+    <string name="tag_names_add" translatable="false">Ajouter</string>
+    <string name="tag_names_remove" translatable="false">Retirer %1$s</string>
+    <string name="tag_names_rescan_start" translatable="false">Vos fichiers sont réanalysés avec les nouveaux réglages…</string>
+    <string name="tag_names_search_words" translatable="false">séparateur, esperluette, virgule, feat, séparer les artistes</string>
+    <!-- Smart Shuffle (Unreleased.SMART_SHUFFLE, #379): held from translators until he has approved the words, French beside the English. -->
+    <string name="smart_shuffle" translatable="false">Lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_explain" translatable="false">Appuyez encore une fois sur aléatoire quand une playlist ou un album joue, et des titres qui vont bien avec s\'ajoutent à la file d\'attente. Ils sont marqués, et votre playlist ne change pas.</string>
+    <string name="action_shuffle_smart" translatable="false">Lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_mark" translatable="false">Ajouté par la lecture aléatoire intelligente</string>
+    <string name="smart_shuffle_keep" translatable="false">Ajouter à %1$s</string>
+    <string name="smart_shuffle_kept" translatable="false">Ajouté à %1$s</string>
+    <string name="smart_shuffle_keep_liked" translatable="false">Ajouter aux titres aimés</string>
+    <string name="smart_shuffle_kept_liked" translatable="false">Ajouté aux titres aimés</string>
+    <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
+    <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant. On réessaie au prochain titre.</string>
+    <string name="smart_shuffle_offline" translatable="false">Rien à ajouter tant que vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
+    <!-- Similar songs for your files (Unreleased.NEW_ENGINE, LocalMatchWork): held from translators until he has approved the words, French beside the English. -->
+    <string name="local_files_similar" translatable="false">Titres similaires pour vos fichiers</string>
+    <string name="local_files_similar_description" translatable="false">Cherche le titre et l\'artiste de vos fichiers sur YouTube Music.</string>
+    <string name="local_files_similar_info" translatable="false">Cherche chacun de vos fichiers audio sur YouTube Music, quelques-uns à la fois en Wi-Fi, pour vous proposer des titres comme ceux que vous écoutez. Seuls le titre et l\'artiste d\'un fichier sont envoyés (ou le lien YouTube d\'où il vient), jamais votre compte ni le nom du fichier. Désactivé, rien sur vos fichiers n\'est envoyé.</string>
+    <!-- Local files in the search (Unreleased.LOCAL_FILES_SEARCH): held from translators until he has approved the words, French beside the English. -->
+    <string name="on_this_phone" translatable="false">Sur ce téléphone</string>
 </resources>

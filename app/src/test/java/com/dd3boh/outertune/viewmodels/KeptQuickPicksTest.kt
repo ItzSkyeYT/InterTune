@@ -184,6 +184,24 @@ class KeptQuickPicksTest {
         assertFalse(KeptQuickPicks.swapsNow(shown = a, next = emptyList(), held = true))
         assertTrue(KeptQuickPicks.swapsNow(shown = a, next = listOf("c", "b", "a"), held = false))
     }
+
+    @Test
+    fun `a pull's circle turns while its load runs and until the row it brought is on screen`() {
+        // 8 Dec 2026, his "the spinner spins, goes away and then 5s later the new things appear".
+        val kept = listOf("a", "b", "c")
+        val pulled = listOf("d", "e", "f")
+        // Loading: the circle turns, whatever the grid shows.
+        assertTrue(KeptQuickPicks.circleTurns(loading = true, pulled = true, shown = kept, next = kept))
+        assertTrue(KeptQuickPicks.circleTurns(loading = true, pulled = false, shown = kept, next = kept))
+        // The pulled row is in but still waits for the finger to leave Home: the circle goes on turning.
+        assertTrue(KeptQuickPicks.circleTurns(loading = false, pulled = true, shown = kept, next = pulled))
+        // The pulled row on screen: it stops.
+        assertFalse(KeptQuickPicks.circleTurns(loading = false, pulled = true, shown = pulled, next = pulled))
+        assertFalse(KeptQuickPicks.circleTurns(loading = false, pulled = true, shown = null, next = null))
+        // Nobody pulled: a row waiting for the finger after a start or a rebuild shows no circle, which would claim
+        // work nobody asked for.
+        assertFalse(KeptQuickPicks.circleTurns(loading = false, pulled = false, shown = kept, next = pulled))
+    }
 }
 
 /** Where the screen and the view model hold to it, read from their sources as written. */
@@ -251,8 +269,8 @@ class KeptQuickPicksScreenTest {
         assertTrue(model.contains("fun refresh(force: Boolean = false, localOnly: Boolean = false) {\nif (force) letKeptRowGo()"))
         assertTrue(model.contains("tidyRows()\nletKeptRowGo()\nrefresh()"))
         assertTrue(model.contains("{ lastEngineBuildAt = 0L; refresh(localOnly = quickPicksSource() == QuickPicksSource.ENGINE) }"))
-        // It goes only when that load has finished, so the new row comes in one step.
-        assertTrue(model.contains("if (keptRowGoesAfterLoad) {"))
+        // It goes once that load's row has settled, so the new row comes in one step (HomePullTest has where).
+        assertTrue(model.contains("if (keptRowGoesThisPass) letKeptRowGoNow()"))
         // While held, the screen shows the kept row, and the row the load settled is kept for the next start.
         assertTrue(screen.contains("keptRowHeld && keptFill != null -> keptFill\nsettledFill != null -> settledFill"))
         assertTrue(screen.contains("viewModel.keepForNextStart(settled.shownSource, settled.ids, settled.yt)"))

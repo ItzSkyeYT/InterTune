@@ -50,8 +50,9 @@ val LocalAppBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 val LocalAppBackdropAvailable = staticCompositionLocalOf { false }
 
 /**
- * Liquid glass on where no glass can be drawn (below Android 13): the dock and the mini player
- * float as plain panes, with the glass's shapes and margins (MainActivity's plainDock).
+ * Liquid glass on where no glass can be drawn (below Android 13), or drawn without the glass on any
+ * Android ([LocalGlassPlain]): the dock and the mini player float as plain panes, with the glass's
+ * shapes and margins ([GlassPlaces.plainDock]).
  */
 val LocalPlainDock = staticCompositionLocalOf { false }
 

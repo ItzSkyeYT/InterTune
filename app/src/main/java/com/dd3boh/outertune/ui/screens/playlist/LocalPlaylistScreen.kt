@@ -55,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,6 +134,7 @@ import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.component.AutoResizeText
@@ -929,6 +929,7 @@ fun LocalPlaylistScreen(
                                         playlistId =  playlistWithSongs.first?.playlist?.browseId,
                                         mixPlaylistId = playlistWithSongs.first?.id?.takeIf { Unreleased.AUTOMIX_EDITOR },
                                         songPicked = true,
+                                        smartList = playlistWithSongs.first?.id?.let { SmartShuffle.playlistList(it) }?.takeIf { Unreleased.SMART_SHUFFLE },
                                     ),
                                     origin = PlayOrigin.PLAYLIST,
                                 )
@@ -1106,12 +1107,6 @@ fun LocalPlaylistScreen(
                 }
             )
         }
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-//                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
-                .align(Alignment.BottomCenter)
-        )
     }
     }
 }
@@ -1298,6 +1293,7 @@ fun LocalPlaylistHeader(
                         title = playlist.playlist.name,
                         items = songs.map { it.song.toMediaMetadata() }.toList(),
                         mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                        smartList = SmartShuffle.playlistList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.PLAYLIST,
                 )
@@ -1322,6 +1318,7 @@ fun LocalPlaylistHeader(
                         items = songs.map { it.song.toMediaMetadata() },
                         startShuffled = true,
                         mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                        smartList = SmartShuffle.playlistList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.PLAYLIST,
                 )

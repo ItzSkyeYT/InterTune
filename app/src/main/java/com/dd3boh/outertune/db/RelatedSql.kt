@@ -181,4 +181,34 @@ object RelatedSql {
             MAX(CASE source WHEN 0 THEN 1 ELSE 0 END) + MAX(CASE source WHEN 2 THEN 8 ELSE 0 END) AS sources
         FROM related_song_map WHERE source IN (0, 2) GROUP BY songId, relatedSongId
     """
+
+    /** The newest edge's id, 0 with none: where [SEEDS_AFTER] goes on from (the id only grows: AUTOINCREMENT). */
+    const val EDGE_MARK = "SELECT COALESCE(MAX(id), 0) FROM related_song_map"
+
+    /** The seeds with an edge written after the edge mark was [after]: a list fetched or replaced since. */
+    const val SEEDS_AFTER = "SELECT DISTINCT songId FROM related_song_map WHERE id > :after"
+
+    /**
+     * [ENGINE_EDGES], [ENGINE_EDGES_ALL] and [ENGINE_EDGES_ALL_LISTENBRAINZ] for [seeds] alone, each seed's edges in the
+     * same order: what a kept input (EngineInputKeeper) reads again for the seeds whose lists changed, instead of every
+     * edge. EngineEdgesOfSqlTest holds each to its whole query cut down to the same seeds.
+     */
+    const val ENGINE_EDGES_OF = """
+        SELECT songId, relatedSongId, CASE r.source WHEN 0 THEN 1 WHEN 1 THEN 2 WHEN 2 THEN 8 ELSE 0 END AS sources FROM related_song_map r
+        WHERE r.songId IN (:seeds) AND (r.source = :source
+           OR (r.source = 0 AND NOT EXISTS
+                (SELECT 1 FROM related_song_map c WHERE c.songId = r.songId AND c.source = :source)))
+    """
+
+    const val ENGINE_EDGES_ALL_OF = """
+        SELECT songId, relatedSongId,
+            MAX(CASE source WHEN 0 THEN 1 ELSE 0 END) + MAX(CASE source WHEN 1 THEN 2 ELSE 0 END) AS sources
+        FROM related_song_map WHERE songId IN (:seeds) AND source IN (0, 1) GROUP BY songId, relatedSongId
+    """
+
+    const val ENGINE_EDGES_ALL_LISTENBRAINZ_OF = """
+        SELECT songId, relatedSongId,
+            MAX(CASE source WHEN 0 THEN 1 ELSE 0 END) + MAX(CASE source WHEN 2 THEN 8 ELSE 0 END) AS sources
+        FROM related_song_map WHERE songId IN (:seeds) AND source IN (0, 2) GROUP BY songId, relatedSongId
+    """
 }

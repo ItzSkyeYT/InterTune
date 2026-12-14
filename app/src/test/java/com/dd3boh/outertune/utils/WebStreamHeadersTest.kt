@@ -7,8 +7,13 @@
 package com.dd3boh.outertune.utils
 
 import com.zionhuang.innertube.models.YouTubeClient
+import okhttp3.Call
+import okhttp3.Connection
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
+import okhttp3.Protocol
 import okhttp3.Request
+import okhttp3.Response
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +21,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** Which stream addresses are fetched with a web page's headers. Every address here is made up. */
 class WebStreamHeadersTest {
@@ -75,6 +81,89 @@ class WebStreamHeadersTest {
         assertSame(app, WebStreamHeaders.on(app))
         assertNull(app.header("Origin"))
         assertNull(app.header("User-Agent"))
+    }
+
+    // ---- a song somebody uploaded to YouTube Music (#282) ----
+
+    private val upload = "https://rr1---sn-test.c.youtube.com/videoplayback?expire=1791548840&ip=198.51.100.7&itag=141" +
+        "&mime=audio%2Fmp4&c=WEB_REMIX&pot=TOKEN&cpn=0123456789abcdef"
+    private val cookie = "SID=made-up; SAPISID=made-up/abc"
+
+    @Test
+    fun `an upload's address is fetched as YouTube Music's page fetches it, whichever client it names`() {
+        for (address in listOf(upload, upload.replace("&c=WEB_REMIX", ""))) {
+            val headers = WebStreamHeaders.of(address.toHttpUrl())
+            assertEquals(address, "https://music.youtube.com", headers["Origin"])
+            assertEquals(address, "https://music.youtube.com/", headers["Referer"])
+            assertEquals(address, YouTubeClient.USER_AGENT_WEB, headers["User-Agent"])
+            assertNull("never on the call: see accountCookie", headers["Cookie"])
+        }
+        // A page of YouTube's site that is not a stream gets nothing at all.
+        assertTrue(WebStreamHeaders.of(upload.replace("/videoplayback", "/watch").toHttpUrl()).isEmpty())
+    }
+
+    @Test
+    fun `the account's cookie is for an upload's address and for no other`() {
+        assertEquals(cookie, WebStreamHeaders.cookieFor(upload.toHttpUrl(), cookie))
+        for (other in listOf(
+            address("WEB_REMIX"), address("WEB_EMBEDDED_PLAYER"), address("VISIONOS"), address("WEB_REMIX", host = "example.com"),
+            upload.replace("/videoplayback", "/watch"), upload.replace("https://", "http://"), "https://music.youtube.com/youtubei/v1/player",
+        )) {
+            assertNull(other, WebStreamHeaders.cookieFor(other.toHttpUrl(), cookie))
+        }
+        // Signed out there is none, and one no header can carry is not sent.
+        for (none in listOf(null, "", "   ", "SID=made\nup", "SID=caf\u00e9")) {
+            assertNull(none, WebStreamHeaders.cookieFor(upload.toHttpUrl(), none))
+        }
+    }
+
+    /** One hop of a fetch, as OkHttp hands it to a network interceptor: what is sent on is kept. */
+    private class OneHop(private val asked: Request) : Interceptor.Chain {
+        var sent: Request? = null
+        override fun request(): Request = asked
+        override fun proceed(request: Request): Response {
+            sent = request
+            return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK").build()
+        }
+        override fun connection(): Connection? = null
+        override fun call(): Call = throw UnsupportedOperationException("not asked here")
+        override fun connectTimeoutMillis(): Int = 0
+        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+        override fun readTimeoutMillis(): Int = 0
+        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+        override fun writeTimeoutMillis(): Int = 0
+        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
+    }
+
+    @Test
+    fun `the cookie goes on at each hop by that hop's address, so a redirect elsewhere goes without it`() {
+        val interceptor = WebStreamHeaders.accountCookie { cookie }
+        val toUpload = OneHop(Request.Builder().url(upload).header("Range", "bytes=0-").build())
+        interceptor.intercept(toUpload)
+        assertEquals(cookie, toUpload.sent?.header("Cookie"))
+        assertEquals("bytes=0-", toUpload.sent?.header("Range"))
+        // A redirect's next hop, to a stream host or anywhere else: decided anew, and without it.
+        for (elsewhere in listOf(address("WEB_REMIX"), "https://example.com/videoplayback?itag=141")) {
+            val hop = OneHop(Request.Builder().url(elsewhere).build())
+            interceptor.intercept(hop)
+            assertNull(elsewhere, hop.sent?.header("Cookie"))
+        }
+        val signedOut = OneHop(Request.Builder().url(upload).build())
+        WebStreamHeaders.accountCookie { null }.intercept(signedOut)
+        assertNull(signedOut.sent?.header("Cookie"))
+    }
+
+    @Test
+    fun `the cookie is never put on the call, only by the network interceptor Calls gives an upload's fetch`() {
+        // On the call it would follow a redirect anywhere: OkHttp keeps a call's headers for the next address.
+        val sent = WebStreamHeaders.on(Request.Builder().url(upload).header("Range", "bytes=0-").build())
+        assertNull(sent.header("Cookie"))
+        assertEquals("https://music.youtube.com", sent.header("Origin"))
+        assertEquals("bytes=0-", sent.header("Range"))
+        val calls = code(File(sources, "utils/StreamFamily.kt").readText())
+        assertTrue(calls.contains("addNetworkInterceptor(accountCookie)"))
+        assertTrue(calls.contains("if (StreamCipher.isUploadAddress(request.url.toString())) withAccountCookie(client) else client"))
+        assertFalse("an application interceptor's headers follow a redirect", Regex("""addInterceptor\(\s*accountCookie""").containsMatchIn(calls))
     }
 
     // ---- nothing but the address decides ----

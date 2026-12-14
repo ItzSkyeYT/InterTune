@@ -215,12 +215,21 @@ class RecognitionService : Service() {
         createChannel()
         // The microphone type exists from Android 11. On 10 the two-argument call already takes the
         // types declared in the manifest, so nothing changes there.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
-                (if (consent != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
-            startForeground(NOTIFICATION_ID, notification, types)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    (if (consent != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+                startForeground(NOTIFICATION_ID, notification, types)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException: the app was in the background by the time
+            // the service started (#424, a Galaxy A56 on Android 17, 0.13.1: the app closed).
+            return refused(e, intent)
+        } catch (e: SecurityException) {
+            // From Android 14 the microphone type is refused this way to an app in the background.
+            return refused(e, intent)
         }
         if (consent != null && PhoneAudio.supported) {
             val projection = runCatching {
@@ -245,6 +254,20 @@ class RecognitionService : Service() {
         }
         // Not sticky on purpose. If the system kills this, silently reopening the microphone later
         // without the user asking is exactly the behaviour nobody wants from a listening feature.
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Android would not let the listen come to the front, and without the front the microphone
+     * hears nothing: the listen stops as a stop by hand does, nothing found said about it, and
+     * the app stays open.
+     */
+    private fun refused(e: RuntimeException, intent: Intent?): Int {
+        Log.w(TAG, "Android refused the listen a place in the front (${e.javaClass.simpleName}): it stops")
+        answered = true
+        if (intent?.getBooleanExtra(EXTRA_HEADLESS, false) == true) PhoneAudio.awaitingStart = false
+        engine.stop()
+        stopSelf()
         return START_NOT_STICKY
     }
 

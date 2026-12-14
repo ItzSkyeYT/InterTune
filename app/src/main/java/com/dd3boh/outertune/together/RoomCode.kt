@@ -13,6 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 import com.dd3boh.outertune.utils.AddressBook
+import com.dd3boh.outertune.utils.YouTubeLink
 import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 
@@ -87,6 +88,15 @@ class RoomCode private constructor(val raw: String) {
         /** Whether [link] is a room's invite, in the app's own form or a web one ([webLinks]). */
         fun isInviteLink(link: String, webLinks: List<String> = WEB_LINKS): Boolean =
             (listOf(APP_LINK) + webLinks).any { link.startsWith(it, ignoreCase = true) }
+
+        /**
+         * The invite in [text] whose code reads, as the link handling opens it (MainActivity): the whole text when it is
+         * one, else the first web address in it that is, the way an invite comes pasted or shared with words before it
+         * (together_invite_line's "Join my room on InterTune:"). Null when there is none.
+         */
+        fun inviteIn(text: String, webLinks: List<String> = WEB_LINKS): String? =
+            (sequenceOf(text.trim()) + YouTubeLink.addressesIn(text))
+                .firstOrNull { isInviteLink(it, webLinks) && parse(it, webLinks) != null }
 
         /** What follows the prefix of an invite link, after a # when it has one, up to a slash, a ? or a #. */
         private fun afterPrefix(value: String, webLinks: List<String>): String? {

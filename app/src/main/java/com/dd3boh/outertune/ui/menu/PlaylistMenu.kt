@@ -65,6 +65,7 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.PlaylistListItem
@@ -232,6 +233,7 @@ fun PlaylistMenu(
                         items = list.map { it.toMediaMetadata() },
                         playlistId = playlist.playlist.browseId,
                         mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                        smartList = SmartShuffle.playlistList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.PLAYLIST,
                 )
@@ -251,6 +253,7 @@ fun PlaylistMenu(
                         startShuffled = true,
                         playlistId = playlist.playlist.browseId,
                         mixPlaylistId = playlist.id.takeIf { Unreleased.AUTOMIX_EDITOR },
+                        smartList = SmartShuffle.playlistList(playlist.id).takeIf { Unreleased.SMART_SHUFFLE },
                     ),
                     origin = PlayOrigin.PLAYLIST,
                 )
