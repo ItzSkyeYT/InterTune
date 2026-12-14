@@ -8870,7 +8870,7 @@ class MusicService : MediaLibraryService(),
      * [handedAt] is when the app handed Android this start, if it did (MediaButtonStart.markHanded):
      * Android's time runs from there, not from the process's start.
      */
-    private fun holdForegroundForMediaButton(key: Int?, handedAt: Long?) {
+    private fun holdForegroundForMediaButton(key: Int?, handedAt: Long?, atOnce: Boolean = false) {
         // Already seen to.
         if (mediaButtonPending || foregroundNow()) return
         val hasSong = ::player.isInitialized && player.mediaItemCount > 0
@@ -8890,7 +8890,11 @@ class MusicService : MediaLibraryService(),
         if (MediaButtonStart.tooLateToWait(Build.VERSION.SDK_INT, sinceStart)) {
             Log.i(TAG, "Media button start: ${sinceStart}ms of Android's ${MediaButtonStart.limitMs(Build.VERSION.SDK_INT)}ms already gone, so the foreground is held at once")
         }
-        val held = MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart) && holdForeground()
+        // [atOnce]: the wake-up's alarm. Android 17 refuses the sound to an app in the background whose service is not in the
+        // foreground yet (AudioHardening, level partial). A press on a headset is let through, an alarm is not: the song
+        // was restored and paused again 0.4 s after the alarm (emulator, 14 Dec 2026). From target 37 it takes more: the
+        // alarm's own sound (USAGE_ALARM), which the alarm permission allows.
+        val held = (atOnce || MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart)) && holdForeground()
         mediaButtonOrigin = sinceStart?.let { SystemClock.uptimeMillis() - it }
         ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.MEDIA_BUTTON, sinceStart)
         mediaButtonHandler.postDelayed(mediaButtonGuard, MediaButtonStart.guardDelayMs(Build.VERSION.SDK_INT, held, sinceStart))
@@ -9290,11 +9294,12 @@ class MusicService : MediaLibraryService(),
         // saved queue, the service just stays started (from Android 8, Android stops it once the
         // app is idle). No intent at all is Android bringing the service back after the app's
         // process died, with what the old process still owed it.
-        // The alarm's press of play, which goes on below as any other (WakeUpAlarm.play).
-        if (Unreleased.WAKE_UP && WakeUpAlarm.isWakeUp(intent)) wakeUp()
+        // The alarm's press of play, which goes on below as any other (WakeUpAlarm.play), held in the foreground at once.
+        val wakesUp = Unreleased.WAKE_UP && WakeUpAlarm.isWakeUp(intent)
+        if (wakesUp) wakeUp()
         if (intent == null) settleAfterRestart()
         else if (intent.action == Intent.ACTION_MEDIA_BUTTON && !MediaButtonStart.isPlain(intent))
-            holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))
+            holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags), atOnce = wakesUp)
         // A song tapped on the widget, which plays here without the app (WidgetSongStart).
         else if (intent.action == WidgetSongStart.ACTION) playWidgetSong(intent, flags)
         // media3's own start, or one the service before this one sent as it stopped (#345).

@@ -40,6 +40,16 @@ class WakeUpWiringTest {
     }
 
     @Test
+    fun `the alarm's start is in the foreground before it asks for the sound`() {
+        // Android 17 refuses the sound to a background start whose service is not in the foreground yet.
+        val service = source("playback/MusicService.kt")
+        val start = service.substringAfter("override fun onStartCommand(").substringBefore("return super.onStartCommand")
+        assertTrue("val wakesUp = Unreleased.WAKE_UP && WakeUpAlarm.isWakeUp(intent)" in start)
+        assertTrue("atOnce = wakesUp" in start)
+        assertTrue("(atOnce || MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart)) && holdForeground()" in service)
+    }
+
+    @Test
     fun `the switch goes on only where Android allows the alarm`() {
         val row = source("ui/component/SleepTimer.kt").substringAfter("private fun WakeUpRow()").substringBefore("private fun SwitchRow(")
         assertEquals("two ways on: the tap with the alarm allowed, and the way back from Android's settings", 2, Regex("""onOn\(true\)""").findAll(row).count())
