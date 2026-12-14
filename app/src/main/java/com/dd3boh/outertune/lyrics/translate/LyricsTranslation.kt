@@ -243,7 +243,8 @@ enum class TranslateFailure {
          * for an address of the listener's).
          */
         fun ofConnect(status: Int, provider: TranslateProvider? = null): TranslateFailure = when (status) {
-            401, 403 -> KEY
+            // No key to turn down where none is asked for.
+            401, 403 -> if (provider?.keyless == true) PROVIDER else KEY
             // Google turns a key down with 400.
             400 -> if (provider?.badKeyIs400 == true) KEY else SETUP
             402, 429 -> LIMIT
@@ -255,11 +256,13 @@ enum class TranslateFailure {
         /**
          * The kind for an answer with [status] to a translation, from [provider]. Connect has taken the key by then, so
          * only 401 says the key is wrong, and 403 from any provider but OpenRouter, whose 403 is its moderation flagging
-         * these words. 400, 404 and 422 say the model or the address is wrong. Any other refusal is these lyrics' alone.
+         * these words. 400, 404 and 422 say the model or the address is wrong, and so does a 401 from a provider that needs
+         * no key: the model is free no more (Kilo: "You need to sign in to use this model"). Any other refusal is these
+         * lyrics' alone.
          */
         fun ofTranslation(status: Int, provider: TranslateProvider? = null): TranslateFailure = when (status) {
-            401 -> KEY
-            403 -> if (provider?.flagsWith403 == true) SONG else KEY
+            401 -> if (provider?.keyless == true) SETUP else KEY
+            403 -> if (provider?.flagsWith403 == true) SONG else if (provider?.keyless == true) SETUP else KEY
             400, 404, 422 -> SETUP
             402, 429 -> LIMIT
             408 -> OFFLINE

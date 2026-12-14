@@ -83,6 +83,10 @@ class TranslateClientTest {
         // The words kept in the key's place are never sent as one.
         assertEquals(2, provider.asked.size)
         for (request in provider.asked) assertEquals(null, request.header("Authorization"))
+        // A model that is free no more asks for a sign-in: another model is what helps, and there is no key to blame.
+        val paid = client(Provider { 401 to """{"error":{"code":"PAID_MODEL_AUTH_REQUIRED","message":"You need to sign in to use this model."}}""" })
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.SETUP, 401), paid.translate(kilo.address, TranslateProviders.NO_KEY, body, kilo))
+        assertEquals(TranslateClient.Answer.Failed(TranslateFailure.PROVIDER, 401), paid.models(kilo.address, TranslateProviders.NO_KEY, kilo))
     }
 
     @Test
