@@ -110,6 +110,7 @@ object AddressBook {
 
     /** The names the app has words of its own for (support_discord, support_kofi, support_github, help_discord). */
     const val DISCORD = "Discord"
+    const val INSTAGRAM = "Instagram"
     const val KO_FI = "Ko-fi"
     const val GITHUB_SPONSORS = "GitHub Sponsors"
 
@@ -138,8 +139,9 @@ object AddressBook {
         donorsReadme = listOf("https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/README.md"),
         report = listOf("$SITE/api/report"),
         count = count,
-        // The community server: support, bug reports from people without a GitHub account, releases, crypto gifts.
-        community = listOf(NamedAddress(DISCORD, "https://discord.gg/68jmqhMjXk")),
+        // The community server: support, bug reports from people without a GitHub account, releases, crypto gifts. Then
+        // InterTune's Instagram (13 Dec 2026, his "add everywhere"), shown by its name.
+        community = listOf(NamedAddress(DISCORD, "https://discord.gg/68jmqhMjXk"), NamedAddress(INSTAGRAM, "https://www.instagram.com/intertune.official/")),
         forum = "$GITHUB/discussions",
         code = GITHUB,
         releases = "$GITHUB/releases",
