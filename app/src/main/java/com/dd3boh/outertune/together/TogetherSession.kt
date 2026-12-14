@@ -331,6 +331,8 @@ class TogetherSession(
     private val heard = RoomPresence(MEMBER_TIMEOUT_MS)
     /** What each one said of themselves in their Here: their name and whether they made the room. */
     private val said = mutableMapOf<String, Pair<String, Boolean>>()
+    /** Who has just come in, and who was here before this phone. */
+    private val arrivals = Arrivals()
     /** Whom the owner has answered at once, so a newcomer learns who leads without waiting. */
     private val greeted = mutableSetOf<String>()
     /** Sent out by the owner, or a host that left and handed the room on (handedOn): their messages are not read. */
@@ -815,7 +817,7 @@ class TogetherSession(
     /** The name [key] said in the room, or "Someone" before it is heard. */
     private fun nameOf(key: String): String = said[key]?.first?.ifBlank { null } ?: service.getString(R.string.together_someone)
 
-    /** The host sees a newcomer come in by the name they chose, and InterTune's developer as such ([dev], DevBadge). */
+    /** The line for a newcomer, by the name they chose, and InterTune's developer as such ([dev], DevBadge). */
     private fun joinedLine(name: String, dev: Boolean) {
         val who = name.ifBlank { service.getString(R.string.together_someone) }
         Toaster.show(service, service.getString(if (dev) R.string.together_dev_joined else R.string.together_someone_joined, who))
@@ -1018,16 +1020,18 @@ class TogetherSession(
         heard[from] = now
         heard.dropQuiet(now)
         handOn.heard(from, now)
+        arrivals.heard(now)
         if (message is TogetherMessage.Here) {
             val newcomer = from !in said
             said[from] = message.name to message.owner
             handOn.said(from, message.takesRoom)
-            // The host sees each newcomer come in, by the name they chose (his word of 21 Nov 2026: no sign on the S25U
-            // that the Pixel was joining). Once: a guest heard again after a while away comes in again.
+            // Everyone in the room sees each newcomer come in, by the name they chose (the host since his word of 21 Nov
+            // 2026: no sign on the S25U that the Pixel was joining; the guests since 14 Dec). Not those who were there
+            // before this phone (Arrivals). Once: a guest heard again after a while away comes in again.
             // InterTune's developer's phone, by the proof in its Here (DevBadge): checked off the main thread, once a proof;
-            // the host's line for a newcomer waits for the check to name him so. No line while the room is locked: the only
+            // the line for a newcomer waits for the check to name him so. No line while the room is locked: the only
             // ones let in then are its own, back after the move (RoomLock).
-            val joined = owner && newcomer && !message.owner && !roomLock.locked
+            val joined = newcomer && !message.owner && !roomLock.locked && arrivals.isNew(now, host = owner)
             val proof = message.dev
             if (devs.due(from, proof) && proof != null) {
                 scope.launch {

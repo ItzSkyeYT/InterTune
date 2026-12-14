@@ -259,8 +259,8 @@ class RoomLockTest {
         assertTrue(moved, "if (inRoom) inControl(from)" in moved)
         assertTrue(moved, "if (Unreleased.ROOM_LOCK && message.locked) heardLock(true, now)" in moved)
         // Coming back under the new code, they are not announced to the host as newcomers: nobody new gets in while locked.
-        // The host's line for a newcomer, the developer's included, waits on the badge's check (joinedLine).
-        assertTrue(event, "val joined = owner && newcomer && !message.owner && !roomLock.locked" in event)
+        // The line for a newcomer, the developer's included, waits on the badge's check (joinedLine).
+        assertTrue(event, "val joined = newcomer && !message.owner && !roomLock.locked" in event)
         assertFalse(event, "R.string.together_someone_joined" in event)
         assertTrue("private fun ledIn(): Boolean = Unreleased.ROOM_LOCK && ownerKey == null && joiningNow && answeredAt == 0L" in session)
     }
