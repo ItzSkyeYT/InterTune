@@ -3,6 +3,7 @@ package com.dd3boh.outertune.lyrics
 import android.content.Context
 import org.akanework.gramophone.logic.utils.LrcUtils
 import org.akanework.gramophone.logic.utils.LrcUtils.loadAndParseLyricsFile
+import org.akanework.gramophone.logic.utils.LrcUtils.parseLyrics
 import org.akanework.gramophone.logic.utils.SemanticLyrics
 import java.io.File
 
@@ -23,12 +24,14 @@ object LocalLyricsProvider : LyricsProvider {
         throw NotImplementedError()
     }
 
+    /** The lyrics of the song at [path]: a lyrics file beside it, or else the ones in its own tags (#449). */
     fun getLyricsNew(
         path: String,
         parserOptions: LrcUtils.LrcParserOptions
     ): SemanticLyrics? {
         // TODO: audiomimetype
         return loadAndParseLyricsFile(File(path), null, parserOptions)
+            ?: TagLyrics.read(path)?.let { parseLyrics(it, null, parserOptions, null) }
     }
 
 }
