@@ -3743,4 +3743,16 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="update_first_was_album" translatable="false">It was on an album page.</string>
     <string name="update_first_was_artist" translatable="false">It was on an artist page.</string>
     <string name="update_first_was_playlist" translatable="false">It was on a playlist page.</string>
+    <!-- Wake up to music (#435): its row and time in the sleep timer's sheet, the ask for Android's alarms, and the note when the music couldn't start. -->
+    <string name="wake_up">Wake up to music</string>
+    <string name="wake_up_at">Music starts at</string>
+    <string name="wake_up_again_at">Music again at %1$s</string>
+    <string name="wake_ask_title">Let InterTune set alarms</string>
+    <string name="wake_ask_body">To start your music at %1$s while the phone sleeps, InterTune needs Alarms &amp; reminders turned on in Android\'s settings.</string>
+    <string name="wake_ask_open">Open settings</string>
+    <string name="wake_failed_title">Your music couldn\'t start</string>
+    <string name="wake_failed_no_internet">There was no internet at %1$s.</string>
+    <string name="wake_failed_nothing">There was nothing in the queue to play.</string>
+    <string name="wake_failed_other">It was set for %1$s. Open InterTune and press play.</string>
+    <string name="wake_failed_alarms">Android doesn\'t let InterTune set alarms. Turn on Alarms &amp; reminders for it in Android\'s settings.</string>
 </resources>

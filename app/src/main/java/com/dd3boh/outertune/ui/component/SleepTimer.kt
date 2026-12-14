@@ -9,6 +9,9 @@
 
 package com.dd3boh.outertune.ui.component
 
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreTime
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -58,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,7 +83,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.dd3boh.outertune.R
@@ -88,10 +95,15 @@ import com.dd3boh.outertune.constants.SleepTimerDefaults
 import com.dd3boh.outertune.constants.SleepTimerFadeDurationKey
 import com.dd3boh.outertune.constants.SleepTimerFadeKey
 import com.dd3boh.outertune.constants.SleepTimerSongFinishKey
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.constants.WakeUpKey
+import com.dd3boh.outertune.constants.WakeUpTimeKey
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.playback.ScheduledSleep
 import com.dd3boh.outertune.playback.SleepEnd
 import com.dd3boh.outertune.playback.SleepTimer
+import com.dd3boh.outertune.playback.WakeUp
+import com.dd3boh.outertune.playback.WakeUpAlarm
 import com.dd3boh.outertune.ui.dialog.TimeOfDayDialog
 import com.dd3boh.outertune.ui.dialog.formatTimeOfDay
 import com.dd3boh.outertune.ui.utils.LocalLandscape
@@ -481,6 +493,18 @@ private fun RunningTimer(status: SleepTimer.Status, timer: SleepTimer, onEndOfSo
                 textAlign = TextAlign.Center,
             )
         }
+        if (Unreleased.WAKE_UP) {
+            val (wakeUp, _) = rememberPreference(WakeUpKey, false)
+            val (wakeTime, _) = rememberPreference(WakeUpTimeKey, WakeUp.DEFAULT_TIME)
+            if (wakeUp && WakeUpAlarm.allowed(context)) {
+                Text(
+                    text = stringResource(R.string.wake_up_again_at, formatTimeOfDay(context, WakeUp.timeOf(wakeTime))),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.secondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -540,6 +564,7 @@ private fun SleepSwitches(letFinishApplies: Boolean) {
                 )
             }
         }
+        if (Unreleased.WAKE_UP) WakeUpRow()
     }
 
     if (showStart) {
@@ -550,6 +575,92 @@ private fun SleepSwitches(letFinishApplies: Boolean) {
             onConfirm = {
                 showStart = false
                 onStart(it)
+            },
+        )
+    }
+}
+
+/**
+ * Wake up to music (playback/WakeUp, #435): its switch and, as in Every night above, its time as a button of its own.
+ * The alarm it needs is Android's to allow from Android 12: without that the switch stays off until the person has been
+ * to the settings page the dialog opens, and turns on as they come back.
+ */
+@Composable
+private fun WakeUpRow() {
+    val context = LocalContext.current
+    val (on, onOn) = rememberPreference(WakeUpKey, false)
+    val (storedTime, onTime) = rememberPreference(WakeUpTimeKey, WakeUp.DEFAULT_TIME)
+    val time = WakeUp.timeOf(storedTime)
+    var showTime by remember { mutableStateOf(false) }
+    var ask by remember { mutableStateOf(false) }
+    var sentToSettings by rememberSaveable { mutableStateOf(false) }
+
+    LifecycleResumeEffect(Unit) {
+        if (sentToSettings) {
+            sentToSettings = false
+            if (WakeUpAlarm.allowed(context)) onOn(true)
+        }
+        onPauseOrDispose { }
+    }
+
+    SwitchRow(
+        // Turned off in Android's settings since: the row says what will happen, which is nothing.
+        checked = on && WakeUpAlarm.allowed(context),
+        onChange = {
+            when {
+                !it -> onOn(false)
+                WakeUpAlarm.allowed(context) -> {
+                    onOn(true)
+                    // Only a notification can say that the music could not start (WakeUpNotice).
+                    NotificationAsk.atUse()
+                }
+                else -> ask = true
+            }
+        },
+    ) {
+        Text(stringResource(R.string.wake_up), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.width(SPACE_WIDTH))
+        Text("·", style = MaterialTheme.typography.bodyLarge)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = stringResource(R.string.wake_up_at)) { showTime = true }
+                .heightIn(min = 40.dp)
+                .padding(horizontal = SPACE_WIDTH),
+        ) {
+            Text(
+                text = formatTimeOfDay(context, time),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+
+    if (showTime) {
+        TimeOfDayDialog(
+            title = stringResource(R.string.wake_up_at),
+            minuteOfDay = time,
+            onDismiss = { showTime = false },
+            onConfirm = {
+                showTime = false
+                onTime(it)
+            },
+        )
+    }
+    if (ask && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        AlertDialog(
+            onDismissRequest = { ask = false },
+            title = { Text(stringResource(R.string.wake_ask_title)) },
+            text = { Text(stringResource(R.string.wake_ask_body, formatTimeOfDay(context, time))) },
+            dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    ask = false
+                    sentToSettings = runCatching {
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
+                    }.isSuccess
+                }) { Text(stringResource(R.string.wake_ask_open)) }
             },
         )
     }
