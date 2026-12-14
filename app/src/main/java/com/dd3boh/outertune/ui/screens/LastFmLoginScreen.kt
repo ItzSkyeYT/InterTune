@@ -30,6 +30,7 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.LocalScrobbler
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.NoWebViewNote
+import com.dd3boh.outertune.ui.utils.WebPages
 import com.dd3boh.outertune.utils.ErrorText
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.LastFmEnd
@@ -129,56 +130,59 @@ fun LastFmLoginScreen(
             })
         }
     } else if (url != null) key(attempt) {
-        AndroidView(
-            modifier = Modifier
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    // Before Android 13 the first WebView of the process puts the app's words back
-                    // in the phone's language.
-                    AppLanguage.afterWebView(context)
-                    webViewClient = object : WebViewClient() {
-                        // last.fm's page loads last.fm alone: its ad networks were counted as
-                        // InterTune's trackers (PageFilter, 22 Nov 2026).
-                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                            PageFilter.forLastFm(request)
+        // Under Liquid glass a web page drawn into a layer ends the app (WebPages).
+        WebPages.Page {
+            AndroidView(
+                modifier = Modifier
+                    .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                    .fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        // Before Android 13 the first WebView of the process puts the app's words back
+                        // in the phone's language.
+                        AppLanguage.afterWebView(context)
+                        webViewClient = object : WebViewClient() {
+                            // last.fm's page loads last.fm alone: its ad networks were counted as
+                            // InterTune's trackers (PageFilter, 22 Nov 2026).
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                                PageFilter.forLastFm(request)
 
-                        @RequiresApi(Build.VERSION_CODES.O)
-                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
-                            WebViewCheck.signInPageGone(view) { pageStopped = true }
+                            @RequiresApi(Build.VERSION_CODES.O)
+                            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                                WebViewCheck.signInPageGone(view) { pageStopped = true }
 
-                        override fun onPageFinished(view: WebView, pageUrl: String?) {
-                            if (finishing) return
-                            val t = token ?: return
-                            // Do not try to read approval out of the URL. Last.fm shows "Application
-                            // authenticated" on the same /api/auth address rather than redirecting,
-                            // so watching for a redirect waits forever and the screen just sits
-                            // there.
-                            //
-                            // Ask instead. auth.getSession answers with a session once the user has
-                            // approved and an error until then, so attempting it on each page load
-                            // costs one cheap request and needs no guesswork. An unapproved token is
-                            // not consumed by the attempt, so retrying is safe.
-                            scope.launch {
-                                scrobbler.completeLogin(t)
-                                    .onSuccess {
-                                        finishing = true
-                                        navController.navigateUp()
-                                    }
+                            override fun onPageFinished(view: WebView, pageUrl: String?) {
+                                if (finishing) return
+                                val t = token ?: return
+                                // Do not try to read approval out of the URL. Last.fm shows "Application
+                                // authenticated" on the same /api/auth address rather than redirecting,
+                                // so watching for a redirect waits forever and the screen just sits
+                                // there.
+                                //
+                                // Ask instead. auth.getSession answers with a session once the user has
+                                // approved and an error until then, so attempting it on each page load
+                                // costs one cheap request and needs no guesswork. An unapproved token is
+                                // not consumed by the attempt, so retrying is safe.
+                                scope.launch {
+                                    scrobbler.completeLogin(t)
+                                        .onSuccess {
+                                            finishing = true
+                                            navController.navigateUp()
+                                        }
+                                }
                             }
                         }
+                        settings.apply {
+                            javaScriptEnabled = true
+                            setSupportZoom(true)
+                            builtInZoomControls = true
+                            displayZoomControls = false
+                        }
+                        loadUrl(url)
                     }
-                    settings.apply {
-                        javaScriptEnabled = true
-                        setSupportZoom(true)
-                        builtInZoomControls = true
-                        displayZoomControls = false
-                    }
-                    loadUrl(url)
                 }
-            }
-        )
+            )
+        }
     }
 
     // Drawn after the branch rather than inside it. The three states here are an error, a blank
