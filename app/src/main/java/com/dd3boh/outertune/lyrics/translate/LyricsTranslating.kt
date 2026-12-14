@@ -204,7 +204,9 @@ class LyricsTranslating : ViewModel() {
         val language = LyricsTranslation.languageName(ask.setup.language)
         val translated = LinkedHashMap<String, String>()
         for (part in LyricsTranslation.asks(ask.asked)) {
-            val body = LyricsTranslation.body(ask.setup.model, part, language, ask.title, ask.artist)
+            val body = LyricsTranslation.body(
+                ask.setup.model, part, language, ask.title, ask.artist, noThinking = ask.setup.preset?.noThinking == true,
+            )
             when (val answer = LyricsTranslate.client.translate(ask.setup.address, secret, body, ask.setup.preset)) {
                 // Under half the lines answered: the model did not do what it was asked, for these lyrics.
                 is TranslateClient.Answer.Ok -> translated += LyricsTranslation.read(answer.value, part)

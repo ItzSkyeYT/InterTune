@@ -68,6 +68,17 @@ class LyricsTranslationReadTest {
     }
 
     @Test
+    fun `the line written again before its translation, with an arrow between, is left out`() {
+        val lines = listOf("Canta y no llores", "A -> B", "Uno")
+        assertEquals(
+            mapOf("Canta y no llores" to "Chante et ne pleure pas", "A -> B" to "De A à B", "Uno" to "Un → deux"),
+            LyricsTranslation.read("1: canta y no llores → Chante et ne pleure pas\n2: De A à B\n3: Un → deux", lines),
+        )
+        // The line, an arrow and the line again is the line given back as it was.
+        assertEquals(mapOf("Uno" to "Un"), LyricsTranslation.read("1: Canta y no llores => Canta y no llores\n3: Uno -> Un", lines))
+    }
+
+    @Test
     fun `quotation marks the line had are kept`() {
         val quoted = listOf("\"Hello\" she said", "Bye")
         assertEquals(mapOf("\"Hello\" she said" to "\"Salut\" dit-elle"), LyricsTranslation.read("1: \"Salut\" dit-elle\n2: Bye", quoted))

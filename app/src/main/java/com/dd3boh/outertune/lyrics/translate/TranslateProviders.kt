@@ -27,6 +27,9 @@ import java.util.Locale
  *   page): those lyrics' alone, where a 403 from the others is the key's.
  * @param keyless it answers with no key, for its free models alone (Kilo's): the dialog asks for none, lists only those
  *   ([TranslateProviders.freeModel]) and says that they may keep what they are sent.
+ * @param noThinking its models are asked not to think before they answer. Kilo's free ones took 40 to 85 s over 24 lines, nine
+ *   tenths of it thinking, so a song was well under way before its words were there. The quick one takes 2 to 3 s without, a
+ *   little rougher (14 Dec 2026, experiments/features/lyrics-translate/kilo_speed.py); the others are a tap away in the list.
  * @param suggested the model picked after Connect, the first of these the provider lists: quick, cheap ones that
  *   translate well. Any other is a tap away in the list.
  */
@@ -39,6 +42,7 @@ data class TranslateProvider(
     val badKeyIs400: Boolean = false,
     val flagsWith403: Boolean = false,
     val keyless: Boolean = false,
+    val noThinking: Boolean = false,
     val suggested: List<String> = emptyList(),
 )
 
@@ -106,7 +110,9 @@ object TranslateProviders {
             address = "https://ai-gateway.kilo.ai/api/v1",
             keyPage = "https://kilo.ai/gateway",
             keyless = true,
-            suggested = listOf("kilo-auto/free"),
+            noThinking = true,
+            // The router last: it thinks whatever it is asked, 75 s for 24 lines.
+            suggested = listOf("nvidia/nemotron-3.5-lightning:free", "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "kilo-auto/free"),
         ),
     )
 

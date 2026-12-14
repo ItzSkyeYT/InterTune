@@ -14,6 +14,7 @@ import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import com.dd3boh.outertune.db.entities.LyricsEntity.Companion.isNoLyrics
 import org.akanework.gramophone.logic.utils.SemanticLyrics
@@ -94,9 +95,10 @@ object LyricsTranslation {
 
     /**
      * The request's body: [model], and the messages that ask for [lines] in [language] (its English name), with the
-     * song's [title] and [artist] when they are known, which tell the model what the words are about.
+     * song's [title] and [artist] when they are known, which tell the model what the words are about. [noThinking] for a
+     * provider whose models are asked to answer straight away (TranslateProvider.noThinking).
      */
-    fun body(model: String, lines: List<String>, language: String, title: String?, artist: String?): String {
+    fun body(model: String, lines: List<String>, language: String, title: String?, artist: String?, noThinking: Boolean = false): String {
         val song = when {
             !title.isNullOrBlank() && !artist.isNullOrBlank() -> "Song: \"${title.trim()}\" by ${artist.trim()}\n\n"
             !title.isNullOrBlank() -> "Song: \"${title.trim()}\"\n\n"
@@ -105,10 +107,12 @@ object LyricsTranslation {
         val numbered = lines.mapIndexed { i, line -> "${i + 1}: $line" }.joinToString("\n")
         return buildJsonObject {
             put("model", model)
+            // OpenRouter's way to say it, which Kilo's gateway takes and hands to the model.
+            if (noThinking) putJsonObject("reasoning") { put("enabled", false) }
             putJsonArray("messages") {
                 addJsonObject {
                     put("role", "system")
-                    put("content", instructions(language))
+                    put("content", instructions(language, noThinking))
                 }
                 addJsonObject {
                     put("role", "user")
@@ -118,11 +122,16 @@ object LyricsTranslation {
         }.toString()
     }
 
-    private fun instructions(language: String) =
+    /**
+     * A model that thinks would put a line already in [language] in other words, and is told not to. One that doesn't ([quick])
+     * takes that for leave to hand the first lines back as they are: 12 of 262 lines of old songs, and none of 54 without the
+     * sentence (14 Dec 2026, kilo_wording2.py). It gives a line already in the language back by itself.
+     */
+    private fun instructions(language: String, quick: Boolean) =
         "You translate song lyrics into $language. Each line you are given starts with its number. Answer with one " +
             "line for each, in the same order: its number, a colon, then its translation. Write nothing else. Keep " +
-            "each line's meaning and feeling, in the words a person would sing or say in $language. A line that is " +
-            "already in $language comes back as it is."
+            "each line's meaning and feeling, in the words a person would sing or say in $language." +
+            if (quick) "" else " A line that is already in $language comes back as it is."
 
     /**
      * What the model wrote, from a chat completion's answer [json]; null when the answer has none. A model that turns
@@ -164,10 +173,19 @@ object LyricsTranslation {
         val out = LinkedHashMap<String, String>()
         for ((number, said) in answered) {
             val line = asked[number - 1]
-            val translation = unquoted(said, line).trim()
+            val translation = unquoted(afterArrow(said, line), line).trim()
             if (translation.isNotEmpty() && !same(line, translation)) out[line] = translation
         }
         return out
+    }
+
+    /** [said] without the line itself before it, as a quick model writes one now and then: "the line → its translation". */
+    private fun afterArrow(said: String, line: String): String {
+        for (arrow in listOf("→", "->", "=>")) {
+            val at = said.indexOf(arrow)
+            if (at > 0 && arrow !in line && same(said.substring(0, at), line)) return said.substring(at + arrow.length).trim()
+        }
+        return said
     }
 
     /** [said] without the quotation marks a model put round it, when the line it translates had none. */

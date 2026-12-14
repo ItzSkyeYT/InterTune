@@ -71,6 +71,20 @@ class LyricsTranslationAskTest {
     }
 
     @Test
+    fun `a provider whose models are to answer straight away is told so, and its model isn't given leave to hand lines back`() {
+        val body = LyricsTranslation.body("quick/model", listOf("Uno", "Dos"), "French", null, null, noThinking = true)
+        val json = Json.parseToJsonElement(body) as JsonObject
+        assertEquals(setOf("model", "reasoning", "messages"), json.keys)
+        assertEquals("""{"enabled":false}""", json["reasoning"].toString())
+        fun system(body: String) = (((Json.parseToJsonElement(body) as JsonObject)["messages"] as JsonArray)[0] as JsonObject)["content"]!!.jsonPrimitive.content
+        val asked = system(body)
+        assertFalse(asked, "comes back as it is" in asked)
+        assertTrue(asked, "into French" in asked && "Write nothing else" in asked)
+        // The others think, or not, as they always did, and are told about a line already in the language.
+        assertTrue("comes back as it is" in system(LyricsTranslation.body("m", listOf("Uno"), "French", null, null)))
+    }
+
+    @Test
     fun `without a title the lines go alone`() {
         val body = LyricsTranslation.body("m", listOf("Uno"), "English", null, "Someone")
         val user = ((Json.parseToJsonElement(body) as JsonObject)["messages"] as JsonArray)[1] as JsonObject

@@ -46,6 +46,17 @@ class TranslateProvidersTest {
     }
 
     @Test
+    fun `Kilo's free models answer straight away, and the quick one is picked before the router that thinks`() {
+        assertEquals(listOf("kilo"), TranslateProviders.PRESETS.filter { it.noThinking }.map { it.id })
+        val kilo = TranslateProviders.byId("kilo")!!
+        assertTrue(kilo.suggested.toString(), kilo.suggested.all { TranslateProviders.freeModel(it) })
+        val listed = listOf("kilo-auto/free", "meta/muse-ember-1.1:free", "nvidia/nemotron-3.5-lightning:free")
+        assertEquals("nvidia/nemotron-3.5-lightning:free", TranslateProviders.suggestedModel(kilo, listed))
+        // Its list changes: without the quick ones, the router.
+        assertEquals("kilo-auto/free", TranslateProviders.suggestedModel(kilo, listed.dropLast(1)))
+    }
+
+    @Test
     fun `after Connect a model is picked for you, the first suggested one the provider lists`() {
         for (preset in TranslateProviders.PRESETS) assertTrue(preset.id, preset.suggested.isNotEmpty())
         val openRouter = TranslateProviders.byId("openrouter")!!
