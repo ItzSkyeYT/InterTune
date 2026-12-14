@@ -7474,6 +7474,9 @@ class MusicService : MediaLibraryService(),
                 if (started) {
                     Log.i(TAG, "WAKE-UP: the music plays, ${System.currentTimeMillis() - due} ms after the alarm")
                     wakeFade.rise { playingNow.value }
+                    // Broken off by itself in its first minute, the next song refused, say (emulator, 14 Dec 2026), with
+                    // whoever it is for maybe still asleep. A pause by hand leaves no error, and is left alone.
+                    if (player.playerError != null && !musicWithin(WakeUp.OFFLINE_AFTER_MS) && wakeFromThePhone()) wakeFade.rise { playingNow.value }
                 }
             } finally {
                 // The service stopped before any music came: nobody else is left to say so.

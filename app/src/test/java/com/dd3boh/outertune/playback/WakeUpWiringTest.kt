@@ -55,6 +55,8 @@ class WakeUpWiringTest {
         val tries = Regex("""started = wakeFromThePhone\(\)""").findAll(wake).map { it.range.first }.toList()
         assertEquals(2, tries.size)
         assertTrue(tries.last() < wake.indexOf("                    tell()"))
+        // And when the music breaks off in its first minute, but never after a pause by hand, which leaves no error.
+        assertTrue("if (player.playerError != null && !musicWithin(WakeUp.OFFLINE_AFTER_MS) && wakeFromThePhone())" in wake)
         // The same question the Offline tab and the radio ask: a local file, a download, or a whole copy in a cache.
         assertTrue("playsOffline(it)" in source("playback/MusicService.kt").substringAfter("private suspend fun wakeFromThePhone()"))
     }
