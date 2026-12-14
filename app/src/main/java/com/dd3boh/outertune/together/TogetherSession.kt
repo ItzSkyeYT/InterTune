@@ -42,6 +42,7 @@ import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.RoomAsks
 import com.dd3boh.outertune.playback.Varispeed
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.utils.canDraw
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.ReportTrail
 import com.dd3boh.outertune.utils.Throttle
@@ -57,6 +58,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -1230,9 +1232,9 @@ class TogetherSession(
                 closed(R.string.together_closed)
                 return
             }
-            // Someone's reaction, shown for a moment with their name (RoomReactions). Without the flag it is dropped, as a
-            // build before reactions drops a word it does not know.
-            is TogetherMessage.React -> if (Unreleased.ROOM_REACTIONS) reacted(message.reaction, from, now)
+            // Someone's emojis, for the moment (RoomReactions). Without the flag they are dropped, as a build before
+            // reactions drops a word it does not know.
+            is TogetherMessage.React -> if (Unreleased.ROOM_REACTIONS) reacted(message.emojis, from, now)
             is TogetherMessage.Here, TogetherMessage.Bye -> Unit
         }
         // The room answered: a live word from whoever made it or whoever leads it. Only then is a guest that joined now
@@ -1884,35 +1886,35 @@ class TogetherSession(
     }
 
     /**
-     * The room's reactions (Unreleased.ROOM_REACTIONS): what shows now, the oldest first, and whether this phone has sent
-     * its most for now, for the room's sheet and the player's cover (RoomReactions).
+     * The room's reactions (Unreleased.ROOM_REACTIONS): what flies up the room's screen, and the pills on the player's
+     * cover (RoomReactions).
      */
     private val reactions = RoomReactions()
+    val risingReactions: SharedFlow<RoomReactions.Rising> get() = reactions.rising
     val shownReactions: StateFlow<List<RoomReactions.Shown>> get() = reactions.shown
-    val reactionsResting: StateFlow<Boolean> get() = reactions.resting
     private var reactionTicks: Job? = null
 
-    /** This phone's [reaction]: to everyone in the room, and shown here at once, unless it has sent its most for now. */
-    fun react(reaction: Reaction) {
+    /** This phone's [emoji]: here at once, and to everyone in the room with the next word. */
+    fun react(emoji: String) {
         if (!Unreleased.ROOM_REACTIONS) return
-        if (reactions.send(reaction, System.currentTimeMillis())) send(TogetherMessage.React(reaction))
-        tickReactions()
+        if (reactions.tap(emoji, System.currentTimeMillis())) tickReactions()
     }
 
-    /** [reaction] from the phone with key [from]: shown with the name it said, unless it has sent its most for now. */
-    private fun reacted(reaction: Reaction, from: String, now: Long) {
+    /** [emojis] from the phone with key [from], by the name it said: those this phone has a picture for. */
+    private fun reacted(emojis: List<String>, from: String, now: Long) {
         reactions.keepOnly(heard.keys)
-        if (reactions.heard(reaction, from, nameOf(from), now)) tickReactions()
+        if (reactions.heard(emojis.filter(::canDraw), from, nameOf(from), now) > 0) tickReactions()
     }
 
-    /** Each reaction goes once it has shown its time, and this phone's buttons come back once it may send again. */
+    /** What was tapped goes out when it is time, and each pill goes once it has shown its time. */
     private fun tickReactions() {
         reactionTicks?.cancel()
         reactionTicks = scope.launch {
             while (isActive) {
                 val now = System.currentTimeMillis()
                 reactions.tick(now)
-                val next = reactions.nextTickAt(now) ?: break
+                reactions.due(now)?.let { send(TogetherMessage.React(it)) }
+                val next = reactions.nextAt(now) ?: break
                 delay((next - now).coerceAtLeast(1L))
             }
         }

@@ -924,6 +924,9 @@ val TogetherRelaysKey = stringPreferencesKey("togetherRelays")
 /** The name the others in a room see; empty or unset means the phone's own name. */
 val TogetherNameKey = stringPreferencesKey("togetherName")
 
+/** The emojis the person added to tap in a room, with a space between them (RoomEmojis). */
+val RoomEmojisKey = stringPreferencesKey("roomEmojis")
+
 /** How rooms work has opened by itself once, the first time this phone was in a room (RoomTourOnFirstRoom). */
 val TogetherTourSeenKey = booleanPreferencesKey("togetherTourSeen")
 

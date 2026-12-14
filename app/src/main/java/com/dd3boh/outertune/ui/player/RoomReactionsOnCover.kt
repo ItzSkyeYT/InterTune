@@ -62,19 +62,23 @@ import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.Unreleased
-import com.dd3boh.outertune.together.Reaction
+import com.dd3boh.outertune.constants.RoomEmojisKey
+import com.dd3boh.outertune.together.RoomEmojis
 import com.dd3boh.outertune.together.RoomReactions
+import com.dd3boh.outertune.utils.canDraw
+import com.dd3boh.outertune.utils.rememberPreference
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
- * A room's reactions over the player's cover while this phone is in a room with others (Unreleased.ROOM_REACTIONS; his
- * "Yes, for 0.14": light, easy to ignore, never in the way). Each one sent lately rises in at the cover's bottom end
- * corner with who sent it, and goes after a moment (RoomReactions); the small button in that corner opens the five, in
- * one pane with it, to send one. Drawn over the cover, inside its square, as RoomVersionTag is, so that nothing of the
- * player moves or changes size. [shownId] is the song whose cover it is on: only the player's own song's, as the swipe
- * strip draws its neighbours' covers too. A cover too small for the five shows the reactions alone (the room's sheet has
- * the five), and one too small for those shows nothing.
+ * A room's emojis over the player's cover while this phone is in a room with others (Unreleased.ROOM_REACTIONS): light, easy
+ * to ignore, never in the way. Whoever tapped lately has a pill at the cover's bottom end corner, with their newest, and it
+ * goes after a moment (RoomReactions); the small button in that corner opens the emojis, in one pane with it. Up the whole
+ * screen they fly in the room's sheet alone (RisingReactions). Drawn over the cover, inside its square, as RoomVersionTag is,
+ * so that nothing of the player moves or changes size. [shownId] is the song whose cover it is on: only the player's own
+ * song's, as the swipe strip draws its neighbours' covers too. A cover too small for everyone's emojis shows the pills alone
+ * (the room's sheet has them all), and one too small for those shows nothing.
  */
 @Composable
 fun RoomReactionsOnCover(shownId: String?, modifier: Modifier = Modifier) {
@@ -87,12 +91,17 @@ fun RoomReactionsOnCover(shownId: String?, modifier: Modifier = Modifier) {
     val withOthers by remember(status) { derivedStateOf { status.value.others > 0 } }
     if (!withOthers || shownId == null || shownId != playing?.id) return
     val shown by room.shownReactions.collectAsState()
-    val resting by room.reactionsResting.collectAsState()
+    val everyones = remember { RoomEmojis.EVERYONES.filter(::canDraw) }
+    val stored by rememberPreference(RoomEmojisKey, "")
     var open by remember(room) { mutableStateOf(false) }
     val pillHeight = lineHeightOf(MaterialTheme.typography.labelMedium) + 12.dp
     BoxWithConstraints(modifier.padding(CoverInset), contentAlignment = Alignment.BottomEnd) {
-        // The five and the button in one row: smaller slots on a smaller cover, none on one too small for them.
-        val slot = listOf(BigSlot, SmallSlot).firstOrNull { it * (Reaction.entries.size + 1) <= maxWidth }
+        // Everyone's and the button in one row, and as many of one's own as still fit: smaller slots on a smaller cover, none
+        // on one too small for them.
+        val slot = listOf(BigSlot, SmallSlot).firstOrNull { it * (everyones.size + 1) <= maxWidth }
+        val emojis = if (slot == null) emptyList() else remember(stored, slot, maxWidth) {
+            everyones + RoomEmojis.own(stored).filter(::canDraw).takeLast(((maxWidth / slot).toInt() - 1 - everyones.size).coerceAtLeast(0))
+        }
         val bar = if (slot != null) slot + BarGap else 0.dp
         // As many reactions as fit above it, up to the most that show at once.
         val rows = ((maxHeight - bar) / (pillHeight + PillGap)).toInt().coerceAtMost(RoomReactions.SHOWN_AT_ONCE)
@@ -101,26 +110,32 @@ fun RoomReactionsOnCover(shownId: String?, modifier: Modifier = Modifier) {
             if (rows > 0) {
                 val you = stringResource(R.string.together_you)
                 Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(max = width)) {
-                    shown.takeLast(rows).forEach { key(it.id) { Pill(it, it.name ?: you, pillHeight) } }
+                    shown.takeLast(rows).forEach { key(it.key.orEmpty()) { Pill(it, it.name ?: you, pillHeight) } }
                 }
             }
             if (slot != null) {
                 Spacer(Modifier.height(BarGap))
-                Bar(open, slot, resting, onToggle = { open = !open }, onReact = room::react)
+                Bar(open, slot, emojis, onToggle = { open = !open }, onReact = room::react)
             }
         }
     }
 }
 
 /**
- * One reaction and who sent it, the newest at the bottom. It grows in from nothing, so that those above make way
- * smoothly, and shrinks away the same way just before its time is up: alive but brief, nothing that keeps moving.
+ * Someone and their newest emoji. It grows in from nothing, so that those above make way smoothly, stays while they go on,
+ * the emoji giving a little hop as it changes, and shrinks away the same way just before its time is up.
  */
 @Composable
 private fun Pill(shown: RoomReactions.Shown, name: String, height: Dp) {
-    val label = reactionLabel(shown.reaction)
     val presence = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
+    val hop = remember { Animatable(1f) }
+    // Said once, with what they began with: TalkBack would talk on and on over someone who goes on.
+    val said = remember { "$name, ${shown.emoji}" }
+    LaunchedEffect(shown.at) {
+        if (presence.value > 0f) launch {
+            hop.snapTo(1.25f)
+            hop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        }
         presence.animateTo(1f, tween(ENTER_MS))
         delay((shown.at + RoomReactions.SHOW_MS - EXIT_MS - System.currentTimeMillis()).coerceAtLeast(0L))
         presence.animateTo(0f, tween(EXIT_MS))
@@ -146,11 +161,20 @@ private fun Pill(shown: RoomReactions.Shown, name: String, height: Dp) {
             .background(Pane)
             .padding(start = 8.dp, end = 12.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$name, $label"
+                contentDescription = said
                 liveRegion = LiveRegionMode.Polite
             },
     ) {
-        Text(shown.reaction.emoji, style = emojiStyle(EmojiInPill), modifier = Modifier.clearAndSetSemantics { })
+        Text(
+            shown.emoji,
+            style = emojiStyle(EmojiInPill),
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = hop.value
+                    scaleY = hop.value
+                }
+                .clearAndSetSemantics { },
+        )
         Spacer(Modifier.width(6.dp))
         Text(
             name,
@@ -164,12 +188,11 @@ private fun Pill(shown: RoomReactions.Shown, name: String, height: Dp) {
 }
 
 /**
- * The button in the cover's corner, and the five beside it while it is open: one pane as wide as what it holds (TASTE.md:
- * one pane per bar), open until the button closes it again. The five rest, dimmed, once this phone has sent its most for
- * now.
+ * The button in the cover's corner, and the [emojis] beside it while it is open: one pane as wide as what it holds (TASTE.md:
+ * one pane per bar), open until the button closes it again.
  */
 @Composable
-private fun Bar(open: Boolean, slot: Dp, resting: Boolean, onToggle: () -> Unit, onReact: (Reaction) -> Unit) {
+private fun Bar(open: Boolean, slot: Dp, emojis: List<String>, onToggle: () -> Unit, onReact: (String) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val react = stringResource(R.string.together_react)
     Row(
@@ -179,26 +202,19 @@ private fun Bar(open: Boolean, slot: Dp, resting: Boolean, onToggle: () -> Unit,
             .clip(CircleShape)
             .background(Pane),
     ) {
-        if (open) Reaction.entries.forEach { reaction ->
-            val label = reactionLabel(reaction)
+        if (open) emojis.forEach { emoji ->
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(slot)
                     .clip(CircleShape)
-                    .clickable(enabled = !resting, role = Role.Button) {
+                    .clickable(role = Role.Button) {
                         haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        onReact(reaction)
+                        onReact(emoji)
                     }
-                    .semantics { contentDescription = label },
+                    .semantics { contentDescription = emoji },
             ) {
-                Text(
-                    reaction.emoji,
-                    style = emojiStyle(slot * 0.55f),
-                    modifier = Modifier
-                        .graphicsLayer { alpha = if (resting) RESTING_ALPHA else 1f }
-                        .clearAndSetSemantics { },
-                )
+                Text(emoji, style = emojiStyle(slot * 0.55f), modifier = Modifier.clearAndSetSemantics { })
             }
         }
         Box(
@@ -219,18 +235,6 @@ private fun Bar(open: Boolean, slot: Dp, resting: Boolean, onToggle: () -> Unit,
     }
 }
 
-/** What TalkBack says for [reaction]. */
-@Composable
-internal fun reactionLabel(reaction: Reaction): String = stringResource(
-    when (reaction) {
-        Reaction.HEART -> R.string.together_reaction_heart
-        Reaction.FIRE -> R.string.together_reaction_fire
-        Reaction.LAUGH -> R.string.together_reaction_laugh
-        Reaction.WOW -> R.string.together_reaction_wow
-        Reaction.CLAP -> R.string.together_reaction_clap
-    }
-)
-
 /** An emoji [size] big whatever the font size: a picture in a place of a set size, never text that grows out of it. */
 @Composable
 internal fun emojiStyle(size: Dp): TextStyle = TextStyle(fontSize = with(LocalDensity.current) { size.toSp() })
@@ -247,9 +251,6 @@ internal fun lineHeightOf(style: TextStyle): Dp = with(LocalDensity.current) {
         else -> 16.dp
     }
 }
-
-/** The reactions' buttons while this phone has sent its most for now. */
-internal const val RESTING_ALPHA = 0.4f
 
 /** As RoomVersionTag's: in from the cover's edge, black at half over the picture with white on it. */
 private val CoverInset = 12.dp

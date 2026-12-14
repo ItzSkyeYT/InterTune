@@ -1396,18 +1396,17 @@ object Unreleased {
     val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
-     * Reactions in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light,
-     * easy to ignore, never in the way). Anyone in a room with others taps one of five, heart, fire, laughing, surprised
-     * and clapping: in the row under the room's song in its sheet, or from the small button on the player's cover, which
-     * opens them in one pane with it. Every phone in the room shows it for three seconds with who sent it, rising in over
-     * the cover's corner and under the sheet's row; nothing of the player moves or changes size. A phone sends at most
-     * three in five seconds, shows at most four of any other phone's in that time, and at most three at once
-     * (RoomReactions). The word is new (TogetherMessage.React): a build before it drops it unread, as a word it does not
-     * know, so nothing changes for anyone on an older build.
+     * Emojis in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light, easy
+     * to ignore, never in the way). Anyone in a room with others taps them, as fast as they like, on the room's sheet under its
+     * song, and they fly up the sheet of everyone who has it open (his word of 14 Dec 2026, RisingReactions): the six everyone
+     * has, and one's own, added from the phone's keyboard (RoomEmojis). On the player's cover a small button opens them too, and
+     * whoever taps has a small pill there for a moment; nothing of the player moves or changes size. The taps go out one word a
+     * second at most, and no phone can flood another's screen (RoomReactions). The word is new (TogetherMessage.React): a build
+     * before it drops it unread, as a word it does not know, so nothing changes for anyone on an older build.
      *
      * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside
-     * them. Without the flag nothing is sent or shown, and a reaction from another phone is dropped. To ship: set this to
-     * true, or delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow and
+     * them. Without the flag nothing is sent or shown, and what another phone sends is dropped. To ship: set this to true, or
+     * delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow, RisingReactions and
      * RoomReactionsOnCover, and make its texts translatable.
      */
     val ROOM_REACTIONS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"

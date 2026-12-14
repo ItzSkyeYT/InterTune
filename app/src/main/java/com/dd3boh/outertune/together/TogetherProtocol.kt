@@ -164,11 +164,11 @@ sealed interface TogetherMessage {
     ) : TogetherMessage
 
     /**
-     * Someone's [reaction] (Unreleased.ROOM_REACTIONS), shown for a moment on every phone in the room with who sent it
-     * (RoomReactions). It goes by the reaction's name: a build that knows fewer reads one it does not know as nothing, and a
-     * build before reactions drops the word unread, as any word it does not know, so it stays as it was.
+     * What someone has tapped since their last such word (Unreleased.ROOM_REACTIONS), the first first: it flies up every
+     * phone's room screen (RoomReactions). Emojis alone, each read as one (OneEmoji) and anything else left out, so nobody's
+     * text goes over the others' screens. A build before reactions drops the word unread, as any word it does not know.
      */
-    data class React(val reaction: Reaction) : TogetherMessage
+    data class React(val emojis: List<String>) : TogetherMessage
 
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
@@ -216,6 +216,7 @@ sealed interface TogetherMessage {
         /** The longest title, artist and name a word is read with; a name typed in the app has at most 40 letters too. */
         private const val TEXT_MAX = 300
         private const val NAME_MAX = 40
+        private const val REACT_MAX = 800
 
         /** Past the end of any song, and a little before its start, where a leader on Bluetooth can say it is. */
         const val PAST_ANY_SONG_MS = 48 * 3_600_000L
@@ -299,7 +300,7 @@ sealed interface TogetherMessage {
                 if (message.songs.isNotEmpty()) put("songs", songsJson(message.songs.take(QUEUE_SONGS)))
                 if (message.at > 0) put("at", message.at)
             }
-            is React -> buildJsonObject { put("t", "react"); put("r", message.reaction.wire) }
+            is React -> buildJsonObject { put("t", "react"); put("e", message.emojis.joinToString(" ")) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
             is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
             is Move -> buildJsonObject {
@@ -396,7 +397,8 @@ sealed interface TogetherMessage {
                     songs = if (o["songs"] != null) songsOf(o) else emptyList(),
                     at = (o["at"] as? JsonPrimitive)?.longOrNull ?: 0L,
                 )
-                "react" -> Reaction.ofWire(o["r"]?.jsonPrimitive?.content)?.let(::React)
+                "react" -> s("e").take(REACT_MAX).split(' ').take(RoomReactions.WORD_MOST).mapNotNull(OneEmoji::of)
+                    .takeIf { it.isNotEmpty() }?.let(::React)
                 "kick" -> Kick(s("to"))
                 "lockedout" -> LockedOut(s("to"))
                 "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.content == "true")
