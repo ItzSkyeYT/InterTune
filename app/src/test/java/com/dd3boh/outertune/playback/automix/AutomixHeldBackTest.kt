@@ -124,8 +124,9 @@ class AutomixHeldBackTest {
 
     @Test
     fun `the volume is today's unless the stage is in the chain`() {
+        // The wake-up's fade (WakeFade) is 1 but for the first minute of a wake-up (Unreleased.WAKE_UP).
         val text = code(source("playback/MusicService.kt"))
-        assertTrue(text.contains(Regex("""exoPlayer\.volume = AutomixVolume\.playerVolume\(\s*normalize, volume, sleepTimer\.fadeFactor\.value, proximityVolume\.factor\.value,\s*transitionFade\.factor\.value, stageNormalises\?\.value == true,\s*\)""")))
+        assertTrue(text.contains(Regex("""exoPlayer\.volume = AutomixVolume\.playerVolume\(\s*normalize, volume, sleepTimer\.fadeFactor\.value \* wakeFade\.factor\.value, proximityVolume\.factor\.value,\s*transitionFade\.factor\.value, stageNormalises\?\.value == true,\s*\)""")))
         assertTrue("val level = Normalization.factor(loudness, isLocal, normalizeAudio)" in service)
     }
 
