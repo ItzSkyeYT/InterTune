@@ -21,6 +21,7 @@ This update fixes search, playlists, lyrics and a few crashes, and lets you choo
 - Song recognition could close the app when Android refused to let it listen (#424).
 - A play press from headphones or the widget with the app closed could close it.
 - Signing in to Last.fm or YouTube could close the app when the phone's web view stopped.
+- With Liquid glass on, opening a sign-in page could close the app on newer phones.
 - A private song slowed down the songs after it. It now says InterTune can't play it yet.
 - Remove download left behind the .opus and .flac songs 0.13 saved.
 - With transition fades on, a song started at full volume for a moment before fading in.
