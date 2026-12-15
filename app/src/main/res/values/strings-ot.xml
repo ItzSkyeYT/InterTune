@@ -2593,7 +2593,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <string name="recognise_later_none">Nothing found for what you heard offline</string>
     <!-- Liked songs kept in sync with their downloads (issue #64, Unreleased.LIKED_SYNC): held from translators until he says. -->
-    <string name="liked_download_sync">Remove the download with the like</string>
+    <string name="liked_download_sync">Remove the download when you unlike</string>
     <string name="liked_download_sync_description">Only songs this setting downloaded. A song you downloaded yourself stays.</string>
     <!-- Playlist cover (PlaylistCovers, PlaylistCoverSheet, Unreleased.PLAYLIST_COVER): the choice in Edit playlist and in the sheet that opens from it and from the cover in a playlist's header. Their French is beside them in values-fr. -->
     <string name="playlist_cover_change">Change cover</string>
