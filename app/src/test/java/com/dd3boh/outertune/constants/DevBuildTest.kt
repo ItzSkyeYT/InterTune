@@ -74,7 +74,9 @@ class DevBuildTest {
     @Test
     fun `DEV_BUILD is the debug app's and the Preview's, by their names, in one place`() {
         assertTrue("val devBuildTypes = setOf(\"debug\", \"preview\")" in gradle.lines())
-        val set = code(gradle).substringAfter("onVariants { variant ->").substringBefore("\n}")
+        // The onVariants block that sets it: the testers' line has another before it, for the Testers page's notes.
+        val set = code(gradle).split("onVariants { variant ->").drop(1).map { it.substringBefore("\n}") }
+            .single { "\"DEV_BUILD\"" in it }
         assertTrue(set, "\"DEV_BUILD\"," in set && "(variant.buildType in devBuildTypes).toString()" in set)
         // Never a build type's buildConfigField: initWith would carry it into a type made from that one (the Tester app is
         // made from the Preview).

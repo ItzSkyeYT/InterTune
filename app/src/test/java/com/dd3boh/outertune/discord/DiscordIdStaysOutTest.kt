@@ -19,13 +19,19 @@ import java.io.File
 class DiscordIdStaysOutTest {
     private val id = Regex("(?<![0-9A-Za-z])[0-9]{17,20}(?![0-9A-Za-z])")
 
+    /**
+     * A channel's link, discord.com/channels/<server>/<channel>: the testers' line links #testers from the gate and the Testers
+     * page. A server's and a channel's ids, which everyone in the server sees, never the application's: left out of the search.
+     */
+    private val channelLink = Regex("https://discord\\.com/channels/[0-9]{17,20}/[0-9]{17,20}(?![0-9A-Za-z])")
+
     @Test
-    fun `no file that speaks of Discord holds a number as long as its ids`() {
+    fun `no file that speaks of Discord holds a number as long as its ids, but in a channel's link`() {
         val files = (File("src").walkTopDown() + File("..").listFiles().orEmpty().asSequence() + File("build.gradle.kts"))
             .filter { it.isFile && it.name != "local.properties" && it.extension in setOf("kt", "kts", "java", "xml", "jsonl", "json", "properties", "md") }
             .filter { it.readText().contains("discord", ignoreCase = true) }.toList()
         assertTrue("this test reads nothing", files.any { it.name == "DiscordApp.kt" } && files.any { it.name == "build.gradle.kts" })
-        assertEquals(emptyList<String>(), files.filter { id.containsMatchIn(it.readText()) }.map { it.path })
+        assertEquals(emptyList<String>(), files.filter { id.containsMatchIn(channelLink.replace(it.readText(), "")) }.map { it.path })
     }
 
     @Test

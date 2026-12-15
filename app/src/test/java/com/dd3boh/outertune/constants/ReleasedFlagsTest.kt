@@ -146,9 +146,10 @@ class ReleasedFlagsTest {
         val off = "buildConfigField(\"boolean\", \"PREVIEW_FEATURES\", \"false\")"
         // debug: debuggable as the Android plugin makes it.
         assertTrue(on in block("debug") && "isDebuggable" !in block("debug"))
-        // preview: the debug type's fields (initWith), not debuggable unless asked.
+        // preview: the debug type's fields (initWith), not debuggable unless asked. On the testers' line it says the field
+        // itself as well, as every type there does (TesterAppBuildTest): on, never off.
         val preview = block("create(\"preview\")")
-        assertTrue(preview, "initWith(getByName(\"debug\"))" in preview && "PREVIEW_FEATURES" !in preview)
+        assertTrue(preview, "initWith(getByName(\"debug\"))" in preview && off !in preview)
         assertTrue(preview, "isDebuggable = providers.gradleProperty(\"previewDebuggable\").orNull == \"true\"" in preview)
         assertTrue(off in block("release") && "isDebuggable" !in block("release"))
         val userdebug = block("create(\"userdebug\")")

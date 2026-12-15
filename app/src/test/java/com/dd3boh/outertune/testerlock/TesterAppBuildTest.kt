@@ -31,8 +31,9 @@ class TesterAppBuildTest {
     @Test
     fun `the beta type is the preview under the package of the Tester app, and the preview is what it was`() {
         // Three apps that install side by side, by their package: the release is the id itself.
-        // The debug type's own may be swapped for a test run on a phone (-PdebugAppSuffix, 22 Nov 2026): ".debug" otherwise.
-        val suffixes = Regex("applicationIdSuffix = (?:providers\\.gradleProperty\\(\"debugAppSuffix\"\\)\\.orNull \\?: )?\"(\\.\\w+)\"")
+        // The debug and preview types' own may be swapped for a test run on a phone (-PdebugAppSuffix, 22 Nov 2026;
+        // -PpreviewAppSuffix, two Previews timed side by side): ".debug" and ".preview" otherwise.
+        val suffixes = Regex("applicationIdSuffix = (?:providers\\.gradleProperty\\(\"(?:debug|preview)AppSuffix\"\\)\\.orNull \\?: )?\"(\\.\\w+)\"")
             .findAll(build).map { it.groupValues[1] }.toList()
         assertEquals(listOf(".debug", ".preview", ".tester"), suffixes)
         assertTrue("initWith(getByName(\"preview\"))" in beta)
@@ -41,7 +42,7 @@ class TesterAppBuildTest {
         assertTrue("and the list the preview handed it is emptied first", "matchingFallbacks.clear()" in beta)
         // The Preview, his own: still a debug build under .preview, with a lock only when the property says so.
         assertTrue("initWith(getByName(\"debug\"))" in preview)
-        assertTrue("applicationIdSuffix = \".preview\"" in preview)
+        assertTrue("applicationIdSuffix = providers.gradleProperty(\"previewAppSuffix\").orNull ?: \".preview\"" in preview)
         assertTrue("matchingFallbacks += listOf(\"debug\")" in preview)
         assertTrue("testerLock(on = project.findProperty(\"intertune.testerLock\") == \"true\")" in preview)
     }
@@ -63,7 +64,8 @@ class TesterAppBuildTest {
         // Tester build has had, and never the release's.
         assertTrue("signingConfig = signingConfigs.getByName(\"debug\")" in beta)
         assertFalse("ot_release" in beta)
-        assertFalse("the preview, which is a debug build, keeps its own debug-ness", "isDebuggable" in code(preview))
+        // The Preview is debuggable only when asked since 12 Dec 2026 (DevBuildTest), and never shrunk.
+        assertTrue("isDebuggable = providers.gradleProperty(\"previewDebuggable\").orNull == \"true\"" in code(preview))
         assertFalse("isMinifyEnabled" in code(preview))
     }
 
