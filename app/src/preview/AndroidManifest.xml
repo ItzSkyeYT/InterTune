@@ -16,5 +16,24 @@
         <meta-data
             android:name="intertune.testerDoor"
             android:value="${testerDoor}" />
+
+        <activity
+            android:name="com.dd3boh.outertune.OpenLinksActivity"
+            android:exported="true">
+            <!-- Asking to listen together, from a Discord profile (intertune.app/listen/, together/DoorLink): the debug app and the
+                 Preview take it (the Tester app too, with this manifest).
+                 A release leaves it to the browser, where the page asks by itself (Unreleased.LISTEN_REQUESTS).
+                 To ship: this path goes into the main manifest's filter, beside /together/. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:host="intertune.app" />
+                <data android:pathPrefix="/listen/" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

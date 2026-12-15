@@ -663,6 +663,8 @@ class UpdateInstaller @Inject constructor(
                     UpdaterNote.forget(context)
                     val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     Log.w(TAG, "Install failed, status $status: $msg")
+                    // A report kept on Update says why it was not updated (UpdateFirst).
+                    WaitingReports.noteRefused(context, UpdateFirst.refusalOf(status, msg), msg, BuildConfig.VERSION_CODE)
                     _state.value = State.Failed(msg ?: "status $status")
                 }
             }
@@ -696,6 +698,8 @@ class UpdateInstaller @Inject constructor(
      */
     private fun blocked() {
         _state.value = State.Blocked
+        // A report kept on Update says why it was not updated (UpdateFirst).
+        WaitingReports.noteRefused(context, UpdateFirst.Refusal.BLOCKED, null, BuildConfig.VERSION_CODE)
         if (AutoBlocker.likely()) AutoBlockerReturn.noteBlock(context, BuildConfig.VERSION_CODE)
     }
 
@@ -801,3 +805,10 @@ internal fun fakeUpdateBytes(context: Context): Long? {
     return runCatching { file.readText().trim().toLongOrNull() }.getOrNull()
         ?: File(context.cacheDir, UPDATE_APK_NAME).length()
 }
+
+/**
+ * The fake update's version, its code and name as UpdateChecker gives them, for the crash page's update card
+ * (Unreleased.UPDATE_FIRST), which asks nobody: null without the fake-update file, and always in a release.
+ */
+internal fun fakeNewerVersion(context: Context): Pair<Int, String>? =
+    fakeUpdateBytes(context)?.let { BuildConfig.VERSION_CODE + 1 to "${BuildConfig.VERSION_NAME}-test" }

@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.playback.queues
 
 import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.WatchEndpoint
 
 /**
  * Play and Shuffle for a YouTube playlist, on its page (OnlinePlaylistScreen) and in its menu (YouTubePlaylistMenu).
@@ -37,4 +38,11 @@ object YouTubePlaylistPlay {
         playlist.playEndpoint?.playlistId
             ?: playlist.shuffleEndpoint?.playlistId
             ?: playlist.id.removePrefix("VL")
+
+    /**
+     * YouTube's own Shuffle of the playlist, shuffled here when its endpoint carries no params. A playlist saved
+     * while its page gave no endpoints kept none (Library's menu builds its Shuffle from what was saved), and asked
+     * without them YouTube answers in order: Shuffle played the playlist from its first song.
+     */
+    fun shuffleQueue(endpoint: WatchEndpoint): YouTubeQueue = YouTubeQueue(endpoint, startShuffled = endpoint.params == null)
 }

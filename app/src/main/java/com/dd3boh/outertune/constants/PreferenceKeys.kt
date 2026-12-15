@@ -27,6 +27,8 @@ val LivingSmoothingKey = floatPreferencesKey("livingBlurSmoothing")
 /** What it is coloured from: a LivingColours. */
 val LivingColoursKey = stringPreferencesKey("livingBlurColours")
 val PlayerLiquidGlassKey = booleanPreferencesKey("playerLiquidGlass")
+/** Hide Android's status bar while the player is open (Unreleased.PLAYER_HIDE_STATUS_BAR). Off by default. */
+val PlayerHideStatusBarKey = booleanPreferencesKey("playerHideStatusBar")
 /**
  * Liquid glass's layout drawn without the glass, the switch under it (Unreleased.GLASS_LAYOUT_PLAIN). Off by default.
  * Stored under the name his Preview's own switch has had since 23 Nov 2026 (glassLayoutSolid), so his choice is kept.
@@ -148,6 +150,19 @@ val ListenBrainzUserKey = stringPreferencesKey("listenBrainzUser")
 val ListenBrainzScrobbleKey = booleanPreferencesKey("listenBrainzScrobble")
 
 /**
+ * Discord presence (Unreleased.DISCORD_PRESENCE): how what plays reaches the person's Discord profile, by the name of a
+ * DiscordWay; absent is off, until turned on. The Discord sign-in is never a setting: it is sealed in a file of its own
+ * (discord/DiscordVault), out of the settings, the backups and the logs.
+ */
+val DiscordWayKey = stringPreferencesKey("discordWay")
+
+/** Whether others may ask to listen together from the person's Discord profile (Unreleased.LISTEN_REQUESTS); unset is yes. */
+val ListenRequestsKey = booleanPreferencesKey("listenRequests")
+
+/** The host's: whether its guests' Discord profiles offer the room too, always by asking the host; unset is no. */
+val ListenRequestsGuestsKey = booleanPreferencesKey("listenRequestsGuests")
+
+/**
  * When ListenBrainz last refused the token (a 401 or a 403, for a token it does not know), absent
  * while it takes it. Nothing is sent until a token is pasted again; plays keep waiting in the
  * outbox for it.
@@ -228,6 +243,14 @@ val SleepTimerSongFinishKey = booleanPreferencesKey("sleepTimerSongFinish")
 val SleepScheduleKey = booleanPreferencesKey("sleepSchedule")
 val SleepScheduleStartKey = intPreferencesKey("sleepScheduleStart")
 val SleepScheduleLengthKey = intPreferencesKey("sleepScheduleLength")
+
+/**
+ * Wake up to music (playback/WakeUp, #435): off by default, at 07:00, in minutes after midnight. Armed is the wake-up
+ * the sleep timer last armed, in epoch milliseconds, or WakeUp.NONE: kept here because an alarm is gone with a restart.
+ */
+val WakeUpKey = booleanPreferencesKey("wakeUpToMusic")
+val WakeUpTimeKey = intPreferencesKey("wakeUpToMusicTime")
+val WakeUpArmedKey = longPreferencesKey("wakeUpToMusicArmed")
 
 /**
  * The day the schedule last served, as an ISO date, so that it starts once a day and a restart of
@@ -324,6 +347,22 @@ val LyricsWordsLookKey = stringPreferencesKey("lyricsWordsLook")
  */
 val LyricLatinKey = booleanPreferencesKey("lyricLatin")
 
+/**
+ * Translate lyrics (Unreleased.LYRICS_TRANSLATE): its switch in Settings > Lyrics, off by default; whether the lyrics
+ * show their translation (their Translate button, which stays on from song to song); the AI provider, a preset's id
+ * or "other" (TranslateProviders); Other's address; the model; and the language to translate to, a tag of App
+ * language's list, or empty for the app's own. Read only with the flag on.
+ *
+ * The provider's key is never one of these: the settings go into the app's backups, so it is sealed in a file of its
+ * own in the no-backup folder (lyrics/translate/TranslateKey).
+ */
+val LyricsTranslateOnKey = booleanPreferencesKey("lyricsTranslate")
+val LyricsTranslateShownKey = booleanPreferencesKey("lyricsTranslateShown")
+val LyricsTranslateProviderKey = stringPreferencesKey("lyricsTranslateProvider")
+val LyricsTranslateAddressKey = stringPreferencesKey("lyricsTranslateAddress")
+val LyricsTranslateModelKey = stringPreferencesKey("lyricsTranslateModel")
+val LyricsTranslateLanguageKey = stringPreferencesKey("lyricsTranslateLanguage")
+
 
 /**
  * Storage
@@ -419,6 +458,12 @@ val ListenBrainzCaughtUpAtKey = longPreferencesKey("listenBrainzCaughtUpAt")
  * not counted as ListenBrainz's.
  */
 val ListenBrainzSimilarSinceKey = longPreferencesKey("listenBrainzSimilarSince")
+/**
+ * Similar songs for your files (Unreleased.NEW_ENGINE, the 0.14 engine's local part): each file on the phone looked up on
+ * YouTube Music once by its title and artist, so it gets similar songs as a streamed song does (LocalMatchWork). Unset
+ * reads as LocalMatchWork.DEFAULT_ON. Off, nothing about a file is sent.
+ */
+val LocalFilesSimilarKey = booleanPreferencesKey("localFilesSimilar")
 /** Build the engine row in the background while another source is showing, to compare a day later. */
 val ShadowComparisonKey = booleanPreferencesKey("shadowComparison")
 /** A skip before the middle of a liked or often-played song rests it from the engine row for a week. */
@@ -644,6 +689,13 @@ val OutputPillKey = booleanPreferencesKey("outputPill")
  * See [com.dd3boh.outertune.playback.MediaControlButtons].
  */
 val MediaControlButtonsKey = stringPreferencesKey("mediaControlButtons")
+
+/**
+ * The notification's row laid out by the listener (previous's place, next's, then the two after next), as
+ * [com.dd3boh.outertune.playback.NotificationLayouts] writes it. Only there when the two picked above cannot say it:
+ * missing means the row they give, sent as it always was.
+ */
+val MediaControlLayoutKey = stringPreferencesKey("mediaControlLayout")
 
 
 /**
@@ -871,6 +923,9 @@ val TogetherRelaysKey = stringPreferencesKey("togetherRelays")
 
 /** The name the others in a room see; empty or unset means the phone's own name. */
 val TogetherNameKey = stringPreferencesKey("togetherName")
+
+/** The emojis the person added to tap in a room, with a space between them (RoomEmojis). */
+val RoomEmojisKey = stringPreferencesKey("roomEmojis")
 
 /** How rooms work has opened by itself once, the first time this phone was in a room (RoomTourOnFirstRoom). */
 val TogetherTourSeenKey = booleanPreferencesKey("togetherTourSeen")

@@ -517,10 +517,10 @@ class ListenReportingTest {
         assertFalse("registerPlayback" in check)
         assertFalse("playbackTracking" in check)
 
-        // One row, in debug builds, and it reports nothing either.
+        // One row, in the debug app and the Preview, and it reports nothing either.
         val rows = code(File("src/main/java/com/dd3boh/outertune/ui/screens/settings/fragments/DeveloperFrag.kt").readText())
         assertTrue("HistoryAddressCheck.run(" in rows)
-        assertTrue("if (BuildConfig.DEBUG)" in rows)
+        assertTrue("if (BuildConfig.DEV_BUILD)" in rows)
         assertFalse("registerPlayback" in rows)
     }
 

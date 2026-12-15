@@ -48,7 +48,7 @@ class TagsKeepAmpersandFlagTest {
     fun `the flag is held in the debug app and shipped nowhere`() {
         val value = Regex("""^\s*val TAGS_KEEP_AMPERSAND = (.+?)\s*$""", RegexOption.MULTILINE)
             .find(codeAt("constants/Unreleased.kt"))?.groupValues?.get(1)
-        assertEquals("BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"", value)
+        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", value)
         val released = File("src/test/java/com/dd3boh/outertune/constants/ReleasedFlagsTest.kt").readText()
         assertFalse("TAGS_KEEP_AMPERSAND is among the flags of every build", "\"TAGS_KEEP_AMPERSAND\"" in released)
     }

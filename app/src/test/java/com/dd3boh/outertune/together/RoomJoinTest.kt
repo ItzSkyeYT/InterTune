@@ -134,11 +134,11 @@ class RoomJoinTest {
     }
 
     @Test
-    fun `the host sees a newcomer come in, and a guest sees it is joining and then in`() {
+    fun `everyone sees a newcomer come in, and a guest sees it is joining and then in`() {
         // His word of 21 Nov 2026: no sign on the S25U that the Pixel was joining, nor on the Pixel after Join.
         val event = session.substringAfter("private fun onEvent(event: NostrEvent) {").substringBefore("\n    }\n\n")
         assertTrue(event, "val newcomer = from !in said" in event)
-        assertTrue(event, "val joined = owner && newcomer && !message.owner" in event)
+        assertTrue(event, "val joined = newcomer && !message.owner" in event)
         // by the name they chose, once the proof of InterTune's developer in their Here is checked (DevBadge), else at once
         assertTrue(event, "if (joined) joinedLine(message.name, ok)" in event)
         assertTrue(event, "} else if (joined) {\n                joinedLine(message.name, devs.proven(from))" in event)

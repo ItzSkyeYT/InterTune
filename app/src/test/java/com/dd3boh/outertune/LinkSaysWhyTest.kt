@@ -57,7 +57,9 @@ class LinkSaysWhyTest {
     @Test
     fun `a link opens what it links to in the library's search too`() {
         // It searched the library for the address, and found nothing.
-        assertTrue("if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null)" in search)
+        assertTrue("if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null" in search)
+        // A song of another music service as well (Unreleased.SHARE_ANY_LINK).
+        assertTrue("&& !(Unreleased.SHARE_ANY_LINK && OtherLink.parse(it) != null)" in search)
     }
 
     @Test

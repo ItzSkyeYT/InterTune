@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.dd3boh.outertune.constants.NeverHeardToDiscover
 import com.dd3boh.outertune.constants.NewInstallSongCache
+import com.dd3boh.outertune.discord.DiscordWayFromSwitch
 import com.dd3boh.outertune.lyrics.LyricsTimingOnTime
 import com.dd3boh.outertune.extensions.toEnum
 import kotlinx.coroutines.NonCancellable
@@ -29,11 +30,11 @@ import com.dd3boh.outertune.ui.player.PinsBefore013
  * A new install's song cache is written in as the file is first read: see [NewInstallSongCache].
  * At the same moment, once, the lyrics timing saved before the lyrics clock was put right is moved
  * 100 ms later: see [LyricsTimingOnTime]. New songs only and Never heard land on the Discover chip:
- * see [NeverHeardToDiscover].
+ * see [NeverHeardToDiscover]. Discord's old switch becomes one of its two ways: see [DiscordWayFromSwitch].
  */
 private val Context.settingsFile: DataStore<Preferences> by preferencesDataStore(
     name = "settings",
-    produceMigrations = { listOf(NewInstallSongCache, LyricsTimingOnTime, PinsBefore013, ClassicPinsBefore013, CastPinAtUpdate, NeverHeardToDiscover) },
+    produceMigrations = { listOf(NewInstallSongCache, LyricsTimingOnTime, PinsBefore013, ClassicPinsBefore013, CastPinAtUpdate, NeverHeardToDiscover, DiscordWayFromSwitch) },
 )
 
 @Volatile

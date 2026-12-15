@@ -173,4 +173,16 @@ class YouTubePlaylistPlayTest {
             )
         }
     }
+
+    @Test
+    fun `a saved playlist with no shuffle params is shuffled here, YouTube's own shuffle is left to YouTube`() {
+        // Saved while its page gave no endpoints: Library's menu builds a Shuffle without params, and YouTube
+        // answers that in order.
+        assertTrue(YouTubePlaylistPlay.shuffleQueue(WatchEndpoint(playlistId = "PLxyo8x_SaMZazE_iKB3WA4v4hEOlsJttR")).startShuffled)
+        assertFalse(
+            YouTubePlaylistPlay.shuffleQueue(WatchEndpoint(playlistId = "PLxyo8x_SaMZazE_iKB3WA4v4hEOlsJttR", params = "wAEB8gECKAE%3D")).startShuffled,
+        )
+        val menu = File("src/main/java/com/dd3boh/outertune/ui/menu/YouTubePlaylistMenu.kt").readText()
+        assertTrue("YouTubePlaylistPlay.shuffleQueue(shuffleEndpoint)" in menu)
+    }
 }

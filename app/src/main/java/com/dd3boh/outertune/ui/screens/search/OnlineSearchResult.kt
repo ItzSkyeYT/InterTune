@@ -29,7 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -173,8 +175,10 @@ fun OnlineSearchResult(
                     },
                     isPlaying = isPlaying,
                     trailingContent = {
+                        val haptic = LocalHapticFeedback.current
                         IconButton(
-                            onClick = { menuState.show { menu() } }
+                            onClick = { menuState.show { menu() }
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)}
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
@@ -335,6 +339,9 @@ fun OnlineSearchResult(
                         onSignIn = { navController.navigate("login") },
                         onRetry = viewModel::retry,
                         region = false,
+                        // Search library beside Retry when it failed for want of a connection: the bar turns
+                        // to the library with these words (SearchBarContainer).
+                        onSearchLibrary = if (Unreleased.LOCAL_FILES_SEARCH) viewModel::searchLibrary else null,
                     )
                 } else {
                     ShimmerHost {

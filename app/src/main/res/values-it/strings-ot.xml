@@ -403,7 +403,6 @@
     <string name="player_glass_intensity">Intensità del vetro</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">L\'anteprima in tempo reale del vetro richiede Android 13 o versioni successive</string>
-    <string name="player_glass_preview_side_navigation">L\'anteprima in tempo reale del vetro non è disponibile con la navigazione laterale</string>
     <string name="sleep_timer_fade">Dissolvenza prima di fermarsi</string>
     <string name="sleep_timer_fade_description">Abbassa piano il volume mentre il timer per il sonno scade, invece di interrompere di colpo</string>
     <string name="sleep_timer_fade_duration">Durata della dissolvenza</string>

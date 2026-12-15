@@ -12,6 +12,11 @@
         android:name="androidx.car.app.MEDIA_TEMPLATES"
         tools:node="remove" />
 
+    <!-- Wake up to music, held back (Unreleased.WAKE_UP): no alarm to ask for, and nothing to hear one. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        tools:node="remove" />
+
     <application>
         <service
             android:name="com.dd3boh.outertune.playback.AutoCarService"
@@ -21,6 +26,9 @@
             tools:node="remove" />
         <receiver
             android:name="com.dd3boh.outertune.playback.AutoSettingsReceiver"
+            tools:node="remove" />
+        <receiver
+            android:name="com.dd3boh.outertune.playback.WakeUpReceiver"
             tools:node="remove" />
         <meta-data
             android:name="androidx.car.app.minCarApiLevel"

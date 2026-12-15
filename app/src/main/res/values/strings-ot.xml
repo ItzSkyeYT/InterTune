@@ -198,6 +198,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="err_age_sign_in">YouTube only plays this one for a signed-in account old enough to see it.</string>
     <string name="err_song_unavailable">YouTube no longer has this song, or not where you are.</string>
     <string name="err_private_song">This song is private to your account, like the songs you upload to YouTube Music, and InterTune couldn\'t play it.</string>
+    <!-- The player's words for a song YouTube calls gone, by the words YouTube gave for it (Unreleased.REFUSALS_SAY_WHY, debug builds only): held from translators until he has seen them on a screen, French beside them in values-fr. -->
+    <string name="err_song_region" translatable="false">YouTube doesn\'t play this song in your country. A proxy in another country can get it.</string>
+    <string name="err_song_removed" translatable="false">This song was taken off YouTube.</string>
+    <string name="err_song_paid" translatable="false">YouTube only plays this one for paying members.</string>
     <string name="err_not_audio">What came back for this song is not audio. Something on this connection may be answering in YouTube\'s place, like a VPN or an ad blocker.</string>
     <string name="err_sign_in_wanted">YouTube wants a sign-in to play from this network. VPNs and shared connections are often refused.</string>
     <string name="gone_song_skipped">Skipped a song not available on YouTube: “%1$s”</string>
@@ -353,6 +357,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="android_auto_missing_body">Android Auto only lists apps that Google Play installed, so it hides InterTune. To bring it in: open Android Auto\'s settings on your phone and tap the Version line ten times. Then open Developer settings from the menu at the top and turn on Unknown sources.</string>
     <string name="media_control_buttons_explain">Visible in the notification and on the lock screen. Tap the two you want, in order.</string>
     <string name="media_control_repeat">Repeat</string>
+    <string name="media_control_notification">Notification</string>
+    <string name="media_control_instead_of_previous">Instead of previous</string>
+    <string name="media_control_instead_of_next">Instead of next</string>
+    <string name="media_control_at_the_end">At the end</string>
+    <string name="media_control_put_back">Put back</string>
+    <string name="media_control_own_place">Own place only</string>
     <string name="loudness_repair">Fix song volumes</string>
     <string name="loudness_repair_none">All your songs already have the right volume.</string>
     <string name="loudness_repair_available">Finds the right volume for songs missing it, so none blares out louder. %1$d songs still need it. Tap to start.</string>
@@ -615,6 +625,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="clear_song_cache_confirm">Are you sure you want to clear song cache?</string>
     <string name="dl_calculate_size">Tap to calculate download size</string>
     <string name="player_liquid_glass">Liquid glass</string>
+    <string name="player_hide_status_bar">Hide the status bar in the player</string>
+    <string name="player_hide_status_bar_description">The clock and battery come back with a swipe down from the top.</string>
     <string name="player_liquid_glass_description">Floating glass panels for the navigation bar, mini player and controls, with richer colours behind the player.</string>
     <string name="player_liquid_glass_description_legacy">Richer artwork colours behind the now playing screen, and the tabs and mini player float as a dock. The glass itself needs Android 13 or newer</string>
     <string name="glass_plain" translatable="false">Without the glass</string>
@@ -622,7 +634,6 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="player_glass_intensity">Glass intensity</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">A live preview of the glass needs Android 13 or later</string>
-    <string name="player_glass_preview_side_navigation">A live preview of the glass is not available with the side navigation</string>
     <string name="sleep_timer_fade">Fade out before stopping</string>
     <string name="sleep_timer_fade_description">Ease the volume down as the sleep timer runs out, instead of cutting off abruptly</string>
     <string name="sleep_timer_fade_duration">Fade length</string>
@@ -2991,13 +3002,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_paused_here">Paused here. Press play to go back to where the room is.</string>
     <string name="together_catch_up_after_cast">You\'ll be back with the room when the cast ends.</string>
     <string name="together_in_room">In a room</string>
-    <!-- Reactions in a room (Unreleased.ROOM_REACTIONS): held from translators while the flag holds them back. Only TalkBack reads these. -->
+    <!-- Emojis in a room (Unreleased.ROOM_REACTIONS): held from translators while the flag holds them back. The first is read by TalkBack alone. -->
     <string name="together_react" translatable="false">React</string>
-    <string name="together_reaction_heart" translatable="false">Heart</string>
-    <string name="together_reaction_fire" translatable="false">Fire</string>
-    <string name="together_reaction_laugh" translatable="false">Laughing</string>
-    <string name="together_reaction_wow" translatable="false">Surprised</string>
-    <string name="together_reaction_clap" translatable="false">Clapping</string>
+    <string name="together_add_emoji" translatable="false">Add an emoji</string>
     <string name="settings_together_description">Your name in rooms, and how closely phones keep in step</string>
     <string name="together_settings_you">You</string>
     <string name="together_settings_step">Keeping in step</string>
@@ -3617,6 +3624,57 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Pinned buttons on the player (0.13, issue #27): held from translators until he says yes to the words. -->
     <string name="player_pins_add" translatable="false">Add</string>
     <string name="player_pins_take_off" translatable="false">Take off %1$s</string>
+    <!-- Discord presence under Account and sync (Unreleased.DISCORD_PRESENCE): held from translators until his yes on the words, French beside them. -->
+    <string name="grp_discord" translatable="false">Discord</string>
+    <string name="discord_show" translatable="false">Show what I play on Discord</string>
+    <string name="discord_show_explain" translatable="false">Sent to Discord while music plays:\n• the song\'s title, artists and album\n• its cover\'s address, a link to the song\n• when it started and how long it is\n• how many are in your room, a link to ask to join, with your name\nYour own files show InterTune\'s logo as the cover. Nothing shows while \"Pause listen history\" is on.</string>
+    <string name="discord_way_app" translatable="false">With the Discord app</string>
+    <string name="discord_way_app_description" translatable="false">Recommended. No sign-in needed, the app just has to be on this phone.</string>
+    <string name="discord_addon_missing" translatable="false">You also need InterTune for Discord, a small free app.</string>
+    <string name="discord_addon_not_ours" translatable="false">The InterTune for Discord on this phone isn\'t the real one, so it gets nothing. Uninstall it first.</string>
+    <string name="discord_addon_get" translatable="false">Get it</string>
+    <string name="discord_addon_asleep" translatable="false">Your phone put InterTune for Discord to sleep. Open it to wake it up.</string>
+    <string name="discord_addon_open" translatable="false">Open it</string>
+    <string name="discord_way_account" translatable="false">With your Discord account</string>
+    <string name="discord_risk" translatable="false">Discord doesn\'t allow apps to sign in as you, so your account could be limited or closed.</string>
+    <string name="discord_sign_in" translatable="false">Sign in to Discord</string>
+    <string name="discord_signing_in" translatable="false">Signing in…</string>
+    <string name="discord_signed_in_as" translatable="false">Signed in as %1$s</string>
+    <string name="discord_sign_out_description" translatable="false">Tap to sign out. InterTune forgets your sign-in.</string>
+    <string name="discord_signed_out" translatable="false">Discord signed you out</string>
+    <string name="discord_signed_out_description" translatable="false">Sign in again to keep showing what you play.</string>
+    <string name="discord_sign_in_failed" translatable="false">Couldn\'t finish signing in</string>
+    <string name="discord_sign_in_failed_body" translatable="false">Try again in a moment.</string>
+    <string name="discord_login_reassurance" translatable="false">InterTune never sees your password. It keeps only your Discord sign-in, on this phone.</string>
+    <string name="discord_listen_together" translatable="false">Listen together</string>
+    <string name="discord_open_in_app" translatable="false">Open in InterTune</string>
+    <!-- Asking to listen together (Unreleased.LISTEN_REQUESTS): held from translators until his yes on the words, French beside them. -->
+    <string name="discord_listen_together_with" translatable="false">Listen together · %d in the room</string>
+    <string name="discord_let_ask" translatable="false">Let people ask to listen</string>
+    <string name="discord_let_ask_explain" translatable="false">\"Listen together\" on your profile sends you a request. Nobody joins unless you tap \"Let in\".</string>
+    <string name="discord_let_ask_guests" translatable="false">Show the room on guests\' Discord profiles</string>
+    <string name="discord_let_ask_guests_explain" translatable="false">Whoever taps \"Listen together\" there still asks you first.</string>
+    <string name="listen_request_title" translatable="false">%1$s wants to listen with you</string>
+    <string name="listen_request_from_you" translatable="false">From your Discord profile</string>
+    <string name="listen_request_from_guest" translatable="false">From %1$s\'s Discord profile</string>
+    <string name="listen_request_from_somewhere" translatable="false">From a Discord profile</string>
+    <string name="listen_request_let_in" translatable="false">Let in</string>
+    <string name="listen_request_answer" translatable="false">Answer</string>
+    <string name="listen_requests_channel" translatable="false">Requests to listen together</string>
+    <string name="listen_ask_title" translatable="false">Ask %1$s to listen together?</string>
+    <string name="listen_ask_title_guest" translatable="false">Ask to listen with %1$s?</string>
+    <string name="listen_ask_body" translatable="false">%1$s gets your request and can let you in.</string>
+    <string name="listen_ask_body_guest" translatable="false">%1$s hosts the room and can let you in.</string>
+    <string name="listen_ask_ask" translatable="false">Ask</string>
+    <string name="listen_ask_asking" translatable="false">Asking %1$s…</string>
+    <string name="listen_ask_asked" translatable="false">Asked %1$s. Waiting for an answer…</string>
+    <string name="listen_ask_not_now" translatable="false">%1$s can\'t listen right now.</string>
+    <string name="listen_ask_no_answer" translatable="false">%1$s didn\'t answer.</string>
+    <string name="listen_ask_nobody" translatable="false">Couldn\'t reach %1$s. The music may have stopped.</string>
+    <string name="listen_ask_no_line" translatable="false">No connection. Check your internet, then ask again.</string>
+    <string name="listen_ask_again" translatable="false">Ask again</string>
+    <string name="listen_ask_friend" translatable="false">your friend</string>
+    <string name="search_words_discord">discord, rich presence, status, activity</string>
     <!-- Vibration under Look and feel: how strong the app's taps and ticks feel. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Off</string>
@@ -3626,6 +3684,44 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE), the slider on Settings > Recommendations. Held from translators until 0.14's texts go to them, French beside them. -->
     <string name="new_auto_new_songs" translatable="false">New songs</string>
     <string name="new_auto_new_songs_description" translatable="false">Learned from what you play: %1$d of 20 cards are new now. Left for fewer, right for more.</string>
+    <!-- Translate lyrics (Unreleased.LYRICS_TRANSLATE): its switch and rows in Settings > Lyrics, the AI provider dialog, the lyrics view's button, menu entry and notes. Held from translators until he has read them, French beside them. -->
+    <string name="lyrics_translate" translatable="false">Translate lyrics</string>
+    <string name="lyrics_translate_explain" translatable="false">Adds a translation under each line, done by the AI you pick. The lyrics, title and artist go to it, and translations stay on your phone.</string>
+    <string name="lyrics_translate_provider" translatable="false">AI provider</string>
+    <string name="lyrics_translate_not_set" translatable="false">Not set</string>
+    <string name="lyrics_translate_to" translatable="false">Translate to</string>
+    <string name="lyrics_translate_like_app" translatable="false">%1$s, like the app</string>
+    <string name="lyrics_translate_dialog_body" translatable="false">Pick a provider. Most need a key from your account, Kilo\'s free models don\'t. Any OpenAI-compatible address works too.</string>
+    <string name="lyrics_translate_other" translatable="false">Other address</string>
+    <string name="lyrics_translate_address" translatable="false">Address</string>
+    <string name="lyrics_translate_key" translatable="false">Key</string>
+    <string name="lyrics_translate_no_key" translatable="false">No key needed. These free models may keep the lyrics you send.</string>
+    <string name="lyrics_translate_get_key" translatable="false">Get a key</string>
+    <string name="lyrics_translate_connect" translatable="false">Connect</string>
+    <string name="lyrics_translate_model" translatable="false">Model</string>
+    <string name="lyrics_translate_type_model" translatable="false">Type the model\'s name</string>
+    <string name="lyrics_translate_remove" translatable="false">Remove</string>
+    <string name="lyrics_translate_key_refused" translatable="false">This key was turned down. Copy it again from your account.</string>
+    <string name="lyrics_translate_unreachable" translatable="false">Couldn\'t reach your provider. Check your connection.</string>
+    <string name="lyrics_translate_https" translatable="false">The address has to start with https://</string>
+    <string name="lyrics_translate_cant_keep" translatable="false">This phone can\'t keep the key safe, so it wasn\'t saved.</string>
+    <string name="lyrics_translation" translatable="false">Translation</string>
+    <string name="lyrics_translate_again" translatable="false">Translate again</string>
+    <string name="lyrics_translate_err_key_title" translatable="false">Your key didn\'t work</string>
+    <string name="lyrics_translate_err_key_body" translatable="false">Your provider turned it down. Paste it again or make a new one.</string>
+    <string name="lyrics_translate_err_setup_title" translatable="false">This model didn\'t work</string>
+    <string name="lyrics_translate_err_setup_body" translatable="false">Pick another one.</string>
+    <string name="lyrics_translate_err_limit_title" translatable="false">You\'ve hit your provider\'s limit</string>
+    <string name="lyrics_translate_err_limit_body" translatable="false">Check the credit on your account, or try again in a minute.</string>
+    <string name="lyrics_translate_err_limit_free_title" translatable="false">Kilo\'s free limit is reached</string>
+    <string name="lyrics_translate_err_limit_free_body" translatable="false">Try again in an hour, or pick another provider.</string>
+    <string name="lyrics_translate_err_offline_title" translatable="false">Couldn\'t reach your provider</string>
+    <string name="lyrics_translate_err_provider_title" translatable="false">Your provider had a problem</string>
+    <string name="lyrics_translate_err_provider_body" translatable="false">Try again in a bit.</string>
+    <string name="lyrics_translate_unreachable_address" translatable="false">Couldn\'t reach this address. Check it and your connection.</string>
+    <string name="lyrics_translate_err_song_title" translatable="false">This song wasn\'t translated</string>
+    <string name="lyrics_translate_err_song_body" translatable="false">The AI turned it down, or its answer couldn\'t be read. Try again, or pick another model.</string>
+    <string name="lyrics_translating" translatable="false">Translating</string>
     <!-- YouTube links that play and download like songs (Unreleased.YOUTUBE_LINKS): "Link you copied" over an empty search, Play from a link's time in Play's place, and what a link that can't play says. Held from translators until he has seen them, French beside them. -->
     <string name="copied_link" translatable="false">Link you copied</string>
     <string name="play_from_time" translatable="false">Play from %1$s</string>
@@ -3672,4 +3768,56 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="smart_shuffle_drop" translatable="false">Not this one</string>
     <string name="smart_shuffle_nothing" translatable="false">Nothing to mix in yet. It\'ll try again at the next song.</string>
     <string name="smart_shuffle_offline" translatable="false">Nothing to mix in while you\'re offline. It\'ll try again once you\'re back.</string>
+    <!-- Similar songs for your files, the 0.14 engine's local part (Unreleased.NEW_ENGINE, LocalMatchWork): the switch on Settings > Recommendations under Similar songs from. Held from translators until he has approved the words, French beside them. -->
+    <string name="local_files_similar" translatable="false">Similar songs for your files</string>
+    <string name="local_files_similar_description" translatable="false">Looks up your files\' titles and artists on YouTube Music.</string>
+    <string name="local_files_similar_info" translatable="false">Looks up each of your music files on YouTube Music, a few at a time on Wi-Fi, to suggest songs like the ones you play. Only a file\'s title and artist go (or the YouTube link it came with), never your account or the file\'s name. Off, nothing about your files is sent.</string>
+    <!-- Local files in the search (Unreleased.LOCAL_FILES_SEARCH): the chip at the end of the library search's chips that keeps it to the music files on the phone and what holds one. Held from translators until he has approved the words, French beside them. The button on a search that failed for want of a connection wears the bar's own words (search_library), translated already, so it has no text here. -->
+    <string name="on_this_phone" translatable="false">On this phone</string>
+    <!-- Update first (Unreleased.UPDATE_FIRST, debug builds only): the card on Report a problem and the crash page when a newer version is out, and the question on Home after the update. Held from translators until Mel has seen them on a screen; the French drafts are with the night's results. -->
+    <string name="update_first_title" translatable="false">%1$s is out and may fix this</string>
+    <string name="update_first_body" translatable="false">Update, then check if it still happens. Your report is kept until then.</string>
+    <string name="update_first_body_fdroid" translatable="false">F-Droid gets new versions a few days later. Update there if you can, or send this now.</string>
+    <string name="update_first_send_anyway" translatable="false">Send anyway</string>
+    <string name="update_first_waiting" translatable="false">Your report from %1$s is waiting. Does it still happen in %2$s?</string>
+    <string name="update_first_yes" translatable="false">Yes, send it</string>
+    <string name="update_first_no" translatable="false">No, it\'s fixed</string>
+    <string name="update_first_fixed" translatable="false">Good. The report was deleted and nothing was sent.</string>
+    <string name="update_first_same_crash" translatable="false">It crashed the same way in %1$s. Your report from %2$s goes under this one.</string>
+    <string name="update_first_waiting_body" translatable="false">Yes sends it with what happened since. No deletes it, and nothing is sent.</string>
+    <string name="update_first_refused_title" translatable="false">Android didn\'t install %1$s</string>
+    <string name="update_first_refused_blocked" translatable="false">Your phone blocked the install, often Auto Blocker or a setting. Send anyway sends your report with the reason.</string>
+    <string name="update_first_refused_signature" translatable="false">This copy isn\'t signed like %1$s, so Android won\'t update it. Send anyway sends your report with the reason.</string>
+    <string name="update_first_refused_android" translatable="false">%1$s needs a newer Android than this phone has. Send anyway sends your report with the reason.</string>
+    <string name="update_first_refused_other" translatable="false">Android said no, and gave a reason. Send anyway sends your report with it.</string>
+    <string name="update_first_old_under" translatable="false">Your report from %1$s goes under this one.</string>
+    <!-- Update first's Play it again (Unreleased.UPDATE_FIRST): Home's card for a kept playback report whose log names its song, and what the play comes to. Held from translators; the French drafts are in experiments/features/smarter-reporter/RESULTS-part-a-rest.md. -->
+    <string name="update_first_play_again" translatable="false">Play it again</string>
+    <string name="update_first_play_again_body" translatable="false">Play it again starts the song just before it failed and checks it for you. Nothing is sent unless you say so.</string>
+    <string name="update_first_still_fails" translatable="false">It still fails in %1$s. Your report from %2$s goes under this one.</string>
+    <string name="update_first_plays_now" translatable="false">It plays now. Nothing was sent.</string>
+    <string name="update_first_play_again_failed" translatable="false">Couldn\'t load the song. Try again later.</string>
+    <!-- Update first's Show me (Unreleased.UPDATE_FIRST): Home's card for any other kept report goes back to where it happened, and a bar asks there. A page that needs an id is only named. French drafts as above. -->
+    <string name="update_first_show_me" translatable="false">Show me</string>
+    <string name="update_first_still_happening" translatable="false">Still happening?</string>
+    <string name="update_first_was_album" translatable="false">It was on an album page.</string>
+    <string name="update_first_was_artist" translatable="false">It was on an artist page.</string>
+    <string name="update_first_was_playlist" translatable="false">It was on a playlist page.</string>
+    <!-- Wake up to music (#435): its row and time in the sleep timer's sheet, the ask for Android's alarms, and the note when the music couldn't start. -->
+    <string name="wake_up">Wake up to music</string>
+    <string name="wake_up_at">Music starts at</string>
+    <string name="wake_up_again_at">Music again at %1$s</string>
+    <string name="wake_ask_title">Let InterTune set alarms</string>
+    <string name="wake_ask_body">To start your music at %1$s while the phone sleeps, InterTune needs Alarms &amp; reminders turned on in Android\'s settings.</string>
+    <string name="wake_ask_open">Open settings</string>
+    <string name="wake_failed_title">Your music couldn\'t start</string>
+    <string name="wake_failed_no_internet">There was no internet at %1$s.</string>
+    <string name="wake_failed_nothing">There was nothing in the queue to play.</string>
+    <string name="wake_failed_other">It was set for %1$s. Open InterTune and press play.</string>
+    <string name="wake_failed_alarms">Android doesn\'t let InterTune set alarms. Turn on Alarms &amp; reminders for it in Android\'s settings.</string>
+    <!-- A song shared from another music app (Unreleased.SHARE_ANY_LINK, openOtherSong): held from translators while the flag holds it back. -->
+    <string name="link_other_finding" translatable="false">Finding it on YouTube Music…</string>
+    <string name="link_other_not_found" translatable="false">Couldn\'t find this song on YouTube Music.</string>
+    <string name="link_other_unreadable" translatable="false">This link doesn\'t say which song it is.</string>
+    <string name="link_other_which" translatable="false">Which one is it?</string>
 </resources>

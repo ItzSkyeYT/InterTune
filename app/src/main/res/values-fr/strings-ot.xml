@@ -336,6 +336,8 @@
     <string name="player_glass_intensity">Intensité du verre</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_liquid_glass">Liquid glass</string>
+    <string name="player_hide_status_bar">Masquer la barre d\'état dans le lecteur</string>
+    <string name="player_hide_status_bar_description">L\'heure et la batterie reviennent en balayant vers le bas depuis le haut.</string>
     <string name="player_liquid_glass_description">Des panneaux de verre flottants pour la barre de navigation, le mini lecteur et les commandes, avec des couleurs plus riches derrière le lecteur.</string>
     <string name="player_liquid_glass_description_legacy">Des couleurs de pochette plus riches derrière l\'écran de lecture, et les onglets et le mini-lecteur flottent comme un dock. Le verre lui-même nécessite Android 13 ou plus récent</string>
     <string name="glass_plain" translatable="false">Sans le verre</string>
@@ -597,6 +599,10 @@
     <string name="err_age_sign_in">YouTube ne lit ce titre que pour un compte connecté ayant l\'âge requis.</string>
     <string name="err_song_unavailable">YouTube n\'a plus ce titre, ou pas là où vous êtes.</string>
     <string name="err_private_song">Ce titre est privé, réservé à votre compte, comme ceux que vous mettez en ligne sur YouTube Music, et InterTune n\'a pas pu le jouer.</string>
+    <!-- A song YouTube calls gone, by YouTube's words (Unreleased.REFUSALS_SAY_WHY): held from translators, French beside the English for his yes. -->
+    <string name="err_song_region" translatable="false">Ce titre n\'est pas disponible sur YouTube dans votre pays. Un proxy dans un autre pays permet de l\'écouter.</string>
+    <string name="err_song_removed" translatable="false">Ce titre a été retiré de YouTube.</string>
+    <string name="err_song_paid" translatable="false">Sur YouTube, ce titre est réservé aux abonnés payants.</string>
     <string name="err_not_audio">Ce qui est arrivé pour ce titre n\'est pas de l\'audio. Quelque chose sur cette connexion répond peut-être à la place de YouTube, comme un VPN ou un bloqueur de pubs.</string>
     <string name="err_sign_in_wanted">YouTube demande de se connecter pour lire depuis ce réseau. Les VPN et les connexions partagées sont souvent refusés.</string>
     <string name="gone_song_skipped">Titre passé, indisponible sur YouTube : « %1$s »</string>
@@ -621,6 +627,12 @@
     <string name="media_control_buttons">Boutons des commandes multimédias</string>
     <string name="media_control_buttons_explain">Visibles dans la notification et sur l\'écran de verrouillage. Touchez les deux que vous voulez, dans l\'ordre.</string>
     <string name="media_control_repeat">Répéter</string>
+    <string name="media_control_notification">Notification</string>
+    <string name="media_control_instead_of_previous">À la place du précédent</string>
+    <string name="media_control_instead_of_next">À la place du suivant</string>
+    <string name="media_control_at_the_end">À la fin</string>
+    <string name="media_control_put_back">Remettre</string>
+    <string name="media_control_own_place">Sa place seulement</string>
     <string name="quick_picks_source_engine">Meilleures recommandations (expérimental)</string>
     <string name="quick_picks_source_compare">Essayer les deux (expérimental)</string>
     <string name="quick_picks_source_off">Désactivée</string>
@@ -673,7 +685,6 @@
     <!-- Storage setting -->
     <string name="clear_downloads_confirm">Supprimer tous les téléchargements internes ? Les téléchargements externes et les importations supplémentaires ne sont pas touchés.</string>
     <string name="player_glass_preview_needs_13">L\'aperçu en direct du verre nécessite Android 13 ou plus récent</string>
-    <string name="player_glass_preview_side_navigation">L\'aperçu en direct du verre n\'est pas disponible avec la navigation latérale</string>
     <string name="liked_autodownload_running_failed">Téléchargement de %1$d sur %2$d, %3$d en échec. Appuyez pour arrêter.</string>
     <string name="liked_autodownload_finished_failed">%1$d sur %2$d titres aimés téléchargés. %3$d en échec.</string>
     <string name="liked_autodownload_stopped_failed">Arrêté. %1$d téléchargés et %2$d en échec, le reste a été annulé.</string>
@@ -2758,11 +2769,7 @@
     <string name="together_catch_up_after_cast">Vous reviendrez avec le salon à la fin du cast.</string>
     <string name="together_in_room">Dans un salon</string>
     <string name="together_react">Réagir</string>
-    <string name="together_reaction_heart">Cœur</string>
-    <string name="together_reaction_fire">Feu</string>
-    <string name="together_reaction_laugh">Rire</string>
-    <string name="together_reaction_wow">Surprise</string>
-    <string name="together_reaction_clap">Applaudissements</string>
+    <string name="together_add_emoji">Ajouter un emoji</string>
     <string name="settings_together_description">Votre nom dans les salons, et à quel point les téléphones restent synchronisés</string>
     <string name="together_settings_you">Vous</string>
     <string name="together_settings_step">Rester synchronisé</string>
@@ -3405,6 +3412,56 @@
     <string name="together_show_timing_description">Une jauge sous le titre du salon indique de combien ce téléphone joue en retard ou en avance.</string>
     <string name="together_tv_room">Salon de %1$s</string>
     <string name="together_tv_room_plain">Salon d\'écoute</string>
+    <!-- Discord presence under Account and sync (Unreleased.DISCORD_PRESENCE): held from translators, French beside the English. -->
+    <string name="grp_discord" translatable="false">Discord</string>
+    <string name="discord_show" translatable="false">Afficher ce que j\'écoute sur Discord</string>
+    <string name="discord_show_explain" translatable="false">Envoyé à Discord pendant l\'écoute :\n• le titre, ses artistes et son album\n• l\'adresse de sa pochette, un lien vers le titre\n• son début et sa durée\n• combien vous êtes dans le salon, un lien avec votre nom pour demander à entrer\nPour vos fichiers, le logo d\'InterTune remplace la pochette. Rien ne s\'affiche tant que « Suspendre l’historique d’écoute » est activé.</string>
+    <string name="discord_way_app" translatable="false">Avec l\'appli Discord</string>
+    <string name="discord_way_app_description" translatable="false">Recommandé. Pas besoin de vous connecter, il faut juste l\'appli sur ce téléphone.</string>
+    <string name="discord_addon_missing" translatable="false">Il vous faut aussi InterTune for Discord, une petite appli gratuite.</string>
+    <string name="discord_addon_not_ours" translatable="false">L\'appli InterTune for Discord de ce téléphone n\'est pas la vraie, donc elle ne reçoit rien. Désinstallez-la d\'abord.</string>
+    <string name="discord_addon_get" translatable="false">Télécharger</string>
+    <string name="discord_addon_asleep" translatable="false">Votre téléphone a mis InterTune for Discord en veille. Ouvrez l\'appli pour la réveiller.</string>
+    <string name="discord_addon_open" translatable="false">Ouvrir</string>
+    <string name="discord_way_account" translatable="false">Avec votre compte Discord</string>
+    <string name="discord_risk" translatable="false">Discord n\'autorise pas les applis à se connecter à votre place, donc votre compte pourrait être limité ou fermé.</string>
+    <string name="discord_sign_in" translatable="false">Se connecter à Discord</string>
+    <string name="discord_signing_in" translatable="false">Connexion…</string>
+    <string name="discord_signed_in_as" translatable="false">Compte connecté : %1$s</string>
+    <string name="discord_sign_out_description" translatable="false">Appuyez pour vous déconnecter. InterTune efface votre connexion.</string>
+    <string name="discord_signed_out" translatable="false">Discord a fermé votre session</string>
+    <string name="discord_signed_out_description" translatable="false">Reconnectez-vous pour continuer à afficher ce que vous écoutez.</string>
+    <string name="discord_sign_in_failed" translatable="false">La connexion n\'a pas abouti</string>
+    <string name="discord_sign_in_failed_body" translatable="false">Réessayez dans un instant.</string>
+    <string name="discord_login_reassurance" translatable="false">InterTune ne voit jamais votre mot de passe et ne garde que votre connexion Discord, sur ce téléphone.</string>
+    <string name="discord_listen_together" translatable="false">Écouter ensemble</string>
+    <string name="discord_open_in_app" translatable="false">Ouvrir dans InterTune</string>
+    <string name="discord_listen_together_with" translatable="false">Écouter ensemble · %d personnes</string>
+    <string name="discord_let_ask" translatable="false">Laisser les gens demander à écouter</string>
+    <string name="discord_let_ask_explain" translatable="false">« Écouter ensemble » sur votre profil vous envoie une demande. Personne n\'entre sans votre accord.</string>
+    <string name="discord_let_ask_guests" translatable="false">Montrer le salon sur le profil Discord des invités</string>
+    <string name="discord_let_ask_guests_explain" translatable="false">Là aussi, c\'est vous qui laissez entrer les gens.</string>
+    <string name="listen_request_title" translatable="false">%1$s veut écouter avec vous</string>
+    <string name="listen_request_from_you" translatable="false">Depuis votre profil Discord</string>
+    <string name="listen_request_from_guest" translatable="false">Depuis le profil Discord de %1$s</string>
+    <string name="listen_request_from_somewhere" translatable="false">Depuis un profil Discord</string>
+    <string name="listen_request_let_in" translatable="false">Laisser entrer</string>
+    <string name="listen_request_answer" translatable="false">Répondre</string>
+    <string name="listen_requests_channel" translatable="false">Demandes pour écouter ensemble</string>
+    <string name="listen_ask_title" translatable="false">Demander à écouter avec %1$s ?</string>
+    <string name="listen_ask_title_guest" translatable="false">Demander à écouter avec %1$s ?</string>
+    <string name="listen_ask_body" translatable="false">%1$s reçoit votre demande et peut vous laisser entrer.</string>
+    <string name="listen_ask_body_guest" translatable="false">%1$s est l\'hôte du salon et peut vous laisser entrer.</string>
+    <string name="listen_ask_ask" translatable="false">Demander</string>
+    <string name="listen_ask_asking" translatable="false">Envoi de la demande à %1$s…</string>
+    <string name="listen_ask_asked" translatable="false">Demande envoyée à %1$s. En attente d\'une réponse…</string>
+    <string name="listen_ask_not_now" translatable="false">%1$s ne peut pas écouter pour le moment.</string>
+    <string name="listen_ask_no_answer" translatable="false">%1$s n\'a pas répondu.</string>
+    <string name="listen_ask_nobody" translatable="false">Impossible de joindre %1$s. La musique s\'est peut-être arrêtée.</string>
+    <string name="listen_ask_no_line" translatable="false">Pas d\'internet. Vérifiez votre connexion, puis réessayez.</string>
+    <string name="listen_ask_again" translatable="false">Redemander</string>
+    <string name="listen_ask_friend" translatable="false">votre ami</string>
+    <string name="search_words_discord">discord, rich presence, statut, activité</string>
     <!-- Vibration under Look and feel (Unreleased.HAPTICS_FEEL): held from translators until his pick. -->
     <string name="vibration">Vibration</string>
     <string name="vibration_off">Désactivée</string>
@@ -3414,6 +3471,44 @@
     <!-- Auto under the 0.14 engine (Unreleased.NEW_ENGINE): held from translators, French beside the English. -->
     <string name="new_auto_new_songs" translatable="false">Nouveaux titres</string>
     <string name="new_auto_new_songs_description" translatable="false">Appris de ce que vous écoutez : %1$d cartes sur 20 sont nouvelles en ce moment. À gauche pour moins, à droite pour plus.</string>
+    <!-- Translate lyrics (Unreleased.LYRICS_TRANSLATE): held from translators until he has read them, French beside the English. -->
+    <string name="lyrics_translate" translatable="false">Traduire les paroles</string>
+    <string name="lyrics_translate_explain" translatable="false">Ajoute une traduction sous chaque ligne, faite par l\'IA de votre choix. Les paroles, le titre et l\'artiste lui sont envoyés, et les traductions restent sur votre téléphone.</string>
+    <string name="lyrics_translate_provider" translatable="false">Fournisseur d\'IA</string>
+    <string name="lyrics_translate_not_set" translatable="false">Pas configuré</string>
+    <string name="lyrics_translate_to" translatable="false">Traduire en</string>
+    <string name="lyrics_translate_like_app" translatable="false">%1$s, comme l\'appli</string>
+    <string name="lyrics_translate_dialog_body" translatable="false">Choisissez un fournisseur. La plupart demandent une clé de votre compte, pas les modèles gratuits de Kilo. Toute adresse compatible avec OpenAI marche aussi.</string>
+    <string name="lyrics_translate_other" translatable="false">Autre adresse</string>
+    <string name="lyrics_translate_address" translatable="false">Adresse</string>
+    <string name="lyrics_translate_key" translatable="false">Clé</string>
+    <string name="lyrics_translate_no_key" translatable="false">Pas besoin de clé. Ces modèles gratuits peuvent garder les paroles envoyées.</string>
+    <string name="lyrics_translate_get_key" translatable="false">Obtenir une clé</string>
+    <string name="lyrics_translate_connect" translatable="false">Connecter</string>
+    <string name="lyrics_translate_model" translatable="false">Modèle</string>
+    <string name="lyrics_translate_type_model" translatable="false">Tapez le nom du modèle</string>
+    <string name="lyrics_translate_remove" translatable="false">Supprimer</string>
+    <string name="lyrics_translate_key_refused" translatable="false">Cette clé a été refusée. Copiez-la à nouveau depuis votre compte.</string>
+    <string name="lyrics_translate_unreachable" translatable="false">Impossible de joindre votre fournisseur. Vérifiez votre connexion.</string>
+    <string name="lyrics_translate_https" translatable="false">L\'adresse doit commencer par https://</string>
+    <string name="lyrics_translate_cant_keep" translatable="false">Ce téléphone ne peut pas protéger la clé, elle n\'a donc pas été enregistrée.</string>
+    <string name="lyrics_translation" translatable="false">Traduction</string>
+    <string name="lyrics_translate_again" translatable="false">Traduire à nouveau</string>
+    <string name="lyrics_translate_err_key_title" translatable="false">Votre clé n\'a pas marché</string>
+    <string name="lyrics_translate_err_key_body" translatable="false">Votre fournisseur l\'a refusée. Collez-la à nouveau ou créez-en une autre.</string>
+    <string name="lyrics_translate_err_setup_title" translatable="false">Ce modèle n\'a pas marché</string>
+    <string name="lyrics_translate_err_setup_body" translatable="false">Choisissez-en un autre.</string>
+    <string name="lyrics_translate_err_limit_title" translatable="false">Limite atteinte chez votre fournisseur</string>
+    <string name="lyrics_translate_err_limit_body" translatable="false">Vérifiez le crédit de votre compte, ou réessayez dans une minute.</string>
+    <string name="lyrics_translate_err_limit_free_title" translatable="false">Limite gratuite de Kilo atteinte</string>
+    <string name="lyrics_translate_err_limit_free_body" translatable="false">Réessayez dans une heure, ou choisissez un autre fournisseur.</string>
+    <string name="lyrics_translate_err_offline_title" translatable="false">Impossible de joindre votre fournisseur</string>
+    <string name="lyrics_translate_err_provider_title" translatable="false">Votre fournisseur a eu un souci</string>
+    <string name="lyrics_translate_err_provider_body" translatable="false">Réessayez un peu plus tard.</string>
+    <string name="lyrics_translate_unreachable_address" translatable="false">Impossible de joindre cette adresse. Vérifiez l\'adresse et votre connexion.</string>
+    <string name="lyrics_translate_err_song_title" translatable="false">Ce titre n\'a pas été traduit</string>
+    <string name="lyrics_translate_err_song_body" translatable="false">L\'IA l\'a refusé, ou sa réponse était illisible. Réessayez, ou choisissez un autre modèle.</string>
+    <string name="lyrics_translating" translatable="false">Traduction en cours</string>
     <!-- YouTube links (Unreleased.YOUTUBE_LINKS): held from translators, French beside the English. -->
     <string name="copied_link" translatable="false">Lien copié</string>
     <string name="play_from_time" translatable="false">Lire à partir de %1$s</string>
@@ -3458,4 +3553,25 @@
     <string name="smart_shuffle_drop" translatable="false">Pas celui-là</string>
     <string name="smart_shuffle_nothing" translatable="false">Rien à ajouter pour l\'instant. On réessaie au prochain titre.</string>
     <string name="smart_shuffle_offline" translatable="false">Rien à ajouter tant que vous êtes hors ligne. On réessaie dès que la connexion revient.</string>
+    <!-- Similar songs for your files (Unreleased.NEW_ENGINE, LocalMatchWork): held from translators until he has approved the words, French beside the English. -->
+    <string name="local_files_similar" translatable="false">Titres similaires pour vos fichiers</string>
+    <string name="local_files_similar_description" translatable="false">Cherche le titre et l\'artiste de vos fichiers sur YouTube Music.</string>
+    <string name="local_files_similar_info" translatable="false">Cherche chacun de vos fichiers audio sur YouTube Music, quelques-uns à la fois en Wi-Fi, pour vous proposer des titres comme ceux que vous écoutez. Seuls le titre et l\'artiste d\'un fichier sont envoyés (ou le lien YouTube d\'où il vient), jamais votre compte ni le nom du fichier. Désactivé, rien sur vos fichiers n\'est envoyé.</string>
+    <!-- Local files in the search (Unreleased.LOCAL_FILES_SEARCH): held from translators until he has approved the words, French beside the English. -->
+    <string name="on_this_phone" translatable="false">Sur ce téléphone</string>
+    <string name="wake_up">Réveil en musique</string>
+    <string name="wake_up_at">La musique démarre à</string>
+    <string name="wake_up_again_at">La musique reprend à %1$s</string>
+    <string name="wake_ask_title">Autoriser les alarmes</string>
+    <string name="wake_ask_body">Pour lancer votre musique à %1$s pendant que le téléphone dort, activez « Alarmes et rappels » pour InterTune dans les réglages d\'Android.</string>
+    <string name="wake_ask_open">Ouvrir les réglages</string>
+    <string name="wake_failed_title">La musique n\'a pas pu démarrer</string>
+    <string name="wake_failed_no_internet">Pas d\'internet à %1$s.</string>
+    <string name="wake_failed_nothing">Il n\'y avait rien à jouer dans la file d\'attente.</string>
+    <string name="wake_failed_other">Elle était prévue à %1$s. Ouvrez InterTune et appuyez sur lecture.</string>
+    <string name="wake_failed_alarms">Android n\'autorise pas InterTune à créer des alarmes. Activez « Alarmes et rappels » dans les réglages d\'Android.</string>
+    <string name="link_other_finding">Recherche sur YouTube Music…</string>
+    <string name="link_other_not_found">Impossible de trouver cette chanson sur YouTube Music.</string>
+    <string name="link_other_unreadable">Ce lien ne dit pas de quelle chanson il s\'agit.</string>
+    <string name="link_other_which">Laquelle est-ce ?</string>
 </resources>

@@ -303,6 +303,48 @@ class RankFeatures(private val input: RankInput) {
         return x
     }
 
+    /**
+     * Only what [RankPrefilter.of]'s criteria read of [of]'s row for [e], each the very number [of] gives (rounded the same
+     * way), every other feature left 0: for a song heard well (not [isNew]) its plays, activation, songs heard since,
+     * sessions opened and what comes after; for a new one its artist's plays and the three votes of the related lists
+     * naming it (12 Dec 2026, his "make it FASTER": a build worked out all 66 for every song of the pool, tens of thousands,
+     * for the few hundred the prefilter keeps). RankFeaturesTest holds each to [of]'s; [PREFILTERED] names them.
+     */
+    fun prefilterRow(e: Pooled, isNew: Boolean): DoubleArray {
+        val x = DoubleArray(NAMES.size)
+        fun put(at: Int, v: Double) { x[at] = v.toFloat().toDouble() }
+        val id = e.songId
+        if (!isNew) {
+            val s = songs[id]
+            put(S_PLAYS, if (s == null) 0.0 else ln1p(s.plays.toDouble()))
+            put(S_ACT05, if (s == null) ln(1e-4) else ln(s.act05 + 1e-4))
+            put(S_SINCE, if (s == null) -1.0 else since[id]?.let { ln1p(it.toDouble()) } ?: -1.0)
+            put(S_OPENS_DEC, if (s == null) 0.0 else ln1p(s.opensDec))
+            put(S_NEXT, next[id] ?: 0.0); put(S_NEXT + 1, afterSession[id] ?: 0.0); put(S_NEXT + 2, nextSession[id] ?: 0.0); put(S_NEXT + 3, openAfterOpen[id] ?: 0.0)
+            return x
+        }
+        val a = input.artistOf(id)?.let { artists[it] }
+        put(A_PLAYS, if (a == null || a.plays == 0) 0.0 else ln1p(a.plays.toDouble()))
+        // The related lists naming it, as [of] reads them: each song heard that names it once, its best place, in order.
+        val placeOf = LinkedHashMap<String, Int>()
+        for (p in e.places) {
+            if (p.origin !in RELATED || p.via == null) continue
+            val r = placeOf[p.via]
+            if (r == null || p.rank < r) placeOf[p.via] = p.rank
+        }
+        var famVote = 0.0; var placeVote = 0.0
+        for ((via, rank) in placeOf) {
+            val d = since[via]
+            val vs = songs[via]
+            if (vs != null) famVote += vs.act10
+            if (d != null) placeVote += 1.0 / (1 + d) / (1 + rank)
+        }
+        put(R_VOTE, RecentReferrers.vote(placeOf.keys, since))
+        put(R_FAM_VOTE, ln1p(famVote))
+        put(R_PLACE_VOTE, placeVote)
+        return x
+    }
+
     companion object {
         private const val HOUR = 3_600_000.0
         private const val DAY = 86_400_000.0
@@ -328,6 +370,22 @@ class RankFeatures(private val input: RankInput) {
             "r_place_vote", "r_last_song", "r_last_sess", "r_via_plays", "r_via_opens", "r_lists", "r_near10",
             "o_artist_songs", "o_related", "o_count", "k_new",
         )
+
+        private val S_PLAYS = NAMES.indexOf("s_plays")
+        private val S_ACT05 = NAMES.indexOf("s_act05")
+        private val S_SINCE = NAMES.indexOf("s_since")
+        private val S_OPENS_DEC = NAMES.indexOf("s_opens_dec")
+        /** s_next, then s_after_sess, s_next_sess and s_open_after_open, in [NAMES]' order. */
+        private val S_NEXT = NAMES.indexOf("s_next")
+        private val A_PLAYS = NAMES.indexOf("a_plays")
+        private val R_VOTE = NAMES.indexOf("r_vote")
+        private val R_FAM_VOTE = NAMES.indexOf("r_fam_vote")
+        private val R_PLACE_VOTE = NAMES.indexOf("r_place_vote")
+
+        /** The features [prefilterRow] works out, by name: for a song heard well, then for a new one. */
+        val PREFILTERED: Pair<Set<String>, Set<String>> = setOf(
+            "s_plays", "s_act05", "s_since", "s_opens_dec", "s_next", "s_after_sess", "s_next_sess", "s_open_after_open",
+        ) to setOf("a_plays", "r_vote", "r_fam_vote", "r_place_vote")
 
         private fun hourOf(at: Long, tzOffsetMin: Int): Double = (at + tzOffsetMin * 60_000L).mod(DAY_MS) / HOUR
         private fun weekendOf(at: Long, tzOffsetMin: Int): Boolean = ((at + tzOffsetMin * 60_000L).floorDiv(DAY_MS) + 3).mod(7L) >= 5

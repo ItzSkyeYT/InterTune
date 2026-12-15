@@ -76,6 +76,7 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.VisitorDataKey
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.NoWebViewNote
+import com.dd3boh.outertune.ui.utils.WebPages
 import com.dd3boh.outertune.utils.PageFilter
 import com.dd3boh.outertune.utils.WebViewCheck
 import com.dd3boh.outertune.utils.WhyStopped
@@ -298,156 +299,159 @@ fun LoginScreen(
                     modifier = Modifier.align(Alignment.Center),
                 )
             } else if (email != null) key(email, attempt) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { context ->
-                        WebView(context).apply {
-                            // Before Android 13 the first WebView of the process puts the app's words
-                            // back in the phone's language.
-                            AppLanguage.afterWebView(context)
-                            // App links taken to YouTube Music's page instead, for this page.
-                            var appLinksTaken = 0
-                            webViewClient = object : WebViewClient() {
-                                // Ad and tracking hosts get nothing: the sign-in needs Google's own
-                                // hosts only (PageFilter, 22 Nov 2026).
-                                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                                    PageFilter.forSignIn(request)
+                // Under Liquid glass a web page drawn into a layer ends the app (WebPages).
+                WebPages.Page {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { context ->
+                            WebView(context).apply {
+                                // Before Android 13 the first WebView of the process puts the app's words
+                                // back in the phone's language.
+                                AppLanguage.afterWebView(context)
+                                // App links taken to YouTube Music's page instead, for this page.
+                                var appLinksTaken = 0
+                                webViewClient = object : WebViewClient() {
+                                    // Ad and tracking hosts get nothing: the sign-in needs Google's own
+                                    // hosts only (PageFilter, 22 Nov 2026).
+                                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                                        PageFilter.forSignIn(request)
 
-                                @RequiresApi(Build.VERSION_CODES.O)
-                                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
-                                    WebViewCheck.signInPageGone(view) {
-                                        if (webView === view) webView = null
-                                        canGoBack = false
-                                        pageStopped = true
+                                    @RequiresApi(Build.VERSION_CODES.O)
+                                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                                        WebViewCheck.signInPageGone(view) {
+                                            if (webView === view) webView = null
+                                            canGoBack = false
+                                            pageStopped = true
+                                        }
+
+                                    // Google's sign-in can end on an intent:// link to the YouTube Music
+                                    // app, in the Play Store where it is not installed, which a web view
+                                    // cannot open: "Webpage not available", and the sign-in never ended
+                                    // (issue #28, 18 Oct 2026). The sign-in is made by then, and YouTube
+                                    // Music's own page here ends it, as the continue address would have.
+                                    // Twice at most, so a page that keeps sending the link cannot keep
+                                    // the web view going round; after that the link is only not followed.
+                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                        if (view !== webView || !request.isForMainFrame) return false
+                                        if (!isAppLink(request.url.toString())) return false
+                                        if (appLinksTaken++ < 2) view.loadUrl(YOUTUBE_MUSIC)
+                                        return true
                                     }
 
-                                // Google's sign-in can end on an intent:// link to the YouTube Music
-                                // app, in the Play Store where it is not installed, which a web view
-                                // cannot open: "Webpage not available", and the sign-in never ended
-                                // (issue #28, 18 Oct 2026). The sign-in is made by then, and YouTube
-                                // Music's own page here ends it, as the continue address would have.
-                                // Twice at most, so a page that keeps sending the link cannot keep
-                                // the web view going round; after that the link is only not followed.
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    if (view !== webView || !request.isForMainFrame) return false
-                                    if (!isAppLink(request.url.toString())) return false
-                                    if (appLinksTaken++ < 2) view.loadUrl(YOUTUBE_MUSIC)
-                                    return true
-                                }
-
-                                // The address is read from the page's history, which changes once a
-                                // page has arrived, and not from onPageStarted: a load can start for
-                                // one address and end without ever showing it, leaving the page before
-                                // it on screen. Google's sign-in also moves between its steps without
-                                // loading a new page, and those steps come here too.
-                                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                                    // A page given up for another account says nothing about this one.
-                                    if (view !== webView) return
-                                    if (url != null) currentUrl = url
-                                    canGoBack = view.canGoBack()
-                                    landedOn(url, loaded = false)
-                                }
-
-                                override fun onPageFinished(view: WebView, url: String?) {
-                                    if (view !== webView) return
-                                    // The web view's own address rather than this url, which is also
-                                    // given for a load that was abandoned before it arrived.
-                                    view.url?.let { currentUrl = it }
-                                    canGoBack = view.canGoBack()
-                                    loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")
-                                    loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt.config_.DATASYNC_ID)")
-
-                                    if (isYouTubeMusicPage(url)) {
-                                        CookieManager.getInstance().getCookie(url)
-                                            ?.takeIf { keepsCookie(it, Unreleased.LOGIN_RETURNS) }
-                                            ?.let { keepSignIn(it) }
+                                    // The address is read from the page's history, which changes once a
+                                    // page has arrived, and not from onPageStarted: a load can start for
+                                    // one address and end without ever showing it, leaving the page before
+                                    // it on screen. Google's sign-in also moves between its steps without
+                                    // loading a new page, and those steps come here too.
+                                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                                        // A page given up for another account says nothing about this one.
+                                        if (view !== webView) return
+                                        if (url != null) currentUrl = url
+                                        canGoBack = view.canGoBack()
+                                        landedOn(url, loaded = false)
                                     }
-                                    // The page showing, for a load that ended after another began.
-                                    landedOn(view.url, loaded = isYouTubeMusicPage(url))
-                                }
-                            }
-                            settings.apply {
-                                javaScriptEnabled = true
-                                setSupportZoom(true)
-                                builtInZoomControls = true
-                            }
-                            // Asked for rather than left to the default, so a password manager,
-                            // Google's included, offers to fill the sign-in: one tap instead of
-                            // typing a password.
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
-                            }
-                            // Any page this web view reaches can call these, one a link on Google's
-                            // page leads to included, so they are answered only while the page showing
-                            // is YouTube Music's own over https, the one the script from onPageFinished
-                            // reads. They are called on a thread of their own, and the web view says
-                            // which page it is showing only on the main one.
-                            addJavascriptInterface(object {
-                                @JavascriptInterface
-                                fun onRetrieveVisitorData(newVisitorData: String?) {
-                                    if (newVisitorData == null) return
-                                    post {
-                                        if (isYouTubeMusicPage(this@apply.url)) keep { it[VisitorDataKey] = newVisitorData }
+
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        if (view !== webView) return
+                                        // The web view's own address rather than this url, which is also
+                                        // given for a load that was abandoned before it arrived.
+                                        view.url?.let { currentUrl = it }
+                                        canGoBack = view.canGoBack()
+                                        loadUrl("javascript:Android.onRetrieveVisitorData(window.yt.config_.VISITOR_DATA)")
+                                        loadUrl("javascript:Android.onRetrieveDataSyncId(window.yt.config_.DATASYNC_ID)")
+
+                                        if (isYouTubeMusicPage(url)) {
+                                            CookieManager.getInstance().getCookie(url)
+                                                ?.takeIf { keepsCookie(it, Unreleased.LOGIN_RETURNS) }
+                                                ?.let { keepSignIn(it) }
+                                        }
+                                        // The page showing, for a load that ended after another began.
+                                        landedOn(view.url, loaded = isYouTubeMusicPage(url))
                                     }
                                 }
-                                @JavascriptInterface
-                                fun onRetrieveDataSyncId(newDataSyncId: String?) {
-                                    if (newDataSyncId == null) return
-                                    post {
-                                        // Only from a page that is signed in. YouTube Music gives a
-                                        // visitor an id too, and kept, it was named on every radio
-                                        // start with no sign-in behind it, which YouTube refused
-                                        // with a 401 (Val, 4 Nov 2026).
-                                        val page = this@apply.url
-                                        val cookie = runCatching { CookieManager.getInstance().getCookie(page) }.getOrNull()
-                                        if (isYouTubeMusicPage(page) && WhyStopped.signedIn(cookie)) {
-                                            keep { it[DataSyncIdKey] = newDataSyncId.substringBefore("||") }
+                                settings.apply {
+                                    javaScriptEnabled = true
+                                    setSupportZoom(true)
+                                    builtInZoomControls = true
+                                }
+                                // Asked for rather than left to the default, so a password manager,
+                                // Google's included, offers to fill the sign-in: one tap instead of
+                                // typing a password.
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+                                }
+                                // Any page this web view reaches can call these, one a link on Google's
+                                // page leads to included, so they are answered only while the page showing
+                                // is YouTube Music's own over https, the one the script from onPageFinished
+                                // reads. They are called on a thread of their own, and the web view says
+                                // which page it is showing only on the main one.
+                                addJavascriptInterface(object {
+                                    @JavascriptInterface
+                                    fun onRetrieveVisitorData(newVisitorData: String?) {
+                                        if (newVisitorData == null) return
+                                        post {
+                                            if (isYouTubeMusicPage(this@apply.url)) keep { it[VisitorDataKey] = newVisitorData }
                                         }
                                     }
-                                }
-                            }, "Android")
-                            webView = this
-                            canGoBack = false
-                            currentUrl = null
-                            signedIn = null
-                            cameWith = null
-                            if (Unreleased.LOGIN_RETURNS) {
-                                // The page is opened signed out, whatever sign-in an earlier
-                                // visit left in it. With one still there Google's page did not
-                                // ask anything: it came up as that account at once, and somebody
-                                // who had signed in as the wrong one could not sign in as
-                                // another. What the app itself holds is not touched until a new
-                                // sign-in is made. The page is loaded only once the cookies have
-                                // gone, or it would be asked for with them.
-                                val page = this
-                                val cookies = CookieManager.getInstance()
-                                cookies.removeAllCookies {
-                                    if (webView === page) {
-                                        // Nothing should be left. If something is, the page that
-                                        // comes up with it is not a sign-in made here.
-                                        cameWith = signInOf(runCatching { cookies.getCookie(YOUTUBE_MUSIC) }.getOrNull())
-                                        loadUrl(loginUrl(email))
+                                    @JavascriptInterface
+                                    fun onRetrieveDataSyncId(newDataSyncId: String?) {
+                                        if (newDataSyncId == null) return
+                                        post {
+                                            // Only from a page that is signed in. YouTube Music gives a
+                                            // visitor an id too, and kept, it was named on every radio
+                                            // start with no sign-in behind it, which YouTube refused
+                                            // with a 401 (Val, 4 Nov 2026).
+                                            val page = this@apply.url
+                                            val cookie = runCatching { CookieManager.getInstance().getCookie(page) }.getOrNull()
+                                            if (isYouTubeMusicPage(page) && WhyStopped.signedIn(cookie)) {
+                                                keep { it[DataSyncIdKey] = newDataSyncId.substringBefore("||") }
+                                            }
+                                        }
                                     }
+                                }, "Android")
+                                webView = this
+                                canGoBack = false
+                                currentUrl = null
+                                signedIn = null
+                                cameWith = null
+                                if (Unreleased.LOGIN_RETURNS) {
+                                    // The page is opened signed out, whatever sign-in an earlier
+                                    // visit left in it. With one still there Google's page did not
+                                    // ask anything: it came up as that account at once, and somebody
+                                    // who had signed in as the wrong one could not sign in as
+                                    // another. What the app itself holds is not touched until a new
+                                    // sign-in is made. The page is loaded only once the cookies have
+                                    // gone, or it would be asked for with them.
+                                    val page = this
+                                    val cookies = CookieManager.getInstance()
+                                    cookies.removeAllCookies {
+                                        if (webView === page) {
+                                            // Nothing should be left. If something is, the page that
+                                            // comes up with it is not a sign-in made here.
+                                            cameWith = signInOf(runCatching { cookies.getCookie(YOUTUBE_MUSIC) }.getOrNull())
+                                            loadUrl(loginUrl(email))
+                                        }
+                                    }
+                                } else {
+                                    loadUrl(loginUrl(email))
                                 }
-                            } else {
-                                loadUrl(loginUrl(email))
                             }
-                        }
-                    },
-                    // Closed rather than left running unseen, when it is given up for another account
-                    // or the screen is left: Google's page for the account before could otherwise go
-                    // on waiting for a confirmation on the phone.
-                    // Under the notice the page is not there to be read out either.
-                    update = { view ->
-                        view.importantForAccessibility = if (goingBack) {
-                            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                        } else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-                    },
-                    onRelease = { view ->
-                        if (webView === view) webView = null
-                        view.destroy()
-                    },
-                )
+                        },
+                        // Closed rather than left running unseen, when it is given up for another account
+                        // or the screen is left: Google's page for the account before could otherwise go
+                        // on waiting for a confirmation on the phone.
+                        // Under the notice the page is not there to be read out either.
+                        update = { view ->
+                            view.importantForAccessibility = if (goingBack) {
+                                View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            } else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                        },
+                        onRelease = { view ->
+                            if (webView === view) webView = null
+                            view.destroy()
+                        },
+                    )
+                }
             }
             if (goingBack) LoginGoingBack(landed?.name)
         }
@@ -625,10 +629,11 @@ internal fun addressBarHost(url: String): String = url.toHttpUrlOrNull()?.host ?
  * says nothing more about whose page it is. A host too long for the line loses its start, never its
  * end, since the end is what says whose it is: accounts.google.com.example.net is not Google's. The
  * page is called Google's own sign-in only over https on exactly accounts.google.com, and before a
- * page has arrived ([url] null) nothing is claimed at all.
+ * page has arrived ([url] null) nothing is claimed at all. Another sign-in page (Discord's) says its
+ * own line on what InterTune keeps ([reassurance]).
  */
 @Composable
-private fun LoginAddressBar(url: String?) {
+internal fun LoginAddressBar(url: String?, reassurance: String? = null) {
     val secure = isHttpsPage(url)
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -670,7 +675,7 @@ private fun LoginAddressBar(url: String?) {
                 )
             }
             Text(
-                text = stringResource(
+                text = reassurance ?: stringResource(
                     if (isGoogleSignInPage(url)) R.string.login_reassurance else R.string.login_reassurance_other_page
                 ),
                 style = MaterialTheme.typography.bodySmall,

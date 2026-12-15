@@ -45,6 +45,7 @@ import com.dd3boh.outertune.ui.dialog.togetherAvailable
 import com.dd3boh.outertune.ui.utils.MEDIA_PERMISSION_LEVEL
 import com.dd3boh.outertune.ui.utils.MediaPermissionAsk
 import com.dd3boh.outertune.ui.utils.clearDtCache
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.utils.compareVersion
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.enumPreference
@@ -63,6 +64,8 @@ import com.dd3boh.outertune.utils.scanners.TagNames
 import com.dd3boh.outertune.utils.scanners.uriListFromString
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
+import com.dd3boh.outertune.ui.menu.openOtherSong
+import com.dd3boh.outertune.utils.OtherLink
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.SongItem
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +107,12 @@ fun youtubeNavigator(
     // Only a YouTube address, and true only when something was opened: see YouTubeLink.parse.
     val link = YouTubeLink.parse(uri.toString())
     if (link == null) {
+        // Unreleased.SHARE_ANY_LINK: a song of another music service (Spotify, Apple Music, Deezer, SoundCloud, Tidal), found
+        // on YouTube Music and opened in its menu (openOtherSong).
+        if (Unreleased.SHARE_ANY_LINK) OtherLink.parse(uri.toString())?.let { other ->
+            openOtherSong(other, context, navController, coroutineScope, playerConnection, snackbarHostState, menuState)
+            return true
+        }
         if (!Unreleased.YOUTUBE_LINKS) return false
         // Unreleased.YOUTUBE_LINKS: a room's invite, pasted in the search or shared with words before it, joins the room as
         // a tapped one does, through MainActivity's own door (it asks first). Only one whose code reads, which MainActivity
@@ -423,6 +432,8 @@ suspend fun scanInit(
                 settings[LastLocalScanKey] = timeNow
             }
             playerConnection?.service?.refreshQueuesAfterScan()
+            // New files to look up on YouTube Music, while Similar songs for your files is on (LocalMatchWork).
+            if (Unreleased.NEW_ENGINE) runCatching { LocalMatchWork.soon(context) }
             Log.i(MAIN_TAG, "Local media and downloads scan completed")
         } else if (perms == PackageManager.PERMISSION_DENIED) {
             // Asked once, at the first automatic scan that finds it missing. Asked at every

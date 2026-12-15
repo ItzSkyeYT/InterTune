@@ -10,6 +10,7 @@
 package com.dd3boh.outertune.playback
 
 import kotlin.math.abs
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.drop
 import com.dd3boh.outertune.models.blockedArtists
@@ -117,6 +118,7 @@ import com.dd3boh.outertune.constants.RELATED_RETRY_COOLDOWN_MS
 import com.dd3boh.outertune.constants.MaxQueuesKey
 import com.dd3boh.outertune.constants.MaxSongCacheSizeKey
 import com.dd3boh.outertune.constants.MediaControlButtonsKey
+import com.dd3boh.outertune.constants.MediaControlLayoutKey
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleLibrary
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleLike
 import com.dd3boh.outertune.constants.MediaSessionConstants.CommandToggleDislike
@@ -162,6 +164,8 @@ import com.dd3boh.outertune.constants.SmartShufflePicksKey
 import com.dd3boh.outertune.constants.EqualizerEnabledKey
 import com.dd3boh.outertune.constants.EqualizerGainsKey
 import com.dd3boh.outertune.constants.AdaptiveQueueMode
+import com.dd3boh.outertune.constants.WakeUpKey
+import com.dd3boh.outertune.constants.WakeUpTimeKey
 import com.dd3boh.outertune.constants.isOn
 import com.dd3boh.outertune.constants.PlaybackAuthModeKey
 import com.dd3boh.outertune.constants.OwnVisionosRefusedKey
@@ -216,6 +220,7 @@ import androidx.media3.common.audio.AudioProcessorChain
 import com.dd3boh.outertune.constants.TransitionFadeSecondsKey
 import com.dd3boh.outertune.constants.minPlaybackDurKey
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.discord.DiscordPresence
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.ListenSignal
@@ -258,6 +263,7 @@ import com.dd3boh.outertune.playback.queues.Queue
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.podcasts.Episodes
 import com.dd3boh.outertune.together.AfterRoom
+import com.dd3boh.outertune.together.ListenRequests
 import com.dd3boh.outertune.together.listensOnly
 import com.dd3boh.outertune.together.RoomListen
 import com.dd3boh.outertune.extensions.nextRepeatMode
@@ -292,6 +298,7 @@ import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.codecsOrEmpty
 import com.dd3boh.outertune.utils.contentLengthOrZero
 import com.dd3boh.outertune.utils.SongVersions
+import com.dd3boh.outertune.utils.RelatedShelf
 import com.dd3boh.outertune.utils.RemoteRoutes
 import com.dd3boh.outertune.utils.ReportTrail
 import com.dd3boh.outertune.utils.Warmup
@@ -584,6 +591,10 @@ class MusicService : MediaLibraryService(),
     /** A room this phone was in is on its way back with this service ([rejoinSavedRoom]): the sheet keeps showing it. */
     val togetherComing = MutableStateFlow(false)
 
+    /** Who asks to listen together from the person's Discord profile (Unreleased.LISTEN_REQUESTS); null without it. */
+    internal var listenRequests: ListenRequests? = null
+        private set
+
     /**
      * A command the listener gives by hand comes in now: a seek, a skip or a list asked of the app's player (RoutedPlayer:
      * the screens, the notification, a headset, a car, a watch) or of the player the screens act on in the same tap
@@ -848,13 +859,38 @@ class MusicService : MediaLibraryService(),
 
     /** Whether a car is showing the player: its row of buttons is then laid out for a driver. */
     private var inCar = false
+
+    /**
+     * Whether Android Auto or a car's own system is connected, in every build: a car plays only the app that holds audio
+     * focus, so while one is the player takes it, whatever Let other apps play at the same time says ([applyAudioFocus]).
+     */
+    private var carConnected = false
+
+    /** Let other apps play at the same time (ShareAudioFocusKey), as last read. */
+    private var sharesFocus = false
     private val carType by lazy { androidx.car.app.connection.CarConnection(this).type }
     private val carWatch = androidx.lifecycle.Observer<Int> { type ->
         val now = type != androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED
-        if (now != inCar) {
-            inCar = now
+        if (now != carConnected) {
+            carConnected = now
+            if (::exoPlayer.isInitialized) applyAudioFocus()
+        }
+        // The driver's row of buttons is the held-back car rework's alone.
+        val shown = Unreleased.AUTO_REWORK && now
+        if (shown != inCar) {
+            inCar = shown
             if (::mediaSession.isInitialized) updateNotification()
         }
+    }
+
+    /**
+     * Audio focus as Let other apps play at the same time asks ([sharesFocus]), except while a car is connected: Android
+     * Auto sends the car only the sound of the app holding focus, and with the setting on a 0.13.5 user's car stayed silent
+     * while the phone said it played (mail of 13 Dec 2026). Shown on the desktop head unit: without focus the car never got
+     * an audio stream, with it the head unit's "Audio start". The same attributes, so only the flag flips: no gap.
+     */
+    private fun applyAudioFocus() {
+        exoPlayer.setAudioAttributes(musicAudioAttributes, !sharesFocus || carConnected)
     }
 
     // Player components
@@ -870,6 +906,10 @@ class MusicService : MediaLibraryService(),
     /** In Last.fm's place for similar songs with Unreleased.LB_SIMILAR, asked where lastFmSimilar was. */
     @Inject
     lateinit var listenBrainzSimilar: ListenBrainzSimilar
+
+    /** What plays, on the person's Discord profile (Unreleased.DISCORD_PRESENCE): made only with the flag on. */
+    @Inject
+    lateinit var discordPresence: dagger.Lazy<DiscordPresence>
 
     lateinit var connectivityObserver: NetworkConnectivityObserver
     val waitingForNetworkConnection = MutableStateFlow(false)
@@ -1184,6 +1224,8 @@ class MusicService : MediaLibraryService(),
         private set
     /** The two buttons picked for the phone's media controls. Read and written on the main thread. */
     private var mediaControlButtons = MediaControlButtons.DEFAULT
+    /** The notification's row as the listener laid it out, or null for the two picked. Read and written on the main thread. */
+    private var notificationLayout: NotificationLayout? = null
     private val isNetworkConnected = MutableStateFlow(true)
 
     lateinit var sleepTimer: SleepTimer
@@ -1235,6 +1277,10 @@ class MusicService : MediaLibraryService(),
 
     private val sleepTimerNotification by lazy { SleepTimerNotification(this) }
 
+    /** Wake up to music ([WakeUp], Unreleased.WAKE_UP): the fade-in of its music, and the watch on its start. */
+    private val wakeFade = WakeFade()
+    private var wakeUpWatch: Job? = null
+
     /**
      * Measures the music for the player's living background, on its way into the audio output. It
      * looks at nothing unless that background is on screen (LevelTap.wanted).
@@ -1262,18 +1308,23 @@ class MusicService : MediaLibraryService(),
     }.stateIn(scope + playerCoroutine, SharingStarted.Lazily, null)
 
     /**
-     * Format row for the current song, paired with whether that song is a local file.
+     * Format row for the current song, paired with the song's id and whether it is a local file.
      *
      * Paired inside the flatMapLatest rather than combined downstream on purpose. This flow is
      * derived from currentMediaMetadata, so adding the metadata as a separate combine input would
      * emit the new song's flag against the previous song's format for one round, and apply the
-     * wrong gain for the opening moments of every single track change.
+     * wrong gain for the opening moments of every single track change. The id rides along for the
+     * same reason: a song with no row yet has no id in its row, and the observer has to know which
+     * song a row is for (levelAtSongStart).
      */
     private val currentFormat = currentMediaMetadata.flatMapLatest { mediaMetadata ->
         database.format(mediaMetadata?.id).map { format ->
-            format to (mediaMetadata?.isLocal == true)
+            PlayingFormat(mediaMetadata?.id, format, mediaMetadata?.isLocal == true)
         }
     }
+
+    /** What [currentFormat] gives: the song's id, its format row (null before it has one), and whether it is a local file. */
+    private data class PlayingFormat(val id: String?, val format: FormatEntity?, val isLocal: Boolean)
 
     private val normalizeFactor = MutableStateFlow(1f)
 
@@ -1282,6 +1333,23 @@ class MusicService : MediaLibraryService(),
 
     /** Whether normalisation is on, for the raw audio cast from the phone, which reads it from its own threads. */
     @Volatile private var castNormalizeAudio = true
+
+    /**
+     * Whether normalisation is on, for a song's start: read at construction, so the first song
+     * already knows it, then kept by the format row's observer in onCreate. Main thread.
+     */
+    private var normalizeAudioOn = dataStore.get(AudioNormalizationKey, true)
+
+    /** The stored loudness of the songs about to play and just played, for a song's start: see [levelAtSongStart]. */
+    private val knownLoudness = KnownLoudness()
+
+    /** The song [normalizeFactor] was last set for, and whether normalisation was on then: see LoudnessRamp.ramps. Main thread. */
+    private var leveledId: String? = null
+    private var leveledWith: Boolean? = null
+
+    /** The ramp the level is on, to a loudness that came once the song was heard, and where it goes: see [levelTo]. Main thread. */
+    private var levelRamp: Job? = null
+    private var levelRampTo = 1f
 
     private val audioDecoder = dataStore.get(AudioDecoderKey, DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
 
@@ -1365,7 +1433,7 @@ class MusicService : MediaLibraryService(),
         if (latency < MIN_PLAUSIBLE_LATENCY || latency > MAX_PLAUSIBLE_LATENCY) return
         val now = headTracking.lookaheadSeconds
         headTracking.lookaheadSeconds = now + (latency - now) * LATENCY_SMOOTHING
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             Log.d(TAG, "output latency ${(latency * 1000).toInt()} ms, using ${(headTracking.lookaheadSeconds * 1000).toInt()} ms")
         }
     }
@@ -1627,6 +1695,10 @@ class MusicService : MediaLibraryService(),
             .setMediaSourceFactory(DefaultMediaSourceFactory(playerSource, seekableMp3Extractors()))
             // media3's analytics, told each queued period once: a period listed twice closed the app (#102, #103).
             .setAnalyticsCollector(UniqueQueueAnalytics())
+            // No playback metrics for Android itself (MediaMetricsManager, Android 12 and up). The app never reads them, and
+            // their listener keeps its own media3 session bookkeeping, which throws on events in an order it doesn't expect
+            // and closed the app mid-song (#437), the same way the play-time counter did before GuardedPlaybackStats.
+            .setUsePlatformDiagnostics(false)
             .setRenderersFactory(createRenderersFactory(isGaplessOffloadAllowed))
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(PlayerWakeMode.initial(mayHoldWakeLock))
@@ -1641,8 +1713,8 @@ class MusicService : MediaLibraryService(),
                 // has to, because the player is built once per service and the service outlives
                 // every visit to the settings screen: it is created when the interface starts and
                 // then held up by its own MediaController, so nothing short of the process dying
-                // ever builds another one.
-                !dataStore.get(ShareAudioFocusKey, false)
+                // ever builds another one. No car is known yet: the car watch below takes focus if one is.
+                !dataStore.get(ShareAudioFocusKey, false).also { sharesFocus = it }
             )
             .setSeekBackIncrementMs(5000)
             .setSeekForwardIncrementMs(5000)
@@ -1793,6 +1865,13 @@ class MusicService : MediaLibraryService(),
             sleepTimer = SleepTimer(scope, routed)
             routed.addListener(sleepTimer)
         }
+        // Discord presence follows the player everything talks to, the phone's and a cast alike. Its Listen together button
+        // leads to this phone's door, which is open while the presence is there to show it (ListenRequests).
+        if (Unreleased.DISCORD_PRESENCE) {
+            val presence = discordPresence.get()
+            if (Unreleased.LISTEN_REQUESTS && togetherAvailable) listenRequests = ListenRequests(this, player, presence.on).also { it.begin() }
+            presence.attach(player, listenRequests?.offer ?: flowOf(null))
+        }
 
         mediaLibrarySessionCallback.apply {
             service = this@MusicService
@@ -1859,8 +1938,9 @@ class MusicService : MediaLibraryService(),
             .build()
         leftSession = WeakReference(mediaSession)
 
-        // In a car the player's row of buttons is laid out for a driver (MediaControlButtons.CAR).
-        if (Unreleased.AUTO_REWORK) carType.observeForever(carWatch)
+        // In a car the player takes audio focus, in every build (applyAudioFocus), and with the car rework its row of
+        // buttons is laid out for a driver (MediaControlButtons.CAR).
+        carType.observeForever(carWatch)
 
         activePlayer.repeatMode = dataStore.get(RepeatModeKey, REPEAT_MODE_OFF)
 
@@ -1895,7 +1975,7 @@ class MusicService : MediaLibraryService(),
             castSession = CastSession(this, connectivityManager)
         }
 
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             runCatching {
                 androidx.core.content.ContextCompat.registerReceiver(
                     this, fakeBluetoothOutput, android.content.IntentFilter("$packageName.FAKE_BLUETOOTH_OUTPUT"),
@@ -1916,7 +1996,13 @@ class MusicService : MediaLibraryService(),
                 mediaControlButtons = buttons
                 updateNotification()
             }
-
+        notificationLayout = NotificationLayouts.read(dataStore[MediaControlLayoutKey])
+        dataStore.data.map { NotificationLayouts.read(it[MediaControlLayoutKey]) }.distinctUntilChanged()
+            .collect(scope) { layout ->
+                if (layout == notificationLayout) return@collect
+                notificationLayout = layout
+                updateNotification()
+            }
         currentSong.collect(scope) {
             updateNotification()
         }
@@ -1968,49 +2054,15 @@ class MusicService : MediaLibraryService(),
                 // low-power path never sees (BatteryUse.volume).
                 combine(playerVolume, batteryModeNow, roomMuted) { volume, mode, muted -> if (muted) 0f else BatteryUse.volume(volume, mode) },
                 normalizeFactor,
-                sleepTimer.fadeFactor,
+                // A wake-up's fade-in beside the sleep timer's fade-out (WakeFade): never both at once.
+                combine(sleepTimer.fadeFactor, wakeFade.factor) { out, up -> out * up },
                 proximityVolume.factor,
                 if (Unreleased.AUTOMIX && stageNormalises != null) combine(transitionFade.factor, stageNormalises) { fade, _ -> fade } else transitionFade.factor,
             ) { playerVolume, normalizeFactor, fadeFactor, proximityFactor, transitionFactor ->
                 playerVolume * normalizeFactor * fadeFactor * proximityFactor * transitionFactor
             }.collectLatest(scope) { _ ->
-                // Signal order is still decode -> normalise -> amplify -> soft clip. What changed
-                // is WHERE each stage runs, and the split is by what survives audio offload rather
-                // than by what the gain means.
-                //
-                // Everything at or below unity goes to player.volume, because that is the only
-                // gain stage offload cannot skip: DefaultAudioSink.setVolumeInternal is guarded
-                // only by "is there an AudioTrack", it never looks at outputMode. Offload skips
-                // the processor chain entirely, since DefaultAudioSink.configure builds an empty
-                // AudioProcessingPipeline for any sampleMimeType other than audio/raw.
-                //
-                // Normalisation only ever attenuates, so it is ALWAYS in that half. That is the
-                // whole point: loudness normalisation now behaves identically with offload on or
-                // off, and there is no setting for anyone to get wrong.
-                //
-                // Only gain above unity goes to the processor, which is where the soft clip lives.
-                // min(total, 1f) is exactly 1f whenever total > 1, so the two stages are disjoint
-                // and their product is exact, with no division to reconstruct.
-                val normalize = normalizeFactor.value
-                val volume = heardVolume
-                val total = normalize * volume
-                gainProcessor.gain = total
-                withContext(Dispatchers.Main) {
-                    // Proximity belongs on this side of the split for the same reason
-                    // normalisation does: it only ever attenuates, so it goes where offload
-                    // cannot skip it. So do both fades, the sleep timer's and the one between
-                    // songs. The combine above only decides when to recompute, so anything left
-                    // out of this line does nothing at all.
-                    //
-                    // While AutoMix's stage is in the chain it scales each song by its own
-                    // normalisation instead, so that the two songs of a blend keep theirs, and the
-                    // volume leaves it out; the product is the same (AutomixVolume). Without AutoMix
-                    // this is min(total, 1) times the rest, as it always was.
-                    exoPlayer.volume = AutomixVolume.playerVolume(
-                        normalize, volume, sleepTimer.fadeFactor.value, proximityVolume.factor.value,
-                        transitionFade.factor.value, stageNormalises?.value == true,
-                    )
-                }
+                // The combine only decides when to recompute: applyVolume reads every part itself.
+                applyVolume()
             }
 
             playerVolume.debounce(1000).collect(scope) { volume ->
@@ -2395,7 +2447,8 @@ class MusicService : MediaLibraryService(),
                 .distinctUntilChanged()
                 .collectLatest(scope) { share ->
                     withContext(Dispatchers.Main) {
-                        exoPlayer.setAudioAttributes(musicAudioAttributes, !share)
+                        sharesFocus = share
+                        applyAudioFocus()
                     }
                 }
 
@@ -2445,6 +2498,8 @@ class MusicService : MediaLibraryService(),
                     shown = true
                 }
             }
+
+            if (Unreleased.WAKE_UP) followWakeUp()
 
             // The fade and Let the song finish are the sleep timer sheet's switches as well as
             // Player and audio's: one stored setting each, and a running timer takes a change at once.
@@ -2530,13 +2585,28 @@ class MusicService : MediaLibraryService(),
                 dataStore.data
                     .map { it[AudioNormalizationKey] ?: true }
                     .distinctUntilChanged()
-            ) { formatAndLocal, normalizeAudio ->
-                formatAndLocal to normalizeAudio
-            }.collectLatest(scope) { (formatAndLocal, normalizeAudio) ->
-                val (format, isLocal) = formatAndLocal
-                // The rule is in Normalization, which AutoMix also asks about the next song.
-                normalizeFactor.value = Normalization.factor(format?.loudnessDb, isLocal, normalizeAudio)
+            ) { song, normalizeAudio ->
+                song to normalizeAudio
+            }.collectLatest(scope) { (song, normalizeAudio) ->
+                val (id, format, isLocal) = song
                 castNormalizeAudio = normalizeAudio
+                normalizeAudioOn = normalizeAudio
+                if (id != null) knownLoudness.remember(id, format?.loudnessDb)
+                // The last song's row, read again just as the next one began: the level the new
+                // song started at (levelAtSongStart) stays. Its own row is on its way.
+                if (id != currentMediaMetadata.value?.id) return@collectLatest
+                // The loudness kept for the song while its row has none yet: the stream's answer is
+                // in hand a moment before its row is written (KnownLoudness). The rule is in
+                // Normalization, which AutoMix also asks about the next song.
+                val loudness = format?.loudnessDb ?: id?.let { knownLoudness[it] }
+                val level = Normalization.factor(loudness, isLocal, normalizeAudio)
+                // At once for the song's first level and with the switch just turned. A loudness
+                // that comes once the song is heard, from its stream fetched again or a download,
+                // ramps there (LoudnessRamp): it used to jump, by as much as 13 dB.
+                val sameSong = id != null && id == leveledId && normalizeAudio == leveledWith
+                leveledId = id
+                leveledWith = normalizeAudio
+                levelTo(level, ramp = LoudnessRamp.ramps(sameSong, exoPlayer.isPlaying, exoPlayer.currentPosition))
                 if (Unreleased.AUTOMIX) {
                     // AutoMix's stage scales the song playing by this as well, from the moment its
                     // row is written, as the volume does: not at the player's next event.
@@ -2572,7 +2642,7 @@ class MusicService : MediaLibraryService(),
                         automix?.levelsChanged(normalizationSettingChanged = true)
                     }
                 playerVolume.collectLatest(scope) { automix?.levelsChanged(normalizationSettingChanged = false) }
-                if (BuildConfig.DEBUG) {
+                if (BuildConfig.DEV_BUILD) {
                     dataStore.data.map { it[AutomixStyleKey] }.distinctUntilChanged()
                         .collectLatest(scope) { name -> automixForcedStyle = name?.let { runCatching { Style.valueOf(it) }.getOrNull() } }
                 }
@@ -2864,11 +2934,8 @@ class MusicService : MediaLibraryService(),
             // recommended.
             val seedTitle = song?.song?.title ?: mediaMetadata.title
             val fetchedAt = System.currentTimeMillis()
-            val related = relatedPage.songs
-                .distinctBy { it.id }
-                .filterNot { it.id == mediaId || SongVersions.isVersionOf(it.title, seedTitle) }
-                // Never an episode (Unreleased.PODCASTS): this list is what Quick picks is built from.
-                .filterNot { Unreleased.PODCASTS && it.isEpisode }
+            // Never an episode either (Unreleased.PODCASTS). The same rule as a file's list (RelatedShelf).
+            val related = RelatedShelf.kept(relatedPage.songs, mediaId, seedTitle)
             database.transaction {
                 // Checked again here, on the serial transaction executor, so two lookups that
                 // raced past the check above still write the list once. The in-flight set stops
@@ -3603,6 +3670,117 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
+     * Sets the player's volume and the gain on the samples from everything that goes into them. On
+     * the main thread: from the volume's observer in onCreate whenever any part changes, and at a
+     * song's start (levelAtSongStart), which cannot wait for that observer to come round.
+     */
+    private fun applyVolume() {
+        // Signal order is still decode -> normalise -> amplify -> soft clip. What changed
+        // is WHERE each stage runs, and the split is by what survives audio offload rather
+        // than by what the gain means.
+        //
+        // Everything at or below unity goes to player.volume, because that is the only
+        // gain stage offload cannot skip: DefaultAudioSink.setVolumeInternal is guarded
+        // only by "is there an AudioTrack", it never looks at outputMode. Offload skips
+        // the processor chain entirely, since DefaultAudioSink.configure builds an empty
+        // AudioProcessingPipeline for any sampleMimeType other than audio/raw.
+        //
+        // Normalisation only ever attenuates, so it is ALWAYS in that half. That is the
+        // whole point: loudness normalisation now behaves identically with offload on or
+        // off, and there is no setting for anyone to get wrong.
+        //
+        // Only gain above unity goes to the processor, which is where the soft clip lives.
+        // min(total, 1f) is exactly 1f whenever total > 1, so the two stages are disjoint
+        // and their product is exact, with no division to reconstruct.
+        val normalize = normalizeFactor.value
+        val volume = heardVolume
+        val total = normalize * volume
+        gainProcessor.gain = total
+        // Proximity belongs on this side of the split for the same reason
+        // normalisation does: it only ever attenuates, so it goes where offload
+        // cannot skip it. So do both fades, the sleep timer's and the one between
+        // songs. The volume's combine only decides when to recompute, so anything left
+        // out of this line does nothing at all.
+        //
+        // While AutoMix's stage is in the chain it scales each song by its own
+        // normalisation instead, so that the two songs of a blend keep theirs, and the
+        // volume leaves it out; the product is the same (AutomixVolume). Without AutoMix
+        // this is min(total, 1) times the rest, as it always was.
+        val stageNormalises = automix?.stageNormalises
+        exoPlayer.volume = AutomixVolume.playerVolume(
+            normalize, volume, sleepTimer.fadeFactor.value * wakeFade.factor.value, proximityVolume.factor.value,
+            transitionFade.factor.value, stageNormalises?.value == true,
+        )
+    }
+
+    /**
+     * Sets the new song's level the moment it starts, from its loudness kept in memory
+     * ([knownLoudness]), and the volume with it. The row's observer set it only once the database
+     * had answered, a moment into the song, so every song began at the level of the one before and
+     * stepped to its own: as much as the whole difference between the two, under the listener.
+     * With no loudness kept for the song it is left to that observer, as before. Main thread.
+     */
+    private fun levelAtSongStart(mediaItem: MediaItem) {
+        val isLocal = mediaItem.metadata?.isLocal == true
+        val loudness = knownLoudness[mediaItem.mediaId]
+        if (normalizeAudioOn && !isLocal && loudness == null) {
+            // Not a guess for a song whose loudness is not kept: the level it has stays until its
+            // row is read, or that would be two steps. Only no longer on its way to the last song's.
+            levelRamp?.cancel()
+            return
+        }
+        leveledId = mediaItem.mediaId
+        leveledWith = normalizeAudioOn
+        levelTo(Normalization.factor(loudness, isLocal, normalizeAudioOn), ramp = false)
+        // At once rather than when the volume's observer comes round after this callback, by
+        // which time the song is playing. Both are made in onCreate before any song is loaded.
+        if (::sleepTimer.isInitialized && ::transitionFade.isInitialized) applyVolume()
+    }
+
+    /**
+     * Moves the levelling of the song playing to [level]: at once, or with [ramp] over a short
+     * ramp (LoudnessRamp), for a loudness that came once the song was heard. Main thread.
+     */
+    private fun levelTo(level: Float, ramp: Boolean) {
+        // On its way there already: the row read again unchanged, as any write to the table has it read.
+        if (ramp && levelRamp?.isActive == true && levelRampTo == level) return
+        levelRamp?.cancel()
+        levelRamp = null
+        val from = normalizeFactor.value
+        if (!ramp || from == level) {
+            normalizeFactor.value = level
+            return
+        }
+        // In every build, for Report a problem: the level moved under the listener, from where to where.
+        Log.i(TAG, "levelling: a loudness came ${exoPlayer.currentPosition} ms into the song, ramping from $from to $level")
+        levelRampTo = level
+        val started = SystemClock.elapsedRealtime()
+        levelRamp = scope.launch {
+            var elapsed = 0L
+            while (true) {
+                normalizeFactor.value = LoudnessRamp.factorAt(from, level, elapsed)
+                // AutoMix's stage scales the song playing by it too, while it is in the chain.
+                if (Unreleased.AUTOMIX) automix?.levelsChanged(normalizationSettingChanged = false)
+                delay(LoudnessRamp.nextStepMs(elapsed) ?: break)
+                elapsed = SystemClock.elapsedRealtime() - started
+            }
+        }
+    }
+
+    /**
+     * Reads the stored loudness of the song [player] plays next into [knownLoudness], for its
+     * start (levelAtSongStart), unless it is kept already. A song played before has its row and is
+     * not fetched again, so nothing else would bring its loudness in time. Main thread; the read
+     * is on IO.
+     */
+    private fun rememberNextLoudness(player: Player) {
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET } ?: return
+        val id = runCatching { player.getMediaItemAt(next).mediaId }.getOrNull() ?: return
+        if (id in knownLoudness) return
+        scope.launch(Dispatchers.IO) { knownLoudness.remember(id, database.readOrNull { formatLoudnessDb(id) }) }
+    }
+
+    /**
      * The volume the app plays [songId] at, before any fade: the player's own volume and the song's
      * levelling, as the song playing gets them. For the Recap's players, so that its songs are
      * neither louder nor quieter than the app plays them, and the last one does not jump when it
@@ -4006,7 +4184,7 @@ class MusicService : MediaLibraryService(),
         // AutoMix's stage is on the app's own path as well.
         val needsAppPath = spatialUpmixProcessor.enabled || binauralProcessor.enabled || transitionFade.enabled ||
             !equalizerProcessor.settings.isFlat || exoPlayer.skipSilenceEnabled ||
-            exoPlayer.playbackParameters != PlaybackParameters.DEFAULT || sleepTimer.isActive ||
+            exoPlayer.playbackParameters != PlaybackParameters.DEFAULT || sleepTimer.isActive || wakeFade.running ||
             (Unreleased.AUTOMIX && automix?.enabled == true)
         val outputSafe = SoundRoute.offloadSafe(this)
         if (outputSafe != lastOutputSafe) {
@@ -4449,7 +4627,7 @@ class MusicService : MediaLibraryService(),
             val played = runBlocking(Dispatchers.IO) {
                 try {
                     // The developer's "The next song fetched is gone from YouTube", debug builds only: see FaultInjection.callsGone.
-                    if (FaultInjection.callsGone(mediaId)) Result.failure(YTPlayerUtils.SongUnavailable("This video is not available (fault injection)"))
+                    if (FaultInjection.callsGone(mediaId)) Result.failure(YTPlayerUtils.SongUnavailable(FaultInjection.goneWords()))
                     else withinResolveTime(context = wish) { standIns.playbackData(mediaId, askedAgain = askedAgain) }
                 } catch (e: StepTimedOut) {
                     Log.w(TAG, "$said: [$mediaId] no stream within ${StepLog.limit(e.ms)}, given up as a timeout")
@@ -4578,6 +4756,9 @@ class MusicService : MediaLibraryService(),
                     )
                 )
             }
+            // Kept for the song's start as well: the next song is resolved ahead, before its row
+            // could be read for it (levelAtSongStart).
+            knownLoudness.remember(mediaId, playbackData.audioConfig?.effectiveLoudnessDb)
             // The stream's answer, when it says what it is, before any sound (Unreleased.PODCASTS): an episode reached from
             // a radio, a link or Home is then known as one from its first moment. Not every client's answer carries it;
             // an episode's own metadata says so on its way to the player too (Episodes.says, onMediaItemTransition).
@@ -4659,8 +4840,8 @@ class MusicService : MediaLibraryService(),
                 source,
                 wifi.address,
                 isServable = { id -> queueBoard.getCurrentQueue()?.findSong(id) != null },
-                port = if (BuildConfig.DEBUG) CastServer.DEBUG_PORT else 0,
-                alsoLoopback = BuildConfig.DEBUG,
+                port = if (BuildConfig.DEV_BUILD) CastServer.DEBUG_PORT else 0,
+                alsoLoopback = BuildConfig.DEV_BUILD,
                 // For a renderer that takes only raw audio: the song decoded on the phone.
                 pcmDecoder = if (Unreleased.CAST_PCM) MediaCodecPcmDecoder() else null,
             )
@@ -4854,7 +5035,7 @@ class MusicService : MediaLibraryService(),
         normalizeNow = normalizeFactor.value,
         normalizeNowId = automixNormalizeId,
         volume = heardVolume,
-        forcedStyle = if (BuildConfig.DEBUG) automixForcedStyle else null,
+        forcedStyle = if (BuildConfig.DEV_BUILD) automixForcedStyle else null,
         soundBeforeMix = gainProcessor.gain > 1f || !equalizerProcessor.settings.isFlat || binauralProcessor.enabled || spatialUpmixProcessor.enabled,
     )
 
@@ -6353,6 +6534,17 @@ class MusicService : MediaLibraryService(),
      * show more. See [MediaControlButtons].
      */
     fun updateNotification() {
+        // A row the listener laid out (NotificationLayout), outside a car: each button in its place, as button
+        // preferences. Without one, today's buttons below, sent exactly as before.
+        val row = notificationLayout?.takeUnless { inCar }
+        if (row != null) {
+            val layout = notificationRow(row)
+            if (layout == sentLayout) return
+            sentLayout = layout
+            mediaSession.setMediaButtonPreferences(layout)
+            sentPreferences = true
+            return
+        }
         // Shuffle and repeat are the room's while this phone only listens in one (RoomSessionCommands).
         val buttons = RoomSessionCommands.buttons(
             if (inCar) MediaControlButtons.CAR else MediaControlButtons.layout(mediaControlButtons), roomLocksSession,
@@ -6365,6 +6557,12 @@ class MusicService : MediaLibraryService(),
         // contentViews", a ConcurrentModificationException in the system's own drawing).
         if (layout == sentLayout) return
         sentLayout = layout
+        // Back from a layout of one's own (Reset, or a car): media3 lets button preferences, once sent, win over a
+        // custom layout in every controller and in the system's session, so they are taken back first.
+        if (sentPreferences) {
+            mediaSession.setMediaButtonPreferences(emptyList())
+            sentPreferences = false
+        }
         mediaSession.setCustomLayout(layout)
     }
 
@@ -6410,7 +6608,36 @@ class MusicService : MediaLibraryService(),
     /** The buttons last sent to the session by [updateNotification]. */
     private var sentLayout: List<CommandButton>? = null
 
-    private fun mediaControlButton(button: MediaControlButton): CommandButton {
+    /** Whether [updateNotification] last sent a row the listener laid out, as button preferences. */
+    private var sentPreferences = false
+
+    /**
+     * A row the listener laid out, each button in its place. Previous and next are the player's own commands
+     * (setPlayerCommand), never a command of ours: media3 then keeps them out of the system session's own buttons, so the
+     * session still says it can skip (to a watch, another app's controls, a car), the system draws its own previous and
+     * next, and a listening room's lock takes them away as it takes every player command (RoomSessionCommands). A button
+     * put in their place takes it, which is what the row is for; shuffle and repeat are the room's there too.
+     */
+    private fun notificationRow(row: NotificationLayout): List<CommandButton> {
+        val shown = RoomSessionCommands.buttons(listOfNotNull(row.back, row.forward) + row.end, roomLocksSession)
+        return buildList {
+            if (row.back == null) add(skipButton(previous = true))
+            else if (row.back in shown) add(mediaControlButton(row.back, CommandButton.SLOT_BACK))
+            if (row.forward == null) add(skipButton(previous = false))
+            else if (row.forward in shown) add(mediaControlButton(row.forward, CommandButton.SLOT_FORWARD))
+            row.end.filter { it in shown }.forEach { add(mediaControlButton(it, CommandButton.SLOT_OVERFLOW)) }
+        }
+    }
+
+    /** Previous or next in their own place of a row the listener laid out: the player's command, named as the player names it. */
+    private fun skipButton(previous: Boolean): CommandButton =
+        CommandButton.Builder(if (previous) CommandButton.ICON_PREVIOUS else CommandButton.ICON_NEXT)
+            .setPlayerCommand(if (previous) Player.COMMAND_SEEK_TO_PREVIOUS else Player.COMMAND_SEEK_TO_NEXT)
+            .setDisplayName(getString(if (previous) R.string.widget_previous else R.string.widget_next))
+            .setSlots(if (previous) CommandButton.SLOT_BACK else CommandButton.SLOT_FORWARD)
+            .build()
+
+    private fun mediaControlButton(button: MediaControlButton, slot: Int? = null): CommandButton {
         val song = currentSong.value
         // Semantic icons rather than our own drawables, for every one of these.
         //
@@ -6423,7 +6650,7 @@ class MusicService : MediaLibraryService(),
         //
         // A button that is not enabled is left out of the system controls altogether, and the one
         // after it moves up into its place.
-        return when (button) {
+        val builder = when (button) {
             // The label reads the same thing the icon does. It used to read the queue's shuffled
             // flag while the icon read the player's, and this button calls toggleShuffleMode,
             // which sets player.shuffleModeEnabled and never touches the queue. So pressing it
@@ -6432,7 +6659,6 @@ class MusicService : MediaLibraryService(),
                 CommandButton.Builder(if (activePlayer.shuffleModeEnabled) CommandButton.ICON_SHUFFLE_ON else CommandButton.ICON_SHUFFLE_OFF)
                     .setDisplayName(getString(if (activePlayer.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setSessionCommand(CommandToggleShuffle)
-                    .build()
 
             MediaControlButton.REPEAT ->
                 CommandButton.Builder(
@@ -6465,21 +6691,18 @@ class MusicService : MediaLibraryService(),
                         )
                     )
                     .setSessionCommand(CommandToggleRepeatMode)
-                    .build()
 
             MediaControlButton.LIKE ->
                 CommandButton.Builder(if (song?.song?.liked == true) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
                     .setDisplayName(getString(if (song?.song?.liked == true) R.string.action_remove_like else R.string.action_like))
                     .setSessionCommand(CommandToggleLike)
                     .setEnabled(song != null)
-                    .build()
 
             MediaControlButton.RADIO ->
                 CommandButton.Builder(CommandButton.ICON_RADIO)
                     .setDisplayName(getString(R.string.start_radio))
                     .setSessionCommand(CommandToggleStartRadio)
                     .setEnabled(song != null)
-                    .build()
 
             // A plus that turns into a tick, as the add button does in other players. Off for a
             // local file: it is in the library because it is on the phone, and the player's own
@@ -6491,7 +6714,6 @@ class MusicService : MediaLibraryService(),
                     .setDisplayName(getString(if (song?.song?.inLibrary != null) R.string.remove_from_library else R.string.add_to_library))
                     .setSessionCommand(CommandToggleLibrary)
                     .setEnabled(song != null && !song.song.isLocal)
-                    .build()
 
             // YouTube Music's thumbs down (Unreleased.DISLIKE): filled for a song kept from playing that
             // was picked anyway, where a tap lifts it. Off for a local file, which YouTube cannot hear;
@@ -6502,9 +6724,11 @@ class MusicService : MediaLibraryService(),
                     .setDisplayName(getString(if (held) R.string.menu_dislike_lift else R.string.menu_dislike))
                     .setSessionCommand(CommandToggleDislike)
                     .setEnabled(Unreleased.DISLIKE && song != null && !song.song.isLocal)
-                    .build()
             }
         }
+        // A place in a row the listener laid out (notificationRow); none for today's, which media3 places.
+        if (slot != null) builder.setSlots(slot)
+        return builder.build()
     }
 
     /**
@@ -7235,6 +7459,114 @@ class MusicService : MediaLibraryService(),
         }
     }
 
+    /**
+     * Wake up to music while the service runs ([WakeUp]): armed as the sleep timer stops the music, called off by music
+     * put on by hand before its time, and moved or called off as its row in the sheet changes.
+     */
+    private fun followWakeUp() {
+        val stop = sleepTimer.onFinish
+        sleepTimer.onFinish = {
+            stop()
+            scope.launch {
+                if (!WakeUpAlarm.arm(applicationContext)) WakeUpNotice.show(this@MusicService, WakeUpNotice.Why.NO_ALARMS, System.currentTimeMillis())
+            }
+        }
+        playingNow.filter { it }.collect(scope) {
+            if (WakeUp.disarmedBy(WakeUpAlarm.armed(applicationContext), System.currentTimeMillis()))
+                WakeUpAlarm.disarm(applicationContext, "music was put on before its time")
+        }
+        dataStore.data
+            .map { (it[WakeUpKey] ?: false) to WakeUp.timeOf(it[WakeUpTimeKey]) }
+            .distinctUntilChanged()
+            .drop(1)
+            .collectLatest(scope) { (on, _) ->
+                if (!on) WakeUpAlarm.disarm(applicationContext, "the switch was turned off")
+                else if (WakeUpAlarm.armed(applicationContext) != WakeUp.NONE) WakeUpAlarm.arm(applicationContext)
+            }
+    }
+
+    /**
+     * The wake-up's alarm has pressed play: the music comes up from silence, and the person is told when it did not start
+     * (WakeUpNotice). It may still start by itself a little later, as the network comes back; past [WakeUp.LATE_MS] the
+     * player is paused, so that it does not start at noon.
+     */
+    private fun wakeUp() {
+        Log.i(TAG, "WAKE-UP: the alarm presses play")
+        wakeUpWatch?.cancel()
+        wakeFade.hold()
+        val due = System.currentTimeMillis()
+        wakeUpWatch = scope.launch {
+            var started = false
+            var told = false
+            fun tell() {
+                told = true
+                WakeUpNotice.show(this@MusicService, WakeUpNotice.why(this@MusicService), due)
+            }
+            try {
+                applyOffload()
+                started = musicWithin(WakeUp.OFFLINE_AFTER_MS)
+                // No internet: a song on the phone instead, rather than a notification that nobody asleep hears.
+                if (!started && WakeUpNotice.why(this@MusicService) == WakeUpNotice.Why.NO_INTERNET) started = wakeFromThePhone()
+                if (!started) started = musicWithin(WakeUp.START_WITHIN_MS - WakeUp.OFFLINE_AFTER_MS)
+                // A Wi-Fi with no internet behind it, or YouTube out of reach: the same.
+                if (!started) started = wakeFromThePhone()
+                if (!started) {
+                    Log.w(TAG, "WAKE-UP: no music, and none on the phone to play instead; player state ${player.playbackState}")
+                    tell()
+                    started = musicWithin(WakeUp.LATE_MS)
+                    if (started) WakeUpNotice.hide(this@MusicService) else player.pause()
+                }
+                if (started) {
+                    Log.i(TAG, "WAKE-UP: the music plays, ${System.currentTimeMillis() - due} ms after the alarm")
+                    wakeFade.rise { playingNow.value }
+                    // Broken off by itself in its first minute, the next song refused, say (emulator, 14 Dec 2026), with
+                    // whoever it is for maybe still asleep. A pause by hand leaves no error, and is left alone.
+                    if (player.playerError != null && !musicWithin(WakeUp.OFFLINE_AFTER_MS) && wakeFromThePhone()) wakeFade.rise { playingNow.value }
+                }
+            } finally {
+                // The service stopped before any music came: nobody else is left to say so.
+                if (!started && !told) tell()
+                wakeFade.end()
+                if (!destroyed) applyOffload()
+            }
+        }
+    }
+
+    private suspend fun musicWithin(ms: Long): Boolean = withTimeoutOrNull(ms) { playingNow.first { it } } != null
+
+    /**
+     * The wake-up's music from what the phone has ([WakeUp.offlineStart]): a song of the queue, or with none there the
+     * downloads and the phone's own files, as a queue of their own. True once it plays. Main thread.
+     */
+    private suspend fun wakeFromThePhone(): Boolean {
+        val timeline = player.currentTimeline
+        val order = buildList {
+            var index = if (timeline.isEmpty) C.INDEX_UNSET else timeline.getFirstWindowIndex(player.shuffleModeEnabled)
+            while (index != C.INDEX_UNSET && size < timeline.windowCount) {
+                add(index)
+                index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            }
+        }
+        val songs = order.map { player.getMediaItemAt(it).metadata }
+        val at = order.indexOf(player.currentMediaItemIndex)
+        val place = withContext(Dispatchers.IO) { WakeUp.offlineStart(songs.map { it != null && playsOffline(it) }, at) }
+        if (place != null) {
+            Log.i(TAG, "WAKE-UP: from the phone, ${if (place == at) "the song it stopped in" else "song ${place + 1} of ${order.size} in the queue"}")
+            // The song it stopped in goes on from its place; another one starts at its beginning.
+            if (place != at) player.seekTo(order[place], 0L)
+            player.prepare()
+            player.play()
+        } else {
+            val kept = withContext(Dispatchers.IO) {
+                (database.downloadedSongs().first() + database.allLocalSongs()).map { it.toMediaMetadata() }.filter(::playsOffline)
+            }
+            if (kept.isEmpty()) return false
+            Log.i(TAG, "WAKE-UP: nothing of the queue is on the phone, ${kept.size} other songs are")
+            playQueue(ListQueue(title = getString(R.string.wake_up), items = kept.shuffled().take(WAKE_SONGS)), origin = PlayOrigin.UNKNOWN)
+        }
+        return musicWithin(WakeUp.OFFLINE_AFTER_MS)
+    }
+
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         playingNow.value = isPlaying
         // The widget is redrawn in onEvents when its button changes, not here: see widgetMeantToPlay.
@@ -7274,6 +7606,8 @@ class MusicService : MediaLibraryService(),
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         super.onMediaItemTransition(mediaItem, reason)
+        // The song's level first: it is playing while everything below is worked out.
+        if (mediaItem != null) levelAtSongStart(mediaItem)
         // The song the Recap's last song went in front of, come round by itself after it: from
         // where it was, before its listen opens, so that the listen carries on the one before.
         resumeAfterSlideIn?.let { (id, at) ->
@@ -7730,6 +8064,14 @@ class MusicService : MediaLibraryService(),
             val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }
                 ?.let { runCatching { player.getMediaItemAt(it).mediaId }.getOrNull() }
             sabrAhead.queueAt(player.currentMediaItem?.mediaId, next)
+        }
+        // The next song's loudness, read while this one plays, for its start: see levelAtSongStart.
+        if (events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION, EVENT_TIMELINE_CHANGED,
+                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+            )
+        ) {
+            rememberNextLoudness(player)
         }
         // The songs the player has open, the one playing and the next it may read ahead: the downloads
         // neither move their files nor replace their bytes under it (HeldWhilePlaying). None once it
@@ -8616,7 +8958,7 @@ class MusicService : MediaLibraryService(),
      * [handedAt] is when the app handed Android this start, if it did (MediaButtonStart.markHanded):
      * Android's time runs from there, not from the process's start.
      */
-    private fun holdForegroundForMediaButton(key: Int?, handedAt: Long?) {
+    private fun holdForegroundForMediaButton(key: Int?, handedAt: Long?, atOnce: Boolean = false) {
         // Already seen to.
         if (mediaButtonPending || foregroundNow()) return
         val hasSong = ::player.isInitialized && player.mediaItemCount > 0
@@ -8636,7 +8978,11 @@ class MusicService : MediaLibraryService(),
         if (MediaButtonStart.tooLateToWait(Build.VERSION.SDK_INT, sinceStart)) {
             Log.i(TAG, "Media button start: ${sinceStart}ms of Android's ${MediaButtonStart.limitMs(Build.VERSION.SDK_INT)}ms already gone, so the foreground is held at once")
         }
-        val held = MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart) && holdForeground()
+        // [atOnce]: the wake-up's alarm. Android 17 refuses the sound to an app in the background whose service is not in the
+        // foreground yet (AudioHardening, level partial). A press on a headset is let through, an alarm is not: the song
+        // was restored and paused again 0.4 s after the alarm (emulator, 14 Dec 2026). From target 37 it takes more: the
+        // alarm's own sound (USAGE_ALARM), which the alarm permission allows.
+        val held = (atOnce || MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart)) && holdForeground()
         mediaButtonOrigin = sinceStart?.let { SystemClock.uptimeMillis() - it }
         ReportTrail.thisRun.startedFromOutside(ReportTrail.Outside.MEDIA_BUTTON, sinceStart)
         mediaButtonHandler.postDelayed(mediaButtonGuard, MediaButtonStart.guardDelayMs(Build.VERSION.SDK_INT, held, sinceStart))
@@ -9036,9 +9382,12 @@ class MusicService : MediaLibraryService(),
         // saved queue, the service just stays started (from Android 8, Android stops it once the
         // app is idle). No intent at all is Android bringing the service back after the app's
         // process died, with what the old process still owed it.
+        // The alarm's press of play, which goes on below as any other (WakeUpAlarm.play), held in the foreground at once.
+        val wakesUp = Unreleased.WAKE_UP && WakeUpAlarm.isWakeUp(intent)
+        if (wakesUp) wakeUp()
         if (intent == null) settleAfterRestart()
         else if (intent.action == Intent.ACTION_MEDIA_BUTTON && !MediaButtonStart.isPlain(intent))
-            holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))
+            holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags), atOnce = wakesUp)
         // A song tapped on the widget, which plays here without the app (WidgetSongStart).
         else if (intent.action == WidgetSongStart.ACTION) playWidgetSong(intent, flags)
         // media3's own start, or one the service before this one sent as it stopped (#345).
@@ -9086,6 +9435,9 @@ class MusicService : MediaLibraryService(),
     override fun onDestroy() {
         // A room is paused with the service, not ended: the next service joins it again.
         pauseTogether()
+        // The music service stops: what shows on Discord goes at once, and nobody is asked here any more.
+        if (Unreleased.DISCORD_PRESENCE) discordPresence.get().detach()
+        listenRequests?.end()
         // Checked by playQueue's resolve coroutine each time it resumes: that coroutine belongs to
         // no scope this method cancels (see the comment at its launch site), so this is the only
         // way it can find out the service is gone before touching the queue board or the player.
@@ -9104,7 +9456,7 @@ class MusicService : MediaLibraryService(),
             activePlayer.currentMediaItem?.mediaId?.let { id -> keepEpisodePlace(id, currentStart(id), activePlayer.currentPosition) }
         }
         automix?.release()
-        if (Unreleased.AUTO_REWORK) carType.removeObserver(carWatch)
+        carType.removeObserver(carWatch)
         headTracking.stop(glideHome = false)
         proximityVolume.stop()
         isRunning = false
@@ -9437,6 +9789,9 @@ class MusicService : MediaLibraryService(),
 
         /** How long the sleep timer's notification waits for a burst of changes to end before it is posted. */
         private const val SLEEP_TIMER_NOTIF_SETTLE_MS = 250L
+
+        /** How many songs of the phone's own a wake-up with no internet queues, when its queue has none of them. */
+        private const val WAKE_SONGS = 50
 
         const val CHANNEL_ID = "music_channel_01"
         const val CHANNEL_NAME = "fgs_workaround"

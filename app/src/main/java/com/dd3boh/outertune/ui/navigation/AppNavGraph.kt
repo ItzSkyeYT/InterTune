@@ -43,6 +43,7 @@ import com.dd3boh.outertune.ui.screens.AccountScreen
 import com.dd3boh.outertune.ui.screens.SavedTwiceScreen
 import com.dd3boh.outertune.ui.screens.AlbumScreen
 import com.dd3boh.outertune.ui.screens.BrowseScreen
+import com.dd3boh.outertune.ui.screens.DiscordLoginScreen
 import com.dd3boh.outertune.ui.screens.HistoryScreen
 import com.dd3boh.outertune.ui.screens.HomeScreen
 import com.dd3boh.outertune.ui.screens.LastFmLoginScreen
@@ -586,6 +587,12 @@ fun NavGraphBuilder.appDestinations(
         }
         screen("login") {
             LoginScreen(navController)
+        }
+        // Discord's own sign-in page, for Discord presence.
+        if (Unreleased.DISCORD_PRESENCE) {
+            screen("discord_login") {
+                DiscordLoginScreen(navController)
+            }
         }
 
         screen("setup_wizard", floating = false) {

@@ -259,8 +259,8 @@ class RoomLockTest {
         assertTrue(moved, "if (inRoom) inControl(from)" in moved)
         assertTrue(moved, "if (Unreleased.ROOM_LOCK && message.locked) heardLock(true, now)" in moved)
         // Coming back under the new code, they are not announced to the host as newcomers: nobody new gets in while locked.
-        // The host's line for a newcomer, the developer's included, waits on the badge's check (joinedLine).
-        assertTrue(event, "val joined = owner && newcomer && !message.owner && !roomLock.locked" in event)
+        // The line for a newcomer, the developer's included, waits on the badge's check (joinedLine).
+        assertTrue(event, "val joined = newcomer && !message.owner && !roomLock.locked" in event)
         assertFalse(event, "R.string.together_someone_joined" in event)
         assertTrue("private fun ledIn(): Boolean = Unreleased.ROOM_LOCK && ownerKey == null && joiningNow && answeredAt == 0L" in session)
     }
@@ -337,7 +337,7 @@ class RoomLockTest {
     @Test
     fun `the lock is for debug builds only, and without it a room is as it was`() {
         val flags = File(src, "constants/Unreleased.kt").readText()
-        assertTrue("    val ROOM_LOCK = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"\n" in flags)
+        assertTrue("    val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"\n" in flags)
         assertTrue("internal var roomLock: RoomLock = if (Unreleased.ROOM_LOCK) roomLock else RoomLock()" in session)
         val out = body(session, "private fun onEvent(event: NostrEvent)").substringAfter("is TogetherMessage.LockedOut ->")
         assertTrue(out.trimStart().startsWith("if (Unreleased.ROOM_LOCK && !owner) {"))

@@ -399,7 +399,6 @@
     <string name="player_glass_intensity">Glas-Intensität</string>
     <string name="player_glass_intensity_value">%1$d%%</string>
     <string name="player_glass_preview_needs_13">Eine Live-Vorschau des Glases braucht Android 13 oder neuer</string>
-    <string name="player_glass_preview_side_navigation">Mit der seitlichen Navigation gibt es keine Live-Vorschau des Glases</string>
     <string name="sleep_timer_fade">Vor dem Stoppen ausblenden</string>
     <string name="sleep_timer_fade_description">Die Lautstärke langsam absenken, wenn der Schlaf-Timer abläuft, statt abrupt abzubrechen</string>
     <string name="sleep_timer_fade_duration">Ausblenddauer</string>

@@ -42,6 +42,9 @@ class Pooled internal constructor(val songId: String) {
         return best
     }
 
+    /** The number of the list that gave it its last place, as [CandidatePool.gather] counts its lists: one place a list. */
+    internal var lastList = -1
+
     internal fun add(place: Place) {
         origins = origins or place.origin.bit
         placeList += place
@@ -84,20 +87,26 @@ class CandidatePool private constructor(private val songs: LinkedHashMap<String,
         fun gather(lists: Iterable<SourceList>, keep: (String) -> Boolean = { true }): CandidatePool {
             val songs = LinkedHashMap<String, Pooled>()
             val turnedDown = HashSet<String>()
-            val inList = HashSet<String>()
+            // Each song in each list looked up once (12 Dec 2026, his "make it FASTER": a set of the list's songs, emptied
+            // for every list, and an index object for every song of every list, on the hundreds of thousands of a large
+            // library): a second place from the same list is told by the entry's own count of the list it last came from.
+            var listNo = 0
             for (list in lists) {
-                inList.clear()
-                for ((rank, id) in list.songIds.withIndex()) {
-                    if (!inList.add(id) || id in turnedDown) continue
+                listNo++
+                val ids = list.songIds
+                for (rank in ids.indices) {
+                    val id = ids[rank]
                     var entry = songs[id]
                     if (entry == null) {
+                        if (id in turnedDown) continue
                         if (!keep(id)) {
                             turnedDown += id
                             continue
                         }
                         entry = Pooled(id)
                         songs[id] = entry
-                    }
+                    } else if (entry.lastList == listNo) continue
+                    entry.lastList = listNo
                     entry.add(Place(list.origin, list.via, rank))
                 }
             }

@@ -113,7 +113,11 @@ class TogetherLinkTest {
         // and nothing else in the app makes a guest join with a name of its own choosing
         val sources = File("src/main/java").walkTopDown().filter { it.extension == "kt" }
         val joins = sources.flatMap { file -> Regex("""startTogether\([^)]*owner = false""").findAll(file.readText()).map { file.name } }.toList()
-        assertTrue("$joins", joins == listOf("TogetherDialog.kt"))
+        assertEquals(setOf("TogetherDialog.kt", "ListenRequest.kt"), joins.toSet())
+        // Let in after asking from a Discord profile: the name was asked for before the asking (ListenAskDialog).
+        val ask = File("src/main/java/com/dd3boh/outertune/ui/dialog/ListenRequest.kt").readText().replace(Regex("\\s+"), " ").substringAfter("fun ListenAskDialog(")
+        assertTrue("if (needsName(context.dataStore.data.first()[TogetherNameKey])) askingName = true else start()" in ask)
+        assertTrue("context.dataStore.edit { it[TogetherNameKey] = name } start()" in ask)
     }
 
     /**

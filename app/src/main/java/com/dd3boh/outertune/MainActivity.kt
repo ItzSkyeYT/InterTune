@@ -9,6 +9,7 @@
 
 package com.dd3boh.outertune
 
+import com.dd3boh.outertune.ui.utils.WebPages
 import com.dd3boh.outertune.utils.AppLanguage
 import com.dd3boh.outertune.utils.ArtistCreditRepair
 import android.content.Context
@@ -215,14 +216,19 @@ import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.search.SystemSearch
+import com.dd3boh.outertune.utils.OtherLink
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
+import com.dd3boh.outertune.ui.dialog.ListenAskDialog
+import com.dd3boh.outertune.ui.dialog.ListenRequestMessage
 import com.dd3boh.outertune.ui.dialog.TogetherInviteDialog
 import com.dd3boh.outertune.ui.dialog.TogetherSheet
 import com.dd3boh.outertune.together.InviteAnswer
 import com.dd3boh.outertune.ui.dialog.TogetherProposalCard
 import com.dd3boh.outertune.ui.dialog.RoomTourOnFirstRoom
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
+import com.dd3boh.outertune.together.DoorLink
+import com.dd3boh.outertune.together.ListenRequests
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.testerlock.TesterLock
 import com.dd3boh.outertune.utils.urlEncode
@@ -238,6 +244,7 @@ import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.rememberDontPlay
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
+import com.dd3boh.outertune.ui.screens.settings.SettingLinks
 import com.dd3boh.outertune.ui.screens.settings.SettingsFollowTheTurn
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneDoor
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneHost
@@ -384,6 +391,7 @@ import com.dd3boh.outertune.ui.utils.GlassSpec
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import com.dd3boh.outertune.ui.component.CrashReportDialog
+import com.dd3boh.outertune.ui.component.UpdateFirstHost
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -522,6 +530,9 @@ private const val NO_SONG_GRACE_MS = 2500L
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
+
+    /** When the page shown last changed (SystemClock.uptimeMillis), by a tap on a tab or any other way: see tabTapGoes. */
+    private var lastPageChangeAt = 0L
 
     /** Before Android 13 the app's language is ours to apply (AppLanguage); later the platform has done it. */
     override fun attachBaseContext(newBase: Context) {
@@ -1423,7 +1434,8 @@ class MainActivity : ComponentActivity() {
                 val plainDock = glassPlaces.plainDock
                 // Saver keeps the glass where it is and draws it still: no layer is recorded for it
                 // and no panel blurs or bends one (BatteryUse.glassStill, LocalGlassStill).
-                val glassStill = BatteryUse.glassStill(batteryMode)
+                // And while a web page is on screen, which can't be drawn into a layer (WebPages).
+                val glassStill = BatteryUse.glassStill(batteryMode) || WebPages.onScreen
                 val appBackdrop = rememberLayerBackdrop()
 
                 val navController = rememberNavController()
@@ -1433,6 +1445,13 @@ class MainActivity : ComponentActivity() {
                     val listener = NavController.OnDestinationChangedListener { _, destination, _ -> ReportTrail.thisRun.screen(destination.route) }
                     navController.addOnDestinationChangedListener(listener)
                     onDispose { navController.removeOnDestinationChangedListener(listener) }
+                }
+                // Every change of page starts the tab guard's clock (tabTapGoes), not only a tap on a tab: a tab tapped
+                // while an album, an artist or Settings still slides in can meet the same destroyed entry (#425).
+                DisposableEffect(navController) {
+                    val changed = NavController.OnDestinationChangedListener { _, _, _ -> lastPageChangeAt = SystemClock.uptimeMillis() }
+                    navController.addOnDestinationChangedListener(changed)
+                    onDispose { navController.removeOnDestinationChangedListener(changed) }
                 }
 
                 /**
@@ -1577,14 +1596,24 @@ class MainActivity : ComponentActivity() {
                         searchFromShortcut = false
                     }
 
+                    // Made before the links are opened below: a song link with no album opens its menu.
+                    // One for as long as this is on screen. It was made anew here whenever this
+                    // was composed again, and the colours above follow the cover of the song
+                    // playing: so every change of song handed the whole app a new menu, closed
+                    // and empty, in place of the one somebody had open.
+                    val menuSheetState = rememberModalBottomSheetState()
+                    val menuState = remember(menuSheetState) { MenuState(menuSheetState) }
+
                     // A page opened from outside the app goes in front of whatever was left open: the
                     // player, on its queue or not, and the search overlay are put away first, as a
                     // tab's tap puts them away, or the page opens behind them. A song found on the
                     // phone opened its results under the queue he had left open (his note of 30 Oct
-                    // 2026), and the recognition tile listened under it.
+                    // 2026), and the recognition tile listened under it. An open menu goes too: an album's
+                    // link opened its page behind the player's menu (14 Dec 2026).
                     fun putAwayForPage() {
                         if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()
                         searchActive = false
+                        menuState.dismiss()
                     }
 
                     // The recognition tile and widget: the recognition screen, listening, over
@@ -1666,13 +1695,6 @@ class MainActivity : ComponentActivity() {
                     // which arrives before this composition runs. Each is held until the player is
                     // connected, which on a cold start comes a moment later, and until setup is
                     // finished, then cleared, so a rotation does not open it again.
-                    // Made before the links are opened below: a song link with no album opens its menu.
-                    // One for as long as this is on screen. It was made anew here whenever this
-                    // was composed again, and the colours above follow the cover of the song
-                    // playing: so every change of song handed the whole app a new menu, closed
-                    // and empty, in place of the one somebody had open.
-                    val menuSheetState = rememberModalBottomSheetState()
-                    val menuState = remember(menuSheetState) { MenuState(menuSheetState) }
                     var pendingLaunchLink by rememberSaveable {
                         mutableStateOf(
                             launchLink(
@@ -1690,6 +1712,11 @@ class MainActivity : ComponentActivity() {
                     togetherInvite?.let { code -> OpensOnScreen { TogetherInviteDialog(code, playerConnection, onDone = { togetherInvite = null }) } }
                     // An invite to the room this phone is in already opens that room's screen.
                     var roomScreen by remember { mutableStateOf(false) }
+                    // Listen together, tapped on somebody's Discord profile: they are asked first (ListenAskDialog). And who
+                    // asks here, said by the app's own message, whose button opens the sheet with the answer on it.
+                    var listenAsk by remember { mutableStateOf<DoorLink.Ask?>(null) }
+                    listenAsk?.let { ask -> OpensOnScreen { ListenAskDialog(ask, playerConnection, onDone = { listenAsk = null }) } }
+                    ListenRequestMessage(playerConnection, snackbarHostState, onOpen = { roomScreen = true })
                     if (roomScreen && playerConnection != null) OpensOnScreen {
                         CompositionLocalProvider(LocalPlayerConnection provides playerConnection) {
                             TogetherSheet(onDismiss = { roomScreen = false })
@@ -1712,12 +1739,22 @@ class MainActivity : ComponentActivity() {
                         val libraryPlaylist = SystemSearch.playlistOf(link)
                         val searchWords = SystemSearch.searchOf(link)
                         val invite = if (togetherAvailable && RoomCode.isInviteLink(link)) RoomCode.parse(link) else null
+                        val ask = if (Unreleased.LISTEN_REQUESTS && togetherAvailable) DoorLink.parse(link) else null
+                        // A setting's link (Unreleased.SETTING_LINKS): its screen with the setting lit, or Settings' top page.
+                        val setting = if (Unreleased.SETTING_LINKS) SettingLinks.target(link) else null
                         if (invite != null) {
                             if (InviteAnswer.forInvite(invite, connection.service.together.value?.code) == InviteAnswer.Answer.OPEN_ROOM) {
                                 roomScreen = true
                             } else {
                                 togetherInvite = invite
                             }
+                        } else if (ask != null) {
+                            // One's own button, or the host's whose room this phone is in: the room's sheet, nobody to ask.
+                            val inTheirs = connection.service.together.value?.status?.value?.settings?.door == ask.door
+                            if (inTheirs || connection.service.listenRequests?.isOwn(ask.door) == true) roomScreen = true else listenAsk = ask
+                        } else if (link == ListenRequests.OPEN_LINK) {
+                            // The notification of somebody who asks, tapped: the sheet has the answer.
+                            roomScreen = true
                         } else if (libraryPlaylist != null) {
                             navController.navigate("local_playlist/$libraryPlaylist")
                         } else if (SystemSearch.isHeard(link)) {
@@ -1727,6 +1764,8 @@ class MainActivity : ComponentActivity() {
                             // Words handed over by the phone's search, or by the song found on this
                             // phone's notification: InterTune's own search for them.
                             navController.navigate("search/${searchWords.urlEncode()}")
+                        } else if (setting != null) {
+                            SettingLinks.open(setting, navController)
                         } else {
                             youtubeNavigator(
                                 this@MainActivity, navController, coroutineScope, connection, snackbarHostState, link.toUri(), menuState
@@ -2536,7 +2575,11 @@ class MainActivity : ComponentActivity() {
                                             // No label at all when slim: an empty one still kept its room and
                                             // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
                                             label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
-                                            onClick = {
+                                            onClick = tap@{
+                                                // Another tab while the page shown still settles: the tap does nothing
+                                                // at all, to the player and the search either (tabTapGoes, #425).
+                                                val sameTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                                if (!sameTab && !tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastPageChangeAt)) return@tap
                                                 if (playerBottomSheetState.isExpanded) {
                                                     playerBottomSheetState.collapseSoft()
                                                 }
@@ -2551,7 +2594,7 @@ class MainActivity : ComponentActivity() {
                                                     searchActive = false
                                                 }
 
-                                                if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+                                                if (sameTab) {
                                                     searchQuery.value = TextFieldValue()
                                                     if (!searchActive) {
                                                         navBackStackEntry?.savedStateHandle?.set(
@@ -2560,6 +2603,7 @@ class MainActivity : ComponentActivity() {
                                                         )
                                                     }
                                                 } else {
+                                                    lastPageChangeAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
@@ -2643,7 +2687,11 @@ class MainActivity : ComponentActivity() {
                                             // No label at all when slim: an empty one still kept its room and
                                             // lifted the icon off the bar's middle (dvd, 27 Oct 2026).
                                             label = if (slimNav) null else ({ TabLabel(stringResource(screen.titleId), tabNames) }),
-                                            onClick = {
+                                            onClick = tap@{
+                                                // Another tab while the page shown still settles: the tap does nothing
+                                                // at all, to the player and the search either (tabTapGoes, #425).
+                                                val sameTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                                if (!sameTab && !tabTapGoes(navController.currentBackStackEntry?.lifecycle?.currentState, this@MainActivity.lifecycle.currentState, SystemClock.uptimeMillis() - lastPageChangeAt)) return@tap
                                                 if (playerBottomSheetState.isExpanded) {
                                                     playerBottomSheetState.collapseSoft()
                                                 }
@@ -2657,7 +2705,7 @@ class MainActivity : ComponentActivity() {
                                                     searchActive = false
                                                 }
 
-                                                if (navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true) {
+                                                if (sameTab) {
                                                     searchQuery.value = TextFieldValue()
                                                     if (!searchActive) {
                                                         navBackStackEntry?.savedStateHandle?.set(
@@ -2666,6 +2714,7 @@ class MainActivity : ComponentActivity() {
                                                         )
                                                     }
                                                 } else {
+                                                    lastPageChangeAt = SystemClock.uptimeMillis()
                                                     searchGoesWithPage(searchWasOpen)
                                                     navigateToNavTab(navController, screen.route, navigationItems, navBackStackEntry)
                                                 }
@@ -2863,6 +2912,29 @@ class MainActivity : ComponentActivity() {
                             // A setting named in an explanation, jumped to and flashed.
                             SettingJumpHost(navController)
 
+                            // Update first's checks after an update (Unreleased.UPDATE_FIRST), wherever the app is: Show me's way back
+                            // and its bar, "Still happening?", where the messages below stand (they come over it), and Report a
+                            // problem with both errors when Play it again failed the same way.
+                            UpdateFirstHost(
+                                onGo = { route ->
+                                    if (navigationItems.any { it.route == route }) {
+                                        navigateToNavTab(navController, route, navigationItems, navController.currentBackStackEntry)
+                                    } else if (navController.currentDestination?.route != route && navController.graph.findNode(route) != null) {
+                                        navController.navigate(route)
+                                    }
+                                },
+                                onOpenPlayer = { if (!playerBottomSheetState.isDismissed) playerBottomSheetState.expandSoft() },
+                                modifier = if (playerBottomSheetState.isExpanded) {
+                                    Modifier
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .align(Alignment.TopCenter)
+                                } else {
+                                    Modifier
+                                        .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime))
+                                        .align(Alignment.BottomCenter)
+                                },
+                            )
+
                             // Messages come at the bottom, over the mini player's place; with the full player open they come at
                             // the top, under the status bar: at the bottom they sat on the player's own Play and Pause (his
                             // screenshot of 24 Nov 2026, the queue's Undo over the controls for its ten seconds). There,
@@ -2989,6 +3061,24 @@ private fun TabLabel(text: String, names: SameTextSize) {
  * arrow at its top pops it, before anything is parked. If the tab then showing is the one
  * tapped, that is all there is to do.
  */
+/** The longest a change of page keeps the next tap on a tab waiting, should the page never settle: see [tabTapGoes]. */
+internal const val TAB_SWITCH_HOLD_MS = 1_000L
+
+/**
+ * Whether a tap on a tab of the bar or the rail may change tab now: not while the last change of page still animates
+ * (a tab's, or any other: an album opened, Back), and never held longer than [TAB_SWITCH_HOLD_MS] after it
+ * ([sinceSwitchMs]). A tap that may not does nothing at all. Until the animation ends the page [shown] is
+ * short of the activity's own state ([host]): STARTED while the activity is RESUMED. Tabs saved and restored under a
+ * running animation crashed inside navigation-compose's NavHost (#425, a Xiaomi on Android 17 after five quick taps on
+ * the bar's three tabs: "You cannot access the NavBackStackEntry's ViewModels after the NavBackStackEntry is
+ * destroyed"). Measured against the activity rather than RESUMED, so an app beside another in split screen on Android
+ * 7 to 9, only STARTED until it is tapped, still takes that tap. The cap: an animation that stalls (on 11 Dec the
+ * emulator's bar once seemed to ignore taps for half a minute after a run of quick ones) never leaves the bar dead.
+ * Only taps wait: a launcher shortcut at start and the tour's way home navigate before the page is resumed, and must.
+ */
+internal fun tabTapGoes(shown: Lifecycle.State?, host: Lifecycle.State, sinceSwitchMs: Long): Boolean =
+    shown != null && (shown.isAtLeast(host) || sinceSwitchMs >= TAB_SWITCH_HOLD_MS)
+
 private fun navigateToNavTab(
     navController: NavHostController,
     route: String,
@@ -3042,6 +3132,10 @@ internal fun launchLink(action: String?, data: String?, text: String?, fromRecen
  */
 internal fun linkOpensPage(link: String): Boolean {
     if (SystemSearch.playlistOf(link) != null || SystemSearch.searchOf(link) != null || SystemSearch.isHeard(link)) return true
+    // A setting's link opens its screen of Settings (Unreleased.SETTING_LINKS).
+    if (Unreleased.SETTING_LINKS && SettingLinks.idIn(link) != null) return true
+    // A song of another music service opens its menu, once found (Unreleased.SHARE_ANY_LINK).
+    if (Unreleased.SHARE_ANY_LINK && OtherLink.parse(link) != null) return true
     return when (val parsed = YouTubeLink.parse(link)) {
         null -> false
         is YouTubeLink.Video -> !parsed.playNow

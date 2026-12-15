@@ -40,6 +40,7 @@ import com.dd3boh.outertune.ui.screens.settings.fragments.TabExtrasFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.VibrationFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.ThemeAppFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.ThemePlayerFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.PlayerStatusBarFrag
 
 /**
  * Everything about how the app looks and how you move around it.
@@ -75,6 +76,7 @@ fun LookAndFeelSettings(
             modifier = Modifier.fillMaxWidth()
         ) {
             ThemePlayerFrag()
+            if (Unreleased.PLAYER_HIDE_STATUS_BAR) PlayerStatusBarFrag()
             PlayerButtonsFrag()
             // The two buttons the phone shows beside previous, play and next. They are about how
             // the player looks from outside the app, so they stand with the player's own buttons

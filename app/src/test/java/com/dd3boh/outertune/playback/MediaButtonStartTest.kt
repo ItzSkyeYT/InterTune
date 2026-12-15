@@ -26,7 +26,8 @@ class MediaButtonStartTest {
         assertTrue("not found: $start", start in source)
         return source.substringAfter(start).substringBefore("\n    }\n")
     }
-    private val holdStart = "private fun holdForegroundForMediaButton(key: Int?, handedAt: Long?)"
+    // Held at once only for the wake-up's alarm (#435, WakeUpWiringTest): every other press leaves [atOnce] as it is.
+    private val holdStart = "private fun holdForegroundForMediaButton(key: Int?, handedAt: Long?, atOnce: Boolean = false)"
 
     @Test
     fun `Android's time is 5 s on Android 8, 10 s from 9 to 12L and 30 s from 13`() {
@@ -57,7 +58,7 @@ class MediaButtonStartTest {
     fun `the press is seen where the service receives it, running before or not`() {
         val service = source("MusicService.kt")
         val start = body(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
-        val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))")
+        val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags), atOnce = wakesUp)")
         assertTrue(start, press >= 0 && press < start.indexOf("return super.onStartCommand("))
         val onCreate = service.substringAfter("override fun onCreate() {").substringBefore("isRunning = true")
         assertFalse("not from onCreate any more", "holdForegroundForMediaButton" in onCreate)
@@ -126,7 +127,7 @@ class MediaButtonStartTest {
     fun `held at once before Android 12 with nothing in the player, and on any Android with under 2 s left`() {
         val service = source("MusicService.kt")
         val hold = body(service, holdStart)
-        assertTrue(hold, "val held = MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart) && holdForeground()" in hold)
+        assertTrue(hold, "val held = (atOnce || MediaButtonStart.holdsAtOnce(Build.VERSION.SDK_INT, hasSong, sinceStart)) && holdForeground()" in hold)
         // The time left is known before the hold is decided.
         assertTrue(hold, hold.indexOf("val sinceStart = ") in 0 until hold.indexOf("val held = "))
         // As before: nothing in the player before Android 12, whatever the time.
@@ -433,7 +434,7 @@ class MediaButtonStartTest {
         assertTrue(hold, "val sinceStart = MediaButtonStart.sinceStart(handedAt, firstStart, processStartedAt, createdAt, SystemClock.uptimeMillis())" in hold)
         val start = body(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
         val first = start.indexOf("firstStart = false")
-        val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))")
+        val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags), atOnce = wakesUp)")
         assertTrue(start, press >= 0 && first > press && first < start.indexOf("return super.onStartCommand("))
 
         // The receiver marks the very intent media3 then hands Android (media3 1.8.0 asks
@@ -467,7 +468,7 @@ class MediaButtonStartTest {
         val service = source("MusicService.kt")
         val start = body(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
         val plain = start.indexOf("else if (intent.action == Intent.ACTION_MEDIA_BUTTON && !MediaButtonStart.isPlain(intent))")
-        val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))")
+        val press = start.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags), atOnce = wakesUp)")
         assertTrue(start, plain >= 0 && plain < press)
         // Nothing else in the service starts the guard, so the plain press reaches media3 alone: the media button's
         // start, and a song tapped on the widget (27 Nov 2026), which Android waits on as on a play press.
@@ -573,7 +574,7 @@ class MediaButtonStartTest {
         val fault = removed.indexOf("if (FaultInjection.resumeFault(this)?.refreshOnStop == true) refreshNotificationAfterStop()")
         assertTrue(removed, fault > removed.indexOf("pauseAllPlayersAndStopSelf()") && fault < removed.indexOf("super.onTaskRemoved(rootIntent)"))
         assertEquals("called there alone", 1, Regex("""(?<!fun )refreshNotificationAfterStop\(\)""").findAll(source("MusicService.kt")).count())
-        assertTrue("read only by a debug build", "internal var enabled: Boolean = BuildConfig.DEBUG" in File("src/main/java/com/dd3boh/outertune/utils/FaultInjection.kt").readText())
+        assertTrue("read only by a debug build", "internal var enabled: Boolean = BuildConfig.DEV_BUILD" in File("src/main/java/com/dd3boh/outertune/utils/FaultInjection.kt").readText())
     }
 
     @Test

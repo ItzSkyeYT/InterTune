@@ -20,8 +20,10 @@ data class PlayedSong(val id: String, val title: String, val artist: String?)
  * Africa. Without it "Pizza Hotline - Automata | MOTORSLICE OST" keyed as "pizza hotline", and
  * so did three other Pizza Hotline songs, so banning any one of them banned all four, for good.
  */
-fun versionKey(title: String, artist: String?): String =
-    SongVersions.baseTitle(title, artist) + "|" + artist.orEmpty().trim().lowercase()
+fun versionKey(title: String, artist: String?): String = versionKeyOf(SongVersions.baseTitle(title, artist), artist)
+
+/** [versionKey] from a base title already worked out (SongRow keeps its own). */
+internal fun versionKeyOf(baseTitle: String, artist: String?): String = baseTitle + "|" + artist.orEmpty().trim().lowercase()
 
 /**
  * One pass over Home's rows in screen order. A row is handed over with its songs picked out by
@@ -41,6 +43,17 @@ class TidyPass(
     private val bannedIds = bannedSongs.mapTo(HashSet()) { it.id }
     private val bannedKeys = bannedSongs.mapTo(HashSet()) { versionKey(it.title, it.artist) }
     private val seen = HashSet<String>()
+
+    /** The songs, by their versions, that the rows tidied so far kept: no later row of this pass shows them again. */
+    val taken: Set<String> get() = seen
+
+    /**
+     * [keys] taken as if a row above had kept them: for a row tidied on its own, after the rows above it were (Home's
+     * runner, home/HomeTidy.kt), with what each of them took ([taken]) given here first.
+     */
+    fun take(keys: Collection<String>) {
+        seen.addAll(keys)
+    }
 
     fun <T> row(
         items: List<T>,

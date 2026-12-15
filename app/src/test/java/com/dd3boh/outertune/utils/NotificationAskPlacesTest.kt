@@ -56,13 +56,24 @@ class NotificationAskPlacesTest {
     }
 
     @Test
+    fun `being open to requests to listen asks, and so does joining the one who let you in`() {
+        // Somebody who asks while InterTune isn't open is a notification (together/RequestNotice).
+        val rows = read("ui/screens/settings/fragments/DiscordFrag.kt").substringAfter("private fun ListenRequestRows()").substringBefore("\n}")
+        assertTrue(rows.contains("LaunchedEffect(asks) { if (asks) NotificationAsk.atUse() }"))
+        assertTrue(read("ui/dialog/ListenRequest.kt").contains("NotificationAsk.atUse()"))
+    }
+
+    @Test
     fun `only those places ask, and nothing at start`() {
         val callers = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" && it.readText().contains("NotificationAsk.atUse()") }
             .map { it.relativeTo(root).path }
             .toSortedSet()
         assertEquals(
-            sortedSetOf("playback/DownloadUtil.kt", "ui/component/SleepTimer.kt", "ui/dialog/TogetherDialog.kt", "ui/screens/settings/fragments/PlayerFrag.kt"),
+            sortedSetOf(
+                "playback/DownloadUtil.kt", "ui/component/SleepTimer.kt", "ui/dialog/ListenRequest.kt", "ui/dialog/TogetherDialog.kt",
+                "ui/screens/settings/fragments/DiscordFrag.kt", "ui/screens/settings/fragments/PlayerFrag.kt",
+            ),
             callers,
         )
     }

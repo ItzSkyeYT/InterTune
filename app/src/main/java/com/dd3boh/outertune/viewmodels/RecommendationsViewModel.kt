@@ -40,6 +40,8 @@ import com.dd3boh.outertune.constants.QuickPicksLeanKey
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.LbSimilar
 import com.dd3boh.outertune.constants.ListenBrainzSimilarSinceKey
+import com.dd3boh.outertune.constants.LocalFilesSimilarKey
+import com.dd3boh.outertune.utils.LocalMatchWork
 import com.dd3boh.outertune.utils.get
 import androidx.datastore.preferences.core.edit
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -108,6 +110,21 @@ class RecommendationsViewModel @Inject constructor(
     private fun <T> pastThePage(work: suspend () -> T, onDone: (T?) -> Unit) = GlobalScope.launch(Dispatchers.IO) {
         onDone(runCatching { work() }.getOrNull())
     }
+
+    /**
+     * Similar songs for your files turned on or off (Unreleased.NEW_ENGINE, LocalMatchWork). On, a pass looks the files
+     * up soon. Off, nothing more is asked about any file, and the files' similar songs go: what was found of each file
+     * stays, since it never leaves the phone, so turning it on again asks only for the lists. Past the page, as the
+     * switch is set the moment it is tapped.
+     */
+    fun setLocalFilesSimilar(on: Boolean) = pastThePage({
+        context.dataStore.edit { it[LocalFilesSimilarKey] = on }
+        if (on) LocalMatchWork.soon(context)
+        else {
+            LocalMatchWork.stop(context)
+            database.forgetFileLists()
+        }
+    }) {}
 
     /** The session Forget the last session takes: the one playing now, or the latest. */
     private fun lastSessionId(): Long? = database.openListens().firstOrNull()?.sessionId ?: database.lastListen()?.sessionId

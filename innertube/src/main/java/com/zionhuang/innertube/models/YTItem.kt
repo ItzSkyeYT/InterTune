@@ -42,14 +42,23 @@ data class SongItem(
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"
 
-    /** A podcast episode, by the video type YouTube plays it as (not by the "Episode" label, which is in the listener's language). */
-    val isEpisode: Boolean
+    private val saysEpisode: Boolean
         get() = musicVideoType == WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
+
+    /**
+     * A podcast episode, by the video type YouTube's lists give it (not by the "Episode" label, which is in the listener's
+     * language), unless it is credited to an artist's or a channel's page (UC...): an episode belongs to its show. The
+     * lists call many nightcore, slowed and sped up uploads episodes, which the player then plays as videos: 41 such
+     * songs looked at on 14 Dec 2026, none with a show, and 14 real episodes, all with one.
+     */
+    val isEpisode: Boolean
+        get() = saysEpisode && artists.none { it.id?.startsWith("UC") == true }
 
     /** A music video or an upload, not an album's audio track. Unknown counts as a song. */
     val isVideoSong: Boolean
         get() = musicVideoType == WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_OMV ||
-            musicVideoType == WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_UGC
+            musicVideoType == WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.MUSIC_VIDEO_TYPE_UGC ||
+            (saysEpisode && !isEpisode)
 }
 
 data class AlbumItem(

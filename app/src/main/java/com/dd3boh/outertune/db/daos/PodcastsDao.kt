@@ -61,6 +61,12 @@ object PodcastSql {
     const val BY_NAME = "SELECT * FROM podcast ORDER BY title COLLATE NOCASE, savedAt"
     const val REMOVE = "DELETE FROM podcast WHERE id = :id"
     const val EPISODES = "SELECT * FROM episode WHERE id IN (:ids)"
-    const val ALL_EPISODES = "SELECT * FROM episode"
+
+    /**
+     * Without the songs YouTube's lists called episodes (SongItem.isEpisode, before 14 Dec 2026), which were noted as they
+     * played: no show, and an artist's or a channel's page on the song's own row.
+     */
+    const val ALL_EPISODES = "SELECT * FROM episode WHERE showId IS NOT NULL OR id NOT IN " +
+        "(SELECT songId FROM song_artist_map WHERE artistId GLOB 'UC*')"
     const val CLEAR_EPISODES = "DELETE FROM episode"
 }

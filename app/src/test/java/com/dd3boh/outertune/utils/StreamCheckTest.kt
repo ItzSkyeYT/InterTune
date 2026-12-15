@@ -83,6 +83,18 @@ class StreamCheckTest {
     }
 
     @Test
+    fun `the account's po tokens are made for its id as YouTube Music's page writes it, with the two bars`() {
+        // #419 (0.13.5): the sign-in keeps the id without its "||", and the account's session
+        // token was made for that, where YouTube Music's page names the session with them.
+        assertEquals("ACCOUNT-DATASYNC-ID||", StreamCheck.accountSessionForTokens("ACCOUNT-DATASYNC-ID"))
+        // One that has them already, as the token editor can keep it, stays as it is.
+        assertEquals("ACCOUNT-DATASYNC-ID||", StreamCheck.accountSessionForTokens("ACCOUNT-DATASYNC-ID||"))
+        assertEquals("CHANNEL-ID||ACCOUNT-ID", StreamCheck.accountSessionForTokens("CHANNEL-ID||ACCOUNT-ID"))
+        // No id is no session: the walk then has the visitor's tokens (#332).
+        for (none in listOf(null, "", "   ")) assertNull(none, StreamCheck.accountSessionForTokens(none))
+    }
+
+    @Test
     fun `a refused VISIONOS earns one try with a new visitorData`() {
         assertTrue(StreamCheck.mayRetryWithNewVisitor(visionosRefused = true, msSinceFailedSwap = null))
         // Refused for some other reason (a song that is not available, the network down): no.

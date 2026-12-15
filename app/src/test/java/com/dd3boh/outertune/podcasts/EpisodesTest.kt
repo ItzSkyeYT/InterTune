@@ -11,6 +11,7 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.toMediaMetadata
+import com.zionhuang.innertube.models.Artist
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_PODCAST_EPISODE
 import com.zionhuang.innertube.pages.PodcastPage
@@ -66,5 +67,27 @@ class EpisodesTest {
         assertTrue(Episodes.says(picked))
         // Marked by its list with no show known: still one.
         assertTrue(Episodes.says(MediaMetadata(id = "ep3", title = "x", artists = emptyList(), duration = -1, genre = null, isEpisode = true)))
+    }
+
+    @Test
+    fun `a song YouTube's lists call an episode is a song, by its artist's or channel's page`() {
+        // As YouTube sent it in a radio on 14 Dec 2026, and as its search does: a type of an episode's, an artist's page.
+        val nightcore = SongItem(
+            id = "9dQNoOWjLWk",
+            title = "Nightcore - Believer (Female Version) (Lyrics)",
+            artists = listOf(Artist(name = "Imagine Dragons", id = "UC0aXrjVxG5pZr99v77wZdPQ")),
+            thumbnail = "https://example.com/t.jpg",
+            musicVideoType = MUSIC_VIDEO_TYPE_PODCAST_EPISODE,
+        )
+        assertFalse(nightcore.isEpisode)
+        assertFalse(Episodes.says(nightcore.toMediaMetadata()))
+        // It plays as an upload, so the lists that leave videos out leave it out too.
+        assertTrue(nightcore.isVideoSong)
+        // Its show, or nobody known: an episode, and no video.
+        for (by in listOf(listOf(show), emptyList(), listOf(Artist(name = "Some show", id = null)))) {
+            val episode = nightcore.copy(artists = by)
+            assertTrue("$by", episode.isEpisode)
+            assertFalse("$by", episode.isVideoSong)
+        }
     }
 }

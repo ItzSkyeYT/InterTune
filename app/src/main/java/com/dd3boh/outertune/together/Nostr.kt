@@ -145,7 +145,17 @@ class RelayPool(
     private val scope: CoroutineScope,
     /** Milliseconds that only go forward: a test's own, or the JVM's. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /**
+     * What each relay may hand on: for a line whose tag is public, a door's (DoorPool), where anyone could keep the phone busy
+     * with signatures to check and spend its data. A room's has no such limit.
+     */
+    private val limit: Limit? = null,
+    /** The relay with this address is left alone for a while: it went over [limit]. Called from its own thread. */
+    private val onLimit: (relay: String) -> Unit = {},
 ) {
+    /** More than [events] or [bytes] in a minute from one relay, and it is left alone for [awayMs]: by then it has cost its data, read or not. */
+    class Limit(val events: Int, val bytes: Int, val awayMs: Long)
+
     private val sockets = ConcurrentHashMap<String, WebSocket>()
     private val seen = Collections.synchronizedSet(LinkedHashSet<String>())
     private val _events = MutableSharedFlow<Incoming>(extraBufferCapacity = 64)
@@ -205,6 +215,25 @@ class RelayPool(
             /** When this connection opened, by [clock]; null while it has not: see [RelayRetry.attemptAfter]. */
             @Volatile var openedAt: Long? = null
 
+            /** Left alone for going over [limit]: its end is no failure to try again after. */
+            @Volatile var leftAlone = false
+            private var minute = Long.MIN_VALUE
+            private var events = 0
+            private var bytes = 0L
+
+            /** Whether [text] is more than this relay may hand on in this minute. From its own thread alone. */
+            private fun over(text: String): Boolean {
+                val limit = limit ?: return false
+                val now = clock() / 60_000
+                if (now != minute) {
+                    minute = now
+                    events = 0
+                    bytes = 0
+                }
+                bytes += text.length
+                return ++events > limit.events || bytes > limit.bytes
+            }
+
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 openedAt = clock()
                 sockets[url] = webSocket
@@ -223,6 +252,15 @@ class RelayPool(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (leftAlone) return
+                if (over(text)) {
+                    leftAlone = true
+                    Log.i(TAG, "$url hands on too much: left alone for a while")
+                    webSocket.cancel()
+                    lost(url, webSocket, 0, waitMs = limit!!.awayMs)
+                    onLimit(url)
+                    return
+                }
                 val message = runCatching { Json.parseToJsonElement(text) as JsonArray }.getOrNull() ?: return
                 if (message.size >= 3 && message[0].jsonPrimitive.content == "EVENT") {
                     val event = (message[2] as? JsonObject)?.let(NostrEvent::parse) ?: return
@@ -242,9 +280,11 @@ class RelayPool(
                 }
             }
 
-            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
-                lost(url, webSocket, RelayRetry.attemptAfter(attempt, openedAt, clock()))
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (!leftAlone) lost(url, webSocket, RelayRetry.attemptAfter(attempt, openedAt, clock()))
+            }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (leftAlone) return
                 Log.i(TAG, "$url failed: ${t.message}")
                 lost(url, webSocket, RelayRetry.attemptAfter(attempt, openedAt, clock()))
             }
@@ -260,13 +300,13 @@ class RelayPool(
         return true
     }
 
-    private fun lost(url: String, socket: WebSocket, attempt: Int) {
+    private fun lost(url: String, socket: WebSocket, attempt: Int, waitMs: Long = RelayRetry.waitMs(attempt)) {
         askedAt.remove(socket)
         if (sockets[url] === socket) sockets.remove(url)
         _connected.value = sockets.size
         if (!running) return
         retries.put(url, scope.launch {
-            delay(RelayRetry.waitMs(attempt))
+            delay(waitMs)
             connect(url, attempt + 1)
         })?.cancel()
     }

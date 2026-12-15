@@ -300,6 +300,7 @@ fun TogetherSheet(onDismiss: () -> Unit) {
             else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         },
     ) {
+        val spots = remember { RisingSpots() }
         // A box round the page for the tour's stop in it (What's new's Listen together, TourSpot), which
         // dims the page round Start a room and holds the bubble.
         Box(Modifier.fillMaxWidth()) {
@@ -320,6 +321,8 @@ fun TogetherSheet(onDismiss: () -> Unit) {
                         .padding(horizontal = 24.dp)
                         .padding(bottom = 16.dp)
                 ) {
+                    // Somebody asks to listen together, from a Discord profile: first on the sheet, room or not.
+                    ListenRequestCards(service.listenRequests)
                     if (room == null) {
                         // As the player draws it: a song from a file has the file's path there, and showed nothing.
                         val coverPx = with(LocalDensity.current) { 46.dp.roundToPx() }
@@ -343,7 +346,7 @@ fun TogetherSheet(onDismiss: () -> Unit) {
                     } else {
                         // The walk over this page after the tour's pages (RoomWalk).
                         RoomWalkArea(owner = room.owner) {
-                            RoomPage(room, song, onLeave = {
+                            RoomPage(room, song, spots, onLeave = {
                                 haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
                                 room.leave()
                             })
@@ -351,6 +354,8 @@ fun TogetherSheet(onDismiss: () -> Unit) {
                     }
                 }
             }
+            // The emojis everyone in the room taps, flying up over the page.
+            if (session != null) RisingReactions(session, spots, Modifier.matchParentSize())
             TourSpot(Tour.ROUTE_TOGETHER_SHEET, Modifier.matchParentSize())
         }
     }
@@ -448,7 +453,7 @@ private fun StartPage(cover: Any?, onStart: () -> Unit, onJoin: (RoomCode) -> Un
 }
 
 @Composable
-private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () -> Unit) {
+private fun RoomPage(room: TogetherSession, song: MediaMetadata?, spots: RisingSpots, onLeave: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val haptics = LocalHapticFeedback.current
@@ -688,10 +693,10 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
                 )
             }
         }
-        // Reactions, once someone else is in the room: the five, and under each who sent it lately (RoomReactionRow).
+        // Emojis to tap, once someone else is in the room (RoomReactionRow).
         if (Unreleased.ROOM_REACTIONS && status.others > 0) {
             Spacer(Modifier.height(16.dp))
-            RoomReactionRow(room)
+            RoomReactionRow(room, spots)
         }
         WalkTo(WalkStop.PLAYING)
         // A guest's song waiting for this phone's answer: here too, since this sheet covers the card at the top of the app.
@@ -739,6 +744,7 @@ private fun RoomPage(room: TogetherSession, song: MediaMetadata?, onLeave: () ->
             SectionLabel(stringResource(R.string.together_room_settings))
             Spacer(Modifier.height(4.dp))
             RoomSettingsSwitches()
+            LocalPlayerConnection.current?.service?.listenRequests?.let { RoomOnProfilesSwitch(it, status) }
             // Last, for the room under way alone (RoomLock).
             if (Unreleased.ROOM_LOCK) RoomLockSwitch(locked = status.roomLocked, onChange = { if (it) room.lock() else room.unlock() })
             WalkTo(WalkStop.SETTINGS)
@@ -1353,7 +1359,7 @@ private const val NAME_LENGTH = 40
 
 /** Asked when someone starts or joins a room and has no name set: one field, Continue saves it and goes on. */
 @Composable
-private fun NameBeforeRoomDialog(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
+internal fun NameBeforeRoomDialog(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     val ready = name.isNotBlank()
     AlertDialog(

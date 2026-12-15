@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.SettingsSuggest
@@ -306,7 +307,7 @@ fun AboutScreen(
                         PreferenceEntry(
                             modifier = if (i == 0) Modifier.settingRow(R.string.help_discord) else Modifier,
                             title = { Text(if (AddressBook.isNamed(place, AddressBook.DISCORD)) stringResource(R.string.help_discord) else place.name) },
-                            icon = { Icon(Icons.Rounded.Forum, null) },
+                            icon = { Icon(if (AddressBook.isNamed(place, AddressBook.INSTAGRAM)) Icons.Rounded.PhotoCamera else Icons.Rounded.Forum, null) },
                             onClick = {
                                 uriHandler.openUri(place.url)
                             }

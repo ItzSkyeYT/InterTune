@@ -45,6 +45,8 @@ import com.dd3boh.outertune.constants.SuggestionItemHeight
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.ui.component.SearchBarIconOffsetX
 import com.dd3boh.outertune.ui.component.button.IconButton
+import com.dd3boh.outertune.utils.OtherLink
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.utils.YouTubeLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,6 +118,8 @@ object CopiedLink {
     fun opens(copied: String, rooms: Boolean = true): String? {
         val text = copied.trim()
         if (YouTubeLink.parse(text) != null || (rooms && RoomCode.inviteIn(text) != null)) return text
+        // A song of another music service, found on YouTube Music once opened (Unreleased.SHARE_ANY_LINK).
+        if (Unreleased.SHARE_ANY_LINK && OtherLink.parse(text) != null) return text
         if (!BARE_YOUTUBE.containsMatchIn(text)) return null
         return "https://$text".takeIf { YouTubeLink.parse(it) != null }
     }

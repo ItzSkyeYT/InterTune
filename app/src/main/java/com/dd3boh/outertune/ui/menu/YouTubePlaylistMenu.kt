@@ -71,6 +71,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.dd3boh.outertune.ui.component.tapTick
 import com.dd3boh.outertune.ui.player.likeName
+import com.dd3boh.outertune.utils.LikedSync
 
 @Composable
 fun YouTubePlaylistMenu(
@@ -126,7 +127,7 @@ fun YouTubePlaylistMenu(
                                     browseId = playlist.id,
                                     isEditable = false,
                                     thumbnailUrl = playlist.thumbnail,
-                                    remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                                    remoteSongCount = LikedSync.parseSongCount(playlist.songCountText),
                                     playEndpointParams = playlist.playEndpoint?.params,
                                     shuffleEndpointParams = playlist.shuffleEndpoint?.params,
                                     radioEndpointParams = playlist.radioEndpoint?.params
@@ -212,7 +213,7 @@ fun YouTubePlaylistMenu(
                 // As Play: with no songs passed, YouTube's own shuffle of the playlist.
                 val shuffleEndpoint = playlist.shuffleEndpoint
                 playerConnection.playQueue(
-                    if (songs.isEmpty() && shuffleEndpoint != null) YouTubeQueue(shuffleEndpoint) else ListQueue(
+                    if (songs.isEmpty() && shuffleEndpoint != null) YouTubePlaylistPlay.shuffleQueue(shuffleEndpoint) else ListQueue(
                         playlistId = YouTubePlaylistPlay.queuePlaylistId(playlist),
                         title = playlist.title,
                         items = songs.map { it.toMediaMetadata() },

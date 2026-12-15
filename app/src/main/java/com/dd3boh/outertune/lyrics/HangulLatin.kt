@@ -19,6 +19,10 @@ package com.dd3boh.outertune.lyrics
  * exceptions that only a dictionary has. Rules apply within a word: a space starts again.
  *
  * Every Hangul syllable is one code point built from its three parts, so this needs no data.
+ *
+ * With asSaid (Unreleased.LYRICS_TRANSLATE), the one word the standard pronunciation names apart is
+ * said as it is: 밟 before a consonant is bap (밟다 bapda, 밟고 bapgo), where every other ㄼ is l. And
+ * ㄼ before ㅎ is lp, the ㅂ and the ㅎ said together: 넓히다 is neolpida, 밟히다 balpida.
  */
 internal object HangulLatin {
 
@@ -66,8 +70,15 @@ internal object HangulLatin {
 
     fun isSyllable(c: Char) = c.code in FIRST..LAST
 
+    /** 밟, step on: the standard pronunciation's exception for ㄼ, said with its ㅂ before a consonant. */
+    private const val BALP = '\uBC1F'
+
+    /** The final ㄼ, by its index, and ㅂ, which 밟's is said as before a consonant. */
+    private const val FINAL_LB = 11
+    private const val FINAL_B = 17
+
     /** [text] with every Hangul word in Latin letters and everything else as it was. */
-    fun of(text: String): String {
+    fun of(text: String, asSaid: Boolean = false): String {
         val out = StringBuilder(text.length * 2)
         var i = 0
         while (i < text.length) {
@@ -76,7 +87,7 @@ internal object HangulLatin {
                 isSyllable(c) -> {
                     var end = i
                     while (end < text.length && isSyllable(text[end])) end++
-                    word(text, i, end, out)
+                    word(text, i, end, out, asSaid)
                     i = end
                 }
                 c.code in 0x3131..0x314E -> { out.append(LETTER_CONSONANTS[c.code - 0x3131]); i++ }
@@ -87,7 +98,7 @@ internal object HangulLatin {
         return out.toString()
     }
 
-    private fun word(text: String, start: Int, end: Int, out: StringBuilder) {
+    private fun word(text: String, start: Int, end: Int, out: StringBuilder, asSaid: Boolean) {
         val n = end - start
         val initial = IntArray(n)
         val vowel = IntArray(n)
@@ -98,15 +109,18 @@ internal object HangulLatin {
             vowel[k] = s % 588 / 28
             final[k] = s % 28
         }
+        // 밟's ㄼ is ㅂ wherever no vowel takes it over: before a consonant, other than ㅎ, and at the end.
+        fun balp(k: Int) = asSaid && text[start + k] == BALP
         val onset = Array(n) { "" }
         val coda = Array(n) { "" }
         onset[0] = INITIAL[initial[0]]
         for (k in 0 until n - 1) {
-            val (stays, starts) = between(final[k], initial[k + 1], vowel[k + 1])
+            val said = if (balp(k) && initial[k + 1] != SILENT && initial[k + 1] != H) FINAL_B else final[k]
+            val (stays, starts) = between(said, initial[k + 1], vowel[k + 1], asSaid)
             coda[k] = stays
             onset[k + 1] = starts
         }
-        coda[n - 1] = FINAL[final[n - 1]]
+        coda[n - 1] = FINAL[if (balp(n - 1)) FINAL_B else final[n - 1]]
         for (k in 0 until n) out.append(onset[k]).append(VOWEL[vowel[k]]).append(coda[k])
     }
 
@@ -114,7 +128,7 @@ internal object HangulLatin {
      * What is heard where a syllable with [final] meets one that starts with [initial] and has
      * [vowel]: the end of the first and the start of the second.
      */
-    private fun between(final: Int, initial: Int, vowel: Int): Pair<String, String> {
+    private fun between(final: Int, initial: Int, vowel: Int, asSaid: Boolean): Pair<String, String> {
         val sound = FINAL[final]
         if (initial == SILENT) {
             // ㄷ and ㅌ before 이 are said as ㅈ and ㅊ: 같이 is gachi, 굳이 is guji.
@@ -130,6 +144,7 @@ internal object HangulLatin {
             22, 23 -> "" to "ch"
             17, 18, 26 -> "" to "p"
             27 -> "" to "h"
+            FINAL_LB -> if (asSaid) "l" to "p" else sound to "h"
             else -> sound to "h"
         }
         // A final ㅎ, alone or after ㄴ or ㄹ, joins the consonant after it: 좋고 is joko, 많다 is manta.

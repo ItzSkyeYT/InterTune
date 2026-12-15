@@ -28,10 +28,13 @@ import com.dd3boh.outertune.BuildConfig
  * and `assembleCoreRelease` is what proves the gate still holds.
  *
  * What is held back reads [BuildConfig.PREVIEW_FEATURES]: on in the debug app, the Preview and the
- * Tester app, off in a release. Not BuildConfig.DEBUG: the Tester app is not debuggable (it is shrunk
- * and optimized like a release, so that it runs as smooth as one), and DEBUG is off in it. DEBUG is
- * for developer tooling only (logs, files that make the app pretend, fault injection), which testers
- * are not given. ReleasedFlagsTest fails, with the flag's name, for a held-back flag that reads DEBUG.
+ * Tester app, off in a release. What is for the debug app alone reads [BuildConfig.DEV_BUILD] beside
+ * its build type; developer rows and test switches read DEV_BUILD too (the debug app and the Preview,
+ * never testers). None reads BuildConfig.DEBUG, which only says whether a build is debuggable: neither
+ * the Tester app nor the Preview is (both are compiled ahead like a release, so that they run as smooth
+ * as one).
+ * DEBUG is for debugging aids alone (DevBuildTest lists them). ReleasedFlagsTest fails, with the
+ * flag's name, for a flag that reads DEBUG.
  *
  * For 0.11: the widget is on already (both components enabled in AndroidManifest.xml), and [ENGINE]
  * is on in releases too, decided on 27 Sep 2026. The file stays for what is still held back.
@@ -132,9 +135,10 @@ object Unreleased {
      * row in Lyrics sources has a tick and two texts held from translators, French beside them, and Report a problem
      * says whether it is on. Without the flag it is in no order and never asked, and a saved order naming it drops it.
      *
-     * Debug builds only, kept out of the previews that testers get.
+     * Testers first (his yes of 11 Dec 2026, after measure-1211: NetEase 15 and Unison 6 more songs of 200 timed word by
+     * word, every one the same recording, none of them a song with no lyrics at all).
      */
-    val LYRICS_NETEASE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_NETEASE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * The equalizer in the app (EqualizerAudioProcessor): ten bands from 31 Hz to 16 kHz, presets,
@@ -567,7 +571,7 @@ object Unreleased {
      *
      * Debug builds only since 26 Oct 2026: kept out of the previews that testers get.
      */
-    val AUTOMIX = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val AUTOMIX = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Mix, the next step of AutoMix: a Mix switch on each playlist, a line between two songs that
@@ -582,7 +586,7 @@ object Unreleased {
      *
      * Debug builds only, as AutoMix is: kept out of the previews that testers get.
      */
-    val AUTOMIX_EDITOR = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val AUTOMIX_EDITOR = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Crossfade, under Player and audio beside Fade between tracks and AutoMix: a song that ends by
@@ -606,7 +610,7 @@ object Unreleased {
      * Debug builds only, as AutoMix is, whose stage it plays on (his word of 5 Nov 2026: into 0.13
      * behind its debug switch).
      */
-    val CROSSFADE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val CROSSFADE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Casting to a Chromecast opens InterTune's own receiver first (Chromecast.INTERTUNE_RECEIVER:
@@ -880,6 +884,35 @@ object Unreleased {
     val REPORT_FILE = true
 
     /**
+     * A song YouTube itself refuses says why in the player, with its way out and no Report button: his decision
+     * of 7 Dec 2026 for 0.14, the first part of the smarter reporter built
+     * (experiments/features/smarter-reporter/DESIGN.md). The refusals are the ones the app tells apart already
+     * (YouTubeRefusal): a sign-in wanted and the age gate, in their words of today; a connection turned away,
+     * in its toast's words with the proxy setting; and a song every client called gone, as YouTube said it:
+     * not in this country, with the proxy setting, taken off YouTube, for paying members, with Log in when
+     * signed out, or no more than gone. A failure on our side (a decoder, a refused stream, a server that does
+     * not answer, a parse error) keeps Report exactly as it is: such reports found #332/#347, #353, #381 and
+     * #392 in one week. So does a song private to an account, which InterTune can't play yet (#400). Its three
+     * new texts are held from translators, their French beside them for his yes.
+     *
+     * Debug builds only, until he has seen it on a screen. Without the flag the error screen is what it was.
+     */
+    val REFUSALS_SAY_WHY = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Update first, the smarter reporter's part (a) (experiments/night-1212/DESIGN.md), for 0.14: with a newer version
+     * out, Report a problem and the crash page put a card on top, "0.14 is out and may fix this", with Update and,
+     * one tap away under it, Send anyway, which marks the report as not updated. Report a problem asks intertune.app
+     * for the newest version as it opens, from that page only. F-Droid's copy opens its F-Droid page and may send at
+     * once, marked so. On Update the report is kept on the phone (WaitingReports), and the first open after the update
+     * asks on Home whether it still happens: Yes files it with the old one under it, No deletes it. Mel's answers of
+     * 11 Dec 2026 (UpdateFirst).
+     *
+     * Debug builds only, until Mel has seen it on a screen. Without the flag the pages are what they were.
+     */
+    val UPDATE_FIRST = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song
      * downloaded into a folder set under Storage and downloads is saved as a file every player and
      * car opens, "Artist - Title.opus" for YouTube's Opus and "Artist - Title.m4a" for its AAC, the
@@ -1085,7 +1118,7 @@ object Unreleased {
      * to know which files are whole before it removes one. Debug builds only until then, so not for
      * testers; its texts stay open to translators.
      */
-    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val DOWNLOAD_COPIES_CLEANUP = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * The adaptive queue reads a skip by what the skipped song is like (an idea of 9 Nov 2026). A song
@@ -1125,7 +1158,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_BLUR = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_BLUR = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Downloading songs, simpler (12 Nov 2026, his words after 360 downloads never reached the
@@ -1167,7 +1200,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_WORDS_LOOKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_WORDS_LOOKS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * "No lyrics, this one's instrumental" in the lyrics view, where "Lyrics not found" is, for a
@@ -1181,7 +1214,7 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val INSTRUMENTAL_LINE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val INSTRUMENTAL_LINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Unison among the lyrics sources (UnisonLyricsProvider; Ti-Die's #145, his yes of 23 Nov 2026): lyrics people
@@ -1194,9 +1227,40 @@ object Unreleased {
      * Without the flag Unison is in no order and never asked, and a saved order naming it drops it. Lyrics kept from
      * it before (a backup from a debug build) still show their credit, which the licence asks for in every build.
      *
+     * Testers first (his yes of 11 Dec 2026, with LYRICS_NETEASE: see there).
+     */
+    val LYRICS_UNISON = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Lyrics translated by an AI with the listener's own key (Ti-Die's #177, his yes of 14 Nov 2026; Zahir's request of
+     * 7 Dec 2026 on Discord). Translate lyrics in Settings > Lyrics, off by default, takes an OpenAI-compatible provider
+     * (a preset or an address), a key and a model, and a language, the app's by default (LyricsTranslateRows). A
+     * Translate button left of the lyrics' close and menu buttons then shows each line's translation under it, asked
+     * once per lyrics and language and kept on the phone (lyrics/translate, LyricsTranslateView). The key is sealed by
+     * the phone's keystore in a file of its own, out of the settings, backups and transfers, never logged or shown.
+     * Nothing is sent without the switch, a key, a connection and the lyrics on screen for a moment, one request at a
+     * time (TranslateAsking); a failure is said over the lyrics with Retry.
+     *
+     * Without the flag: no row, no button, no menu entry, no request, no file. To drop it: delete lyrics/translate,
+     * LyricsTranslateRows.kt and LyricsTranslateView.kt, its lines in Lyrics.kt, LyricsMenu.kt, LyricFrag.kt (the
+     * rows, and Show in Latin letters' icon) and SettingsIndex.kt, its keys in PreferenceKeys.kt, its texts and this
+     * flag.
+     *
      * Debug builds only, kept out of the previews that testers get.
      */
-    val LYRICS_UNISON = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_TRANSLATE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * Show in Latin letters writes Japanese and Korean closer to how they are sung (Zahir's request of 7 Dec 2026 on
+     * Discord; built with LYRICS_TRANSLATE and held apart from it on 7 Dec 2026, so it can go out first, on his yes):
+     * づ and ぢ as zu and ji, the long vowel mark as a doubled vowel (koohii), ジャ as ja, and 밟 as bap (LyricsLatin,
+     * HangulLatin: asSaid). Kanji are still left as they are.
+     *
+     * Without the flag, Latin letters as before. To drop it: its asSaid in Lyrics.kt, and this flag.
+     *
+     * Debug builds only, kept out of the previews that testers get.
+     */
+    val LYRICS_LATIN_AS_SAID = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
@@ -1346,24 +1410,23 @@ object Unreleased {
      * beside them. Without the flag there is no switch and no row, the room's words and moves are as they were, and a word
      * of the lock from another phone changes nothing.
      */
-    val ROOM_LOCK = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
-     * Reactions in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light,
-     * easy to ignore, never in the way). Anyone in a room with others taps one of five, heart, fire, laughing, surprised
-     * and clapping: in the row under the room's song in its sheet, or from the small button on the player's cover, which
-     * opens them in one pane with it. Every phone in the room shows it for three seconds with who sent it, rising in over
-     * the cover's corner and under the sheet's row; nothing of the player moves or changes size. A phone sends at most
-     * three in five seconds, shows at most four of any other phone's in that time, and at most three at once
-     * (RoomReactions). The word is new (TogetherMessage.React): a build before it drops it unread, as a word it does not
-     * know, so nothing changes for anyone on an older build.
+     * Emojis in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light, easy
+     * to ignore, never in the way). Anyone in a room with others taps them, as fast as they like, on the room's sheet under its
+     * song, and they fly up the sheet of everyone who has it open (his word of 14 Dec 2026, RisingReactions): the six everyone
+     * has, and one's own, added from the phone's keyboard (RoomEmojis). On the player's cover a small button opens them too, and
+     * whoever taps has a small pill there for a moment; nothing of the player moves or changes size. The taps go out one word a
+     * second at most, and no phone can flood another's screen (RoomReactions). The word is new (TogetherMessage.React): a build
+     * before it drops it unread, as a word it does not know, so nothing changes for anyone on an older build.
      *
      * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside
-     * them. Without the flag nothing is sent or shown, and a reaction from another phone is dropped. To ship: set this to
-     * true, or delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow and
+     * them. Without the flag nothing is sent or shown, and what another phone sends is dropped. To ship: set this to true, or
+     * delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow, RisingReactions and
      * RoomReactionsOnCover, and make its texts translatable.
      */
-    val ROOM_REACTIONS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val ROOM_REACTIONS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
@@ -1408,7 +1471,7 @@ object Unreleased {
      *
      * Debug builds only, until he has seen it on a phone with a real account.
      */
-    val LB_RECS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val LB_RECS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
@@ -1439,6 +1502,13 @@ object Unreleased {
      * Held back as the line's held features are: the debug app, the Preview and the Tester app have it; a release only
      * once it wins and on his word. To drop it: this flag, NewAuto and its two reads in HomeViewModel, the newAuto
      * branches of RecommendationsSettings and the two new_auto_new_songs texts.
+     *
+     * Its local part since 10 Dec 2026 (experiments/features/local-recs/DESIGN.md): Similar songs for your files, on
+     * Settings > Recommendations while local media is on. Each file on the phone is looked up on YouTube Music once, as a
+     * visitor and on Wi-Fi, by its title and artist (LocalMatcher, LocalMatchWork, the local_match table); a file played or
+     * liked gets its match's similar songs as a streamed song does, written against the file's own id; and the engine's
+     * lists name the listener's files in place of their YouTube songs (LocalTwins). Without the flag nothing is looked up
+     * and the table stays empty.
      */
     val NEW_ENGINE = BuildConfig.PREVIEW_FEATURES
 
@@ -1459,7 +1529,7 @@ object Unreleased {
      * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag
      * the pages are what they were.
      */
-    val COVER_PAGES = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val COVER_PAGES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * YouTube links play and download like songs (his word of 15 Nov 2026, from Ti-Die's idea: "keep it youtube only"; built
@@ -1474,7 +1544,19 @@ object Unreleased {
      * Without the flag links do what they did, the clipboard is never looked at and no request is added. To ship: set this to
      * true, or delete it with its checks in MainActivityUtils.youtubeNavigator and SearchScreen, and make its texts translatable.
      */
-    val YOUTUBE_LINKS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val YOUTUBE_LINKS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * A song shared to InterTune from another music app, or its link pasted in the search (his idea of 13 Dec 2026, his yes
+     * of 14 Dec: "Songs from any music app"): Spotify, Apple Music, Deezer, SoundCloud and Tidal, their short links too.
+     * What the song is comes from that service's own public pages, and nowhere else (OtherLink); YouTube Music is searched
+     * for it as the library import does, and the song's menu opens: Play, Share with its intertune.app link, the rest.
+     * Unsure which recording, the nearest three to pick from. Nothing plays by itself (openOtherSong).
+     *
+     * Debug builds only, as YOUTUBE_LINKS is, whose share target and pasted links it goes through. Its four texts are held
+     * from translators, French beside them. Without the flag such a link is searched as words, as before.
+     */
+    val SHARE_ANY_LINK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Smart Shuffle (#379, Nitmareas): a third step of the shuffle button while a playlist or an album plays, which mixes
@@ -1489,7 +1571,7 @@ object Unreleased {
      * or kept. To ship: set this to true. To drop it: delete it with SmartShuffle.kt, SmartShuffleMarks.kt and the checks
      * that read it (SmartShuffleRulesTest names them); its settings keys can stay unread.
      */
-    val SMART_SHUFFLE = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val SMART_SHUFFLE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
@@ -1539,6 +1621,22 @@ object Unreleased {
     val PAGES_KEPT = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * Home loaded in one run (home/HomeRunner.kt), the rewrite of Home's loading he asked for on 4 Dec 2026, when a pull
+     * on his phone still took 5 s or more, for 0.14, its "fast" part. Home is a list of shelves: every shelf shows the
+     * copy it showed last at once, every source is asked at once, each shelf takes its own answer when it comes, and
+     * every way in (a start, a return to Home, a pull, a mood chip) runs the same, a pull being a start that asks again
+     * (experiments/features/speed-1203/HOME-PATHS.md, "Proposal: one pipeline"; what is built so far: STEP1.md there).
+     *
+     * Step 1: the shelves' contract and the runner, with their tests. Step 2 (STEP2.md): every shelf on it
+     * (home/HomeShelves.kt), every way into Home through it (HomeViewModel), and Quick picks drawn from its shelf
+     * (HomeScreen); what each shelf shows, the tidy pass, the impressions, the widget's lists and the kept files are
+     * today's. Without the flag Home loads through load() and refresh() as before. Debug builds only, kept out of the
+     * previews testers get, until it is measured on the Pixel against today's numbers and on his kind of setup (signed in,
+     * the engine's row, a large library).
+     */
+    val HOME_PIPELINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * The weekly settings count (his idea of 19 Nov 2026, talked through with Ti-Die; his poll of 21 Nov: yes 53%, "only
      * if I can see exactly what's sent" 34%, no 13%). Off until it is turned on: asked in setup right after "Count this
      * install?" (SetupQuestion.SETTINGS), and a switch under Settings > Privacy and history > Anonymous count, with See
@@ -1570,7 +1668,7 @@ object Unreleased {
      * service never asks whether a song is an episode. To drop it: this flag and its reads (PodcastsKeptOutTest lists the
      * files), the podcast screens and menu, the strings; the tables stay, since a schema step is never taken back.
      */
-    val PODCASTS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val PODCASTS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Local files' artist and genre tags kept whole at "&" and "," (his plan of 14 Nov 2026, after PhatDawg's duplicates:
@@ -1586,7 +1684,7 @@ object Unreleased {
      * it: this flag, TagNames, TagNamesFrag, its reads in LocalMediaScanner, MainActivityUtils, LocalPlayerSettings and
      * SettingsIndex, LocalScannerFrag's rescanOwed, the three keys and the tag_names_ texts.
      */
-    val TAGS_KEEP_AMPERSAND = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val TAGS_KEEP_AMPERSAND = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
      * Liquid glass's layout drawn without the glass, his ask of 21 Nov 2026 (README, After 0.13, his yes that evening). A
@@ -1601,5 +1699,98 @@ object Unreleased {
      * glass is drawn as today. To drop it: this flag, the row in ThemeFrag and its SETTINGS_INDEX entry, GlassLayoutPlainKey,
      * LocalGlassPlain and its reads, GlassPlaces' plainSwitch, two strings. plainPanel stays: the plain dock draws with it.
      */
-    val GLASS_LAYOUT_PLAIN = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == "debug"
+    val GLASS_LAYOUT_PLAIN = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
+     * A switch in Look and feel that hides Android's status bar (the clock, the battery) while the player is open
+     * (dvd in #testers; his "Sure" of 10 Dec 2026, for 0.14, as a switch, in the full-screen player only). Off by
+     * default; a swipe from the top brings the bar back for a moment. On its side the player already hides both bars.
+     * To drop it: this flag, PlayerStatusBarFrag and its row in LookAndFeelSettings, its SETTINGS_INDEX entry and setting
+     * link, PlayerHideStatusBarKey, the statusBarHidden lines in Player.kt, two strings.
+     */
+    val PLAYER_HIDE_STATUS_BAR = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * A link to each setting, his ask of 9 Dec 2026 ("so that setting can get opened just by clicking the link"): an
+     * answer on Discord or GitHub carries intertune.app/s/settings/arrange-filters in place of "go to Settings > Look and
+     * feel > Arrange filters", and a tap opens the app on that screen, the setting brought into view and lit as a search
+     * result is (SettingLinks). Each setting has an id of its own that never changes with its words; an id this build
+     * doesn't know opens Settings' top page. A long press on a setting copies its link. The plan, with the site's page
+     * for a phone without the app, is experiments/features/setting-links/DESIGN.md.
+     *
+     * The debug app and his Preview only (his word, 10 Dec 2026: "Only on my preview. Never on any other public
+     * builds."), never the Tester app or a release. The web links are taken by the debug app's manifest alone
+     * (src/debug/AndroidManifest.xml), so the Preview copies a setting's link and leaves opening one to the browser. Without the flag no link is read, a long press does nothing, and
+     * intertune://settings/ opens the app and nothing more, as any link of its own scheme it doesn't know. To ship: set
+     * this to true and move the debug manifest's filter into the main one. To drop it: this flag, SettingLinks.kt, its
+     * reads in MainActivity and SettingsIndex, the debug manifest's filter.
+     */
+    val SETTING_LINKS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Local files in the search, Chauuyyy's ask (his yes of 10 Dec 2026, for 0.14; experiments/features/local-search-1211).
+     * The library's search gets On this phone at the end of its chips, lit beside the kind: only the music files on the
+     * phone, and the albums, artists and playlists that hold one (LibrarySql's SEARCH_PHONE_ queries), offered once the
+     * library has a file. And a search on YouTube Music that failed for want of a connection (no network, or no answer from
+     * YouTube) offers Search library beside Retry: the bar turns to the library, kept so as its own switch keeps it, and
+     * opens with the same words (FailedNote, SearchBarContainer).
+     *
+     * Testers first. Without the flag there is no chip and no button, the library's search asks what it always asked, and
+     * nothing is looked up for the chip. To drop it: this flag and its reads (LocalFilesSearchTest names them), the
+     * SEARCH_PHONE_ queries and their DAO calls, LocalFilesSearch, ChipsRow's trailing slot, the onSearchLibrary of
+     * FailedNote, WhyStoppedNote and LoadFailed, OnlineSearchViewModel's libraryAsked, the on_this_phone text.
+     */
+    val LOCAL_FILES_SEARCH = BuildConfig.PREVIEW_FEATURES
+
+    /**
+     * Wake up to music (#435, khanasparuh's idea; his "Get started on #435" of 13 Dec 2026, for 0.14): a row in the sleep
+     * timer's sheet with a time. The sleep timer stops the music, and at that time the queue starts again where it
+     * stopped, fading in (playback/WakeUp, WakeUpAlarm, WakeFade, WakeUpNotice).
+     *
+     * The debug app and his Preview for now. A release says nothing of it: its manifest takes out the alarm permission and
+     * the receiver (src/release/AndroidManifest.xml), which go back in when this is true. To drop it: this flag, those
+     * four files, the three wakeUpToMusic keys, its lines in MusicService and the sheet, the wake_ texts, the manifests'.
+     */
+    val WAKE_UP = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Discord Rich Presence. Under Account and sync, a Discord card: Show what I play on Discord, off until turned on. While
+     * music plays the profile shows Listening to InterTune with the song, its artists, album, cover and time bar; it goes 5 s
+     * after a pause and at once when the music stops, and never while Pause listen history is on (discord/PresencePlan).
+     *
+     * Two ways there, the person's choice (discord/DiscordWay), his words of 13 Dec 2026: "Discord way = official way", then
+     * "ppl can do the way they want", then "Yes do both":
+     * - With the Discord app, the one recommended and the one the switch turns on: the song is handed to InterTune for
+     *   Discord, an add-on app of its own on GitHub alone, which gives it to the Discord app on the phone with Discord's
+     *   closed library. No sign-in. InterTune sends it nothing before checking whose it is (discord/DiscordAddon).
+     * - With your Discord account (his yes of 21 Nov 2026, README 407376473): signed in to Discord in the app, as Kizzy does,
+     *   on Discord's own page in a web view (DiscordLoginScreen), beside one line on what that risks. The sign-in is sealed
+     *   with a Keystore key, kept out of the settings, backups and logs, and goes to Discord alone; Sign out ends it at
+     *   Discord and forgets it (discord/DiscordVault, DiscordAccount).
+     *
+     * The debug app and his Preview (from 14 Dec 2026, to try it on his phone), kept out of what testers get. Its texts are
+     * held from translators, French beside them. Without the flag there is no card, no page, no search entry, and the service
+     * never makes the presence: no connection, no Keystore, no web view, nothing bound. The manifest names the add-on's
+     * package in every build (its queries), which asks for nothing and does nothing by itself. To ship: set this to true, or
+     * delete it with the checks that read it, in AccountSyncSettings, AppNavGraph, SettingsIndex, MusicService and
+     * DiscordPresence, make its texts translatable, and put the published add-on's certificate and address in
+     * (DiscordAddon.CERTIFICATES, AddressBook.DISCORD_ADDON). To drop the feature: delete those checks with what they guard,
+     * the discord folder, DiscordFrag, DiscordLoginScreen, the key, the texts and the manifest's query.
+     */
+    val DISCORD_PRESENCE = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Asking to listen together (his idea of 13 Dec 2026, built on the 14th): Listen together on somebody's Discord profile
+     * asks them, whether they host a room or not, and Let in opens one or brings the friend into theirs. Nobody joins from a
+     * profile unasked: the room's own link, which lets in whoever has it, is only ever what its host shares (together/Door,
+     * DoorPlan). The button needs DISCORD_PRESENCE; asking, by its link, needs this alone.
+     *
+     * The debug app and his Preview, as the presence is. Its texts are held from translators, French beside them. To ship:
+     * set this to true, or delete it with the checks that read it, in MusicService, MainActivity, DiscordFrag, SettingsIndex
+     * and TogetherDialog, make its texts translatable, and put its link's path in the main manifest (the debug app's and the
+     * Preview's have it, so that a release leaves intertune.app/listen/ to the browser, which asks too). To drop it: delete
+     * those checks with what they guard, Door, DoorLine, ListenRequests, RequestNotice, ui/dialog/ListenRequest, the keys
+     * and the texts.
+     */
+    val LISTEN_REQUESTS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

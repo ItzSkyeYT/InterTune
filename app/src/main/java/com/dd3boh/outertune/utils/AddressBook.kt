@@ -108,8 +108,15 @@ object AddressBook {
     private const val SHARE = "$SITE/s/"
     private const val ROOM = "$SITE/together/"
 
+    /**
+     * InterTune for Discord's releases (Unreleased.DISCORD_PRESENCE). A stand-in: the add-on isn't published, so nothing is
+     * there yet. Once it is, this becomes a field of the book like the others, so that a signed one can move it.
+     */
+    const val DISCORD_ADDON = "https://github.com/ItzSkyeYT/intertune-for-discord/releases"
+
     /** The names the app has words of its own for (support_discord, support_kofi, support_github, help_discord). */
     const val DISCORD = "Discord"
+    const val INSTAGRAM = "Instagram"
     const val KO_FI = "Ko-fi"
     const val GITHUB_SPONSORS = "GitHub Sponsors"
 
@@ -138,8 +145,9 @@ object AddressBook {
         donorsReadme = listOf("https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/README.md"),
         report = listOf("$SITE/api/report"),
         count = count,
-        // The community server: support, bug reports from people without a GitHub account, releases, crypto gifts.
-        community = listOf(NamedAddress(DISCORD, "https://discord.gg/68jmqhMjXk")),
+        // The community server: support, bug reports from people without a GitHub account, releases, crypto gifts. Then
+        // InterTune's Instagram (13 Dec 2026, his "add everywhere"), shown by its name.
+        community = listOf(NamedAddress(DISCORD, "https://discord.gg/68jmqhMjXk"), NamedAddress(INSTAGRAM, "https://www.instagram.com/intertune.official/")),
         forum = "$GITHUB/discussions",
         code = GITHUB,
         releases = "$GITHUB/releases",

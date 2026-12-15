@@ -123,7 +123,7 @@ class NeverHeardToDiscoverTest {
     fun `the app's settings file runs it`() {
         val source = File("src/main/java/com/dd3boh/outertune/utils/DataStore.kt").readText()
         val migrations = Regex("produceMigrations = \\{ listOf\\(([^)]*)\\)").find(source)!!.groupValues[1].split(',').map { it.trim() }
-        assertEquals(listOf("NewInstallSongCache", "LyricsTimingOnTime", "PinsBefore013", "ClassicPinsBefore013", "CastPinAtUpdate", "NeverHeardToDiscover"), migrations)
-        assertTrue(migrations.last() == NeverHeardToDiscover::class.simpleName)
+        assertEquals(listOf("NewInstallSongCache", "LyricsTimingOnTime", "PinsBefore013", "ClassicPinsBefore013", "CastPinAtUpdate", "NeverHeardToDiscover", "DiscordWayFromSwitch"), migrations)
+        assertTrue(NeverHeardToDiscover::class.simpleName in migrations)
     }
 }

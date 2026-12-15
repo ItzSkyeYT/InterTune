@@ -80,7 +80,12 @@ class PodcastsKeptOutTest {
         val recover = body(service, "private suspend fun recoverSong(")
         assertBefore(recover, "if (Unreleased.PODCASTS && (episode(mediaId, mediaMetadata) ||",
             "lastFmSimilar.ensure(", "listenBrainzSimilar.ensure(", "YouTube.next(", "YouTube.related(")
-        assertTrue(".filterNot { Unreleased.PODCASTS && it.isEpisode }" in recover)
+        // The related shelf goes through the rule a file's list goes through too (RelatedShelf), which leaves episodes
+        // out while the flag is on.
+        assertTrue("val related = RelatedShelf.kept(relatedPage.songs, mediaId, seedTitle)" in recover)
+        val shelf = File(sources, "utils/RelatedShelf.kt").readText()
+        assertTrue("episodesOut: Boolean = Unreleased.PODCASTS" in shelf)
+        assertTrue(".filterNot { episodesOut && it.isEpisode }" in shelf)
     }
 
     @Test
@@ -165,6 +170,15 @@ class PodcastsKeptOutTest {
     }
 
     @Test
+    fun `Discord's profile shows nothing of an episode`() {
+        // Discord presence (Unreleased.DISCORD_PRESENCE) marks an episode as one, and PresencePlan shows nothing for it.
+        val presence = File(sources, "discord/DiscordPresence.kt").readText()
+        assertTrue("episode = Unreleased.PODCASTS && (Episodes.isKnown(meta.id) || Episodes.says(meta))," in presence.lines().map { it.trim() })
+        val plan = File(sources, "discord/PresencePlan.kt").readText()
+        assertTrue("val song = s.song?.takeUnless { it.episode } ?: return Plan.Clear" in plan.lines().map { it.trim() })
+    }
+
+    @Test
     fun `the lyrics sites hear nothing of an episode`() {
         val connection = File(sources, "playback/PlayerConnection.kt").readText()
         assertTrue("if (Unreleased.PODCASTS && service.episodes.isEpisode(mediaMetadata.id, mediaMetadata)) uninitializedLyric" in connection)
@@ -175,7 +189,7 @@ class PodcastsKeptOutTest {
     @Test
     fun `the flag is the debug app's only, as written`() {
         val flags = code(File(sources, "constants/Unreleased.kt").readText())
-        assertTrue("val PODCASTS = BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\"" in flags.lines().map { it.trim() })
+        assertTrue("val PODCASTS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in flags.lines().map { it.trim() })
     }
 
     @Test
@@ -203,10 +217,14 @@ class PodcastsKeptOutTest {
                 "playback/MusicService.kt",
                 "playback/PlayerConnection.kt",
                 "playback/CastSession.kt",
+                // The related shelf a song's list is written from, a streamed song's or a file's: never an episode.
+                "utils/RelatedShelf.kt",
                 // What the listener does about an episode, shared, opened, put in the queue: noted nowhere.
                 "utils/ActivityLog.kt",
                 // Clear listen history: the player's copy of the episodes' places goes with the table's.
                 "ui/screens/settings/fragments/LibraryFrag.kt",
+                // Discord's profile, in the debug app (Unreleased.DISCORD_PRESENCE): nothing of an episode shows there.
+                "discord/DiscordPresence.kt",
             ),
             readers,
         )

@@ -31,6 +31,7 @@ import com.dd3boh.outertune.ui.component.ColumnWithContentPadding
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.screens.settings.fragments.AccountExtrasFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.AccountFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.DiscordFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LastFmFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.ListenBrainzFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.SyncAutoFrag
@@ -86,6 +87,19 @@ fun AccountSyncSettings(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ListenBrainzFrag()
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        // What plays, on the person's Discord profile, after the services that keep what was played.
+        if (Unreleased.DISCORD_PRESENCE) {
+            PreferenceGroupTitle(
+                title = stringResource(R.string.grp_discord)
+            )
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                DiscordFrag(navController)
             }
             Spacer(modifier = Modifier.height(16.dp))
         }

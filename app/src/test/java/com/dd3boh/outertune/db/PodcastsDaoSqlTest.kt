@@ -57,6 +57,23 @@ class PodcastsDaoSqlTest {
     }
 
     @Test
+    fun `a song once noted as an episode is not read back as one, by its artist's page`() {
+        // What a radio's nightcore left behind as it played: no show, and its own song row says whose it is.
+        exec("INSERT INTO song(id, title, duration, liked) VALUES ('9dQNoOWjLWk', 'Nightcore - Believer', 194, 0)")
+        exec("INSERT INTO artist(id, name, lastUpdateTime) VALUES ('UC0aXrjVxG5pZr99v77wZdPQ', 'Imagine Dragons', 0)")
+        exec("INSERT INTO song_artist_map(songId, artistId, position) VALUES ('9dQNoOWjLWk', 'UC0aXrjVxG5pZr99v77wZdPQ', 0)")
+        upsert(EpisodeEntity("9dQNoOWjLWk", null, 11_000, 194_000, null, 10))
+        // Episodes: one with its show, one marked as played with no show and no song row, one by its show's page.
+        upsert(EpisodeEntity("a", "PLshow", 60_000, 1_500_000, null, 10))
+        upsert(EpisodeEntity("b", null, 0, 900_000, 20, 20))
+        exec("INSERT INTO song(id, title, duration, liked) VALUES ('c', 'Episode', 1500, 0)")
+        exec("INSERT INTO artist(id, name, lastUpdateTime) VALUES ('MPSPPLshow', 'The Daily', 0)")
+        exec("INSERT INTO song_artist_map(songId, artistId, position) VALUES ('c', 'MPSPPLshow', 0)")
+        upsert(EpisodeEntity("c", null, 5_000, 1_500_000, null, 30))
+        assertEquals(setOf("a", "b", "c"), rows(PodcastSql.ALL_EPISODES).map { it[0] }.toSet())
+    }
+
+    @Test
     fun `the library's podcasts by date added and by name, and one taken out is gone`() {
         podcast("PL2", "the Daily", 200)
         podcast("PL1", "Zebra talks", 100)

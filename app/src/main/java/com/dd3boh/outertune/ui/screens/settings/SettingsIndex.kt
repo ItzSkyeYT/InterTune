@@ -89,6 +89,12 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.lastfm_scrobble, under = R.string.lastfm_connect, words = listOf(R.string.search_words_lastfm)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.listenbrainz_connect, R.string.listenbrainz_connect_description, under = R.string.listenbrainz_scrobble, words = listOf(R.string.search_words_listenbrainz), there = Unreleased.LISTENBRAINZ),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.listenbrainz_scrobble, under = R.string.listenbrainz_connect, words = listOf(R.string.search_words_listenbrainz), there = Unreleased.LISTENBRAINZ),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_way_app, R.string.discord_way_app_description, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_way_account, R.string.discord_risk, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_sign_in, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_let_ask, R.string.discord_let_ask_explain, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE && Unreleased.LISTEN_REQUESTS),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_let_ask_guests, R.string.discord_let_ask_guests_explain, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE && Unreleased.LISTEN_REQUESTS),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.scanner_manual_btn, words = listOf(R.string.search_words_sync_now)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.sync_mode, words = listOf(R.string.ytm_sync, R.string.search_words_ytm_sync)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.sync_conflict_title),
@@ -132,6 +138,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_liquid_glass, R.string.player_liquid_glass_description, words = listOf(R.string.search_words_glass)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.glass_plain, R.string.glass_plain_description, under = R.string.player_liquid_glass, there = Unreleased.GLASS_LAYOUT_PLAIN),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_glass_intensity, under = R.string.player_liquid_glass),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_hide_status_bar, R.string.player_hide_status_bar_description, there = Unreleased.PLAYER_HIDE_STATUS_BAR),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_buttons_style, R.string.player_buttons_style_description),
     // The three-dots button's Top and Bottom had a row of their own until 28 Nov 2026: it is moved in Pinned buttons
     // now, which its name finds.
@@ -218,6 +225,9 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_text_position),
     SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_font_Size, words = listOf(R.string.search_words_text_size)),
     SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_latin_title, words = listOf(R.string.search_words_latin)),
+    SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_translate, there = Unreleased.LYRICS_TRANSLATE),
+    SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_translate_provider, under = R.string.lyrics_translate, there = Unreleased.LYRICS_TRANSLATE),
+    SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_translate_to, under = R.string.lyrics_translate, there = Unreleased.LYRICS_TRANSLATE),
     SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_synced_clickable, fold = R.string.advanced),
     SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_auto_scroll, fold = R.string.advanced),
     SettingEntry(Tour.ROUTE_LYRICS, R.string.lyrics_karaoke_title, R.string.lyrics_karaoke_description, fold = R.string.advanced),
@@ -298,6 +308,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.adventurousness),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.familiarity),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.similar_source, words = listOf(R.string.similar_source_youtube, if (Unreleased.LB_SIMILAR) R.string.similar_source_listenbrainz else R.string.similar_source_lastfm)),
+    SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.local_files_similar, R.string.local_files_similar_description, there = Unreleased.NEW_ENGINE),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.learn_from_listening, R.string.learn_from_listening_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rest_songs_i_skip, R.string.rest_songs_i_skip_description),
     SettingEntry(Tour.ROUTE_RECOMMENDATIONS, R.string.rests_everywhere, R.string.rests_everywhere_description, under = R.string.rest_songs_i_skip),
@@ -353,6 +364,8 @@ internal fun SettingEntry.jump(): Jump = Jump(
  * Quiet until it is asked for. It says that it is there and how big it is, and no more: it does
  * not report where it is on every frame of a scroll, as the tour's marks do. The light is the
  * row's own, drawn behind its words, so it moves with the row, as a linked song's on its album.
+ *
+ * With Unreleased.SETTING_LINKS a long press on the row copies the setting's link (copiesSettingLink).
  */
 @Composable
 fun Modifier.settingRow(@StringRes title: Int): Modifier {
@@ -368,6 +381,7 @@ fun Modifier.settingRow(@StringRes title: Int): Modifier {
         .drawBehind {
             if (SettingJump.lit == id) drawRect(colour.copy(alpha = ROW_LIGHT_ALPHA * SettingJump.light.value))
         }
+        .then(if (Unreleased.SETTING_LINKS) Modifier.copiesSettingLink(title) else Modifier)
 }
 
 /** As bright as the album's light on a linked song. */

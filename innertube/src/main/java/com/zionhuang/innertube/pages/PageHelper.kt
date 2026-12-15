@@ -178,6 +178,17 @@ object PageHelper {
     fun isCount(part: List<Run>): Boolean =
         part.singleOrNull()?.let { it.navigationEndpoint == null && readsAsCount(it.text) } == true
 
+    /**
+     * The song count in a playlist header's second line, the part before the length, which comes last: "20 songs •
+     * 59 minutes", and for somebody's own playlist "286K views • 31 tracks • 2 hours, 13 minutes", whose first part
+     * is its views (Dec 2026: the page said "286K views" where the count goes, and saving it stored 286 songs).
+     */
+    fun songCountIn(runs: List<Run>?): String? {
+        val parts = runs?.splitBySeparator()?.filter { it.isNotEmpty() }.orEmpty()
+        val part = parts.getOrNull(if (parts.size >= 2) parts.size - 2 else 0) ?: return null
+        return part.joinToString("") { it.text }
+    }
+
     private val BULLET = Run(" • ", null)
 
     /**

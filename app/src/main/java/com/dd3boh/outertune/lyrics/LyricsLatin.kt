@@ -92,6 +92,12 @@ data class SongScripts(
  *  - Thai, Lao, Khmer, Arabic, Hebrew: nothing. ICU writes them letter by letter, and that does
  *    not say how they are read: Thai comes out as "khxbkhun" for khop khun, and Arabic and
  *    Hebrew, written without their short vowels as lyrics are, as consonants alone ("ḥbyby").
+ *
+ * With asSaid (Unreleased.LYRICS_TRANSLATE, passed in so both ways are tested), kana and hangul are
+ * written closer to how they are said, as most romaji lyrics are: づ and ぢ as zu and ji, which ICU
+ * spells apart (tsudzuku, chidjimu); the long vowel mark as its vowel twice (koohii, not kōhī), as
+ * ICU already writes kana's own long vowels (toukyou, ookii), so a line has one style; ジャ, ジュ and
+ * ジョ as ja, ju and jo, where ICU's katakana leaves jya; and in [HangulLatin], 밟 as bap.
  */
 object LyricsLatin {
 
@@ -100,11 +106,11 @@ object LyricsLatin {
      * line breaks, unsynced lyrics as one block or a synced line over two, is a line each. A line
      * that comes back, a chorus, is worked out once.
      */
-    fun of(texts: List<String>, tools: LatinTools): Map<String, String> {
+    fun of(texts: List<String>, tools: LatinTools, asSaid: Boolean = false): Map<String, String> {
         val lines = texts.asSequence().flatMap { it.split('\n') }.map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
         val song = songScripts(lines)
         val out = HashMap<String, String>()
-        for (line in lines) latinOf(line, song, tools)?.let { out[line] = it }
+        for (line in lines) latinOf(line, song, tools, asSaid)?.let { out[line] = it }
         return out
     }
 
@@ -191,13 +197,13 @@ object LyricsLatin {
     }
 
     /** [line] in Latin letters, or null when it is in Latin letters already or has no Latin version here. */
-    fun latinOf(line: String, song: SongScripts, tools: LatinTools): String? {
+    fun latinOf(line: String, song: SongScripts, tools: LatinTools, asSaid: Boolean = false): String? {
         val text = line.trim()
         val latin = when (scriptOf(text, song)) {
             LineScript.NONE, LineScript.LATIN, LineScript.OTHER -> return null
-            LineScript.JAPANESE -> japanese(Normalizer.normalize(text, Normalizer.Form.NFKC), tools)
+            LineScript.JAPANESE -> japanese(Normalizer.normalize(text, Normalizer.Form.NFKC), tools, asSaid)
             // NFC, not NFKC: that would turn ㅋㅋ, written as letters on their own, into the parts of a syllable.
-            LineScript.KOREAN -> HangulLatin.of(Normalizer.normalize(text, Normalizer.Form.NFC))
+            LineScript.KOREAN -> HangulLatin.of(Normalizer.normalize(text, Normalizer.Form.NFC), asSaid)
             LineScript.CHINESE -> tools.transform("Han-Latin", Normalizer.normalize(text, Normalizer.Form.NFKC))?.let(::withoutTones)
             LineScript.CYRILLIC -> cyrillic(text, song, tools)
             LineScript.GREEK -> (tools.transform("Greek-Latin/UNGEGN", text) ?: tools.transform("Greek-Latin", text))
@@ -233,13 +239,13 @@ object LyricsLatin {
 
     private fun isHiragana(c: Char) = Character.UnicodeScript.of(c.code) == Character.UnicodeScript.HIRAGANA
 
-    private fun japanese(text: String, tools: LatinTools): String? {
+    private fun japanese(text: String, tools: LatinTools, asSaid: Boolean): String? {
         val words = joinWords(tools.japaneseWords(text) ?: scriptRuns(text))
         val out = ArrayList<String>()
         for (word in words) {
             val w = word.trim()
             if (w.isEmpty()) continue
-            out += SAID_OTHERWISE[w] ?: (kanaInLatin(w, tools) ?: return null)
+            out += SAID_OTHERWISE[w] ?: (kanaInLatin(w, tools, asSaid) ?: return null)
         }
         return out.joinToString(" ")
     }
@@ -300,7 +306,7 @@ object LyricsLatin {
     }
 
     /** The kana of [word] in Latin letters and the rest of it as it is, or null where ICU has no kana transform. */
-    private fun kanaInLatin(word: String, tools: LatinTools): String? {
+    private fun kanaInLatin(word: String, tools: LatinTools, asSaid: Boolean): String? {
         if (word.none { isKana(it) }) return word
         val out = StringBuilder()
         var i = 0
@@ -313,8 +319,8 @@ object LyricsLatin {
                 out.append(run)
             } else {
                 // A small tsu that ends the run doubles nothing ("あっ" is a cut-off "a"): ICU writes "a~tsu".
-                val sounds = run.trimEnd('っ', 'ッ')
-                if (sounds.isNotEmpty()) out.append(kanaFixes(tools.transform(KANA_TO_LATIN, sounds) ?: return null))
+                val sounds = run.trimEnd('っ', 'ッ').let { if (asSaid) saidAlike(it) else it }
+                if (sounds.isNotEmpty()) out.append(kanaFixes(tools.transform(KANA_TO_LATIN, sounds) ?: return null, asSaid))
             }
             i = end
         }
@@ -331,8 +337,11 @@ object LyricsLatin {
      * ICU marks with "~" a small kana it could not join to the one before it: ヴァ is "vu~a",
      * ディ "de~i", ウィ "u~i", ねぇ "ne~e". Joined here as they are said: va, di, wi, nee. And
      * ICU's "n'" before an n (こんにちは, "kon'nichi") is written nn, since nothing can be misread there.
+     *
+     * With [asSaid], ジャ's "ji~ya", joined as "jya", is ja, and the long vowel mark, which ICU puts
+     * over the vowel (kōhī, sugōi), is the vowel twice: koohii, sugooi.
      */
-    internal fun kanaFixes(s: String): String = s
+    internal fun kanaFixes(s: String, asSaid: Boolean = false): String = s
         .replace(BARE_U) { it.groupValues[1] + "w" + it.groupValues[2] }
         .replace(BARE_I) { it.groupValues[1] + "ye" }
         .replace(SAME_VOWEL) { it.groupValues[1] + it.groupValues[1] }
@@ -340,6 +349,38 @@ object LyricsLatin {
         .replace("~tsu", "")
         .replace("~", "")
         .replace("n'n", "nn")
+        .let { if (asSaid) longVowelsDoubled(it.replace(J_GLIDE, "j")) else it }
+
+    // ジャ, ジュ, ジョ as ICU's katakana writes them once joined: no romaji writes jy.
+    private val J_GLIDE = Regex("""jy(?=[aeiouāīūēō])""")
+
+    private const val MACRON = '\u0304'
+
+    /**
+     * The long vowel mark's line over a vowel as the vowel twice: ā is aa, and ICU's ā̄ for あーー is
+     * aaa. Over ん (n̄) it is nn; anywhere else it is dropped.
+     */
+    internal fun longVowelsDoubled(s: String): String {
+        if (s.none { it in "āīūēōĀĪŪĒŌ" || it == MACRON }) return s
+        val d = Normalizer.normalize(s, Normalizer.Form.NFD)
+        val out = StringBuilder(d.length + 4)
+        for (c in d) {
+            if (c != MACRON) {
+                out.append(c)
+                continue
+            }
+            val before = out.lastOrNull() ?: continue
+            if (before.lowercaseChar() in "aeioun") out.append(before.lowercaseChar())
+        }
+        return Normalizer.normalize(out.toString(), Normalizer.Form.NFC)
+    }
+
+    /**
+     * づ and ぢ as the ず and じ they are said as, before ICU writes them: it spells them apart, つづく
+     * as tsudzuku and ちぢむ as chidjimu, where every listener says tsuzuku and chijimu.
+     */
+    internal fun saidAlike(kana: String): String =
+        kana.replace('づ', 'ず').replace('ぢ', 'じ').replace('ヅ', 'ズ').replace('ヂ', 'ジ')
 
     // ---- Chinese ----
 

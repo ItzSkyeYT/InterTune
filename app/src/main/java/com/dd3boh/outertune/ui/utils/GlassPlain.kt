@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 data class GlassPlaces(
     /**
      * The app's layer for glass can exist in this window, whatever the switches say: Android 13 or later, which lens()
-     * needs (a RuntimeShader), and no tablet's rail ([LocalAppBackdropAvailable]).
+     * needs (a RuntimeShader) ([LocalAppBackdropAvailable]).
      */
     val backdropAvailable: Boolean,
     /** The app's layer is recorded and the dock, the mini player, the top bar's shapes and the search pill are glass. */
@@ -44,20 +44,19 @@ data class GlassPlaces(
          * has the rail too.
          */
         fun of(liquidGlass: Boolean, plainSwitch: Boolean, sdk: Int, useNavRail: Boolean, landscape: Boolean): GlassPlaces {
-            // !useNavRail because playerAwareWindowInsets reserves left = 80dp on tablets, so nothing ever scrolls
-            // behind the rail and a glass rail would be a full offscreen pass refracting the flat surface fill. A phone
-            // on its side has the rail too, and still has the page scrolling behind its search pill and its mini
-            // player, so those two keep their glass there; the rail itself stays solid.
-            val backdropAvailable = sdk >= Build.VERSION_CODES.TIRAMISU && (!useNavRail || landscape)
+            // The side rail itself is always solid: playerAwareWindowInsets keeps the page clear of it, so a glass rail
+            // would only bend its own flat fill. Beside it the page still scrolls behind the search pill and the mini
+            // player, on a phone on its side as on a tablet, so those keep their glass (a tablet in landscape had none
+            // at all, 6anjiro on Discord, 10 Dec 2026).
+            val backdropAvailable = sdk >= Build.VERSION_CODES.TIRAMISU
             val plain = liquidGlass && plainSwitch
             val navGlass = liquidGlass && backdropAvailable && !plain
             // Below Android 13 there is no glass to draw, but the floating dock is only a shape: with Liquid glass on
             // there, the bar keeps the dock's shape and margins with a plain fill (Mesh Raj's ask of 7 Nov 2026, on a
             // Galaxy M30s with Android 11). Drawn without the glass, the panels float where Android 13 floats the glass,
-            // on any Android: the dock, and on a phone on its side the mini player over the page; a tablet's rail
-            // stays the rail.
-            val plainDock = liquidGlass && !navGlass && sdk < Build.VERSION_CODES.TIRAMISU && !useNavRail ||
-                plain && (!useNavRail || landscape)
+            // on any Android and in any window: the dock, and beside a rail the mini player over the page; the rail
+            // itself stays the rail.
+            val plainDock = liquidGlass && !navGlass && sdk < Build.VERSION_CODES.TIRAMISU && !useNavRail || plain
             return GlassPlaces(backdropAvailable = backdropAvailable, navGlass = navGlass, plainDock = plainDock, plain = plain)
         }
     }

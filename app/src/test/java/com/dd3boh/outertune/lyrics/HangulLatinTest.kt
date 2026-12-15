@@ -77,4 +77,26 @@ class HangulLatinTest {
         assertEquals("kkk yuyu", latin("ㅋㅋㅋ ㅠㅠ"))
         assertEquals("", latin(""))
     }
+
+    @Test
+    fun `as said, 밟 before a consonant is bap, and ㄼ before ㅎ is lp`() {
+        assertEquals("bapda", HangulLatin.of("밟다", asSaid = true))
+        assertEquals("bapgo", HangulLatin.of("밟고", asSaid = true))
+        assertEquals("bamneun", HangulLatin.of("밟는", asSaid = true))
+        assertEquals("bap", HangulLatin.of("밟", asSaid = true))
+        // A vowel after it takes its ㅂ over, as before.
+        assertEquals("balba", HangulLatin.of("밟아", asSaid = true))
+        assertEquals("balpida", HangulLatin.of("밟히다", asSaid = true))
+        assertEquals("neolpida", HangulLatin.of("넓히다", asSaid = true))
+        // Every other ㄼ is l.
+        assertEquals("neolda", HangulLatin.of("넓다", asSaid = true))
+        assertEquals("yeodeol", HangulLatin.of("여덟", asSaid = true))
+    }
+
+    @Test
+    fun `without as said, today's spelling`() {
+        assertEquals("balda", latin("밟다"))
+        assertEquals("balgo", latin("밟고"))
+        assertEquals("neolhida", latin("넓히다"))
+    }
 }

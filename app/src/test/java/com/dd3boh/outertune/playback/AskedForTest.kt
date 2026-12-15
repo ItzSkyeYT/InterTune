@@ -123,9 +123,9 @@ class AskedForTest {
         assertTrue("player.currentMediaItem?.mediaId?.let(service::askedFor)" in body(connection, "fun askAgain() {"))
 
         val sheet = code("ui/player/Queue.kt")
-        assertTrue("playerConnection.markUserChoice(window.id); playerConnection.player.seekToDefaultPosition(index)" in sheet)
+        assertTrue("playerConnection.markUserChoice(window.id); player.seekToDefaultPosition(at)" in sheet)
         // A song picked in a queue that is not playing loads that queue.
-        val other = sheet.substringAfter("detachedQueue?.setCurrentQueuePos(index)").substringBefore("} else {")
+        val other = sheet.substringAfter("detachedQueue?.setCurrentQueuePos(at)").substringBefore("} else {")
         assertTrue(other.indexOf("playerConnection.service.askedFor(window.id)") in 0 until other.indexOf("qb.setCurrQueue(detachedQueue"))
 
         val player = code("ui/player/Thumbnail.kt")

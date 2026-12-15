@@ -146,7 +146,7 @@ class WidgetSongTapTest {
         assertTrue(start, "val intent = MediaButtonStart.markHanded(WidgetSongStart.intent(context, tap))" in start)
         // Where the service receives it: after the media button's own look, before the first start is counted.
         val command = body(service, "override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {")
-        val press = command.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))")
+        val press = command.indexOf("holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags), atOnce = wakesUp)")
         val tap = command.indexOf("else if (intent.action == WidgetSongStart.ACTION) playWidgetSong(intent, flags)")
         assertTrue(command, press >= 0 && tap > press && tap < command.indexOf("firstStart = false"))
         // The guard first, whatever comes after: Android waits on this start whether a song comes of it or not.

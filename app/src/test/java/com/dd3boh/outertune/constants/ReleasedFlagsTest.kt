@@ -16,8 +16,9 @@ import java.io.File
  * What a release has of Unreleased.kt.
  *
  * A flag that is `true` is on in every build. One that is `BuildConfig.PREVIEW_FEATURES` is on in the debug app,
- * the Preview and the Tester app and off in a release (BuildConfig.DEBUG is not what it reads: the Tester app is
- * not debuggable). Which flags a release has on is a decision each time, and
+ * the Preview and the Tester app and off in a release. One for the debug app alone reads BuildConfig.DEV_BUILD with
+ * its build type. None reads BuildConfig.DEBUG, which only says whether a build is debuggable, and neither the Tester
+ * app nor the Preview is (DevBuildTest lists what still reads it). Which flags a release has on is a decision each time, and
  * the list here is those decisions: a flag turned on by mistake, or by a merge, fails here with
  * its name, and so does one of these turned off again. To ship a flag, set it to true in
  * Unreleased.kt and add its name here. A new flag that is held back needs nothing here.
@@ -57,13 +58,41 @@ class ReleasedFlagsTest {
 
     private fun code(file: File) = code(file.readText())
 
-    /** Every flag with what it is set to, as written. */
-    private val DEBUG_ONLY = "BuildConfig.DEBUG && BuildConfig.BUILD_TYPE == \"debug\""
+    /** The debug app alone: DEV_BUILD (the debug app and the Preview) with its build type. */
+    private val DEBUG_ONLY = "BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\""
 
+    /** The debug app and his own Preview, never the Tester app (beta) or a release: setting links, his word of 10 Dec 2026. */
+    private val HIS_PREVIEW = "BuildConfig.BUILD_TYPE == \"debug\" || BuildConfig.BUILD_TYPE == \"preview\""
+
+    /** Every flag with what it is set to, as written. */
     private val flags: Map<String, String> =
         Regex("""^\s*val ([A-Z][A-Z0-9_]*) = (.+?)\s*$""", RegexOption.MULTILINE)
             .findAll(code(File(sources, "constants/Unreleased.kt")))
             .associate { it.groupValues[1] to it.groupValues[2] }
+
+    /** A build type as BuildConfig has it: [debuggable] is BuildConfig.DEBUG, [devBuild] BuildConfig.DEV_BUILD. */
+    private data class Build(val type: String, val debuggable: Boolean, val devBuild: Boolean, val previewFeatures: Boolean)
+
+    /**
+     * Each build type as app/build.gradle.kts makes it (`the build types are what the flag table takes them for`). The
+     * Tester app (beta, on the testers' line) is made from the Preview: not debuggable, PREVIEW_FEATURES its own, and
+     * DEV_BUILD false by its name.
+     */
+    private val builds = listOf(
+        Build("debug", debuggable = true, devBuild = true, previewFeatures = true),
+        Build("preview", debuggable = false, devBuild = true, previewFeatures = true),
+        Build("release", debuggable = false, devBuild = false, previewFeatures = false),
+        Build("userdebug", debuggable = false, devBuild = false, previewFeatures = false),
+    )
+
+    /** Whether a flag written [value] is on in [build]: each form, worked out. */
+    private fun on(value: String, build: Build): Boolean = when (value) {
+        "true" -> true
+        "BuildConfig.PREVIEW_FEATURES" -> build.previewFeatures
+        DEBUG_ONLY -> build.devBuild && build.type == "debug"
+        HIS_PREVIEW -> build.type == "debug" || build.type == "preview"
+        else -> throw AssertionError("not a form of flag this test knows: $value")
+    }
 
     /** The files that read [flag], Unreleased.kt aside. */
     private fun readers(flag: String): Set<String> = sources.walkTopDown()
@@ -83,33 +112,69 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `every other flag is on in debug and preview builds only, or in debug builds only`() {
+    fun `every other flag is on in debug and preview builds only, in debug builds only, or in debug and his Preview`() {
         // Not false, which would take a feature from the debug build too, and nothing worked out.
         // Debug builds only keeps a feature from the previews testers get (AutoMix, 26 Oct 2026).
-        val held = setOf("BuildConfig.PREVIEW_FEATURES", DEBUG_ONLY)
+        val held = setOf("BuildConfig.PREVIEW_FEATURES", DEBUG_ONLY, HIS_PREVIEW)
         for ((flag, value) in flags - inEveryBuild) {
             assertTrue(
                 "$flag is neither on in every build nor held back: $value" +
-                    (if (value == "BuildConfig.DEBUG") " (a held-back flag reads BuildConfig.PREVIEW_FEATURES: the Tester app is not debuggable, so DEBUG is off there)" else ""),
+                    (if ("BuildConfig.DEBUG" in value) " (no flag reads BuildConfig.DEBUG, which is off in a build that is not debuggable, as the Tester app is: a held-back flag reads BuildConfig.PREVIEW_FEATURES, one for the debug app alone $DEBUG_ONLY)" else ""),
                 value in held,
             )
         }
     }
 
     @Test
-    fun `no read of a held-back flag asks for BuildConfig DEBUG beside it, which the Tester app does not have`() {
+    fun `the Preview that is not debuggable has every flag the debuggable one had, and every other build keeps its own`() {
+        val table = builds.associate { build -> build.type to flags.filterValues { on(it, build) }.keys }
+        val lost = onInThePreviewOf12Dec.filter { it in flags } - table.getValue("preview")
+        assertTrue("on in the Preview of 12 Dec 2026, off in this one: $lost", lost.isEmpty())
+        assertTrue("the snapshot names flags that are gone: read it again", onInThePreviewOf12Dec.count { it in flags } > 80)
+        assertEquals("the debug app has every flag", flags.keys, table.getValue("debug"))
+        assertEquals(inEveryBuild, table.getValue("release"))
+        assertEquals(inEveryBuild, table.getValue("userdebug"))
+        // Only the flags for the debug app alone are off in the Preview.
+        assertEquals(flags.filterValues { it == DEBUG_ONLY }.keys, flags.keys - table.getValue("preview"))
+    }
+
+    @Test
+    fun `the build types are what the flag table takes them for`() {
+        val gradle = File("build.gradle.kts").readText()
+        fun block(head: String) = gradle.substringAfter("\n        $head {").substringBefore("\n        }")
+        val on = "buildConfigField(\"boolean\", \"PREVIEW_FEATURES\", \"true\")"
+        val off = "buildConfigField(\"boolean\", \"PREVIEW_FEATURES\", \"false\")"
+        // debug: debuggable as the Android plugin makes it.
+        assertTrue(on in block("debug") && "isDebuggable" !in block("debug"))
+        // preview: the debug type's fields (initWith), not debuggable unless asked.
+        val preview = block("create(\"preview\")")
+        assertTrue(preview, "initWith(getByName(\"debug\"))" in preview && "PREVIEW_FEATURES" !in preview)
+        assertTrue(preview, "isDebuggable = providers.gradleProperty(\"previewDebuggable\").orNull == \"true\"" in preview)
+        assertTrue(off in block("release") && "isDebuggable" !in block("release"))
+        val userdebug = block("create(\"userdebug\")")
+        assertTrue(userdebug, "initWith(getByName(\"release\"))" in userdebug && off in userdebug)
+        assertFalse(userdebug, Regex("""^\s*isDebuggable\s*=""", RegexOption.MULTILINE).containsMatchIn(userdebug))
+        assertTrue("val devBuildTypes = setOf(\"debug\", \"preview\")" in gradle.lines())
+        for (build in builds) assertEquals(build.type, build.type in setOf("debug", "preview"), build.devBuild)
+    }
+
+    @Test
+    fun `no read of a flag asks for BuildConfig DEBUG beside it, nor a held-back one for DEV_BUILD, which the Tester app does not have`() {
         // The Tester app is not debuggable (it is shrunk and optimized like a release), so BuildConfig.DEBUG is off in it: a test switch
-        // written `BuildConfig.DEBUG && Unreleased.X` would be gone for testers. It reads BuildConfig.PREVIEW_FEATURES. Only a flag
-        // that is for the debug app alone may keep DEBUG beside it.
-        val debugOnly = flags.filterValues { it == DEBUG_ONLY }.keys
-        val before = Regex("""BuildConfig\.DEBUG\s*&&\s*Unreleased\.([A-Z][A-Z0-9_]*)""")
-        val after = Regex("""Unreleased\.([A-Z][A-Z0-9_]*)\s*&&\s*BuildConfig\.DEBUG""")
+        // written `BuildConfig.DEBUG && Unreleased.X` would be gone for testers. It reads BuildConfig.PREVIEW_FEATURES. DEV_BUILD is the
+        // debug app's and the Preview's alone: only a flag that is for those (the debug app's, his Preview's) may have it beside it.
+        val ours = flags.filterValues { it == DEBUG_ONLY || it == HIS_PREVIEW }.keys
+        fun beside(gate: String) = Regex(
+            """BuildConfig\.$gate\s*&&\s*Unreleased\.([A-Z][A-Z0-9_]*)|Unreleased\.([A-Z][A-Z0-9_]*)\s*&&\s*BuildConfig\.$gate\b"""
+        )
         val offenders = sources.walkTopDown().filter { it.extension == "kt" && it.name != "Unreleased.kt" }.flatMap { file ->
             val text = code(file)
-            (before.findAll(text) + after.findAll(text)).map { it.groupValues[1] }.filter { it !in debugOnly }
-                .map { "${file.relativeTo(sources).path}: $it" }
+            val debug = beside("DEBUG").findAll(text).map { "DEBUG beside " + it.groupValues[1] + it.groupValues[2] }
+            val dev = beside("DEV_BUILD").findAll(text).map { it.groupValues[1] + it.groupValues[2] }.filter { it !in ours }
+                .map { "DEV_BUILD beside $it" }
+            (debug + dev).map { "${file.relativeTo(sources).path}: $it" }
         }.toList()
-        assertTrue("read BuildConfig.PREVIEW_FEATURES instead of BuildConfig.DEBUG next to: $offenders", offenders.isEmpty())
+        assertTrue("read BuildConfig.PREVIEW_FEATURES (or DEV_BUILD for the debug app's own) instead: $offenders", offenders.isEmpty())
     }
 
     @Test
@@ -158,6 +223,21 @@ class ReleasedFlagsTest {
         assertFalse("PULL_ROW_FIRST" in inEveryBuild || "PAGES_KEPT" in inEveryBuild)
         assertEquals(setOf("viewmodels/HomeViewModel.kt"), readers("PULL_ROW_FIRST"))
         assertEquals(setOf("viewmodels/ArtistViewModel.kt", "viewmodels/OnlineSearchViewModel.kt", "viewmodels/OnlinePlaylistViewModel.kt"), readers("PAGES_KEPT"))
+    }
+
+    @Test
+    fun `Home's one run stays in the debug app, read by Home's view model and screen alone`() {
+        // The rewrite of Home's loading for 0.14 (home/HomeRunner.kt, home/HomeShelves.kt): step 1 the runner, step 2 every
+        // shelf on it. Debug builds only, out of the previews testers get, until it is measured on a phone. Named here so
+        // that shipping it takes more than adding a name to the list above.
+        assertEquals(DEBUG_ONLY, flags["HOME_PIPELINE"])
+        assertFalse("HOME_PIPELINE" in inEveryBuild)
+        assertEquals(setOf("ui/screens/HomeScreen.kt", "viewmodels/HomeViewModel.kt"), readers("HOME_PIPELINE"))
+        // Without it Home loads as it did: the start through refresh(localOnly = opensAsLeft()), a change through refresh(force),
+        // and Quick picks drawn from the view model's own flows.
+        assertWritten("viewmodels/HomeViewModel.kt", "if (Unreleased.HOME_PIPELINE) startHome() else viewModelScope.launch(syncCoroutine) {")
+        assertWritten("viewmodels/HomeViewModel.kt", "if (Unreleased.HOME_PIPELINE) homeAsk(Trigger.change(fresh = true, topic = topic)) else refresh(force = true)")
+        assertWritten("ui/screens/HomeScreen.kt", "Unreleased.HOME_PIPELINE -> pipelineFill")
     }
 
     @Test

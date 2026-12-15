@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -35,12 +36,19 @@ data class RoomSettings(
      * and "Let everyone change the queue": either on read as this one on ([of], TogetherEveryoneControlsKey).
      */
     val everyoneControls: Boolean = false,
+    /**
+     * The host's door, for its guests' Discord profiles to offer (Unreleased.LISTEN_REQUESTS, his word of 14 Dec 2026):
+     * Listen together there asks the host, never the guest. Off by default, none is said: a guest's profile then offers
+     * nothing. A build before this one ignores it.
+     */
+    val door: Door? = null,
 ) {
     /** Said with the two older fields as well, so that a guest on a build before this one moves and arranges as allowed. */
     fun toJson(): JsonObject = buildJsonObject {
         put("control", everyoneControls)
         put("seek", everyoneControls)
         put("arrange", everyoneControls)
+        door?.let { put("door", it.key) }
     }
 
     companion object {
@@ -52,7 +60,7 @@ data class RoomSettings(
             val o = json as? JsonObject ?: return null
             val control = (o["control"] as? JsonPrimitive)?.booleanOrNull
                 ?: ((o["seek"] as? JsonPrimitive)?.booleanOrNull == true || (o["arrange"] as? JsonPrimitive)?.booleanOrNull == true)
-            return RoomSettings(everyoneControls = control)
+            return RoomSettings(everyoneControls = control, door = Door.of((o["door"] as? JsonPrimitive)?.contentOrNull))
         }
 
         /**

@@ -208,7 +208,7 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
 
         Spacer(Modifier.height(20.dp))
 
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             HistoryAddressCheckRow()
             PremiumCheckRow()
             // Faults made on purpose, to see the player keep the music going: see FaultInjection.
@@ -324,10 +324,10 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
             )
         }
 
-        // Debug and preview builds only: the Mix editor as designed on 21 Oct 2026, a clickable page
+        // Debug and preview builds only (DEV_BUILD): the Mix editor as designed on 21 Oct 2026, a clickable page
         // (experiments/features/automix/mockups/editor.html) kept in those builds' own assets. Nothing
         // plays: it is there to be tried with a finger before the editor is built.
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEV_BUILD) {
             var mixMockup by remember { mutableStateOf(false) }
             PreferenceEntry(
                 title = { Text("DEBUG: Mix editor mockup") },
@@ -363,13 +363,13 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
             }
         }
 
-        if (BuildConfig.DEBUG && Unreleased.AUTOMIX) {
+        if (BuildConfig.DEV_BUILD && Unreleased.AUTOMIX) {
             AutomixStyleRow()
         }
-        if (BuildConfig.DEBUG && Unreleased.LYRICS_BLUR) {
+        if (BuildConfig.DEV_BUILD && Unreleased.LYRICS_BLUR) {
             LyricsBlurRow()
         }
-        if (BuildConfig.DEBUG && Unreleased.LYRICS_WORDS_LOOKS) {
+        if (BuildConfig.DEV_BUILD && Unreleased.LYRICS_WORDS_LOOKS) {
             LyricsWordsLookRow()
         }
 

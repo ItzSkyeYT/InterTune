@@ -55,14 +55,19 @@ object PoolSources {
      * Every list [input] holds, in a fixed order: each seed's related lists (YouTube's, Last.fm's, ListenBrainz's), the library,
      * the listen log (newest first), then the songs of each artist the listener plays (strongest first).
      */
-    fun lists(input: EngineInput, stats: LibraryStats): List<SourceList> {
+    fun lists(input: EngineInput, stats: LibraryStats, bySeed: Map<String, List<Edge>>? = null): List<SourceList> {
         val out = ArrayList<SourceList>()
-        val bySeed = LinkedHashMap<String, MutableList<Edge>>()
-        for (e in input.edges) bySeed.getOrPut(e.seedId) { ArrayList() } += e
-        for ((seed, edges) in bySeed) {
+        // A build's own (EdgeIndex.bySeed) when it has one: the same seeds in the same order.
+        val seeds = bySeed ?: LinkedHashMap<String, MutableList<Edge>>().also { m -> for (e in input.edges) m.getOrPut(e.seedId) { ArrayList() } += e }
+        for ((seed, edges) in seeds) {
+            // Only the sources the seed has lists from are gone through: one pass for most seeds, not three.
+            var bits = 0
+            for (e in edges) bits = bits or listBits(e.sources)
             for ((bit, origin) in RELATED) {
-                val ids = edges.filter { e -> listBits(e.sources) and bit != 0 }.map { it.songId }
-                if (ids.isNotEmpty()) out += SourceList(origin, seed, ids)
+                if (bits and bit == 0) continue
+                val ids = ArrayList<String>()
+                for (e in edges) if (listBits(e.sources) and bit != 0) ids += e.songId
+                out += SourceList(origin, seed, ids)
             }
         }
         val library = input.songs.values.filter { inLibrary(it) }.map { it.id }
@@ -80,9 +85,9 @@ object PoolSources {
         return out
     }
 
-    /** The pool of [input]: [lists] behind [PoolDoor]. */
-    fun pool(input: EngineInput, p: EngineParams = EngineParams.DEFAULT): CandidatePool =
-        CandidatePool.gather(lists(input, LibraryStats(input, p)), PoolDoor(input)::keeps)
+    /** The pool of [input]: [lists] behind [PoolDoor]; with a build's own [stats] and edges by seed when it has them. */
+    fun pool(input: EngineInput, p: EngineParams = EngineParams.DEFAULT, stats: LibraryStats = LibraryStats(input, p), bySeed: Map<String, List<Edge>>? = null): CandidatePool =
+        CandidatePool.gather(lists(input, stats, bySeed), PoolDoor(input)::keeps)
 
     /** [SongOrigins] for [input] on its own, made as a build makes it: for the judges and the tests. */
     fun songOrigins(input: EngineInput, p: EngineParams = EngineParams.DEFAULT): SongOrigins {
@@ -141,12 +146,11 @@ internal class PoolDoor(private val input: EngineInput) {
 
     // By id as well as by key, so a ban still holds on a song whose row has since gone.
     private val bannedIds: Set<String> = (input.exclusions.filter { it.kind == 1 }.map { it.targetId } + input.banned).toHashSet()
-    private val bannedKeys: Set<String> = bannedIds.mapNotNullTo(HashSet()) { id -> input.songs[id]?.let { versionKey(it.title, it.artistName) } }
+    private val bannedKeys: Set<String> = bannedIds.mapNotNullTo(HashSet()) { id -> input.songs[id]?.versionKey }
 
-    // Each song's key worked out once, for the bans and for what the listener knows.
-    private val keys = HashMap<String, String>()
-
-    fun keyOf(s: SongRow): String = keys.getOrPut(s.id) { versionKey(s.title, s.artistName) }
+    // Each song's key worked out once, for the bans and for what the listener knows: the row keeps it (SongRow.versionKey),
+    // from build to build.
+    fun keyOf(s: SongRow): String = s.versionKey
 
     fun keeps(id: String): Boolean {
         val s = input.songs[id] ?: return false

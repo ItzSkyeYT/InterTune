@@ -67,6 +67,23 @@ fun ApplicationBuildType.testerLock(on: Boolean) {
     manifestPlaceholders["testerDoor"] = door
 }
 
+/**
+ * The debug app and the Preview: BuildConfig.DEV_BUILD is true in these two and false in every other build (the
+ * release, userdebug, the Tester app's beta, the baseline profile's own types). What turns on a feature, a developer
+ * row or a test switch reads it. BuildConfig.DEBUG only says whether a build is debuggable: debugging aids alone read
+ * it. Decided by the type's name (androidComponents below), so that no initWith carries it to a type made from these.
+ */
+val devBuildTypes = setOf("debug", "preview")
+
+/**
+ * InterTune's application at Discord (discord/DiscordApp), for the debug app and the Preview alone: Discord's developer
+ * terms keep it out of open source code, so it comes from the gitignored local.properties (discord.applicationId, as in
+ * InterTune for Discord) and never from services.properties. Every other build has none, so that a release built from the
+ * public source, as F-Droid does, is still the same file. Absent is fine: a profile then shows no cover.
+ */
+val discordApplicationId = localProperties.getProperty("discord.applicationId").orEmpty().trim()
+    .takeIf { Regex("[0-9]{17,20}").matches(it) }.orEmpty()
+
 android {
     namespace = "com.dd3boh.outertune"
     compileSdk = 36
@@ -204,8 +221,16 @@ android {
         // real library. Its name and shortcuts are in src/preview.
         create("preview") {
             initWith(getByName("debug"))
-            applicationIdSuffix = ".preview"
+            // Another name, to time two Previews side by side on a test phone: -PpreviewAppSuffix=.fastpv.
+            applicationIdSuffix = providers.gradleProperty("previewAppSuffix").orNull ?: ".preview"
             matchingFallbacks += listOf("debug")
+            // Not debuggable since 12 Dec 2026 ("make it FASTER"): Android never compiles a debuggable app ahead of time,
+            // and runs one slower besides. What it shows stays: features and developer rows read BuildConfig.DEV_BUILD
+            // (devBuildTypes). Still not shrunk, so the traces in his reports stay readable, and signed with this PC's
+            // debug key (initWith), so it installs over the debuggable one and keeps its data. Debuggable again, for
+            // run-as or a debugger: -PpreviewDebuggable=true. Profilers can still attach (simpleperf, Perfetto).
+            isDebuggable = providers.gradleProperty("previewDebuggable").orNull == "true"
+            isProfileable = !isDebuggable
             // A preview published for testers carries its own version, so Obtainium can tell one
             // build from the next: tools/preview/publish-preview.sh passes -PpreviewVersion=<stamp>.
             // Without the property nothing changes.
@@ -490,6 +515,24 @@ baselineProfile {
 }
 
 androidComponents {
+    // BuildConfig.DEV_BUILD (devBuildTypes, at the top) and DISCORD_APPLICATION_ID (discordApplicationId, beside it).
+    onVariants { variant ->
+        variant.buildConfigFields?.put(
+            "DEV_BUILD",
+            com.android.build.api.variant.BuildConfigField(
+                "boolean", (variant.buildType in devBuildTypes).toString(), "the debug app and the Preview",
+            ),
+        )
+        variant.buildConfigFields?.put(
+            "DISCORD_APPLICATION_ID",
+            com.android.build.api.variant.BuildConfigField(
+                "String", "\"${if (variant.buildType in devBuildTypes) discordApplicationId else ""}\"", "never in a release (discordApplicationId)",
+            ),
+        )
+    }
+}
+
+androidComponents {
     // The plugin's own build types, which the generator installs (nonMinifiedRelease) or which time the app
     // (benchmarkRelease): signed with the machine's debug key, never the release key, whatever a release is signed with.
     onVariants(selector().withBuildType("nonMinifiedRelease")) { it.signingConfig.setConfig(android.signingConfigs.getByName("debug")) }
@@ -531,14 +574,19 @@ abstract class EmbedArtProfile : DefaultTask() {
 }
 
 androidComponents {
-    onVariants(selector().withBuildType("release")) { variant ->
-        val name = variant.name.replaceFirstChar { it.uppercase() }
-        val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
-            // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
-            dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
-            dependsOn("compile${name}ArtProfile")
+    // The release, and the Preview since it is not debuggable (12 Dec 2026): adb installs it with no profile either, and
+    // his phone runs Android 16. Not a debuggable Preview (-PpreviewDebuggable=true): AGP compiles no profile for one.
+    val debuggablePreview = providers.gradleProperty("previewDebuggable").orNull == "true"
+    for (type in if (debuggablePreview) listOf("release") else listOf("release", "preview")) {
+        onVariants(selector().withBuildType(type)) { variant ->
+            val name = variant.name.replaceFirstChar { it.uppercase() }
+            val embed = tasks.register<EmbedArtProfile>("embed${name}ArtProfile") {
+                // Where AGP 8.11's compile<Variant>ArtProfile leaves it: a later AGP that moves it stops the build here.
+                dexMetadata.set(layout.buildDirectory.dir("intermediates/dex_metadata_directory/${variant.name}/compile${name}ArtProfile"))
+                dependsOn("compile${name}ArtProfile")
+            }
+            variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
         }
-        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedArtProfile::assets)
     }
 }
 

@@ -151,7 +151,7 @@ private sealed interface Spot {
 }
 
 /** One way a button can go, offered by a tap, and as an accessibility action; as that action only when not [inMenu]. */
-private class Move(val label: String, val room: String?, val enabled: Boolean, val inMenu: Boolean = true, val go: () -> Unit)
+internal class Move(val label: String, val room: String?, val enabled: Boolean, val inMenu: Boolean = true, val go: () -> Unit)
 
 /**
  * The player buttons editor (Ti-Die's ask of 26 Nov 2026, mock 2 his pick): a box for each place of the style shown,
@@ -492,7 +492,7 @@ private fun roomText(free: Int): String? = if (free <= 0) stringResource(R.strin
 
 /** A place, or Not shown: its name and its room on top, outlined, blue while it takes a drop and red while it refuses one. */
 @Composable
-private fun PlaceBox(
+internal fun PlaceBox(
     title: String,
     room: String?,
     taking: Boolean,
@@ -634,14 +634,14 @@ private fun NotShownGrid(
 
 /** A button not shown: its icon in an outlined tile, its name under it on up to three lines, in a cell [width] wide. */
 @Composable
-private fun Tile(width: Dp, name: String, icon: Painter, ghost: Boolean) {
+internal fun Tile(width: Dp, name: String, icon: Painter, ghost: Boolean) {
     Labelled(width, name, dim = ghost, lines = 3) {
         Face(min(56.dp, width), 44.dp, RoundedCornerShape(14.dp), icon, if (ghost) FaceLook.Ghost else FaceLook.Outlined)
     }
 }
 
 @Composable
-private fun Labelled(width: Dp, label: String?, dim: Boolean, lines: Int = 2, face: @Composable () -> Unit) {
+internal fun Labelled(width: Dp, label: String?, dim: Boolean, lines: Int = 2, face: @Composable () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(width)) {
         face()
         Text(
@@ -656,11 +656,11 @@ private fun Labelled(width: Dp, label: String?, dim: Boolean, lines: Int = 2, fa
     }
 }
 
-private enum class FaceLook { Filled, Outlined, Ghost, Free }
+internal enum class FaceLook { Filled, Outlined, Ghost, Free }
 
 /** A button's face: filled when placed, outlined in the grid, dashed in the accent where the held one goes, dashed grey when free. */
 @Composable
-private fun Face(width: Dp, height: Dp, shape: Shape, icon: Painter?, look: FaceLook) {
+internal fun Face(width: Dp, height: Dp, shape: Shape, icon: Painter?, look: FaceLook) {
     val colors = MaterialTheme.colorScheme
     val dash = when (look) {
         FaceLook.Ghost -> colors.primary

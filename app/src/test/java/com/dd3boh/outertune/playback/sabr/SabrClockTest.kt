@@ -136,7 +136,7 @@ class SabrClockTest {
 
     /** Every block MusicService runs only in some builds: a debug or preview build, or under a flag. */
     private fun conditionalBlocks(): List<IntRange> =
-        Regex("""if \((?:BuildConfig\.(?:DEBUG|PREVIEW_FEATURES)|Unreleased\.)[^\n]*\{\n""").findAll(service).map { block(service, it.value.trimEnd('\n'), it.range.first) }.toList()
+        Regex("""if \((?:BuildConfig\.(?:DEBUG|DEV_BUILD|PREVIEW_FEATURES)|Unreleased\.)[^\n]*\{\n""").findAll(service).map { block(service, it.value.trimEnd('\n'), it.range.first) }.toList()
 
     @Test
     fun `the clock follows the open reads in every build, never a debug build's switch`() {
