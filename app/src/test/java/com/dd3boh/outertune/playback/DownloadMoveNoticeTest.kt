@@ -36,7 +36,7 @@ class DownloadMoveNoticeTest {
 
     @Test
     fun `it ends by saying it is done or how many stay, even when the move fails halfway`() {
-        assertTrue(migrate.contains("FolderMove.MOVED -> movedCount++"))
+        assertTrue(migrate.contains("FolderMove.MOVED -> {\n                        movedCount++"))
         assertTrue(migrate.substringAfter("} finally {").contains("moveNotice?.finish(movedCount + removedCount, held)"))
         val finish = notice.substringAfter("fun finish(moved: Int, held: Int = 0) {").substringBefore("\n    }\n")
         assertTrue(finish.contains("ConvertNotice.takeDown(manager)"))

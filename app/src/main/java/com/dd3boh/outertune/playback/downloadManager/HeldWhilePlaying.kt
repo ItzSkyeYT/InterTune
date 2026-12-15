@@ -23,6 +23,11 @@ class HeldWhilePlaying {
     private var open: Set<String> = emptySet()
     private val held = linkedSetOf<String>()
 
+    /** Whether the player has said what it has open yet, since the app started. */
+    @Volatile
+    var heard = false
+        private set
+
     /** Whether the player has [id] open now. */
     @Synchronized
     fun isOpen(id: String): Boolean = id in open
@@ -45,6 +50,7 @@ class HeldWhilePlaying {
     /** The player has [ids] open now. Returns the held songs it no longer has, to be moved now. */
     @Synchronized
     fun playerHas(ids: Set<String>): Set<String> {
+        heard = true
         open = ids.toSet()
         val free = held.filterTo(linkedSetOf()) { it !in open }
         held -= free
