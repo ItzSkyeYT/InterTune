@@ -13,7 +13,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Discord presence hangs on one flag, Unreleased.DISCORD_PRESENCE, in the debug app and his Preview, read where it was written:
+ * Discord presence hangs on one flag, Unreleased.DISCORD_PRESENCE, in the debug app, his Preview and (on the testers' line)
+ * the Tester app, read where it was written:
  * without it there is no card, no page, no search entry, and the music service never makes the presence. And the
  * sign-in it keeps goes nowhere but Discord: never in a log, a backup or the settings, never handed to the page.
  * Read from the source, as ReleasedFlagsTest does, since a flag is a constant of the build.
@@ -62,10 +63,11 @@ class DiscordPresenceGateTest {
             File(sources, "ui/screens/settings/fragments/DiscordFrag.kt")
 
     @Test
-    fun `the flag is in the debug app and his Preview alone, and no release has it`() {
+    fun `the flag is in the debug app, his Preview and the Tester app, and no release has it`() {
         val unreleased = code(File(sources, "constants/Unreleased.kt"))
         val value = Regex("""^\s*val DISCORD_PRESENCE = (.+?)\s*$""", RegexOption.MULTILINE).find(unreleased)?.groupValues?.get(1)
-        assertEquals("BuildConfig.BUILD_TYPE == \"debug\" || BuildConfig.BUILD_TYPE == \"preview\"", value)
+        // The testers' line: the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
+        assertEquals("BuildConfig.PREVIEW_FEATURES", value)
         val released = File("src/test/java/com/dd3boh/outertune/constants/ReleasedFlagsTest.kt").readText()
             .substringAfter("private val inEveryBuild = setOf(").substringBefore(")")
         assertFalse("DISCORD_PRESENCE is among the flags every build has", "\"DISCORD_PRESENCE\"" in released)

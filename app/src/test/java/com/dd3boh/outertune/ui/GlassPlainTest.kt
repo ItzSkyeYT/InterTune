@@ -135,8 +135,8 @@ class GlassPlainTest {
     // ---- the switch and its flag ----
 
     @Test
-    fun `the flag is the debug app's only, and the switch is read only where the flag is on`() {
-        assertTrue("val GLASS_LAYOUT_PLAIN = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in src("constants/Unreleased.kt"))
+    fun `the flag is held back from a release, and the switch is read only where the flag is on`() {
+        assertTrue("val GLASS_LAYOUT_PLAIN = BuildConfig.PREVIEW_FEATURES\n" in src("constants/Unreleased.kt"))
         assertEquals(
             setOf("MainActivity.kt", "ui/screens/settings/fragments/ThemeFrag.kt", "ui/screens/settings/SettingsIndex.kt"),
             readers("GLASS_LAYOUT_PLAIN"),

@@ -259,8 +259,8 @@ class ListenBrainzRecsTest {
         .lines().joinToString("\n") { it.substringBefore("//") }
 
     @Test
-    fun `nothing is asked, kept or drawn without the flag, a debug one`() {
-        assertTrue("val LB_RECS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in code("constants/Unreleased.kt"))
+    fun `nothing is asked, kept or drawn without the flag, held back from a release`() {
+        assertTrue("val LB_RECS = BuildConfig.PREVIEW_FEATURES\n" in code("constants/Unreleased.kt"))
         val recs = code("listenbrainz/ListenBrainzRecs.kt")
         assertTrue(recs.substringAfter("fun refresh() {").trimStart().startsWith("if (!Unreleased.LB_RECS) return"))
         assertTrue("if (Unreleased.LB_RECS) scope.launch {" in recs)

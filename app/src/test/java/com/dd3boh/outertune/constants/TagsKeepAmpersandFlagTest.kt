@@ -13,7 +13,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Everything tags kept whole at "&" and "," change hangs on Unreleased.TAGS_KEEP_AMPERSAND, held in the debug app:
+ * Everything tags kept whole at "&" and "," change hangs on Unreleased.TAGS_KEEP_AMPERSAND, held back from a release:
  * without it the scanners cut as before (ArtistCredit.fromTag), a rescan links as before, the two rows of Local
  * media are not there, their settings are never read and no rescan is owed. Read from the source, as
  * ReleasedFlagsTest does, since a flag is a constant of the build.
@@ -45,10 +45,10 @@ class TagsKeepAmpersandFlagTest {
     }
 
     @Test
-    fun `the flag is held in the debug app and shipped nowhere`() {
+    fun `the flag is held back, on for testers on their line, and shipped nowhere`() {
         val value = Regex("""^\s*val TAGS_KEEP_AMPERSAND = (.+?)\s*$""", RegexOption.MULTILINE)
             .find(codeAt("constants/Unreleased.kt"))?.groupValues?.get(1)
-        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", value)
+        assertEquals("BuildConfig.PREVIEW_FEATURES", value)
         val released = File("src/test/java/com/dd3boh/outertune/constants/ReleasedFlagsTest.kt").readText()
         assertFalse("TAGS_KEEP_AMPERSAND is among the flags of every build", "\"TAGS_KEEP_AMPERSAND\"" in released)
     }

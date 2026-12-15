@@ -198,9 +198,9 @@ class RoomReactionsTest {
     }
 
     @Test
-    fun `reactions are behind ROOM_REACTIONS in debug builds, sent and taken only with it, never from before`() {
+    fun `reactions are behind ROOM_REACTIONS, held back from a release, sent and taken only with it, never from before`() {
         val flags = File("src/main/java/com/dd3boh/outertune/constants/Unreleased.kt").readText()
-        assertTrue("val ROOM_REACTIONS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in flags)
+        assertTrue("val ROOM_REACTIONS = BuildConfig.PREVIEW_FEATURES\n" in flags)
         val session = File("src/main/java/com/dd3boh/outertune/together/TogetherSession.kt").readText()
         assertTrue("is TogetherMessage.React -> if (Unreleased.ROOM_REACTIONS) reacted(message.emojis, from, now)" in session)
         val react = session.substringAfter("fun react(emoji: String) {").substringBefore("\n    }\n")

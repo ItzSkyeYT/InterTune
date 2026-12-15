@@ -130,7 +130,8 @@ class InstrumentalTest {
 
     @Test
     fun `the line is held behind its flag, in English and French`() {
-        assertTrue(code("constants/Unreleased.kt").contains("val INSTRUMENTAL_LINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\""))
+        // Held back from a release; the testers' line has it in the Tester app too (his word of 15 Dec 2026).
+        assertTrue(code("constants/Unreleased.kt").contains("val INSTRUMENTAL_LINE = BuildConfig.PREVIEW_FEATURES\n"))
         val english = File("src/main/res/values/strings-ot.xml").readText()
         val french = File("src/main/res/values-fr/strings-ot.xml").readText()
         assertTrue(english.contains("<string name=\"lyrics_instrumental\">No lyrics, this one\\'s instrumental</string>"))

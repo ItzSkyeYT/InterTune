@@ -31,11 +31,11 @@ class RefusalSaysWhyTest {
     private val screen = code(File(sources, "ui/player/ThumbnailPlaybackError.kt").readText())
 
     @Test
-    fun `the flag is the debug app's alone, and read once, where the error is drawn`() {
+    fun `the flag is held back from a release, on for testers on their line, and read once, where the error is drawn`() {
         val flags = code(File(sources, "constants/Unreleased.kt").readText())
         assertTrue(
-            "REFUSALS_SAY_WHY is not written as the debug app's own",
-            Regex("""^\s*val REFUSALS_SAY_WHY = BuildConfig\.DEV_BUILD && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE).containsMatchIn(flags),
+            "REFUSALS_SAY_WHY is not written as held back (the testers' line: on in the Tester app too, off in a release)",
+            Regex("""^\s*val REFUSALS_SAY_WHY = BuildConfig\.PREVIEW_FEATURES\s*$""", RegexOption.MULTILINE).containsMatchIn(flags),
         )
         val readers = sources.walkTopDown()
             .filter { it.extension == "kt" && it.name != "Unreleased.kt" }

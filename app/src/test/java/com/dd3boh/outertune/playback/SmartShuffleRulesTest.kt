@@ -47,9 +47,9 @@ class SmartShuffleRulesTest {
     )
 
     @Test
-    fun `the flag is for debug builds only, and read only where it was written`() {
+    fun `the flag is held back from a release, and read only where it was written`() {
         val flags = code("constants/Unreleased.kt")
-        assertTrue("val SMART_SHUFFLE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in flags)
+        assertTrue("val SMART_SHUFFLE = BuildConfig.PREVIEW_FEATURES\n" in flags)
         assertEquals(
             starts + setOf(
                 "playback/MusicService.kt", "playback/PlayerConnection.kt", "ui/player/Queue.kt", "ui/player/Player.kt",

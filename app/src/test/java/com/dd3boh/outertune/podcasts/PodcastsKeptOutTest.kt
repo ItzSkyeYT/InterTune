@@ -187,9 +187,9 @@ class PodcastsKeptOutTest {
     }
 
     @Test
-    fun `the flag is the debug app's only, as written`() {
+    fun `the flag is held back from a release, as written`() {
         val flags = code(File(sources, "constants/Unreleased.kt").readText())
-        assertTrue("val PODCASTS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"" in flags.lines().map { it.trim() })
+        assertTrue("val PODCASTS = BuildConfig.PREVIEW_FEATURES" in flags.lines().map { it.trim() })
     }
 
     @Test

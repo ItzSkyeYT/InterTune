@@ -896,8 +896,9 @@ object Unreleased {
      * new texts are held from translators, their French beside them for his yes.
      *
      * Debug builds only, until he has seen it on a screen. Without the flag the error screen is what it was.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val REFUSALS_SAY_WHY = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val REFUSALS_SAY_WHY = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Update first, the smarter reporter's part (a) (experiments/night-1212/DESIGN.md), for 0.14: with a newer version
@@ -1213,8 +1214,9 @@ object Unreleased {
      * found", as before; KuGou's note is no longer taken for lyrics either way.
      *
      * Debug builds only, kept out of the previews that testers get.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val INSTRUMENTAL_LINE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val INSTRUMENTAL_LINE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Unison among the lyrics sources (UnisonLyricsProvider; Ti-Die's #145, his yes of 23 Nov 2026): lyrics people
@@ -1247,8 +1249,9 @@ object Unreleased {
      * flag.
      *
      * Debug builds only, kept out of the previews that testers get.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val LYRICS_TRANSLATE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_TRANSLATE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Show in Latin letters writes Japanese and Korean closer to how they are sung (Zahir's request of 7 Dec 2026 on
@@ -1259,8 +1262,9 @@ object Unreleased {
      * Without the flag, Latin letters as before. To drop it: its asSaid in Lyrics.kt, and this flag.
      *
      * Debug builds only, kept out of the previews that testers get.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val LYRICS_LATIN_AS_SAID = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val LYRICS_LATIN_AS_SAID = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A swipe on a picked song in the queue takes every picked song out of it (#141, Ti-Die's extra of 11 Nov 2026:
@@ -1409,8 +1413,9 @@ object Unreleased {
      * For 0.14. Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French
      * beside them. Without the flag there is no switch and no row, the room's words and moves are as they were, and a word
      * of the lock from another phone changes nothing.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val ROOM_LOCK = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Emojis in a listening room (Ti-Die's idea in #testers, 22 Nov 2026; his "Yes, for 0.14", dvd against, so: light, easy
@@ -1425,8 +1430,9 @@ object Unreleased {
      * them. Without the flag nothing is sent or shown, and what another phone sends is dropped. To ship: set this to true, or
      * delete it with the checks that read it, in TogetherSession, TogetherDialog, RoomReactionRow, RisingReactions and
      * RoomReactionsOnCover, and make its texts translatable.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val ROOM_REACTIONS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val ROOM_REACTIONS = BuildConfig.PREVIEW_FEATURES
 
     /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
@@ -1470,8 +1476,9 @@ object Unreleased {
      * are held from translators, French beside them. Without the flag nothing is asked, kept or drawn.
      *
      * Debug builds only, until he has seen it on a phone with a real account.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val LB_RECS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val LB_RECS = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Vibration, one row under Look and feel > Behavior (his ask of 20 Nov 2026, the more haptics of 0.13 played on his
@@ -1528,8 +1535,9 @@ object Unreleased {
      *
      * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag
      * the pages are what they were.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val COVER_PAGES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val COVER_PAGES = BuildConfig.PREVIEW_FEATURES
 
     /**
      * YouTube links play and download like songs (his word of 15 Nov 2026, from Ti-Die's idea: "keep it youtube only"; built
@@ -1543,8 +1551,9 @@ object Unreleased {
      * Debug builds only, kept out of the previews that testers get. Its texts are held from translators, French beside them.
      * Without the flag links do what they did, the clipboard is never looked at and no request is added. To ship: set this to
      * true, or delete it with its checks in MainActivityUtils.youtubeNavigator and SearchScreen, and make its texts translatable.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val YOUTUBE_LINKS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val YOUTUBE_LINKS = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A song shared to InterTune from another music app, or its link pasted in the search (his idea of 13 Dec 2026, his yes
@@ -1555,8 +1564,9 @@ object Unreleased {
      *
      * Debug builds only, as YOUTUBE_LINKS is, whose share target and pasted links it goes through. Its four texts are held
      * from translators, French beside them. Without the flag such a link is searched as words, as before.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val SHARE_ANY_LINK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val SHARE_ANY_LINK = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Smart Shuffle (#379, Nitmareas): a third step of the shuffle button while a playlist or an album plays, which mixes
@@ -1570,8 +1580,9 @@ object Unreleased {
      * queue is linked to its list, the switch is not shown, the button has its two steps, and nothing is read, asked for
      * or kept. To ship: set this to true. To drop it: delete it with SmartShuffle.kt, SmartShuffleMarks.kt and the checks
      * that read it (SmartShuffleRulesTest names them); its settings keys can stay unread.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val SMART_SHUFFLE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val SMART_SHUFFLE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Quick picks shown at once from the row it showed last (viewmodels/KeptQuickPicks.kt), his word of 4 Dec 2026:
@@ -1667,8 +1678,9 @@ object Unreleased {
      * Without the flag no chip, page, menu entry or row appears, an episode in All starts a radio as before, and the
      * service never asks whether a song is an episode. To drop it: this flag and its reads (PodcastsKeptOutTest lists the
      * files), the podcast screens and menu, the strings; the tables stay, since a schema step is never taken back.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val PODCASTS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val PODCASTS = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Local files' artist and genre tags kept whole at "&" and "," (his plan of 14 Nov 2026, after PhatDawg's duplicates:
@@ -1683,8 +1695,9 @@ object Unreleased {
      * (ArtistCredit.fromTag), the two rows are not there, the three settings are never read and no rescan is owed. To drop
      * it: this flag, TagNames, TagNamesFrag, its reads in LocalMediaScanner, MainActivityUtils, LocalPlayerSettings and
      * SettingsIndex, LocalScannerFrag's rescanOwed, the three keys and the tag_names_ texts.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val TAGS_KEEP_AMPERSAND = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val TAGS_KEEP_AMPERSAND = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Liquid glass's layout drawn without the glass, his ask of 21 Nov 2026 (README, After 0.13, his yes that evening). A
@@ -1698,8 +1711,9 @@ object Unreleased {
      * Debug builds only, to be seen and judged from pictures first. Without the flag the switch is never read and Liquid
      * glass is drawn as today. To drop it: this flag, the row in ThemeFrag and its SETTINGS_INDEX entry, GlassLayoutPlainKey,
      * LocalGlassPlain and its reads, GlassPlaces' plainSwitch, two strings. plainPanel stays: the plain dock draws with it.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val GLASS_LAYOUT_PLAIN = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val GLASS_LAYOUT_PLAIN = BuildConfig.PREVIEW_FEATURES
 
     /**
      * A switch in Look and feel that hides Android's status bar (the clock, the battery) while the player is open
@@ -1750,8 +1764,9 @@ object Unreleased {
      * The debug app and his Preview for now. A release says nothing of it: its manifest takes out the alarm permission and
      * the receiver (src/release/AndroidManifest.xml), which go back in when this is true. To drop it: this flag, those
      * four files, the three wakeUpToMusic keys, its lines in MusicService and the sheet, the wake_ texts, the manifests'.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val WAKE_UP = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+    val WAKE_UP = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Discord Rich Presence. Under Account and sync, a Discord card: Show what I play on Discord, off until turned on. While
@@ -1776,8 +1791,9 @@ object Unreleased {
      * DiscordPresence, make its texts translatable, and put the published add-on's certificate and address in
      * (DiscordAddon.CERTIFICATES, AddressBook.DISCORD_ADDON). To drop the feature: delete those checks with what they guard,
      * the discord folder, DiscordFrag, DiscordLoginScreen, the key, the texts and the manifest's query.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val DISCORD_PRESENCE = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+    val DISCORD_PRESENCE = BuildConfig.PREVIEW_FEATURES
 
     /**
      * Asking to listen together (his idea of 13 Dec 2026, built on the 14th): Listen together on somebody's Discord profile
@@ -1791,6 +1807,7 @@ object Unreleased {
      * Preview's have it, so that a release leaves intertune.app/listen/ to the browser, which asks too). To drop it: delete
      * those checks with what they guard, Door, DoorLine, ListenRequests, RequestNotice, ui/dialog/ListenRequest, the keys
      * and the texts.
+     * On the testers' line the Tester app has it too (his word of 15 Dec 2026: "everything with the RPC too").
      */
-    val LISTEN_REQUESTS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+    val LISTEN_REQUESTS = BuildConfig.PREVIEW_FEATURES
 }

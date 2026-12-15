@@ -36,9 +36,9 @@ class LyricsTranslateRulesTest {
     private fun kotlinFiles(dir: File) = dir.walkTopDown().filter { it.extension == "kt" }.toList()
 
     @Test
-    fun `the flag is the debug app's alone`() {
+    fun `the flag is held back from a release, on for testers on their line`() {
         val flag = Regex("""^\s*val LYRICS_TRANSLATE = (.+?)\s*$""", RegexOption.MULTILINE).find(codeAt("constants/Unreleased.kt"))
-        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flag?.groupValues?.get(1))
     }
 
     @Test
@@ -59,9 +59,9 @@ class LyricsTranslateRulesTest {
     }
 
     @Test
-    fun `Latin letters as they are said have a flag of their own, the debug app's, read by the lyrics view alone`() {
+    fun `Latin letters as they are said have a flag of their own, held back from a release, read by the lyrics view alone`() {
         val flag = Regex("""^\s*val LYRICS_LATIN_AS_SAID = (.+?)\s*$""", RegexOption.MULTILINE).find(codeAt("constants/Unreleased.kt"))
-        assertEquals("BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"", flag?.groupValues?.get(1))
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flag?.groupValues?.get(1))
         val readers = kotlinFiles(sources)
             .filter { it.name != "Unreleased.kt" && Regex("""Unreleased\.LYRICS_LATIN_AS_SAID\b""").containsMatchIn(code(it.readText())) }
             .map { it.relativeTo(sources).path }

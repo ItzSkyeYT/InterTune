@@ -335,9 +335,9 @@ class RoomLockTest {
     // ---- held back ----
 
     @Test
-    fun `the lock is for debug builds only, and without it a room is as it was`() {
+    fun `the lock is held back from a release, on for testers on their line, and without it a room is as it was`() {
         val flags = File(src, "constants/Unreleased.kt").readText()
-        assertTrue("    val ROOM_LOCK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == \"debug\"\n" in flags)
+        assertTrue("    val ROOM_LOCK = BuildConfig.PREVIEW_FEATURES\n" in flags)
         assertTrue("internal var roomLock: RoomLock = if (Unreleased.ROOM_LOCK) roomLock else RoomLock()" in session)
         val out = body(session, "private fun onEvent(event: NostrEvent)").substringAfter("is TogetherMessage.LockedOut ->")
         assertTrue(out.trimStart().startsWith("if (Unreleased.ROOM_LOCK && !owner) {"))

@@ -263,9 +263,10 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `the pages under a big cover stay in the debug app, read where they are drawn`() {
-        // #289, to be judged from pictures (27 Nov 2026): out of the previews testers get, and never in 0.13.
-        assertEquals(DEBUG_ONLY, flags["COVER_PAGES"])
+    fun `the pages under a big cover are held back from a release, read where they are drawn`() {
+        // #289, to be judged from pictures (27 Nov 2026), never in 0.13. The testers' line has it in the Tester app too
+        // (his word of 15 Dec 2026).
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flags["COVER_PAGES"])
         assertFalse("COVER_PAGES" in inEveryBuild)
         assertEquals(
             setOf(
@@ -279,10 +280,10 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `YouTube links stay in the debug app, read where links open and in the search`() {
-        // His word of 15 Nov 2026, built for 0.14 on his go of 7 Dec 2026: out of the previews testers get until he has
-        // seen it. Named here so that shipping it takes more than adding a name to the list above.
-        assertEquals(DEBUG_ONLY, flags["YOUTUBE_LINKS"])
+    fun `YouTube links are held back from a release, read where links open and in the search`() {
+        // His word of 15 Nov 2026, built for 0.14 on his go of 7 Dec 2026; the testers' line has it in the Tester app too
+        // (his word of 15 Dec 2026). Named here so that shipping it takes more than adding a name to the list above.
+        assertEquals("BuildConfig.PREVIEW_FEATURES", flags["YOUTUBE_LINKS"])
         assertFalse("YOUTUBE_LINKS" in inEveryBuild)
         assertEquals(setOf("MainActivityUtils.kt", "ui/screens/search/SearchScreen.kt"), readers("YOUTUBE_LINKS"))
         // Without it a link opens what it did (a web address that opens nothing or a room's invite in the search, nothing
