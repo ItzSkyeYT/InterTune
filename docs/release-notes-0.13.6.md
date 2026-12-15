@@ -24,6 +24,7 @@ This update fixes search, playlists, lyrics and a few crashes, and lets you choo
 - With Liquid glass on, opening a sign-in page could close the app on newer phones.
 - A private song slowed down the songs after it. It now says InterTune can't play it yet.
 - Remove download left behind the .opus and .flac songs 0.13 saved.
+- A song downloaded while it played stayed stuck in the app, out of your download folder, if the app was closed first (#453).
 - With transition fades on, a song started at full volume for a moment before fading in.
 - Lyrics: lines already in English no longer show twice, word-timed lyrics are found for more songs, songs from search included, and lines whose translation has backing vocals are kept.
 - A lyrics card shared as a song ended could show the next song's name.
