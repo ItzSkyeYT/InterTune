@@ -27,6 +27,13 @@ class RowPictureTest {
         LeanChoice.mix(lean, adventurous / 100.0, familiar / 100.0, chip)
 
     @Test
+    fun `the key under the tiles names every kind of card, once`() {
+        assertEquals(Lane.entries.toSet(), ROW_LEGEND.map { it.first }.toSet())
+        assertEquals(Lane.entries.size, ROW_LEGEND.size)
+        assertEquals(ROW_LEGEND.size, ROW_LEGEND.map { it.second }.toSet().size)
+    }
+
+    @Test
     fun `the tiles are the row's own cards, kind for kind, wherever the controls stand`() {
         for (lean in LeanChoice.options) for (adventurous in 0..100 step 5) for (familiar in 0..60 step 5) {
             // With no chip on, the picture is the row the builder makes.
