@@ -12,14 +12,26 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -28,16 +40,18 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import com.dd3boh.outertune.R
 import com.dd3boh.outertune.engine.Lane
 import com.dd3boh.outertune.engine.RowMix
+import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.min
 
 /** The places of the row in the picture: two lines of ten, or one of twenty on a screen with no height to spare. */
 internal const val ROW_PLACES = 20
@@ -145,8 +159,8 @@ internal fun rowColours(): Map<Lane, Color> {
  * The Best recommendations row as twenty small tiles, each in the colour of its kind of card, as
  * the settings under it leave it: drag a slider or change the choice and the tiles that change
  * kind turn to their new colour, one after the other along the row and each with a small swell,
- * so that a change of two cards in twenty is seen. It has no words and no key: a colour is told
- * by the control that moves it.
+ * so that a change of two cards in twenty is seen. Under the tiles a key names each colour
+ * ([ROW_LEGEND]): the testers could not tell the colours apart from the controls alone (15 Dec 2026).
  *
  * Nothing moves while nothing changes, so a picture left on screen draws nothing. On a phone with
  * animations off the tiles change at once.
@@ -189,33 +203,67 @@ fun RowPicturePanel(mix: RowMix, modifier: Modifier = Modifier) {
         val high = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         val grid = rowGrid(maxWidth.value, short = high < ROW_SHORT_SCREEN_DP.dp)
         val tile = grid.tile.dp
-        Canvas(
-            modifier = Modifier
+        Column(
+            Modifier
                 .fillMaxWidth()
-                .height(grid.height.dp)
                 .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                // A picture of what the lines under the sliders say in numbers: a screen reader is read those.
-                .clearAndSetSemantics { }
         ) {
-            val side = tile.toPx()
-            val step = side + gap.toPx()
-            // Tiles at their most leave room at the sides: the row stands in the middle.
-            val left = (size.width - grid.width.dp.toPx()) / 2
-            for (place in 0 until ROW_PLACES) {
-                // Born and gone at nothing, so the swell has no start and no end to see.
-                val through = turn[place].value
-                val grown = side * (1f + SWELL * 4f * through * (1f - through))
-                val centre = Offset(
-                    x = left + (place % grid.across) * step + side / 2,
-                    y = edge.toPx() + (place / grid.across) * step + side / 2,
-                )
-                drawRoundRect(
-                    color = shown[place].value,
-                    topLeft = Offset(centre.x - grown / 2, centre.y - grown / 2),
-                    size = Size(grown, grown),
-                    cornerRadius = CornerRadius(grown * 0.24f),
-                )
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(grid.height.dp)
+                    // A picture of what the lines under the sliders say in numbers: a screen reader is read those.
+                    .clearAndSetSemantics { }
+            ) {
+                val side = tile.toPx()
+                val step = side + gap.toPx()
+                // Tiles at their most leave room at the sides: the row stands in the middle.
+                val left = (size.width - grid.width.dp.toPx()) / 2
+                for (place in 0 until ROW_PLACES) {
+                    // Born and gone at nothing, so the swell has no start and no end to see.
+                    val through = turn[place].value
+                    val grown = side * (1f + SWELL * 4f * through * (1f - through))
+                    val centre = Offset(
+                        x = left + (place % grid.across) * step + side / 2,
+                        y = edge.toPx() + (place / grid.across) * step + side / 2,
+                    )
+                    drawRoundRect(
+                        color = shown[place].value,
+                        topLeft = Offset(centre.x - grown / 2, centre.y - grown / 2),
+                        size = Size(grown, grown),
+                        cornerRadius = CornerRadius(grown * 0.24f),
+                    )
+                }
+            }
+            RowLegend(colours, Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        }
+    }
+}
+
+/** The key under the tiles: each kind of card, in the order Why these counts them, with the words it uses for them. */
+internal val ROW_LEGEND: List<Pair<Lane, Int>> = listOf(
+    Lane.RELATED to R.string.row_legend_related,
+    Lane.AGAIN to R.string.row_legend_again,
+    Lane.ARTIST to R.string.row_legend_artist,
+    Lane.REDISCOVER to R.string.row_legend_rediscover,
+    Lane.EXPLORE to R.string.row_legend_explore,
+)
+
+/** The colours of [RowPicturePanel]'s tiles, named: a small tile of each and its words, centred, as many to a line as fit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RowLegend(colours: Map<Lane, Color>, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for ((lane, words) in ROW_LEGEND) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(colours.getValue(lane)))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(words), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

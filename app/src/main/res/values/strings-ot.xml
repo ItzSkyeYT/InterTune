@@ -2042,6 +2042,12 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="quick_picks_lean_description">%1$d of the 20 cards, the first four included. The rest is the usual mix.</string>
     <string name="quick_picks_lean_description_compare">About %1$d of the 20 cards and %2$d of the first four, since Try both gives half the row to the other source.</string>
     <string name="quick_picks_lean_not_source">Applies when Quick picks source is Best recommendations or Try both.</string>
+    <!-- The key under the Best recommendations row's tiles in Settings, one per kind of card, named as Why these names them (testers, 15 Dec 2026: "please have a legend with it"). -->
+    <string name="row_legend_related" translatable="false">Like what you play</string>
+    <string name="row_legend_again" translatable="false">Songs you come back to</string>
+    <string name="row_legend_artist" translatable="false">Your artists</string>
+    <string name="row_legend_rediscover" translatable="false">Favourites gone quiet</string>
+    <string name="row_legend_explore" translatable="false">New to you</string>
     <string name="quick_picks_lean_set_aside_chip">The %1$s chip on Home takes over while it is on.</string>
     <string name="quick_picks_lean_info">\"Auto\" is the usual mix, and the other choices give most of the row to one kind of song. \"Songs that fit what I am playing now\" also updates as you listen.</string>
     <string name="quick_picks_leaning_artist">Leaning toward artists you keep coming back to</string>
@@ -2587,7 +2593,7 @@ while also allowing users to translate our app as well. New, specific strings to
     </plurals>
     <string name="recognise_later_none">Nothing found for what you heard offline</string>
     <!-- Liked songs kept in sync with their downloads (issue #64, Unreleased.LIKED_SYNC): held from translators until he says. -->
-    <string name="liked_download_sync">Remove the download with the like</string>
+    <string name="liked_download_sync">Remove the download when you unlike</string>
     <string name="liked_download_sync_description">Only songs this setting downloaded. A song you downloaded yourself stays.</string>
     <!-- Playlist cover (PlaylistCovers, PlaylistCoverSheet, Unreleased.PLAYLIST_COVER): the choice in Edit playlist and in the sheet that opens from it and from the cover in a playlist's header. Their French is beside them in values-fr. -->
     <string name="playlist_cover_change">Change cover</string>
