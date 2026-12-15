@@ -84,6 +84,13 @@ val devBuildTypes = setOf("debug", "preview")
 val discordApplicationId = localProperties.getProperty("discord.applicationId").orEmpty().trim()
     .takeIf { Regex("[0-9]{17,20}").matches(it) }.orEmpty()
 
+/**
+ * The builds given discordApplicationId: the debug app and the Preview, and on the testers' line the Tester app (beta) too, read
+ * the same way, so that a tester's Discord profile shows the song's cover (his word of 15 Dec 2026: "everything with the RPC
+ * too"). Only the id: DEV_BUILD stays the debug app's and the Preview's. Never a release.
+ */
+val discordIdBuildTypes = devBuildTypes + "beta"
+
 android {
     namespace = "com.dd3boh.outertune"
     compileSdk = 36
@@ -526,7 +533,7 @@ androidComponents {
         variant.buildConfigFields?.put(
             "DISCORD_APPLICATION_ID",
             com.android.build.api.variant.BuildConfigField(
-                "String", "\"${if (variant.buildType in devBuildTypes) discordApplicationId else ""}\"", "never in a release (discordApplicationId)",
+                "String", "\"${if (variant.buildType in discordIdBuildTypes) discordApplicationId else ""}\"", "never in a release (discordApplicationId)",
             ),
         )
     }

@@ -13,7 +13,8 @@ import java.io.File
 
 /**
  * InterTune's application id at Discord stays out of the public source, as Discord's developer terms ask, and out of every
- * build but the debug app and the Preview, so that a release is the same file whoever builds it (DiscordApp.APPLICATION_ID).
+ * build but the debug app, the Preview and, on the testers' line, the Tester app, so that a release is the same file whoever
+ * builds it (DiscordApp.APPLICATION_ID).
  */
 class DiscordIdStaysOutTest {
     private val id = Regex("(?<![0-9A-Za-z])[0-9]{17,20}(?![0-9A-Za-z])")
@@ -28,10 +29,12 @@ class DiscordIdStaysOutTest {
     }
 
     @Test
-    fun `it comes from the machine that builds, for the debug app and the Preview alone`() {
+    fun `it comes from the machine that builds, for the debug app, the Preview and the Tester app alone`() {
         val build = File("build.gradle.kts").readText()
         assertTrue("localProperties.getProperty(\"discord.applicationId\")" in build)
-        assertTrue("if (variant.buildType in devBuildTypes) discordApplicationId else \"\"" in build)
+        // The testers' line: the Tester app (beta) has it too, read the same way (his word of 15 Dec 2026). Never a release.
+        assertTrue("val discordIdBuildTypes = devBuildTypes + \"beta\"" in build.lines())
+        assertTrue("if (variant.buildType in discordIdBuildTypes) discordApplicationId else \"\"" in build)
         assertEquals("set in one place", 1, Regex("\"DISCORD_APPLICATION_ID\"").findAll(build).count())
         assertTrue("discord.applicationId" !in File("../services.properties").readText())
     }
