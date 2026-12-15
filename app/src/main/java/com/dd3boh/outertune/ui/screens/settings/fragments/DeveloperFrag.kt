@@ -116,6 +116,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebViewClient
 import androidx.annotation.RequiresApi
 import com.dd3boh.outertune.utils.WebViewCheck
+import com.dd3boh.outertune.ui.utils.WebPages
 
 /**
  * Which of VISIONOS's identities are taken for refused, to hear the clients behind them take over:
@@ -339,26 +340,29 @@ fun ColumnScope.DeveloperFrag(navController: NavController) {
                     onDismissRequest = { mixMockup = false },
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                 ) {
-                    AndroidView(
-                        factory = { context ->
-                            WebView(context).apply {
-                                // Before Android 13 the first WebView of the process puts the app's words
-                                // back in the phone's language.
-                                AppLanguage.afterWebView(context)
-                                // Its page process dying would otherwise end the whole app (#401): the
-                                // mock-up closes instead.
-                                webViewClient = object : WebViewClient() {
-                                    @RequiresApi(Build.VERSION_CODES.O)
-                                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
-                                        WebViewCheck.signInPageGone(view) { mixMockup = false }
+                    // Under Liquid glass a web page drawn into a layer ends the app (WebPages).
+                    WebPages.Page {
+                        AndroidView(
+                            factory = { context ->
+                                WebView(context).apply {
+                                    // Before Android 13 the first WebView of the process puts the app's words
+                                    // back in the phone's language.
+                                    AppLanguage.afterWebView(context)
+                                    // Its page process dying would otherwise end the whole app (#401): the
+                                    // mock-up closes instead.
+                                    webViewClient = object : WebViewClient() {
+                                        @RequiresApi(Build.VERSION_CODES.O)
+                                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean =
+                                            WebViewCheck.signInPageGone(view) { mixMockup = false }
+                                    }
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    loadUrl("file:///android_asset/mix-editor-mockup.html")
                                 }
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                loadUrl("file:///android_asset/mix-editor-mockup.html")
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
