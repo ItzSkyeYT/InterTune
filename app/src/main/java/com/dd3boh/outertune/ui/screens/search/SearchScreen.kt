@@ -88,6 +88,7 @@ import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.rememberEnumPreference
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.urlEncode
+import com.dd3boh.outertune.utils.OtherLink
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.youtubeNavigator
 import androidx.compose.foundation.layout.Row
@@ -219,7 +220,7 @@ fun SearchBarContainer(
             // first says so, the second joins its room. The app's own other pages keep the rule they had.
             if (Unreleased.YOUTUBE_LINKS && (YouTubeLink.notOpenedIn(it) != null || (togetherAvailable && RoomCode.inviteIn(it) != null))) {
                 searchOnline(it)
-            } else if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null) {
+            } else if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null && !(Unreleased.SHARE_ANY_LINK && OtherLink.parse(it) != null)) {
                 focusManager.clearFocus(true)
             } else {
                 searchOnline(it)

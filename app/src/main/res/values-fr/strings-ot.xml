@@ -3563,4 +3563,8 @@
     <string name="wake_failed_nothing">Il n\'y avait rien à jouer dans la file d\'attente.</string>
     <string name="wake_failed_other">Elle était prévue à %1$s. Ouvrez InterTune et appuyez sur lecture.</string>
     <string name="wake_failed_alarms">Android n\'autorise pas InterTune à créer des alarmes. Activez « Alarmes et rappels » dans les réglages d\'Android.</string>
+    <string name="link_other_finding">Recherche sur YouTube Music…</string>
+    <string name="link_other_not_found">Impossible de trouver cette chanson sur YouTube Music.</string>
+    <string name="link_other_unreadable">Ce lien ne dit pas de quelle chanson il s\'agit.</string>
+    <string name="link_other_which">Laquelle est-ce ?</string>
 </resources>

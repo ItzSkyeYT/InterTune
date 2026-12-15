@@ -60,7 +60,7 @@ class CopiedLinkTest {
         assertTrue(CopiedLink.offer(android11("youtu.be/3dT8Wm5oI_o"), now, null))
         assertTrue(CopiedLink.offer(android11(invite), now, null))
         for (clip in listOf(
-            "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "https://www.youtube.com/@LofiGirl",
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", "https://www.youtube.com/@LofiGirl",
             "lofi hip hop", "", null,
         )) {
             assertFalse("$clip", CopiedLink.offer(android11(clip), now, null))
@@ -88,9 +88,17 @@ class CopiedLinkTest {
     }
 
     @Test
+    fun `a song of another music service opens, as a YouTube song's link does`() {
+        // Unreleased.SHARE_ANY_LINK: found on YouTube Music once opened (openOtherSong).
+        val song = "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"
+        assertEquals(song, CopiedLink.opens(song))
+        assertTrue(CopiedLink.offer(android11(song), now, null))
+    }
+
+    @Test
     fun `a tap opens nothing for anything else, which is said and never searched as words`() {
         for (clip in listOf(
-            "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC", "https://www.youtube.com/@LofiGirl", "www.youtube.com/@LofiGirl",
+            "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M", "https://www.youtube.com/@LofiGirl", "www.youtube.com/@LofiGirl",
             "https://news.example.com/story", "example.com/page", "youtube.com", "lofi hip hop", "", "   ",
             // An invite whose code doesn't read.
             "https://intertune.app/together/#NOPE", "https://intertune.app/",

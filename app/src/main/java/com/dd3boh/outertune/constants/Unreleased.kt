@@ -1530,6 +1530,18 @@ object Unreleased {
     val YOUTUBE_LINKS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * A song shared to InterTune from another music app, or its link pasted in the search (his idea of 13 Dec 2026, his yes
+     * of 14 Dec: "Songs from any music app"): Spotify, Apple Music, Deezer, SoundCloud and Tidal, their short links too.
+     * What the song is comes from that service's own public pages, and nowhere else (OtherLink); YouTube Music is searched
+     * for it as the library import does, and the song's menu opens: Play, Share with its intertune.app link, the rest.
+     * Unsure which recording, the nearest three to pick from. Nothing plays by itself (openOtherSong).
+     *
+     * Debug builds only, as YOUTUBE_LINKS is, whose share target and pasted links it goes through. Its four texts are held
+     * from translators, French beside them. Without the flag such a link is searched as words, as before.
+     */
+    val SHARE_ANY_LINK = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Smart Shuffle (#379, Nitmareas): a third step of the shuffle button while a playlist or an album plays, which mixes
      * songs that fit into the queue, one after every three of the listener's, each marked in the queue with a plus to keep
      * it in the playlist and a minus for Not this one (playback/SmartShuffle.kt). Turned down on 5 Dec 2026 ("a playlist

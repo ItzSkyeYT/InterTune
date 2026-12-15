@@ -3804,4 +3804,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="wake_failed_nothing">There was nothing in the queue to play.</string>
     <string name="wake_failed_other">It was set for %1$s. Open InterTune and press play.</string>
     <string name="wake_failed_alarms">Android doesn\'t let InterTune set alarms. Turn on Alarms &amp; reminders for it in Android\'s settings.</string>
+    <!-- A song shared from another music app (Unreleased.SHARE_ANY_LINK, openOtherSong): held from translators while the flag holds it back. -->
+    <string name="link_other_finding" translatable="false">Finding it on YouTube Music…</string>
+    <string name="link_other_not_found" translatable="false">Couldn\'t find this song on YouTube Music.</string>
+    <string name="link_other_unreadable" translatable="false">This link doesn\'t say which song it is.</string>
+    <string name="link_other_which" translatable="false">Which one is it?</string>
 </resources>

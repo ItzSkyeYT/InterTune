@@ -216,6 +216,7 @@ import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.search.SystemSearch
+import com.dd3boh.outertune.utils.OtherLink
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
 import com.dd3boh.outertune.ui.dialog.ListenAskDialog
@@ -3129,6 +3130,8 @@ internal fun linkOpensPage(link: String): Boolean {
     if (SystemSearch.playlistOf(link) != null || SystemSearch.searchOf(link) != null || SystemSearch.isHeard(link)) return true
     // A setting's link opens its screen of Settings (Unreleased.SETTING_LINKS).
     if (Unreleased.SETTING_LINKS && SettingLinks.idIn(link) != null) return true
+    // A song of another music service opens its menu, once found (Unreleased.SHARE_ANY_LINK).
+    if (Unreleased.SHARE_ANY_LINK && OtherLink.parse(link) != null) return true
     return when (val parsed = YouTubeLink.parse(link)) {
         null -> false
         is YouTubeLink.Video -> !parsed.playNow
