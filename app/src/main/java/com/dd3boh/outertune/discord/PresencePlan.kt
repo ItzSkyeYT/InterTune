@@ -103,6 +103,13 @@ data class PresenceActivity(
     val largeImage: String?,
     /** The album, shown over the cover. */
     val largeText: String?,
+    /**
+     * InterTune's logo in the corner of the cover, as Spotify's is on its covers (his "Can we add icons to the discord RPC",
+     * 16 Dec 2026): only over a song's own cover, never over the logo itself. The art asset's key, as [largeImage]'s logo.
+     */
+    val smallImage: String? = null,
+    /** What the corner's logo says when pointed at. */
+    val smallText: String? = null,
     /** [PresencePlan.MAX_BUTTONS] at most, Listen together first; none without an application. */
     val buttons: List<PresenceButton>,
     /** InterTune's application, on the sign-in's line; null for the add-on, which names its own. */
@@ -247,6 +254,8 @@ object PresencePlan {
             end = end,
             largeImage = image,
             largeText = if (image != null) text(song.album) else null,
+            smallImage = if (image != null && image != DiscordApp.LOGO_ASSET) DiscordApp.LOGO_ASSET else null,
+            smallText = if (image != null && image != DiscordApp.LOGO_ASSET) DiscordApp.NAME else null,
             buttons = buttons,
             applicationId = applicationId.takeIf { it.isNotEmpty() },
         )

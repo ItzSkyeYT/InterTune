@@ -192,9 +192,12 @@ class PresencePlanTest {
         val withCover = shown(PresencePlan.plan(playing(), on, 0, labels, cover = "mp:external/abc/https/lh3.googleusercontent.com/abc", applicationId = app))
         assertEquals("mp:external/abc/https/lh3.googleusercontent.com/abc", withCover.largeImage)
         assertEquals(listOf(PresenceButton("Open in InterTune", youTube.page!!)), withCover.buttons)
+        // The logo in the cover's corner, as Spotify's (16 Dec 2026), named when pointed at.
+        assertEquals(DiscordApp.LOGO_ASSET to "InterTune", withCover.smallImage to withCover.smallText)
 
         val waiting = shown(PresencePlan.plan(playing(), on, 0, french, cover = null, applicationId = app))
         assertEquals(DiscordApp.LOGO_ASSET, waiting.largeImage)
+        assertEquals("no logo over the logo", null to null, waiting.smallImage to waiting.smallText)
         assertEquals(listOf(PresenceButton("Ouvrir dans InterTune", youTube.page!!)), waiting.buttons)
 
         // A key too long for Discord: the logo.
