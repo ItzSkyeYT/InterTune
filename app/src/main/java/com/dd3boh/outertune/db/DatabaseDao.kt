@@ -17,6 +17,7 @@ import com.dd3boh.outertune.db.daos.LocalMatchDao
 import com.dd3boh.outertune.db.daos.PodcastsDao
 import com.dd3boh.outertune.db.daos.QueueDao
 import com.dd3boh.outertune.db.daos.SongsDao
+import com.dd3boh.outertune.db.entities.PlayHere
 import com.dd3boh.outertune.db.entities.AlbumArtistMap
 import com.dd3boh.outertune.db.entities.AlbumEntity
 import com.dd3boh.outertune.db.entities.ArtistEntity
@@ -47,6 +48,7 @@ import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.pages.AlbumPage
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDateTime
 
 @Dao
 interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao, ListenDao, PodcastsDao, LocalMatchDao {
@@ -207,6 +209,14 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: Event): Long
+
+    /** The plays since [from] with their song's title and first artist, which a history brought in leaves out (HistorySync). */
+    @Query(
+        """SELECT e.songId AS songId, e.timestamp AS timestamp, e.playTime AS playTime, s.title AS title,
+           (SELECT a.name FROM song_artist_map m JOIN artist a ON a.id = m.artistId WHERE m.songId = e.songId ORDER BY m.position LIMIT 1) AS artist
+           FROM event e JOIN song s ON s.id = e.songId WHERE e.timestamp >= :from"""
+    )
+    fun playsSince(from: LocalDateTime): List<PlayHere>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(map: RelatedSongMap)

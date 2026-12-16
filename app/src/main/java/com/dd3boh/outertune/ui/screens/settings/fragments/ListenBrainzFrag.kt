@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -46,11 +48,13 @@ import com.dd3boh.outertune.LocalScrobbler
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.constants.ListenBrainzAccountRefusedKey
+import com.dd3boh.outertune.constants.ListenBrainzBringPlaysKey
 import com.dd3boh.outertune.constants.ListenBrainzRefusedAtKey
 import com.dd3boh.outertune.constants.ListenBrainzScrobbleKey
 import com.dd3boh.outertune.constants.ListenBrainzTokenKey
 import com.dd3boh.outertune.constants.ListenBrainzUserKey
 import com.dd3boh.outertune.listenbrainz.ListenBrainzStanding
+import com.dd3boh.outertune.migration.HistorySyncWorker
 import com.dd3boh.outertune.ui.component.ExplainedSwitchPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
@@ -78,6 +82,7 @@ fun ColumnScope.ListenBrainzFrag() {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val sender = LocalScrobbler.current.listenBrainz
+    val context = LocalContext.current
     // Where the tour stops once an account is connected: the row that says so (Connect carries its own mark).
     val connectedMark = Modifier.tourTarget(Tour.SETTING_LISTENBRAINZ)
 
@@ -148,6 +153,19 @@ fun ColumnScope.ListenBrainzFrag() {
         icon = { Icon(Icons.Rounded.Album, null) },
         checked = scrobbling,
         onCheckedChange = onScrobblingChange,
+    )
+    // His rule of 16 Dec 2026: the account's plays from its other apps and devices come into the history here.
+    val (bringing, onBringingChange) = rememberPreference(ListenBrainzBringPlaysKey, false)
+    ExplainedSwitchPreference(
+        modifier = Modifier.settingRow(R.string.listenbrainz_bring_plays),
+        title = stringResource(R.string.listenbrainz_bring_plays),
+        explanation = stringResource(R.string.listenbrainz_bring_plays_explain),
+        icon = { Icon(Icons.Rounded.History, null) },
+        checked = bringing,
+        onCheckedChange = { on ->
+            onBringingChange(on)
+            if (on) HistorySyncWorker.start(context) else HistorySyncWorker.stop(context)
+        },
     )
 }
 

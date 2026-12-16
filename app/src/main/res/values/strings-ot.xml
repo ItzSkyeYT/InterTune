@@ -1151,6 +1151,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lastfm_connected_as">Connected as %1$s</string>
     <string name="lastfm_disconnect_description">Tap to disconnect. Nothing already scrobbled is removed.</string>
     <string name="lastfm_scrobble">Scrobble what I play</string>
+    <string name="lastfm_history_through_listenbrainz" translatable="false">Bring your Last.fm plays in</string>
+    <string name="lastfm_history_through_listenbrainz_description" translatable="false">Copy them into ListenBrainz on its site, then turn on Bring my plays into InterTune under ListenBrainz.</string>
     <string name="lastfm_scrobble_description">Adds the songs you finish to your Last.fm history. Off, you stay connected without recording anything.</string>
     <string name="lastfm_unavailable">Not available in this build</string>
     <string name="lastfm_unavailable_description">This copy of InterTune was built without a Last.fm key. Official releases have one.</string>
@@ -3612,6 +3614,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="listenbrainz_scrobble">Scrobble what I play</string>
     <string name="listenbrainz_scrobble_description">When off, nothing is sent and you stay connected.</string>
     <string name="listenbrainz_scrobble_explain">Sent for each song you finish:\n• its title, artist, album and length\n• when you played it, and its YouTube Music link\n• InterTune\'s name and version\nThe song playing goes too, without the time. Your listens are public there, and nothing goes while \"Pause listen history\" is on.</string>
+    <string name="listenbrainz_bring_plays" translatable="false">Bring my plays into InterTune</string>
+    <string name="listenbrainz_bring_plays_explain" translatable="false">The plays your other apps and devices send to ListenBrainz go into your history here, once each, and keep coming. Recap, your stats and the recommendations count them.</string>
     <string name="listenbrainz_refused">ListenBrainz no longer accepts your token</string>
     <string name="listenbrainz_refused_description">Paste the new one from your settings page. Listens waiting here go out once it works.</string>
     <string name="listenbrainz_needs_email">ListenBrainz needs a verified email</string>
