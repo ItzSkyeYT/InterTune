@@ -79,4 +79,14 @@ class PastPlaysTest {
         assertEquals(PastPlays.Page(emptyList(), null), PastPlays.lastFmPage("<html>Service unavailable</html>"))
         assertEquals(PastPlays.Page(emptyList(), null), PastPlays.listenBrainzPage(""))
     }
+
+    @Test
+    fun `InterTune's own listens on ListenBrainz are left out`() {
+        val text = """{"payload":{"listens":[
+          {"listened_at":1765900100,"track_metadata":{"artist_name":"Radiohead","track_name":"Reckoner","additional_info":{"submission_client":"InterTune"}}},
+          {"listened_at":1765900000,"track_metadata":{"artist_name":"Radiohead","track_name":"Nude","additional_info":{"submission_client":"Pano Scrobbler"}}}
+        ]}}"""
+        assertEquals(listOf("Nude"), PastPlays.listenBrainzPage(text, ownClient = "InterTune").plays.map { it.track.title })
+        assertEquals("the next page still goes by the oldest listed", 1765900000L, PastPlays.listenBrainzPage(text, ownClient = "InterTune").next)
+    }
 }

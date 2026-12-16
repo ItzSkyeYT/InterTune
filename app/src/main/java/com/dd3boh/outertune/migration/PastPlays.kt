@@ -87,14 +87,16 @@ object PastPlays {
 
     /**
      * One page of ListenBrainz's /1/user/<name>/listens, its "listened_at" the time a play began: [Page.next] is the max_ts
-     * that asks for the plays before these. Anything that is not such a page is an empty last one.
+     * that asks for the plays before these. A listen sent by [ownClient] (its "submission_client") is InterTune's own, in
+     * the history already, and is left out. Anything that is not such a page is an empty last one.
      */
-    fun listenBrainzPage(text: String): Page {
+    fun listenBrainzPage(text: String, ownClient: String? = null): Page {
         val payload = (parse(text) as? JsonObject)?.get("payload") as? JsonObject ?: return Page(emptyList(), null)
         val listens = (payload["listens"] as? JsonArray).orEmpty()
         val plays = listens.mapNotNull { element ->
             val row = element as? JsonObject ?: return@mapNotNull null
             val meta = row["track_metadata"] as? JsonObject ?: return@mapNotNull null
+            if (ownClient != null && (meta["additional_info"] as? JsonObject)?.text("submission_client") == ownClient) return@mapNotNull null
             val title = meta.text("track_name") ?: return@mapNotNull null
             val artist = meta.text("artist_name") ?: return@mapNotNull null
             val at = row.number("listened_at") ?: return@mapNotNull null

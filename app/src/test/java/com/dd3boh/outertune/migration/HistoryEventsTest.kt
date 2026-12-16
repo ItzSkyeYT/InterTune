@@ -42,4 +42,13 @@ class HistoryEventsTest {
         val again = PastPlay(reckoner, startedAtMs = 1_290_000, playedMs = 290_000)
         assertEquals(2, HistoryEvents.toWrite(listOf(spotify, again), matched, emptyMap(), now).size)
     }
+
+    @Test
+    fun `InterTune's own plays come back from Last_fm under another upload and are left out`() {
+        val scrobble = PastPlay(reckoner, startedAtMs = 1_000_000)               // ends at 1 290 000 by the song's length
+        val own = mapOf(PastPlays.key(reckoner.copy(title = "RECKONER")) to listOf(1_300_000L))
+        assertEquals(0, HistoryEvents.toWrite(listOf(scrobble), matched, emptyMap(), now, own).size)
+        // Another song, or the same an hour later, is a play of its own.
+        assertEquals(1, HistoryEvents.toWrite(listOf(scrobble.copy(startedAtMs = 4_600_000)), matched, emptyMap(), now, own).size)
+    }
 }

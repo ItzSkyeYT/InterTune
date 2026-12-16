@@ -26,9 +26,17 @@ object HistoryEvents {
 
     /**
      * What to write for [plays]. [matched]: each song found, by PastPlays.key of its track. [already]: the end of each play
-     * the history holds, by song id. [now]: the wall clock.
+     * the history holds, by song id. [own]: the same plays by PastPlays.key of the song's title and first artist, which
+     * catches InterTune's own plays that Last.fm was told of (it keeps no word of who sent a play), found again under
+     * another upload of the song. [now]: the wall clock.
      */
-    fun toWrite(plays: List<PastPlay>, matched: Map<String, MatchedSong>, already: Map<String, List<Long>>, now: Long): List<PlayToWrite> {
+    fun toWrite(
+        plays: List<PastPlay>,
+        matched: Map<String, MatchedSong>,
+        already: Map<String, List<Long>>,
+        now: Long,
+        own: Map<String, List<Long>> = emptyMap(),
+    ): List<PlayToWrite> {
         val ends = HashMap<String, MutableList<Long>>()
         already.forEach { (id, times) -> ends[id] = times.toMutableList() }
         val out = ArrayList<PlayToWrite>()
@@ -38,6 +46,7 @@ object HistoryEvents {
             if (playTime <= 0) continue
             val ended = play.startedAtMs + playTime
             if (ended > now) continue
+            if (own[PastPlays.key(play.track)].orEmpty().any { kotlin.math.abs(it - ended) < SAME_PLAY_MS }) continue
             val times = ends.getOrPut(song.id) { ArrayList() }
             if (times.any { kotlin.math.abs(it - ended) < SAME_PLAY_MS }) continue
             times += ended
