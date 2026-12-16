@@ -86,6 +86,7 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.dd3boh.outertune.ui.utils.LocalLandscape
+import com.dd3boh.outertune.ui.utils.ScreenshotHold
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
@@ -165,9 +166,15 @@ fun MiniPlayer(
                 } else Modifier
             )
     ) {
+        // Where the line stands. It stays there while One UI takes a long screenshot (ScreenshotHold), and the song's
+        // place is not even asked then, so that its ticks draw nothing.
+        val lineAt = remember { longArrayOf(-1L) }
         PlaybackOrder {
             LinearProgressIndicator(
-                progress = { (position().toFloat() / duration).coerceIn(0f, 1f) },
+                progress = {
+                    if (!ScreenshotHold.held || lineAt[0] < 0) lineAt[0] = position()
+                    (lineAt[0].toFloat() / duration).coerceIn(0f, 1f)
+                },
                 drawStopIndicator = { },
                 modifier = Modifier
                     .fillMaxWidth()

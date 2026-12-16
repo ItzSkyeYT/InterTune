@@ -17,6 +17,11 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         tools:node="remove" />
 
+    <!-- Still for One UI's Scroll capture, held back (Unreleased.SCREENSHOT_HOLD): no screenshots to be told of. -->
+    <uses-permission
+        android:name="android.permission.DETECT_SCREEN_CAPTURE"
+        tools:node="remove" />
+
     <application>
         <service
             android:name="com.dd3boh.outertune.playback.AutoCarService"

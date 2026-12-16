@@ -57,7 +57,11 @@ class PlayerTicksTest {
 
         val mini = source("ui/player/MiniPlayer.kt")
         assertTrue(mini.contains("    position: () -> Long,\n    duration: Long,"))
-        assertTrue(mini.contains("progress = { (position().toFloat() / duration).coerceIn(0f, 1f) },"))
+        // Asked only as the line is drawn, and not while a screenshot holds the line still (ScreenshotHold).
+        val line = mini.substringAfter("progress = {").substringBefore("},")
+        assertTrue(line, line.contains("if (!ScreenshotHold.held || lineAt[0] < 0) lineAt[0] = position()"))
+        assertTrue(line, line.contains("(lineAt[0].toFloat() / duration).coerceIn(0f, 1f)"))
+        assertEquals("the place is asked nowhere else in the bar", 1, Regex("""position\(\)""").findAll(mini).count())
         assertTrue(sheet.contains("MiniPlayer(\n                position = shownPosition,"))
     }
 
