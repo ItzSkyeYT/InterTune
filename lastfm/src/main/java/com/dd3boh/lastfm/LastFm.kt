@@ -9,7 +9,6 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.Parameters
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
@@ -89,25 +88,6 @@ class LastFm(
         // A known track with nothing similar returns the wrapper and no array, which is not an
         // error and should not be reported as one.
         body.similartracks?.track.orEmpty()
-    }
-
-    /**
-     * One page of [user]'s scrobbles, newest first, [limit] a page (Last.fm's most is 200), from [from] (seconds) on when
-     * given, as Last.fm's own JSON, which the app reads (PastPlays.lastFmPage), for bringing a person's plays into
-     * InterTune's history (his ask of 16 Dec 2026). Public: the key only, no session. An error comes back as Last.fm writes
-     * it, {"error": n, "message"}, which the app reads as an empty last page.
-     */
-    suspend fun recentTracks(user: String, page: Int = 1, limit: Int = 200, from: Long? = null): Result<String> = runCatching {
-        require(user.isNotBlank()) { "no user" }
-        client.get(ROOT) {
-            parameter("method", "user.getRecentTracks")
-            parameter("user", user.trim())
-            parameter("page", page.coerceAtLeast(1))
-            parameter("limit", limit.coerceIn(1, 200))
-            from?.let { parameter("from", it) }
-            parameter("api_key", apiKey)
-            parameter("format", "json")
-        }.bodyAsText()
     }
 
     /**
