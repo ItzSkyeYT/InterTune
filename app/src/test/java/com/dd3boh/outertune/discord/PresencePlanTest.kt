@@ -42,7 +42,7 @@ class PresencePlanTest {
     private val readAt = 1_700_000_000_000L
     private val app = "1234567890"
     private val labels = PresenceLabels(listenTogether = "Listen together", listenTogetherWith = "Listen together · %d in the room", openInApp = "Open in InterTune")
-    private val french = PresenceLabels(listenTogether = "Écouter ensemble", listenTogetherWith = "Écouter ensemble · %d personnes", openInApp = "Ouvrir dans InterTune")
+    private val french = PresenceLabels(listenTogether = "Écouter ensemble", listenTogetherWith = "Écouter ensemble · %d personnes", openInApp = "Ouvrir dans InterTune", paused = "En pause")
 
     /** Where others ask, as DoorLink.of makes it: the door after the #. Nobody is in a room. */
     private val link = "https://intertune.app/listen/#${"ab12".repeat(16)}~Skye"
@@ -73,12 +73,42 @@ class PresencePlanTest {
     }
 
     @Test
-    fun `a pause holds what shows for 5 s, then clears`() {
+    fun `a pause holds what shows for 5 s, then shows the song as paused, with the pause sign in the corner and no time bar`() {
         val paused = playing(meansToPlay = false, pausedAt = 10_000)
-        assertEquals(Plan.Hold(15_000), PresencePlan.plan(paused, on, now = 10_000, labels = labels))
-        assertEquals(Plan.Hold(15_000), PresencePlan.plan(paused, on, now = 14_999, labels = labels))
-        assertEquals(Plan.Clear, PresencePlan.plan(paused, on, now = 15_000, labels = labels))
-        assertEquals("paused with no time known: cleared", Plan.Clear, PresencePlan.plan(playing(meansToPlay = false), on, 0, labels))
+        assertEquals(Plan.Hold(15_000), PresencePlan.plan(paused, on, now = 10_000, labels = labels, applicationId = app))
+        assertEquals(Plan.Hold(15_000), PresencePlan.plan(paused, on, now = 14_999, labels = labels, applicationId = app))
+
+        val cover = "mp:external/abc/https/lh3.googleusercontent.com/abc"
+        val a = shown(PresencePlan.plan(paused, on, now = 15_000, labels = labels, cover = cover, applicationId = app))
+        assertEquals("Never Gonna Give You Up", a.details)
+        assertEquals("Rick Astley, Friends", a.state)
+        assertEquals(cover, a.largeImage)
+        assertEquals(DiscordApp.PAUSED_ASSET, a.smallImage)
+        assertEquals("Paused", a.smallText)
+        assertNull("no time bar while paused", a.start)
+        assertNull(a.end)
+        // It stays so for as long as the app is open: an hour later, the same.
+        assertEquals(a, shown(PresencePlan.plan(paused, on, now = 3_615_000, labels = labels, cover = cover, applicationId = app)))
+        assertEquals("En pause", shown(PresencePlan.plan(paused, on, now = 15_000, labels = french, cover = cover, applicationId = app)).smallText)
+
+        // The cover not there yet, or a file of the person's own: the sign over the logo.
+        val logo = shown(PresencePlan.plan(paused, on, now = 15_000, labels = labels, applicationId = app))
+        assertEquals(listOf(DiscordApp.LOGO_ASSET, DiscordApp.PAUSED_ASSET), listOf(logo.largeImage, logo.smallImage))
+        val own = shown(PresencePlan.plan(playing(song = ownFile, meansToPlay = false, pausedAt = 10_000), on, now = 15_000, labels = labels, applicationId = app))
+        assertEquals(listOf(DiscordApp.LOGO_ASSET, DiscordApp.PAUSED_ASSET), listOf(own.largeImage, own.smallImage))
+
+        // Without InterTune's application there are no pictures: the word goes before the artists.
+        val words = shown(PresencePlan.plan(paused, on, now = 15_000, labels = labels, applicationId = ""))
+        assertEquals("Paused · Rick Astley, Friends", words.state)
+        assertNull(words.smallImage)
+        assertNull(words.start)
+
+        // Playing again: the time bar again, and InterTune's logo back in the corner.
+        val again = shown(PresencePlan.plan(playing(), on, now = 20_000, labels = labels, cover = cover, applicationId = app))
+        assertEquals(DiscordApp.LOGO_ASSET, again.smallImage)
+        assertEquals(readAt - 30_000, again.start)
+
+        assertEquals("paused before anything went since the app opened: nothing", Plan.Clear, PresencePlan.plan(playing(meansToPlay = false), on, 0, labels))
     }
 
     @Test
@@ -87,7 +117,7 @@ class PresencePlanTest {
         assertTrue(held.meansToPlay)
         assertFalse(held.going)
         assertEquals(Plan.Hold(15_000), PresencePlan.plan(held, on, now = 10_000, labels = labels))
-        assertEquals(Plan.Clear, PresencePlan.plan(held, on, now = 15_000, labels = labels))
+        assertNull("shown as paused through the call: no time bar", shown(PresencePlan.plan(held, on, now = 15_000, labels = labels)).start)
         // The call over: the song again.
         assertTrue(playing().going)
         assertTrue(PresencePlan.plan(playing(), on, now = 60_000, labels = labels) is Plan.Show)
@@ -134,7 +164,9 @@ class PresencePlanTest {
 
         val paused = playing(meansToPlay = false, pausedAt = 10_000)
         assertEquals(Plan.Hold(15_000), plan(paused, now = 10_000))
-        assertEquals(Plan.Clear, plan(paused, now = 15_000))
+        val pausedThere = shown(plan(paused, now = 15_000))
+        assertEquals(listOf(youTube.cover, DiscordApp.PAUSED_ASSET), listOf(pausedThere.largeImage, pausedThere.smallImage))
+        assertNull(pausedThere.start)
         assertEquals(Plan.Clear, plan(playing(state = PlayState.ENDED)))
         assertEquals(Plan.Clear, plan(playing(song = youTube.copy(episode = true))))
         assertEquals(Plan.Clear, plan(null))

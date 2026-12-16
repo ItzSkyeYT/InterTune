@@ -3643,6 +3643,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="discord_login_reassurance" translatable="false">InterTune never sees your password. It keeps only your Discord sign-in, on this phone.</string>
     <string name="discord_listen_together" translatable="false">Listen together</string>
     <string name="discord_open_in_app" translatable="false">Open in InterTune</string>
+    <string name="discord_paused" translatable="false">Paused</string>
     <!-- Asking to listen together (Unreleased.LISTEN_REQUESTS): held from translators until his yes on the words, French beside them. -->
     <string name="discord_listen_together_with" translatable="false">Listen together · %d in the room</string>
     <string name="discord_let_ask" translatable="false">Let people ask to listen</string>

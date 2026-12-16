@@ -28,6 +28,12 @@ object DiscordApp {
     /** The logo, uploaded to that application as an art asset under this name: the cover of a song from the person's own files. */
     const val LOGO_ASSET = "intertune"
 
+    /**
+     * The pause sign in the corner of a paused song's cover (his rule of 16 Dec 2026: "It should show that it's paused and
+     * stop showing if you closed the app"), an art asset of the application as [LOGO_ASSET] is, in both applications.
+     */
+    const val PAUSED_ASSET = "paused"
+
     /** What the profile says: Listening to InterTune. */
     const val NAME = "InterTune"
 

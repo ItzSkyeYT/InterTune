@@ -82,6 +82,8 @@ data class PresenceLabels(
     val listenTogetherWith: String,
     /** Behind it, the song's share page. */
     val openInApp: String,
+    /** What the pause sign in the corner says when pointed at; with no application, it goes before the artists instead. */
+    val paused: String = "Paused",
 )
 
 /**
@@ -155,7 +157,10 @@ sealed interface Plan {
  *   YouTube song only.
  * - Pictures and buttons belong to an application at Discord: on the sign-in's line InterTune's own
  *   (DiscordApp.APPLICATION_ID), without which words and the time bar go alone; the add-on has its own, always.
- * - Paused, or held back by a call: what shows stays [PAUSE_GRACE_MS], so a passing pause does not flicker, then goes.
+ * - Paused, or held back by a call: what shows stays [PAUSE_GRACE_MS], so a passing pause does not flicker, then the
+ *   song shows as paused (his rule of 16 Dec 2026): no time bar, and the pause sign in the corner of its cover, until the
+ *   music goes again or the app closes (DiscordPresence.detach). Paused before anything went since the app opened, as a
+ *   queue the app brings back: nothing.
  * - Ended, stopped, nothing in the queue, or a podcast episode, which goes to nobody: gone at once.
  * - Not the way chosen, no sign-in or no add-on, or Pause listen history on: nothing, and the line closes.
  *
@@ -191,8 +196,8 @@ object PresencePlan {
         join: JoinOffer? = null,
         cover: String? = null,
         applicationId: String = DiscordApp.APPLICATION_ID,
-    ): Plan = plan(snapshot, settings.wanted, now) { song, s ->
-        activity(song, s, labels, join, cover, applicationId)
+    ): Plan = plan(snapshot, settings.wanted, now) { song, s, paused ->
+        activity(song, s, labels, join, cover, applicationId, paused = paused)
     }
 
     /**
@@ -201,26 +206,27 @@ object PresencePlan {
      * and buttons always go: the application they belong to is the add-on's.
      */
     fun planForAddon(snapshot: PlayerSnapshot?, wanted: Boolean, now: Long, labels: PresenceLabels, join: JoinOffer? = null): Plan =
-        plan(snapshot, wanted, now) { song, s ->
-            activity(song, s, labels, join, cover = song.cover, applicationId = "", pictures = true, imageMax = AddonWire.COVER_MAX)
+        plan(snapshot, wanted, now) { song, s, paused ->
+            activity(song, s, labels, join, cover = song.cover, applicationId = "", pictures = true, imageMax = AddonWire.COVER_MAX, paused = paused)
         }
 
-    /** When something shows, and when not: the same for both ways. [activity] makes what shows. */
-    private fun plan(snapshot: PlayerSnapshot?, wanted: Boolean, now: Long, activity: (PresenceSong, PlayerSnapshot) -> PresenceActivity): Plan {
+    /** When something shows, and when not: the same for both ways. [activity] makes what shows, paused or not. */
+    private fun plan(snapshot: PlayerSnapshot?, wanted: Boolean, now: Long, activity: (PresenceSong, PlayerSnapshot, Boolean) -> PresenceActivity): Plan {
         if (!wanted) return Plan.Close
         val s = snapshot ?: return Plan.Clear
         val song = s.song?.takeUnless { it.episode } ?: return Plan.Clear
         if (s.state == PlayState.IDLE || s.state == PlayState.ENDED) return Plan.Clear
         if (!s.going) {
             val until = (s.pausedAt ?: return Plan.Clear) + PAUSE_GRACE_MS
-            return if (now < until) Plan.Hold(until) else Plan.Clear
+            return if (now < until) Plan.Hold(until) else Plan.Show(activity(song, s, true))
         }
-        return Plan.Show(activity(song, s))
+        return Plan.Show(activity(song, s, false))
     }
 
     /**
      * The activity for [song] as [s] plays it. [pictures]: whether there is an application for a picture and buttons to
-     * belong to; a [cover] longer than [imageMax] gives way to the logo.
+     * belong to; a [cover] longer than [imageMax] gives way to the logo. [paused]: no time bar, and the pause sign in the
+     * corner, over the logo too; with no application for it, the pause's word before the artists.
      */
     fun activity(
         song: PresenceSong,
@@ -231,6 +237,7 @@ object PresencePlan {
         applicationId: String,
         pictures: Boolean = applicationId.isNotEmpty(),
         imageMax: Int = IMAGE_KEY_MAX,
+        paused: Boolean = false,
     ): PresenceActivity {
         val speed = s.speed.takeIf { it.isFinite() && it > 0f } ?: 1f
         val position = s.positionMs.coerceAtLeast(0L)
@@ -247,15 +254,26 @@ object PresencePlan {
             join?.takeIf { joinable(it.link) }?.let { button(joinWords(labels, it.people), it.link) },
             if (song.local) null else songPage(song.page)?.let { button(labels.openInApp, it) },
         ).take(MAX_BUTTONS)
+        val artists = song.artists.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+        val corner = when {
+            image == null -> null
+            paused -> DiscordApp.PAUSED_ASSET
+            image != DiscordApp.LOGO_ASSET -> DiscordApp.LOGO_ASSET
+            else -> null
+        }
         return PresenceActivity(
             details = text(song.title),
-            state = text(song.artists.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")),
-            start = start,
-            end = end,
+            state = text(if (paused && image == null) listOf(labels.paused.trim(), artists).filter { it.isNotEmpty() }.joinToString(" · ") else artists),
+            start = if (paused) null else start,
+            end = if (paused) null else end,
             largeImage = image,
             largeText = if (image != null) text(song.album) else null,
-            smallImage = if (image != null && image != DiscordApp.LOGO_ASSET) DiscordApp.LOGO_ASSET else null,
-            smallText = if (image != null && image != DiscordApp.LOGO_ASSET) DiscordApp.NAME else null,
+            smallImage = corner,
+            smallText = when (corner) {
+                null -> null
+                DiscordApp.PAUSED_ASSET -> text(labels.paused)
+                else -> DiscordApp.NAME
+            },
             buttons = buttons,
             applicationId = applicationId.takeIf { it.isNotEmpty() },
         )

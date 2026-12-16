@@ -141,6 +141,7 @@ internal class Playing(
         // Read without its number, which PresencePlan.joinWords puts in.
         listenTogetherWith = context.getString(R.string.discord_listen_together_with),
         openInApp = context.getString(R.string.discord_open_in_app),
+        paused = context.getString(R.string.discord_paused),
     )
 
     /** [listener] hears every event of the player from now on, or no more. */
