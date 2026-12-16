@@ -2074,7 +2074,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="share_link_not_chosen">Not chosen yet</string>
     <!-- Open links in InterTune (OpenLinks): %1$s is the build's own name, InterTune, InterTune Preview or InterTune Debug. -->
     <string name="open_links_title">Open links in %1$s</string>
-    <string name="open_links_description">YouTube Music and intertune.app links open here. Off, another app like InterTune Preview can open them.</string>
+    <string name="open_links_description">YouTube Music and intertune.app links open here. Off, another app can open them, like another InterTune you have.</string>
     <string name="open_links_android_off">Android\'s own link setting is off for this app, so no link opens here.</string>
     <string name="open_links_android_settings">Android\'s link settings</string>
     <string name="favourites_strict" translatable="false">Favourites only</string>
