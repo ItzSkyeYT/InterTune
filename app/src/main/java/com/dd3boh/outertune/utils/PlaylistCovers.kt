@@ -15,6 +15,7 @@ import android.net.Uri
 import android.util.Log
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
+import com.dd3boh.outertune.ui.utils.resize
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -260,6 +261,21 @@ object PlaylistCovers {
             return if (file != null && file.isFile) file else automatic?.let { getThumbnailModel(it, px, px) }
         }
         return (songCover(stored) ?: automatic)?.let { getThumbnailModel(it, px, px) }
+    }
+
+    /**
+     * What a page's header draws over [model]: the same cover asked of the image host at [px], or null when there is
+     * nothing sharper to ask for (a kept photo, a song on the phone, an address that says no size, one at [px] already).
+     *
+     * A song's cover is stored at the size of the list it was first seen in, 60 or 120 px more often than not. That is
+     * fine for a row; the header draws it 500 to 1000 px wide, and the first song's cover was a small picture stretched
+     * there (his local playlist on his S25U, 16 Dec 2026).
+     */
+    fun sharpModel(base: File, stored: String?, automatic: String?, px: Int): String? {
+        // A kept photo is drawn whole from its file; one whose file is gone, as if none was chosen ([model]).
+        if (isPhoto(stored) && fileOf(base, stored)?.isFile == true) return null
+        val address = (if (isPhoto(stored)) automatic else songCover(stored) ?: automatic) ?: return null
+        return address.resize(px, px).takeIf { it != address }
     }
 
     /** A song of a playlist as the sheet reads it: the cover its row shows, and its title. */

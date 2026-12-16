@@ -271,6 +271,37 @@ class PlaylistCoversTest {
         assertEquals(LocalArtworkPath("/storage/emulated/0/Music/a.flac", 300, 300), PlaylistCovers.model(base, "/storage/emulated/0/Music/a.flac", null, 300))
     }
 
+    @Test
+    fun `a page's header asks the image host for the cover at the size it is drawn at`() {
+        val base = folder.root
+        // A song's cover is stored at the size of the list it was first seen in: 120 px under a header 1024 px wide (16 Dec 2026).
+        val first = "https://lh3.googleusercontent.com/first=w120-h120-l90-rj"
+        val sharp = "https://lh3.googleusercontent.com/first=w1024-h1024-l90-rj"
+        assertEquals(sharp, PlaylistCovers.sharpModel(base, null, first, 1024))
+        // A song's cover chosen for the playlist, marked or as before the mark, and the first song's where the photo chosen is gone.
+        assertEquals(sharp, PlaylistCovers.sharpModel(base, PlaylistCovers.storedSong(first), "https://lh3.googleusercontent.com/other=w60-h60", 1024))
+        assertEquals(sharp, PlaylistCovers.sharpModel(base, first, null, 1024))
+        assertEquals(sharp, PlaylistCovers.sharpModel(base, "playlist-covers/LPgone-1.jpg", first, 1024))
+        // The older host, which says its size once.
+        assertEquals("https://yt3.ggpht.com/face=s120-s1024", PlaylistCovers.sharpModel(base, null, "https://yt3.ggpht.com/face=s120", 1024))
+    }
+
+    @Test
+    fun `nothing is asked again where the picture is whole already or its address says no size`() {
+        val base = folder.root
+        val name = PlaylistCovers.keep(base, "LPone", 8L) { true }!!
+        // A photo kept for the playlist is a file of its own, 1024 px at most.
+        assertNull(PlaylistCovers.sharpModel(base, PlaylistCovers.stored(name), "https://lh3.googleusercontent.com/first=w120-h120", 1024))
+        // A song on the phone is read at the size it is drawn at already (LocalArtworkPath).
+        assertNull(PlaylistCovers.sharpModel(base, null, "/storage/emulated/0/Music/a.flac", 1024))
+        // A video's still, or any address that says no size: there is only the one picture.
+        assertNull(PlaylistCovers.sharpModel(base, null, "https://i.ytimg.com/vi/abc/hqdefault.jpg", 1024))
+        assertNull(PlaylistCovers.sharpModel(base, null, "https://example.com/first.jpg", 1024))
+        // At that size already, and nothing at all.
+        assertNull(PlaylistCovers.sharpModel(base, null, "https://lh3.googleusercontent.com/first=w1024-h1024", 1024))
+        assertNull(PlaylistCovers.sharpModel(base, null, null, 1024))
+    }
+
     // ---- what the sheet offers ----
 
     @Test

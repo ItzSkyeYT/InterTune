@@ -1184,6 +1184,8 @@ fun LocalPlaylistHeader(
                 shape = shape,
                 iconPadding = size / 16,
                 iconTint = LocalContentColor.current.copy(alpha = 0.8f),
+                // The first song's cover is stored at its row's size: asked again at the header's.
+                sharp = true,
             )
         }
         if (onChangeCover != null) {
