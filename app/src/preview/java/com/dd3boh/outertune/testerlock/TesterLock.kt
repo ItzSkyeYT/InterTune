@@ -78,11 +78,12 @@ object TesterLock {
      */
     suspend fun addonLink(context: Context): String? {
         if (!BuildConfig.TESTER_LOCK) return null
-        val kept = TesterLockStore(context.applicationContext).load()
-        val code = kept.code ?: return null
-        val install = kept.install ?: return null
-        return withContext(Dispatchers.IO) { TesterDoor(BuildConfig.TESTER_DOOR).addon(code, install) }
+        val session = TesterLockSession.of(context.applicationContext)
+        return withContext(Dispatchers.IO) { session.addonLink() }
     }
+
+    /** Whether "Get it" asks the door for the add-on (a build with the lock), or opens its page. */
+    val asksTheDoor: Boolean get() = BuildConfig.TESTER_LOCK
 }
 
 /** The gate as it is drawn: the code to start the field with, the message under it, and a check under way. */
@@ -160,6 +161,12 @@ internal class TesterLockSession private constructor(
      * "Use another code", at the gate for a code another device holds: the field is back, with nothing under
      * it. The gate empties the field itself, which is the gate's; the code kept stays kept.
      */
+    /** The add-on's link from the door, with the code and install kept here; null without them or without a link. Blocks. */
+    fun addonLink(): String? {
+        val kept = store.load()
+        return door.addon(kept.code ?: return null, kept.install ?: return null)
+    }
+
     fun useAnotherCode() {
         val gate = shown.value ?: return
         if (gate.busy) return

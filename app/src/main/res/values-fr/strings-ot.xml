@@ -3421,7 +3421,7 @@
     <string name="discord_addon_missing" translatable="false">Il vous faut aussi InterTune for Discord, une petite appli gratuite.</string>
     <string name="discord_addon_not_ours" translatable="false">L\'appli InterTune for Discord de ce téléphone n\'est pas la vraie, donc elle ne reçoit rien. Désinstallez-la d\'abord.</string>
     <string name="discord_addon_get" translatable="false">Télécharger</string>
-    <string name="discord_addon_tester_failed" translatable="false">Impossible d\'avoir le lien pour l\'instant. Réessayez, ou prenez celui du message de la dernière version dans #testers.</string>
+    <string name="discord_addon_tester_failed" translatable="false">Impossible d\'avoir le lien. Réessayez, ou prenez celui de #testers.</string>
     <string name="discord_addon_asleep" translatable="false">Votre téléphone a mis InterTune for Discord en veille. Ouvrez l\'appli pour la réveiller.</string>
     <string name="discord_addon_open" translatable="false">Ouvrir</string>
     <string name="discord_way_account" translatable="false">Avec votre compte Discord</string>

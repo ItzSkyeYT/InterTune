@@ -67,11 +67,11 @@ class TestersPageBuildTest {
         for (path in asking) assertTrue(path, "TesterLock.testers?" in main(path))
         // Only the build's answer is used, and only as a question that may come back empty.
         for (file in files("main")) assertFalse(file.path, Regex("TesterLock\\.testers(?!\\?)").containsMatchIn(SettingsSource.blank(file.readText())))
-        // MainActivity and the report dialog are the others that ask the lock anything.
+        // MainActivity, the report dialog and Get it for InterTune for Discord (16 Dec 2026) are the others that ask the lock anything.
         val mentions = files("main").filter { "TesterLock" in it.readText() }.map { it.name }.sorted()
         assertEquals(
             listOf(
-                "AppNavGraph.kt", "ExtraSettingsPage.kt", "MainActivity.kt", "ProblemReportDialog.kt", "SettingsIndex.kt",
+                "AppNavGraph.kt", "DiscordFrag.kt", "ExtraSettingsPage.kt", "MainActivity.kt", "ProblemReportDialog.kt", "SettingsIndex.kt",
                 "SettingsScreen.kt", "SettingsTwoPane.kt",
             ),
             mentions,

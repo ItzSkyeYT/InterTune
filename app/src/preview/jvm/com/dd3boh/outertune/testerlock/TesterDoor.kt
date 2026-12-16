@@ -69,43 +69,35 @@ class TesterDoor(
     private val client: OkHttpClient = CLIENT,
 ) {
     /** Blocks for up to [TIMEOUT_SECONDS]: never on the main thread. */
-    fun ask(code: String, build: String, versionCode: Int, install: String): DoorAnswer {
-        val request = try {
-            Request.Builder()
-                .url(door.trimEnd('/') + "/open")
-                .header("User-Agent", USER_AGENT)
-                .post(body(code, build, versionCode, install).toRequestBody(JSON))
-                .build()
-        } catch (e: IllegalArgumentException) {
-            // A door that is not an address: a build made with a mistyped -Pintertune.testerDoor.
-            return DoorAnswer.COULD_NOT_CHECK
-        }
-        return try {
-            client.newCall(request).execute().use { answerOf(it.code, it.body?.string()) }
-        } catch (e: Exception) {
-            // IOException for the network and the timeout, and anything else on the way, which
-            // must never become a lock: an outage of ours lets a tester in.
-            DoorAnswer.COULD_NOT_CHECK
-        }
-    }
+    fun ask(code: String, build: String, versionCode: Int, install: String): DoorAnswer =
+        // No answer is a door that could not check, and must never become a lock: an outage of ours lets a tester in.
+        post("/open", body(code, build, versionCode, install))?.let { (status, text) -> answerOf(status, text) } ?: DoorAnswer.COULD_NOT_CHECK
 
     /**
      * A link to InterTune for Discord beside the newest test build: POST <door>/addon with the code and this install's
      * number, nothing else, as [ask] sends them. Null for any answer but a download on this door. Blocks for up to
      * [TIMEOUT_SECONDS]: never on the main thread.
      */
-    fun addon(code: String, install: String): String? {
+    fun addon(code: String, install: String): String? =
+        post("/addon", addonBody(code, install))?.let { (status, text) -> linkOf(door, status, text) }
+
+    /**
+     * POST <door>[path] with [json], the one User-Agent and nothing else: (status, body), or null when no answer came (a
+     * door that is not an address, as a build made with a mistyped -Pintertune.testerDoor, the network, the timeout, or
+     * anything else on the way).
+     */
+    private fun post(path: String, json: String): Pair<Int, String?>? {
         val request = try {
             Request.Builder()
-                .url(door.trimEnd('/') + "/addon")
+                .url(door.trimEnd('/') + path)
                 .header("User-Agent", USER_AGENT)
-                .post(buildJsonObject { put("code", code); put("install", install) }.toString().toRequestBody(JSON))
+                .post(json.toRequestBody(JSON))
                 .build()
         } catch (e: IllegalArgumentException) {
             return null
         }
         return try {
-            client.newCall(request).execute().use { linkOf(door, it.code, it.body?.string()) }
+            client.newCall(request).execute().use { it.code to it.body?.string() }
         } catch (e: Exception) {
             null
         }
@@ -149,6 +141,12 @@ class TesterDoor(
          * The link in the door's 200 {"ok":true,"url":"<door>/d/<ticket>"}, and only a download on [door] itself: an
          * address anywhere else, or any other answer, is no link.
          */
+        /** Get it's question: the code and the install number, the two /open has already, and nothing else. */
+        fun addonBody(code: String, install: String): String = buildJsonObject {
+            put("code", code)
+            put("install", install)
+        }.toString()
+
         fun linkOf(door: String, status: Int, body: String?): String? {
             if (status != 200) return null
             val json = try {

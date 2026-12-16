@@ -225,16 +225,12 @@ private fun AddonNeeded() {
         val asleep = standing == AddonStanding.ASLEEP
         TextButton(
             onClick = {
-                when {
-                    asleep -> DiscordAddon.open(context)
-                    // A build for testers: the add-on is beside the test build, in a private repo, behind the door.
-                    TesterLock.testers != null -> scope.launch {
-                        val link = TesterLock.addonLink(context)
-                        if (link != null) uriHandler.openUri(link)
-                        else Toaster.show(context, context.getString(R.string.discord_addon_tester_failed), Toast.LENGTH_LONG)
-                    }
-                    else -> uriHandler.openUri(Links.DISCORD_ADDON)
-                }
+                // A build for testers: the add-on is beside the test build, in a private repo, behind the door.
+                if (!asleep && TesterLock.asksTheDoor) scope.launch {
+                    val link = TesterLock.addonLink(context)
+                    if (link != null) uriHandler.openUri(link)
+                    else Toaster.show(context, context.getString(R.string.discord_addon_tester_failed), Toast.LENGTH_LONG)
+                } else if (asleep) DiscordAddon.open(context) else uriHandler.openUri(Links.DISCORD_ADDON)
             },
             modifier = Modifier.offset(x = (-12).dp),
         ) {

@@ -181,9 +181,10 @@ class TesterLockBuildTest {
         assertTrue("const val USER_AGENT = \"InterTune tester check\"" in door)
         // Every header the request is given, which is that one.
         assertEquals(listOf("User-Agent"), Regex("\\.(?:header|addHeader)\\(\"([^\"]+)\"").findAll(door).map { it.groupValues[1] }.toList())
-        // The body: the code, the build's name, its version number and the random number this install made for itself.
+        // The body: the code, the build's name, its version number and the random number this install made for itself; and
+        // Get it's for InterTune for Discord, the code and that number again (16 Dec 2026).
         assertEquals(
-            listOf("code", "build", "vc", "install"),
+            listOf("code", "build", "vc", "install", "code", "install"),
             Regex("put\\(\"(\\w+)\"").findAll(door).map { it.groupValues[1] }.toList(),
         )
         // And the app makes its door with that client, never one of its own.

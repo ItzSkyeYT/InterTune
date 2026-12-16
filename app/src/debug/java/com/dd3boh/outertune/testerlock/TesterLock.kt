@@ -31,4 +31,7 @@ object TesterLock {
     /** "Get it" for InterTune for Discord asks every build, and here there is no door: its public page instead. */
     @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
     suspend fun addonLink(context: Context): String? = null
+
+    /** "Get it" opens the add-on's page here: there is no door. */
+    val asksTheDoor: Boolean = false
 }
