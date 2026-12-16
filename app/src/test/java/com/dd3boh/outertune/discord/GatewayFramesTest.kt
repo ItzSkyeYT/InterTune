@@ -19,6 +19,15 @@ import org.junit.Test
 class GatewayFramesTest {
 
     @Test
+    fun `the logo in the cover's corner goes with the cover`() {
+        val a = PresenceActivity(details = "Never Gonna Give You Up", state = "Rick Astley", start = null, end = null,
+            largeImage = "mp:external/abc", largeText = null, smallImage = DiscordApp.LOGO_ASSET, smallText = "InterTune",
+            buttons = emptyList(), applicationId = null)
+        val frame = GatewayFrames.presence(a, "online")
+        assertTrue(frame, frame.contains(""""small_image":"intertune","small_text":"InterTune""""))
+    }
+
+    @Test
     fun `IDENTIFY says InterTune, asks for a small READY, and starts away with no activity and a status for Discord to give`() {
         assertEquals(
             """{"op":2,"d":{"token":"T0K3N","capabilities":531,"properties":{"os":"Android","browser":"InterTune","device":""},""" +

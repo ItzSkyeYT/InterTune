@@ -144,6 +144,8 @@ object GatewayFrames {
             putJsonObject("assets") {
                 put("large_image", image)
                 a.largeText?.let { put("large_text", it) }
+                a.smallImage?.let { put("small_image", it) }
+                a.smallText?.let { put("small_text", it) }
             }
         }
         // The labels others see, and where each leads, in the same order.

@@ -10,6 +10,7 @@ import com.dd3boh.outertune.together.JoinOffer
 import com.dd3boh.outertune.discord.AddonDriver.Input
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,6 +94,12 @@ class AddonDriverTest {
         give(Input.Played)
     }
 
+    /** The queue ends: the player stops with nothing more to play. */
+    private fun end() {
+        phone.playing = phone.playing.copy(meansToPlay = false, state = PlayState.ENDED)
+        give(Input.Played)
+    }
+
     /** The add-on's service comes up. */
     private fun comes() {
         phone.there = true
@@ -157,13 +164,33 @@ class AddonDriverTest {
     }
 
     @Test
-    fun `a pause takes the song down after its grace and lets the add-on go, and nothing is left waiting`() {
+    fun `a pause shows the song as paused after its grace for as long as it lasts`() {
         startShowing()
         now = 30_000
         pause()
         passTo(now + PresencePlan.PAUSE_GRACE_MS - 1)
         assertEquals("a passing pause does not flicker", emptyList<String>(), phone.asked)
         passTo(now + 1)
+        assertEquals(listOf("Song"), phone.asked)
+        val paused = phone.songs.last()
+        assertEquals(DiscordApp.PAUSED_ASSET, paused.smallImage)
+        assertNull("no time bar while paused", paused.start)
+        passTo(now + 60 * 60_000)
+        assertEquals("nothing more, and the add-on is kept", listOf("Song"), phone.asked)
+
+        // Playing again: the time bar again.
+        phone.asked.clear()
+        play()
+        passTo(now + 60_000)
+        assertEquals(listOf("Song"), phone.asked)
+        assertTrue(phone.songs.last().start != null)
+    }
+
+    @Test
+    fun `the end of the queue takes the song down and lets the add-on go, and nothing is left waiting`() {
+        startShowing()
+        now = 30_000
+        end()
         assertEquals(listOf("clear", "unbind"), phone.asked)
         assertTrue("a timer is left", phone.wakes.isEmpty())
         passTo(now + 60 * 60_000)
@@ -302,7 +329,7 @@ class AddonDriverTest {
         give(Input.Changed(on.copy(awake = false)))
         give(Input.Changed(on))
         assertEquals(emptyList<String>(), phone.asked)
-        pause()
+        end()
         passTo(now + 10 * 60_000)
         phone.asked.clear()
         give(Input.Changed(on.copy(awake = false)))
@@ -312,13 +339,12 @@ class AddonDriverTest {
     }
 
     @Test
-    fun `paused while it is gone, it is let go and never bound for a clear`() {
+    fun `the queue ended while it is gone, it is let go and never bound for a clear`() {
         startShowing()
         now = 60_000
         goes()
-        pause()
+        end()
         passTo(now + 10 * 60_000)
-        // One try falls within the grace: nothing new is bound for a song that is paused.
         assertFalse("bind" in phone.asked)
         assertEquals("unbind", phone.asked.last())
         assertFalse("clear" in phone.asked)

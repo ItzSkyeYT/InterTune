@@ -1,6 +1,7 @@
 package com.dd3boh.outertune.lyrics
 
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import android.content.Context
 import android.util.Log
 import android.util.LruCache
@@ -327,17 +328,24 @@ class LyricsHelper @Inject constructor(
         )
         val providers = lyricsProviders()
         val found = Collections.synchronizedList(mutableListOf<LyricsResult>())
+        val failed = AtomicBoolean(false)
         LyricsLookup.all(
             providers,
             query,
-            onFailure = { provider, e -> Log.w(TAG, "Lyrics search: ${provider.name} failed: ${e.message}") },
+            onFailure = { provider, e ->
+                failed.set(true)
+                Log.w(TAG, "Lyrics search: ${provider.name} failed: ${e.message}")
+            },
         ) { provider, lyrics ->
             // The sources answer side by side; the list keeps them in the order set under Lyrics sources.
             val result = LyricsResult(provider.name, lyrics, rank = providers.indexOf(provider))
             found += result
             callback(result)
         }
-        if (found.isNotEmpty()) cache.put(cacheKey, found.sortedBy { it.rank })
+        // A list a source failed in is not kept: the next search asks that source again. Kept, it came back for the same
+        // title and artists until the app restarted, so Unison, failing once with no network, never showed the lyrics
+        // it has (Ti-Die, 15 Dec 2026).
+        if (found.isNotEmpty() && !failed.get()) cache.put(cacheKey, found.sortedBy { it.rank })
     }
 
     /** Lyrics as kept, read whatever their form. See [readKeptLyrics]. */

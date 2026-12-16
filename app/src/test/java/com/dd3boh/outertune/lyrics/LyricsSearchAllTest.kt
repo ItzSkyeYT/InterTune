@@ -97,7 +97,9 @@ class LyricsSearchAllTest {
         val search = helper.substringAfter("suspend fun getAllLyrics(").substringBefore("\n    }\n")
         assertTrue(search.contains("LyricsLookup.all("))
         assertTrue(search.contains("LyricsLookup.awaitLength("))
-        assertTrue(search.contains("if (found.isNotEmpty()) cache.put(cacheKey, found.sortedBy { it.rank })"))
+        assertTrue(search.contains("if (found.isNotEmpty() && !failed.get()) cache.put(cacheKey, found.sortedBy { it.rank })"))
+        // A source that failed is asked again by the next search (Ti-Die, 15 Dec 2026: Unison failed once and never came back).
+        assertTrue(search.substringAfter("onFailure = {").substringBefore("},").contains("failed.set(true)"))
         assertFalse("the old walk, one source after another", search.contains("lyricsProviders().forEach"))
     }
 

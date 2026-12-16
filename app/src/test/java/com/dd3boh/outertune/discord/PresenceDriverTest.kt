@@ -23,8 +23,9 @@ import kotlin.random.Random
 
 /**
  * Discord presence as a whole run, with the phone played by the test (PresenceDriver): the song shows once the line is
- * ready, a pause clears it after its grace and the line closes after its linger; a line that drops while the song shows
- * comes back for the clear only by resuming, never with a new session; a Keystore busy for a moment is no sign-out.
+ * ready, a pause shows it as paused after its grace for as long as the app is open, the queue's end clears it and the line
+ * closes after its linger; a line that drops while the song shows comes back for the clear only by resuming, never with a
+ * new session; a Keystore busy for a moment is no sign-out.
  */
 class PresenceDriverTest {
 
@@ -191,15 +192,34 @@ class PresenceDriverTest {
         give(Input.Played)
     }
 
+    /** The queue ends at [at]: the player stops with nothing more to play. */
+    private fun end(at: Long) {
+        now = at
+        phone.playing = playing().copy(meansToPlay = false, state = PlayState.ENDED)
+        give(Input.Played)
+    }
+
     @Test
-    fun `a song shows once the line is ready, a pause clears it after its grace, and the line closes after its linger`() {
+    fun `a song shows once the line is ready, a pause shows it as paused after its grace, and once the queue ends the line closes after its linger`() {
         startShowing()
-        // What shows stays for the grace, so a passing pause does not flicker, then goes.
+        // What shows stays for the grace, so a passing pause does not flicker, then the song shows as paused.
         pause(30_000)
         passTo(now + PresencePlan.PAUSE_GRACE_MS - 1)
         assertEquals(1, presences().size)
         passTo(now + 1)
         assertEquals(2, presences().size)
+        val paused = activity(presences().last())!!
+        assertEquals("Song", paused["details"]?.jsonPrimitive?.content)
+        assertEquals("no application here: the word before the artists", "Paused · Artist", paused["state"]?.jsonPrimitive?.content)
+        assertNull("no time bar while paused", paused["timestamps"])
+        // Paused, it stays as long as the app is open: the line stays up, and nothing more goes.
+        passTo(now + 10 * PresenceDriver.LINGER_MS)
+        assertTrue(phone.closed.isEmpty())
+        assertEquals(2, presences().size)
+
+        // The queue ends: the song goes, and the line stays a while.
+        end(now)
+        assertEquals(3, presences().size)
         assertNull("cleared", activity(presences().last()))
         assertTrue("the line stays a while", phone.closed.isEmpty())
 
@@ -216,7 +236,7 @@ class PresenceDriverTest {
     }
 
     @Test
-    fun `a call that holds the music back takes the song off after the grace, and the song comes back after it`() {
+    fun `a call that holds the music back shows the song as paused after the grace, and it plays on after the call`() {
         startShowing()
         // A call: the player still means to play, and Android holds it back (audio focus lost for a while).
         now = 30_000
@@ -226,15 +246,16 @@ class PresenceDriverTest {
         assertEquals("a passing hold does not flicker", 1, presences().size)
         passTo(now + 1)
         assertEquals(2, presences().size)
-        assertNull("cleared during the call", activity(presences().last()))
+        assertNull("paused during the call: no time bar", activity(presences().last())!!["timestamps"])
 
-        // The call ends within the line's linger: the song shows again on the same line.
+        // The call ends: the song plays on, with its time bar, on the same line.
         now += 60_000
         phone.playing = playing("Song")
         give(Input.Played)
         passTo(now + 5_000)
         assertEquals(3, presences().size)
         assertEquals("Song", details(presences().last()))
+        assertTrue(activity(presences().last())!!["timestamps"] != null)
         assertEquals(1, identifies())
     }
 
@@ -279,9 +300,10 @@ class PresenceDriverTest {
     @Test
     fun `a line that drops while the song shows comes back for its clear only by resuming, never with a new session`() {
         startShowing()
-        // Paused with the screen off: the line drops, and is back only once the grace is over.
+        // Paused with the screen off, the line drops; the queue ends: the line is back only for the clear.
         pause(30_000)
         drops()
+        end(31_000)
         passTo(now + PresencePlan.PAUSE_GRACE_MS)
         assertEquals("back where the session can be resumed", listOf(DiscordApp.GATEWAY, resumeAt), phone.opened)
         opens()
@@ -303,6 +325,7 @@ class PresenceDriverTest {
         startShowing()
         pause(30_000)
         drops()
+        end(31_000)
         passTo(now + PresencePlan.PAUSE_GRACE_MS)
         opens()
         hear(hello)

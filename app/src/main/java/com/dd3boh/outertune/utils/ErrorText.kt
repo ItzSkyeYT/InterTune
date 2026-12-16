@@ -111,8 +111,17 @@ object ErrorText {
      * is none.
      */
     fun playerLine(error: PlaybackException, unknown: String = ""): String = withoutAddresses(
-        "${error.message} (${error.errorCode}): ${error.cause?.message ?: error.cause?.cause?.message ?: unknown}"
+        "${error.message} (${error.errorCode}): ${reason(error.cause?.message ?: error.cause?.cause?.message) ?: unknown}"
     )
+
+    /**
+     * A reason without media3's "Unexpected <class>: " in front of it, the class's name being a letter or two in a
+     * release ("Source error (2000): Unexpected k0: No network connection", Ti-Die on the Tester app, 15 Dec 2026).
+     * Null when nothing is left.
+     */
+    internal fun reason(message: String?): String? = message?.replace(UNEXPECTED, "")?.trim()?.takeIf { it.isNotEmpty() }
+
+    private val UNEXPECTED = Regex("""^Unexpected [\w$.]+(: |$)""")
 
     /**
      * Whether what came back for the song was not audio at all: no container the player knows,

@@ -7,6 +7,8 @@
 package com.dd3boh.outertune.discord
 
 import com.dd3boh.outertune.together.JoinOffer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,6 +62,18 @@ class AddonWireTest {
         )
         val french = PresenceLabels(listenTogether = "Écouter ensemble", listenTogetherWith = "Écouter ensemble · %d personnes", openInApp = "Ouvrir dans InterTune")
         assertEquals(sample[2], handed(playing(song, positionMs = 0), labels = french))
+    }
+
+    @Test
+    fun `a paused song goes without its time bar, with the word for the pause sign and never a picture's name, as the sample has it`() {
+        val paused = playing(youTube).copy(meansToPlay = false, pausedAt = 0)
+        val activity = (PresencePlan.planForAddon(paused, wanted = true, now = PresencePlan.PAUSE_GRACE_MS, labels = labels, join = join) as Plan.Show).activity
+        assertEquals(sample[3], AddonWire.encode(activity))
+        // Playing, InterTune's logo is in the corner of the cover on the sign-in's line; the add-on puts its own there.
+        assertEquals(
+            setOf("v", "title", "artists", "album", "cover", "start", "end", "buttons"),
+            Json.parseToJsonElement(handed(playing(youTube), join)).jsonObject.keys,
+        )
     }
 
     @Test
