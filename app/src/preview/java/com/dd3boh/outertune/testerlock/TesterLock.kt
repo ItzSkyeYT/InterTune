@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.testerlock
 
+import kotlinx.coroutines.withContext
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
@@ -68,6 +69,19 @@ object TesterLock {
     fun testerNumber(context: Context): Int? {
         if (!BuildConfig.TESTER_LOCK) return null
         return TesterLockStore(context.applicationContext).load().code?.let { TesterCode.numberOf(it) }
+    }
+
+    /**
+     * "Get it" for InterTune for Discord, in a build for testers: a link to the add-on beside the newest test build, asked of
+     * the door with the code this device keeps (TesterDoor.addon), good for one download in ten minutes. Null where the lock
+     * is off, with no code kept, and when the door says no or cannot be reached.
+     */
+    suspend fun addonLink(context: Context): String? {
+        if (!BuildConfig.TESTER_LOCK) return null
+        val kept = TesterLockStore(context.applicationContext).load()
+        val code = kept.code ?: return null
+        val install = kept.install ?: return null
+        return withContext(Dispatchers.IO) { TesterDoor(BuildConfig.TESTER_DOOR).addon(code, install) }
     }
 }
 

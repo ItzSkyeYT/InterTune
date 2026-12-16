@@ -27,4 +27,8 @@ object TesterLock {
     /** A report asks every build whose tester sends it, and here nobody is a tester: no number. */
     @Suppress("UNUSED_PARAMETER")
     fun testerNumber(context: Context): Int? = null
+
+    /** "Get it" for InterTune for Discord asks every build, and here there is no door: its public page instead. */
+    @Suppress("UNUSED_PARAMETER", "RedundantSuspendModifier")
+    suspend fun addonLink(context: Context): String? = null
 }

@@ -3639,6 +3639,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="discord_addon_missing" translatable="false">You also need InterTune for Discord, a small free app.</string>
     <string name="discord_addon_not_ours" translatable="false">The InterTune for Discord on this phone isn\'t the real one, so it gets nothing. Uninstall it first.</string>
     <string name="discord_addon_get" translatable="false">Get it</string>
+    <string name="discord_addon_tester_failed" translatable="false">Couldn\'t get the link just now. Try again, or use the one in the newest build\'s post in #testers.</string>
     <string name="discord_addon_asleep" translatable="false">Your phone put InterTune for Discord to sleep. Open it to wake it up.</string>
     <string name="discord_addon_open" translatable="false">Open it</string>
     <string name="discord_way_account" translatable="false">With your Discord account</string>

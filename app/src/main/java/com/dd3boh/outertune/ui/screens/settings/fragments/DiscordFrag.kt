@@ -6,6 +6,11 @@
 
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
+import kotlinx.coroutines.launch
+import com.dd3boh.outertune.utils.Toaster
+import com.dd3boh.outertune.testerlock.TesterLock
+import androidx.compose.runtime.rememberCoroutineScope
+import android.widget.Toast
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -201,6 +206,7 @@ private fun Modifier.way(chosen: Boolean, pick: () -> Unit) = selectable(selecte
 private fun AddonNeeded() {
     val context: Context = LocalContext.current
     val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
     val standing by remember { DiscordAddon.standings(context) }.collectAsStateWithLifecycle(initialValue = null)
     @StringRes val needed = when (standing) {
         AddonStanding.MISSING -> R.string.discord_addon_missing
@@ -218,7 +224,18 @@ private fun AddonNeeded() {
         // Under the line it answers, its words in line with the row's: the button keeps its own padding to be easy to hit.
         val asleep = standing == AddonStanding.ASLEEP
         TextButton(
-            onClick = { if (asleep) DiscordAddon.open(context) else uriHandler.openUri(Links.DISCORD_ADDON) },
+            onClick = {
+                when {
+                    asleep -> DiscordAddon.open(context)
+                    // A build for testers: the add-on is beside the test build, in a private repo, behind the door.
+                    TesterLock.testers != null -> scope.launch {
+                        val link = TesterLock.addonLink(context)
+                        if (link != null) uriHandler.openUri(link)
+                        else Toaster.show(context, context.getString(R.string.discord_addon_tester_failed), Toast.LENGTH_LONG)
+                    }
+                    else -> uriHandler.openUri(Links.DISCORD_ADDON)
+                }
+            },
             modifier = Modifier.offset(x = (-12).dp),
         ) {
             Text(stringResource(if (asleep) R.string.discord_addon_open else R.string.discord_addon_get))

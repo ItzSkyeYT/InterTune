@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -243,5 +244,21 @@ class TesterDoorTest {
         assertFalse(TesterDoor.CLIENT.followSslRedirects)
         assertTrue("no interceptors of the app's", TesterDoor.CLIENT.interceptors.isEmpty())
         assertTrue(TesterDoor.CLIENT.networkInterceptors.isEmpty())
+    }
+
+    @Test
+    fun `Get it is given a download on this door, and nothing else`() {
+        val door = "https://door.example.workers.dev"
+        val ticket = "eyJ1IjoidGVzdGVyLTUwIn0.c2lnbmF0dXJlLW9mLWl0"
+        assertEquals("$door/d/$ticket", TesterDoor.linkOf(door, 200, """{"ok":true,"url":"$door/d/$ticket"}"""))
+        assertEquals("a door written with a slash", "$door/d/$ticket", TesterDoor.linkOf("$door/", 200, """{"ok":true,"url":"$door/d/$ticket"}"""))
+        assertNull("an address anywhere else", TesterDoor.linkOf(door, 200, """{"ok":true,"url":"https://elsewhere.example/d/$ticket"}"""))
+        assertNull("the door's other ways in", TesterDoor.linkOf(door, 200, """{"ok":true,"url":"$door/open"}"""))
+        assertNull("not a ticket", TesterDoor.linkOf(door, 200, """{"ok":true,"url":"$door/d/../../elsewhere/x"}"""))
+        assertNull("a yes that is a string", TesterDoor.linkOf(door, 200, """{"ok":"true","url":"$door/d/$ticket"}"""))
+        assertNull("refused", TesterDoor.linkOf(door, 403, """{"ok":false,"why":"in_use"}"""))
+        assertNull("no add-on beside the build", TesterDoor.linkOf(door, 404, """{"ok":false,"why":"none"}"""))
+        assertNull("not JSON", TesterDoor.linkOf(door, 200, "<html>"))
+        assertNull("no answer", TesterDoor.linkOf(door, 200, null))
     }
 }

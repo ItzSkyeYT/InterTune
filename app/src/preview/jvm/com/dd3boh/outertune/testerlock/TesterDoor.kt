@@ -89,6 +89,28 @@ class TesterDoor(
         }
     }
 
+    /**
+     * A link to InterTune for Discord beside the newest test build: POST <door>/addon with the code and this install's
+     * number, nothing else, as [ask] sends them. Null for any answer but a download on this door. Blocks for up to
+     * [TIMEOUT_SECONDS]: never on the main thread.
+     */
+    fun addon(code: String, install: String): String? {
+        val request = try {
+            Request.Builder()
+                .url(door.trimEnd('/') + "/addon")
+                .header("User-Agent", USER_AGENT)
+                .post(buildJsonObject { put("code", code); put("install", install) }.toString().toRequestBody(JSON))
+                .build()
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        return try {
+            client.newCall(request).execute().use { linkOf(door, it.code, it.body?.string()) }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     companion object {
         const val TIMEOUT_SECONDS = 10L
 
@@ -123,6 +145,26 @@ class TesterDoor(
          * could not check, a 400 {"ok":false,"why":"bad"} included: the app checks a code's shape
          * before it sends it, so the door finding it bad is a mistake of ours, never the tester's.
          */
+        /**
+         * The link in the door's 200 {"ok":true,"url":"<door>/d/<ticket>"}, and only a download on [door] itself: an
+         * address anywhere else, or any other answer, is no link.
+         */
+        fun linkOf(door: String, status: Int, body: String?): String? {
+            if (status != 200) return null
+            val json = try {
+                body?.let { Json.parseToJsonElement(it) as? JsonObject }
+            } catch (e: Exception) {
+                null
+            } ?: return null
+            val ok = (json["ok"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+            val url = (json["url"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+            val ticket = url.removePrefix(door.trimEnd('/') + "/d/").takeIf { it != url } ?: return null
+            return url.takeIf { ok == true && TICKET.matches(ticket) }
+        }
+
+        /** A ticket as the door's /d/ takes it. */
+        private val TICKET = Regex("[A-Za-z0-9_.-]{20,600}")
+
         fun answerOf(status: Int, body: String?): DoorAnswer {
             val json = try {
                 body?.let { Json.parseToJsonElement(it) as? JsonObject }
