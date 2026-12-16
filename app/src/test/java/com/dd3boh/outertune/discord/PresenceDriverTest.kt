@@ -201,6 +201,8 @@ class PresenceDriverTest {
 
     @Test
     fun `a song shows once the line is ready, a pause shows it as paused after its grace, and once the queue ends the line closes after its linger`() {
+        // No application, whatever the build has: the pause's word goes before the artists (with one, the pause sign: PresencePlanTest).
+        driver = PresenceDriver(phone, labels, GatewayMachine(Random(3)), applicationId = "")
         startShowing()
         // What shows stays for the grace, so a passing pause does not flicker, then the song shows as paused.
         pause(30_000)
