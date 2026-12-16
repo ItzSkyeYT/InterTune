@@ -18,11 +18,14 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-/** One play from another service's listening history: the song, when it was played, and how long, where it is known. */
-data class PastPlay(val track: ImportedTrack, val playedAtMs: Long, val playedMs: Long? = null)
+/**
+ * One play from another service's listening history: the song, when it began, and how long it played where that is known
+ * (Spotify says; Last.fm and ListenBrainz only say that it was played, and when it began).
+ */
+data class PastPlay(val track: ImportedTrack, val startedAtMs: Long, val playedMs: Long? = null)
 
 /** A song of a history and how often it was played, its last play first among equals. */
-data class PlayedSong(val track: ImportedTrack, val plays: Int, val lastPlayedAtMs: Long)
+data class PlayedSong(val track: ImportedTrack, val plays: Int, val lastStartedAtMs: Long)
 
 /**
  * Listening history from other services, read for the history import (his ask, 16 Dec 2026: "import history/stuff from
@@ -40,7 +43,7 @@ object PastPlays {
 
     /**
      * Spotify's Extended streaming history (Streaming_History_Audio_*.json): every stream since the account began, with
-     * "ts" (ISO time it ended), "ms_played", "master_metadata_track_name", "master_metadata_album_artist_name",
+     * "ts" (ISO time it ended, so it began "ms_played" before), "ms_played", "master_metadata_track_name", "master_metadata_album_artist_name",
      * "master_metadata_album_album_name". A row with no track name is a podcast's or an audiobook's.
      */
     fun spotifyExtended(text: String): List<PastPlay> = rows(text).mapNotNull { row ->
@@ -48,8 +51,8 @@ object PastPlays {
         val artist = row.text("master_metadata_album_artist_name") ?: return@mapNotNull null
         val played = row.number("ms_played") ?: return@mapNotNull null
         if (played < MIN_PLAY_MS) return@mapNotNull null
-        val at = row.text("ts")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return@mapNotNull null
-        PastPlay(ImportedTrack(title, listOf(artist), row.text("master_metadata_album_album_name")), at, played)
+        val ended = row.text("ts")?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: return@mapNotNull null
+        PastPlay(ImportedTrack(title, listOf(artist), row.text("master_metadata_album_album_name")), ended - played, played)
     }
 
     /** Spotify's year of account data (StreamingHistory_music_*.json): "endTime" ("2026-01-02 13:45", UTC), "artistName", "trackName", "msPlayed". */
@@ -58,14 +61,17 @@ object PastPlays {
         val artist = row.text("artistName") ?: return@mapNotNull null
         val played = row.number("msPlayed") ?: return@mapNotNull null
         if (played < MIN_PLAY_MS) return@mapNotNull null
-        val at = row.text("endTime")?.let { runCatching { LocalDateTime.parse(it, YEAR_TIME).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull() }
+        val ended = row.text("endTime")?.let { runCatching { LocalDateTime.parse(it, YEAR_TIME).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull() }
             ?: return@mapNotNull null
-        PastPlay(ImportedTrack(title, listOf(artist)), at, played)
+        PastPlay(ImportedTrack(title, listOf(artist)), ended - played, played)
     }
 
-    /** One page of Last.fm's user.getRecentTracks: the song playing now has no date and is left out; [Page.next] is the next page's number. */
+    /**
+     * One page of Last.fm's user.getRecentTracks, its "uts" the time a play began: the song playing now has no date and is
+     * left out; [Page.next] is the next page's number. Anything that is not such a page is an empty last one.
+     */
     fun lastFmPage(text: String): Page {
-        val recent = (json.parseToJsonElement(text) as? JsonObject)?.get("recenttracks") as? JsonObject ?: return Page(emptyList(), null)
+        val recent = (parse(text) as? JsonObject)?.get("recenttracks") as? JsonObject ?: return Page(emptyList(), null)
         val plays = (recent["track"] as? JsonArray).orEmpty().mapNotNull { element ->
             val row = element as? JsonObject ?: return@mapNotNull null
             val title = row.text("name") ?: return@mapNotNull null
@@ -79,9 +85,12 @@ object PastPlays {
         return Page(plays, if (page != null && pages != null && page < pages) page + 1 else null)
     }
 
-    /** One page of ListenBrainz's /1/user/<name>/listens: [Page.next] is the max_ts that asks for the plays before these. */
+    /**
+     * One page of ListenBrainz's /1/user/<name>/listens, its "listened_at" the time a play began: [Page.next] is the max_ts
+     * that asks for the plays before these. Anything that is not such a page is an empty last one.
+     */
     fun listenBrainzPage(text: String): Page {
-        val payload = (json.parseToJsonElement(text) as? JsonObject)?.get("payload") as? JsonObject ?: return Page(emptyList(), null)
+        val payload = (parse(text) as? JsonObject)?.get("payload") as? JsonObject ?: return Page(emptyList(), null)
         val listens = (payload["listens"] as? JsonArray).orEmpty()
         val plays = listens.mapNotNull { element ->
             val row = element as? JsonObject ?: return@mapNotNull null
@@ -102,15 +111,18 @@ object PastPlays {
      */
     fun mostPlayed(plays: List<PastPlay>, limit: Int): List<PlayedSong> =
         plays.groupBy { key(it.track) }.values
-            .map { same -> PlayedSong(same.maxBy { it.playedAtMs }.track, same.size, same.maxOf { it.playedAtMs }) }
-            .sortedWith(compareByDescending<PlayedSong> { it.plays }.thenByDescending { it.lastPlayedAtMs })
+            .map { same -> PlayedSong(same.maxBy { it.startedAtMs }.track, same.size, same.maxOf { it.startedAtMs }) }
+            .sortedWith(compareByDescending<PlayedSong> { it.plays }.thenByDescending { it.lastStartedAtMs })
             .take(limit.coerceAtLeast(0))
 
-    private fun key(t: ImportedTrack) =
+    /** What makes two plays one song: its title and first artist, whatever their case and spaces. */
+    fun key(t: ImportedTrack) =
         t.title.lowercase().replace(SPACES, " ").trim() + "\u0000" + (t.artists.firstOrNull() ?: "").lowercase().replace(SPACES, " ").trim()
 
     private val SPACES = Regex("""\s+""")
     private val YEAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+    private fun parse(text: String) = runCatching { json.parseToJsonElement(text) }.getOrNull()
 
     private fun rows(text: String): List<JsonObject> =
         runCatching { json.parseToJsonElement(text).jsonArray.mapNotNull { it as? JsonObject } }.getOrDefault(emptyList())
