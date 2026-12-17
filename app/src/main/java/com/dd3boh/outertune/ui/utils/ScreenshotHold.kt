@@ -102,7 +102,7 @@ object ScreenshotHold {
     /** Android says the app was in a screenshot. On the main thread. */
     fun screenshot() {
         val now = SystemClock.uptimeMillis()
-        if (!state.held) Log.i(TAG, "Screenshot seen: what moves by itself holds still")
+        if (!state.held) Log.w(TAG, "Screenshot seen: what moves by itself holds still")
         state = Rules.screenshot(now)
         show(true)
         lookAgain(now)
@@ -117,7 +117,7 @@ object ScreenshotHold {
     private fun decide() {
         val now = SystemClock.uptimeMillis()
         if (Rules.over(state, now, focused)) {
-            Log.i(TAG, "Hold over after ${now - (state.since ?: now)} ms")
+            Log.w(TAG, "Hold over after ${now - (state.since ?: now)} ms")
             state = State()
             show(false)
             handler.removeCallbacks(look)
