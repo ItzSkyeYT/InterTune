@@ -47,6 +47,7 @@ import com.dd3boh.outertune.db.entities.QueueSongMap
 import com.dd3boh.outertune.db.entities.RecentActivityEntity
 import com.dd3boh.outertune.db.entities.RelatedSongMap
 import com.dd3boh.outertune.db.entities.SearchHistory
+import com.dd3boh.outertune.db.entities.LibrarySearchHistory
 import com.dd3boh.outertune.db.entities.SongAlbumMap
 import com.dd3boh.outertune.db.entities.SongArtistMap
 import com.dd3boh.outertune.db.entities.SongEntity
@@ -128,7 +129,7 @@ class MusicDatabase(
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 29
+        const val MUSIC_DATABASE_VERSION = 30
     }
 }
 
@@ -163,6 +164,7 @@ class MusicDatabase(
         PodcastEntity::class,
         EpisodeEntity::class,
         LocalMatch::class,
+        LibrarySearchHistory::class,
     ],
     views = [
         SortedSongArtistMap::class,
@@ -222,6 +224,9 @@ class MusicDatabase(
         // The 0.14 engine's local part (Unreleased.NEW_ENGINE): which YouTube Music song each file on the phone is
         // (LocalMatch), one new table and nothing existing touched. In every build, empty and untouched without the flag.
         AutoMigration(from = 28, to = 29),
+        // The library search's own search history (LibrarySearchHistory), apart from YouTube Music's: one new table and
+        // nothing existing touched.
+        AutoMigration(from = 29, to = 30),
     ]
 )
 @TypeConverters(Converters::class)

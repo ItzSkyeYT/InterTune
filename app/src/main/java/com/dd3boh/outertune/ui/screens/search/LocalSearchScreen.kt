@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.search
 
+import android.content.Context
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,19 +30,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.LocalPlayerConnection
@@ -50,8 +57,10 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.CONTENT_TYPE_LIST
 import com.dd3boh.outertune.constants.ListItemHeight
 import com.dd3boh.outertune.constants.ListThumbnailSize
+import com.dd3boh.outertune.constants.PauseSearchHistoryKey
 import com.dd3boh.outertune.constants.SwipeToQueueKey
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.db.entities.Artist
 import com.dd3boh.outertune.db.entities.Playlist
@@ -66,6 +75,8 @@ import com.dd3boh.outertune.ui.component.items.AlbumListItem
 import com.dd3boh.outertune.ui.component.items.ArtistListItem
 import com.dd3boh.outertune.ui.component.items.PlaylistListItem
 import com.dd3boh.outertune.ui.component.items.SongListItem
+import com.dd3boh.outertune.utils.dataStore
+import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.LocalFilter
 import com.dd3boh.outertune.viewmodels.LocalSearchViewModel
@@ -80,6 +91,8 @@ import kotlin.math.roundToInt
 @Composable
 fun LocalSearchScreen(
     query: String,
+    /** The bar's words: a search of the history tapped, or its arrow, puts its words there. */
+    onQueryChange: (TextFieldValue) -> Unit,
     navController: NavController,
     onDismiss: () -> Unit,
     /** The same words searched on YouTube Music, offered when the library has nothing for them. */
@@ -87,7 +100,9 @@ fun LocalSearchScreen(
     viewModel: LocalSearchViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val database = LocalDatabase.current
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val playerConnection = LocalPlayerConnection.current ?: return
 
@@ -101,9 +116,26 @@ fun LocalSearchScreen(
     // On this phone (Unreleased.LOCAL_FILES_SEARCH): offered once the library holds a music file of the phone.
     val phoneFiles by viewModel.phoneFiles.collectAsState()
     val onPhone by viewModel.onPhone.collectAsState()
+    // The library search's own history, with nothing typed (LibrarySearchHistory).
+    val history by viewModel.history.collectAsState()
+
+    // A library search done, a result played or opened, or a search of the history tapped: its words kept in the
+    // history (the bar's search key keeps them too, SearchScreen). Never as they are typed.
+    val keepSearch: (String) -> Unit = { words -> saveLibrarySearch(context, database, words) }
 
     val lazyListState = rememberLazyListState()
     val snackbarHostState = LocalSnackbarHostState.current
+
+    // From the history to the results and back, the list starts at its top. Kept by its first row as what it holds
+    // changes, it opened the one as far down as the other had been scrolled.
+    val showsHistory = history.isNotEmpty()
+    val showedHistory = remember { booleanArrayOf(showsHistory) }
+    SideEffect {
+        if (showedHistory[0] != showsHistory) {
+            showedHistory[0] = showsHistory
+            lazyListState.requestScrollToItem(0)
+        }
+    }
 
     // Only when the listener drags the results, as in OnlineSearchScreen. The scroll offset also
     // moves when the results change under it, so watching it closed the keyboard mid-typing.
@@ -146,6 +178,35 @@ fun LocalSearchScreen(
 //            contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom + WindowInsetsSides.Start).asPaddingValues(),
             modifier = Modifier.weight(1f)
         ) {
+            // In the rows of YouTube Music's search history (SuggestionItem): a tap searches the library for the words
+            // again, the cross lets them go, the arrow puts them in the bar to change.
+            itemsInColumns(
+                items = history,
+                columns = columns,
+                key = { _, kept -> "history/${kept.query}" }
+            ) { _, kept ->
+                SuggestionItem(
+                    query = kept.query,
+                    online = false,
+                    onClick = {
+                        onQueryChange(TextFieldValue(text = kept.query, selection = TextRange(kept.query.length)))
+                        // At once, without the pause the typed words wait for.
+                        viewModel.query.value = kept.query
+                        focusManager.clearFocus()
+                        keepSearch(kept.query)
+                    },
+                    onDelete = {
+                        database.query {
+                            delete(kept)
+                        }
+                    },
+                    onFillTextField = {
+                        onQueryChange(TextFieldValue(text = kept.query, selection = TextRange(kept.query.length)))
+                    },
+                    modifier = Modifier.animateItem()
+                )
+            }
+
             result.map.forEach { (filter, items) ->
                 if (result.filter == LocalFilter.ALL) {
                     item(
@@ -205,6 +266,7 @@ fun LocalSearchScreen(
 
                                 thumbnailSize = thumbnailSize,
                                 onPlay = {
+                                    keepSearch(result.query)
                                     // Play the song that was tapped, not the search.
                                     //
                                     // Queueing every other result behind it is what online search
@@ -243,6 +305,7 @@ fun LocalSearchScreen(
                             isPlaying = isPlaying,
                             modifier = Modifier
                                 .clickable {
+                                    keepSearch(result.query)
                                     onDismiss()
                                     navController.navigate("album/${item.id}")
                                 }
@@ -253,6 +316,7 @@ fun LocalSearchScreen(
                             artist = item,
                             modifier = Modifier
                                 .clickable {
+                                    keepSearch(result.query)
                                     onDismiss()
                                     navController.navigate("artist/${item.id}")
                                 }
@@ -263,6 +327,7 @@ fun LocalSearchScreen(
                             playlist = item,
                             modifier = Modifier
                                 .clickable {
+                                    keepSearch(result.query)
                                     onDismiss()
                                     navController.navigate(item.navigationRoute)
                                 }
@@ -344,6 +409,22 @@ internal fun searchLibraryLabel(barText: String): String = searchOnlineLabel(bar
  */
 internal fun saysNotInLibrary(filter: LocalFilter, onPhone: Boolean = false): Boolean =
     !onPhone && (filter == LocalFilter.ALL || filter == LocalFilter.SONG)
+
+/**
+ * Keeps [words] at the top of the library search's own history (LibrarySearchHistory) once a library search is done:
+ * the bar's search key, a result played or opened, a search of the history tapped again. Not while Pause search
+ * history is on, as YouTube Music's searches are not kept then either.
+ */
+internal fun saveLibrarySearch(context: Context, database: MusicDatabase, words: String) {
+    val kept = libraryHistoryWords(words) ?: return
+    if (context.dataStore[PauseSearchHistoryKey] == true) return
+    database.query {
+        keepLibrarySearch(kept)
+    }
+}
+
+/** The words a library search keeps in its history: as typed, without the spaces around them. None for spaces alone. */
+internal fun libraryHistoryWords(words: String): String? = words.trim().takeIf { it.isNotEmpty() }
 
 /**
  * On this phone, at the end of the library search's chips (Unreleased.LOCAL_FILES_SEARCH): drawn as the row's chips are
