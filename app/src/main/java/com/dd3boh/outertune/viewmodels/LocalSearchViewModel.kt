@@ -7,6 +7,7 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.Album
 import com.dd3boh.outertune.db.entities.Artist
+import com.dd3boh.outertune.db.entities.LibrarySearchHistory
 import com.dd3boh.outertune.db.entities.LocalItem
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.Song
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -44,6 +46,16 @@ class LocalSearchViewModel @Inject constructor(
      */
     val phoneFiles: StateFlow<Boolean> = (if (Unreleased.LOCAL_FILES_SEARCH) database.hasPhoneSongs() else flowOf(false))
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
+
+    /**
+     * The library search's own history (LibrarySearchHistory), newest first, while nothing is typed: as YouTube Music's
+     * search shows its own. None while typing, where the results come in as the words do.
+     */
+    val history: StateFlow<List<LibrarySearchHistory>> = query
+        .map { it.isEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { empty -> if (empty) database.librarySearchHistory() else flowOf(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     /** The library's five searches. */
     private val inLibrary = Searches(

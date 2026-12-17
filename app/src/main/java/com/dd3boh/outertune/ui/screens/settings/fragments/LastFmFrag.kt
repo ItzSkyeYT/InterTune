@@ -3,6 +3,7 @@ package com.dd3boh.outertune.ui.screens.settings.fragments
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material3.Icon
@@ -15,12 +16,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalScrobbler
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.LastFmScrobbleKey
 import com.dd3boh.outertune.constants.LastFmUsernameKey
+import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.utils.LastFmEnd
@@ -51,6 +54,7 @@ fun ColumnScope.LastFmFrag(navController: NavController) {
     val scope = rememberCoroutineScope()
     val scrobbler = LocalScrobbler.current
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
 
     // Last.fm has closed: why, in one row with nothing to tap. Before the row for a build without
     // a key, since the key reads as empty then too. The settings are held as a state so a refusal
@@ -103,6 +107,14 @@ fun ColumnScope.LastFmFrag(navController: NavController) {
             icon = { Icon(Icons.Rounded.Album, null) },
             checked = scrobbling,
             onCheckedChange = onScrobblingChange,
+        )
+        // His choice of 16 Dec 2026: a Last.fm history comes in through ListenBrainz, every Last.fm read needing Pro for the key.
+        PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.lastfm_history_through_listenbrainz),
+            title = { Text(stringResource(R.string.lastfm_history_through_listenbrainz)) },
+            description = stringResource(R.string.lastfm_history_through_listenbrainz_description),
+            icon = { Icon(Icons.Rounded.History, null) },
+            onClick = { uriHandler.openUri(Links.LISTENBRAINZ_SETTINGS) },
         )
     } else {
         PreferenceEntry(

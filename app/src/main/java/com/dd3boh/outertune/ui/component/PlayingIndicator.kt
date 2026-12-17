@@ -30,6 +30,7 @@ import com.dd3boh.outertune.LocalBatteryMode
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.playback.BatteryUse
+import com.dd3boh.outertune.ui.utils.ScreenshotHold
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -63,10 +64,12 @@ fun PlayingIndicator(
     // 88 frames a second and half a processor core on a Pixel 5, for bars nobody could see.
     // Where they are seen, Battery use says how they move (BatteryUse.bars): at the screen's
     // rate on Full, thirty steps a second on Balanced, and not at all on Saver.
+    // They stand where they are too while One UI takes a long screenshot (ScreenshotHold), which joins shots of the
+    // screen: nothing is to move between two of them.
     val hidden = LocalHiddenByPlayer.current
     val pace = BatteryUse.bars(LocalBatteryMode.current)
     LaunchedEffect(isPlaying, pace) {
-        snapshotFlow { hidden() }.collectLatest { covered ->
+        snapshotFlow { hidden() || ScreenshotHold.held }.collectLatest { covered ->
             if (covered) return@collectLatest
             if (pace == BatteryUse.Bars.STILL) {
                 animatables.forEachIndexed { i, animatable ->

@@ -53,7 +53,7 @@ class ListenBrainzWiringTest {
         val open = body(service, "private fun openListen(")
         assertTrue("scrobbler.nowPlaying(" in open)
         // After the paused history's early return: nothing goes while it is on.
-        assertTrue(open.indexOf("if (listenHistoryPaused)") < open.indexOf("scrobbler.nowPlaying("))
+        assertTrue(open.indexOf("if (listenHistoryPaused || info.roomOff)") < open.indexOf("scrobbler.nowPlaying("))
         val transition = body(service, "override fun onMediaItemTransition(")
         assertFalse("scrobbler.nowPlaying(" in transition)
         assertEquals(1, Regex("""scrobbler\.nowPlaying\(""").findAll(service).count())

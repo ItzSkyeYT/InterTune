@@ -790,6 +790,8 @@
     <string name="lastfm_connected_as">Connecté en tant que %1$s</string>
     <string name="lastfm_disconnect_description">Appuyez pour vous déconnecter. Rien de ce qui a déjà été scrobblé n\'est supprimé.</string>
     <string name="lastfm_scrobble">Scrobbler ce que j\'écoute</string>
+    <string name="lastfm_history_through_listenbrainz" translatable="false">Importer vos écoutes Last.fm</string>
+    <string name="lastfm_history_through_listenbrainz_description" translatable="false">Copiez-les dans ListenBrainz sur son site, puis activez Importer mes écoutes dans InterTune sous ListenBrainz.</string>
     <string name="lastfm_scrobble_description">Ajoute les titres que vous terminez à votre historique Last.fm. Désactivé, vous restez connecté sans rien enregistrer.</string>
     <string name="lastfm_unavailable">Indisponible dans cette version</string>
     <string name="lastfm_unavailable_description">Cette copie d\'InterTune a été compilée sans clé Last.fm. Les versions officielles en ont une.</string>
@@ -2774,6 +2776,8 @@
     <string name="together_settings_you">Vous</string>
     <string name="together_settings_step">Rester synchronisé</string>
     <string name="together_name_setting">Votre nom dans les salons</string>
+    <string name="together_keep_in_history" translatable="false">Garder les salons dans mon historique</string>
+    <string name="together_keep_in_history_explain" translatable="false">Les titres joués dans un salon vont dans votre historique, vos stats et le Recap, et vers Last.fm et ListenBrainz.</string>
     <string name="together_name_continue">Continuer</string>
     <string name="together_tolerance">Écart toléré</string>
     <string name="together_tolerance_value">%1$d ms</string>
@@ -3398,6 +3402,8 @@
     <string name="listenbrainz_scrobble">Scrobbler ce que j\'écoute</string>
     <string name="listenbrainz_scrobble_description">Désactivé, rien n\'est envoyé et vous restez connecté.</string>
     <string name="listenbrainz_scrobble_explain">Envoyé pour chaque titre terminé :\n• son nom, son artiste, son album et sa durée\n• l\'heure d\'écoute et son lien YouTube Music\n• le nom et la version d\'InterTune\nLe titre en cours part aussi, sans l\'heure. Vos écoutes y sont publiques, et rien ne part tant que « Suspendre l\'historique d\'écoute » est activé.</string>
+    <string name="listenbrainz_bring_plays">Importer mes écoutes dans InterTune</string>
+    <string name="listenbrainz_bring_plays_explain">Les écoutes que vos autres applis et appareils envoient à ListenBrainz arrivent dans votre historique ici, une seule fois chacune, au fur et à mesure. Le Recap, vos stats et les recommandations les comptent.</string>
     <string name="listenbrainz_refused">ListenBrainz n\'accepte plus votre jeton</string>
     <string name="listenbrainz_refused_description">Collez le nouveau depuis votre page de paramètres. Les écoutes en attente partiront dès que ça fonctionnera.</string>
     <string name="listenbrainz_needs_email">ListenBrainz demande un e-mail vérifié</string>

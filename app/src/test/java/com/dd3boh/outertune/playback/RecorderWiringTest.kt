@@ -131,7 +131,7 @@ class RecorderWiringTest {
     fun `each play's row says what it came out of`() {
         val open = body(service, "private fun openListen(")
         assertTrue("info.output = if (cast) OutputKind.CAST else OutputKind.of(SoundRoute.type(this), inCar, false)" in open)
-        assertTrue(open.indexOf("info.output =") in 0 until open.indexOf("if (listenHistoryPaused)"))
+        assertTrue(open.indexOf("info.output =") in 0 until open.indexOf("if (listenHistoryPaused || info.roomOff)"))
         assertTrue("output = info.output," in open)
         assertTrue("output = info?.takeIf { it.opened }?.output ?: OutputKind.of(SoundRoute.type(this@MusicService), inCar, false)," in body(service, "private suspend fun logListen("))
     }

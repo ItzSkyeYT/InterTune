@@ -23,14 +23,14 @@ class PastPlaysTest {
         )
         assertEquals(1, plays.size)
         assertEquals(ImportedTrack("Billie Jean", listOf("Michael Jackson"), "Thriller"), plays[0].track)
-        assertEquals(1709324100000L, plays[0].playedAtMs)
+        assertEquals("it began 215 s before it ended", 1709324100000L - 215_000, plays[0].startedAtMs)
     }
 
     @Test
     fun `Spotify's year of account data is read in UTC`() {
         val plays = PastPlays.spotifyYear("""[{"endTime":"2026-01-02 13:45","artistName":"Daft Punk","trackName":"Get Lucky","msPlayed":250000},{"endTime":"2026-01-02 13:46","artistName":"Daft Punk","trackName":"Around the World","msPlayed":2000}]""")
         assertEquals(listOf("Get Lucky"), plays.map { it.track.title })
-        assertEquals(1767361500000L, plays[0].playedAtMs)
+        assertEquals(1767361500000L - 250_000, plays[0].startedAtMs)
     }
 
     @Test
@@ -42,7 +42,7 @@ class PastPlaysTest {
             ],"@attr":{"page":"1","totalPages":"3","total":"120"}}}""",
         )
         assertEquals(1, page.plays.size)
-        assertEquals(1765900000000L, page.plays[0].playedAtMs)
+        assertEquals(1765900000000L, page.plays[0].startedAtMs)
         assertEquals(2L, page.next)
         assertNull(PastPlays.lastFmPage("""{"recenttracks":{"track":[],"@attr":{"page":"3","totalPages":"3"}}}""").next)
     }
@@ -69,8 +69,24 @@ class PastPlaysTest {
             limit = 5,
         )
         assertEquals(listOf(3, 1), top.map { it.plays })
-        assertEquals(5L, top[0].lastPlayedAtMs)
+        assertEquals(5L, top[0].lastStartedAtMs)
         assertEquals("Nude", top[1].track.title)
         assertEquals(1, PastPlays.mostPlayed(listOf(play("a", "b", 1), play("c", "d", 2)), limit = 1).size)
+    }
+
+    @Test
+    fun `an answer that is not a page is an empty last one`() {
+        assertEquals(PastPlays.Page(emptyList(), null), PastPlays.lastFmPage("<html>Service unavailable</html>"))
+        assertEquals(PastPlays.Page(emptyList(), null), PastPlays.listenBrainzPage(""))
+    }
+
+    @Test
+    fun `InterTune's own listens on ListenBrainz are left out`() {
+        val text = """{"payload":{"listens":[
+          {"listened_at":1765900100,"track_metadata":{"artist_name":"Radiohead","track_name":"Reckoner","additional_info":{"submission_client":"InterTune"}}},
+          {"listened_at":1765900000,"track_metadata":{"artist_name":"Radiohead","track_name":"Nude","additional_info":{"submission_client":"Pano Scrobbler"}}}
+        ]}}"""
+        assertEquals(listOf("Nude"), PastPlays.listenBrainzPage(text, ownClient = "InterTune").plays.map { it.track.title })
+        assertEquals("the next page still goes by the oldest listed", 1765900000L, PastPlays.listenBrainzPage(text, ownClient = "InterTune").next)
     }
 }

@@ -17,12 +17,14 @@ import com.dd3boh.outertune.db.daos.LocalMatchDao
 import com.dd3boh.outertune.db.daos.PodcastsDao
 import com.dd3boh.outertune.db.daos.QueueDao
 import com.dd3boh.outertune.db.daos.SongsDao
+import com.dd3boh.outertune.db.entities.PlayHere
 import com.dd3boh.outertune.db.entities.AlbumArtistMap
 import com.dd3boh.outertune.db.entities.AlbumEntity
 import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.FormatEntity
 import com.dd3boh.outertune.db.entities.GenreEntity
+import com.dd3boh.outertune.db.entities.LibrarySearchHistory
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.QueueEntity
 import com.dd3boh.outertune.db.entities.QueueSongMap
@@ -47,6 +49,7 @@ import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.pages.AlbumPage
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalDateTime
 
 @Dao
 interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao, ListenDao, PodcastsDao, LocalMatchDao {
@@ -113,8 +116,32 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")
     fun searchHistory(query: String = ""): Flow<List<SearchHistory>>
 
-    @Query("DELETE FROM search_history")
-    fun clearSearchHistory()
+    @Query(SearchHistorySql.CLEAR_ONLINE_HISTORY)
+    fun clearOnlineSearchHistory()
+
+    /** The library search's own history, the newest search first: see LibrarySearchHistory. */
+    @Query(SearchHistorySql.LIBRARY_HISTORY)
+    fun librarySearchHistory(): Flow<List<LibrarySearchHistory>>
+
+    @Query(SearchHistorySql.FORGET_LIBRARY_WORDS)
+    fun forgetLibrarySearch(query: String)
+
+    /** A library search's words at the top of its history, once whatever their case: see SearchHistorySql. */
+    @Transaction
+    fun keepLibrarySearch(query: String) {
+        forgetLibrarySearch(query)
+        insert(LibrarySearchHistory(query = query))
+    }
+
+    @Query(SearchHistorySql.CLEAR_LIBRARY_HISTORY)
+    fun clearLibrarySearchHistory()
+
+    /** Clear search history, in Settings: both searches' histories, YouTube Music's and the library's. */
+    @Transaction
+    fun clearSearchHistory() {
+        clearOnlineSearchHistory()
+        clearLibrarySearchHistory()
+    }
 
     @Query(RelatedSql.HAS_YOUTUBE_RELATED)
     fun hasRelatedSongs(songId: String): Boolean
@@ -205,8 +232,19 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(searchHistory: SearchHistory)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insert(searchHistory: LibrarySearchHistory)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: Event): Long
+
+    /** The plays since [from] with their song's title and first artist, which a history brought in leaves out (HistorySync). */
+    @Query(
+        """SELECT e.songId AS songId, e.timestamp AS timestamp, e.playTime AS playTime, s.title AS title,
+           (SELECT a.name FROM song_artist_map m JOIN artist a ON a.id = m.artistId WHERE m.songId = e.songId ORDER BY m.position LIMIT 1) AS artist
+           FROM event e JOIN song s ON s.id = e.songId WHERE e.timestamp >= :from"""
+    )
+    fun playsSince(from: LocalDateTime): List<PlayHere>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(map: RelatedSongMap)
@@ -516,6 +554,9 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
 
     @Delete
     fun delete(searchHistory: SearchHistory)
+
+    @Delete
+    fun delete(searchHistory: LibrarySearchHistory)
 
     @Delete
     fun delete(event: Event)

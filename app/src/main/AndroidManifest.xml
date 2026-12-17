@@ -30,6 +30,10 @@
          touch feedback. Granted at install, nothing to prompt for. Taken out of a release while the setting is held back
          (src/release/AndroidManifest.xml). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Told that the app was in a screenshot (Android 14 and later), on a Samsung phone only: what moves by itself then
+         holds still for One UI's Scroll capture (Unreleased.SCREENSHOT_HOLD, ScreenshotHold). Nothing to prompt for, and
+         nothing of the picture comes with it. Taken out of a release while held back (src/release/AndroidManifest.xml). -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
 
     <!--
       Song recognition only. Requested when the user starts listening, never at launch. It listens

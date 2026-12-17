@@ -328,6 +328,9 @@ private class SolverPage private constructor(
         private val PAGE = """
             <!DOCTYPE html>
             <html><head><title></title><script>
+            // Object.hasOwn came with WebView 93 and the solver calls it as it loads: on an older WebView it never
+            // loaded, and songs YouTube refused elsewhere could not play (#466, a WebView 90).
+            if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
             function $ASK(id) {
               try {
                 var input = JSON.parse($BRIDGE.input(id));

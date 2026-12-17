@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.FastForward
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.CountRoomPlaysKey
 import com.dd3boh.outertune.constants.TogetherCatchUpKey
 import com.dd3boh.outertune.constants.TogetherEveryoneArrangesKey
 import com.dd3boh.outertune.constants.TogetherEveryoneControlsKey
@@ -120,6 +122,16 @@ fun ListenTogetherSettings(
                 value = name.ifBlank { phoneModel() },
                 onValueChange = { onNameChange(it.trim().take(NAME_MAX)) },
                 isInputValid = { it.trim().length <= NAME_MAX },
+            )
+            // His ask of 16 Dec 2026: whether a room's songs count here (CountRoomPlaysKey, MusicService.StartInfo.roomOff).
+            val (keepRooms, onKeepRoomsChange) = rememberPreference(CountRoomPlaysKey, true)
+            SwitchPreference(
+                modifier = Modifier.settingRow(R.string.together_keep_in_history),
+                title = { Text(stringResource(R.string.together_keep_in_history)) },
+                description = stringResource(R.string.together_keep_in_history_explain),
+                icon = { Icon(Icons.Rounded.History, null) },
+                checked = keepRooms,
+                onCheckedChange = onKeepRoomsChange,
             )
         }
 

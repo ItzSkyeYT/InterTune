@@ -1336,7 +1336,7 @@ class LivingFieldTest {
         val source = java.io.File("src/main/java/com/dd3boh/outertune/ui/player/LivingBackground.kt").readText()
         val frames = source.substringAfter("repeatOnLifecycle(Lifecycle.State.STARTED) {").substringBefore("withFrameNanos")
         assertTrue("before the first frame of a new run", frames.contains("motion.arrive(hold = tap != null)"))
-        assertTrue("told that it was off screen by the player closing, or hidden by the queue opening over it", source.substringAfter("if (!onScreen || covered) {").substringBefore("}").contains("look.unseen = true"))
+        assertTrue("told that it was off screen by the player closing, hidden by the queue opening over it, or held for a screenshot", source.substringAfter("if (!onScreen || covered || held) {").substringBefore("}").contains("look.unseen = true"))
         assertTrue("and by the app leaving the screen", source.substringAfter("} finally {").substringBefore("The one pace every living picture").contains("look.unseen = true"))
     }
 
@@ -1637,10 +1637,10 @@ class LivingFieldTest {
     @Test
     fun `under the open queue the background asks for no frames and goes on listening`() {
         val source = java.io.File("src/main/java/com/dd3boh/outertune/ui/player/LivingBackground.kt").readText()
-        val frames = source.substringAfter("LaunchedEffect(onScreen, covered, playing, covers, motion, lifecycleOwner, still) {").substringBefore("repeatOnLifecycle")
-        assertTrue("it leaves before a frame is asked for", frames.contains("if (!onScreen || covered) {") && frames.contains("return@LaunchedEffect"))
+        val frames = source.substringAfter("LaunchedEffect(onScreen, covered, held, playing, covers, motion, lifecycleOwner, still) {").substringBefore("repeatOnLifecycle")
+        assertTrue("it leaves before a frame is asked for", frames.contains("if (!onScreen || covered || held) {") && frames.contains("return@LaunchedEffect"))
         val watching = source.substringAfter("LaunchedEffect(tap, onScreen, still, lifecycleOwner) {").substringBefore("repeatOnLifecycle")
-        assertFalse("the watcher does not go with it, or a look at the queue would start the song's shape over", watching.contains("covered"))
+        assertFalse("the watcher does not go with it, or a look at the queue would start the song's shape over", watching.contains("covered") || watching.contains("held"))
         val player = java.io.File("src/main/java/com/dd3boh/outertune/ui/player/Player.kt").readText()
         assertTrue(player.contains("covered = queueHidesBackground(playerExpanded = state.isExpanded, queueSheetExpanded = queueSheetState.isExpanded)"))
     }

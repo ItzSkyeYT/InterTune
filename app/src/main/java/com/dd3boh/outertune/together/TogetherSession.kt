@@ -1831,6 +1831,7 @@ class TogetherSession(
         if (index == null) return
         Log.i(TAG, "Handed the room while ${if (ownWay) "on its own way" else "paused here"}: back where the room is first")
         mine(SONG_SWITCH_MS)
+        service.roomMoves(index)
         player.seekTo(index, (leaderAt(room, System.currentTimeMillis()) + delayMs).coerceIn(0, TogetherMessage.PAST_ANY_SONG_MS))
         player.playWhenReady = room.playing
     }
@@ -1980,6 +1981,7 @@ class TogetherSession(
                 found
             } ?: return@launch
             // From the top after a long wait for the answer (ProposalLine.startAt).
+            service.roomMoves(index)
             player.seekTo(index, ProposalLine.startAt(positionMs, System.currentTimeMillis() - receivedAt))
             player.playWhenReady = true
         }
@@ -2229,7 +2231,7 @@ class TogetherSession(
             playNow(message.songs, message.positionMs ?: 0L, System.currentTimeMillis(), from)
         } else message.songId?.let { song ->
             val index = if (player.currentMediaItem?.mediaId == song) player.currentMediaItemIndex else indexOf(player, song)
-            if (index != null) player.seekTo(index, (message.positionMs ?: 0L).coerceAtLeast(0))
+            if (index != null) { service.roomMoves(index); player.seekTo(index, (message.positionMs ?: 0L).coerceAtLeast(0)) }
         }
         message.playing?.let { if (player.playWhenReady != it) player.playWhenReady = it }
         Log.i(TAG, "${from.take(8)} moved the music for everyone")
@@ -2566,6 +2568,7 @@ class TogetherSession(
             // Not arriving: the spot is asked for already, and a second jump while it loads
             // would only throw that load away.
             arriving = false
+            service.roomMoves(index)
             player.seekTo(index, (leaderAt(state, now) + delayMs).coerceIn(0, TogetherMessage.PAST_ANY_SONG_MS))
             return
         }

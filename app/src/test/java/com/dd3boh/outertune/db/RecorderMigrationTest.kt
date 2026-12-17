@@ -121,6 +121,7 @@ class RecorderMigrationTest {
             InternalDatabase_AutoMigration_23_24_Impl(), InternalDatabase_AutoMigration_24_25_Impl(),
             InternalDatabase_AutoMigration_25_26_Impl(), InternalDatabase_AutoMigration_26_27_Impl(),
             InternalDatabase_AutoMigration_27_28_Impl(), InternalDatabase_AutoMigration_28_29_Impl(),
+            InternalDatabase_AutoMigration_29_30_Impl(),
         )
         assertEquals("one step for each version from 2 to now", MusicDatabase.MUSIC_DATABASE_VERSION - 2, all.size)
         val support = JdbcSupportDatabase(db)

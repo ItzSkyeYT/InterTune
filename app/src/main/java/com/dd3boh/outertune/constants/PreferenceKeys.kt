@@ -150,6 +150,21 @@ val ListenBrainzUserKey = stringPreferencesKey("listenBrainzUser")
 val ListenBrainzScrobbleKey = booleanPreferencesKey("listenBrainzScrobble")
 
 /**
+ * Bring my plays into InterTune (HistorySync, his rule of 16 Dec 2026): the account's plays from its other apps and devices
+ * go into the history here, and keep coming. Off until turned on. [ListenBrainzPlaysSinceKey]: when the newest play brought
+ * in began, in ms, which the next run reads down to; 0 before the first.
+ */
+val ListenBrainzBringPlaysKey = booleanPreferencesKey("listenBrainzBringPlays")
+
+/**
+ * Keep rooms in my history (his ask of 16 Dec 2026): songs played while this phone is in a listening room go into the
+ * history, Stats, the Recap and to Last.fm and ListenBrainz as any song does. Off, a room's songs are played and nothing of
+ * them is kept, as with Pause listen history while the room lasts. On unless turned off.
+ */
+val CountRoomPlaysKey = booleanPreferencesKey("countRoomPlays")
+val ListenBrainzPlaysSinceKey = longPreferencesKey("listenBrainzPlaysSince")
+
+/**
  * Discord presence (Unreleased.DISCORD_PRESENCE): how what plays reaches the person's Discord profile, by the name of a
  * DiscordWay; absent is off, until turned on. The Discord sign-in is never a setting: it is sealed in a file of its own
  * (discord/DiscordVault), out of the settings, the backups and the logs.

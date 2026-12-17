@@ -49,6 +49,7 @@ import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistEntity
 import com.dd3boh.outertune.ui.component.items.Icon.PlaylistIcon
 import com.dd3boh.outertune.ui.utils.SameTextSize
+import com.dd3boh.outertune.ui.utils.artSizeBucket
 import com.dd3boh.outertune.ui.utils.getNSongsString
 import com.dd3boh.outertune.utils.PlaylistCovers
 import kotlin.math.roundToInt
@@ -220,6 +221,12 @@ fun PlaylistThumbnail(
     shape: Shape = RoundedCornerShape(ThumbnailCornerRadius),
     iconPadding: Dp = 4.dp,
     iconTint: Color = LocalContentColor.current,
+    /**
+     * Over the cover as stored, the same cover asked for at the size it is drawn at (PlaylistCovers.sharpModel): for a
+     * page's header, which draws it far larger than the row it was stored for. The stored one stays under it, there at
+     * once and the one on disk with no connection, as under an album's big cover (BigCover).
+     */
+    sharp: Boolean = false,
 ) {
     Box(
         modifier = Modifier
@@ -236,6 +243,9 @@ fun PlaylistThumbnail(
         val model = remember(playlist.thumbnailUrl, automatic, files, px) {
             PlaylistCovers.model(files, playlist.thumbnailUrl, automatic, px)
         }
+        val sharpModel = if (sharp) remember(playlist.thumbnailUrl, automatic, files, px) {
+            PlaylistCovers.sharpModel(files, playlist.thumbnailUrl, automatic, artSizeBucket(px))
+        } else null
         if (model != null) {
             AsyncImage(
                 model = model,
@@ -245,6 +255,16 @@ fun PlaylistThumbnail(
                     .size(size)
                     .clip(shape)
             )
+            if (sharpModel != null) {
+                AsyncImage(
+                    model = sharpModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Companion.Crop,
+                    modifier = Modifier.Companion
+                        .size(size)
+                        .clip(shape)
+                )
+            }
         } else {
             /**
              * 8: Local playlist

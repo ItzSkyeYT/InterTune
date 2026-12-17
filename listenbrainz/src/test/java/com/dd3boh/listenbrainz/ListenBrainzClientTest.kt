@@ -633,4 +633,20 @@ class ListenBrainzClientTest {
         assertNull(lb.listen("Artist", "Song", durationMs = ListenBrainz.MAX_DURATION_MS + 1)!!.trackMetadata.additionalInfo!!.durationMs)
         assertEquals(ListenBrainz.MAX_DURATION_MS, lb.listen("Artist", "Song", durationMs = ListenBrainz.MAX_DURATION_MS)!!.trackMetadata.additionalInfo!!.durationMs)
     }
+
+    @Test
+    fun `a person's listens are asked for by name, with no token, and come back as ListenBrainz wrote them`() {
+        val body = """{"payload":{"count":1,"listens":[{"listened_at":1765900000,"track_metadata":{"artist_name":"Radiohead","track_name":"Nude"}}]}}"""
+        val f = Fixture { reply(HttpStatusCode.OK, body) }
+        val got = runBlocking { f.lb.listens("some user", maxTs = 1765900100, count = 5000) }
+        assertEquals(body, got.getOrThrow())
+        val asked = f.sent.single()
+        assertTrue(asked.url, asked.url.startsWith("https://api.listenbrainz.org/1/user/some%20user/listens?"))
+        assertTrue(asked.url, "count=1000" in asked.url && "max_ts=1765900100" in asked.url)
+        assertNull("no token goes with it", asked.authorization)
+        assertEquals(app.userAgent, asked.userAgent)
+        // A refusal is a failure, as for the other calls.
+        val refused = Fixture { reply(HttpStatusCode.NotFound, """{"code":404,"error":"Cannot find user: nobody"}""") }
+        assertTrue(runBlocking { refused.lb.listens("nobody") }.isFailure)
+    }
 }

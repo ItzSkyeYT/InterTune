@@ -22,6 +22,7 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -29,6 +30,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.content.TextContent
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -90,6 +92,26 @@ class ListenBrainz(
     suspend fun validateToken(token: String): Result<TokenCheck> = attempt(token) {
         val key = usable(token) ?: return@attempt TokenCheck(valid = false, userName = null)
         check(key, token)
+    }
+
+    /**
+     * One page of [user]'s listens, newest first: those from before [maxTs] (seconds), [count] at most, as ListenBrainz's own
+     * JSON, which the app reads (PastPlays.listenBrainzPage), for bringing a person's plays into InterTune's history (his ask
+     * of 16 Dec 2026). Public: no token goes with it. Fails as the other calls do.
+     */
+    suspend fun listens(user: String, maxTs: Long? = null, count: Int = MAX_LISTENS_PER_REQUEST): Result<String> = attempt("") {
+        require(user.isNotBlank()) { "no user" }
+        val response = gate.pass {
+            client.get("$root/1/user/${user.trim().encodeURLPathPart()}/listens") {
+                parameter("count", count.coerceIn(1, MAX_LISTENS_PER_REQUEST))
+                maxTs?.let { parameter("max_ts", it) }
+                header(HttpHeaders.UserAgent, app.userAgent)
+                patient()
+            }
+        }
+        val text = response.bodyAsText()
+        if (!response.status.isSuccess()) throw refusal(response, text, "")
+        text
     }
 
     /** /1/validate-token's verdict on [key], a token [usable] let through. Fails as [attempt] expects. */

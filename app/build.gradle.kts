@@ -600,6 +600,7 @@ androidComponents {
 dependencies {
     implementation(libs.kyant.backdrop)
     implementation(libs.guava)
+    implementation(libs.emoji2.emojipicker)
     implementation(libs.zxing.core)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)

@@ -299,6 +299,7 @@ import com.dd3boh.outertune.ui.theme.extractThemeSource
 import com.dd3boh.outertune.ui.utils.appBarScrollBehavior
 import com.dd3boh.outertune.ui.utils.hiddenWhileScrollCapture
 import com.dd3boh.outertune.ui.utils.LongScreenshotWatch
+import com.dd3boh.outertune.ui.utils.ScreenshotHold
 import com.dd3boh.outertune.ui.utils.LongScreenshots
 import com.dd3boh.outertune.ui.utils.blockFocusWhen
 import androidx.compose.ui.input.InputMode
@@ -778,6 +779,13 @@ class MainActivity : ComponentActivity() {
         if (DownloadUtil.resumeOwed) downloadUtil.resumeDownloadsOnStart()
     }
 
+    // Where the window's focus is, for a screenshot's hold: One UI's toolbar under a screenshot takes it while it is up,
+    // Scroll capture included (ScreenshotHold).
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        ScreenshotHold.focus(hasFocus)
+    }
+
     // A finger or a key on the app: no long screenshot is being taken, so what floats over the
     // lists is drawn again even if Android gave one up without ending it (LongScreenshots).
     override fun onUserInteraction() {
@@ -873,6 +881,9 @@ class MainActivity : ComponentActivity() {
         YouTubeRegion.pretendFrom(this)
         // And a file that makes album pages fail as YouTube's NOT_FOUND does, to see what they do then.
         AlbumAnswerPretend.pretendFrom(this)
+        // On a Samsung phone (or one that counts as one, above), told of screenshots: what moves by itself then holds
+        // still for One UI's long screenshots, which join shots of the screen (ScreenshotHold).
+        ScreenshotHold.watch(this)
         // The language this screen was made in: YouTube is asked in it and Home is loaded again when it
         // is not the one of a moment ago, however it was picked (AppLanguage.follow).
         AppLanguage.follow(this)

@@ -222,6 +222,8 @@ fun SearchBarContainer(
                 searchOnline(it)
             } else if (searchSource == SearchSource.LOCAL && YouTubeLink.parse(it) == null && !(Unreleased.SHARE_ANY_LINK && OtherLink.parse(it) != null)) {
                 focusManager.clearFocus(true)
+                // Searched in the library: kept in its own history, as these words are in YouTube Music's (LocalSearchScreen).
+                saveLibrarySearch(context, database, it)
             } else {
                 searchOnline(it)
             }
@@ -467,6 +469,7 @@ fun SearchBarContainer(
                 when (searchSource) {
                     SearchSource.LOCAL -> LocalSearchScreen(
                         query = query.text,
+                        onQueryChange = onQueryChange,
                         navController = navController,
                         onDismiss = { onSearchActiveChange(false) },
                         onSearchOnline = searchOnline,
