@@ -1956,59 +1956,8 @@ object YTPlayerUtils {
             // The account asked only because every client before it called the song gone: what it
             // says counts only if it plays the song or calls it gone too. See AccountBeforeGone.
             var beforeGone = false
-            // How many songs before it were called gone, when this is the visitor's probe of a turned-away connection.
-            var probeOf: Int? = null
             if (client === WEB_FALLBACK_CLIENT || client === ACCOUNT_WEB_CLIENT) {
-                // A song every client asked before it calls gone used to be taken for gone for the
-                // web client too, and passed over here, sparing a player script. It is not always
-                // so: YouTube Music's own web client plays songs the others call "not available"
-                // (issue #82). So the web client is asked, once, before the song is called gone:
-                // as the account where the walk has the account's web client, which may be served
-                // what a visitor is not, and as a visitor where it has not. See
-                // StreamCheck.asksAccountBeforeGone and StreamCheck.asksWebBeforeGone.
-                if (fallbackSaid.isNotEmpty() && fallbackSaid.all { it.status != "OK" && StreamCheck.saysGone(it.reason) }) {
-                    val goneBefore = othersGoneInARow(videoId)
-                    // While the connection is being turned away the account is spared, and the visitor's web client is
-                    // asked now and then instead (issues #376, #380): see StreamCheck.webProbeDue.
-                    val probing = client === WEB_FALLBACK_CLIENT && StreamCheck.webProbeDue(goneBefore, sinceWebProbeMs())
-                    beforeGone = when {
-                        client === ACCOUNT_WEB_CLIENT -> StreamCheck.asksAccountBeforeGone(
-                            fallbackSaid, unreached = songLeftOpen, askedAlready = account.asked, ofAnotherCopy = account.ofAnotherCopy,
-                            othersGoneInARow = goneBefore,
-                        )
-                        // The account's turn comes: the same web client, asked as more than a visitor. Not while the
-                        // connection is turned away, when the account is spared and the visitor's probe goes instead.
-                        ACCOUNT_WEB_CLIENT in clients && !probing -> false
-                        else -> StreamCheck.asksWebBeforeGone(
-                            fallbackSaid, unreached = songLeftOpen, askedAlready = account.webAsked, ofAnotherCopy = account.ofAnotherCopy,
-                            othersGoneInARow = goneBefore, probeDue = probing,
-                        )
-                    }
-                    if (!beforeGone) return true
-                    if (probing) probeOf = goneBefore
-                }
-                // Held, the account's as well: asked in this pass it would serve every song as the
-                // account, and the visitor's web client, the one that can be remembered, would
-                // never be reached.
-                if (holdWeb && notes.visionosRefused) {
-                    // A new visitorData comes first: see resolveWithNewVisitor. The pass that
-                    // tries it may come to the web client, whose solver is started meanwhile.
-                    notes.webHeld = true
-                    wire.warmSolver()
-                    return true
-                }
-                if (script.playerScript() == null) {
-                    // Without the script there is no timestamp to ask with and nothing to solve against.
-                    trail += "${label(client)} not asked, no player script"
-                    Log.w(TAG, "[$videoId] [${client.clientName}] not asked: the player script could not be had")
-                    return true
-                }
-                // Counted only once it is really asked: held or without a script it is due at the next song still.
-                probeOf?.let { gone ->
-                    webProbedAt = probeClock().coerceAtLeast(1L)
-                    Log.i(TAG, "[$videoId] $gone songs in a row called gone: YouTube Music's web client asked as a visitor, " +
-                        "as it is once every ${StreamCheck.WEB_PROBE_EVERY_MS / 60_000} minutes while the connection is turned away")
-                }
+                beforeGone = webTurn(client) ?: return true
             }
             lastClient = client
             val clientLabel = label(client)
@@ -2181,6 +2130,68 @@ object YTPlayerUtils {
                     }}")
 
             return served(client, clientLabel, isWeb, isTrial, beforeGone, asAccount, isVisionos, streamPlayerResponse)
+        }
+
+        /**
+         * Whether YouTube Music's web client, the visitor's or the account's, is asked at its turn:
+         * null when it is passed over, and otherwise whether it is asked only because every client
+         * before it called the song gone.
+         */
+        suspend fun webTurn(client: YouTubeClient): Boolean? {
+            var beforeGone = false
+            // How many songs before it were called gone, when this is the visitor's probe of a turned-away connection.
+            var probeOf: Int? = null
+            // A song every client asked before it calls gone used to be taken for gone for the
+            // web client too, and passed over here, sparing a player script. It is not always
+            // so: YouTube Music's own web client plays songs the others call "not available"
+            // (issue #82). So the web client is asked, once, before the song is called gone:
+            // as the account where the walk has the account's web client, which may be served
+            // what a visitor is not, and as a visitor where it has not. See
+            // StreamCheck.asksAccountBeforeGone and StreamCheck.asksWebBeforeGone.
+            if (fallbackSaid.isNotEmpty() && fallbackSaid.all { it.status != "OK" && StreamCheck.saysGone(it.reason) }) {
+                val goneBefore = othersGoneInARow(videoId)
+                // While the connection is being turned away the account is spared, and the visitor's web client is
+                // asked now and then instead (issues #376, #380): see StreamCheck.webProbeDue.
+                val probing = client === WEB_FALLBACK_CLIENT && StreamCheck.webProbeDue(goneBefore, sinceWebProbeMs())
+                beforeGone = when {
+                    client === ACCOUNT_WEB_CLIENT -> StreamCheck.asksAccountBeforeGone(
+                        fallbackSaid, unreached = songLeftOpen, askedAlready = account.asked, ofAnotherCopy = account.ofAnotherCopy,
+                        othersGoneInARow = goneBefore,
+                    )
+                    // The account's turn comes: the same web client, asked as more than a visitor. Not while the
+                    // connection is turned away, when the account is spared and the visitor's probe goes instead.
+                    ACCOUNT_WEB_CLIENT in clients && !probing -> false
+                    else -> StreamCheck.asksWebBeforeGone(
+                        fallbackSaid, unreached = songLeftOpen, askedAlready = account.webAsked, ofAnotherCopy = account.ofAnotherCopy,
+                        othersGoneInARow = goneBefore, probeDue = probing,
+                    )
+                }
+                if (!beforeGone) return null
+                if (probing) probeOf = goneBefore
+            }
+            // Held, the account's as well: asked in this pass it would serve every song as the
+            // account, and the visitor's web client, the one that can be remembered, would
+            // never be reached.
+            if (holdWeb && notes.visionosRefused) {
+                // A new visitorData comes first: see resolveWithNewVisitor. The pass that
+                // tries it may come to the web client, whose solver is started meanwhile.
+                notes.webHeld = true
+                wire.warmSolver()
+                return null
+            }
+            if (script.playerScript() == null) {
+                // Without the script there is no timestamp to ask with and nothing to solve against.
+                trail += "${label(client)} not asked, no player script"
+                Log.w(TAG, "[$videoId] [${client.clientName}] not asked: the player script could not be had")
+                return null
+            }
+            // Counted only once it is really asked: held or without a script it is due at the next song still.
+            probeOf?.let { gone ->
+                webProbedAt = probeClock().coerceAtLeast(1L)
+                Log.i(TAG, "[$videoId] $gone songs in a row called gone: YouTube Music's web client asked as a visitor, " +
+                    "as it is once every ${StreamCheck.WEB_PROBE_EVERY_MS / 60_000} minutes while the connection is turned away")
+            }
+            return beforeGone
         }
 
         /**
