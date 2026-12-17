@@ -9,6 +9,7 @@
 
 package com.dd3boh.outertune.playback
 
+import com.dd3boh.outertune.constants.CountRoomPlaysKey
 import kotlin.math.abs
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1117,6 +1118,9 @@ class MusicService : MediaLibraryService(),
     )
 
     @Volatile private var listenHistoryPaused = false
+
+    /** Keep rooms in my history (CountRoomPlaysKey): off, a play in a listening room is kept nowhere. */
+    @Volatile private var countRoomPlays = true
     /** Similar songs come from Both or Last.fm only, so a song played is asked about on Last.fm too. */
     @Volatile private var asksLastFm = false
     @Volatile private var autoLoadMore = true
@@ -2098,6 +2102,8 @@ class MusicService : MediaLibraryService(),
             // readers are the application looper and Room's executors.
             dataStore.data.map { it[PauseListenHistoryKey] ?: false }.distinctUntilChanged()
                 .collectLatest(scope) { listenHistoryPaused = it }
+            dataStore.data.map { it[CountRoomPlaysKey] ?: true }.distinctUntilChanged()
+                .collectLatest(scope) { countRoomPlays = it }
             // Found asking Last.fm, or switched to it, it unsettles the songs this process settled
             // without asking: the service can outlive the switch by days, and a song resumed at
             // launch can settle before this first read. Switched to Both or Last.fm only while
@@ -2720,6 +2726,8 @@ class MusicService : MediaLibraryService(),
         val tappedAt: Long?,
         /** Someone else's song in a listening room or in the queue it left ([roomTeaches]): not for YouTube's history either. */
         val someoneElses: Boolean,
+        /** Played in a listening room with Keep rooms in my history off: kept nowhere, as under Pause listen history. */
+        val roomOff: Boolean = false,
     ) : PlayEnd() {
         /** When and where sound first came out, set when the row is opened, not when the item was loaded. */
         @Volatile var startedAt: Long = 0L
@@ -8193,6 +8201,7 @@ class MusicService : MediaLibraryService(),
             runId = q?.runId ?: 0L,
             tappedAt = tap,
             someoneElses = roomLearns == false,
+            roomOff = together.value != null && !countRoomPlays,
         )
     }
 
@@ -8304,7 +8313,7 @@ class MusicService : MediaLibraryService(),
         val durationMs = (database.songDurationSec(songId)?.takeIf { it > 0 } ?: -1).let { if (it > 0) it * 1000L else -1L }
         val ratio = if (durationMs > 0) playedMs.toFloat() / durationMs else -1f
         val counted = CastPlays.counted(ratio, dataStore.get(minPlaybackDurKey, 30))
-        val historyPaused = dataStore.get(PauseListenHistoryKey, false)
+        val historyPaused = dataStore.get(PauseListenHistoryKey, false) || info.roomOff
         database.transaction {
             runCatching {
                 val open = openListens().firstOrNull { it.id == openId } ?: return@transaction
@@ -8356,7 +8365,7 @@ class MusicService : MediaLibraryService(),
         // A podcast episode (Unreleased.PODCASTS): no listen row and no "playing now", on a cast receiver too. Its place
         // is kept instead (keepEpisodePlace), so History, Stats, the Recap and the engine never see one.
         if (Unreleased.PODCASTS && episode(mediaId)) { info.rowReady.complete(0L); return }
-        if (listenHistoryPaused) { info.rowReady.complete(0L); return }
+        if (listenHistoryPaused || info.roomOff) { info.rowReady.complete(0L); return }
         val metadata = activePlayer.currentMediaItem?.takeIf { it.mediaId == mediaId }?.metadata
         // "Playing now" on Last.fm and ListenBrainz, at the song's first sound. Not a scrobble, not
         // kept, and allowed to fail quietly. It went at every change of song, which also told them
@@ -8471,7 +8480,7 @@ class MusicService : MediaLibraryService(),
     private fun noteSignal(mediaId: String, kind: Int, positionMs: Long = -1L, value: Float = 0f) {
         // Nothing an episode does teaches the engine (Unreleased.PODCASTS).
         if (Unreleased.PODCASTS && episode(mediaId)) return
-        if (dataStore.get(PauseListenHistoryKey, false)) return
+        if (dataStore.get(PauseListenHistoryKey, false) || currentStart(mediaId)?.roomOff == true) return
         val now = System.currentTimeMillis()
         val listenId = currentStart(mediaId)?.rowId?.takeIf { it > 0 }
         database.query {
@@ -8660,7 +8669,8 @@ class MusicService : MediaLibraryService(),
             val playRatio =
                 if (durationSec > 0) playbackStats.totalPlayTimeMs.toFloat() / (durationSec * 1000) else -1f
             Log.d(TAG, "Playback ratio: $playRatio Min threshold: $minPlaybackDur (duration ${durationSec}s)")
-            val historyPaused = dataStore.get(PauseListenHistoryKey, false)
+            // Keep rooms in my history off: a play in a room is kept nowhere, as under Pause listen history.
+            val historyPaused = dataStore.get(PauseListenHistoryKey, false) || plays.oldest(mediaItem.mediaId)?.roomOff == true
             val counted = playRatio >= minPlaybackDur
             var listenId = 0L
             // How this play ended, once its row is written: its own, never another play's.

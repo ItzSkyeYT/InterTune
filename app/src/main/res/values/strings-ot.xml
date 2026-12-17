@@ -3017,6 +3017,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="together_settings_you">You</string>
     <string name="together_settings_step">Keeping in step</string>
     <string name="together_name_setting">Your name in rooms</string>
+    <string name="together_keep_in_history" translatable="false">Keep rooms in my history</string>
+    <string name="together_keep_in_history_explain" translatable="false">Songs played in a room go into your history, stats and Recap, and to Last.fm and ListenBrainz.</string>
     <string name="together_name_continue">Continue</string>
     <string name="together_tolerance">Allowed gap</string>
     <string name="together_tolerance_value">%1$d ms</string>

@@ -83,6 +83,9 @@ class PlayBook<P : PlayEnd>(private val remembered: Int = REMEMBERED_SONGS) {
     /** The newest play of [id]: the one in progress, when [id] is the current item. */
     fun current(id: String): P? = plays[id]?.peekLast()
 
+    /** The oldest play of [id] not yet closed, left in the book: the one whose stats arrive next. */
+    fun oldest(id: String): P? = plays[id]?.peekFirst()
+
     /** The oldest play of [id] not yet closed, taken out of the book: the one whose stats have just arrived. */
     fun takeOldest(id: String): P? {
         var oldest: P? = null

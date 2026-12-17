@@ -2776,6 +2776,8 @@
     <string name="together_settings_you">Vous</string>
     <string name="together_settings_step">Rester synchronisé</string>
     <string name="together_name_setting">Votre nom dans les salons</string>
+    <string name="together_keep_in_history" translatable="false">Garder les salons dans mon historique</string>
+    <string name="together_keep_in_history_explain" translatable="false">Les titres joués dans un salon vont dans votre historique, vos stats et le Recap, et vers Last.fm et ListenBrainz.</string>
     <string name="together_name_continue">Continuer</string>
     <string name="together_tolerance">Écart toléré</string>
     <string name="together_tolerance_value">%1$d ms</string>

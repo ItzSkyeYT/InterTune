@@ -155,6 +155,13 @@ val ListenBrainzScrobbleKey = booleanPreferencesKey("listenBrainzScrobble")
  * in began, in ms, which the next run reads down to; 0 before the first.
  */
 val ListenBrainzBringPlaysKey = booleanPreferencesKey("listenBrainzBringPlays")
+
+/**
+ * Keep rooms in my history (his ask of 16 Dec 2026): songs played while this phone is in a listening room go into the
+ * history, Stats, the Recap and to Last.fm and ListenBrainz as any song does. Off, a room's songs are played and nothing of
+ * them is kept, as with Pause listen history while the room lasts. On unless turned off.
+ */
+val CountRoomPlaysKey = booleanPreferencesKey("countRoomPlays")
 val ListenBrainzPlaysSinceKey = longPreferencesKey("listenBrainzPlaysSince")
 
 /**
