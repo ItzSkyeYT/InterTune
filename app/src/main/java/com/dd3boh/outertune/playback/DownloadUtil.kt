@@ -1,6 +1,7 @@
 package com.dd3boh.outertune.playback
 
 import com.dd3boh.outertune.ui.player.ART_PREVIEW_PX
+import com.dd3boh.outertune.utils.NotSaved
 import com.dd3boh.outertune.utils.DownloadCovers
 import com.dd3boh.outertune.ui.utils.resize
 import android.content.Context
@@ -2197,12 +2198,20 @@ class DownloadUtil @Inject constructor(
                     }
 
                     CoroutineScope(Dispatchers.IO).launch {
-                        if (download.state == Download.STATE_COMPLETED) {
-                            val updateTime =
-                                Instant.ofEpochMilli(download.updateTimeMs).atZone(ZoneOffset.UTC).toLocalDateTime()
-                            database.updateDownloadStatus(download.request.id, updateTime)
-                        } else {
-                            database.updateDownloadStatus(download.request.id, null)
+                        // A phone with its storage full refuses the write, and thrown here it closed the app (#462):
+                        // said in the app's own words instead (NotSaved).
+                        try {
+                            if (download.state == Download.STATE_COMPLETED) {
+                                val updateTime =
+                                    Instant.ofEpochMilli(download.updateTimeMs).atZone(ZoneOffset.UTC).toLocalDateTime()
+                                database.updateDownloadStatus(download.request.id, updateTime)
+                            } else {
+                                database.updateDownloadStatus(download.request.id, null)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            NotSaved.say(context, e)
                         }
                     }
 

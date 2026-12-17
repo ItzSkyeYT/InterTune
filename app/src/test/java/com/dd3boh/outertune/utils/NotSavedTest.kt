@@ -42,4 +42,16 @@ class NotSavedTest {
         val add = dialog.substringAfter("private fun addAndSay(").substringBefore("fun pushToYouTube(")
         assertTrue(Regex("""val written = try \{\s*database\.addSongToPlaylist\(playlist, ids\)\s*\} catch \(e: Exception\) \{\s*NotSaved\.say\(context, e\)""").containsMatchIn(add))
     }
+
+    @Test
+    fun `a download's status write says a full phone rather than closing the app`() {
+        // #462 (17 Dec 2026): SQLiteFullException from updateDownloadStatus in the download listener, thrown in a scope
+        // with no handler, closed the app on a phone whose storage was full.
+        val util = source("playback/DownloadUtil.kt")
+        val write = util.substringAfter("CoroutineScope(Dispatchers.IO).launch {\n                        // A phone with its storage full")
+            .substringBefore("NotSaved.say(context, e)")
+        assertTrue(write, "database.updateDownloadStatus(download.request.id, updateTime)" in write)
+        assertTrue(write, "database.updateDownloadStatus(download.request.id, null)" in write)
+        assertTrue(write, "} catch (e: CancellationException) {\n                            throw e\n                        } catch (e: Exception) {" in write)
+    }
 }
