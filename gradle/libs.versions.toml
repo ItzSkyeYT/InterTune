@@ -25,6 +25,9 @@ error-prone-core = { module = "com.google.errorprone:error_prone_core", version 
 guava = { group = "com.google.guava", name = "guava", version = "33.5.0-android" }
 # A room's QR code (TogetherDialog, RoomScanDialog): ZXing draws and reads it, CameraX shows the camera. No Play services.
 zxing-core = { group = "com.google.zxing", name = "core", version = "3.5.3" }
+# A room's own emojis (RoomReactionRow, his ask of 16 Dec 2026: every emoji to pick from, in place of the keyboard's box):
+# AndroidX's emoji picker, every emoji the phone can draw, by kind, the person's last ones first. No Play services.
+emoji2-emojipicker = { group = "androidx.emoji2", name = "emoji2-emojipicker", version = "1.5.0" }
 camerax-core = { group = "androidx.camera", name = "camera-core", version = "1.5.1" }
 camerax-camera2 = { group = "androidx.camera", name = "camera-camera2", version = "1.5.1" }
 camerax-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version = "1.5.1" }
