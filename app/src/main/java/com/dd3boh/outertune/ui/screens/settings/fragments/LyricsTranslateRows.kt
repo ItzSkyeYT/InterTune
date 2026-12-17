@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -47,11 +48,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.LyricsTranslateAddressKey
+import com.dd3boh.outertune.constants.LyricsTranslateButtonKey
 import com.dd3boh.outertune.constants.LyricsTranslateLanguageKey
 import com.dd3boh.outertune.constants.LyricsTranslateModelKey
 import com.dd3boh.outertune.constants.LyricsTranslateOnKey
 import com.dd3boh.outertune.constants.LyricsTranslateProviderKey
-import com.dd3boh.outertune.constants.LyricsTranslateShownKey
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslate
 import com.dd3boh.outertune.lyrics.translate.LyricsTranslation
 import com.dd3boh.outertune.lyrics.translate.TranslateClient
@@ -60,6 +61,7 @@ import com.dd3boh.outertune.lyrics.translate.TranslateProviders
 import com.dd3boh.outertune.ui.component.ExplainedSwitchPreference
 import com.dd3boh.outertune.ui.component.ListPreference
 import com.dd3boh.outertune.ui.component.PreferenceEntry
+import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.component.rememberAppTranslateLanguage
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import com.dd3boh.outertune.ui.screens.settings.settingRow
@@ -72,10 +74,10 @@ import kotlinx.coroutines.withContext
 /**
  * Translate lyrics in Settings > Lyrics, under Show in Latin letters (Unreleased.LYRICS_TRANSLATE): the switch, off by
  * default, and while it is on, the provider and the language to translate to. Turned on with no key kept, it opens AI
- * provider, and Cancel there leaves it off. Turned on, it turns the lyrics' Translate button on too, so the next lyrics
- * show their translation without a hunt for the button. AI provider stays while a key is kept, the switch off too, so
- * Remove can always take the key off the phone. The rows say whether a key is kept, never the key. The lyrics menu's
- * Settings shows them too, through LyricFormatFrag.
+ * provider, and Cancel there leaves it off. The lyrics get their Translate button only once it's switched on in their
+ * three-dot menu (LyricsTranslateMenuRows, his ask of 17 Dec 2026), so turning this on lights nothing there. AI
+ * provider stays while a key is kept, the switch off too, so Remove can always take the key off the phone. The rows say
+ * whether a key is kept, never the key. The lyrics menu's Settings shows them too, through LyricFormatFrag.
  */
 @Composable
 fun ColumnScope.LyricsTranslateRows() {
@@ -83,18 +85,13 @@ fun ColumnScope.LyricsTranslateRows() {
     val key = remember { LyricsTranslate.key(context) }
     val keySet by key.set.collectAsState()
     val (on, onOnChange) = rememberPreference(LyricsTranslateOnKey, defaultValue = false)
-    val (_, onShownChange) = rememberPreference(LyricsTranslateShownKey, defaultValue = false)
-    val provider by rememberPreference(LyricsTranslateProviderKey, defaultValue = "")
-    val address by rememberPreference(LyricsTranslateAddressKey, defaultValue = "")
     val model by rememberPreference(LyricsTranslateModelKey, defaultValue = "")
-    val (language, onLanguageChange) = rememberPreference(LyricsTranslateLanguageKey, defaultValue = "")
     var asking by rememberSaveable { mutableStateOf(false) }
     // AI provider opened by the switch: it turns the switch on once a key is saved, and Cancel leaves it off.
     var turningOn by rememberSaveable { mutableStateOf(false) }
 
     fun turnOn() {
         onOnChange(true)
-        onShownChange(true)
     }
 
     ExplainedSwitchPreference(
@@ -115,12 +112,8 @@ fun ColumnScope.LyricsTranslateRows() {
         },
     )
     if (on || keySet) {
-        PreferenceEntry(
-            modifier = Modifier.settingRow(R.string.lyrics_translate_provider),
-            title = { Text(stringResource(R.string.lyrics_translate_provider)) },
-            description = if (keySet && model.isNotBlank()) TranslateProviders.line(provider, address, model)
-            else stringResource(R.string.lyrics_translate_not_set),
-            icon = { Icon(Icons.Rounded.Key, null) },
+        LyricsTranslateProviderRow(
+            inSettings = true,
             onClick = {
                 turningOn = false
                 asking = true
@@ -128,20 +121,7 @@ fun ColumnScope.LyricsTranslateRows() {
         )
     }
     if (on) {
-        val appLanguage = rememberAppTranslateLanguage()
-        ListPreference(
-            modifier = Modifier.settingRow(R.string.lyrics_translate_to),
-            title = { Text(stringResource(R.string.lyrics_translate_to)) },
-            icon = { Icon(Icons.Rounded.Language, null) },
-            selectedValue = language,
-            // The app's own language first, then App language's list, each in its own words.
-            values = listOf("") + LyricsTranslation.choices(AppLanguage.TAGS),
-            valueText = { tag ->
-                if (tag.isEmpty()) stringResource(R.string.lyrics_translate_like_app, AppLanguage.nameOf(appLanguage))
-                else AppLanguage.nameOf(tag)
-            },
-            onValueSelected = onLanguageChange,
-        )
+        LyricsTranslateLanguageRow(inSettings = true)
     }
 
     if (asking) {
@@ -153,6 +133,71 @@ fun ColumnScope.LyricsTranslateRows() {
             onSaved = { if (turningOn) turnOn() },
         )
     }
+}
+
+/**
+ * Translate lyrics in the lyrics' three-dot menu, under its entries (LyricsMenu, only while the switch in Settings is
+ * on), as on the mock he picked on 17 Dec 2026 ("Build it like that"): under a thin line, as the menu's own Hidden
+ * heading has one, Translate button, which puts the Translate button on the lyrics (off by default: they have none
+ * until it's switched on here), then Settings' own Translate to and AI provider rows, the language first: it's the one
+ * changed between songs. [onProvider] opens AI provider, which the menu shows.
+ */
+@Composable
+fun LyricsTranslateMenuRows(onProvider: () -> Unit) {
+    val (button, onButtonChange) = rememberPreference(LyricsTranslateButtonKey, defaultValue = false)
+    Column {
+        HorizontalDivider(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp))
+        SwitchPreference(
+            title = { Text(stringResource(R.string.lyrics_translate_button)) },
+            icon = { Icon(Icons.Rounded.Translate, null) },
+            checked = button,
+            onCheckedChange = onButtonChange,
+        )
+        LyricsTranslateLanguageRow(inSettings = false)
+        LyricsTranslateProviderRow(inSettings = false, onClick = onProvider)
+    }
+}
+
+/**
+ * AI provider's row: the provider and the model, or Not set while no key or model is kept. [onClick] opens AI provider.
+ * [inSettings]: Settings' own row, marked for its search and tours (settingRow); the lyrics menu's is not.
+ */
+@Composable
+private fun LyricsTranslateProviderRow(inSettings: Boolean, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val key = remember { LyricsTranslate.key(context) }
+    val keySet by key.set.collectAsState()
+    val provider by rememberPreference(LyricsTranslateProviderKey, defaultValue = "")
+    val address by rememberPreference(LyricsTranslateAddressKey, defaultValue = "")
+    val model by rememberPreference(LyricsTranslateModelKey, defaultValue = "")
+    PreferenceEntry(
+        modifier = if (inSettings) Modifier.settingRow(R.string.lyrics_translate_provider) else Modifier,
+        title = { Text(stringResource(R.string.lyrics_translate_provider)) },
+        description = if (keySet && model.isNotBlank()) TranslateProviders.line(provider, address, model)
+        else stringResource(R.string.lyrics_translate_not_set),
+        icon = { Icon(Icons.Rounded.Key, null) },
+        onClick = onClick,
+    )
+}
+
+/** Translate to's row: the language, the app's own by default, picked from App language's list. [inSettings] as above. */
+@Composable
+private fun LyricsTranslateLanguageRow(inSettings: Boolean) {
+    val (language, onLanguageChange) = rememberPreference(LyricsTranslateLanguageKey, defaultValue = "")
+    val appLanguage = rememberAppTranslateLanguage()
+    ListPreference(
+        modifier = if (inSettings) Modifier.settingRow(R.string.lyrics_translate_to) else Modifier,
+        title = { Text(stringResource(R.string.lyrics_translate_to)) },
+        icon = { Icon(Icons.Rounded.Language, null) },
+        selectedValue = language,
+        // The app's own language first, then App language's list, each in its own words.
+        values = listOf("") + LyricsTranslation.choices(AppLanguage.TAGS),
+        valueText = { tag ->
+            if (tag.isEmpty()) stringResource(R.string.lyrics_translate_like_app, AppLanguage.nameOf(appLanguage))
+            else AppLanguage.nameOf(tag)
+        },
+        onValueSelected = onLanguageChange,
+    )
 }
 
 /**

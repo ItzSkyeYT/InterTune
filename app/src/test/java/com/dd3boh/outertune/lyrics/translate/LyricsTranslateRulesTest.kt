@@ -45,7 +45,9 @@ class LyricsTranslateRulesTest {
     fun `everything new is behind the flag, read first where the lyrics, their menu and Settings meet it`() {
         assertWritten("ui/component/Lyrics.kt", "val translation = if (Unreleased.LYRICS_TRANSLATE) rememberLyricsTranslation(lyricsModel, mediaMetadata) else null")
         assertWritten("ui/screens/settings/fragments/LyricFrag.kt", "if (Unreleased.LYRICS_TRANSLATE) {")
-        assertWritten("ui/menu/LyricsMenu.kt", "if (Unreleased.LYRICS_TRANSLATE && onTranslateAgain != null) GridMenuItem(")
+        assertWritten("ui/menu/LyricsMenu.kt", "if (Unreleased.LYRICS_TRANSLATE && onTranslateAgain != null && translateButton) GridMenuItem(")
+        // The menu's rows (Translate button, Translate to, AI provider) too: LyricsTranslateMenuTest.
+        assertWritten("ui/menu/LyricsMenu.kt", "footer = if (Unreleased.LYRICS_TRANSLATE && translateOn) {")
         val index = codeAt("ui/screens/settings/SettingsIndex.kt").lines().filter { "R.string.lyrics_translate" in it }
         assertEquals(3, index.size)
         for (line in index) assertTrue(line, line.trim().endsWith("there = Unreleased.LYRICS_TRANSLATE),"))
@@ -163,8 +165,8 @@ class LyricsTranslateRulesTest {
             .map { it.groupValues[2] }.toSet()
         assertEquals(
             setOf(
-                "lyricsTranslate", "lyricsTranslateShown", "lyricsTranslateProvider", "lyricsTranslateAddress",
-                "lyricsTranslateModel", "lyricsTranslateLanguage",
+                "lyricsTranslate", "lyricsTranslateButton", "lyricsTranslateShown", "lyricsTranslateProvider",
+                "lyricsTranslateAddress", "lyricsTranslateModel", "lyricsTranslateLanguage",
             ),
             keys,
         )
@@ -194,7 +196,7 @@ class LyricsTranslateRulesTest {
                 .associate { it.groupValues[1] to (it.groupValues[3] to ("translatable=\"false\"" in it.groupValues[2])) }
         val english = texts("values")
         val french = texts("values-fr")
-        assertEquals(37, english.size)
+        assertEquals(38, english.size)
         assertEquals(english.keys, french.keys)
         for ((name, text) in english + french.mapKeys { "fr:" + it.key }) {
             assertTrue("$name is open to translators", text.second)

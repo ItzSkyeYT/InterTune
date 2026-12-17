@@ -97,12 +97,16 @@ private val GridMenuItemGap = 6.dp
  * minus, a tap moves it under Hidden with a plus, a tap there brings it back, and Done ends it. Each
  * change is kept at once (MenuHiddenEntriesKey), for every menu of the same kind. Under a trimmed menu a
  * line says how many entries it hides, with Edit, so nothing ever just goes missing.
+ *
+ * A [footer] is laid out under all that, the menu's whole width, and never while the menu is edited: a menu's own
+ * settings, as the lyrics menu's Translate rows (LyricsTranslateMenuRows).
  */
 @Composable
 fun GridMenu(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     kind: MenuKind? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     if (kind == null || !Unreleased.MENU_CHOICES) {
@@ -110,7 +114,7 @@ fun GridMenu(
             columns = GridCells.Adaptive(minSize = 120.dp),
             modifier = modifier,
             contentPadding = contentPadding,
-            content = content
+            content = { content(); footerRow(footer) },
         )
         return
     }
@@ -162,6 +166,15 @@ fun GridMenu(
                 HiddenCountRow(count) { editing = true }
             }
         }
+        if (!editing) footerRow(footer)
+    }
+}
+
+/** A menu's [GridMenu] footer, the grid's whole width, as its line of hidden entries is. */
+private fun LazyGridScope.footerRow(footer: (@Composable () -> Unit)?) {
+    if (footer == null) return
+    item(key = "menu:footer", span = { GridItemSpan(maxLineSpan) }, contentType = "menu:footer") {
+        footer()
     }
 }
 

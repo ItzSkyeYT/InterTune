@@ -3709,6 +3709,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lyrics_translate_cant_keep" translatable="false">This phone can\'t keep the key safe, so it wasn\'t saved.</string>
     <string name="lyrics_translation" translatable="false">Translation</string>
     <string name="lyrics_translate_again" translatable="false">Translate again</string>
+    <string name="lyrics_translate_button" translatable="false">Translate button</string>
     <string name="lyrics_translate_err_key_title" translatable="false">Your key didn\'t work</string>
     <string name="lyrics_translate_err_key_body" translatable="false">Your provider turned it down. Paste it again or make a new one.</string>
     <string name="lyrics_translate_err_setup_title" translatable="false">This model didn\'t work</string>

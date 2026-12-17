@@ -364,14 +364,16 @@ val LyricLatinKey = booleanPreferencesKey("lyricLatin")
 
 /**
  * Translate lyrics (Unreleased.LYRICS_TRANSLATE): its switch in Settings > Lyrics, off by default; whether the lyrics
- * show their translation (their Translate button, which stays on from song to song); the AI provider, a preset's id
- * or "other" (TranslateProviders); Other's address; the model; and the language to translate to, a tag of App
- * language's list, or empty for the app's own. Read only with the flag on.
+ * have their Translate button, switched on from their three-dot menu (Translate button, off by default: his ask of
+ * 17 Dec 2026); whether they show their translation (the button lit, which stays on from song to song); the AI
+ * provider, a preset's id or "other" (TranslateProviders); Other's address; the model; and the language to translate
+ * to, a tag of App language's list, or empty for the app's own. Read only with the flag on.
  *
  * The provider's key is never one of these: the settings go into the app's backups, so it is sealed in a file of its
  * own in the no-backup folder (lyrics/translate/TranslateKey).
  */
 val LyricsTranslateOnKey = booleanPreferencesKey("lyricsTranslate")
+val LyricsTranslateButtonKey = booleanPreferencesKey("lyricsTranslateButton")
 val LyricsTranslateShownKey = booleanPreferencesKey("lyricsTranslateShown")
 val LyricsTranslateProviderKey = stringPreferencesKey("lyricsTranslateProvider")
 val LyricsTranslateAddressKey = stringPreferencesKey("lyricsTranslateAddress")

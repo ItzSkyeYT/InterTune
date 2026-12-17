@@ -1217,17 +1217,19 @@ object Unreleased {
     /**
      * Lyrics translated by an AI with the listener's own key (Ti-Die's #177, his yes of 14 Nov 2026; Zahir's request of
      * 7 Dec 2026 on Discord). Translate lyrics in Settings > Lyrics, off by default, takes an OpenAI-compatible provider
-     * (a preset or an address), a key and a model, and a language, the app's by default (LyricsTranslateRows). A
-     * Translate button left of the lyrics' close and menu buttons then shows each line's translation under it, asked
-     * once per lyrics and language and kept on the phone (lyrics/translate, LyricsTranslateView). The key is sealed by
-     * the phone's keystore in a file of its own, out of the settings, backups and transfers, never logged or shown.
-     * Nothing is sent without the switch, a key, a connection and the lyrics on screen for a moment, one request at a
-     * time (TranslateAsking); a failure is said over the lyrics with Retry.
+     * (a preset or an address), a key and a model, and a language, the app's by default (LyricsTranslateRows). The
+     * lyrics' three-dot menu then has Translate button, off by default, over the same Translate to and AI provider
+     * rows (his ask of 17 Dec 2026). Switched on there, a Translate button left of the lyrics' close and menu buttons
+     * shows each line's translation under it, asked once per lyrics and language and kept on the phone
+     * (lyrics/translate, LyricsTranslateView). The key is sealed by the phone's keystore in a file of its own, out of
+     * the settings, backups and transfers, never logged or shown. Nothing is sent without the switch, the Translate
+     * button lit, a key, a connection and the lyrics on screen for a moment, one request at a time (TranslateAsking);
+     * a failure is said over the lyrics with Retry.
      *
      * Without the flag: no row, no button, no menu entry, no request, no file. To drop it: delete lyrics/translate,
-     * LyricsTranslateRows.kt and LyricsTranslateView.kt, its lines in Lyrics.kt, LyricsMenu.kt, LyricFrag.kt (the
-     * rows, and Show in Latin letters' icon) and SettingsIndex.kt, its keys in PreferenceKeys.kt, its texts and this
-     * flag.
+     * LyricsTranslateRows.kt and LyricsTranslateView.kt, its lines in Lyrics.kt, LyricsMenu.kt (Translate again, and
+     * the rows under the entries), LyricFrag.kt (the rows, and Show in Latin letters' icon) and SettingsIndex.kt, its
+     * keys in PreferenceKeys.kt, its texts and this flag.
      *
      * Debug builds only, kept out of the previews that testers get.
      */

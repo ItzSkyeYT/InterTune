@@ -57,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.LyricsTranslateAddressKey
+import com.dd3boh.outertune.constants.LyricsTranslateButtonKey
 import com.dd3boh.outertune.constants.LyricsTranslateLanguageKey
 import com.dd3boh.outertune.constants.LyricsTranslateModelKey
 import com.dd3boh.outertune.constants.LyricsTranslateOnKey
@@ -97,8 +98,10 @@ internal class LyricsTranslationNow(
 )
 
 /**
- * Translate lyrics for [lyrics], the lyrics on screen, of [song]: null while the switch is off or no key is kept, so
- * the view has no button and nothing is asked, and on "Lyrics not found", which has nothing to translate.
+ * Translate lyrics for [lyrics], the lyrics on screen, of [song]: null while the switch in Settings is off, while
+ * Translate button is off in the lyrics' menu (off by default: the button is there only once it's switched on there),
+ * or while no key is kept, so the view has no button and nothing is asked; and on "Lyrics not found", which has nothing
+ * to translate.
  *
  * The provider is asked only while the lyrics are seen: the player open, and the app in front. The view is composed
  * only while the player is open (BottomSheet draws its content only then), and it stays composed in the background,
@@ -109,6 +112,7 @@ internal class LyricsTranslationNow(
 internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetadata?): LyricsTranslationNow? {
     val context = LocalContext.current
     val on by rememberPreference(LyricsTranslateOnKey, false)
+    val button by rememberPreference(LyricsTranslateButtonKey, false)
     val (shown, onShownChange) = rememberPreference(LyricsTranslateShownKey, false)
     val provider by rememberPreference(LyricsTranslateProviderKey, "")
     val otherAddress by rememberPreference(LyricsTranslateAddressKey, "")
@@ -140,7 +144,7 @@ internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetad
     // A Save in AI provider starts it again, so the request goes with the model just saved and not the one before it,
     // whose setting can come a moment after the Save.
     val seenSince = remember(sung, seen, setup) { SystemClock.elapsedRealtime() }
-    val ready = on && keySet && setup.usable
+    val ready = on && button && keySet && setup.usable
     val retries = translating.retries
     LaunchedEffect(sung, ready, shown, setup, seen, online, retries) {
         if (!ready) {
@@ -161,7 +165,7 @@ internal fun rememberLyricsTranslation(lyrics: SemanticLyrics?, song: MediaMetad
         fade.animateTo(1f, tween(FADE_MS))
     }
 
-    if (!on || !keySet || (lyrics != null && isNoLyrics(lyrics))) return null
+    if (!on || !button || !keySet || (lyrics != null && isNoLyrics(lyrics))) return null
     val these = remember(sung, setup.language) { LyricsTranslation.cacheKey(LyricsTranslation.linesToAsk(sung), setup.language) }
     // What the translation says is about the lyrics on screen alone: a request or a failure of the song before is not
     // shown over the next one's lines.
