@@ -23,6 +23,7 @@ import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.FormatEntity
 import com.dd3boh.outertune.db.entities.GenreEntity
+import com.dd3boh.outertune.db.entities.LibrarySearchHistory
 import com.dd3boh.outertune.db.entities.LyricsEntity
 import com.dd3boh.outertune.db.entities.QueueEntity
 import com.dd3boh.outertune.db.entities.QueueSongMap
@@ -113,8 +114,32 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")
     fun searchHistory(query: String = ""): Flow<List<SearchHistory>>
 
-    @Query("DELETE FROM search_history")
-    fun clearSearchHistory()
+    @Query(SearchHistorySql.CLEAR_ONLINE_HISTORY)
+    fun clearOnlineSearchHistory()
+
+    /** The library search's own history, the newest search first: see LibrarySearchHistory. */
+    @Query(SearchHistorySql.LIBRARY_HISTORY)
+    fun librarySearchHistory(): Flow<List<LibrarySearchHistory>>
+
+    @Query(SearchHistorySql.FORGET_LIBRARY_WORDS)
+    fun forgetLibrarySearch(query: String)
+
+    /** A library search's words at the top of its history, once whatever their case: see SearchHistorySql. */
+    @Transaction
+    fun keepLibrarySearch(query: String) {
+        forgetLibrarySearch(query)
+        insert(LibrarySearchHistory(query = query))
+    }
+
+    @Query(SearchHistorySql.CLEAR_LIBRARY_HISTORY)
+    fun clearLibrarySearchHistory()
+
+    /** Clear search history, in Settings: both searches' histories, YouTube Music's and the library's. */
+    @Transaction
+    fun clearSearchHistory() {
+        clearOnlineSearchHistory()
+        clearLibrarySearchHistory()
+    }
 
     @Query(RelatedSql.HAS_YOUTUBE_RELATED)
     fun hasRelatedSongs(songId: String): Boolean
@@ -204,6 +229,9 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(searchHistory: SearchHistory)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insert(searchHistory: LibrarySearchHistory)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: Event): Long
@@ -516,6 +544,9 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
 
     @Delete
     fun delete(searchHistory: SearchHistory)
+
+    @Delete
+    fun delete(searchHistory: LibrarySearchHistory)
 
     @Delete
     fun delete(event: Event)
