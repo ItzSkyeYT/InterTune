@@ -12,11 +12,13 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Keep rooms in my history (his ask of 16 Dec 2026), read from the source: off, a room's play is kept nowhere, wherever
- * Pause listen history is read.
+ * Keep rooms in my history and the room's moves (his asks of 16 Dec 2026), read from the source: off, a room's play is kept
+ * nowhere, wherever Pause listen history is read; and every seek by which a room moves this phone to another song is told to
+ * the player first, so the song it leaves is not this phone's skip (RoomMoves).
  */
 class RoomPlaysWiringTest {
     private val service = File("src/main/java/com/dd3boh/outertune/playback/MusicService.kt").readText()
+    private val session = File("src/main/java/com/dd3boh/outertune/together/TogetherSession.kt").readText()
 
     @Test
     fun `off, a room's play is kept nowhere, as under Pause listen history`() {
@@ -27,5 +29,13 @@ class RoomPlaysWiringTest {
         assertTrue("roomOff = together.value != null && !countRoomPlays," in service)
         // Every place the pause is read as it is needed also reads the room's switch: the three above.
         assertEquals(3, Regex("PauseListenHistoryKey, false\\)").findAll(service).count())
+    }
+
+    @Test
+    fun `every seek of the room's to a song is told to the player first`() {
+        val seeks = Regex("player\\.seekTo\\(index").findAll(session).count()
+        assertEquals(seeks, Regex("service\\.roomMoves\\(index\\)").findAll(session).count())
+        assertTrue("val left = RoomMoves.reasonFor(reason, roomMovedAt, SystemClock.elapsedRealtime())" in service)
+        assertTrue("plays.transition(left, id, info)" in service)
     }
 }

@@ -10,6 +10,7 @@
 package com.dd3boh.outertune.playback
 
 import com.dd3boh.outertune.constants.CountRoomPlaysKey
+import com.dd3boh.outertune.together.RoomMoves
 import kotlin.math.abs
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1121,6 +1122,17 @@ class MusicService : MediaLibraryService(),
 
     /** Keep rooms in my history (CountRoomPlaysKey): off, a play in a listening room is kept nowhere. */
     @Volatile private var countRoomPlays = true
+
+    /** When a listening room last moved this phone to another song (roomMoves), by SystemClock.elapsedRealtime; 0: never. */
+    @Volatile private var roomMovedAt = 0L
+
+    /**
+     * The room is about to move this phone to the song at [toIndex] (TogetherSession, following the room): the song it
+     * leaves is not this phone's skip (RoomMoves). Main thread.
+     */
+    fun roomMoves(toIndex: Int) {
+        if (toIndex != activePlayer.currentMediaItemIndex) roomMovedAt = SystemClock.elapsedRealtime()
+    }
     /** Similar songs come from Both or Last.fm only, so a song played is asked about on Last.fm too. */
     @Volatile private var asksLastFm = false
     @Volatile private var autoLoadMore = true
@@ -8122,9 +8134,11 @@ class MusicService : MediaLibraryService(),
      * played sixth in a radio queue is not weighed like one the listener chose.
      */
     private fun noteTransition(mediaItem: MediaItem?, reason: Int) {
-        val (id, info) = startOf(mediaItem, reason) ?: run { plays.transition(reason, null, null); return }
+        // A song the room moved this phone off is not its skip (RoomMoves).
+        val left = RoomMoves.reasonFor(reason, roomMovedAt, SystemClock.elapsedRealtime())
+        val (id, info) = startOf(mediaItem, reason) ?: run { plays.transition(left, null, null); return }
         // The play in progress was left for this reason, and this one begins.
-        plays.transition(reason, id, info)
+        plays.transition(left, id, info)
         if (!volumeReceiverRegistered) registerVolumeReceiver()
         // A loaded item is not a listen: the queue restored at launch sits here unplayed. The row
         // opens when sound starts, which is now if playback carried straight over, and otherwise
