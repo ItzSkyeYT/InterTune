@@ -148,7 +148,7 @@ class DiscordAccount internal constructor(
     fun refusedByDiscord() {
         if (_state.value !is DiscordSignIn.SignedIn) return
         _state.value = DiscordSignIn.RefusedByDiscord
-        Log.i(TAG, "Discord ended the sign-in")
+        Log.w(TAG, "Discord ended the sign-in")
         // A file that can't be written (a full phone) must not take the app down: the card says it all the same.
         scope.launch { runCatching { vault.markRefused() } }
     }

@@ -148,7 +148,10 @@ internal class PresenceDriver(
                 DiscordGateway.Heard.Opened -> act(machine.opened())
                 is DiscordGateway.Heard.Message -> act(machine.heard(heard.message, now))
                 is DiscordGateway.Heard.Closed -> {
-                    Log.i(TAG, "Discord's line closed: ${heard.code ?: "dropped"}")
+                    // Closed by Discord with a code: a warning, which a phone that hides an app's info lines keeps (his
+                    // S25U, 17 Dec 2026: a line that died could not be read back), and so does Report a problem.
+                    val code = heard.code
+                    if (code != null) Log.w(TAG, "Discord's line closed: $code") else Log.i(TAG, "Discord's line closed: dropped")
                     act(machine.closed(heard.code, now))
                 }
             }
