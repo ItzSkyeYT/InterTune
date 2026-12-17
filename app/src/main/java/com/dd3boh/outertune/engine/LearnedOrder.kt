@@ -113,6 +113,8 @@ object LearnedOrder {
             if (l.sessionId == session && input.now - l.endedAt <= p.sessionGapMs) { excluded += groups.groupOf(l.songId); continue }
             if (l.startedAt >= justPlayedCut && Signals.engagement(l, input.songs[l.songId]?.likedAt, p) >= p.justPlayedEngagement) excluded += groups.groupOf(l.songId)
         }
+        // Passed over on three visits since it was last played: it sits this build out, so the row moves on (Rotation).
+        val sittingOut = Rotation.sittingOut(input.seen, input.listens.map { it.songId to it.startedAt }, groups::groupOf, input.now)
         val features = RankFeatures(ri)
         val since = HashMap<String, Int>()
         for ((d, l) in ri.played.asReversed().withIndex()) if (l.songId !in since) since[l.songId] = d
@@ -122,7 +124,7 @@ object LearnedOrder {
         fun latestOf(e: Pooled): String? = e.places.filter { it.origin in RELATED && it.via != null && it.via in since }.minByOrNull { since.getValue(it.via!!) }?.via
         for (e in pool.all) {
             val g = groups.groupOf(e.songId)
-            if (g in excluded) continue
+            if (g in excluded || g in sittingOut) continue
             val new = g !in heardWellGroups
             if (!new && e.songId !in heardWell) continue   // another version of a song heard: neither kind
             ids += e.songId; rows += if (sparse) features.prefilterRow(e, new) else features.of(e, new); isNew += new
