@@ -8683,8 +8683,11 @@ class MusicService : MediaLibraryService(),
             val playRatio =
                 if (durationSec > 0) playbackStats.totalPlayTimeMs.toFloat() / (durationSec * 1000) else -1f
             Log.d(TAG, "Playback ratio: $playRatio Min threshold: $minPlaybackDur (duration ${durationSec}s)")
-            // Keep rooms in my history off: a play in a room is kept nowhere, as under Pause listen history.
-            val historyPaused = dataStore.get(PauseListenHistoryKey, false) || plays.oldest(mediaItem.mediaId)?.roomOff == true
+            // Keep rooms in my history off: a play in a room is kept nowhere, as under Pause listen history. Media3 reports a
+            // play twice now and then (17 Dec 2026, in three walks of three): the second report finds no play left in the
+            // book and is judged by the room as it is now, or it wrote a whole row, and counted, a scrobble.
+            val roomOff = plays.oldest(mediaItem.mediaId)?.roomOff ?: (together.value != null && !countRoomPlays)
+            val historyPaused = dataStore.get(PauseListenHistoryKey, false) || roomOff
             val counted = playRatio >= minPlaybackDur
             var listenId = 0L
             // How this play ended, once its row is written: its own, never another play's.
