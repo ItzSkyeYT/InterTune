@@ -230,6 +230,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` Smart Shuffle: a third step of the shuffle button mixes songs that fit into a playlist's or album's queue, marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
 `[~]` ListenBrainz's playlists made for you on Home, and its picks in Discover\
+`[~]` Your ListenBrainz plays in your history: a switch brings in what your other apps and devices send there, each play once, and a Last.fm history comes in through ListenBrainz\
 `[ ]` The player's background on one full-screen page, every style and its settings together\
 `[~]` Hide the status bar while the player is open, a switch in Look and feel\
 `[~]` Search your library for the music files on your phone only, and search your library when YouTube can't be reached\
@@ -265,7 +266,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` A thumbs down that YouTube Music hears too, then a Dislike button in the notification ([#171](https://github.com/ItzSkyeYT/InterTune/issues/171))\
 `[x]` NetEase Cloud Music as a lyrics source, for more word by word lyrics\
 `[x]` Lock a room so no one new can join, even with the code\
-`[~]` Emoji reactions in a room\
+`[~]` Emoji reactions in a room, any emoji you pick from the full list\
+`[~]` A switch to keep rooms out of your history, stats and Recap, and the host's skips never counted as yours\
 `[~]` Lyrics translated by AI with your own key, if you turn it on ([#177](https://github.com/ItzSkyeYT/InterTune/issues/177))\
 `[ ]` A page with every poll, to see or change what you answered\
 `[ ]` Music to a speaker of your choice while a call stays on the phone ([#117](https://github.com/ItzSkyeYT/InterTune/issues/117))\
