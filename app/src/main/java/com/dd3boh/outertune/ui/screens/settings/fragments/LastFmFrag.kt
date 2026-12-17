@@ -110,6 +110,7 @@ fun ColumnScope.LastFmFrag(navController: NavController) {
         )
         // His choice of 16 Dec 2026: a Last.fm history comes in through ListenBrainz, every Last.fm read needing Pro for the key.
         PreferenceEntry(
+            modifier = Modifier.settingRow(R.string.lastfm_history_through_listenbrainz),
             title = { Text(stringResource(R.string.lastfm_history_through_listenbrainz)) },
             description = stringResource(R.string.lastfm_history_through_listenbrainz_description),
             icon = { Icon(Icons.Rounded.History, null) },

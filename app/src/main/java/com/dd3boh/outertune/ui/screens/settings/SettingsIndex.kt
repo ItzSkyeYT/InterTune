@@ -86,8 +86,10 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.use_login_for_browse, R.string.use_login_for_browse_desc),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.lastfm_connect, R.string.lastfm_connect_description, under = R.string.lastfm_scrobble, words = listOf(R.string.search_words_lastfm)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.lastfm_scrobble, under = R.string.lastfm_connect, words = listOf(R.string.search_words_lastfm)),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.lastfm_history_through_listenbrainz, R.string.lastfm_history_through_listenbrainz_description, under = R.string.lastfm_connect, words = listOf(R.string.search_words_lastfm)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.listenbrainz_connect, R.string.listenbrainz_connect_description, under = R.string.listenbrainz_scrobble, words = listOf(R.string.search_words_listenbrainz), there = Unreleased.LISTENBRAINZ),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.listenbrainz_scrobble, under = R.string.listenbrainz_connect, words = listOf(R.string.search_words_listenbrainz), there = Unreleased.LISTENBRAINZ),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.listenbrainz_bring_plays, under = R.string.listenbrainz_connect, words = listOf(R.string.search_words_listenbrainz), there = Unreleased.LISTENBRAINZ),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_way_app, R.string.discord_way_app_description, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_way_account, R.string.discord_risk, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
@@ -235,6 +237,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // Listen together, where rooms are offered
     SettingEntry("settings/together", R.string.together_everyone_controls, R.string.together_everyone_controls_explain, there = togetherAvailable),
     SettingEntry("settings/together", R.string.together_name_setting, there = togetherAvailable),
+    SettingEntry("settings/together", R.string.together_keep_in_history, R.string.together_keep_in_history_explain, there = togetherAvailable),
     SettingEntry("settings/together", R.string.together_tour_entry, there = togetherAvailable),
 
     // Storage and downloads
