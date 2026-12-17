@@ -288,6 +288,14 @@ private class SignedInRun(
         }
     }
 
+    override fun cachedArt(name: String): String? = covers.art(name)
+
+    override fun askArt() {
+        scope.launch(Dispatchers.IO) {
+            if (covers.fetchArt()) inputs.trySend(Input.Cover)
+        }
+    }
+
     override fun refused() = account.refusedByDiscord()
 
     override fun notKept() = account.notKept()

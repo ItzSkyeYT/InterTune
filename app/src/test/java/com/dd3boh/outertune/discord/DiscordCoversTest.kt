@@ -15,6 +15,7 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -163,5 +164,51 @@ class DiscordCoversTest {
         for (address in addresses) covers.fetch(address, "T0K3N")
         assertNull("the oldest was kept", covers.cached(addresses.first()))
         assertTrue(covers.cached(addresses.last()) != null)
+    }
+
+    private val artList = """[{"id":"1001","type":1,"name":"intertune"},{"id":"1002","type":1,"name":"paused"}]"""
+
+    @Test
+    fun `the application's pictures are known by Discord's numbers, asked once of the list anyone may read, with no sign-in`() {
+        val discord = FakeDiscord { reply(it, 200, artList) }
+        val covers = DiscordCovers(OkHttpClient.Builder().addInterceptor(discord).build(), applicationId = "123", clock = { 0L })
+        assertNull("nothing before the list came", covers.art(DiscordApp.PAUSED_ASSET))
+        assertTrue(covers.fetchArt())
+        assertEquals(listOf("1001", "1002"), listOf(covers.art(DiscordApp.LOGO_ASSET), covers.art(DiscordApp.PAUSED_ASSET)))
+        assertNull(covers.art("something else"))
+        val asked = discord.asked.single()
+        assertEquals("GET", asked.method)
+        assertEquals("https://discord.com/api/v9/oauth2/applications/123/assets", asked.url.toString())
+        assertNull("no sign-in goes with it", asked.header("Authorization"))
+        assertTrue("known: never asked again", covers.fetchArt())
+        assertEquals(1, discord.asked.size)
+        // An entry without a name or with a number that isn't one is left out.
+        assertEquals(mapOf("b" to "7"), DiscordCovers.artOf("""[{"id":"x1","name":"a"},{"id":"5","name":" "},{"id":"7","name":"b"},3]"""))
+        assertNull(DiscordCovers.artOf("""{"message":"Unknown Application"}"""))
+    }
+
+    @Test
+    fun `an odd or refused answer for the pictures is waited out, and without the application nothing is asked`() {
+        val discord = FakeDiscord { reply(it, 200, """{"message":"Unknown Application"}""") }
+        var now = 0L
+        val covers = DiscordCovers(OkHttpClient.Builder().addInterceptor(discord).build(), applicationId = "123", clock = { now })
+        assertFalse(covers.fetchArt())
+        assertFalse("asked again only after half an hour", covers.fetchArt())
+        assertEquals(1, discord.asked.size)
+        now += DiscordCovers.REFUSED_WAIT_MS
+        discord.answer = { reply(it, 429, "{}", "Retry-After" to "2") }
+        assertFalse(covers.fetchArt())
+        assertEquals(2, discord.asked.size)
+        now += 1_999
+        assertFalse(covers.fetchArt())
+        assertEquals("waits as long as Discord says", 2, discord.asked.size)
+        now += 1
+        discord.answer = { reply(it, 200, artList) }
+        assertTrue(covers.fetchArt())
+        assertEquals("1002", covers.art(DiscordApp.PAUSED_ASSET))
+
+        val none = FakeDiscord { reply(it, 200, artList) }
+        assertFalse(DiscordCovers(OkHttpClient.Builder().addInterceptor(none).build(), applicationId = "", clock = { 0L }).fetchArt())
+        assertTrue(none.asked.isEmpty())
     }
 }

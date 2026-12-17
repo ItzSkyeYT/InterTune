@@ -31,6 +31,8 @@ import java.io.IOException
  *
  * The last [KEPT] keys are kept, and an address that has its key is never asked for again. Discord saying "too many"
  * (429) is waited out for as long as it says (Retry-After); any other refusal (4xx) stops the asking for half an hour.
+ *
+ * The application's own pictures (its logo, the pause sign) go by the numbers Discord gives them in its list ([art]).
  */
 class DiscordCovers(
     private val http: Call.Factory,
@@ -43,6 +45,11 @@ class DiscordCovers(
     }
     private val asking = HashSet<String>()
     private var notBefore = Long.MIN_VALUE
+
+    /** The application's art assets by name, each the number Discord serves it by: none until its list has come. */
+    private var art: Map<String, String>? = null
+    private var artAsking = false
+    private var artNotBefore = Long.MIN_VALUE
 
     /** Whether covers can be had at all: not until InterTune's application exists. */
     val enabled: Boolean get() = applicationId.isNotEmpty()
@@ -94,6 +101,62 @@ class DiscordCovers(
         synchronized(this) { notBefore = clock() + ms }
     }
 
+    /**
+     * The number Discord serves the application's art asset [name] (DiscordApp.LOGO_ASSET, DiscordApp.PAUSED_ASSET) by,
+     * once its list has come; null before. A presence sent on the sign-in's line names a picture by that number: Discord's
+     * app loads app-assets/{application}/{what the presence names}.png, and under a name there is nothing (17 Dec 2026, his
+     * profile: the pause sign an empty circle; Discord answered 404 by name, 200 by number).
+     */
+    @Synchronized
+    fun art(name: String): String? = art?.get(name)
+
+    /**
+     * Asks Discord for the application's art list (GET oauth2/applications/{id}/assets, the list Discord's own app reads,
+     * open to anyone, so no sign-in goes with it): true once it has come. A 429 is waited out as for covers, and any other
+     * refusal for half an hour. Blocking: off the main thread.
+     */
+    fun fetchArt(): Boolean {
+        if (!enabled) return false
+        synchronized(this) {
+            if (art != null) return true
+            if (clock() < artNotBefore || artAsking) return false
+            artAsking = true
+        }
+        try {
+            val address = "${DiscordApp.API}/oauth2/applications/$applicationId/assets"
+            if (!DiscordApp.isApi(address)) return false
+            val request = Request.Builder()
+                .url(address)
+                .header("User-Agent", DiscordApp.USER_AGENT)
+                .get()
+                .build()
+            http.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val list = artOf(response.body?.string())
+                    if (list == null) {
+                        artWaitFor(REFUSED_WAIT_MS)
+                        return false
+                    }
+                    synchronized(this) { art = list }
+                    return true
+                }
+                when (response.code) {
+                    429 -> artWaitFor(retryAfterMs(response))
+                    in 400..499 -> artWaitFor(REFUSED_WAIT_MS)
+                }
+                return false
+            }
+        } catch (e: IOException) {
+            return false
+        } finally {
+            synchronized(this) { artAsking = false }
+        }
+    }
+
+    private fun artWaitFor(ms: Long) {
+        synchronized(this) { artNotBefore = clock() + ms }
+    }
+
     companion object {
         const val KEPT = 128
         const val REFUSED_WAIT_MS = 30L * 60 * 1000
@@ -121,6 +184,19 @@ class DiscordCovers(
             val item = objects.firstOrNull { (it["url"] as? JsonPrimitive)?.content == cover } ?: objects.singleOrNull()
             val path = (item?.get("external_asset_path") as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
             path?.takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }?.let { "mp:$it" }?.takeIf { it.length <= PresencePlan.IMAGE_KEY_MAX }
+        }.getOrNull()
+
+        /**
+         * The art assets in Discord's list of an application's, each name with its number. Null for an answer that is no
+         * such list; an entry without a name or a number of digits is left out.
+         */
+        internal fun artOf(answer: String?): Map<String, String>? = runCatching {
+            val items = Json.parseToJsonElement(answer ?: return null) as? JsonArray ?: return null
+            items.mapNotNull { it as? JsonObject }.mapNotNull { item ->
+                val name = (item["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                val number = (item["id"] as? JsonPrimitive)?.content?.trim()
+                if (name.isNullOrEmpty() || number.isNullOrEmpty() || !number.all(Char::isDigit)) null else name to number
+            }.toMap()
         }.getOrNull()
     }
 }

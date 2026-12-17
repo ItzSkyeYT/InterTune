@@ -70,6 +70,8 @@ class BothWaysTest {
 
         override fun cachedCover(url: String): String? = null
         override fun askCover(url: String, token: String) = Unit
+        override fun cachedArt(name: String): String? = name
+        override fun askArt() = Unit
         override fun refused() = Unit
         override fun notKept() = Unit
     }
