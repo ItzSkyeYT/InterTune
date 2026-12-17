@@ -115,7 +115,7 @@ object YTPlayerUtils {
 
     private val poTokenGenerator = PoTokenGenerator()
 
-    /** For work a song is not made to wait for the end of: see poTokens in [resolveOnce]. */
+    /** For work a song is not made to wait for the end of: see poTokens in [Walk]. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
@@ -127,7 +127,7 @@ object YTPlayerUtils {
      * It is not asked for every song any more: see [StreamOrder]. On 8 Oct 2026 it had been
      * refused as a bot on every song for weeks, and a refusal carries nothing a song needs. What
      * was read from its answer is now read from whichever answer carries it (see the end of
-     * [resolveOnce]), and the one thing only it is asked for, a visitorData when the app has none,
+     * [Walk.ended]), and the one thing only it is asked for, a visitorData when the app has none,
      * still puts it first.
      *
      * [com.zionhuang.innertube.models.YouTubeClient.ANDROID_VR_NO_AUTH] is what we use, because it
@@ -510,7 +510,7 @@ object YTPlayerUtils {
      * Whether the address plays now is what is still to be seen. The solver's files are not in
      * the tree: see [WebViewChallengeSolver].
      *
-     * Nothing is remembered of it (see chainDone in [resolveOnce]), so switching it off leaves the
+     * Nothing is remembered of it (see chainDone in [Walk]), so switching it off leaves the
      * order as it was, and the rest of the chain is asked as ever when it gives no stream.
      */
     private val TRIAL_CLIENT: YouTubeClient = WEB_REMIX.copy(clientVersion = TRIAL_CLIENT_VERSION)
@@ -1037,7 +1037,7 @@ object YTPlayerUtils {
      *
      * [refusedByPlayer]: the routes whose address, played unchecked, the player was refused for
      * this song under the visitorData the app has now. The walk's first pass takes VISIONOS's
-     * silent check for the same refusal: see resolveOnce.
+     * silent check for the same refusal: see Walk.served.
      */
     class RouteWish(
         val videoId: String,
@@ -1522,6 +1522,16 @@ object YTPlayerUtils {
         }
     }
 
+    /**
+     * One pass of the chain: which clients are asked, in what order and with which sessions, and
+     * then a [Walk] that asks them.
+     *
+     * The walk is a class of its own, its steps functions of their own, because as one function
+     * this was too big for a debug build: 69,638 dex code units there (14 Dec 2026), and the
+     * interpreter of a debuggable app counts no further than 65,535 into a function. A debug app
+     * resumed past that after a wait died natively in libart, at 19 of 20 cold starts on the
+     * emulator. Releases, made smaller by R8, were at 28,000 to 30,000.
+     */
     private suspend fun resolveOnce(
         videoId: String,
         playlistId: String?,
@@ -1543,7 +1553,6 @@ object YTPlayerUtils {
         // The walk's, shared by its passes: see AccountBeforeGone.
         account: AccountBeforeGone = AccountBeforeGone(ofAnotherCopy = false),
     ): Result<PlaybackData> = runCatchingCancellable {
-        fun msSince(from: Long) = (System.nanoTime() - from) / 1_000_000
         Log.d(TAG, "Playback info requested: $videoId")
 
         /**
@@ -1580,26 +1589,9 @@ object YTPlayerUtils {
         val playerClients =
             if (chainLabels.distinct().size != chainLabels.size) chain
             else RemoteRoutes.applyNow(chainLabels).map { chain[chainLabels.indexOf(it)] }
-        var trialLeftMs = trialLimitMs
-        suspend fun <T> withinTrialTime(work: suspend () -> T): T? {
-            if (trialLeftMs <= 0) return null
-            val started = System.nanoTime()
-            return withTimeoutOrNull(trialLeftMs) { work() }
-                .also { trialLeftMs -= (System.nanoTime() - started) / 1_000_000 }
-        }
-        // The player script, asked for once and only when a web client is: at once for the
-        // experiment's, which is not asked at all without one, and for the chain's when its turn
-        // comes.
-        var scriptAsked = false
-        var scriptHad: PlayerScript? = null
-        suspend fun playerScript(): PlayerScript? {
-            if (!scriptAsked) {
-                scriptAsked = true
-                scriptHad = withinTrialTime { runCatchingCancellable { wire.playerScript() }.getOrNull() }
-            }
-            return scriptHad
-        }
-        val trial = trialWanted?.takeIf { playerScript() != null }
+        // The player script, and the time it and the solving share: see WalkScript.
+        val script = WalkScript(wire)
+        val trial = trialWanted?.takeIf { script.playerScript() != null }
 
         // The client that served the last song is asked first, and the others as they are written
         // when it gives no stream: see StreamOrder. Clients are known there by the names the trail
@@ -1626,22 +1618,6 @@ object YTPlayerUtils {
         // The experiment's client before all of them, whatever is remembered: see TRIAL_CLIENT.
         val clients = listOfNotNull(trial) + routed
 
-        // Worked out on first use rather than up front. The authenticated client asks for a
-        // signature timestamp and usually sits at the end of the chain never being reached, so
-        // computing this because it is merely in the list would charge every song for an
-        // extraction that nothing reads. NewPipe caches the player script, so the first client
-        // that genuinely needs it pays once.
-        var signatureTimestamp: Int? = null
-        var signatureTimestampResolved = false
-        fun signatureTimestampFor(client: YouTubeClient): Int? {
-            if (!client.useSignatureTimestamp) return null
-            if (!signatureTimestampResolved) {
-                signatureTimestamp = wire.signatureTimestamp(videoId)
-                signatureTimestampResolved = true
-            }
-            return signatureTimestamp
-        }
-
         // The account's session, which its po tokens are made for: its dataSyncId. A sign-in kept
         // without one (the sign-in page goes back by itself before YouTube Music's page has
         // loaded, and a cookie can be entered by hand) had its tokens made for nobody, so none at
@@ -1667,6 +1643,89 @@ object YTPlayerUtils {
             "[$videoId] isLoggedIn: $isLoggedIn, clients: ${clients.joinToString { label(it).substringBefore(' ') }}" +
                     if (ordered.first() !== playerClients.first()) " (${label(ordered.first())} served last)" else "",
         )
+
+        Walk(
+            videoId, playlistId, audioQuality, connectivityManager, notes, policy, wire, holdWeb, preferredMime, steps, wish, songId,
+            refusedByPlayer, account,
+            isLoggedIn = isLoggedIn, script = script, trialWanted = trialWanted, trial = trial, clients = clients,
+            accountSession = accountSession, sessionId = sessionId,
+        ).walk()
+    }
+
+    /**
+     * The player script of one pass of [resolveOnce], asked for once and only when a web client
+     * is: at once for the experiment's, which is not asked at all without one, and for the
+     * chain's when its turn comes. The script and the solving share one allowance of time, the
+     * experiment's: see TRIAL_CLIENT.
+     */
+    private class WalkScript(private val wire: Wire) {
+        private var trialLeftMs = trialLimitMs
+        suspend fun <T> withinTrialTime(work: suspend () -> T): T? {
+            if (trialLeftMs <= 0) return null
+            val started = System.nanoTime()
+            return withTimeoutOrNull(trialLeftMs) { work() }
+                .also { trialLeftMs -= (System.nanoTime() - started) / 1_000_000 }
+        }
+
+        private var scriptAsked = false
+        private var scriptHad: PlayerScript? = null
+        suspend fun playerScript(): PlayerScript? {
+            if (!scriptAsked) {
+                scriptAsked = true
+                scriptHad = withinTrialTime { runCatchingCancellable { wire.playerScript() }.getOrNull() }
+            }
+            return scriptHad
+        }
+    }
+
+    /**
+     * The walk of one pass of [resolveOnce]: the clients it chose, asked in turn ([turn]) until one
+     * gives an address that passes its check, and what the pass came to ([ended]). What the clients
+     * answered, and what the walk made of it, is kept here as it goes.
+     */
+    private class Walk(
+        val videoId: String,
+        val playlistId: String?,
+        val audioQuality: AudioQuality,
+        val connectivityManager: ConnectivityManager,
+        val notes: ChainNotes,
+        val policy: AddressPolicy?,
+        val wire: Wire,
+        val holdWeb: Boolean,
+        val preferredMime: String?,
+        val steps: MutableList<String>,
+        val wish: RouteWish?,
+        val songId: String,
+        val refusedByPlayer: Set<String>,
+        val account: AccountBeforeGone,
+        val isLoggedIn: Boolean,
+        val script: WalkScript,
+        trialWanted: YouTubeClient?,
+        val trial: YouTubeClient?,
+        val clients: List<YouTubeClient>,
+        val accountSession: String?,
+        val sessionId: String?,
+    ) {
+        fun msSince(from: Long) = (System.nanoTime() - from) / 1_000_000
+
+        /** The name the walk, the trail and StreamOrder know [client] by: see [labelOf]. */
+        fun label(client: YouTubeClient): String = labelOf(client, isLoggedIn)
+
+        // Worked out on first use rather than up front. The authenticated client asks for a
+        // signature timestamp and usually sits at the end of the chain never being reached, so
+        // computing this because it is merely in the list would charge every song for an
+        // extraction that nothing reads. NewPipe caches the player script, so the first client
+        // that genuinely needs it pays once.
+        var signatureTimestamp: Int? = null
+        var signatureTimestampResolved = false
+        fun signatureTimestampFor(client: YouTubeClient): Int? {
+            if (!client.useSignatureTimestamp) return null
+            if (!signatureTimestampResolved) {
+                signatureTimestamp = wire.signatureTimestamp(videoId)
+                signatureTimestampResolved = true
+            }
+            return signatureTimestamp
+        }
 
         // The po tokens, made once and only when a client that carries one is asked. They used
         // to be made before anything was asked, for any chain with such a client in it, which
@@ -1787,10 +1846,12 @@ object YTPlayerUtils {
         // Every fallback client's answer, for StreamCheck.unavailableSong.
         val fallbackSaid = mutableListOf<PlayerResponse.PlayabilityStatus>()
         val trail = mutableListOf<String>()
-        if (trialWanted != null && trial == null) {
-            // Without the script there is no timestamp to ask with and nothing to solve against.
-            trail += "${label(trialWanted)} not asked, no player script"
-            Log.w(TAG, "[$videoId] [${trialWanted.clientName}] not asked: the player script could not be had")
+        init {
+            if (trialWanted != null && trial == null) {
+                // Without the script there is no timestamp to ask with and nothing to solve against.
+                trail += "${label(trialWanted)} not asked, no player script"
+                Log.w(TAG, "[$videoId] [${trialWanted.clientName}] not asked: the player script could not be had")
+            }
         }
         // What each client asked gave, for StreamOrder to remember. A client the network never
         // reached, or whose url could not be checked, is left out: nothing was learned of it.
@@ -1817,6 +1878,8 @@ object YTPlayerUtils {
         var accountOffStreamHost = false
         // The clients that turned the song down for a sign-in, not with the bot check: see privateSong after the loop.
         val askedForSignIn = mutableSetOf<String>()
+        // For each client asked, where its own answer went in fallbackSaid when it was OK: see turn.
+        var saidOkAt = -1
 
         // Says what was asked and answered, and remembers it. Whichever client the loop ended on,
         // successfully or not, and also when a failure ends it early, so a song that failed is
@@ -1835,7 +1898,34 @@ object YTPlayerUtils {
             rememberAsked(if (trial == null) asked else asked.filterNot { it.client == label(trial) })
         }
 
-        for ((clientIndex, client) in clients.withIndex()) {
+        suspend fun walk(): PlaybackData {
+            for ((clientIndex, client) in clients.withIndex()) {
+                if (!turn(clientIndex, client)) break
+            }
+
+            // No client's check passed, and a VISIONOS address whose check did not answer was kept:
+            // it plays rather than nothing. The last client's address used to be taken unchecked
+            // instead, and signed out that is IOS's, which stops at 512 KB.
+            if (streamUrl == null) candidate?.let { kept ->
+                format = kept.format
+                streamUrl = kept.url
+                streamExpiresInSeconds = kept.expiresInSeconds
+                streamPlayerResponse = kept.answer
+                lastClient = kept.client
+                validated = false
+                trail[kept.trailAt] = StreamCheck.trailStep(kept.label, "OK", null, checked = true, note = "played unchecked")
+                Log.w(TAG, StepLog.playedUnchecked(videoId, kept.label, RouteTimes.headWaitMs))
+                watchLate(videoId, songId, kept)
+            }
+
+            return ended(format, streamUrl, streamExpiresInSeconds, streamPlayerResponse)
+        }
+
+        /**
+         * The turn of [client], the walk's [clientIndex]th: false when the walk ends with it, true
+         * when the next client is asked (the loop's break and continue).
+         */
+        suspend fun turn(clientIndex: Int, client: YouTubeClient): Boolean {
             // A VISIONOS address is in hand and the next client could not be heard and checked
             // in what is left of the resolve: the address plays, after the loop. Cut off from
             // outside, the walk used to lose it and the song with it, though it held a playable
@@ -1843,7 +1933,7 @@ object YTPlayerUtils {
             val left = resolveTimeLeft()
             if (candidate != null && left != null && left < RouteTimes.playerCapMs + RouteTimes.headWaitMs) {
                 Log.w(TAG, "[$videoId] ${StepLog.limit(left)} left of the resolve, too little for ${label(client)}: the address in hand plays")
-                break
+                return false
             }
             // reset for each client
             decipherUnanswered = false
@@ -1860,7 +1950,7 @@ object YTPlayerUtils {
 
                 if (client.loginRequired && !isLoggedIn) {
                     // skip client if it requires login but user is not logged in
-                    continue
+                    return true
                 }
             }
             // The account asked only because every client before it called the song gone: what it
@@ -1894,7 +1984,7 @@ object YTPlayerUtils {
                             othersGoneInARow = goneBefore, probeDue = probing,
                         )
                     }
-                    if (!beforeGone) continue
+                    if (!beforeGone) return true
                     if (probing) probeOf = goneBefore
                 }
                 // Held, the account's as well: asked in this pass it would serve every song as the
@@ -1905,13 +1995,13 @@ object YTPlayerUtils {
                     // tries it may come to the web client, whose solver is started meanwhile.
                     notes.webHeld = true
                     wire.warmSolver()
-                    continue
+                    return true
                 }
-                if (playerScript() == null) {
+                if (script.playerScript() == null) {
                     // Without the script there is no timestamp to ask with and nothing to solve against.
                     trail += "${label(client)} not asked, no player script"
                     Log.w(TAG, "[$videoId] [${client.clientName}] not asked: the player script could not be had")
-                    continue
+                    return true
                 }
                 // Counted only once it is really asked: held or without a script it is due at the next song still.
                 probeOf?.let { gone ->
@@ -1932,7 +2022,7 @@ object YTPlayerUtils {
             }
             // Where this client's own answer went in fallbackSaid when it was OK, so that an OK whose
             // address is then refused can be taken back (see the refusal below).
-            var saidOkAt = -1
+            saidOkAt = -1
             // A web client, the experiment's or the chain's: asked, deciphered and checked the same way.
             val isWeb = isTrial || client === WEB_FALLBACK_CLIENT || client === ACCOUNT_WEB_CLIENT
             if (isWeb) startTokensFor(client)
@@ -1944,7 +2034,7 @@ object YTPlayerUtils {
             // The main client keeps the app's hl: nothing in its answer is shown or read, its
             // routine bot check least of all (see ChainNotes.blocked).
             val askedAt = System.nanoTime()
-            val timestamp = if (isWeb) playerScript()?.signatureTimestamp else signatureTimestampFor(client)
+            val timestamp = if (isWeb) script.playerScript()?.signatureTimestamp else signatureTimestampFor(client)
             val playerPot = if (isWeb || !client.useWebPoTokens) null else poTokens()?.playerRequestPoToken
             // A deadline on the request, where it used to have ktor's 30 s: see RouteTimes. The
             // last client of a walk, and every client once two in a row ran out, get the longer
@@ -2090,16 +2180,34 @@ object YTPlayerUtils {
                         it.status + (it.reason?.let { " - $it" } ?: "")
                     }}")
 
+            return served(client, clientLabel, isWeb, isTrial, beforeGone, asAccount, isVisionos, streamPlayerResponse)
+        }
+
+        /**
+         * What [client]'s answer, [streamPlayerResponse], gives when it is OK: its address, read or
+         * solved, then checked. False when the walk ends with it, as [turn].
+         */
+        suspend fun served(
+            client: YouTubeClient,
+            clientLabel: String,
+            isWeb: Boolean,
+            isTrial: Boolean,
+            beforeGone: Boolean,
+            asAccount: Boolean,
+            isVisionos: Boolean,
+            streamPlayerResponse: PlayerResponse?,
+        ): Boolean {
             // process current client response
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
-                format =
+                val format =
                     findFormat(
                         streamPlayerResponse,
                         audioQuality,
                         connectivityManager,
                         preferredMime,
                         wish?.sameStream,
-                    ) ?: continue
+                    ) ?: return true
+                this.format = format
                 // What kept a web client's address from being deciphered, for the log: see StreamCipher.whyNotSolved.
                 var notDeciphered: String? = null
                 // The account's own web client given an upload's address: see StreamCipher.isUploadAddress.
@@ -2117,8 +2225,8 @@ object YTPlayerUtils {
                         // An address that is not fetched is not solved either: the song fails at
                         // once, and for that reason (#400).
                         val answers = asIssued?.takeIf { it.needsSolving && (onStreamHost || accountUpload) }?.let {
-                            withinTrialTime {
-                                runCatchingCancellable { wire.solve(checkNotNull(playerScript()), listOfNotNull(it.signature), listOfNotNull(it.n)) }
+                            script.withinTrialTime {
+                                runCatchingCancellable { wire.solve(checkNotNull(script.playerScript()), listOfNotNull(it.signature), listOfNotNull(it.n)) }
                                     // Only what kind of failure: its words are the solver's own.
                                     .onFailure { failure -> Log.w(TAG, "[$videoId] the solver gave nothing (${failure.javaClass.simpleName})") }
                                     .getOrNull()
@@ -2173,10 +2281,10 @@ object YTPlayerUtils {
                     // An n step that did not answer is the connection's, not the client's: no strike.
                     if (decipherUnanswered && asked.lastOrNull()?.client == clientLabel) asked.removeAt(asked.lastIndex)
                     Log.w(TAG, "[$videoId] [${client.clientName}] answered OK, $lacking${notDeciphered?.let { " ($it)" }.orEmpty()}")
-                    continue
+                    return true
                 }
                 streamExpiresInSeconds =
-                    streamPlayerResponse.streamingData?.expiresInSeconds ?: continue
+                    streamPlayerResponse.streamingData?.expiresInSeconds ?: return true
 
                 // The family the check goes over, for the log: see StreamFamily. A refusal over
                 // the family /player was asked over is the client's or the visitor's, and no
@@ -2243,7 +2351,7 @@ object YTPlayerUtils {
                     Log.i(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] found working stream ($status), address issued to $issuedTo")
                     validated = true
                     if (isWeb) potThatServed = carried
-                    break
+                    return false
                 }
                 // The player was refused an address of VISIONOS for this song a moment ago, under
                 // this visitorData, played unchecked, and this check has said nothing either: taken
@@ -2261,7 +2369,7 @@ object YTPlayerUtils {
                     refusedStatus = 403
                     notes.visionosRefused = true
                     streamUrl = null
-                    continue
+                    return true
                 }
                 if (verdict == StreamCheck.Verdict.NO_ANSWER) {
                     // No answer is the connection's, not YouTube's: see StreamCheck.verdict.
@@ -2273,7 +2381,7 @@ object YTPlayerUtils {
                         Log.i(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] found working stream (unchecked), address issued to $issuedTo")
                         validated = false
                         watchLate(videoId, songId, unchecked)
-                        break
+                        return false
                     }
                     // Kept, for a walk that ends with nothing better: VISIONOS's address, which
                     // plays to the end, rather than none. See after the loop.
@@ -2281,7 +2389,7 @@ object YTPlayerUtils {
                     if (!isWeb && clientLabel in StreamCheck.UNCHECKED_OK && candidate == null && RemoteRoutes.uncheckedPlay) candidate = unchecked
                     Log.w(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] its check did not answer, address issued to $issuedTo")
                     streamUrl = null
-                    continue
+                    return true
                 }
                 Log.w(TAG, "[$videoId] [${clientLabel.substringBefore(' ')}] got bad http status code $status, address issued to $issuedTo")
                 // An OK whose address is refused says nothing of the song: it no longer stands in
@@ -2301,162 +2409,161 @@ object YTPlayerUtils {
                 }
                 streamUrl = null
             }
+            return true
         }
-
-        // No client's check passed, and a VISIONOS address whose check did not answer was kept:
-        // it plays rather than nothing. The last client's address used to be taken unchecked
-        // instead, and signed out that is IOS's, which stops at 512 KB.
-        if (streamUrl == null) candidate?.let { kept ->
-            format = kept.format
-            streamUrl = kept.url
-            streamExpiresInSeconds = kept.expiresInSeconds
-            streamPlayerResponse = kept.answer
-            lastClient = kept.client
-            validated = false
-            trail[kept.trailAt] = StreamCheck.trailStep(kept.label, "OK", null, checked = true, note = "played unchecked")
-            Log.w(TAG, StepLog.playedUnchecked(videoId, kept.label, RouteTimes.headWaitMs))
-            watchLate(videoId, songId, kept)
-        }
-
-        // The account was given the song at an address on none of the stream hosts: the song is
-        // private to it, one uploaded to YouTube Music above all (issues #282 and #400). Not over
-        // the bot check, which is the network's (#124). Known before what was asked is remembered:
-        // the routes' sign-ins asked for it were the song's, and are no strike, whether the upload
-        // then played or not (#400's log: after three private songs VISIONOS's other identities
-        // rested 6 h). The bot check, the main client's included, is one as always.
-        val privateToTheAccount = accountOffStreamHost && fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) }
-        if (privateToTheAccount) asked.removeAll { !it.worked && it.client in askedForSignIn }
-        // And nothing played: the host refused the account's upload, or the address was on no host
-        // the app fetches from. A private song, unless one of the endings said before it below.
-        val privateSong = privateToTheAccount && streamUrl == null &&
-            StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen) == null &&
-            refusedStatus == null && !checkUnanswered && !nStepUnanswered
-
-        // Written before the throws below, so a failure is reported with the client that failed.
-        chainDone()
-
-        // For the throttle, which playerResponseForPlayback tells once it knows whether a second
-        // pass is needed and how it went.
-        notes.gotStream = streamUrl != null
-        notes.blocked = blockedStatus
-
-        // The song itself turned down by every client that serves music: its own kind of failure,
-        // in the words of the first of them, and with the account's word when it said so too.
-        if (streamUrl == null) {
-            StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen)?.let { gone ->
-                throw SongUnavailable(gone.reason ?: gone.status, byTheAccountToo = account.saidGone)
-            }
-        }
-
-        // Every url the chain produced was refused by its check. Say why in the words of the client
-        // that turned the request down, rather than "Could not find stream url".
-        refusedStatus?.let { status ->
-            if (streamUrl == null) {
-                throw PlaybackException(
-                    StreamCheck.refusalMessage(fallbackRefusal?.reason, status),
-                    null,
-                    PlaybackException.ERROR_CODE_REMOTE_ERROR,
-                )
-            }
-        }
-
-        // No address refused and none answered for: the connection's doing, a timeout for the
-        // player to try again, and not "Could not find stream url".
-        if (streamUrl == null && checkUnanswered) {
-            throw StepTimedOut("stream check", RouteTimes.headWaitMs)
-        }
-        // The same for the n step: the player script that did not come is the network's doing,
-        // where "Missing stream expire time" used to stop the song for good.
-        if (streamUrl == null && nStepUnanswered) {
-            throw StepTimedOut("n step", RouteTimes.decipherWaitMs)
-        }
-        // A private song (see privateSong above) is said so, where the walk ended in whatever came
-        // last: "Missing stream expire time" with the account asked last, and the last refusal's
-        // raw words with playback always as the account.
-        if (privateSong) {
-            throw PrivateSong()
-        }
-
-        if (streamPlayerResponse == null) {
-            // A fallback client's reason first, then its own failure, then the generic error: see
-            // StreamCheck.resolveOnceFailure.
-            when (val failure = StreamCheck.resolveOnceFailure(explained, lastFallbackFailure)) {
-                is StreamCheck.ChainFailure.Explained -> throw PlaybackException(
-                    failure.message,
-                    null,
-                    PlaybackException.ERROR_CODE_REMOTE_ERROR,
-                )
-                is StreamCheck.ChainFailure.LastFailure -> throw failure.cause
-                StreamCheck.ChainFailure.Unknown -> throw Exception("Bad stream player response")
-            }
-        }
-        if (streamPlayerResponse.playabilityStatus.status != "OK") {
-            throw PlaybackException(
-                streamPlayerResponse.playabilityStatus.reason,
-                null,
-                PlaybackException.ERROR_CODE_REMOTE_ERROR
-            )
-        }
-        // The last client answered OK and gave nothing to fetch (an address that could not be
-        // deciphered, none at all), after the others had turned the request down for a sign-in:
-        // that is the story, and the bare errors below are not. Issue #124.
-        if (streamExpiresInSeconds == null || format == null || streamUrl == null) {
-            StreamCheck.signInWanted(fallbackSaid)?.let { throw SignInWanted(it) }
-        }
-        if (streamExpiresInSeconds == null) {
-            throw Exception("Missing stream expire time")
-        }
-        if (format == null) {
-            throw Exception("Could not find format")
-        }
-        if (streamUrl == null) {
-            throw Exception("Could not find stream url")
-        }
-
-        // Never the url itself: its query carries the address it was issued to, which is the
-        // listener's own, and logcat gets pasted into issues as it is. See StreamCheck.urlForLog.
-        Log.d(TAG, "[$videoId] stream url: ${StreamCheck.urlForLog(streamUrl)}")
 
         /**
-         * Loudness for volume normalisation.
-         *
-         * [MAIN_CLIENT] is documented above as the source of metadata, but ANDROID_VR returns no
-         * playerConfig.audioConfig at all, so taking it only from there leaves loudness null on
-         * every track and normalisation silently does nothing. The client that actually served the
-         * stream does return one, so fall back to it.
-         *
-         * Preference order matters: the main client stays first so that if it ever starts sending
-         * audioConfig again we use its numbers, since normalisation targets can differ per client
-         * and mixing a target from one with a measurement from another would be wrong.
-         *
-         * Now that the main client is not asked for every song (see [StreamOrder]), its answer is
-         * there only when the walk reached it, and then it is preferred as before. Each number
-         * comes whole from one answer, so nothing is mixed either way.
+         * What the walk came to, once no client is asked any more: the address found, or the failure
+         * that says best why there is none. [format], [streamUrl], [streamExpiresInSeconds] and
+         * [streamPlayerResponse] are the walk's own, as the last client asked, or the address kept,
+         * left them.
          */
-        val audioConfig = mainPlayerResponse?.playerConfig?.audioConfig
-            ?: streamPlayerResponse.playerConfig?.audioConfig
+        fun ended(
+            format: PlayerResponse.StreamingData.Format?,
+            streamUrl: String?,
+            streamExpiresInSeconds: Int?,
+            streamPlayerResponse: PlayerResponse?,
+        ): PlaybackData {
+            // The account was given the song at an address on none of the stream hosts: the song is
+            // private to it, one uploaded to YouTube Music above all (issues #282 and #400). Not over
+            // the bot check, which is the network's (#124). Known before what was asked is remembered:
+            // the routes' sign-ins asked for it were the song's, and are no strike, whether the upload
+            // then played or not (#400's log: after three private songs VISIONOS's other identities
+            // rested 6 h). The bot check, the main client's included, is one as always.
+            val privateToTheAccount = accountOffStreamHost && fallbackSaid.none { it.status != "OK" && Throttle.looksLikeBlock(it.reason) }
+            if (privateToTheAccount) asked.removeAll { !it.worked && it.client in askedForSignIn }
+            // And nothing played: the host refused the account's upload, or the address was on no host
+            // the app fetches from. A private song, unless one of the endings said before it below.
+            val privateSong = privateToTheAccount && streamUrl == null &&
+                StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen) == null &&
+                refusedStatus == null && !checkUnanswered && !nStepUnanswered
 
-        // The main client's details when it gave any, which a refusal does not, and the serving
-        // client's otherwise. Only the length is read from them (MusicService.recoverSong), and
-        // without them that asked VISIONOS for it in a request of its own.
-        val videoDetails = mainPlayerResponse?.videoDetails ?: streamPlayerResponse.videoDetails
+            // Written before the throws below, so a failure is reported with the client that failed.
+            chainDone()
 
-        // The main client's or none, as it always was: a refusal carries none, so none has been
-        // the rule for weeks. It goes into a column of the format row that nothing reads, and
-        // another client's is not put there in its place: a play is reported with an address
-        // asked for at the time (see playerResponseForMetadata).
-        val playbackTracking = mainPlayerResponse?.playbackTracking
+            // For the throttle, which playerResponseForPlayback tells once it knows whether a second
+            // pass is needed and how it went.
+            notes.gotStream = streamUrl != null
+            notes.blocked = blockedStatus
 
-        PlaybackData(
-            audioConfig,
-            videoDetails,
-            playbackTracking,
-            format,
-            streamUrl,
-            streamExpiresInSeconds,
-            validated,
-            client = lastClient?.let { label(it) },
-        )
+            // The song itself turned down by every client that serves music: its own kind of failure,
+            // in the words of the first of them, and with the account's word when it said so too.
+            if (streamUrl == null) {
+                StreamCheck.unavailableSong(fallbackSaid, unreached = songLeftOpen)?.let { gone ->
+                    throw SongUnavailable(gone.reason ?: gone.status, byTheAccountToo = account.saidGone)
+                }
+            }
+
+            // Every url the chain produced was refused by its check. Say why in the words of the client
+            // that turned the request down, rather than "Could not find stream url".
+            refusedStatus?.let { status ->
+                if (streamUrl == null) {
+                    throw PlaybackException(
+                        StreamCheck.refusalMessage(fallbackRefusal?.reason, status),
+                        null,
+                        PlaybackException.ERROR_CODE_REMOTE_ERROR,
+                    )
+                }
+            }
+
+            // No address refused and none answered for: the connection's doing, a timeout for the
+            // player to try again, and not "Could not find stream url".
+            if (streamUrl == null && checkUnanswered) {
+                throw StepTimedOut("stream check", RouteTimes.headWaitMs)
+            }
+            // The same for the n step: the player script that did not come is the network's doing,
+            // where "Missing stream expire time" used to stop the song for good.
+            if (streamUrl == null && nStepUnanswered) {
+                throw StepTimedOut("n step", RouteTimes.decipherWaitMs)
+            }
+            // A private song (see privateSong above) is said so, where the walk ended in whatever came
+            // last: "Missing stream expire time" with the account asked last, and the last refusal's
+            // raw words with playback always as the account.
+            if (privateSong) {
+                throw PrivateSong()
+            }
+
+            if (streamPlayerResponse == null) {
+                // A fallback client's reason first, then its own failure, then the generic error: see
+                // StreamCheck.resolveOnceFailure.
+                when (val failure = StreamCheck.resolveOnceFailure(explained, lastFallbackFailure)) {
+                    is StreamCheck.ChainFailure.Explained -> throw PlaybackException(
+                        failure.message,
+                        null,
+                        PlaybackException.ERROR_CODE_REMOTE_ERROR,
+                    )
+                    is StreamCheck.ChainFailure.LastFailure -> throw failure.cause
+                    StreamCheck.ChainFailure.Unknown -> throw Exception("Bad stream player response")
+                }
+            }
+            if (streamPlayerResponse.playabilityStatus.status != "OK") {
+                throw PlaybackException(
+                    streamPlayerResponse.playabilityStatus.reason,
+                    null,
+                    PlaybackException.ERROR_CODE_REMOTE_ERROR
+                )
+            }
+            // The last client answered OK and gave nothing to fetch (an address that could not be
+            // deciphered, none at all), after the others had turned the request down for a sign-in:
+            // that is the story, and the bare errors below are not. Issue #124.
+            if (streamExpiresInSeconds == null || format == null || streamUrl == null) {
+                StreamCheck.signInWanted(fallbackSaid)?.let { throw SignInWanted(it) }
+            }
+            if (streamExpiresInSeconds == null) {
+                throw Exception("Missing stream expire time")
+            }
+            if (format == null) {
+                throw Exception("Could not find format")
+            }
+            if (streamUrl == null) {
+                throw Exception("Could not find stream url")
+            }
+
+            // Never the url itself: its query carries the address it was issued to, which is the
+            // listener's own, and logcat gets pasted into issues as it is. See StreamCheck.urlForLog.
+            Log.d(TAG, "[$videoId] stream url: ${StreamCheck.urlForLog(streamUrl)}")
+
+            /**
+             * Loudness for volume normalisation.
+             *
+             * [MAIN_CLIENT] is documented above as the source of metadata, but ANDROID_VR returns no
+             * playerConfig.audioConfig at all, so taking it only from there leaves loudness null on
+             * every track and normalisation silently does nothing. The client that actually served the
+             * stream does return one, so fall back to it.
+             *
+             * Preference order matters: the main client stays first so that if it ever starts sending
+             * audioConfig again we use its numbers, since normalisation targets can differ per client
+             * and mixing a target from one with a measurement from another would be wrong.
+             *
+             * Now that the main client is not asked for every song (see [StreamOrder]), its answer is
+             * there only when the walk reached it, and then it is preferred as before. Each number
+             * comes whole from one answer, so nothing is mixed either way.
+             */
+            val audioConfig = mainPlayerResponse?.playerConfig?.audioConfig
+                ?: streamPlayerResponse.playerConfig?.audioConfig
+
+            // The main client's details when it gave any, which a refusal does not, and the serving
+            // client's otherwise. Only the length is read from them (MusicService.recoverSong), and
+            // without them that asked VISIONOS for it in a request of its own.
+            val videoDetails = mainPlayerResponse?.videoDetails ?: streamPlayerResponse.videoDetails
+
+            // The main client's or none, as it always was: a refusal carries none, so none has been
+            // the rule for weeks. It goes into a column of the format row that nothing reads, and
+            // another client's is not put there in its place: a play is reported with an address
+            // asked for at the time (see playerResponseForMetadata).
+            val playbackTracking = mainPlayerResponse?.playbackTracking
+
+            return PlaybackData(
+                audioConfig,
+                videoDetails,
+                playbackTracking,
+                format,
+                streamUrl,
+                streamExpiresInSeconds,
+                validated,
+                client = lastClient?.let { label(it) },
+            )
+        }
     }
 
     /**
