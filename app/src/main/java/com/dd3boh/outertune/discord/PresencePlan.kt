@@ -185,8 +185,9 @@ object PresencePlan {
     /**
      * The plan for [snapshot] with [settings] at [now] (the clock [PlayerSnapshot.pausedAt] is on). [labels] are the
      * buttons' words in the app's language; [join] where Listen together leads, while it leads anywhere (DoorPlan.offer);
-     * [cover] the key Discord gave for the song's cover, if it has given one; and [applicationId]
-     * InterTune's application, without which there is no picture and no button at all.
+     * [cover] the key Discord gave for the song's cover, if it has given one; [applicationId] InterTune's application,
+     * without which there is no picture and no button at all; and [art] what each of the application's own pictures is
+     * named by on this line: the sign-in's names it by the number Discord gave it (DiscordCovers.art), null while not known.
      */
     fun plan(
         snapshot: PlayerSnapshot?,
@@ -196,8 +197,9 @@ object PresencePlan {
         join: JoinOffer? = null,
         cover: String? = null,
         applicationId: String = DiscordApp.APPLICATION_ID,
+        art: (String) -> String? = { it },
     ): Plan = plan(snapshot, settings.wanted, now) { song, s, paused ->
-        activity(song, s, labels, join, cover, applicationId, paused = paused)
+        activity(song, s, labels, join, cover, applicationId, paused = paused, art = art)
     }
 
     /**
@@ -226,7 +228,9 @@ object PresencePlan {
     /**
      * The activity for [song] as [s] plays it. [pictures]: whether there is an application for a picture and buttons to
      * belong to; a [cover] longer than [imageMax] gives way to the logo. [paused]: no time bar, and the pause sign in the
-     * corner, over the logo too; with no application for it, the pause's word before the artists.
+     * corner, over the logo too; with no application for it, the pause's word before the artists. [art] names the
+     * application's own pictures (the logo, the pause sign): by their names for the add-on, by Discord's numbers on the
+     * sign-in's line; one not known (null) is left out, and the pause then goes in words as without an application.
      */
     fun activity(
         song: PresenceSong,
@@ -238,16 +242,18 @@ object PresencePlan {
         pictures: Boolean = applicationId.isNotEmpty(),
         imageMax: Int = IMAGE_KEY_MAX,
         paused: Boolean = false,
+        art: (String) -> String? = { it },
     ): PresenceActivity {
         val speed = s.speed.takeIf { it.isFinite() && it > 0f } ?: 1f
         val position = s.positionMs.coerceAtLeast(0L)
         val length = s.durationMs.takeIf { it > 0L } ?: song.knownLengthMs.takeIf { it > 0L }
         val start = s.readAt - (position / speed).toLong()
         val end = length?.let { s.readAt + ((it - position).coerceAtLeast(0L) / speed).toLong() }
+        val logo = art(DiscordApp.LOGO_ASSET)
         val image = when {
             !pictures -> null
             !song.local && cover != null && cover.length <= imageMax -> cover
-            else -> DiscordApp.LOGO_ASSET
+            else -> logo
         }
         // The buttons belong to an application, as the pictures do: without one, words and the time bar alone.
         val buttons = if (!pictures) emptyList() else listOfNotNull(
@@ -257,21 +263,22 @@ object PresencePlan {
         val artists = song.artists.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
         val corner = when {
             image == null -> null
-            paused -> DiscordApp.PAUSED_ASSET
-            image != DiscordApp.LOGO_ASSET -> DiscordApp.LOGO_ASSET
+            paused -> art(DiscordApp.PAUSED_ASSET)
+            image != logo -> logo
             else -> null
         }
         return PresenceActivity(
             details = text(song.title),
-            state = text(if (paused && image == null) listOf(labels.paused.trim(), artists).filter { it.isNotEmpty() }.joinToString(" · ") else artists),
+            // Paused with no pause sign to show (no application, or its number not known yet): the word before the artists.
+            state = text(if (paused && corner == null) listOf(labels.paused.trim(), artists).filter { it.isNotEmpty() }.joinToString(" · ") else artists),
             start = if (paused) null else start,
             end = if (paused) null else end,
             largeImage = image,
             largeText = if (image != null) text(song.album) else null,
             smallImage = corner,
-            smallText = when (corner) {
-                null -> null
-                DiscordApp.PAUSED_ASSET -> text(labels.paused)
+            smallText = when {
+                corner == null -> null
+                paused -> text(labels.paused)
                 else -> DiscordApp.NAME
             },
             buttons = buttons,

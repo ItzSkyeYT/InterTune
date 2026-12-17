@@ -86,6 +86,17 @@ class PresenceDriverTest {
 
         override fun askCover(url: String, token: String) = Unit
 
+        /** The numbers Discord has for the application's pictures, known once [artGiven]; each ask written down. */
+        val art = mapOf(DiscordApp.LOGO_ASSET to "1001", DiscordApp.PAUSED_ASSET to "1002")
+        var artGiven = true
+        var artAsks = 0
+
+        override fun cachedArt(name: String): String? = if (artGiven) art[name] else null
+
+        override fun askArt() {
+            artAsks++
+        }
+
         override fun refused() {
             refused++
         }
@@ -396,5 +407,56 @@ class PresenceDriverTest {
         assertEquals(1, phone.refused)
         passTo(now + 10 * 60_000)
         assertEquals(1, phone.opened.size)
+    }
+
+    /** Music plays and the line comes up with InterTune's application, its pictures' numbers not known yet. */
+    private fun upWithApplication() {
+        phone.artGiven = false
+        driver = PresenceDriver(phone, labels, GatewayMachine(Random(3)), applicationId = "123")
+        give(Input.Settings(on))
+        phone.playing = playing()
+        give(Input.Played)
+        give(Input.Token(token, failed = false, asked = phone.tokenAsks.last()))
+        opens()
+        hear(hello)
+        hear(ready)
+    }
+
+    private fun assets(frame: String): JsonObject? = activity(frame)?.get("assets")?.jsonObject
+
+    @Test
+    fun `on the sign-in's line the pictures go by Discord's numbers, asked for once, and the pause sign shows`() {
+        // 17 Dec 2026, his profile: the pause sign went by its name, under which Discord serves nothing: an empty circle.
+        upWithApplication()
+        assertEquals("the numbers are asked for once", 1, phone.artAsks)
+        assertTrue("the card waits a moment for them", presences().isEmpty())
+        phone.artGiven = true
+        give(Input.Cover)
+        assertEquals("the logo by its number, the song's cover not there", "1001", assets(presences().single())!!["large_image"]!!.jsonPrimitive.content)
+
+        pause(30_000)
+        passTo(now + PresencePlan.PAUSE_GRACE_MS)
+        val paused = assets(presences().last())!!
+        assertEquals("1002" to "Paused", paused["small_image"]!!.jsonPrimitive.content to paused["small_text"]!!.jsonPrimitive.content)
+        assertEquals("the sign says it: the artists alone", "Artist", activity(presences().last())!!["state"]!!.jsonPrimitive.content)
+        assertEquals("asked for once only", 1, phone.artAsks)
+    }
+
+    @Test
+    fun `the pictures' numbers not come, the card goes after its short wait without them, and they are asked for again a minute on`() {
+        upWithApplication()
+        assertTrue(presences().isEmpty())
+        passTo(now + PresenceDriver.COVER_WAIT_MS)
+        val shown = activity(presences().single())!!
+        assertNull("no picture rather than an empty circle", shown["assets"])
+        assertEquals("Song", shown["details"]!!.jsonPrimitive.content)
+
+        pause(30_000)
+        passTo(now + PresencePlan.PAUSE_GRACE_MS)
+        assertEquals("the pause in words", "Paused · Artist", activity(presences().last())!!["state"]!!.jsonPrimitive.content)
+        assertEquals("not asked again within the minute", 1, phone.artAsks)
+        now = PresenceDriver.ART_RETRY_MS
+        give(Input.Played)
+        assertEquals("asked again a minute on", 2, phone.artAsks)
     }
 }

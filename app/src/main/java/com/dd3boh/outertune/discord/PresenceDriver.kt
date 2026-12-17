@@ -64,6 +64,12 @@ internal class PresenceDriver(
         /** Asks Discord for the cover at [url] with [token], off the main thread; [Input.Cover] once it has come. */
         fun askCover(url: String, token: String)
 
+        /** The number Discord serves the application's picture [name] by, once known (DiscordCovers.art). */
+        fun cachedArt(name: String): String?
+
+        /** Asks Discord for the numbers of the application's pictures, off the main thread; [Input.Cover] once they came. */
+        fun askArt()
+
         /** Discord refused the sign-in (4004). */
         fun refused()
 
@@ -120,6 +126,7 @@ internal class PresenceDriver(
     private var holding = false
     private var coverAsked: String? = null
     private var coverWaitEnds = 0L
+    private var artAskedAt: Long? = null
     private var ended = false
 
     /** The Listen together button, null while it leads nowhere. */
@@ -141,7 +148,10 @@ internal class PresenceDriver(
                 DiscordGateway.Heard.Opened -> act(machine.opened())
                 is DiscordGateway.Heard.Message -> act(machine.heard(heard.message, now))
                 is DiscordGateway.Heard.Closed -> {
-                    Log.i(TAG, "Discord's line closed: ${heard.code ?: "dropped"}")
+                    // Closed by Discord with a code: a warning, which a phone that hides an app's info lines keeps (his
+                    // S25U, 17 Dec 2026: a line that died could not be read back), and so does Report a problem.
+                    val code = heard.code
+                    if (code != null) Log.w(TAG, "Discord's line closed: $code") else Log.i(TAG, "Discord's line closed: dropped")
                     act(machine.closed(heard.code, now))
                 }
             }
@@ -190,7 +200,7 @@ internal class PresenceDriver(
         if (ended) return
         val song = snapshot?.song
         val cover = if (coversEnabled) song?.cover?.let(host::cachedCover) else null
-        val plan = PresencePlan.plan(snapshot, settings, now, labels, join = join, cover = cover, applicationId = applicationId)
+        val plan = PresencePlan.plan(snapshot, settings, now, labels, join = join, cover = cover, applicationId = applicationId, art = host::cachedArt)
         holding = plan is Plan.Hold
         when (plan) {
             Plan.Close -> {
@@ -208,6 +218,7 @@ internal class PresenceDriver(
                 waiting = Waiting.Show(plan.activity)
                 act(machine.want())
                 askCover(song, now)
+                askArt(now)
             }
         }
         flush(now)
@@ -229,7 +240,7 @@ internal class PresenceDriver(
                     return
                 }
                 if (holding) return
-                // A cover asked for a moment ago: the card waits for it a little, then goes with the logo.
+                // A cover, or the pictures' numbers, asked for a moment ago: the card waits for them a little, then goes.
                 coverWaitUntil(now)?.let {
                     host.wake(COVER, it, Input.Tick)
                     return
@@ -404,10 +415,23 @@ internal class PresenceDriver(
         host.askCover(cover, t)
     }
 
+    /**
+     * Asks Discord for the numbers of the application's pictures (the logo, the pause sign) while they are wanted and not
+     * known, at most once in [ART_RETRY_MS]; the card waits [COVER_WAIT_MS] for them, as for a cover.
+     */
+    private fun askArt(now: Long) {
+        if (!coversEnabled || host.cachedArt(DiscordApp.LOGO_ASSET) != null) return
+        val at = artAskedAt
+        if (at != null && now - at < ART_RETRY_MS) return
+        artAskedAt = now
+        host.askArt()
+    }
+
     private fun coverWaitUntil(now: Long): Long? {
-        val cover = snapshot?.song?.cover ?: return null
-        if (coverAsked != cover || host.cachedCover(cover) != null || now >= coverWaitEnds) return null
-        return coverWaitEnds
+        val art = artAskedAt?.let { it + COVER_WAIT_MS }?.takeIf { now < it && host.cachedArt(DiscordApp.LOGO_ASSET) == null }
+        val cover = snapshot?.song?.cover
+        val forCover = coverWaitEnds.takeIf { cover != null && coverAsked == cover && host.cachedCover(cover) == null && now < it }
+        return listOfNotNull(art, forCover).maxOrNull()
     }
 
     companion object {
@@ -418,6 +442,9 @@ internal class PresenceDriver(
 
         /** How long the card waits for a cover asked for, before it goes with the logo. */
         const val COVER_WAIT_MS = 1_500L
+
+        /** How long after asking for the pictures' numbers in vain they are asked for again. */
+        const val ART_RETRY_MS = 60_000L
 
         private const val HOLD = "hold"
         private const val PACE = "pace"

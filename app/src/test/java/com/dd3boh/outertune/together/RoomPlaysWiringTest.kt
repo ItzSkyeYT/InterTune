@@ -23,7 +23,9 @@ class RoomPlaysWiringTest {
     @Test
     fun `off, a room's play is kept nowhere, as under Pause listen history`() {
         assertTrue("if (listenHistoryPaused || info.roomOff) { info.rowReady.complete(0L); return }" in service)
-        assertTrue("val historyPaused = dataStore.get(PauseListenHistoryKey, false) || plays.oldest(mediaItem.mediaId)?.roomOff == true" in service)
+        // Media3 reports a play twice now and then: the second, with no play left in the book, goes by the room as it is.
+        assertTrue("val roomOff = plays.oldest(mediaItem.mediaId)?.roomOff ?: (together.value != null && !countRoomPlays)" in service)
+        assertTrue("val historyPaused = dataStore.get(PauseListenHistoryKey, false) || roomOff" in service)
         assertTrue("val historyPaused = dataStore.get(PauseListenHistoryKey, false) || info.roomOff" in service)
         assertTrue("if (dataStore.get(PauseListenHistoryKey, false) || currentStart(mediaId)?.roomOff == true) return" in service)
         assertTrue("roomOff = together.value != null && !countRoomPlays," in service)

@@ -3502,6 +3502,7 @@
     <string name="lyrics_translate_cant_keep" translatable="false">Ce téléphone ne peut pas protéger la clé, elle n\'a donc pas été enregistrée.</string>
     <string name="lyrics_translation" translatable="false">Traduction</string>
     <string name="lyrics_translate_again" translatable="false">Traduire à nouveau</string>
+    <string name="lyrics_translate_button" translatable="false">Bouton de traduction</string>
     <string name="lyrics_translate_err_key_title" translatable="false">Votre clé n\'a pas marché</string>
     <string name="lyrics_translate_err_key_body" translatable="false">Votre fournisseur l\'a refusée. Collez-la à nouveau ou créez-en une autre.</string>
     <string name="lyrics_translate_err_setup_title" translatable="false">Ce modèle n\'a pas marché</string>

@@ -365,4 +365,35 @@ class PresencePlanTest {
         assertTrue(pacer.nextSlot(16_000) >= 20_000)
         assertFalse(pacer.full(21_000))
     }
+
+    @Test
+    fun `on the sign-in's line the application's pictures go by Discord's numbers, and one not known yet is left out`() {
+        // 17 Dec 2026, his profile: the pause sign sent by its name was an empty circle, since Discord serves an
+        // application's pictures by number (404 by name, 200 by number). The add-on keeps the names: its library names them.
+        val numbers = mapOf(DiscordApp.LOGO_ASSET to "1001", DiscordApp.PAUSED_ASSET to "1002")
+        val cover = "mp:external/abc/https/lh3.googleusercontent.com/abc"
+        val paused = playing(meansToPlay = false, pausedAt = 10_000)
+
+        val sign = shown(PresencePlan.plan(paused, on, now = 15_000, labels = labels, cover = cover, applicationId = app, art = numbers::get))
+        assertEquals(listOf(cover, "1002", "Paused"), listOf(sign.largeImage, sign.smallImage, sign.smallText))
+        assertEquals("the sign says it: the artists alone", "Rick Astley, Friends", sign.state)
+        val logo = shown(PresencePlan.plan(playing(), on, 0, labels, cover = cover, applicationId = app, art = numbers::get))
+        assertEquals("1001" to "InterTune", logo.smallImage to logo.smallText)
+        val own = shown(PresencePlan.plan(playing(song = ownFile), on, 0, labels, applicationId = app, art = numbers::get))
+        assertEquals("the logo as a file's cover", "1001", own.largeImage)
+        assertNull("no logo over the logo", own.smallImage)
+        for (frame in listOf(sign, logo, own).map { GatewayFrames.presence(it, "online") }) {
+            assertFalse("never a picture's name: $frame", "\"intertune\"" in frame || "\"paused\"" in frame)
+        }
+
+        // The numbers not known yet: no empty circle. The cover alone with the pause in words; a file's song in words alone.
+        val unknown: (String) -> String? = { null }
+        val words = shown(PresencePlan.plan(paused, on, now = 15_000, labels = labels, cover = cover, applicationId = app, art = unknown))
+        assertEquals(listOf<String?>(cover, null, null), listOf(words.largeImage, words.smallImage, words.smallText))
+        assertEquals("Paused · Rick Astley, Friends", words.state)
+        val bare = shown(PresencePlan.plan(playing(song = ownFile), on, 0, labels, applicationId = app, art = unknown))
+        assertNull(bare.largeImage)
+        assertNull(bare.smallImage)
+        assertTrue("the time bar still", bare.start != null)
+    }
 }

@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.LyricsTranslateButtonKey
+import com.dd3boh.outertune.constants.LyricsTranslateOnKey
 import com.dd3boh.outertune.constants.MultilineLrcKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.db.entities.LyricsEntity
@@ -83,6 +85,8 @@ import com.dd3boh.outertune.ui.dialog.TextFieldDialog
 import com.dd3boh.outertune.ui.screens.settings.fragments.LyricFormatFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LyricParserFrag
 import com.dd3boh.outertune.ui.screens.settings.fragments.LyricSourceFrag
+import com.dd3boh.outertune.ui.screens.settings.fragments.LyricsTranslateMenuRows
+import com.dd3boh.outertune.ui.screens.settings.fragments.LyricsTranslateProviderDialog
 import com.dd3boh.outertune.utils.FailureLog
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.shareSheet
@@ -468,6 +472,14 @@ fun LyricsMenu(
         )
     }
 
+    // Translate lyrics' rows under the entries, while its switch in Settings is on, and AI provider from them.
+    val translateOn by rememberPreference(LyricsTranslateOnKey, defaultValue = false)
+    // Read here too: the menu keeps the Translate again it was opened with, and switched off, the button takes the
+    // translation with it.
+    val translateButton by rememberPreference(LyricsTranslateButtonKey, defaultValue = false)
+    var showTranslateProvider by remember { mutableStateOf(false) }
+    if (showTranslateProvider) LyricsTranslateProviderDialog(onDismiss = { showTranslateProvider = false })
+
     GridMenu(
         kind = MenuKind.LYRICS,
         contentPadding = PaddingValues(
@@ -475,7 +487,10 @@ fun LyricsMenu(
             top = 8.dp,
             end = 8.dp,
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
-        )
+        ),
+        footer = if (Unreleased.LYRICS_TRANSLATE && translateOn) {
+            { LyricsTranslateMenuRows(onProvider = { showTranslateProvider = true }) }
+        } else null,
     ) {
         GridMenuItem(
             icon = Icons.Rounded.Edit,
@@ -583,7 +598,7 @@ fun LyricsMenu(
             onAdjustTiming()
         }
         // Translate lyrics: another model, or an answer that went wrong, past the translation kept.
-        if (Unreleased.LYRICS_TRANSLATE && onTranslateAgain != null) GridMenuItem(
+        if (Unreleased.LYRICS_TRANSLATE && onTranslateAgain != null && translateButton) GridMenuItem(
             icon = Icons.Rounded.Translate,
             title = R.string.lyrics_translate_again,
         ) {
