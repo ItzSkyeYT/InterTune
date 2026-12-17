@@ -48,6 +48,9 @@ class TesterFlagsTest {
         "UPDATE_FIRST",
         // His word of 10 Dec 2026: "Only on my preview. Never on any other public builds."
         "SETTING_LINKS",
+        // The page held still for One UI's long screenshot (17 Dec 2026): his S25U first; it asks for a permission the
+        // Tester app would show, and whether One UI tells the app is not known yet.
+        "SCREENSHOT_HOLD",
     )
 
     @Test
