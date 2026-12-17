@@ -52,6 +52,7 @@ import com.dd3boh.outertune.extensions.isPowerSaver
 import com.dd3boh.outertune.playback.LevelTap
 import com.dd3boh.outertune.playback.MusicLevels
 import com.dd3boh.outertune.ui.utils.Animations
+import com.dd3boh.outertune.ui.utils.ScreenshotHold
 import com.dd3boh.outertune.utils.coilCoroutine
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.withContext
@@ -155,6 +156,8 @@ private fun LivingPicture(
 
     // Saver, or animations turned off: nothing moves, and nothing is measured for it.
     val still = wantsStillness(context, LocalBatteryMode.current)
+    // While One UI takes a long screenshot (ScreenshotHold): held where it is, as when covered, and listening on.
+    val held = ScreenshotHold.held
 
     // Read by the drawing alone, so a new frame redraws the canvas and recomposes nothing.
     var frame by remember { mutableLongStateOf(0L) }
@@ -184,10 +187,10 @@ private fun LivingPicture(
         covers++
     }
 
-    LaunchedEffect(onScreen, covered, playing, covers, motion, lifecycleOwner, still) {
+    LaunchedEffect(onScreen, covered, held, playing, covers, motion, lifecycleOwner, still) {
         // Covered, it is as good as off screen: nobody sees it move, and every frame of it would
-        // still have the window drawn again over it.
-        if (!onScreen || covered) {
+        // still have the window drawn again over it. Held for a screenshot, it stays as it is drawn.
+        if (!onScreen || covered || held) {
             look.unseen = true
             return@LaunchedEffect
         }

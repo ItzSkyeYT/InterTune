@@ -88,6 +88,19 @@ class PlaylistCoverWiringTest {
     }
 
     @Test
+    fun `the header asks for its cover at the size it is drawn at, and nothing else does`() {
+        // Upright under the big cover or beside the list: the first song's cover, stored at 120 px, was stretched over
+        // the whole of it (his S25U, 16 Dec 2026).
+        val cover = screen.substring(screen.indexOf("fun LocalPlaylistHeader(")).substringAfter("val cover: @Composable").substringBefore("val actions:")
+        assertTrue("PlaylistThumbnail(" in cover)
+        assertTrue("sharp = true," in cover)
+        assertEquals(setOf("ui/screens/playlist/LocalPlaylistScreen.kt"), filesWith("sharp = true"))
+        // At the size the player asks a whole cover at, so that the two find each other on disk.
+        val thumbnail = kotlin("ui/component/items/PlaylistItems.kt").substringAfter("fun PlaylistThumbnail(")
+        assertTrue("PlaylistCovers.sharpModel(files, playlist.thumbnailUrl, automatic, artSizeBucket(px))" in thumbnail)
+    }
+
+    @Test
     fun `Edit playlist shows the cover only where the choice is offered, else its pencil as before`() {
         val dialog = screen.substring(screen.indexOf("if (showEditDialog) {"), screen.indexOf("var showRemoveDownloadDialog"))
         assertTrue("if (onChangeCover != null) {" in dialog)

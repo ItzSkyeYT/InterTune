@@ -27,7 +27,8 @@ class PlayingIndicatorRestsTest {
     @Test
     fun `the bars ask whether they are hidden before they move`() {
         val bars = source("ui/component/PlayingIndicator.kt")
-        val asks = bars.indexOf("snapshotFlow { hidden() }")
+        // Hidden by the open player, or held still for One UI's long screenshot (ScreenshotHold).
+        val asks = bars.indexOf("snapshotFlow { hidden() || ScreenshotHold.held }")
         val rests = bars.indexOf("if (covered) return@collectLatest")
         val moves = bars.indexOf("animateTo(")
         assertTrue("PlayingIndicator does not watch LocalHiddenByPlayer", "LocalHiddenByPlayer.current" in bars && asks >= 0)

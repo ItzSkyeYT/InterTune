@@ -1776,4 +1776,17 @@ object Unreleased {
      * and the texts.
      */
     val LISTEN_REQUESTS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * One UI's Scroll capture of a page where something moves by itself (his S25U, 16 Dec 2026: a playlist one of whose
+     * songs played, Living blur behind it). Samsung joins its long screenshots from shots of the screen, and from a
+     * screenshot of the app on a Samsung phone Living blur, the playing bars and the mini player's line now hold still,
+     * for 30 s and while the screenshot's toolbar stays up (ui/utils/ScreenshotHold).
+     *
+     * The debug app and his Preview, to be tried on his S25U first: the app hears of a screenshot through Android 14's
+     * screenshot callback alone, and whether One UI calls it is not known. A release does not ask for its permission
+     * (DETECT_SCREEN_CAPTURE: src/release/AndroidManifest.xml takes it out). To ship: set this to true and take that line
+     * out. To drop it: this flag, ScreenshotHold, its reads (ScreenshotHoldTest names them) and the manifests' lines.
+     */
+    val SCREENSHOT_HOLD = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }
