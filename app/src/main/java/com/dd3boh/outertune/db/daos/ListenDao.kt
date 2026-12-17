@@ -509,6 +509,10 @@ interface ListenDao {
     @Query("SELECT * FROM row_build WHERE rowKey = :rowKey ORDER BY builtAt DESC LIMIT 1")
     fun lastBuild(rowKey: Int): RowBuild?
 
+    /** A row's last [n] builds, newest first: the build a row shown again was first shown in is among them (RowAge). */
+    @Query("SELECT * FROM row_build WHERE rowKey = :rowKey ORDER BY builtAt DESC LIMIT :n")
+    fun lastBuilds(rowKey: Int, n: Int): List<RowBuild>
+
     /** Builds whose day is over and not yet scored, oldest first. */
     /**
      * Builds old enough to judge. Any row that recorded what it showed qualifies, not only the

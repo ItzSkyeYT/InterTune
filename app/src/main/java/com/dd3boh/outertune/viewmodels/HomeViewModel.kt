@@ -37,6 +37,7 @@ import kotlinx.coroutines.sync.withLock
 import com.dd3boh.outertune.constants.ShadowComparisonKey
 import com.dd3boh.outertune.engine.dayPartBucket
 import com.dd3boh.outertune.engine.RowBuildCodec
+import com.dd3boh.outertune.engine.RowAge
 import com.dd3boh.outertune.constants.FamiliarityKey
 import com.dd3boh.outertune.constants.DiscoverRowKey
 import com.dd3boh.outertune.constants.Unreleased
@@ -487,8 +488,8 @@ class HomeViewModel @Inject constructor(
 
     /** The last Discover build from the database, when it is still fresh, as [restoreEngineRow] does for Quick picks. */
     private suspend fun restoreDiscoverRow(now: Long): BuiltRow? = withContext(Dispatchers.IO) {
-        val last = database.lastBuild(DISCOVER_ROW_KEY) ?: return@withContext null
-        if (!rowIsFresh(last.builtAt, last.sessionId, last.bucket, now)) return@withContext null
+        val (last, first) = latestAndFirst(DISCOVER_ROW_KEY) ?: return@withContext null
+        if (!rowIsFresh(first.builtAt, first.sessionId, first.bucket, now)) return@withContext null
         val cards = RowBuildCodec.decode(last.cards)
         if (cards.size < EngineParams.DEFAULT.minCards) return@withContext null
         // Built again rather than shown with a song the listener knows now: liked, saved or played
@@ -496,7 +497,7 @@ class HomeViewModel @Inject constructor(
         val heard = knownNow()
         if (cards.any { heard.knows(it.songId, null, null) }) return@withContext null
         BuiltRow(cards, EngineLoader.parseSeeds(last.seeds), RowBuildCodec.decode(last.pool), emptyMap(), last.lastFmShare).also {
-            lastDiscoverRow = it; lastDiscoverBuildAt = last.builtAt; lastDiscoverSession = last.sessionId
+            lastDiscoverRow = it; lastDiscoverBuildAt = first.builtAt; lastDiscoverSession = first.sessionId
         }
     }
 
@@ -930,12 +931,22 @@ class HomeViewModel @Inject constructor(
         val source = quickPicksSource()
         if (source != QuickPicksSource.ENGINE && source != QuickPicksSource.COMPARE) return false
         val now = System.currentTimeMillis()
-        val engine = database.lastBuild(1) ?: return false
-        if (!rowIsFresh(engine.builtAt, engine.sessionId, engine.bucket, now)) return false
+        val (engine, engineFirst) = latestAndFirst(1) ?: return false
+        if (!rowIsFresh(engineFirst.builtAt, engineFirst.sessionId, engineFirst.bucket, now)) return false
         if (engine.contextChip != context.dataStore.get(ContextChipKey, 0) || engine.lean != storedLean().code) return false
         if (!discoverWanted()) return true
-        val discover = database.lastBuild(DISCOVER_ROW_KEY) ?: return false
-        return rowIsFresh(discover.builtAt, discover.sessionId, discover.bucket, now)
+        val (_, discoverFirst) = latestAndFirst(DISCOVER_ROW_KEY) ?: return false
+        return rowIsFresh(discoverFirst.builtAt, discoverFirst.sessionId, discoverFirst.bucket, now)
+    }
+
+    /**
+     * [rowKey]'s latest build, and the build it was first shown in (RowAge): every start that showed a row again logged
+     * it anew, so its age, and its session and part of the day, are its first showing's. Null when it has no build.
+     */
+    private fun latestAndFirst(rowKey: Int): Pair<RowBuild, RowBuild>? {
+        val builds = database.lastBuilds(rowKey, RowAge.LOOK_BACK)
+        val last = builds.firstOrNull() ?: return null
+        return last to (RowAge.firstShowing(builds) { b -> RowBuildCodec.decode(b.cards).map { it.songId } } ?: last)
     }
 
     private fun currentSessionOf(now: Long): Long = runCatching {
@@ -963,8 +974,8 @@ class HomeViewModel @Inject constructor(
 
     /** The last engine build from the database, when it is still fresh: shown at once, no seconds of building. */
     private suspend fun restoreEngineRow(now: Long): BuiltRow? = withContext(Dispatchers.IO) {
-        val last = database.lastBuild(1) ?: return@withContext null
-        if (!rowIsFresh(last.builtAt, last.sessionId, last.bucket, now)) return@withContext null
+        val (last, first) = latestAndFirst(1) ?: return@withContext null
+        if (!rowIsFresh(first.builtAt, first.sessionId, first.bucket, now)) return@withContext null
         if (last.contextChip != context.dataStore.get(ContextChipKey, 0)) return@withContext null
         // Built under another lean than the one chosen now: not the row that was left.
         val stored = storedLean()
@@ -1000,7 +1011,7 @@ class HomeViewModel @Inject constructor(
             lean = applied, leanPlaced = if (lead == null) 0 else cards.count { it.lane == lead }, leadArtistCap = cap, leadWeight = last.leadWeight,
             gaveWay = gaveWay,
         ).also {
-            lastEngineRow = it; lastEngineBuildAt = last.builtAt; lastEngineSession = last.sessionId; lastEngineBucket = last.bucket
+            lastEngineRow = it; lastEngineBuildAt = first.builtAt; lastEngineSession = first.sessionId; lastEngineBucket = first.bucket
             lastEngineFamiliarity = familiarity; lastEngineChip = last.contextChip
             lastEngineHeard = discoverHeard
             lastEngineLean = stored
