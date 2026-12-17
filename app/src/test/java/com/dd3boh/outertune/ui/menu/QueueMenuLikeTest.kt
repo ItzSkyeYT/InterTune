@@ -68,7 +68,7 @@ class QueueMenuLikeTest {
     @Test
     fun `the row goes above the volume and the buttons, so none of them moves`() {
         val body = menu.substringAfter("fun PlayerMenu(")
-        val header = body.indexOf("if (songHeader) {")
+        val header = body.indexOf("if (songHeader || likeInMenu) {")
         assertTrue(header in 0 until body.indexOf("imageVector = Icons.AutoMirrored.Rounded.VolumeUp"))
         assertTrue(header < body.indexOf("GridMenu("))
     }

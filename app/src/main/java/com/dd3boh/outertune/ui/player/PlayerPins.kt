@@ -93,6 +93,10 @@ object PlayerPins {
     fun castPinned(pins: Map<PinPlace, List<PlayerPin>>, places: List<PinPlace>): Boolean =
         places.any { PlayerPin.CAST in pins[it].orEmpty() }
 
+    /** [pin] stands in one of [places], the places of the player style shown. */
+    fun pinned(pins: Map<PinPlace, List<PlayerPin>>, places: List<PinPlace>, pin: PlayerPin): Boolean =
+        places.any { pin in pins[it].orEmpty() }
+
     fun write(pins: Map<PinPlace, List<PlayerPin>>): String =
         pins.entries.joinToString(";") { (place, chosen) -> place.name + "=" + chosen.joinToString("+") { it.name } }
 
