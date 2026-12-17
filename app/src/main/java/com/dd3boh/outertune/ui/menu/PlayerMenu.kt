@@ -4,6 +4,7 @@ import com.dd3boh.outertune.constants.PlayerButtonsStyleKey
 import com.dd3boh.outertune.constants.PlayerButtonsStyle
 import com.dd3boh.outertune.constants.PlayerPinsKey
 import com.dd3boh.outertune.ui.player.PinPlace
+import com.dd3boh.outertune.ui.player.PlayerPin
 import com.dd3boh.outertune.ui.player.PlayerPins
 import com.dd3boh.outertune.ui.player.rememberCastLook
 import com.dd3boh.outertune.ui.component.rememberSleepTimerState
@@ -189,6 +190,9 @@ fun PlayerMenu(
     val castPlaces = if (buttonsStyle == PlayerButtonsStyle.CLASSIC) listOf(PinPlace.CLASSIC) else listOf(PinPlace.CONNECTED_TITLE, PinPlace.CONNECTED_ROW)
     val castInMenu = !songHeader && (castOffScreen || !PlayerPins.castPinned(PlayerPins.read(pinsRaw), castPlaces))
     val castLook = if (castInMenu) rememberCastLook() else null
+    // The heart, while it is pinned nowhere in the style shown (#470: unpinned, it was nowhere at all): the song's own row
+    // on top with its heart, as a queued song's menu has it. The small Classic player's one row always has its heart.
+    val likeInMenu = !songHeader && !castOffScreen && !PlayerPins.pinned(PlayerPins.read(pinsRaw), castPlaces, PlayerPin.LIKE)
 
     val playerConnection = LocalPlayerConnection.current ?: return
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
@@ -292,7 +296,7 @@ fun PlayerMenu(
         )
     }
 
-    if (songHeader) {
+    if (songHeader || likeInMenu) {
         // The like as stored, so the heart turns as soon as the row is written, and the snapshot
         // the queue holds until the song has a row of its own.
         val liked = librarySong?.song?.liked ?: mediaMetadata.liked
