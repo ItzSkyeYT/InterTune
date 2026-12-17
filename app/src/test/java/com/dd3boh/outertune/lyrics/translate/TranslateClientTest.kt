@@ -168,4 +168,34 @@ class TranslateClientTest {
         val preset = client(Provider { 404 to "not here" })
         assertTrue(preset.models("https://api.openai.com/v1", key, TranslateProviders.byId("openai")) is TranslateClient.Answer.Failed)
     }
+
+    /** A body that notes the thread it is closed on. */
+    private class NotedBody(private val text: String, private val closedOn: MutableList<Thread>) : okhttp3.ResponseBody() {
+        private val content = Buffer().writeUtf8(text)
+        override fun contentType() = "application/json".toMediaType()
+        override fun contentLength() = text.length.toLong()
+        override fun source(): okio.BufferedSource = content
+        override fun close() {
+            closedOn += Thread.currentThread()
+            super.close()
+        }
+    }
+
+    @Test
+    fun `an answer is read and closed off the caller's thread, a refusal's too (#475, #476)`() = runBlocking {
+        // The caller is the main thread in the app: a refusal's body closed unread there made OkHttp drain the socket on
+        // it, and Android closed the app with NetworkOnMainThreadException.
+        for ((code, text) in listOf(200 to chat, 401 to """{"error":{"message":"no"}}""", 404 to "{}")) {
+            val closedOn: MutableList<Thread> = Collections.synchronizedList(mutableListOf())
+            val provider = Interceptor { chain ->
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(code).message("x")
+                    .body(NotedBody(text, closedOn)).build()
+            }
+            val caller = Thread.currentThread()
+            client(provider).translate("https://api.openai.com/v1", key, "{}", TranslateProviders.byId("openai"))
+            client(provider).models("https://api.openai.com/v1", key, TranslateProviders.byId("openai"))
+            assertTrue("$code: closed at all ($closedOn)", closedOn.isNotEmpty())
+            assertTrue("$code: closed on the caller's thread", closedOn.none { it == caller })
+        }
+    }
 }

@@ -95,17 +95,22 @@ class TranslateClient(private val http: OkHttpClient) {
      */
     private suspend fun text(request: Request?, what: String, failureOf: (Int) -> TranslateFailure): Answer<String> {
         if (request == null) return failed(what, TranslateFailure.SETUP, null)
-        return try {
-            http.newCall(request).await().use { response ->
-                if (response.code == 200) {
-                    Answer.Ok(withContext(Dispatchers.IO) { response.body?.string().orEmpty() })
-                } else {
-                    // Only the status: the body can repeat the key.
-                    failed(what, failureOf(response.code), response.code)
+        // The whole call off the caller's thread, its closing included: a refusal's answer is closed unread, and OkHttp
+        // then reads the rest of it off the network to keep the connection, which Android stops on the main thread
+        // (#475, #476, 17 Dec 2026: the Tester app closed after a model was refused).
+        return withContext(Dispatchers.IO) {
+            try {
+                http.newCall(request).await().use { response ->
+                    if (response.code == 200) {
+                        Answer.Ok(response.body?.string().orEmpty())
+                    } else {
+                        // Only the status: the body can repeat the key.
+                        failed(what, failureOf(response.code), response.code)
+                    }
                 }
+            } catch (_: IOException) {
+                failed(what, TranslateFailure.OFFLINE, null)
             }
-        } catch (_: IOException) {
-            failed(what, TranslateFailure.OFFLINE, null)
         }
     }
 
