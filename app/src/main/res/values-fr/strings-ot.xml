@@ -3402,8 +3402,8 @@
     <string name="listenbrainz_scrobble">Scrobbler ce que j\'écoute</string>
     <string name="listenbrainz_scrobble_description">Désactivé, rien n\'est envoyé et vous restez connecté.</string>
     <string name="listenbrainz_scrobble_explain">Envoyé pour chaque titre terminé :\n• son nom, son artiste, son album et sa durée\n• l\'heure d\'écoute et son lien YouTube Music\n• le nom et la version d\'InterTune\nLe titre en cours part aussi, sans l\'heure. Vos écoutes y sont publiques, et rien ne part tant que « Suspendre l\'historique d\'écoute » est activé.</string>
-    <string name="listenbrainz_bring_plays" translatable="false">Importer mes écoutes dans InterTune</string>
-    <string name="listenbrainz_bring_plays_explain" translatable="false">Les écoutes que vos autres applis et appareils envoient à ListenBrainz arrivent dans votre historique ici, une seule fois chacune, au fur et à mesure. Le Recap, vos stats et les recommandations les comptent.</string>
+    <string name="listenbrainz_bring_plays">Importer mes écoutes dans InterTune</string>
+    <string name="listenbrainz_bring_plays_explain">Les écoutes que vos autres applis et appareils envoient à ListenBrainz arrivent dans votre historique ici, une seule fois chacune, au fur et à mesure. Le Recap, vos stats et les recommandations les comptent.</string>
     <string name="listenbrainz_refused">ListenBrainz n\'accepte plus votre jeton</string>
     <string name="listenbrainz_refused_description">Collez le nouveau depuis votre page de paramètres. Les écoutes en attente partiront dès que ça fonctionnera.</string>
     <string name="listenbrainz_needs_email">ListenBrainz demande un e-mail vérifié</string>
