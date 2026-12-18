@@ -12,6 +12,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import androidx.core.content.ContextCompat
 import android.os.SystemClock
 import android.os.Build
@@ -575,12 +576,34 @@ private fun LogList(choices: List<LogChoice>, picked: Int, showAll: Boolean, onP
     }
 }
 
-/** What is not a setting but bears on an area, to sit beside its settings: whether the microphone is allowed, for recognition. */
-private fun reportFacts(context: Context, area: ReportSettings.Area): List<String> =
-    if (area == ReportSettings.Area.RECOGNITION) {
+/**
+ * What is not a setting but bears on an area, to sit beside its settings: whether the microphone is allowed, for
+ * recognition, and for playback the phone's own music volume when nothing can be heard at it (ReportSettings.appVolume
+ * says the app's).
+ */
+private fun reportFacts(context: Context, area: ReportSettings.Area): List<String> = when (area) {
+    ReportSettings.Area.RECOGNITION -> {
         val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         listOf(if (allowed) "microphone allowed" else "microphone not allowed")
-    } else emptyList()
+    }
+    ReportSettings.Area.PLAYBACK -> listOfNotNull(phoneMusicVolume(context))
+    else -> emptyList()
+}
+
+/**
+ * The phone's music volume when it is muted or at nought, or null: #454 ("now I can't hear the music") came with a log in
+ * which nothing had failed, and nothing in the report said where the phone's own volume was.
+ */
+private fun phoneMusicVolume(context: Context): String? {
+    val audio = context.getSystemService(AudioManager::class.java) ?: return null
+    return runCatching {
+        when {
+            audio.isStreamMute(AudioManager.STREAM_MUSIC) -> "phone's music volume muted"
+            audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 -> "phone's music volume 0"
+            else -> null
+        }
+    }.getOrNull()
+}
 
 /** Which of [count] logs are listed: all of them, or the first [FIRST_SHOWN] and the picked one. */
 internal fun shownLogs(count: Int, picked: Int, showAll: Boolean): List<Int> =

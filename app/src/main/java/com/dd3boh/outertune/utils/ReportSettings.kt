@@ -34,6 +34,7 @@ import com.dd3boh.outertune.constants.LikedAutodownloadMode
 import com.dd3boh.outertune.constants.LyricSourcePrefKey
 import com.dd3boh.outertune.constants.LyricsSourceOrderKey
 import com.dd3boh.outertune.constants.MaxSongCacheSizeKey
+import com.dd3boh.outertune.constants.PlayerVolumeKey
 import com.dd3boh.outertune.constants.ProxyEnabledKey
 import com.dd3boh.outertune.constants.ProxyTypeKey
 import com.dd3boh.outertune.constants.RecogniseAutoAddKey
@@ -49,6 +50,7 @@ import com.dd3boh.outertune.constants.TransitionFadeKey
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.recognition.MicrophoneListener
 import com.dd3boh.outertune.ui.screens.isAccountCookie
+import kotlin.math.roundToInt
 
 /**
  * The few settings that matter for the kind of problem being reported, for Report a problem. His
@@ -190,6 +192,16 @@ object ReportSettings {
     }
 
     /**
+     * The volume in the app, the bar at the top of the player's menu, when it is not at 100%: "app volume 0%". It is
+     * kept from one start to the next and no setting shows it, so nothing in a report said it: #454 ("now I can't hear
+     * the music", 0.13.5) came with a log in which nothing had failed. Null at 100%, and where it was never moved.
+     */
+    fun appVolume(prefs: Preferences): String? {
+        val percent = ((prefs[PlayerVolumeKey] ?: return null).coerceAtLeast(0f) * 100).roundToInt()
+        return if (percent == 100) null else "app volume $percent%"
+    }
+
+    /**
      * What the report says of the settings, as lines short enough to read on a phone without sliding the text:
      * those changed from their default first, one to a line and marked with a star, then the rest at theirs,
      * then what is not a setting but bears on the area ([extra] and whether the account is signed in).
@@ -201,6 +213,7 @@ object ReportSettings {
         val facts = buildList {
             add(if (signedIn(prefs)) "signed in" else "signed out")
             if (area == Area.PLAYBACK || area == Area.DOWNLOADS) add("song cache ${songCache(prefs)}")
+            if (area == Area.PLAYBACK) appVolume(prefs)?.let { add(it) }
             addAll(extra)
         }
         // A report of a run before this one carries the settings as they are now, which may not be as they were.

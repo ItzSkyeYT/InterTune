@@ -16,6 +16,7 @@ import com.dd3boh.outertune.constants.DownloadQualityKey
 import com.dd3boh.outertune.constants.DownloadPathKey
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
 import com.dd3boh.outertune.constants.MaxSongCacheSizeKey
+import com.dd3boh.outertune.constants.PlayerVolumeKey
 import com.dd3boh.outertune.constants.ProxyEnabledKey
 import com.dd3boh.outertune.constants.ProxyTypeKey
 import com.dd3boh.outertune.constants.ProxyUrlKey
@@ -181,6 +182,22 @@ class ReportSettingsTest {
         assertTrue(cast.none { "skip silence" in it })
         // Beside the settings, what is not one but bears on the area.
         assertTrue("Also: signed out, microphone not allowed" in ReportSettings.lines(Area.RECOGNITION, prefs(), listOf("microphone not allowed")))
+    }
+
+    @Test
+    fun `the volume in the app is told for playback when it is not at 100 percent`() {
+        // #454 (0.13.5): "now I can't hear the music", and nothing in the report said where the bar in the player's menu stood.
+        val silent = ReportSettings.lines(Area.PLAYBACK, prefs(PlayerVolumeKey to 0f))
+        assertTrue(silent.joinToString("\n"), silent.joinToString("\n").contains("app volume 0%"))
+        assertTrue(silent.none { it.length > ReportSettings.WIDTH + 2 })
+        assertEquals("app volume 35%", ReportSettings.appVolume(prefs(PlayerVolumeKey to 0.35f)))
+        assertEquals("app volume 250%", ReportSettings.appVolume(prefs(PlayerVolumeKey to 2.5f)))
+        // At 100%, or never moved: not a word, and the lines are as they were.
+        assertEquals(null, ReportSettings.appVolume(prefs(PlayerVolumeKey to 1f)))
+        assertEquals(null, ReportSettings.appVolume(prefs()))
+        assertEquals(ReportSettings.lines(Area.PLAYBACK, prefs()), ReportSettings.lines(Area.PLAYBACK, prefs(PlayerVolumeKey to 1f)))
+        // Casting plays at the receiver's volume: not said there.
+        assertTrue(ReportSettings.lines(Area.CASTING, prefs(PlayerVolumeKey to 0f)).none { "volume" in it })
     }
 
     @Test
