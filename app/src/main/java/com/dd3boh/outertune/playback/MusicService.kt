@@ -8374,6 +8374,8 @@ class MusicService : MediaLibraryService(),
      */
     private fun openListen(mediaId: String, info: StartInfo, cast: Boolean = false) {
         info.opened = true
+        // On media3's clock too: its time for this play is held to how long the play was in progress (PlayBook.heardMs).
+        info.soundedAt = SystemClock.elapsedRealtime()
         info.startedAt = System.currentTimeMillis()
         info.startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
         info.lastCheckpointPositionMs = info.startPositionMs
@@ -8572,24 +8574,26 @@ class MusicService : MediaLibraryService(),
 
     /**
      * Writes the complete record of a stop, whatever fraction was heard, for a play [closed] has
-     * already taken out of the book with how it ended (see [PlayBook.close]).
+     * already taken out of the book with how it ended (see [PlayBook.close]): [heardMs] heard, as
+     * PlayBook.heardMs holds media3's time to it, and ended at [endedAt] (PlayBook.endedAt).
      */
     private suspend fun logListen(
         mediaId: String,
         closed: PlayBook.Closed<StartInfo>,
         playbackStats: PlaybackStats,
+        heardMs: Long,
+        endedAt: Long,
         durationSec: Int,
         ratio: Float,
         counted: Boolean,
     ): Long {
-        val endedAt = System.currentTimeMillis()
         val info = closed.play
         val endReason = closed.endReason
         // Zero is "never opened", not a time: the start info exists before its listen is opened,
         // and one that closed without opening wrote its whole row dated 1970 (one in a real
         // library, a radio play on 19 Sep). The fallback covers it the same as a missing info.
         val startedAt = info?.startedAt?.takeIf { it > 0L }
-            ?: (endedAt - playbackStats.totalPlayTimeMs - playbackStats.totalPausedTimeMs)
+            ?: (endedAt - heardMs - playbackStats.totalPausedTimeMs)
         val offsetMin = java.util.TimeZone.getDefault().getOffset(endedAt) / 60_000
         val durationMs = if (durationSec > 0) durationSec * 1000L else -1L
         val endPosition = lastKnownPosition.remove(mediaId) ?: if (endReason == EndReason.ENDED) durationMs else -1L
@@ -8601,7 +8605,7 @@ class MusicService : MediaLibraryService(),
                 runCatching {
                     val open = openListens().firstOrNull { it.id == openId } ?: return@transaction
                     update(open.copy(
-                        endedAt = endedAt, playedMs = playbackStats.totalPlayTimeMs, durationMs = durationMs,
+                        endedAt = endedAt, playedMs = heardMs, durationMs = durationMs,
                         ratio = ratio, endReason = endReason, counted = counted, endPositionMs = endPosition,
                     ))
                 }.onFailure { Log.w(TAG, "Could not close listen", it) }
@@ -8623,7 +8627,7 @@ class MusicService : MediaLibraryService(),
                     startedAt = startedAt,
                     endedAt = endedAt,
                     tzOffsetMin = offsetMin,
-                    playedMs = playbackStats.totalPlayTimeMs,
+                    playedMs = heardMs,
                     durationMs = if (durationSec > 0) durationSec * 1000L else -1L,
                     ratio = ratio,
                     endReason = endReason,
@@ -8699,7 +8703,11 @@ class MusicService : MediaLibraryService(),
             // book and is judged by the room as it is now, or it wrote a whole row, and counted, a scrobble.
             val roomOff = plays.oldest(mediaItem.mediaId)?.roomOff ?: (together.value != null && !countRoomPlays)
             val historyPaused = dataStore.get(PauseListenHistoryKey, false) || roomOff
-            val counted = playRatio >= minPlaybackDur
+            // What is written of the play: media3's time and now, until the play it closes is known below (PlayBook.heardMs).
+            var heardMs = playbackStats.totalPlayTimeMs
+            var endedAt = System.currentTimeMillis()
+            var heardRatio = playRatio
+            var counted = playRatio >= minPlaybackDur
             var listenId = 0L
             // How this play ended, once its row is written: its own, never another play's.
             var endReason: Int? = null
@@ -8727,20 +8735,30 @@ class MusicService : MediaLibraryService(),
                 // it, so this is media3 reporting a play again under another of its sessions (DoubleReports). That play's
                 // row is written; nothing is for this report, nor counted, nor sent to Last.fm, ListenBrainz or YouTube's
                 // history. It wrote a whole row of its own before, counted (17 Dec 2026).
-                closed.play ?: run {
+                val play = closed.play ?: run {
                     Log.w(TAG, "Playback stats: no play of the song left to close (${playbackStats.totalPlayTimeMs} ms), media3's report of one already closed is left out")
                     return@launch
+                }
+                // media3's time held to how long this play was in progress, and its end at the change that left it: a
+                // session left open went on counting the next song, and closed 40 to 48 s late (PlayBook.heardMs).
+                val now = SystemClock.elapsedRealtime()
+                heardMs = PlayBook.heardMs(playbackStats.totalPlayTimeMs, play.soundedAt, play.leftAt, now)
+                endedAt = PlayBook.endedAt(System.currentTimeMillis(), now, play.leftAt)
+                if (heardMs != playbackStats.totalPlayTimeMs) {
+                    heardRatio = if (durationSec > 0) heardMs.toFloat() / (durationSec * 1000) else -1f
+                    counted = heardRatio >= minPlaybackDur
+                    Log.w(TAG, "Playback stats: media3 counted ${playbackStats.totalPlayTimeMs} ms for a play in progress $heardMs ms, ratio $heardRatio written")
                 }
                 endReason = closed.endReason
                 learned = closed.play?.learn ?: true
                 someoneElses = closed.play?.someoneElses ?: false
                 listenId = runCatching {
-                    logListen(mediaItem.mediaId, closed, playbackStats, durationSec, playRatio, counted)
+                    logListen(mediaItem.mediaId, closed, playbackStats, heardMs, endedAt, durationSec, heardRatio, counted)
                 }.onFailure { Log.w(TAG, "Could not log listen", it) }.getOrDefault(0L)
             }
             // Rest songs I skip: a skip before the middle of a liked or often-played song rests it
             // from the engine row for a week, so a mood does not become a verdict.
-            if (!historyPaused && playRatio in 0f..0.5f && playbackStats.totalPlayTimeMs >= 30_000 &&
+            if (!historyPaused && heardRatio in 0f..0.5f && heardMs >= 30_000 &&
                 endReason == EndReason.SKIPPED && learned && dataStore.get(RestSongsISkipKey, false)
             ) {
                 val title = mediaItem.metadata?.title ?: mediaItem.mediaId
@@ -8766,8 +8784,9 @@ class MusicService : MediaLibraryService(),
                         val eventId = insert(
                             Event(
                                 songId = mediaItem.mediaId,
-                                timestamp = LocalDateTime.now(),
-                                playTime = playbackStats.totalPlayTimeMs
+                                // When the play ended, as its listen says: a late report is not when (PlayBook.endedAt).
+                                timestamp = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(endedAt), java.time.ZoneId.systemDefault()),
+                                playTime = heardMs
                             )
                         )
                         // The listen and the legacy event are one play; the link keeps the
@@ -8786,11 +8805,11 @@ class MusicService : MediaLibraryService(),
                     lastingScope.launch {
                         scrobbler.scrobble(
                             metadata = meta,
-                            playedMs = playbackStats.totalPlayTimeMs,
+                            playedMs = heardMs,
                             // When it STARTED, which is what Last.fm orders history by. Using the
-                            // finish time would shift every entry by the length of the song.
-                            startedAtSeconds = (System.currentTimeMillis() -
-                                    playbackStats.totalPlayTimeMs) / 1000,
+                            // finish time would shift every entry by the length of the song. From
+                            // when the play ended, not when its stats came (PlayBook.endedAt).
+                            startedAtSeconds = (endedAt - heardMs) / 1000,
                             // The recovered length, not the metadata's: a song started from
                             // search results still says -1 there, and never scrobbled.
                             durationSeconds = durationSec,

@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.playback
 
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -16,9 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
 
 /**
- * What the book knows about one play: whether sound ever came out of it, whether it stopped on a
- * playback error, and what the transition that moved on from it said. All of it lives on the play
- * itself, so nothing one play is told can be read by another play of the same song.
+ * What the book knows about one play: whether and when sound came out of it, whether it stopped on
+ * a playback error, and what the transition that moved on from it said, and when. All of it lives
+ * on the play itself, so nothing one play is told can be read by another play of the same song.
  *
  * The transition's reason used to be kept by song id, taken when the song's stats arrived, and
  * left in place when the stats said ended, for the radio's anchor. A song that reached the end of
@@ -48,9 +49,20 @@ open class PlayEnd {
     @Volatile var transition: Int? = null
         private set
 
+    /** When sound first came out of this play, by SystemClock.elapsedRealtime: set with [opened]; 0 until then. */
+    @Volatile var soundedAt = 0L
+        internal set
+
+    /** When the transition that moved on from this play came, by the book's clock; 0 until one has. */
+    @Volatile var leftAt = 0L
+        private set
+
     internal fun fail() { failed = true }
     internal fun recover() { failed = false }
-    internal fun leave(endReason: Int) { transition = endReason }
+    internal fun leave(endReason: Int, at: Long) {
+        transition = endReason
+        leftAt = at
+    }
 }
 
 /**
@@ -61,8 +73,14 @@ open class PlayEnd {
  * A song can be playing twice over as far as this is concerned: on repeat one the next play starts
  * before the stats of the one that ended arrive, so the stats take the oldest play of the song and
  * everything about the current play uses the newest.
+ *
+ * [clock] is SystemClock.elapsedRealtime, the clock media3 stamps its events with: when a play was
+ * left is read against it ([heardMs]).
  */
-class PlayBook<P : PlayEnd>(private val remembered: Int = REMEMBERED_SONGS) {
+class PlayBook<P : PlayEnd>(
+    private val remembered: Int = REMEMBERED_SONGS,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+) {
     private val plays = ConcurrentHashMap<String, ConcurrentLinkedDeque<P>>()
 
     /** The play the player holds now, and its song: what the next transition moves on from. */
@@ -127,7 +145,7 @@ class PlayBook<P : PlayEnd>(private val remembered: Int = REMEMBERED_SONGS) {
      */
     fun transition(reason: Int, id: String?, play: P?) {
         val left = endReasonOf(reason)
-        playing?.leave(left)
+        playing?.leave(left, clock())
         playingId?.let { noteLeft(it, left) }
         if (id == null || play == null) {
             playing = null
@@ -211,6 +229,41 @@ class PlayBook<P : PlayEnd>(private val remembered: Int = REMEMBERED_SONGS) {
     companion object {
         /** How many songs the radio anchor's record keeps, well past the ten it looks back over. */
         const val REMEMBERED_SONGS = 100
+
+        /**
+         * How far media3's time for a play may run past the time that play was in progress before it is taken for
+         * another song's: its events and the service's own callbacks are a few milliseconds apart at either end.
+         */
+        const val LEEWAY_MS = 2_000L
+
+        /**
+         * The time heard to write for a play, from [reportedMs], the play time of the stats that closed it, by
+         * SystemClock.elapsedRealtime: [soundedAt] its first sound, [leftAt] the transition that moved on from it (0:
+         * none yet, the play the player still held), [now] the stats' arrival.
+         *
+         * media3's counter is kept by session, not by play (PlaybackStatsListener, 1.8.0): a session counts every
+         * moment the player plays from the time it was first the current one, whatever song plays then, until the
+         * session manager finishes it. One it does not finish at the change that leaves its song, as it may not one
+         * it holds with no window sequence number ("until we know more", DefaultPlaybackSessionManager), counts the
+         * next song too. On 17 Dec 2026 a listening room's song left by the host's skip was closed only at the next
+         * change, 40 to 48 s late, with 149 s for the 101 s it played. A play cannot have been heard for longer than
+         * it was in progress: past that and the leeway, it is written with that time; within it, with media3's. A
+         * play the service never saw sound ([soundedAt] 0) keeps media3's time: nothing here says how long it was in
+         * progress.
+         */
+        fun heardMs(reportedMs: Long, soundedAt: Long, leftAt: Long, now: Long): Long {
+            if (soundedAt <= 0L) return reportedMs
+            val inProgress = ((if (leftAt > 0L) leftAt else now) - soundedAt).coerceAtLeast(0L)
+            return if (reportedMs > inProgress + LEEWAY_MS) inProgress else reportedMs
+        }
+
+        /**
+         * When a play ended, as the wall clock has it, for its row: the transition that moved on from it, [leftAt] by
+         * SystemClock.elapsedRealtime, or now ([wallNow], [now]) for a play the player still held when its stats came.
+         * Stats that come late (see [heardMs]) are not when the play ended.
+         */
+        fun endedAt(wallNow: Long, now: Long, leftAt: Long): Long =
+            if (leftAt > 0L && leftAt <= now) wallNow - (now - leftAt) else wallNow
 
         /**
          * The item a player error names: the media item of the period in its mediaPeriodId, found
