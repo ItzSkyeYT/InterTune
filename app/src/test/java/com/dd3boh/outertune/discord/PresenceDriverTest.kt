@@ -25,7 +25,8 @@ import kotlin.random.Random
  * Discord presence as a whole run, with the phone played by the test (PresenceDriver): the song shows once the line is
  * ready, a pause shows it as paused after its grace for as long as the app is open, the queue's end clears it and the line
  * closes after its linger; a line that drops while the song shows comes back for the clear only by resuming, never with a
- * new session; a Keystore busy for a moment is no sign-out.
+ * new session; a Keystore busy for a moment is no sign-out; a line that sticks, or that Discord stops, comes back by
+ * itself after a while, as an app restart brings it back.
  */
 class PresenceDriverTest {
 
@@ -147,6 +148,12 @@ class PresenceDriverTest {
     private fun drops() {
         phone.up = false
         give(Input.Heard(phone.socket, DiscordGateway.Heard.Closed(null)))
+    }
+
+    /** Discord closes the line with [code]. */
+    private fun closedBy(code: Int) {
+        phone.up = false
+        give(Input.Heard(phone.socket, DiscordGateway.Heard.Closed(code)))
     }
 
     /** Time goes on to [until]: each timer due on the way runs in its turn, and Discord acknowledges each beat. */
@@ -402,11 +409,91 @@ class PresenceDriverTest {
     fun `Discord refusing the sign-in says so, and nothing connects again`() {
         startShowing()
         now = 10_000
-        phone.up = false
-        give(Input.Heard(phone.socket, DiscordGateway.Heard.Closed(4004)))
+        closedBy(4004)
         assertEquals(1, phone.refused)
-        passTo(now + 10 * 60_000)
+        // Not even after the safety net's longest wait (watch): a sign-in Discord refused needs a new sign-in.
+        passTo(now + 60 * 60_000)
         assertEquals(1, phone.opened.size)
+        assertEquals(1, phone.tokenAsks.size)
+    }
+
+    @Test
+    fun `a line Discord stopped comes back by itself a long while on, and is tried once in that while at most`() {
+        // 17 Dec 2026: his status went while the music played on, and came back only when he restarted the app.
+        startShowing()
+        now = 10_000
+        closedBy(4013)
+        assertEquals(GatewayMachine.Phase.STOPPED, driver.phase)
+        passTo(now + PresenceDriver.STOPPED_WAIT_MS - 1)
+        assertEquals("tried again before the long wait was over", 1, phone.tokenAsks.size)
+        assertEquals(1, phone.opened.size)
+
+        // The wait over, the song still playing: a new line from nothing, the sign-in read again, as when the app starts.
+        passTo(now + 1)
+        assertEquals(2, phone.tokenAsks.size)
+        give(Input.Token(token, failed = false, asked = phone.tokenAsks.last()))
+        assertEquals(listOf(DiscordApp.GATEWAY, DiscordApp.GATEWAY), phone.opened)
+        opens()
+        hear(hello)
+        assertEquals(2, identifies())
+        hear(ready)
+        assertEquals("the song shows again", listOf("Song", "Song"), presences().map { details(it) })
+
+        // Stopped again at once: the next try waits the whole while again.
+        now += 1_000
+        closedBy(4013)
+        passTo(now + PresenceDriver.STOPPED_WAIT_MS - 1)
+        assertEquals(2, phone.tokenAsks.size)
+        passTo(now + 1)
+        assertEquals(3, phone.tokenAsks.size)
+    }
+
+    @Test
+    fun `a line Discord stopped is tried again only while something is to show, and at once for a song after the wait`() {
+        startShowing()
+        now = 10_000
+        closedBy(4012)
+        // The queue ends a minute on: with nothing to show, nothing is tried, however long it waits.
+        end(70_000)
+        passTo(now + 2 * 60 * 60_000)
+        assertEquals(1, phone.tokenAsks.size)
+        assertEquals(listOf(DiscordApp.GATEWAY), phone.opened)
+
+        // A song again, the long wait long over: the line comes back at once.
+        phone.playing = playing("Another")
+        give(Input.Played)
+        assertEquals(2, phone.tokenAsks.size)
+        give(Input.Token(token, failed = false, asked = phone.tokenAsks.last()))
+        opens()
+        hear(hello)
+        hear(ready)
+        assertEquals("Another", details(presences().last()))
+    }
+
+    @Test
+    fun `a line stuck with no answer is made again from nothing a few minutes on, as an app restart makes it`() {
+        startShowing()
+        // The phone changes networks: the line drops, and the socket it comes back on opens but never hears HELLO.
+        val dropped = 10_000L
+        now = dropped
+        drops()
+        passTo(now + 1_000)
+        assertEquals(listOf(DiscordApp.GATEWAY, resumeAt), phone.opened)
+        opens()
+        passTo(dropped + PresenceDriver.STUCK_MS - 1)
+        assertEquals("made again while it could still come back", 2, phone.opened.size)
+        assertTrue(phone.closed.isEmpty())
+
+        // A few minutes on: that socket is closed, and a new line made at the gateway itself with the sign-in held.
+        passTo(dropped + PresenceDriver.STUCK_MS)
+        assertEquals(listOf(1000), phone.closed)
+        assertEquals(listOf(DiscordApp.GATEWAY, resumeAt, DiscordApp.GATEWAY), phone.opened)
+        assertEquals(1, phone.tokenAsks.size)
+        opens()
+        hear(hello)
+        assertEquals(2, identifies())
+        hear(ready)
+        assertEquals("the song shows again", listOf("Song", "Song"), presences().map { details(it) })
     }
 
     /** Music plays and the line comes up with InterTune's application, its pictures' numbers not known yet. */

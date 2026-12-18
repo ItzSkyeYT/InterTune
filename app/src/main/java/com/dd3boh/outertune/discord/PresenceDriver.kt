@@ -18,7 +18,8 @@ import com.dd3boh.outertune.together.JoinOffer
  *
  * It holds the plan for what the player does (PresencePlan), the pace of updates (PresencePacer) and the protocol
  * (GatewayMachine): what shows from this session, what waits to go (the latest only), and the sign-in, held only while
- * the line is wanted and let go with it.
+ * the line is wanted and let go with it. Under the machine is a safety net ([watch]): a line that stays down while
+ * something waits to show is made again from nothing after a while, as an app restart makes it.
  */
 internal class PresenceDriver(
     private val host: Host,
@@ -122,6 +123,9 @@ internal class PresenceDriver(
     /** Since when nothing shows on a line that is up. */
     private var idleSince: Long? = null
 
+    /** Since when something has waited to show on a line that is not ready: the safety net's clock ([watch]). */
+    private var notReadySince: Long? = null
+
     /** Paused for a moment (Plan.Hold): what shows stays as it is, and nothing new goes. */
     private var holding = false
     private var coverAsked: String? = null
@@ -174,7 +178,7 @@ internal class PresenceDriver(
 
     private fun settingsChanged(new: PresenceSettings, now: Long) {
         settings = new
-        // A line Discord stopped for good starts again with the next sign-in.
+        // A line Discord stopped starts again with the next sign-in, at once, without its long wait (watch).
         if (!settings.signedIn && machine.phase == GatewayMachine.Phase.STOPPED) act(machine.reset())
         val follow = settings.on && settings.signedIn && !settings.historyPaused
         if (follow && !listening) {
@@ -222,7 +226,36 @@ internal class PresenceDriver(
             }
         }
         flush(now)
+        watch(now)
     }
+
+    /**
+     * The safety net under the line, whatever state it sticks in. The machine brings a line back by itself, but one still
+     * not ready [STUCK_MS] after something began to wait to show is made again from nothing, as an app restart makes it
+     * (17 Dec 2026: his status went while the music played on, and came back only when he restarted the app). A line
+     * Discord stopped (4010 to 4014) gets [STOPPED_WAIT_MS], so Discord is asked a few times an hour at most. The clock
+     * stops only once the line is ready or let go: a stopped line keeps it while nothing shows, so a song much later
+     * brings the line back at once.
+     */
+    private fun watch(now: Long) {
+        if (machine.ready) {
+            notReadySince = null
+            return
+        }
+        if (waiting !is Waiting.Show) return
+        var since = notReadySince ?: now
+        if (now - since >= stuckAfter()) {
+            Log.w(TAG, "Discord's line not ready for ${(now - since) / 60_000} min (${machine.phase}): made again")
+            act(machine.reset())
+            act(machine.want())
+            since = now
+        }
+        notReadySince = since
+        host.wake(STUCK, since + stuckAfter(), Input.Tick)
+    }
+
+    /** How long the line may stay not ready before [watch] makes it again: longer for a line Discord stopped. */
+    private fun stuckAfter(): Long = if (machine.phase == GatewayMachine.Phase.STOPPED) STOPPED_WAIT_MS else STUCK_MS
 
     /** Sends what waits, when the line is ready and the pace allows. */
     private fun flush(now: Long) {
@@ -284,7 +317,8 @@ internal class PresenceDriver(
 
     /**
      * Nothing shows and nothing waits. A line that is up stays [LINGER_MS], so music back soon needs no new session, then
-     * closes; one still on its way, or waiting to come back, is not wanted any more.
+     * closes; one still on its way, or waiting to come back, is not wanted any more. One Discord stopped has no socket to
+     * close, and keeps the time it has been down, so the next try waits no longer than it must ([watch]).
      */
     private fun idle(now: Long) {
         when {
@@ -326,6 +360,7 @@ internal class PresenceDriver(
         shownStatus = null
         waiting = null
         idleSince = null
+        notReadySince = null
         token = null
         connectTo = null
         tokenAsked++
@@ -356,7 +391,7 @@ internal class PresenceDriver(
                 host.refused()
             }
             GatewayMachine.Action.Stopped -> {
-                Log.w(TAG, "Discord closed the line for good")
+                Log.w(TAG, "Discord stopped the line: tried again ${STOPPED_WAIT_MS / 60_000} min on")
                 shown = null
                 token = null
             }
@@ -440,6 +475,16 @@ internal class PresenceDriver(
         /** How long a line with nothing to show stays up, so music back soon needs no new session. */
         const val LINGER_MS = 2 * 60 * 1000L
 
+        /**
+         * How long a line may stay not ready while something waits to show, before it is made again from nothing
+         * ([watch]): well over the machine's longest wait (a minute) and a socket's timeouts, so a line on its way back
+         * is left to come back.
+         */
+        const val STUCK_MS = 5 * 60 * 1000L
+
+        /** The same for a line Discord stopped (4010 to 4014), which no quick retry mends: one try in that while at most. */
+        const val STOPPED_WAIT_MS = 15 * 60 * 1000L
+
         /** How long the card waits for a cover asked for, before it goes with the logo. */
         const val COVER_WAIT_MS = 1_500L
 
@@ -450,5 +495,6 @@ internal class PresenceDriver(
         private const val PACE = "pace"
         private const val COVER = "cover"
         private const val LINGER = "linger"
+        private const val STUCK = "stuck"
     }
 }

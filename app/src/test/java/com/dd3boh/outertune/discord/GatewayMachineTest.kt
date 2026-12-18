@@ -163,7 +163,7 @@ class GatewayMachineTest {
             m.opened()
             assertEquals("$code", Action.Send(Frame.Identify), m.heard(hello, wait.at + 1)[0])
         }
-        // 4010 to 4014: stopped, and nothing opens again until a new sign-in.
+        // 4010 to 4014: stopped, and nothing opens again until a reset (a new sign-in, or PresenceDriver a long while on).
         for (code in 4010..4014) {
             val (m, _) = readyMachine()
             assertEquals("$code", listOf(Action.Stopped), m.closed(code, 100))
@@ -268,6 +268,44 @@ class GatewayMachineTest {
         m.drop()
         assertEquals(emptyList<Action>(), m.timer(Timer.RETRY, Long.MAX_VALUE))
         assertEquals(Phase.CLOSED, m.phase)
+    }
+
+    @Test
+    fun `reset makes a new line from any phase, as a machine made new would, and the old line's timers do nothing`() {
+        // A machine in [phase]: a line can stick in any of them while something waits to show, and PresenceDriver's
+        // safety net resets it there. Every phase is here, or this does not compile.
+        fun machineIn(phase: Phase): GatewayMachine = when (phase) {
+            Phase.CLOSED -> GatewayMachine(Random(1))
+            Phase.CONNECTING -> GatewayMachine(Random(1)).apply { want() }
+            Phase.HELLO -> GatewayMachine(Random(1)).apply { want(); opened() }
+            Phase.IDENTIFYING -> GatewayMachine(Random(1)).apply { want(); opened(); heard(hello, 0) }
+            Phase.RESUMING -> readyMachine().first.apply {
+                closed(null, 10)
+                timer(Timer.RETRY, 60_000)
+                opened()
+                heard(hello, 60_000)
+            }
+            Phase.READY -> readyMachine().first
+            Phase.INVALID -> readyMachine().first.apply { heard(GatewayMessage(op = 9, resumable = true), 10) }
+            Phase.WAITING -> readyMachine().first.apply { closed(null, 10) }
+            Phase.STOPPED -> readyMachine().first.apply { closed(4014, 10) }
+        }
+        for (phase in Phase.entries) {
+            val m = machineIn(phase)
+            assertEquals(phase, m.phase)
+            // Closed with 1000 where a socket is, which ends the session and what it showed.
+            val closes = if (m.hasSocket) listOf<Action>(Action.Close(1000)) else emptyList<Action>()
+            assertEquals("$phase", closes, m.reset())
+            assertEquals("$phase", Phase.CLOSED, m.phase)
+            assertEquals("$phase", "unknown", m.status)
+            for (timer in Timer.entries) assertEquals("$phase $timer", emptyList<Action>(), m.timer(timer, Long.MAX_VALUE))
+            assertEquals("$phase", emptyList<Action>(), m.closed(null, 100_000))
+            // A new session at the gateway itself: nothing of the old one is resumed.
+            assertEquals("$phase", listOf(Action.Connect(DiscordApp.GATEWAY)), m.want())
+            m.opened()
+            assertEquals("$phase", Action.Send(Frame.Identify), m.heard(hello, 100_000)[0])
+            assertEquals("$phase", listOf(Action.Ready(fresh = true)), m.heard(ready(session = "s2"), 100_000))
+        }
     }
 
     @Test

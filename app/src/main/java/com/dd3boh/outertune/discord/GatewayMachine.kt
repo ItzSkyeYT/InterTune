@@ -21,8 +21,9 @@ import kotlin.random.Random
  *   identified afresh where it cannot.
  * - Op 7 resumes at once. Op 9 identifies again after 1 to 5 s, or resumes when Discord says the session can be.
  * - Closed by Discord: 4004 is a sign-in Discord refuses (no retry), 4008 is too much too fast (a minute's wait),
- *   4003, 4005, 4007 and 4009 lose the session (identify again), 4010 to 4014 are mistakes no retry mends (stop), and
- *   anything else, or a network gone, resumes.
+ *   4003, 4005, 4007 and 4009 lose the session (identify again), 4010 to 4014 are mistakes no quick retry mends (stop,
+ *   until [reset]: PresenceDriver resets it a long while on, as an app restart would), and anything else, or a network
+ *   gone, resumes.
  * - Each retry waits longer, 1, 2, 4 s and on, a minute at most, with a random part, and only while the line is still
  *   wanted; READY starts the waits again from a second.
  * - The line is never kept for its own sake: [drop] closes it with 1000, which ends the session and takes its activity
@@ -58,7 +59,7 @@ class GatewayMachine(private val random: Random = Random.Default) {
         /** No socket: waiting to connect again. */
         WAITING,
 
-        /** Discord closed for a reason no retry mends. */
+        /** Discord closed for a reason no quick retry mends: nothing opens again until [reset]. */
         STOPPED,
     }
 
@@ -91,7 +92,7 @@ class GatewayMachine(private val random: Random = Random.Default) {
         /** Discord refused the sign-in (4004). */
         data object SignedOut : Action
 
-        /** Discord closed for a reason no retry mends (4010 to 4014). */
+        /** Discord closed for a reason no quick retry mends (4010 to 4014). */
         data object Stopped : Action
 
         /**
@@ -173,7 +174,10 @@ class GatewayMachine(private val random: Random = Random.Default) {
         return if (hadSocket) listOf(Action.Close(NORMAL)) else emptyList()
     }
 
-    /** Back to the start, a stop included: for a new sign-in. */
+    /**
+     * Back to the start from any phase, a stop included, as a machine made new: for a new sign-in, or a line that stuck
+     * (PresenceDriver's safety net). The old line's timers do nothing from now on.
+     */
     fun reset(): List<Action> {
         val actions = drop()
         phase = Phase.CLOSED
