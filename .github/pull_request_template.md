@@ -40,6 +40,7 @@ https://github.com/ItzSkyeYT/InterTune#building -->
 - Device used for testing: 
 - Android version used for testing:
 - Variant built: <!-- coreDebug, coreRelease, fullDebug, ... -->
+- What you did to convince yourself it works:
 - [ ] Ran all of the tests and validated that nothing is broken
 
 ## Scope
@@ -47,7 +48,7 @@ https://github.com/ItzSkyeYT/InterTune#building -->
 <!-- Leave a box unticked and say why if it doesn't fit: an explained exception is fine, a silent one
 is not. -->
 
-- [ ] Stays on the `v0.13.5` base: no rebase onto newer upstream, no `lite` branch behaviour
+- [ ] Stays on the `v0.10.1` base: no rebase onto newer upstream, no `lite` branch behaviour
 - [ ] Leaves the portrait player alone, or is deliberately about portrait
 - [ ] Any new user-facing strings are in `strings-ot.xml`
 - [ ] No drive-by refactors riding along
