@@ -53,6 +53,10 @@ class InnerTube {
     val accountId: String?
         get() = dataSyncId?.takeIf { it.isNotBlank() && "SAPISID" in cookieMap }
 
+    /** Whether the cookie holds a sign-in, whatever channel of it the app uses. */
+    val signedIn: Boolean
+        get() = "SAPISID" in cookieMap
+
     var proxy: Proxy? = null
         set(value) {
             field = value
@@ -601,6 +605,61 @@ class InnerTube {
     suspend fun accountMenu(client: YouTubeClient) = httpClient.post("account/account_menu") {
         ytClient(client, setLogin = true)
         setBody(AccountMenuBody(client.toContext(locale, visitorData, accountId)))
+    }
+
+    /**
+     * The channels the sign-in can act as, the account's own and its Brand Accounts' (YouTube.accountChannels): YouTube's
+     * own channel switcher, asked on www.youtube.com as YouTube's site asks it and as InnerTubeX does
+     * (innertubex/, InnerTube.accountsList). See [accountsListRequest].
+     */
+    suspend fun accountsList() = httpClient.post { accountsListRequest() }
+
+    /**
+     * What [accountsList] sends, where it goes included, so that a test can read it: the account's cookie, with its
+     * SAPISIDHASH made for www.youtube.com, the site it goes to. Nobody is named as the one it is on behalf of, so the
+     * list is every channel whichever one the app uses now (InnerTubeX's changelog, 0.1.x: with the active account named,
+     * not every account could be listed).
+     */
+    fun HttpRequestBuilder.accountsListRequest() {
+        val client = YouTubeClient.WEB_SIGNED_IN
+        if (NetworkPatience.weak) {
+            timeout {
+                connectTimeoutMillis = NetworkPatience.connectTimeoutMs()
+                socketTimeoutMillis = NetworkPatience.socketTimeoutMs()
+                requestTimeoutMillis = NetworkPatience.requestTimeoutMs()
+            }
+        }
+        url(YouTubeClient.API_URL_YOUTUBE + "account/accounts_list")
+        contentType(ContentType.Application.Json)
+        headers {
+            append("X-Goog-Api-Format-Version", "1")
+            append("X-YouTube-Client-Name", client.clientId)
+            append("X-YouTube-Client-Version", client.clientVersion)
+            append("Origin", YouTubeClient.ORIGIN_YOUTUBE)
+            append("X-Origin", YouTubeClient.ORIGIN_YOUTUBE)
+            append("Referer", YouTubeClient.REFERER_YOUTUBE)
+            // The first Google account of the sign-in, the one every other request goes out as.
+            append("X-Goog-AuthUser", "0")
+            visitorData?.let { append("X-Goog-Visitor-Id", it) }
+            cookie?.let { cookie ->
+                append("cookie", cookie)
+                signedInAuthorization(YouTubeClient.ORIGIN_YOUTUBE)?.let { append("Authorization", it) }
+            }
+        }
+        userAgent(client.userAgent)
+        parameter("prettyPrint", false)
+        setBody(AccountsListBody(context = client.toContext(locale, visitorData, null)))
+    }
+
+    /**
+     * The Authorization a signed-in request to [origin] carries, as [ytClient] makes it for YouTube Music: the hash of
+     * the SAPISID cookie, the time and the site. Null with no sign-in in the cookie.
+     */
+    private fun signedInAuthorization(origin: String): String? {
+        val sapisid = cookieMap["SAPISID"] ?: return null
+        val currentTime = System.currentTimeMillis() / 1000
+        val sapisidHash = sha1("$currentTime $sapisid $origin")
+        return "SAPISIDHASH ${currentTime}_${sapisidHash} SAPISID1PHASH ${currentTime}_${sapisidHash} SAPISID3PHASH ${currentTime}_${sapisidHash}"
     }
 
     suspend fun likeVideo(

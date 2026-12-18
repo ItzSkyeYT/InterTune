@@ -1,5 +1,6 @@
 package com.zionhuang.innertube
 
+import com.zionhuang.innertube.models.AccountChannel
 import com.zionhuang.innertube.models.AccountInfo
 import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.Artist
@@ -24,6 +25,7 @@ import com.zionhuang.innertube.models.YouTubeLocale
 import com.zionhuang.innertube.models.getContinuation
 import com.zionhuang.innertube.models.getItems
 import com.zionhuang.innertube.models.response.AccountMenuResponse
+import com.zionhuang.innertube.models.response.AccountsListResponse
 import com.zionhuang.innertube.models.response.BrowseResponse
 import com.zionhuang.innertube.models.response.CreatePlaylistResponse
 import com.zionhuang.innertube.models.response.GetQueueResponse
@@ -1098,6 +1100,20 @@ object YouTube {
             .header?.activeAccountHeaderRenderer
             ?.toAccountInfo()!!
     }
+
+    /**
+     * The channels the signed-in Google account can act as, its own and its Brand Accounts', as YouTube's channel
+     * switcher lists them, with the one YouTube has in use marked. None when nobody is signed in. A request is made as
+     * one of them by naming its [AccountChannel.id] as [dataSyncId].
+     */
+    suspend fun accountChannels(): Result<List<AccountChannel>> = runCatchingCancellable {
+        if (!innerTube.signedIn) return@runCatchingCancellable emptyList()
+        decodeAccountChannels(innerTube.accountsList().bodyAsText())
+    }
+
+    /** A kept answer of account/accounts_list read as [accountChannels] reads it, for a test to parse it offline. */
+    fun decodeAccountChannels(text: String): List<AccountChannel> =
+        answerJson.decodeFromString<AccountsListResponse>(text).channels()
 
     @JvmInline
     value class SearchFilter(val value: String) {

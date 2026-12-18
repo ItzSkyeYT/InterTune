@@ -55,6 +55,10 @@ data class YouTubeClient(
         /** YouTube's own API, for the watch-next of a mix (InnerTube.watchNext). */
         const val API_URL_YOUTUBE = "https://www.youtube.com/youtubei/v1/"
 
+        /** YouTube's own site, which the list of the account's channels is asked from (InnerTube.accountsList). */
+        const val ORIGIN_YOUTUBE = "https://www.youtube.com"
+        const val REFERER_YOUTUBE = "$ORIGIN_YOUTUBE/"
+
         const val USER_AGENT_VISIONOS = "com.google.ios.youtube/1.02 (RealityDevice17,1; U; visionOS 2_3)"
 
         /**
@@ -107,6 +111,15 @@ data class YouTubeClient(
             clientVersion = "2.20250312.04.00",
             clientId = "1",
             userAgent = USER_AGENT_WEB,
+        )
+
+        /**
+         * YouTube's own site signed in, for the list of the account's channels (InnerTube.accountsList), at the version
+         * InnerTubeX 0.10.0 asks that list with (innertubex/, YouTubeClient.WEB). [WEB] stays as it is for the rest.
+         */
+        val WEB_SIGNED_IN = WEB.copy(
+            clientVersion = "2.20260708.00.00",
+            loginSupported = true,
         )
 
         val WEB_REMIX = YouTubeClient(

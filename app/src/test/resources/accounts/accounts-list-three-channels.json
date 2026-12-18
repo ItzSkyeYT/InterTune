@@ -1,0 +1,175 @@
+{
+  "responseContext": {
+    "serviceTrackingParams": [
+      {"service": "GFEEDBACK", "params": [{"key": "logged_in", "value": "1"}]}
+    ],
+    "mainAppWebResponseContext": {"datasyncId": "100000000000000000001||", "loggedOut": false}
+  },
+  "selectText": {"runs": [{"text": "Accounts"}]},
+  "actions": [
+    {
+      "clickTrackingParams": "fixture",
+      "getMultiPageMenuAction": {
+        "menu": {
+          "multiPageMenuRenderer": {
+            "header": {
+              "simpleMenuHeaderRenderer": {"title": {"simpleText": "Accounts"}}
+            },
+            "sections": [
+              {
+                "accountSectionListRenderer": {
+                  "contents": [
+                    {
+                      "accountItemSectionRenderer": {
+                        "contents": [
+                          {
+                            "accountItem": {
+                              "accountName": {"simpleText": "Ada Lovelace"},
+                              "accountPhoto": {
+                                "thumbnails": [
+                                  {"url": "https://yt3.ggpht.com/fixture-own=s48-c-k-c0x00ffffff-no-rj", "width": 48, "height": 48},
+                                  {"url": "https://yt3.ggpht.com/fixture-own=s88-c-k-c0x00ffffff-no-rj", "width": 88, "height": 88}
+                                ]
+                              },
+                              "isSelected": true,
+                              "isDisabled": false,
+                              "hasChannel": true,
+                              "serviceEndpoint": {
+                                "clickTrackingParams": "fixture",
+                                "selectActiveIdentityEndpoint": {
+                                  "supportedTokens": [
+                                    {"accountStateToken": {"hasChannel": true, "isMerged": false, "obfuscatedGaiaId": "fixture-gaia-1"}},
+                                    {"offlineCacheKeyToken": {"clientCacheKey": "fixture-cache-1"}},
+                                    {"accountSigninToken": {"signinUrl": "https://www.youtube.com/signin?action_handle_signin=true&authuser=0&next=%2F&feature=channel_switcher"}},
+                                    {"datasyncIdToken": {"datasyncIdToken": "100000000000000000001||"}}
+                                  ]
+                                }
+                              },
+                              "accountByline": {"simpleText": "@adalovelace"},
+                              "channelHandle": {"simpleText": "@adalovelace"}
+                            }
+                          },
+                          {
+                            "accountItem": {
+                              "accountName": {"simpleText": "Ada Plays Records"},
+                              "accountPhoto": {
+                                "thumbnails": [
+                                  {"url": "//yt3.ggpht.com/fixture-records=s88-c-k-c0x00ffffff-no-rj"}
+                                ]
+                              },
+                              "isSelected": false,
+                              "isDisabled": false,
+                              "hasChannel": true,
+                              "serviceEndpoint": {
+                                "clickTrackingParams": "fixture",
+                                "selectActiveIdentityEndpoint": {
+                                  "supportedTokens": [
+                                    {"accountStateToken": {"hasChannel": true, "isMerged": false, "obfuscatedGaiaId": "fixture-gaia-2"}},
+                                    {"offlineCacheKeyToken": {"clientCacheKey": "fixture-cache-2"}},
+                                    {"accountSigninToken": {"signinUrl": "https://www.youtube.com/signin?action_handle_signin=true&authuser=0&pageid=100000000000000000002&next=%2F&feature=channel_switcher"}},
+                                    {"datasyncIdToken": {"datasyncIdToken": "100000000000000000002||100000000000000000001"}},
+                                    {"pageIdToken": {"pageId": "100000000000000000002"}}
+                                  ]
+                                }
+                              },
+                              "accountByline": {"simpleText": "@adaplaysrecords"},
+                              "channelHandle": {"simpleText": "@adaplaysrecords"}
+                            }
+                          },
+                          {
+                            "accountItem": {
+                              "accountName": {"simpleText": "Ada's Podcasts"},
+                              "accountPhoto": {
+                                "thumbnails": [
+                                  {"url": "https://yt3.ggpht.com/fixture-podcasts=s88-c-k-c0x00ffffff-no-rj", "width": 88, "height": 88}
+                                ]
+                              },
+                              "isSelected": false,
+                              "isDisabled": false,
+                              "hasChannel": true,
+                              "serviceEndpoint": {
+                                "clickTrackingParams": "fixture",
+                                "selectActiveIdentityEndpoint": {
+                                  "supportedTokens": [
+                                    {"accountStateToken": {"hasChannel": true, "isMerged": false, "obfuscatedGaiaId": "fixture-gaia-3"}},
+                                    {"accountSigninToken": {"signinUrl": "https://www.youtube.com/signin?action_handle_signin=true&authuser=0&pageid=100000000000000000003&next=%2F&feature=channel_switcher"}},
+                                    {"datasyncIdToken": {"datasyncIdToken": "100000000000000000003||100000000000000000001"}},
+                                    {"pageIdToken": {"pageId": "100000000000000000003"}}
+                                  ]
+                                }
+                              },
+                              "accountByline": {"simpleText": "12 subscribers"}
+                            }
+                          },
+                          {
+                            "compactLinkRenderer": {
+                              "title": {"runs": [{"text": "View all channels"}]},
+                              "navigationEndpoint": {"urlEndpoint": {"url": "/account"}}
+                            }
+                          }
+                        ],
+                        "header": {
+                          "accountItemSectionHeaderRenderer": {"title": {"runs": [{"text": "ada@example.com"}]}}
+                        }
+                      }
+                    }
+                  ],
+                  "header": {
+                    "googleAccountHeaderRenderer": {
+                      "name": {"simpleText": "Ada Lovelace"},
+                      "email": {"simpleText": "ada@example.com"}
+                    }
+                  }
+                }
+              },
+              {
+                "accountSectionListRenderer": {
+                  "contents": [
+                    {
+                      "accountItemSectionRenderer": {
+                        "contents": [
+                          {
+                            "accountItem": {
+                              "accountName": {"simpleText": "Grace Hopper"},
+                              "accountPhoto": {
+                                "thumbnails": [
+                                  {"url": "https://yt3.ggpht.com/fixture-grace=s88-c-k-c0x00ffffff-no-rj", "width": 88, "height": 88}
+                                ]
+                              },
+                              "isSelected": false,
+                              "hasChannel": true,
+                              "serviceEndpoint": {
+                                "selectActiveIdentityEndpoint": {
+                                  "supportedTokens": [
+                                    {"accountSigninToken": {"signinUrl": "https://www.youtube.com/signin?action_handle_signin=true&authuser=1&next=%2F&feature=channel_switcher"}},
+                                    {"datasyncIdToken": {"datasyncIdToken": "100000000000000000009||"}}
+                                  ]
+                                }
+                              },
+                              "accountByline": {"simpleText": "@gracehopper"},
+                              "channelHandle": {"simpleText": "@gracehopper"}
+                            }
+                          }
+                        ],
+                        "header": {
+                          "accountItemSectionHeaderRenderer": {"title": {"runs": [{"text": "grace@example.com"}]}}
+                        }
+                      }
+                    }
+                  ],
+                  "header": {
+                    "googleAccountHeaderRenderer": {
+                      "name": {"simpleText": "Grace Hopper"},
+                      "email": {"simpleText": "grace@example.com"}
+                    }
+                  }
+                }
+              }
+            ],
+            "style": "MULTI_PAGE_MENU_STYLE_TYPE_SWITCHER"
+          }
+        }
+      }
+    }
+  ]
+}
