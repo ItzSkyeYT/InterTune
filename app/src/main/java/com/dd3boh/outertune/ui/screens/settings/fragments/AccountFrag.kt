@@ -35,6 +35,7 @@ import com.dd3boh.outertune.App.Companion.forgetAccount
 import com.dd3boh.outertune.LocalAppScope
 import com.dd3boh.outertune.LocalSyncUtils
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
 import com.dd3boh.outertune.constants.AccountChannelsKey
 import com.dd3boh.outertune.constants.AccountEmailKey
@@ -90,7 +91,7 @@ fun ColumnScope.AccountFrag(navController: NavController) {
     val appScope = LocalAppScope.current
     val syncUtils = LocalSyncUtils.current
     LaunchedEffect(innerTubeCookie) {
-        if (isLoggedIn) withContext(Dispatchers.IO) { AccountChannels.refresh(context.dataStore) }
+        if (isLoggedIn && Unreleased.CHANNEL_SWITCHER) withContext(Dispatchers.IO) { AccountChannels.refresh(context.dataStore) }
     }
 
     // temp vars
@@ -119,7 +120,7 @@ fun ColumnScope.AccountFrag(navController: NavController) {
         Column {
             // Which channel of the account the app uses, where there is more than one. It comes in,
             // rather than snapping, when the list asked for as the page opens brings a second one.
-            AnimatedVisibility(AccountChannels.choice(channels)) {
+            AnimatedVisibility(Unreleased.CHANNEL_SWITCHER && AccountChannels.choice(channels)) {
                 PreferenceEntry(
                     modifier = Modifier.settingRow(R.string.youtube_channel),
                     title = { Text(stringResource(R.string.youtube_channel)) },

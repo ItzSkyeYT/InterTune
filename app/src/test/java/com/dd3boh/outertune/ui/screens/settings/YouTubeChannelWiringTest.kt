@@ -40,7 +40,7 @@ class YouTubeChannelWiringTest {
     @Test
     fun `the row is under the signed-in account, only with a choice to make, and found by the search and by a link`() {
         val signedIn = frag.substringAfter("AnimatedVisibility(isLoggedIn) {").substringBefore("InfoLabel(")
-        val row = signedIn.substringAfter("AnimatedVisibility(AccountChannels.choice(channels)) {", "")
+        val row = signedIn.substringAfter("AnimatedVisibility(Unreleased.CHANNEL_SWITCHER && AccountChannels.choice(channels)) {", "")
         assertTrue("the row is not drawn only with a choice to make", row.isNotEmpty())
         assertTrue("Modifier.settingRow(R.string.youtube_channel)" in row)
         assertTrue("title = { Text(stringResource(R.string.youtube_channel)) }" in row)
@@ -58,7 +58,7 @@ class YouTubeChannelWiringTest {
     @Test
     fun `the list is asked again as the page opens signed in, and kept`() {
         assertTrue("LaunchedEffect(innerTubeCookie) {" in frag)
-        assertTrue("if (isLoggedIn) withContext(Dispatchers.IO) { AccountChannels.refresh(context.dataStore) }" in frag)
+        assertTrue("if (isLoggedIn && Unreleased.CHANNEL_SWITCHER) withContext(Dispatchers.IO) { AccountChannels.refresh(context.dataStore) }" in frag)
         assertTrue("rememberPreference(AccountChannelsKey, \"\")" in frag)
     }
 
@@ -181,5 +181,15 @@ class YouTubeChannelWiringTest {
             val text = file.readText()
             for (name in held) assertFalse("${dir.name} has $name", "name=\"$name\"" in text)
         }
+    }
+
+    @Test
+    fun `the channel choice stays in debug and tester builds until it has been seen working`() {
+        val unreleased = File("src/main/java/com/dd3boh/outertune/constants/Unreleased.kt").readText()
+        assertTrue("val CHANNEL_SWITCHER = BuildConfig.PREVIEW_FEATURES" in unreleased)
+        val login = File("src/main/java/com/dd3boh/outertune/ui/screens/LoginScreen.kt").readText()
+        assertTrue("val channels = if (!askChannels || !Unreleased.CHANNEL_SWITCHER) null else {" in login)
+        val index = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/SettingsIndex.kt").readText()
+        assertTrue("R.string.youtube_channel, under = R.string.login, words = listOf(R.string.search_words_youtube_channel), there = Unreleased.CHANNEL_SWITCHER)" in index)
     }
 }

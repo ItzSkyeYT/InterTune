@@ -242,7 +242,7 @@ fun LoginScreen(
             }
             // The account's channels, kept for Account settings: none kept when they could not be
             // asked, since those kept were the account signed in before's.
-            val channels = if (!askChannels) null else {
+            val channels = if (!askChannels || !Unreleased.CHANNEL_SWITCHER) null else {
                 YouTube.accountChannels().onFailure { reportException(it) }.getOrNull().also { listed ->
                     store.edit { if (listed != null) AccountChannels.keep(it, listed) else it.remove(AccountChannelsKey) }
                 }

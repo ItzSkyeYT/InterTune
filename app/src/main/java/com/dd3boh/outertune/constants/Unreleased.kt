@@ -1021,6 +1021,14 @@ object Unreleased {
     val AI_FILTER = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * Choosing the YouTube channel (Brand Account) the app uses: a row in Account settings and a question at sign-in, for
+     * an account with several channels (18 Dec 2026, a user's mail: three channels, and the app took the empty first).
+     * In debug and tester builds until someone with several channels has seen it work: YouTube's accounts_list answer
+     * was modelled, not captured. Off, nothing is asked of YouTube and nothing shows.
+     */
+    val CHANNEL_SWITCHER = BuildConfig.PREVIEW_FEATURES
+
+    /**
      * Playlists in an order of your own (a listener's ask, relayed 8 Nov 2026: to reorganise the
      * playlists in the library exactly like songs in a playlist). Custom order in Library >
      * Playlists' sort, then each playlist is dragged by its handle as a playlist's songs are, with
