@@ -80,6 +80,7 @@ import com.dd3boh.outertune.ui.component.NoWebViewNote
 import com.dd3boh.outertune.ui.dialog.ChannelDialog
 import com.dd3boh.outertune.ui.utils.WebPages
 import com.dd3boh.outertune.utils.AccountChannels
+import com.dd3boh.outertune.ui.utils.ellipsisLetterSpacing
 import com.dd3boh.outertune.utils.PageFilter
 import com.dd3boh.outertune.utils.WebViewCheck
 import com.dd3boh.outertune.utils.WhyStopped
@@ -741,6 +742,8 @@ internal fun LoginAddressBar(url: String?, reassurance: String? = null) {
                     color = if (url == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
                     maxLines = 1,
                     overflow = TextOverflow.StartEllipsis,
+                    // Cut at the start with spaced letters, a line like this closed the app on a Huawei (#456).
+                    letterSpacing = ellipsisLetterSpacing(),
                 )
             }
             Text(

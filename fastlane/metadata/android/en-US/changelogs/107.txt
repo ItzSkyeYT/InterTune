@@ -1,0 +1,8 @@
+Version 0.13.6
+
+- Choose the buttons in the media notification.
+- A song search opens on the song, its video just under it.
+- An Offline chip in the Library.
+- Fixes: quick taps on the bottom bar, a missing top search result, casting to some TVs, a silent Android Auto, song recognition, headphone and widget starts, damaged downloads, downloads stuck in the app, lyrics, playlists.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.6

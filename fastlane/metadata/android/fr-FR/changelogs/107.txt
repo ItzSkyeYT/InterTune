@@ -1,0 +1,6 @@
+- Choisissez les boutons de la notification du lecteur.
+- Une recherche de titre s'ouvre sur le titre, sa vidéo juste en dessous.
+- Un filtre Hors ligne dans la Bibliothèque.
+- Corrections : crash en tapant vite sur la barre du bas, premier résultat de recherche manquant, cast vers certaines TV, Android Auto muet, reconnaissance, téléchargements abîmés, téléchargements coincés dans l'appli, paroles, playlists.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.6

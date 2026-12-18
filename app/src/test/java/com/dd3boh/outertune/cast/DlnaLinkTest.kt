@@ -73,6 +73,13 @@ class DlnaLinkTest {
         @Volatile
         var protocolInfoBroken = false
 
+        /**
+         * The answer to a SetAVTransportURI by the metadata it carries, a status and a body, or null
+         * to take it: for renderers that refuse some metadata and not other (#455).
+         */
+        @Volatile
+        var refuseUri: ((String) -> Pair<Int, String>?)? = null
+
         private val inFlight = AtomicInteger()
         val mostAtOnce = AtomicInteger()
 
@@ -143,6 +150,7 @@ class DlnaLinkTest {
                     }
                 }
             }
+            if (action == "SetAVTransportURI") refuseUri?.invoke(args["CurrentURIMetaData"].orEmpty())?.let { return it }
             val values: List<Pair<String, String>> = when (action) {
                 "GetProtocolInfo" -> if (protocolInfoBroken) return 500 to "oops" else listOf("Source" to "", "Sink" to sink)
                 "GetVolume" -> listOf("CurrentVolume" to "40")
@@ -168,7 +176,7 @@ class DlnaLinkTest {
                 """<u:${action}Response xmlns:u="urn:schemas-upnp-org:service:$service:1">$inner</u:${action}Response></s:Body></s:Envelope>"""
         }
 
-        private fun fault(code: Int) = """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault>
+        fun fault(code: Int) = """<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault>
             <faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0">
             <errorCode>$code</errorCode><errorDescription>Refused</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>"""
 
@@ -337,6 +345,66 @@ class DlnaLinkTest {
         }
         assertEquals(ReceiverState.FAILED, link.status.value.state)
         assertEquals("SetAVTransportURI was refused (714, Refused)", link.status.value.error)
+        assertTrue(renderer.calls("Play").isEmpty())
+        // The type is what it says was wrong: the song is not sent again with less (the AAC retry is RemotePlayer's).
+        assertEquals(1, renderer.calls("SetAVTransportURI").size)
+    }
+
+    // #455 (0.13.5): a renderer answered the song with an error and no UPnP code, and every song failed at once.
+
+    @Test
+    fun `a renderer that refuses the full metadata with a bare HTTP error is asked again with plain metadata, and plays`() {
+        val (renderer, link) = connected()
+        // As a fragile renderer whose own handling of the request fails: 500, and no UPnP error in it.
+        renderer.refuseUri = { metadata -> if ("albumArtURI" in metadata || "DLNA.ORG_FLAGS" in metadata) 500 to "Internal Server Error" else null }
+        val art = song.copy(artworkUrl = "https://i.ytimg.com/vi/vid1/hq.jpg")
+        runBlocking { link.load(art, 0, play = true) }
+        val sets = renderer.calls("SetAVTransportURI")
+        assertEquals(2, sets.size)
+        assertEquals(Didl.track(art, Didl.protocolInfo("audio/mp4", true)), sets[0].args["CurrentURIMetaData"])
+        assertEquals(Didl.plainTrack(art, "audio/mp4"), sets[1].args["CurrentURIMetaData"])
+        assertEquals(art.url, sets[1].args["CurrentURI"])
+        assertEquals(1, renderer.calls("Play").size)
+        assertTrue(link.status.value.state != ReceiverState.FAILED)
+    }
+
+    @Test
+    fun `a renderer that refuses any metadata it is given gets none`() {
+        val (renderer, link) = connected()
+        renderer.refuseUri = { metadata -> if (metadata.isNotEmpty()) 400 to "" else null }
+        runBlocking { link.load(song, 0, play = true) }
+        assertEquals(listOf(true, true, false), renderer.calls("SetAVTransportURI").map { it.args["CurrentURIMetaData"].orEmpty().isNotEmpty() })
+        assertEquals(1, renderer.calls("Play").size)
+        assertTrue(link.status.value.state != ReceiverState.FAILED)
+    }
+
+    @Test
+    fun `arguments it calls wrong are tried with less too, a busy renderer is stopped first as before`() {
+        val (renderer, link) = connected()
+        renderer.refuseUri = { metadata -> if ("DLNA.ORG_FLAGS" in metadata) 500 to renderer.fault(Soap.INVALID_ARGS) else null }
+        renderer.failNext("SetAVTransportURI", Soap.TRANSPORT_LOCKED)
+        runBlocking { link.load(song, 0, play = true) }
+        assertEquals(
+            listOf("SetAVTransportURI", "Stop", "SetAVTransportURI", "SetAVTransportURI", "Play"),
+            renderer.calls.map { it.action }.filter { !it.startsWith("Get") },
+        )
+        assertEquals(Didl.plainTrack(song, "audio/mp4"), renderer.calls("SetAVTransportURI").last().args["CurrentURIMetaData"])
+    }
+
+    @Test
+    fun `a renderer that refuses every form fails the song with what it said to the first, its HTTP status`() {
+        val (renderer, link) = connected()
+        renderer.refuseUri = { 500 to "" }
+        try {
+            runBlocking { link.load(song, 0, play = true) }
+            fail("Loaded a refused song")
+        } catch (e: UpnpFault) {
+            assertEquals(null, e.code)
+        }
+        assertEquals(3, renderer.calls("SetAVTransportURI").size)
+        assertEquals("", renderer.calls("SetAVTransportURI").last().args["CurrentURIMetaData"])
+        assertEquals(ReceiverState.FAILED, link.status.value.state)
+        assertEquals("SetAVTransportURI was refused (HTTP 500)", link.status.value.error)
         assertTrue(renderer.calls("Play").isEmpty())
     }
 

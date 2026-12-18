@@ -107,6 +107,31 @@ object Didl {
         return "http-get:*:$type:${CastHttp.dlnaFeatures(mimeType, byteSeek, converted)}"
     }
 
+    /** A `res` protocolInfo with none of DLNA's labels: the type, raw audio's rate and channels kept, and `*` for the rest. */
+    fun plainProtocolInfo(mimeType: String): String {
+        val type = if (PcmFormats.isL16(mimeType)) mimeType.trim() else CastMime.bare(mimeType)
+        return "http-get:*:$type:*"
+    }
+
+    /**
+     * The track with only what a renderer needs to take it: its title, its class, and its address
+     * with the type and none of DLNA's labels ([plainProtocolInfo]), for a renderer that refused
+     * [track] in a way its metadata can be to blame for (Soap.mayBeTheMetadata, DlnaLink). The
+     * cover's https address, the size, the duration with its fraction, the artist and album and
+     * the DLNA flags are what is left out: each is something a renderer can fail to read.
+     */
+    fun plainTrack(item: CastItem, mimeType: String = item.mimeType): String = buildString {
+        append("<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\"")
+        append(" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"")
+        append(" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">")
+        append("<item id=\"").append(UpnpXml.escape(item.mediaId)).append("\" parentID=\"-1\" restricted=\"1\">")
+        append("<dc:title>").append(UpnpXml.escape(item.title?.takeIf { it.isNotBlank() } ?: item.mediaId)).append("</dc:title>")
+        append("<upnp:class>object.item.audioItem.musicTrack</upnp:class>")
+        append("<res protocolInfo=\"").append(UpnpXml.escape(plainProtocolInfo(mimeType))).append("\">")
+        append(UpnpXml.escape(item.url)).append("</res>")
+        append("</item></DIDL-Lite>")
+    }
+
     /**
      * One track. Every value is escaped, so this is well-formed XML; Soap then escapes it again as
      * an argument. A missing title becomes the id, because a few renderers refuse a track without one.

@@ -179,6 +179,26 @@ class DlnaTest {
     }
 
     @Test
+    fun `the plain track has its title, class and address, and none of what a fragile renderer fails to read`() {
+        val didl = Didl.plainTrack(item, "audio/x-m4a")
+        val track = UpnpXml.child(UpnpXml.parse(didl)!!, "item")!!
+        assertEquals("dQw4w9WgXcQ", track.getAttribute("id"))
+        assertEquals("Rock & Roll <Live>", UpnpXml.childText(track, "title"))
+        assertEquals("object.item.audioItem.musicTrack", UpnpXml.childText(track, "class"))
+        val res = UpnpXml.child(track, "res")!!
+        assertEquals(item.url, res.textContent)
+        // In the renderer's words for the type, with none of DLNA's labels.
+        assertEquals("http-get:*:audio/x-m4a:*", res.getAttribute("protocolInfo"))
+        assertFalse(res.hasAttribute("size"))
+        assertFalse(res.hasAttribute("duration"))
+        for (left in listOf("albumArtURI", "artist", "creator", "album")) assertNull(left, UpnpXml.child(track, left))
+        assertFalse(didl, didl.contains("DLNA.ORG"))
+        assertFalse(didl, didl.contains("xmlns:dlna"))
+        // Raw audio keeps its rate and channels, which are part of its type.
+        assertEquals("http-get:*:audio/L16;rate=44100;channels=2:*", Didl.plainProtocolInfo("audio/L16;rate=44100;channels=2"))
+    }
+
+    @Test
     fun `a track without a length cannot promise byte seeking, and one without a title is named by its id`() {
         val bare = item.copy(length = -1, durationMs = -1, title = null, artist = null, album = null, artworkUrl = null)
         val track = UpnpXml.child(UpnpXml.parse(Didl.track(bare))!!, "item")!!

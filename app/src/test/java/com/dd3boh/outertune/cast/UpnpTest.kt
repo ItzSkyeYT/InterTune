@@ -288,7 +288,21 @@ class UpnpTest {
     @Test
     fun `a fault reads as an exception a person can read`() {
         assertEquals("Seek was refused (710, Seek mode not supported)", UpnpFault("Seek", 710, "Seek mode not supported").message)
-        assertEquals("Play was refused", UpnpFault("Play", null, "HTTP 500").message)
+        // Without a UPnP code, what the renderer said instead: #455's report read "SetAVTransportURI was refused" alone.
+        assertEquals("Play was refused (HTTP 500)", UpnpFault("Play", null, "HTTP 500").message)
+        assertEquals("Play was refused", UpnpFault("Play", null, null).message)
+        assertEquals(
+            "SetAVTransportURI was refused (HTTP 400)",
+            UpnpFault("SetAVTransportURI", null, (Soap.parse(400, "Bad Request", "SetAVTransportURI") as Soap.Answer.Fault).description).message,
+        )
+    }
+
+    @Test
+    fun `a refusal the metadata can be to blame for is told from one about the type, the address or a busy renderer`() {
+        // No UPnP code at all (#455), wrong arguments, or a failure with no reason given.
+        for (code in listOf(null, 402, 501, 600, 601)) assertTrue("$code", Soap.mayBeTheMetadata(code))
+        // The type (714) and the address (716) are what they say; a busy renderer (701, 705) is stopped first.
+        for (code in listOf(401, 701, 705, 714, 716, 718)) assertFalse("$code", Soap.mayBeTheMetadata(code))
     }
 
     // SSDP
