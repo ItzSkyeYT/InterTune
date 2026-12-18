@@ -3582,5 +3582,5 @@
     <string name="link_other_which">Laquelle est-ce ?</string>
     <!-- The account's YouTube channels (AccountChannels): held from translators with the English until 0.14 is released. -->
     <string name="youtube_channel" translatable="false">Chaîne YouTube</string>
-    <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise. Votre bibliothèque, vos j\'aime et votre historique en viennent.</string>
+    <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise : la bibliothèque, les j\'aime et l\'historique viennent d\'elle.</string>
 </resources>

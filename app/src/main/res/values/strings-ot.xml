@@ -3830,5 +3830,5 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="link_other_which" translatable="false">Which one is it?</string>
     <!-- The account's YouTube channels, its own and its Brand Accounts' (AccountChannels): the row in Account settings and the question at sign-in, held from translators until 0.14 is released. Its search words (search_words_youtube_channel) are with the others, open to them as every search word is (SettingsSearchTest). -->
     <string name="youtube_channel" translatable="false">YouTube channel</string>
-    <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses. Your library, likes and history come from it.</string>
+    <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses: the library, likes and history come from it.</string>
 </resources>
