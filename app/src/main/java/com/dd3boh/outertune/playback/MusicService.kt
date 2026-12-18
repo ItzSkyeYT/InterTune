@@ -4280,10 +4280,11 @@ class MusicService : MediaLibraryService(),
             }
             // A song's start on an Opus stream kept from before this phone's Opus decoder failed: not
             // taken, so that the song is fetched again in AAC, as every song is now (#381, DecoderDeath).
+            // The same for an AAC one once its AAC decoder failed and Opus comes first (#478).
             // Further in, the player reads on in the encoding it has bytes of.
-            val keptOpus = position == 0L && DecoderDeath.refetches(formats[mediaId]?.mimeType)
-            if (keptOpus && known != null) Log.i(TAG, "$said: remote song (the address kept is Opus, which this phone's decoder failed on: fetched again)")
-            known?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }?.let { address ->
+            val keptFailedFormat = position == 0L && DecoderDeath.refetches(formats[mediaId]?.mimeType)
+            if (keptFailedFormat && known != null) Log.i(TAG, "$said: remote song (the address kept is in a format this phone's decoder failed on: fetched again)")
+            known?.takeIf { !staleQuality && !notTheDownloads && !keptFailedFormat }?.let { address ->
                 formats[mediaId]?.let { format ->
                     Log.i(TAG, "$said: remote song (temp cache)")
                     recoverWhenPlaying(mediaId, null)
@@ -4293,7 +4294,7 @@ class MusicService : MediaLibraryService(),
             // Read ahead over SABR and held from here, its address forgotten since: a change of
             // network forgets them all, and the song needs no network to play. The start of the
             // format the player was given, whose file the bytes are. See SabrAhead.
-            formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads && !keptOpus }?.let { format ->
+            formats[mediaId]?.takeIf { !staleQuality && !notTheDownloads && !keptFailedFormat }?.let { format ->
                 SabrStarts.heldAt(mediaId, position, format.itag, format.lastModified)?.let { address ->
                     Log.i(TAG, "$said: remote song (held, read ahead over SABR)")
                     return ResolvedSong.KnownStream(address, format)
@@ -6224,6 +6225,13 @@ class MusicService : MediaLibraryService(),
             val refetchable = song?.isLocal != true && song?.localPath == null && !downloadUtil.isDownloaded(failedId)
             if (DecoderDeath.goesOnInAac(failedId, error, refetchable)) {
                 Log.w(TAG, StepLog.decoderDied(failedId, DecoderDeath.decoderOf(error), player.currentPosition))
+                player.prepare()
+                return
+            }
+            // The same the other way (#478: c2.android.aac.decoder refused every song's start on a
+            // TECNO): the song goes on in Opus, while no Opus decoder has failed in this run.
+            if (DecoderDeath.goesOnInOpus(failedId, error, refetchable)) {
+                Log.w(TAG, StepLog.decoderDied(failedId, DecoderDeath.decoderOf(error), player.currentPosition, failed = "AAC", goesOnIn = "Opus"))
                 player.prepare()
                 return
             }

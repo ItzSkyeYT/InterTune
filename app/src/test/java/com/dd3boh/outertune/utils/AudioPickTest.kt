@@ -96,6 +96,23 @@ class AudioPickTest {
         assertEquals("Auto on metered data, the middle of three", 140, afterDeath(issue381, AudioQuality.AUTO, metered = true))
     }
 
+    private fun afterAacDeath(offer: List<PlayerResponse.StreamingData.Format>, quality: AudioQuality, metered: Boolean = false) =
+        AudioPick.choose(offer, quality, metered, opusFirst = true)?.itag
+
+    @Test
+    fun `after an AAC decoder died, every tier chooses as it does, among the Opus streams (#478)`() {
+        val premium = listOf(stream(141, aac, 256_000, 44100), stream(140, aac, 130_000, 44100), stream(251, opus, 160_000))
+        assertEquals("as it plays", 141, pick(premium, AudioQuality.MAX))
+        assertEquals(251, afterAacDeath(premium, AudioQuality.MAX))
+        assertEquals(251, afterAacDeath(free, AudioQuality.AUTO))
+        assertEquals(251, afterAacDeath(free, AudioQuality.MAX))
+        assertEquals("Low takes the smallest", 249, afterAacDeath(free, AudioQuality.LOW))
+        assertEquals("Auto on metered data, the middle one", 250, afterAacDeath(free, AudioQuality.AUTO, metered = true))
+        val aacOnly = free.filter { it.mimeType.startsWith("audio/mp4") }
+        assertEquals("a song with no Opus stream still plays its AAC", 140, afterAacDeath(aacOnly, AudioQuality.AUTO))
+        assertEquals("both failed: AAC first, as #381 has it", 140, AudioPick.choose(free, AudioQuality.AUTO, false, aacFirst = true, opusFirst = true)?.itag)
+    }
+
     @Test
     fun `a song with no AAC stream still plays its Opus after a death`() {
         val opusOnly = free.filter { it.mimeType.startsWith("audio/webm") }

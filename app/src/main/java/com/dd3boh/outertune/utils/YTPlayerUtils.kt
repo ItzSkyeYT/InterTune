@@ -2679,14 +2679,15 @@ object YTPlayerUtils {
         // The tiers are AudioPick's: Highest and High count Opus at what it is worth to the ear
         // (#57) and never drop on mobile data; Low takes the smallest, and Auto on metered data the
         // middle one (#88). Among the AAC streams alone once this phone's Opus decoder has failed
-        // (#381, DecoderDeath).
+        // (#381, DecoderDeath), and among the Opus ones once its AAC decoder has, and no Opus one (#478).
         val aacFirst = DecoderDeath.aacFirst
-        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered, aacFirst).also {
+        val opusFirst = DecoderDeath.opusFirst
+        return AudioPick.choose(audioFormats, audioQuality, connectivityManager.isActiveNetworkMetered, aacFirst, opusFirst).also {
             if (TRACE_FORMATS) {
                 android.util.Log.d(
                     "YTPlayerUtils",
                     "quality=$audioQuality took=${it?.itag}@${it?.bitrate} metered=${connectivityManager.isActiveNetworkMetered}" +
-                        if (aacFirst) " aacFirst" else "",
+                        if (aacFirst) " aacFirst" else if (opusFirst) " opusFirst" else "",
                 )
             }
             say(it)
