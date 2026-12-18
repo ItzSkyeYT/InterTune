@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.db.entities
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -30,4 +31,9 @@ data class ListenSignal(
     /** Kind-specific: seconds jumped for a seek, steps for a volume change. */
     val value: Float = 0f,
     val at: Long,
+    /**
+     * Whose this was (ProfileEntity): during a play, the play's listen's profile; otherwise the profile active then. 1 on
+     * every row from before profiles (schema 31).
+     */
+    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
 )

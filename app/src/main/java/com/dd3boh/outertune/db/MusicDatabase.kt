@@ -27,6 +27,18 @@ import com.dd3boh.outertune.db.entities.EpisodeEntity
 import com.dd3boh.outertune.db.entities.Event
 import com.dd3boh.outertune.db.entities.ListenSignal
 import com.dd3boh.outertune.db.entities.LocalMatch
+import com.dd3boh.outertune.db.entities.MyEngineWeight
+import com.dd3boh.outertune.db.entities.MyEvent
+import com.dd3boh.outertune.db.entities.MyImpression
+import com.dd3boh.outertune.db.entities.MyLibrarySearchHistory
+import com.dd3boh.outertune.db.entities.MyListen
+import com.dd3boh.outertune.db.entities.MyListenSignal
+import com.dd3boh.outertune.db.entities.MyPlayCount
+import com.dd3boh.outertune.db.entities.MyRecentActivity
+import com.dd3boh.outertune.db.entities.MyRecommendationExclusion
+import com.dd3boh.outertune.db.entities.MyRowBuild
+import com.dd3boh.outertune.db.entities.MySearchHistory
+import com.dd3boh.outertune.db.entities.ProfileEntity
 import com.dd3boh.outertune.db.entities.SongVersionMap
 import com.dd3boh.outertune.db.entities.RecommendationExclusion
 import com.dd3boh.outertune.db.entities.EngineWeight
@@ -129,7 +141,7 @@ class MusicDatabase(
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 30
+        const val MUSIC_DATABASE_VERSION = 31
     }
 }
 
@@ -165,11 +177,24 @@ class MusicDatabase(
         EpisodeEntity::class,
         LocalMatch::class,
         LibrarySearchHistory::class,
+        ProfileEntity::class,
     ],
     views = [
         SortedSongArtistMap::class,
         SortedSongAlbumMap::class,
-        PlaylistSongMapPreview::class
+        PlaylistSongMapPreview::class,
+        // The active profile's rows of each table that holds a person's own (ProfileSql.VIEWS).
+        MyListen::class,
+        MyEvent::class,
+        MyPlayCount::class,
+        MyListenSignal::class,
+        MyRowBuild::class,
+        MyImpression::class,
+        MyEngineWeight::class,
+        MyRecommendationExclusion::class,
+        MySearchHistory::class,
+        MyLibrarySearchHistory::class,
+        MyRecentActivity::class,
     ],
     version = MUSIC_DATABASE_VERSION,
     exportSchema = true,
@@ -227,6 +252,11 @@ class MusicDatabase(
         // The library search's own search history (LibrarySearchHistory), apart from YouTube Music's: one new table and
         // nothing existing touched.
         AutoMigration(from = 29, to = 30),
+        // Listening profiles (Unreleased.PROFILES): the profile table, a profileId on each table that holds a person's own
+        // rows (ProfileSql.TABLES), 1 on every row there is, and the views that keep reads to the active profile. Profile 1
+        // is made and made active (Migration30To31), so everything recorded stays, as profile 1's. In every build, with
+        // the one profile in it, whatever the flag: the step can't be taken back, like every step here.
+        AutoMigration(from = 30, to = 31, spec = Migration30To31::class),
     ]
 )
 @TypeConverters(Converters::class)
@@ -270,6 +300,7 @@ abstract class InternalDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_14_15)
                     .addMigrations(MIGRATION_15_16)
                     .addMigrations(MIGRATION_16_17)
+                    .addCallback(OneProfileActive)
                     .build()
             )
 
@@ -281,8 +312,24 @@ abstract class InternalDatabase : RoomDatabase() {
                     .addMigrations(MIGRATION_14_15)
                     .addMigrations(MIGRATION_15_16)
                     .addMigrations(MIGRATION_16_17)
+                    .addCallback(OneProfileActive)
                     .build()
             )
+    }
+}
+
+/**
+ * A profile there, and exactly one active (ProfileSql.ENSURE), from the moment a database is made and at every open after:
+ * every read of a person's rows keeps to the active profile, and with none active they would all read as empty. The step
+ * to 31 makes profile 1 itself (Migration30To31). The connection overloads, which Room calls in every mode.
+ */
+object OneProfileActive : RoomDatabase.Callback() {
+    override fun onCreate(connection: SQLiteConnection) {
+        ProfileSql.ENSURE.forEach { connection.execSQL(it) }
+    }
+
+    override fun onOpen(connection: SQLiteConnection) {
+        ProfileSql.ENSURE.forEach { connection.execSQL(it) }
     }
 }
 
@@ -848,5 +895,16 @@ class Migration19To20 : AutoMigrationSpec
 class Migration24To25 : AutoMigrationSpec {
     override fun onPostMigrate(connection: SQLiteConnection) {
         LgAlbumRepair.STEPS.forEach { connection.execSQL(it) }
+    }
+}
+
+/**
+ * Profile 1, made active, inside the upgrade's one transaction: every row the step to 31 kept took profileId 1, its
+ * column's default, so it is all profile 1's, as it was all the one listener's before. The connection overload, as in
+ * Migration24To25, and statements alone, which is all MigrationFromReleasedTest's connection runs.
+ */
+class Migration30To31 : AutoMigrationSpec {
+    override fun onPostMigrate(connection: SQLiteConnection) {
+        ProfileSql.ENSURE.forEach { connection.execSQL(it) }
     }
 }

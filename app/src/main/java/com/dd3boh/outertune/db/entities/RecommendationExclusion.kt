@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.db.entities
 
 import androidx.compose.runtime.Immutable
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -16,9 +17,11 @@ import androidx.room.PrimaryKey
  * artist, banned, snoozed for a while, or rested automatically after a skip. Touches only the
  * recommendation rows, never search, library, playlists or radio, but for a song the listener
  * chose not to play, which radios and autoplay leave out too (DontPlay).
+ *
+ * Each profile has its own (Unreleased.PROFILES): one target once per profile, so the unique index leads with it.
  */
 @Immutable
-@Entity(tableName = "recommendation_exclusion", indices = [Index(value = ["kind", "targetId"], unique = true)])
+@Entity(tableName = "recommendation_exclusion", indices = [Index(value = ["profileId", "kind", "targetId"], unique = true)])
 data class RecommendationExclusion(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     /** 1 song, 2 artist. */
@@ -34,4 +37,6 @@ data class RecommendationExclusion(
     val createdAt: Long,
     /** Null: until removed. */
     val expiresAt: Long? = null,
+    /** Whose this is (ProfileEntity). 1 on every row from before profiles (schema 31). */
+    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
 )

@@ -83,4 +83,9 @@ data class Listen(
      * every row written before 0.13.5, which started recording it for the 0.14 engine; nothing reads it yet.
      */
     @ColumnInfo(defaultValue = "0") val output: Int = 0,
+    /**
+     * Whose play this was (ProfileEntity, Unreleased.PROFILES): the profile active when it started, so a song playing when
+     * somebody switches stays with whoever started it. 1 on every row from before profiles (schema 31).
+     */
+    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
 )

@@ -19,6 +19,9 @@ import java.sql.DriverManager
  * An in-memory SQLite database built from the exported Room schema, so a test runs against the
  * tables the app really has rather than a hand-written imitation that drifts the first time a
  * column changes.
+ *
+ * From schema 31 it has its first profile, active, as a database the app makes has (OneProfileActive.onCreate, with
+ * the same statements): every read of a person's rows keeps to the active profile, and with none it would read nothing.
  */
 object SchemaDb {
     /** At [version], an older one to test the migrations from what people are running. */
@@ -28,7 +31,8 @@ object SchemaDb {
         val schema = Json.parseToJsonElement(schemaFile.readText()).jsonObject["database"]!!.jsonObject
         db.createStatement().use { st ->
             st.execute("PRAGMA foreign_keys = ON")
-            for (entity in schema["entities"]!!.jsonArray.map { it.jsonObject }) {
+            val entities = schema["entities"]!!.jsonArray.map { it.jsonObject }
+            for (entity in entities) {
                 val table = entity["tableName"]!!.jsonPrimitive.content
                 st.execute(entity["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
                 entity["indices"]?.jsonArray?.forEach { index ->
@@ -38,6 +42,7 @@ object SchemaDb {
             for (view in schema["views"]?.jsonArray.orEmpty().map { it.jsonObject }) {
                 st.execute(view["createSql"]!!.jsonPrimitive.content.replace("\${VIEW_NAME}", view["viewName"]!!.jsonPrimitive.content))
             }
+            if (entities.any { it["tableName"]!!.jsonPrimitive.content == "profile" }) ProfileSql.ENSURE.forEach { st.execute(it) }
         }
         return db
     }

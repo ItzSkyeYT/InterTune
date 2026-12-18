@@ -16,8 +16,8 @@ import java.sql.Connection
  * The database of the last release, taken through every migration since, comes out as the schema
  * this build expects. 0.10.9 shipped schema 21; anybody updating to 0.11 goes through 22 to 26, and to 0.13.5 on to
  * 27 (RecorderMigrationTest takes it from 0.13's 26, from InterTune's first release's 20 and from the oldest, 2), and on
- * to 28's podcast tables (PodcastsMigrationTest), 29's local_match (LocalMatchMigrationTest) and 30's
- * library_search_history (LibrarySearchHistoryMigrationTest).
+ * to 28's podcast tables (PodcastsMigrationTest), 29's local_match (LocalMatchMigrationTest), 30's
+ * library_search_history (LibrarySearchHistoryMigrationTest) and 31's listening profiles (ProfilesMigrationTest).
  *
  * Room checks a migrated database against the schema's identity hash when it opens it, and a
  * mismatch is a crash on launch, for everyone who updates. This runs Room's own generated
@@ -88,6 +88,7 @@ class MigrationFromReleasedTest {
             InternalDatabase_AutoMigration_27_28_Impl(),
             InternalDatabase_AutoMigration_28_29_Impl(),
             InternalDatabase_AutoMigration_29_30_Impl(),
+            InternalDatabase_AutoMigration_30_31_Impl(),
         )
         assertEquals("a migration for every step from the release to now", MusicDatabase.MUSIC_DATABASE_VERSION - released, migrations.size)
         var at = released

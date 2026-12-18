@@ -121,7 +121,7 @@ class RecorderMigrationTest {
             InternalDatabase_AutoMigration_23_24_Impl(), InternalDatabase_AutoMigration_24_25_Impl(),
             InternalDatabase_AutoMigration_25_26_Impl(), InternalDatabase_AutoMigration_26_27_Impl(),
             InternalDatabase_AutoMigration_27_28_Impl(), InternalDatabase_AutoMigration_28_29_Impl(),
-            InternalDatabase_AutoMigration_29_30_Impl(),
+            InternalDatabase_AutoMigration_29_30_Impl(), InternalDatabase_AutoMigration_30_31_Impl(),
         )
         assertEquals("one step for each version from 2 to now", MusicDatabase.MUSIC_DATABASE_VERSION - 2, all.size)
         val support = JdbcSupportDatabase(db)
@@ -164,10 +164,10 @@ class RecorderMigrationTest {
         old.exec("INSERT INTO impression(id, buildId, songId, slot, visibleAt, visibleMs, features, sources) VALUES (4, 8, 's1', 2, 5000, 0, '0.1,0.2', 1)")
         val listenBefore = old.rows("SELECT * FROM listen")
         assertEquals(emptyList<String>(), migrate(old, 26))
-        // Every column it had, as it was, and the new one at "not known".
+        // Every column it had, as it was, and the new one at "not known"; and 31's profile, the first (ProfilesMigrationTest).
         val listen = old.rows("SELECT * FROM listen")
-        assertEquals(listenBefore.single(), listen.single().dropLast(1))
-        assertEquals(listOf(listOf("0")), old.rows("SELECT output FROM listen"))
+        assertEquals(listenBefore.single(), listen.single().dropLast(2))
+        assertEquals(listOf(listOf("0", "1")), old.rows("SELECT output, profileId FROM listen"))
         assertEquals(listOf(listOf("LP1", "s2", "0", "entry", null)), old.rows("SELECT playlistId, songId, position, setVideoId, addedAt FROM playlist_song_map"))
         assertEquals(listOf(listOf("8", "s1", "2", "5000", "0", "0.1,0.2", "1", null)),
             old.rows("SELECT buildId, songId, slot, visibleAt, visibleMs, features, sources, signals FROM impression"))

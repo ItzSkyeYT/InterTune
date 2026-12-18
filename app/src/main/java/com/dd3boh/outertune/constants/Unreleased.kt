@@ -1799,4 +1799,24 @@ object Unreleased {
      * out. To drop it: this flag, ScreenshotHold, its reads (ScreenshotHoldTest names them) and the manifests' lines.
      */
     val SCREENSHOT_HOLD = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Listening profiles (his yes of 18 Dec 2026 to experiments/features/listening-profiles/DESIGN.md: a profile is a
+     * person, switching doesn't stop the music, on a branch of its own for after 0.14). Each profile has its own history,
+     * play counts, Stats, Recap and recommendations (Quick picks, Discover, what the engine learns, bans and rests) and its
+     * own search histories. Settings > Profiles adds one (a name, a letter on a colour), switches to one, renames and
+     * deletes one (ProfilesSettings); the song playing goes on, and Home is built again for whoever is listening now.
+     *
+     * The database keeps each person's rows apart in every build from schema 31 (db/ProfileSql, entities/MyRows.kt), with
+     * the one profile there is without the flag: everything recorded before is profile 1's. Still shared by everyone in
+     * this step: likes and saves, playlists, sign-ins (YouTube, Last.fm, ListenBrainz, Discord) and every setting. Later
+     * steps: those apart, backups of profiles, "Who's listening?".
+     *
+     * The debug app only. Its texts are held from translators, French beside them (its search words are open to them, as
+     * SettingsSearchTest wants of all of them). Without the flag no page, no entry and no switch: profile 1 stays the one
+     * listening. To drop it: this flag, ProfilesSettings and ProfilesViewModel, the page's route and entries (AppNavGraph,
+     * SettingsScreen, settingsGroups, SettingsPane, SETTINGS_CATEGORIES, SettingsIndex, SettingLinks), Home's watch of the
+     * switch and the texts.
+     */
+    val PROFILES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 }

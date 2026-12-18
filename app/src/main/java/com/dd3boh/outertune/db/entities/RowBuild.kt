@@ -66,4 +66,9 @@ data class RowBuild(
     @ColumnInfo(defaultValue = "0") val leanApplied: Int = 0,
     /** What each of the lead lane's impressions weighs in learning, see LeanWeighting; 1 with no lean. */
     @ColumnInfo(defaultValue = "1.0") val leadWeight: Double = 1.0,
+    /**
+     * Whose row this was built for (ProfileEntity), and so whose its cards (impressions) are. 1 on every row from before
+     * profiles (schema 31).
+     */
+    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
 )
