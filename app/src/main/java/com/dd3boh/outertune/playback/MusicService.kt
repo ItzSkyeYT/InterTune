@@ -4879,7 +4879,12 @@ class MusicService : MediaLibraryService(),
                         .let { withAutomix(it) }
                         .let { LevelTapAudioSink(it, levelTap) }
                 }
-            }.setEnableAudioFloatOutput(highPrecisionAudio)
+            }
+                // A decoder that fails to start hands the song to the phone's next one for the
+                // format, as in the full app, rather than stopping it. One that fails once started
+                // is DecoderDeath's (#381, #478).
+                .setEnableDecoderFallback(true)
+                .setEnableAudioFloatOutput(highPrecisionAudio)
         }
     }
 

@@ -191,6 +191,12 @@ class DecoderDeathTest {
     }
 
     @Test
+    fun `both ways the renderers are built, a decoder that fails to start hands the song to the phone's next one`() {
+        val factory = body("private fun createRenderersFactory(", "\n// Misc")
+        assertEquals("the full app's and the core app's", 2, Regex("""\.setEnableDecoderFallback\(true\)""").findAll(factory).count())
+    }
+
+    @Test
     fun `every stream is chosen with AAC first once an Opus decoder failed, a kept Opus one fetched again at a song's start`() {
         val pick = File("src/main/java/com/dd3boh/outertune/utils/YTPlayerUtils.kt").readText()
             .substringAfter("private fun findFormat(").substringBefore("private suspend fun streamStatus(")
