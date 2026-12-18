@@ -36,7 +36,8 @@ class ProfileFilterGuardTest {
     /** Every string literal of [text], comments left out: raw strings, plain ones, and the strings inside templates. */
     private fun literals(file: String, text: String): List<Literal> {
         val out = mutableListOf<Literal>()
-        fun lineAt(at: Int) = text.substring(0, at).count { it == '\n' } + 1
+        val newlines = text.indices.filter { text[it] == '\n' }
+        fun lineAt(at: Int) = newlines.binarySearch(at).let { if (it < 0) -it - 1 else it } + 1
 
         /** The string opened at [at]; returns where it ends. Strings inside its templates are read too. */
         fun string(at: Int): Int {

@@ -159,6 +159,7 @@ class DontPlayTest {
         assertTrue("@Query(RecommendationSql.DONT_PLAY_SONGS)\n    fun dontPlaySongs()" in dao)
         val sql = code("db/RecommendationSql.kt")
         assertTrue("WHERE x.kind = ${ExclusionsViewModel.KIND_SONG} AND x.reason IN (${ExclusionsViewModel.REASON_DONT_PLAY}, ${ExclusionsViewModel.REASON_DONT_PLAY_BANNED})\"" in sql)
-        assertTrue("WHERE kind = ${ExclusionsViewModel.KIND_SONG} AND reason = ${ExclusionsViewModel.REASON_DONT_PLAY} AND targetId = :songId\"" in sql)
+        // The active profile's row alone (Unreleased.PROFILES): each profile has its own.
+        assertTrue("WHERE kind = ${ExclusionsViewModel.KIND_SONG} AND reason = ${ExclusionsViewModel.REASON_DONT_PLAY} AND targetId = :songId AND profileId = \${ProfileSql.ACTIVE}\"" in sql)
     }
 }

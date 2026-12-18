@@ -67,7 +67,7 @@ class ProfilesSettingsTest {
     }
 
     @Test
-    fun `a switch is the database's alone: the music plays on`() {
+    fun `a switch is the database's alone, and the music plays on`() {
         val page = code("ui/screens/settings/ProfilesSettings.kt")
         val model = code("viewmodels/ProfilesViewModel.kt")
         for (text in listOf(page, model)) {
