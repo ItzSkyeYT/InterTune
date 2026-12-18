@@ -31,7 +31,8 @@ import kotlin.math.roundToInt
  * AAC or raw audio for it (CastFormats), and reads its volume. A song goes as SetAVTransportURI with DIDL-Lite
  * metadata, then Play. A renderer that says its transport is locked, or that it cannot change
  * track from where it is, is stopped first and asked once more, which is what several TVs need
- * while something is playing.
+ * while something is playing. One that refuses the song in a way the metadata can be to blame for
+ * is asked again with plain metadata, then with none ([setUri], #455).
  *
  * Calls go one at a time, polls included: cheap renderers serve one request at a time, and a poll
  * that crossed a SetAVTransportURI has made some of them drop the song. The renderer is polled
@@ -147,17 +148,8 @@ class DlnaLink(
         // In the renderer's own words for the type: some refuse a track whose type they did not list.
         val listed = (caps.formats as? FormatSupport.Listed)?.mimeTypes
         val type = if (listed == null) item.mimeType else CastFormats.spelling(listed, item.mimeType)
-        val metadata = Didl.track(item, Didl.protocolInfo(type, item.length >= 0, item.converted))
-        val args = listOf("InstanceID" to "0", "CurrentURI" to item.url, "CurrentURIMetaData" to metadata)
         try {
-            try {
-                call(avTransport, "SetAVTransportURI", args)
-            } catch (e: UpnpFault) {
-                if (e.code != Soap.TRANSPORT_LOCKED && e.code != Soap.TRANSITION_NOT_AVAILABLE) throw e
-                Log.i(TAG, "${device.name} would not change song while busy; stopping it first")
-                runCatching { call(avTransport, "Stop", listOf("InstanceID" to "0")) }
-                call(avTransport, "SetAVTransportURI", args)
-            }
+            setUri(avTransport, item, type)
             if (play) {
                 call(avTransport, "Play", listOf("InstanceID" to "0", "Speed" to "1"))
                 synchronized(stateLock) { loaded.tracker.playAsked(now()) }
@@ -228,6 +220,53 @@ class DlnaLink(
     }
 
     // Calls
+
+    /**
+     * Gives the renderer [item], described as [type]: with its full metadata, and when the
+     * renderer refuses that in a way the metadata can be to blame for (Soap.mayBeTheMetadata),
+     * with plain metadata ([Didl.plainTrack]) and then with none, which UPnP allows.
+     *
+     * #455 (0.13.5, 15 Dec 2026): a renderer answered the song with an error and no UPnP code, and
+     * the song failed at once; the next one did the same. Of what that request carries, the
+     * metadata is what a renderer reads closest, and a cover's https address, a duration with its
+     * fraction, the size and the DLNA flags are each something a fragile one fails to read. A
+     * renderer that takes the full metadata never gets to the others.
+     *
+     * Throws the first refusal, which is what the renderer said to the song as it is normally sent.
+     */
+    private suspend fun setUri(avTransport: UpnpService, item: CastItem, type: String) {
+        val tries = listOf(
+            Didl.track(item, Didl.protocolInfo(type, item.length >= 0, item.converted)),
+            Didl.plainTrack(item, type),
+            "",
+        )
+        var first: UpnpFault? = null
+        for ((index, metadata) in tries.withIndex()) {
+            try {
+                setUriWith(avTransport, item.url, metadata)
+                if (first != null) Log.i(TAG, "${device.name} took the song with ${if (metadata.isEmpty()) "no metadata" else "plain metadata"}")
+                return
+            } catch (e: UpnpFault) {
+                val refusal = first ?: e
+                first = refusal
+                if (!Soap.mayBeTheMetadata(e.code) || index == tries.lastIndex) throw refusal
+                Log.i(TAG, "${device.name}: ${e.message}; asking again with ${if (index == 0) "plain metadata" else "no metadata"}")
+            }
+        }
+    }
+
+    /** One SetAVTransportURI. A renderer busy with a song is stopped first and asked once more. */
+    private suspend fun setUriWith(avTransport: UpnpService, url: String, metadata: String) {
+        val args = listOf("InstanceID" to "0", "CurrentURI" to url, "CurrentURIMetaData" to metadata)
+        try {
+            call(avTransport, "SetAVTransportURI", args)
+        } catch (e: UpnpFault) {
+            if (e.code != Soap.TRANSPORT_LOCKED && e.code != Soap.TRANSITION_NOT_AVAILABLE) throw e
+            Log.i(TAG, "${device.name} would not change song while busy; stopping it first")
+            runCatching { call(avTransport, "Stop", listOf("InstanceID" to "0")) }
+            call(avTransport, "SetAVTransportURI", args)
+        }
+    }
 
     private fun connected(): DlnaRenderer {
         if (_status.value.link != LinkState.CONNECTED) throw CastLinkException("Not connected to ${device.name}")
