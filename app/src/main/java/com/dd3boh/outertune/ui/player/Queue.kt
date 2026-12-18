@@ -209,6 +209,7 @@ import kotlinx.coroutines.delay
 import com.dd3boh.outertune.ui.utils.GlassSpec
 import com.dd3boh.outertune.ui.utils.LocalGlassStill
 import com.dd3boh.outertune.ui.utils.STILL_ALPHA
+import com.dd3boh.outertune.ui.utils.ellipsisLetterSpacing
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -1271,6 +1272,8 @@ fun BoxScope.QueueContent(
                                     text = "${index + 1}. ${QueueStart.shownTitle(mq.title) { mq.getCurrentQueueShuffled().firstOrNull()?.title }}",
                                     maxLines = 1,
                                     overflow = TextOverflow.MiddleEllipsis,
+                                    // Cut in the middle with spaced letters, this closed the app on a Huawei (#456).
+                                    letterSpacing = ellipsisLetterSpacing(),
                                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 0.dp)
                                 )
                             }
