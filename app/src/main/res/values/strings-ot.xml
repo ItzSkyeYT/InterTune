@@ -2228,6 +2228,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="ai_filter_see_list" translatable="false">See the list</string>
     <string name="privacy_page_title" translatable="false">What leaves your phone</string>
     <string name="privacy_page_description" translatable="false">Everything InterTune sends, and when.</string>
+    <string name="err_restore_newer_backup" translatable="false">This backup is from a newer InterTune. Update the app to restore it.</string>
     <string name="ai_filter_explain" translatable="false">\"Hide from recommendations\" keeps AI songs off Home, radios and autoplay. \"Block everywhere\" also hides them in search and skips them in the queue. Songs in your library and your own playlists are never touched.</string>
     <string name="ai_filter_mark_ai" translatable="false">Mark as AI</string>
     <string name="ai_filter_not_ai" translatable="false">Not AI</string>

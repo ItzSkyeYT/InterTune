@@ -228,6 +228,13 @@ class BackupRestoreViewModel @Inject constructor(
                         metrolist.value = Metrolist.FromRestore(uri)
                         return@onFailure
                     }
+                    // A newer version's backup is no fault either: it says which, and what to do (17 Dec 2026: a
+                    // Tester backup, database 30, refused by 0.13.5 as an "incompatible database").
+                    if (it is NewerBackupPicked) {
+                        FailureLog.record("Restoring a backup", why = "it was made by a newer version (database ${it.version})")
+                        Toaster.show(context, context.getString(R.string.err_restore_newer_backup), Toast.LENGTH_LONG)
+                        return@onFailure
+                    }
                     reportException(it)
                     FailureLog.record("Restoring a backup", it)
                     Toaster.show(context, it.message, Toast.LENGTH_SHORT)
@@ -256,6 +263,7 @@ class BackupRestoreViewModel @Inject constructor(
         val files = LinkedHashMap<String, ByteArray>()
         var databaseValidated = false
         var databaseFound = false
+        var backupVersion: Int? = null
         val probeFile = context.getDatabasePath(InternalDatabase.TEST_DB_NAME)
         // The photos a backup holds as playlist covers wait here, like the settings, until the
         // database is known good: a refused backup changes nothing.
@@ -291,6 +299,7 @@ class BackupRestoreViewModel @Inject constructor(
 
                             // By itself first: Room deletes a damaged file and opens an empty one in its place,
                             // which then passed the check below and replaced the library (BackupWriter.librarySongs).
+                            backupVersion = BackupVersion.of(probeFile)
                             val songs = BackupWriter.librarySongs(probeFile)
                             if (songs == null) Log.e(TAG, "The backup's database is not a whole library")
                             databaseValidated = songs != null && try {
@@ -334,6 +343,7 @@ class BackupRestoreViewModel @Inject constructor(
             stagedCovers.deleteRecursively()
             // Metrolist's: Import from Metrolist takes it, and restore() offers it for this file in place of a toast.
             if (databaseFound && madeByMetrolist(probeFile)) throw MetrolistBackupPicked()
+            if (databaseFound && BackupVersion.isNewer(backupVersion)) throw NewerBackupPicked(backupVersion!!)
             return false
         }
 
@@ -458,3 +468,20 @@ class BackupRestoreViewModel @Inject constructor(
  * nor reported. restore() says what the file is instead, with Import from Metrolist offered for it (Metrolist.FromRestore).
  */
 private class MetrolistBackupPicked : Exception("a Metrolist backup, which Import from Metrolist takes")
+
+/** A backup made by a newer InterTune, whose database this version cannot open: [version] is the backup's. */
+private class NewerBackupPicked(val version: Int) : Exception("a backup from a newer version (database $version)")
+
+/**
+ * A backup's database version, read straight from the file (SQLite's user_version, which Room keeps as its schema
+ * version) before Room opens it, and whether it is newer than this app's: Room refuses such a file outright, and the
+ * person was told only "Could not restore incompatible database" (17 Dec 2026).
+ */
+internal object BackupVersion {
+    fun of(file: File): Int? = runCatching {
+        android.database.sqlite.SQLiteDatabase.openDatabase(file.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)
+            .use { it.version }
+    }.getOrNull()
+
+    fun isNewer(version: Int?, current: Int = MusicDatabase.MUSIC_DATABASE_VERSION): Boolean = version != null && version > current
+}
