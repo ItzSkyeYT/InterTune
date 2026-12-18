@@ -52,6 +52,8 @@ object LearnedOrder {
         val maxPerSeed: Int? = null,
         /** Whether the passed-over and like terms are added; only the judges turn them off, to compare. */
         val terms: Boolean = true,
+        /** Whether the run's mood lifts what it points to (MoodRun); the judges may turn it off, to compare. */
+        val mood: Boolean = true,
     )
 
     /**
@@ -113,6 +115,8 @@ object LearnedOrder {
             if (l.sessionId == session && input.now - l.endedAt <= p.sessionGapMs) { excluded += groups.groupOf(l.songId); continue }
             if (l.startedAt >= justPlayedCut && Signals.engagement(l, input.songs[l.songId]?.likedAt, p) >= p.justPlayedEngagement) excluded += groups.groupOf(l.songId)
         }
+        // What the listener knows in any way, which is never new to them (EngineRow.heardOf, Discover's own rule).
+        val known = EngineRow.heardOf(input)
         // Passed over on three visits since it was last played: it sits this build out, so the row moves on (Rotation).
         val sittingOut = Rotation.sittingOut(input.seen, input.listens.map { it.songId to it.startedAt }, groups::groupOf, input.now)
         val features = RankFeatures(ri)
@@ -127,6 +131,12 @@ object LearnedOrder {
             if (g in excluded || g in sittingOut) continue
             val new = g !in heardWellGroups
             if (!new && e.songId !in heardWell) continue   // another version of a song heard: neither kind
+            // New means unknown to the listener (PLAN.md step 5): a song played at any length (a skip too), liked, saved,
+            // downloaded or one of their own files is never offered as new; heard well, it is familiar, else it sits out.
+            if (new) {
+                val s = input.songs[e.songId]
+                if (known.knows(e.songId, s?.title, s?.artistName)) continue
+            }
             ids += e.songId; rows += if (sparse) features.prefilterRow(e, new) else features.of(e, new); isNew += new
             artist += input.songs[e.songId]?.artistId; group += g
             latest += if (sparse) null else latestOf(e)
@@ -178,13 +188,17 @@ object LearnedOrder {
         // The trees' score, and on top of it the two terms the crowd could not teach, as Features works them out.
         val wImp = if (options.terms) weights[Features.names[Features.IMP]] else 0.0
         val wLike = if (options.terms) weights[Features.names[Features.LIKE]] else 0.0
+        // The run's mood, softly (MoodRun): what was chosen in the last hour and a half lifts the songs it points to.
+        val run = if (options.mood) MoodRun.of(input, groups, p) else null
+        val named = run?.let { MoodRun.named(it, edgesBySeed, groups) }.orEmpty()
         // Kept already when the candidates were made for this very prefilter (their rows then hold its criteria, no more).
         val keep = c.kept?.takeIf { candidates == null } ?: options.prefilter.keep(c.rows, c.isNew)
         val ranked = ArrayList<Ranked>()
         for (i in c.ids.indices) {
             if (!keep[i]) continue
             val id = c.ids[i]
-            ranked += Ranked(id, c.artist[i], c.group[i], c.isNew[i], model.score(c.rows[i]) + wImp * passedOver(id, ctx, groups, p) + wLike * liked(id, input), c.latest[i])
+            val mood = if (run == null) 0.0 else MoodRun.lift(c.isNew[i], MoodRun.fit(id, c.group[i], c.artist[i], run, named))
+            ranked += Ranked(id, c.artist[i], c.group[i], c.isNew[i], model.score(c.rows[i]) + wImp * passedOver(id, ctx, groups, p) + wLike * liked(id, input) + mood, c.latest[i])
         }
         val rp = RankRow.Params(rowSize = p.rowSize, columns = p.columns, maxPerArtist = p.maxPerArtist, apart = p.newApart,
             sample = options.sample, temperature = p.temperature, sampleBreadth = p.sampleBreadth, maxPerSeed = options.maxPerSeed)

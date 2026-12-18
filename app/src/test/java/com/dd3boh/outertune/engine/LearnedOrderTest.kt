@@ -261,4 +261,34 @@ class LearnedOrderTest {
             assertEquals(all.ids[i], all.latest[i], sparse.latest[i])
         }
     }
+
+    @Test
+    fun `a song chosen minutes ago lifts what its list names by the run's term, and with no run nothing moves`() {
+        // f0's related list names n0 to n3 (the world's edges); played ten minutes ago, it is the run.
+        val base = world()
+        val t = NOW - 10 * 60_000L
+        val withRun = base.copy(listens = base.listens +
+            ListenRow("f0", t, t + 200_000L, 200_000L, 200_000L, EndReason.ENDED, PlayOrigin.SEARCH.code, 0, 999L, 0, id = 99_999L))
+        fun z(input: EngineInput, mood: Boolean) =
+            scores(checkNotNull(LearnedOrder.build(input, Weights.PRIORS, p, 0.5, Random(7), model, options = LearnedOrder.Options(mood = mood))))
+        val on = z(withRun, true); val off = z(withRun, false)
+        val checked = listOf("n0", "n1", "n2", "n3").filter { it in on && it in off }
+        assertTrue("some of f0's songs are in the row or its pool", checked.isNotEmpty())
+        for (n in checked) assertEquals(n, MoodRun.WEIGHT_NEW * 0.5, on.getValue(n) - off.getValue(n), 1e-9)
+        assertEquals("the last session two hours ago is no run", z(base, false), z(base, true))
+    }
+
+    @Test
+    fun `a song skipped, or liked without a play, is no longer offered as new`() {
+        val base = world()
+        val t = NOW - 20 * DAY
+        val skipped = ListenRow("n0", t, t + 5_000L, 5_000L, 200_000L, EndReason.SKIPPED, PlayOrigin.SEARCH.code, 0, 777L, 0, id = 88_888L)
+        val songs = LinkedHashMap(base.songs).also { it["n1"] = it.getValue("n1").copy(liked = true, likedAt = NOW - 50 * DAY) }
+        val input = base.copy(songs = songs, listens = base.listens + skipped)
+        val c = LearnedOrder.candidates(input, PoolSources.pool(input, p), p)
+        val newOnes = c.ids.filterIndexed { i, _ -> c.isNew[i] }.toSet()
+        assertTrue("skipped once: known", "n0" !in c.ids)
+        assertTrue("liked: known", "n1" !in c.ids)
+        assertTrue("never heard: still new", "n2" in newOnes)
+    }
 }

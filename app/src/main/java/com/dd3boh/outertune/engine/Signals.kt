@@ -37,7 +37,7 @@ object Signals {
     }
 
     /** True when an autoplayed song sits inside something the listener chose, rather than a radio. */
-    private fun insideChosenContainer(origin: Int): Boolean = when (PlayOrigin.fromCode(origin)) {
+    internal fun insideChosenContainer(origin: Int): Boolean = when (PlayOrigin.fromCode(origin)) {
         PlayOrigin.PLAYLIST, PlayOrigin.ALBUM, PlayOrigin.ARTIST, PlayOrigin.LIBRARY, PlayOrigin.LOCAL_FILES,
         PlayOrigin.QUEUE, PlayOrigin.HISTORY, PlayOrigin.STATS -> true
         else -> false
