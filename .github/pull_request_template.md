@@ -37,9 +37,11 @@ landscape work were invisible in a still.
 <!-- Building it and running it is the one thing genuinely required. Build setup is in the README:
 https://github.com/ItzSkyeYT/InterTune#building -->
 
-- Device and Android version:
+- Device used for testing: 
+- Android version used for testing:
 - Variant built: <!-- coreDebug, coreRelease, fullDebug, ... -->
 - What you did to convince yourself it works:
+- [ ] Ran all of the tests and validated that nothing is broken
 
 ## Scope
 
