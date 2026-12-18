@@ -139,4 +139,13 @@ class VolumeSnapTest {
         // It is the player menu's volume bar.
         assertTrue("BigSeekBar(" in source("ui/menu/PlayerMenu.kt"))
     }
+
+    @Test
+    fun `a boost past 100% is kept from one start to the next`() {
+        // The bar goes to MAX_PLAYER_VOLUME and its value is saved; the service read it back capped at 1, so a boost
+        // was lost at every start (found on 18 Dec 2026 while reading #454).
+        val service = source("playback/MusicService.kt")
+        assertTrue("dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, MAX_PLAYER_VOLUME)" in service)
+        assertFalse("dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, 1f)" in service)
+    }
 }

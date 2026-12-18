@@ -176,6 +176,7 @@ import com.dd3boh.outertune.constants.EveryDirectRefusedKey
 import com.dd3boh.outertune.constants.PlaybackAuthMode
 import com.dd3boh.outertune.constants.ResumeOnBluetoothKey
 import com.dd3boh.outertune.constants.ResumePlaybackOnLaunchKey
+import com.dd3boh.outertune.constants.MAX_PLAYER_VOLUME
 import com.dd3boh.outertune.constants.PlayerVolumeKey
 import com.dd3boh.outertune.constants.ProximityVolumeKey
 import com.dd3boh.outertune.constants.RepeatModeKey
@@ -1470,7 +1471,8 @@ class MusicService : MediaLibraryService(),
         OutputBufferSize.wantShort(headTrackingWanted, binauralProcessor.enabled) { headTracking.isAvailable }
     }
     private val isGaplessOffloadAllowed = dataStore.get(AudioGaplessOffloadKey, false)
-    val playerVolume = MutableStateFlow(dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, 1f))
+    // Up to the bar's own ceiling: capped at 1 here, a boost past 100% was lost at every start.
+    val playerVolume = MutableStateFlow(dataStore.get(PlayerVolumeKey, 1f).coerceIn(0f, MAX_PLAYER_VOLUME))
 
     /**
      * A guest who listens in a room muted its phone (TogetherSession.toggleMute, his word of 26 Nov 2026): the player plays
