@@ -21,8 +21,9 @@ import java.io.File
 
 /**
  * The account's YouTube channels (AccountChannels), wired where they are used: the row in Account settings, the
- * pages and the sync that follow a pick, and the sign-out and the backups that take the list with the account. What
- * the row looks like, and a pick on an account with several channels, need a phone signed in to one.
+ * question at sign-in, the pages and the sync that follow a pick, and the sign-out and the backups that take the list
+ * with the account. What the row and the question look like, and a pick on an account with several channels, need a
+ * phone signed in to one.
  */
 class YouTubeChannelWiringTest {
 
@@ -34,6 +35,7 @@ class YouTubeChannelWiringTest {
         .lines().joinToString("\n") { it.substringBefore("// ") }
 
     private val frag by lazy { code("ui/screens/settings/fragments/AccountFrag.kt") }
+    private val login by lazy { code("ui/screens/LoginScreen.kt") }
 
     @Test
     fun `the row is under the signed-in account, only with a choice to make, and found by the search and by a link`() {
@@ -68,6 +70,40 @@ class YouTubeChannelWiringTest {
         assertTrue(pick.indexOf("AccountChannels.use(context.dataStore, channel)") in 0 until pick.indexOf("syncUtils.startAutoSync()"))
         val sync = code("utils/SyncUtils.kt")
         assertTrue("fun startAutoSync() {\n        scope.launch { tryAutoSync() }" in sync)
+    }
+
+    @Test
+    fun `the sign-in asks once, only with a choice to make, and waits for the answer before it goes back`() {
+        val keep = login.substringAfter("fun keepSignIn(cookie: String) {").substringBefore("fun pickChannel(")
+        assertTrue("val askChannels = id != null && id != channelsAskedFor" in keep)
+        assertTrue("if (askChannels) channelsAskedFor = id" in keep)
+        assertTrue("YouTube.accountChannels()" in keep)
+        assertTrue("AccountChannels.choice(channels) && !left" in keep)
+        // The list of the account signed in before goes, whatever this one's comes to.
+        assertTrue("if (listed != null) AccountChannels.keep(it, listed) else it.remove(AccountChannelsKey)" in keep)
+        val back = login.substringAfter("LaunchedEffect(goingBackFor) {").substringBefore("leave()\n")
+        assertTrue("channelQuestion == null && mayGoBack(shownFor, loaded = state.loaded, answered = state.answered && listed)" in back)
+    }
+
+    @Test
+    fun `put away, the question keeps the channel YouTube has in use`() {
+        val dialog = login.substringAfter("channelQuestion?.let { question ->").substringBefore("BackHandler(")
+        assertTrue("val youTubes = AccountChannels.youTubesPick(question.channels)" in dialog)
+        assertTrue("selected = youTubes" in dialog)
+        assertTrue("onDismiss = { pickChannel(question, youTubes) }" in dialog)
+        assertTrue("explain = true" in dialog)
+    }
+
+    @Test
+    fun `the page's own id and name never take the place of a channel picked on it`() {
+        val pick = login.substringAfter("fun pickChannel(").substringBefore("fun landedOn(")
+        assertTrue("channelPicked = true" in pick)
+        assertTrue("AccountChannels.use(store, channel)" in pick)
+        val retrieve = login.substringAfter("fun onRetrieveDataSyncId(").substringBefore("}, \"Android\")")
+        assertTrue(retrieve.indexOf("if (channelPicked) return@post") in 0 until retrieve.indexOf("keep { it[DataSyncIdKey] = newDataSyncId"))
+        // The page loads twice and asks who the account is each time: the second answer can come after the pick.
+        val keep = login.substringAfter("fun keepSignIn(cookie: String) {").substringBefore("fun pickChannel(")
+        assertTrue("if (account != null && !channelPicked) {" in keep)
     }
 
     @Test
@@ -116,7 +152,7 @@ class YouTubeChannelWiringTest {
     }
 
     @Test
-    fun `the row and its list are held from translators, in English and in French`() {
+    fun `the row and the question are held from translators, in English and in French`() {
         assertEquals("YouTube channel", texts("values")["youtube_channel"])
         assertEquals("Chaîne YouTube", texts("values-fr")["youtube_channel"])
         val english = texts("values")

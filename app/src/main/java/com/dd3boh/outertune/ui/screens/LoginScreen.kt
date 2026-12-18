@@ -67,6 +67,7 @@ import androidx.navigation.NavController
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
+import com.dd3boh.outertune.constants.AccountChannelsKey
 import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.constants.AccountNameKey
 import com.dd3boh.outertune.constants.DataSyncIdKey
@@ -76,7 +77,9 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.VisitorDataKey
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.NoWebViewNote
+import com.dd3boh.outertune.ui.dialog.ChannelDialog
 import com.dd3boh.outertune.ui.utils.WebPages
+import com.dd3boh.outertune.utils.AccountChannels
 import com.dd3boh.outertune.utils.PageFilter
 import com.dd3boh.outertune.utils.WebViewCheck
 import com.dd3boh.outertune.utils.WhyStopped
@@ -85,6 +88,7 @@ import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.utils.reportException
 import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.AccountChannel
 import com.zionhuang.innertube.utils.parseCookieString
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -204,8 +208,22 @@ fun LoginScreen(
         if (canPick && !pickerDeclined) openPicker() else pickedAccount = ""
     }
 
+    // Which of the account's YouTube channels the app uses, its own or a Brand Account's, asked once
+    // a sign-in has listed more than one (AccountChannels): the sign-in its channels were asked for,
+    // so that a page that arrives and then loads asks once, the one whose answer has come, which
+    // the page waits for before it goes back, and the question while it is up.
+    var channelsAskedFor by remember { mutableStateOf<String?>(null) }
+    var channelsListedFor by remember { mutableStateOf<String?>(null) }
+    var channelQuestion by remember { mutableStateOf<ChannelQuestion?>(null) }
+    // A channel picked here. The page's own DATASYNC_ID is the channel YouTube's page is on, the
+    // account's own after a fresh sign-in, and no longer takes the picked one's place.
+    var channelPicked by remember { mutableStateOf(false) }
+
     // The cookie kept as the sign-in, and the account asked who it is.
     fun keepSignIn(cookie: String) {
+        val id = signInOf(cookie)
+        val askChannels = id != null && id != channelsAskedFor
+        if (askChannels) channelsAskedFor = id
         GlobalScope.launch {
             store.edit { it[InnerTubeCookieKey] = cookie }
             // That write reaches YouTube.cookie through App's collector, some time later. Asked
@@ -213,17 +231,43 @@ fun LoginScreen(
             // that name and address were stored.
             runCatching { YouTube.cookie = cookie }
             val account = YouTube.accountInfo().onFailure { reportException(it) }.getOrNull()
-            if (account != null) {
+            // Not over a channel picked meanwhile, whose name and handle are the ones to keep: the
+            // page loading a second time asks again, and its answer can come after the pick.
+            if (account != null && !channelPicked) {
                 store.edit {
                     it[AccountNameKey] = account.name
                     it[AccountEmailKey] = account.email.orEmpty()
                     it[AccountChannelHandleKey] = account.channelHandle.orEmpty()
                 }
             }
+            // The account's channels, kept for Account settings: none kept when they could not be
+            // asked, since those kept were the account signed in before's.
+            val channels = if (!askChannels) null else {
+                YouTube.accountChannels().onFailure { reportException(it) }.getOrNull().also { listed ->
+                    store.edit { if (listed != null) AccountChannels.keep(it, listed) else it.remove(AccountChannelsKey) }
+                }
+            }
             withContext(Dispatchers.Main) {
-                signedIn = signedInNamed(signedIn, signInOf(cookie), account?.name)
+                signedIn = signedInNamed(signedIn, id, account?.name?.takeUnless { channelPicked })
+                if (askChannels) {
+                    channelsListedFor = id
+                    if (id != null && channels != null && AccountChannels.choice(channels) && !left) {
+                        channelQuestion = ChannelQuestion(id, channels)
+                    }
+                }
             }
         }
+    }
+
+    // A channel picked, or the question put away, which keeps the one YouTube has in use: the app
+    // uses it from now on, and the page says it is signed in as that channel for the moment it is up.
+    fun pickChannel(question: ChannelQuestion, channel: AccountChannel?) {
+        if (channelQuestion !== question) return
+        channelQuestion = null
+        if (channel == null) return
+        channelPicked = true
+        signedIn = signedIn?.let { if (it.id == question.signIn) it.copy(name = channel.name) else it }
+        GlobalScope.launch { AccountChannels.use(store, channel) }
     }
 
     // A page has arrived, or has finished loading: whether a sign-in has ended on it.
@@ -252,8 +296,11 @@ fun LoginScreen(
         while (true) {
             val state = signedIn?.takeIf { it.id == goingBackFor } ?: return@LaunchedEffect
             val shownFor = SystemClock.elapsedRealtime() - since
-            if (mayGoBack(shownFor, loaded = state.loaded, answered = state.answered)) {
-                Log.d(TAG, "going back after $shownFor ms, page loaded: ${state.loaded}, name asked: ${state.answered}")
+            // The question of which channel holds the page for as long as it is up; answered, the
+            // page goes. The channels are waited for as the name is, and no longer.
+            val listed = channelsListedFor == goingBackFor
+            if (channelQuestion == null && mayGoBack(shownFor, loaded = state.loaded, answered = state.answered && listed)) {
+                Log.d(TAG, "going back after $shownFor ms, page loaded: ${state.loaded}, name asked: ${state.answered}, channels asked: $listed")
                 break
             }
             delay(100)
@@ -397,6 +444,9 @@ fun LoginScreen(
                                     fun onRetrieveDataSyncId(newDataSyncId: String?) {
                                         if (newDataSyncId == null) return
                                         post {
+                                            // A channel picked here is the one to use: the page's
+                                            // own id is the channel its page is on (AccountChannels).
+                                            if (channelPicked) return@post
                                             // Only from a page that is signed in. YouTube Music gives a
                                             // visitor an id too, and kept, it was named on every radio
                                             // start with no sign-in behind it, which YouTube refused
@@ -459,6 +509,19 @@ fun LoginScreen(
 
     FloatingTopBar(title = stringResource(R.string.login), navController = navController)
 
+    // Which channel, once a sign-in has listed more than one. The list starts on the one YouTube
+    // has in use, and put away it keeps that one.
+    channelQuestion?.let { question ->
+        val youTubes = AccountChannels.youTubesPick(question.channels)
+        ChannelDialog(
+            channels = question.channels,
+            selected = youTubes,
+            onPick = { pickChannel(question, it) },
+            onDismiss = { pickChannel(question, youTubes) },
+            explain = true,
+        )
+    }
+
     // Once signed in, Back leaves the screen: the steps behind it are Google's, done with.
     BackHandler(enabled = canGoBack && signedIn == null) {
         // Asked again, so an answer gone stale cannot keep Back on this screen.
@@ -500,6 +563,12 @@ internal data class SignedIn(
     val answered: Boolean = false,
     val name: String? = null,
 )
+
+/**
+ * The question of which of the account's YouTube channels the app uses (AccountChannels), for the sign-in [signIn]
+ * (see [signInOf]) whose account has [channels], more than one.
+ */
+internal data class ChannelQuestion(val signIn: String, val channels: List<AccountChannel>)
 
 /**
  * The sign-in [cookie] holds, by the cookie the rest of the app goes by, or null: for a visitor's
