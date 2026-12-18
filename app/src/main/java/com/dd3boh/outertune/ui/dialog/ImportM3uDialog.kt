@@ -112,11 +112,15 @@ fun ImportM3uDialog(
                         matchStrength = scannerSensitivity,
                         searchOnline = remoteLookup
                     )
-                    importedSongs.clear()
-                    importedSongs.addAll(result.first)
-                    rejectedSongs.clear()
-                    rejectedSongs.addAll(result.second)
-                    importedTitle = result.third
+                    // Put in on the main thread: the two lists below are drawn from these, and changed
+                    // from here they could change in the middle of a list's measure (#473).
+                    withContext(Dispatchers.Main) {
+                        importedSongs.clear()
+                        importedSongs.addAll(result.first)
+                        rejectedSongs.clear()
+                        rejectedSongs.addAll(result.second)
+                        importedTitle = result.third
+                    }
                 }
             } catch (e: Exception) {
                 reportException(e)

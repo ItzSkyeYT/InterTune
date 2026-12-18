@@ -65,6 +65,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.utils.NotSaved
 import com.dd3boh.outertune.utils.Toaster
 
@@ -150,10 +151,11 @@ fun AddToPlaylistDialog(
         }
     }
 
+    // Asked on IO, set here on the main thread: the note is a row of the list below. Set from IO, it
+    // could land in the middle of the list's measure, which then asked for a row that was not there yet
+    // and closed the app (#473, opened from Folders, where every song is a file).
     LaunchedEffect(songIds) {
-        coroutineScope.launch(Dispatchers.IO) {
-            localAmongSongs = songIds?.let { s -> database.anyLocalSong(s) } ?: false
-        }
+        localAmongSongs = songIds?.let { s -> withContext(Dispatchers.IO) { database.anyLocalSong(s) } } ?: false
     }
 
     ListDialog(
