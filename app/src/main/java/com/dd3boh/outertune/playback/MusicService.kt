@@ -2758,6 +2758,8 @@ class MusicService : MediaLibraryService(),
     }
     /** The plays being followed, by song, and how each one is being left. */
     private val plays = PlayBook<StartInfo>()
+    /** media3's reports of a play it has just reported, left out (onPlaybackStatsReady). */
+    private val doubleReports = DoubleReports()
     private fun currentStart(mediaId: String): StartInfo? =
         castPlay?.takeIf { isCasting && it.songId == mediaId }?.info ?: plays.current(mediaId)
 
@@ -8643,6 +8645,13 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onPlaybackStatsReady(eventTime: AnalyticsListener.EventTime, playbackStats: PlaybackStats) {
+        // media3's second report of one play (DoubleReports) goes no further: here, in the order its sessions finish,
+        // before it can take another play of the song out of the book. It wrote a second row of one listen, counted.
+        val reported = runCatching { eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem.mediaId }.getOrNull()
+        if (reported != null && doubleReports.repeats(reported, playbackStats.totalPlayTimeMs, SystemClock.elapsedRealtime())) {
+            Log.w(TAG, "Playback stats: media3 reported one play twice (${playbackStats.totalPlayTimeMs} ms), the second is left out")
+            return
+        }
         offloadScope.launch {
             val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
             // A podcast episode (Unreleased.PODCASTS): where it was left, or played, and nothing else. Its play leaves the
@@ -8712,11 +8721,20 @@ class MusicService : MediaLibraryService(),
                 plays.takeOldest(mediaItem.mediaId)
                 lastKnownPosition.remove(mediaItem.mediaId)
             } else {
+                val closed = runCatching { plays.close(mediaItem.mediaId, endedByPlayer = playbackStats.endedCount > 0) { delay(300) } }
+                    .onFailure { Log.w(TAG, "Could not log listen", it) }.getOrNull() ?: return@launch
+                // No play of the song left in the book: every play that sounds has one, and its own stats have closed
+                // it, so this is media3 reporting a play again under another of its sessions (DoubleReports). That play's
+                // row is written; nothing is for this report, nor counted, nor sent to Last.fm, ListenBrainz or YouTube's
+                // history. It wrote a whole row of its own before, counted (17 Dec 2026).
+                closed.play ?: run {
+                    Log.w(TAG, "Playback stats: no play of the song left to close (${playbackStats.totalPlayTimeMs} ms), media3's report of one already closed is left out")
+                    return@launch
+                }
+                endReason = closed.endReason
+                learned = closed.play?.learn ?: true
+                someoneElses = closed.play?.someoneElses ?: false
                 listenId = runCatching {
-                    val closed = plays.close(mediaItem.mediaId, endedByPlayer = playbackStats.endedCount > 0) { delay(300) }
-                    endReason = closed.endReason
-                    learned = closed.play?.learn ?: true
-                    someoneElses = closed.play?.someoneElses ?: false
                     logListen(mediaItem.mediaId, closed, playbackStats, durationSec, playRatio, counted)
                 }.onFailure { Log.w(TAG, "Could not log listen", it) }.getOrDefault(0L)
             }
