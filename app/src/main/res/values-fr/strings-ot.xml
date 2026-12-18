@@ -3573,6 +3573,7 @@
     <string name="wake_up">Réveil en musique</string>
     <string name="wake_up_at">La musique démarre à</string>
     <string name="wake_up_again_at">La musique reprend à %1$s</string>
+    <string name="wake_up_after_sleep_timer">Quand la minuterie de sommeil arrête la musique, elle reprend à cette heure-là.</string>
     <string name="wake_ask_title">Autoriser les alarmes</string>
     <string name="wake_ask_body">Pour lancer votre musique à %1$s pendant que le téléphone dort, activez « Alarmes et rappels » pour InterTune dans les réglages d\'Android.</string>
     <string name="wake_ask_open">Ouvrir les réglages</string>

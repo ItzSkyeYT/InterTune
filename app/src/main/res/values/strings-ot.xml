@@ -3820,6 +3820,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="wake_up">Wake up to music</string>
     <string name="wake_up_at">Music starts at</string>
     <string name="wake_up_again_at">Music again at %1$s</string>
+    <string name="wake_up_after_sleep_timer">After the sleep timer stops the music, it starts again at this time.</string>
     <string name="wake_ask_title">Let InterTune set alarms</string>
     <string name="wake_ask_body">To start your music at %1$s while the phone sleeps, InterTune needs Alarms &amp; reminders turned on in Android\'s settings.</string>
     <string name="wake_ask_open">Open settings</string>
