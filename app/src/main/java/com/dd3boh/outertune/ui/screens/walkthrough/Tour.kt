@@ -291,6 +291,7 @@ object Tour {
 
     // The rest of what the Settings list leads to (SETTINGS_CATEGORIES).
     const val ROUTE_ACCOUNT = "settings/account_sync"
+    const val ROUTE_PROFILES = "settings/profiles"
     const val ROUTE_LIBRARY = "settings/library"
     const val ROUTE_LOCAL = "settings/local"
     const val ROUTE_WIDGETS = "settings/widgets"

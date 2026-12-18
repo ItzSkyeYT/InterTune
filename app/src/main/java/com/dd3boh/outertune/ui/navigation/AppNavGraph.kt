@@ -92,6 +92,7 @@ import com.dd3boh.outertune.ui.screens.settings.LyricsSettings
 import com.dd3boh.outertune.ui.screens.settings.EqualizerSettings
 import com.dd3boh.outertune.ui.screens.settings.PlayerSettings
 import com.dd3boh.outertune.ui.screens.settings.PrivacySettings
+import com.dd3boh.outertune.ui.screens.settings.ProfilesSettings
 import com.dd3boh.outertune.ui.screens.settings.WHATS_SENT_ROUTE
 import com.dd3boh.outertune.ui.screens.settings.WhatsSentScreen
 import com.dd3boh.outertune.ui.screens.settings.ListenTogetherSettings
@@ -490,6 +491,11 @@ fun NavGraphBuilder.appDestinations(
         }
         screen("settings/account_sync") {
             AccountSyncSettings(navController, scrollBehavior)
+        }
+        if (Unreleased.PROFILES) {
+            screen("settings/profiles") {
+                ProfilesSettings(navController, scrollBehavior)
+            }
         }
         screen("settings/player") {
             PlayerSettings(navController, scrollBehavior)

@@ -2375,6 +2375,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="search_words_login">sign in, account, Google, YouTube</string>
     <string name="search_words_logout">sign out, account</string>
     <string name="search_words_youtube_channel">brand account, channel, switch account, profile</string>
+    <string name="search_words_profiles">people, person, user, who\'s listening, family, switch</string>
     <string name="search_words_token">token, cookie, advanced login</string>
     <string name="search_words_lastfm">lastfm, scrobble, scrobbling</string>
     <string name="search_words_ytm_sync">YouTube Music, playlists, likes, library</string>
@@ -3831,4 +3832,17 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- The account's YouTube channels, its own and its Brand Accounts' (AccountChannels): the row in Account settings and the question at sign-in, held from translators until 0.14 is released. Its search words (search_words_youtube_channel) are with the others, open to them as every search word is (SettingsSearchTest). -->
     <string name="youtube_channel" translatable="false">YouTube channel</string>
     <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses. Your library, likes and history come from it.</string>
+    <!-- Listening profiles, Settings > Profiles (Unreleased.PROFILES): held from translators while the flag holds them back, French beside them. Its search words (search_words_profiles) are with the others, open to them as every search word is (SettingsSearchTest). profile_delete_body's %1$s is stats_plays, "1,234 plays". -->
+    <string name="profiles" translatable="false">Profiles</string>
+    <string name="profiles_intro" translatable="false">Everyone who listens here gets their own history, Stats, Recap and recommendations. Likes, playlists, downloads and sign-ins are shared for now.</string>
+    <string name="profile_listening_now" translatable="false">Listening now</string>
+    <string name="profile_add" translatable="false">Add a profile</string>
+    <string name="profile_add_description" translatable="false">For someone else who listens on this phone</string>
+    <string name="profile_edit" translatable="false">Edit profile</string>
+    <string name="profile_name" translatable="false">Name</string>
+    <string name="profile_colour" translatable="false">Colour</string>
+    <string name="profile_me" translatable="false">Me</string>
+    <string name="profile_delete" translatable="false">Delete profile</string>
+    <string name="profile_delete_title" translatable="false">Delete %1$s?</string>
+    <string name="profile_delete_body" translatable="false">Their history (%1$s), Stats, Recap and recommendations go for good. Likes, playlists and downloads stay.</string>
 </resources>

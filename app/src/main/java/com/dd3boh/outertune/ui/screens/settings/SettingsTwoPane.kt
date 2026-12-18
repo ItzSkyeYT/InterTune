@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Shield
@@ -115,9 +116,11 @@ internal fun settingsGroups(
     together: Boolean = togetherAvailable,
     battery: Boolean = Unreleased.BATTERY_MODES,
     widgets: Boolean = Unreleased.WIDGETS_PAGE,
+    profiles: Boolean = Unreleased.PROFILES,
 ): List<List<SettingsCategory>> = listOf(
-    listOf(
+    listOfNotNull(
         SettingsCategory("settings/account_sync", R.string.grp_account_sync, Icons.Rounded.AccountCircle),
+        SettingsCategory(Tour.ROUTE_PROFILES, R.string.profiles, Icons.Rounded.People).takeIf { profiles },
         SettingsCategory("settings/library", R.string.grp_library_and_content, Icons.AutoMirrored.Rounded.LibraryBooks),
         SettingsCategory("settings/local", R.string.local_player_settings_title, Icons.Rounded.SdCard),
     ),
@@ -441,6 +444,7 @@ private fun SettingsCategoryRow(
 private fun SettingsPane(route: String, navController: NavController, scrollBehavior: TopAppBarScrollBehavior, tourRunning: Boolean) {
     when (route) {
         "settings/account_sync" -> AccountSyncSettings(navController, scrollBehavior)
+        Tour.ROUTE_PROFILES -> ProfilesSettings(navController, scrollBehavior)
         "settings/library" -> LibrarySettings(navController, scrollBehavior)
         "settings/local" -> {
             LocalPlayerSettings(navController, scrollBehavior)

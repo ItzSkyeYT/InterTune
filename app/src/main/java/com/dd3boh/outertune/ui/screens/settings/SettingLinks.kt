@@ -82,6 +82,7 @@ object SettingLinks {
         R.string.scanner_manual_btn to "sync-now",
         R.string.sync_mode to "sync-mode",
         R.string.sync_conflict_title to "sync-conflicts",
+        R.string.profile_add to "add-profile",
         R.string.quick_picks_source to "quick-picks-source",
         R.string.share_link_kind_title to "links-you-share",
         R.string.open_links_title to "open-links",

@@ -156,6 +156,7 @@ class SettingsIndexTest {
         /** The constants SettingsIndex.kt writes routes with. */
         val ROUTE_NAMES = mapOf(
             "settings/account_sync" to "Tour.ROUTE_ACCOUNT",
+            "settings/profiles" to "Tour.ROUTE_PROFILES",
             "settings/library" to "Tour.ROUTE_LIBRARY",
             "settings/local" to "Tour.ROUTE_LOCAL",
             "settings/appearance" to "Tour.ROUTE_LOOK_AND_FEEL",
@@ -221,6 +222,8 @@ class SettingsIndexTest {
         val WORKED_OUT_TITLES = setOf(
             "RecommendationsDoingSettings.kt",
             "ExclusionsSettings.kt",
+            // The profiles on this phone, each titled with its name (Unreleased.PROFILES).
+            "ProfilesSettings.kt",
         )
     }
 }

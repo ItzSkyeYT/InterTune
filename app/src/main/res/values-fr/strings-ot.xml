@@ -2157,6 +2157,7 @@
     <string name="search_words_login">se connecter, compte, Google, YouTube</string>
     <string name="search_words_logout">déconnexion, compte</string>
     <string name="search_words_youtube_channel">compte de marque, chaîne, changer de compte, profil</string>
+    <string name="search_words_profiles">personnes, utilisateur, qui écoute, famille, changer</string>
     <string name="search_words_token">jeton, cookie, connexion avancée</string>
     <string name="search_words_lastfm">lastfm, scrobble, scrobbling</string>
     <string name="search_words_ytm_sync">YouTube Music, playlists, j\'aime, bibliothèque</string>
@@ -3583,4 +3584,17 @@
     <!-- The account's YouTube channels (AccountChannels): held from translators with the English until 0.14 is released. -->
     <string name="youtube_channel" translatable="false">Chaîne YouTube</string>
     <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise. Votre bibliothèque, vos j\'aime et votre historique en viennent.</string>
+    <!-- Listening profiles, Settings > Profiles (Unreleased.PROFILES): held from translators with the English while the flag holds them back. -->
+    <string name="profiles" translatable="false">Profils</string>
+    <string name="profiles_intro" translatable="false">Chaque personne qui écoute ici a son propre historique, ses stats, son Recap et ses recommandations. Les j\'aime, playlists, téléchargements et connexions sont partagés pour l\'instant.</string>
+    <string name="profile_listening_now" translatable="false">En écoute</string>
+    <string name="profile_add" translatable="false">Ajouter un profil</string>
+    <string name="profile_add_description" translatable="false">Pour quelqu\'un d\'autre qui écoute sur ce téléphone</string>
+    <string name="profile_edit" translatable="false">Modifier le profil</string>
+    <string name="profile_name" translatable="false">Nom</string>
+    <string name="profile_colour" translatable="false">Couleur</string>
+    <string name="profile_me" translatable="false">Moi</string>
+    <string name="profile_delete" translatable="false">Supprimer le profil</string>
+    <string name="profile_delete_title" translatable="false">Supprimer %1$s ?</string>
+    <string name="profile_delete_body" translatable="false">Son historique (%1$s), ses stats, son Recap et ses recommandations sont supprimés pour de bon. Les j\'aime, playlists et téléchargements restent.</string>
 </resources>

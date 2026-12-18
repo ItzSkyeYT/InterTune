@@ -17,8 +17,8 @@ class SettingsTwoPaneTest {
     @Test
     fun `the list has the four groups of the upright cards, sixteen screens in all`() {
         // Widgets (Unreleased.WIDGETS_PAGE, 4 Nov 2026) is the second group's fifth, under Look and feel.
-        // Listen together, only where rooms are offered, is the next test's.
-        val groups = settingsGroups(engine = true, together = false, battery = true, widgets = true)
+        // Listen together, only where rooms are offered, and Profiles, held back, are the next tests'.
+        val groups = settingsGroups(engine = true, together = false, battery = true, widgets = true, profiles = false)
         assertEquals(listOf(3, 5, 4, 4), groups.map { it.size })
         assertEquals("settings/account_sync", groups.first().first().route)
         assertEquals("settings/about", groups.last().last().route)
@@ -31,6 +31,14 @@ class SettingsTwoPaneTest {
         assertEquals("settings/together", with[1].last().route)
         assertEquals(without[1], with[1].dropLast(1))
         assertEquals(without.flatten().map { it.route }, with.flatten().map { it.route } - "settings/together")
+    }
+
+    @Test
+    fun `with Profiles, its screen comes right after Account and sync, and without it nothing else goes`() {
+        val with = settingsGroups(engine = true, profiles = true)
+        val without = settingsGroups(engine = true, profiles = false)
+        assertEquals(listOf("settings/account_sync", "settings/profiles", "settings/library"), with.first().map { it.route }.take(3))
+        assertEquals(with.flatten().map { it.route } - "settings/profiles", without.flatten().map { it.route })
     }
 
     @Test

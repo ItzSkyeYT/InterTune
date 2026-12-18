@@ -101,6 +101,9 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.sync_mode, words = listOf(R.string.ytm_sync, R.string.search_words_ytm_sync)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.sync_conflict_title),
 
+    // Profiles: its profiles are a list, not settings; adding one is the setting there.
+    SettingEntry(Tour.ROUTE_PROFILES, R.string.profile_add, R.string.profile_add_description, words = listOf(R.string.search_words_profiles), there = Unreleased.PROFILES),
+
     // Library and content
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.quick_picks_source, words = listOf(R.string.recommendations_engine_title, R.string.recommendations_row_try_both, R.string.quick_picks_source_youtube, R.string.quick_picks_source_library)),
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.share_link_kind_title, words = listOf(R.string.search_words_share_links)),

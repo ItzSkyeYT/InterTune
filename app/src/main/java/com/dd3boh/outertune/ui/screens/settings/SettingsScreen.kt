@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Shield
@@ -154,6 +155,14 @@ fun SettingsScreen(
                 icon = { Icon(Icons.Rounded.AccountCircle, null) },
                 onClick = { navController.navigate("settings/account_sync") }
             )
+            // Who is listening (Unreleased.PROFILES): beside the account, before the library.
+            if (Unreleased.PROFILES) {
+                PreferenceEntry(
+                    title = { Text(stringResource(R.string.profiles)) },
+                    icon = { Icon(Icons.Rounded.People, null) },
+                    onClick = { navController.navigate("settings/profiles") }
+                )
+            }
             PreferenceEntry(
                 modifier = Modifier.tourTarget(Tour.ROW_LIBRARY),
                 title = { Text(stringResource(R.string.grp_library_and_content)) },

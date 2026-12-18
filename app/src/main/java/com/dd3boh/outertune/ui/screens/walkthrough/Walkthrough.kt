@@ -212,6 +212,7 @@ val CLOSER_LOOK_QUESTION = TourStop(
  */
 val SETTINGS_CATEGORIES = listOfNotNull(
     Tour.ROUTE_ACCOUNT,
+    Tour.ROUTE_PROFILES.takeIf { Unreleased.PROFILES },
     Tour.ROUTE_LIBRARY,
     Tour.ROUTE_LOCAL,
     Tour.ROUTE_LOOK_AND_FEEL,
@@ -241,6 +242,7 @@ val CLOSER_LOOK_LEFT_OUT = mapOf(
     Tour.ROUTE_ADVANCED to "Emptying the image cache and the switch for the developer's own settings: upkeep, with nothing to choose between.",
     Tour.ROUTE_ABOUT to "Nothing on it is a setting. It holds the way back into this tour.",
     Tour.ROUTE_TOGETHER to "Listening rooms are in debug and preview builds only until 0.13, and the page is new: its stops come when it ships.",
+    Tour.ROUTE_PROFILES to "Profiles are in the debug app only, and the page is new: its stops come when it ships.",
 )
 
 /** A stop of the closer look: [title] is the string its row is titled with, [body] the sentence. */
