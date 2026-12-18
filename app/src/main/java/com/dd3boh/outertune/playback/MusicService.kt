@@ -4365,6 +4365,14 @@ class MusicService : MediaLibraryService(),
                     else withinResolveTime(context = wish) { standIns.playbackData(mediaId, askedAgain = askedAgain) }
                 } catch (e: StepTimedOut) {
                     Log.w(TAG, "$said: [$mediaId] no stream within ${StepLog.limit(e.ms)}, given up as a timeout")
+                    // The routes asked last for the song were at the end of a walk that ran out of
+                    // time, and on a slow network never reached: every try after it asked the same
+                    // clients first and ran out the same way, while the route that had served the
+                    // song waited at the back (#471). The next try asks them in their place.
+                    if (wish.avoid.isNotEmpty()) {
+                        songRoutes.askInPlace(mediaId, wish.avoid)
+                        Log.i(TAG, "$said: [$mediaId] ran out of time with ${wish.avoid.sorted().joinToString(" ")} asked last: the next try asks them in their place")
+                    }
                     Result.failure(e)
                 }
             }.getOrElse { throwable ->
