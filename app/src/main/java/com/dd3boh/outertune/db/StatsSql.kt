@@ -9,6 +9,7 @@ package com.dd3boh.outertune.db
 /**
  * What the Stats page reads from the listen log for its insights, and its three Most played lists,
  * kept as constants so the DAOs and StatsSqlTest run the same text, the way [RecommendationSql] is.
+ * The active profile's rows (my_listen and my_event, ProfileSql): Stats are whoever is listening's.
  *
  * The insights' reads are plain reads, run once for each period the listener picks and never
  * observed: the page must not work everything out again on every write while music plays. Each
@@ -28,7 +29,7 @@ object StatsSql {
     const val LISTENS = """
         SELECT l.id, l.songId, l.startedAt, l.endedAt, l.tzOffsetMin, l.playedMs, l.endReason, l.origin,
             l.sessionId, l.counted, l.continuesListenId
-        FROM listen l
+        FROM my_listen l
         WHERE l.endedAt >= :from AND l.endReason != 6
     """
 
@@ -36,7 +37,7 @@ object StatsSql {
     const val SONG_ARTISTS = """
         SELECT m.songId, m.artistId
         FROM song_artist_map m
-        WHERE m.songId IN (SELECT songId FROM listen)
+        WHERE m.songId IN (SELECT songId FROM my_listen)
             AND m.position = (SELECT MIN(m2.position) FROM song_artist_map m2 WHERE m2.songId = m.songId)
     """
 
@@ -55,7 +56,7 @@ object StatsSql {
             MIN(CASE WHEN l.startedAt > 0 THEN l.startedAt ELSE l.endedAt - l.playedMs END) AS firstAt,
             MAX(CASE WHEN l.counted THEN (CASE WHEN l.startedAt > 0 THEN l.startedAt ELSE l.endedAt - l.playedMs END) END) AS lastPlayAt,
             SUM(CASE WHEN l.counted THEN 1 ELSE 0 END) AS playsBefore
-        FROM listen l
+        FROM my_listen l
         WHERE l.endedAt < :before AND l.endReason != 6
         GROUP BY +l.songId
     """
@@ -66,7 +67,7 @@ object StatsSql {
             COALESCE(SUM(playedMs), 0) AS playedMs,
             COALESCE(SUM(CASE WHEN counted THEN playedMs ELSE 0 END), 0) AS countedMs,
             COALESCE(SUM(CASE WHEN endReason = 0 THEN 1 ELSE 0 END), 0) AS legacyListens
-        FROM listen
+        FROM my_listen
         WHERE endedAt >= :from AND endedAt < :to AND endReason != 6
     """
 
@@ -77,7 +78,7 @@ object StatsSql {
     const val BOUNDS = """
         SELECT MIN(CASE WHEN startedAt > 0 THEN startedAt ELSE endedAt - playedMs END) AS firstAt,
             MIN(CASE WHEN endReason != 0 THEN (CASE WHEN startedAt > 0 THEN startedAt ELSE endedAt - playedMs END) END) AS firstLiveAt
-        FROM listen
+        FROM my_listen
         WHERE endReason != 6
     """
 
@@ -89,10 +90,10 @@ object StatsSql {
      */
     const val FOUND_FIRST_LISTENS = """
         SELECT l.songId, s.likedDate, f.firstAt, l.tzOffsetMin, l.origin, l.autoplayDepth
-        FROM listen l
+        FROM my_listen l
             JOIN (
                 SELECT songId, MIN(CASE WHEN startedAt > 0 THEN startedAt ELSE endedAt - playedMs END) AS firstAt
-                FROM listen
+                FROM my_listen
                 GROUP BY songId
             ) f ON f.songId = l.songId
                 AND f.firstAt = (CASE WHEN l.startedAt > 0 THEN l.startedAt ELSE l.endedAt - l.playedMs END)
@@ -117,7 +118,7 @@ object StatsSql {
         SELECT song.*, ranked.plays AS plays
         FROM (
             SELECT songId, SUM(playTime) AS totalPlayTime, COUNT(*) AS plays
-            FROM event
+            FROM my_event
             WHERE timestamp > :fromTimeStamp
             GROUP BY +songId
             ORDER BY plays DESC, totalPlayTime DESC
@@ -138,7 +139,7 @@ object StatsSql {
         SELECT album.*, count(song.dateDownload) downloadCount, COUNT(*) AS plays
         FROM album
             JOIN song ON album.id = song.albumId
-            JOIN event ON song.id = event.songId
+            JOIN my_event event ON song.id = event.songId
         WHERE event.timestamp > :fromTimeStamp
         GROUP BY album.id
         ORDER BY COUNT(*) DESC, SUM(event.playTime) DESC
@@ -181,7 +182,7 @@ object StatsSql {
                 SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
             FROM (
                 SELECT songId, COUNT(*) AS plays, SUM(playTime) AS playTime
-                FROM event
+                FROM my_event
                 WHERE timestamp > :fromTimeStamp
                 GROUP BY +songId
             ) AS e

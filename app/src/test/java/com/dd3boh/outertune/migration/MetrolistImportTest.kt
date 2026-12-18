@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.migration
 
 import com.dd3boh.outertune.db.MusicDatabase.Companion.MUSIC_DATABASE_VERSION
+import com.dd3boh.outertune.db.ProfileSql
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -57,6 +58,14 @@ class MetrolistImportTest {
                 entity["indices"]?.jsonArray?.forEach { index ->
                     st.execute(index.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
                 }
+            }
+            // Ours from schema 31: the active profile's views, which the import reads our plays through, and the first
+            // profile, active, as Room and the app make them (SchemaDb does the same).
+            if (schema["entities"]!!.jsonArray.any { it.jsonObject["tableName"]!!.jsonPrimitive.content == "profile" }) {
+                for (view in schema["views"]?.jsonArray.orEmpty().map { it.jsonObject }) {
+                    st.execute(view["createSql"]!!.jsonPrimitive.content.replace("\${VIEW_NAME}", view["viewName"]!!.jsonPrimitive.content))
+                }
+                ProfileSql.ENSURE.forEach { st.execute(it) }
             }
             st.execute("PRAGMA user_version = $version")
         }

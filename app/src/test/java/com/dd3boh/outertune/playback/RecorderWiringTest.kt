@@ -159,9 +159,10 @@ class RecorderWiringTest {
         // Nothing of a cast play leaves the phone: no now playing, no scrobble, no YouTube history.
         for (word in listOf("scrobbler", "registerPlayback", "YouTube.", "ListenReporting")) assertFalse(word, word in body(service, "private suspend fun logCastListen("))
         assertTrue("if (!cast) metadata?.let { meta -> scope.launch { scrobbler.nowPlaying(meta) } }" in body(service, "private fun openListen("))
-        // A cast play counts as a play on the phone does: the play count, Most played, linked to its event.
+        // A cast play counts as a play on the phone does: the play count, Most played, linked to its event; the profile's whose
+        // play it is (Unreleased.PROFILES).
         val log = body(service, "private suspend fun logCastListen(")
-        assertTrue("incrementPlayCount(songId)" in log && "setListenSource(openId, eventId)" in log)
+        assertTrue("incrementPlayCount(songId, open.profileId)" in log && "setListenSource(openId, eventId)" in log)
     }
 
     @Test

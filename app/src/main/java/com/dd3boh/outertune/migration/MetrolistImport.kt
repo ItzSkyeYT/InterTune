@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.migration
 
+import com.dd3boh.outertune.db.ProfileSql
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -206,20 +207,21 @@ object MetrolistImport {
         playlists(theirs, ours)
 
         // Plays: theirs that we do not have already. The new app's plays fetched from YouTube's history are left out:
-        // they were not played in Metrolist, and their length is not known.
+        // they were not played in Metrolist, and their length is not known. Their plays, counts and searches are the
+        // active profile's (Unreleased.PROFILES), whoever brought them over.
         theirs.query("SELECT songId, timestamp, playTime FROM event" + plays(theirs)) { r ->
             ours.exec(
-                "INSERT INTO event (songId, timestamp, playTime) SELECT ?, ?, ? " +
-                        "WHERE NOT EXISTS (SELECT 1 FROM event WHERE songId = ? AND timestamp = ?) AND EXISTS (SELECT 1 FROM song WHERE id = ?)",
+                "INSERT INTO event (songId, timestamp, playTime, profileId) SELECT ?, ?, ?, ${ProfileSql.ACTIVE} " +
+                        "WHERE NOT EXISTS (SELECT 1 FROM my_event WHERE songId = ? AND timestamp = ?) AND EXISTS (SELECT 1 FROM song WHERE id = ?)",
                 listOf(r[0], r[1], r[2], r[0], r[1], r[0]),
             )
         }
         if ("playCount" in both) theirs.query("SELECT song, year, month, count FROM playCount") { r ->
-            if (ours.exec("INSERT OR IGNORE INTO playCount (song, year, month, count) SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM song WHERE id = ?)", r + listOf(r[0])) == 0)
-                ours.exec("UPDATE playCount SET count = MAX(count, ?) WHERE song = ? AND year = ? AND month = ?", listOf(r[3], r[0], r[1], r[2]))
+            if (ours.exec("INSERT OR IGNORE INTO playCount (song, year, month, count, profileId) SELECT ?, ?, ?, ?, ${ProfileSql.ACTIVE} WHERE EXISTS (SELECT 1 FROM song WHERE id = ?)", r + listOf(r[0])) == 0)
+                ours.exec("UPDATE playCount SET count = MAX(count, ?) WHERE song = ? AND year = ? AND month = ? AND profileId = ${ProfileSql.ACTIVE}", listOf(r[3], r[0], r[1], r[2]))
         }
         if ("search_history" in both) theirs.query("SELECT query FROM search_history ORDER BY id") { r ->
-            ours.exec("INSERT INTO search_history (query) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM search_history WHERE query = ?)", listOf(r[0], r[0]))
+            ours.exec("INSERT INTO search_history (query, profileId) SELECT ?, ${ProfileSql.ACTIVE} WHERE NOT EXISTS (SELECT 1 FROM my_search_history WHERE query = ?)", listOf(r[0], r[0]))
         }
         // isLocal is written, not left to its DEFAULT false, which SQLite before 3.23 (Android 7 to 10) stores as the
         // text 'false': every isLocal = 0 test then misses the row (LgAlbumRepair works round the same).
@@ -435,6 +437,6 @@ object MetrolistImport {
         liked = count(ours, "SELECT COUNT(*) FROM song WHERE liked = 1"),
         inLibrary = count(ours, "SELECT COUNT(*) FROM song WHERE inLibrary IS NOT NULL"),
         playlists = count(ours, "SELECT COUNT(*) FROM playlist"),
-        plays = count(ours, "SELECT COUNT(*) FROM event"),
+        plays = count(ours, "SELECT COUNT(*) FROM my_event"),
     )
 }

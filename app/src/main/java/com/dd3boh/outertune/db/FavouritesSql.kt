@@ -104,7 +104,7 @@ object FavouritesSql {
             WHERE sam.songId = song.id AND artist.bookmarkedAt IS NOT NULL
         )
         AND NOT EXISTS (
-            SELECT 1 FROM recommendation_exclusion x
+            SELECT 1 FROM my_recommendation_exclusion x
             WHERE (x.expiresAt IS NULL OR x.expiresAt > :now)
               AND ((x.kind = 1 AND x.targetId = song.id)
                 OR (x.kind = 2 AND x.targetId IN

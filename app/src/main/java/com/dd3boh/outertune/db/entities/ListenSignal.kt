@@ -35,5 +35,5 @@ data class ListenSignal(
      * Whose this was (ProfileEntity): during a play, the play's listen's profile; otherwise the profile active then. 1 on
      * every row from before profiles (schema 31).
      */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

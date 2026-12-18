@@ -60,9 +60,10 @@ class SearchBackToHomeTest {
 
     @Test
     fun `searching still writes its words in the search history`() {
-        // Where the words the bar lets go of are kept: both ways of searching write them, unless the history is paused.
+        // Where the words the bar lets go of are kept: both ways of searching write them, unless the history is paused. In the
+        // active profile's history (keepOnlineSearch, Unreleased.PROFILES).
         val flat = search.replace(Regex("\\s+"), " ")
-        val write = "if (context.dataStore[PauseSearchHistoryKey] != true) { database.query { insert(SearchHistory(query = it)) } }"
+        val write = "if (context.dataStore[PauseSearchHistoryKey] != true) { database.query { keepOnlineSearch(it) } }"
         assertEquals("the bar's search and the search screen's", 2, flat.split(write).size - 1)
     }
 }

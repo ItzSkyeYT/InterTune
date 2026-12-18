@@ -189,7 +189,7 @@ interface AlbumsDao : ArtistsDao {
     @Query(
         """
         SELECT song.*
-        FROM event
+        FROM my_event event
                  JOIN
              song ON event.songId = song.id
         WHERE event.timestamp > (:now - 86400000 * 7 * 2)

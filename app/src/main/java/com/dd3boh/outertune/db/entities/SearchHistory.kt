@@ -17,5 +17,5 @@ data class SearchHistory(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val query: String,
     /** Whose search this was (ProfileEntity). 1 on every row from before profiles (schema 31). */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

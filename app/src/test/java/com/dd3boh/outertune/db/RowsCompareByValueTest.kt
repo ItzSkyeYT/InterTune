@@ -38,7 +38,7 @@ class RowsCompareByValueTest {
         artists = listOf(ArtistEntity(id = "x", name = "X", lastUpdateTime = then)),
         album = null,
         genre = listOf(GenreEntity(id = "g", title = genre)),
-        playCount = listOf(PlayCountEntity(song = "a", year = 2026, month = 10, count = count)),
+        playCount = listOf(PlayCountEntity(song = "a", year = 2026, month = 10, count = count, profileId = 1)),
     )
 
     @Test
@@ -59,7 +59,7 @@ class RowsCompareByValueTest {
 
     @Test
     fun `a play count row and a genre row compare by what they hold`() {
-        assertEquals(PlayCountEntity("a", 2026, 10, 3), PlayCountEntity("a", 2026, 10, 3))
+        assertEquals(PlayCountEntity("a", 2026, 10, 3, 1), PlayCountEntity("a", 2026, 10, 3, 1))
         assertEquals(GenreEntity("g", "Pop"), GenreEntity("g", "Pop"))
     }
 

@@ -82,10 +82,12 @@ class ExclusionsViewModel @Inject constructor(
         /**
          * The row Don't play this song writes for the song [id] called [title] at [at], in place of
          * [there], the row the song has now: in force until lifted, and set over a ban, a ban again then.
+         * [profileId]'s, the profile listening (Unreleased.PROFILES).
          */
-        fun dontPlay(id: String, title: String, at: Long, there: RecommendationExclusion? = null) = RecommendationExclusion(
+        fun dontPlay(id: String, title: String, at: Long, there: RecommendationExclusion? = null, profileId: Long) = RecommendationExclusion(
             kind = KIND_SONG, targetId = id, label = title, createdAt = at,
             reason = if (there?.reason == REASON_BAN || there?.reason == REASON_DONT_PLAY_BANNED) REASON_DONT_PLAY_BANNED else REASON_DONT_PLAY,
+            profileId = profileId,
         )
     }
 }

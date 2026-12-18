@@ -77,7 +77,6 @@ import com.dd3boh.outertune.constants.SearchSource
 import com.dd3boh.outertune.constants.SearchSourceKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
 import com.dd3boh.outertune.constants.Unreleased
-import com.dd3boh.outertune.db.entities.SearchHistory
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.ui.component.SearchBar
 import com.dd3boh.outertune.ui.dialog.togetherAvailable
@@ -207,7 +206,7 @@ fun SearchBarContainer(
             navController.navigate("search/${it.urlEncode()}" + SearchFilters.routeSuffix(resultsFilter))
             if (context.dataStore[PauseSearchHistoryKey] != true) {
                 database.query {
-                    insert(SearchHistory(query = it))
+                    keepOnlineSearch(it)
                 }
             }
         }
@@ -495,7 +494,7 @@ fun SearchBarContainer(
                                 navController.navigate("search/${it.urlEncode()}" + SearchFilters.routeSuffix(resultsFilter))
                                 if (context.dataStore[PauseSearchHistoryKey] != true) {
                                     database.query {
-                                        insert(SearchHistory(query = it))
+                                        keepOnlineSearch(it)
                                     }
                                 }
                             }

@@ -13,7 +13,8 @@ package com.dd3boh.outertune.db
  *
  * Every list is of songs the song table holds, which is everything the app has seen (46,804 rows
  * on his phone on 22 Sep 2026), so they can all be asked for by id; LocalRadio leaves out what may
- * not or cannot play.
+ * not or cannot play. What was heard and what is kept out are the active profile's (my_listen and
+ * my_recommendation_exclusion, ProfileSql).
  */
 object RadioSql {
 
@@ -66,7 +67,7 @@ object RadioSql {
     const val HEARD_WITH = """
         SELECT song.* FROM song
         JOIN (SELECT other.songId AS id, COUNT(DISTINCT other.sessionId) AS sessions, MAX(other.startedAt) AS lastAt
-              FROM listen seed JOIN listen other ON other.sessionId = seed.sessionId
+              FROM my_listen seed JOIN my_listen other ON other.sessionId = seed.sessionId
               WHERE seed.songId = :songId AND other.songId != :songId AND other.playedMs >= 30000
                 AND seed.learn = 1 AND other.learn = 1
               GROUP BY other.songId) heard
@@ -85,7 +86,7 @@ object RadioSql {
               WHERE m.artistId IN (SELECT artistId FROM song_artist_map WHERE songId = :songId)
                 AND m.songId != :songId) theirs
           ON song.id = theirs.id
-        LEFT JOIN (SELECT songId, COUNT(*) AS plays FROM listen WHERE playedMs >= 30000 AND learn = 1 GROUP BY songId) heard
+        LEFT JOIN (SELECT songId, COUNT(*) AS plays FROM my_listen WHERE playedMs >= 30000 AND learn = 1 GROUP BY songId) heard
           ON heard.songId = song.id
         ORDER BY COALESCE(heard.plays, 0) DESC, song.liked DESC, song.id
         LIMIT :limit
@@ -93,5 +94,5 @@ object RadioSql {
 
     /** What keeps a song or an artist out of what the app picks, while in force (RecommendationExclusion). */
     const val EXCLUSIONS_IN_FORCE =
-        "SELECT kind, targetId, label, reason FROM recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now"
+        "SELECT kind, targetId, label, reason FROM my_recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now"
 }

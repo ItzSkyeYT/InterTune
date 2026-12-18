@@ -26,6 +26,7 @@ import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Listen
 import com.dd3boh.outertune.db.entities.SongArtistMap
 import com.dd3boh.outertune.db.entities.SongEntity
+import com.dd3boh.outertune.db.ProfileSql
 import com.dd3boh.outertune.engine.ContextChip
 import com.dd3boh.outertune.migration.ImportSearch
 import com.dd3boh.outertune.models.toMediaMetadata
@@ -235,7 +236,11 @@ object RecapSample {
         val zone = ZoneId.systemDefault()
         val year = Year(LocalDate.now(zone), zone, named, extras, plain, ear, long, more, files)
         val listens = year.listens()
-        database.transactionNow { listens.forEach { insert(it) } }
+        // Whoever is listening as the year is written gets it (Unreleased.PROFILES).
+        database.transactionNow {
+            val profileId = activeProfileId()
+            listens.forEach { insert(it.copy(profileId = profileId)) }
+        }
         val liked = year.liked()
         database.transactionNow {
             for (id in liked) songRow(id)?.let { update(it.copy(liked = true, likedDate = LocalDateTime.now())) }
@@ -364,6 +369,8 @@ object RecapSample {
                 sessionId = session,
                 counted = !skip,
                 contextChip = ContextChip.AUTO,
+                // The profile listening when the year is written takes it there (write).
+                profileId = ProfileSql.FIRST,
             )
             return startAt + played + 2_000
         }

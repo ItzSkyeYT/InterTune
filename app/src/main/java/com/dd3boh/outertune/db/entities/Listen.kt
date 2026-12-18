@@ -87,5 +87,5 @@ data class Listen(
      * Whose play this was (ProfileEntity, Unreleased.PROFILES): the profile active when it started, so a song playing when
      * somebody switches stays with whoever started it. 1 on every row from before profiles (schema 31).
      */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

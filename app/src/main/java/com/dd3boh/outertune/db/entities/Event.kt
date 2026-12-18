@@ -25,5 +25,5 @@ data class Event(
     val timestamp: LocalDateTime,
     val playTime: Long,
     /** Whose counted play this was (ProfileEntity): its listen's profile. 1 on every row from before profiles (schema 31). */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

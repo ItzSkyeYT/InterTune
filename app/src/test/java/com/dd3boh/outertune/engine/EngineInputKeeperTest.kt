@@ -8,13 +8,9 @@ package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
 import com.dd3boh.outertune.constants.SimilarSource
-import com.dd3boh.outertune.db.MusicDatabase.Companion.MUSIC_DATABASE_VERSION
 import com.dd3boh.outertune.db.RelatedSql
 import com.dd3boh.outertune.db.daos.LocalMatchSql
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import com.dd3boh.outertune.db.SchemaDb
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,9 +18,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.File
 import java.sql.Connection
-import java.sql.DriverManager
 import java.sql.ResultSet
 import java.util.TimeZone
 import kotlin.random.Random
@@ -45,19 +39,9 @@ class EngineInputKeeperTest {
 
     @Before
     fun open() {
-        db = DriverManager.getConnection("jdbc:sqlite::memory:")
-        val schemaFile = File("schemas/com.dd3boh.outertune.db.InternalDatabase/$MUSIC_DATABASE_VERSION.json")
-        val schema = Json.parseToJsonElement(schemaFile.readText()).jsonObject["database"]!!.jsonObject
-        db.createStatement().use { st ->
-            st.execute("PRAGMA foreign_keys = ON")
-            for (entity in schema["entities"]!!.jsonArray.map { it.jsonObject }) {
-                val table = entity["tableName"]!!.jsonPrimitive.content
-                st.execute(entity["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
-                entity["indices"]?.jsonArray?.forEach { index ->
-                    st.execute(index.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
-                }
-            }
-        }
+        // The schema Room exported, with its views and its first profile, active (SchemaDb): the log is read through the
+        // active profile's view (my_listen), as the app reads it.
+        db = SchemaDb.open()
     }
 
     @After

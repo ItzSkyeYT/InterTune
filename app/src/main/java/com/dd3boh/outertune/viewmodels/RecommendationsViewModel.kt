@@ -250,6 +250,8 @@ class RecommendationsViewModel @Inject constructor(
             } ?: error("no stream")
             val root = Json.parseToJsonElement(text).jsonObject
             val known = database.engineWeights().associateBy { it.name }
+            // Into the active profile's learning (Unreleased.PROFILES).
+            val profileId = database.activeProfileId()
             // Checked against this build's own list of weights, not the table: the table is empty
             // until the loop first applies an example and again after Reset, which are exactly the
             // two moments an import is for, and it then took nothing. The value is kept inside
@@ -265,6 +267,7 @@ class RecommendationsViewModel @Inject constructor(
                     lo = prior.lo.toFloat(),
                     hi = prior.hi.toFloat(),
                     updates = known[name]?.updates ?: 0,
+                    profileId = profileId,
                 )
             }
             if (rows.isNotEmpty()) {

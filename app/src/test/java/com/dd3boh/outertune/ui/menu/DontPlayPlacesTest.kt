@@ -86,7 +86,8 @@ class DontPlayPlacesTest {
         assertTrue("title = if (held) R.string.menu_dont_play_lift else R.string.menu_dont_play_song" in text)
         // Written as a row of Exclusions, with the song's own row, or lifted, and said in a line either way.
         // The row there is read in the same transaction: set over Not this song, it keeps the ban (DontPlayBanSqlTest).
-        assertTrue("ExclusionsViewModel.dontPlay(song.id, song.title, at, exclusion(ExclusionsViewModel.KIND_SONG, song.id))" in text)
+        // The active profile's row (Unreleased.PROFILES).
+        assertTrue("ExclusionsViewModel.dontPlay(song.id, song.title, at, exclusion(ExclusionsViewModel.KIND_SONG, song.id), activeProfileId())" in text)
         assertTrue("insert(song)\n        insertExclusion(row)" in text)
         // Lifted on the queue the row is written on, so a Dislike tapped just after cannot be written first.
         assertTrue("database.transaction { liftDontPlay(song.id) }" in text)
@@ -97,7 +98,7 @@ class DontPlayPlacesTest {
 
     @Test
     fun `Exclusions lists it in force until lifted, with its own reason and a note while one is there`() {
-        val row = ExclusionsViewModel.dontPlay("af1", "Africa", at = 5L)
+        val row = ExclusionsViewModel.dontPlay("af1", "Africa", at = 5L, profileId = 1L)
         assertEquals(ExclusionsViewModel.KIND_SONG, row.kind)
         assertEquals(ExclusionsViewModel.REASON_DONT_PLAY, row.reason)
         assertEquals("Africa", row.label)

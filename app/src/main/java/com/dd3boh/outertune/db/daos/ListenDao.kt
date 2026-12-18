@@ -12,6 +12,7 @@ import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.db.RecommendationSql
 import com.dd3boh.outertune.db.RelatedSql
 import com.dd3boh.outertune.db.HistorySql
+import com.dd3boh.outertune.db.ProfileSql
 import com.dd3boh.outertune.db.entities.HistoryPiece
 import com.dd3boh.outertune.db.entities.HistoryPlayWithSong
 import com.dd3boh.outertune.db.StatsSql
@@ -48,8 +49,9 @@ import com.dd3boh.outertune.db.entities.Listen
 import com.dd3boh.outertune.db.entities.RowBuild
 import kotlinx.coroutines.flow.Flow
 
+/** A person's listening, kept to the active profile (Unreleased.PROFILES): ProfilesDao says which profile a write names. */
 @Dao
-interface ListenDao {
+interface ListenDao : ProfilesDao {
 
     @Insert
     fun insert(listen: Listen): Long
@@ -60,10 +62,22 @@ interface ListenDao {
     /**
      * Rows opened at play start that were never closed: the app died with them playing, or a close
      * is still queued behind other work. Newest first, so a caller that takes one gets the play in
-     * progress rather than a row a failed close left behind.
+     * progress rather than a row a failed close left behind. The active profile's, for its session
+     * (Unreleased.PROFILES): another person's song still playing is not this one's session.
      */
-    @Query("SELECT * FROM listen WHERE endReason = 6 ORDER BY startedAt DESC")
+    @Query("SELECT * FROM my_listen WHERE endReason = 6 ORDER BY startedAt DESC")
     fun openListens(): List<Listen>
+
+    /** [openListens] of every profile: the rows a death left open, closed at the next start whoever they were. */
+    @Query("SELECT * FROM listen WHERE endReason = 6 ORDER BY startedAt DESC")
+    fun openListensOfEveryProfile(): List<Listen>
+
+    /**
+     * The open row [id], whoever's it is: the play it records closes it, even after a switch of profile, since the song
+     * playing stays with whoever started it.
+     */
+    @Query("SELECT * FROM listen WHERE id = :id AND endReason = 6")
+    fun openListenRow(id: Long): Listen?
 
     @Query("UPDATE listen SET playedMs = :playedMs, endPositionMs = :positionMs WHERE id = :id AND endReason = 6")
     fun checkpoint(id: Long, playedMs: Long, positionMs: Long)
@@ -82,13 +96,17 @@ interface ListenDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insertVersionMap(rows: List<SongVersionMap>)
 
-    @Query("SELECT id FROM listen WHERE songId = :songId AND endReason = 6 ORDER BY id DESC LIMIT 1")
+    /** The active profile's open listen of [songId]: a signal of one person's is never tied to another's play. */
+    @Query("SELECT id FROM my_listen WHERE songId = :songId AND endReason = 6 ORDER BY id DESC LIMIT 1")
     fun openListenId(songId: String): Long?
 
-    /** Something done about a song from the interface, tied to its open listen if it is playing right now. */
+    /**
+     * Something done about a song from the interface, tied to its open listen if it is playing right now: the active
+     * profile's, who did it.
+     */
     @Transaction
     fun noteSignal(songId: String, kind: Int, value: Float) {
-        insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = kind, value = value, at = System.currentTimeMillis()))
+        insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = kind, value = value, at = System.currentTimeMillis(), profileId = activeProfileId()))
     }
 
     // ---- 0.13.5's recorder (ListenSql): kept on the phone for the 0.14 engine, read by nothing yet.
@@ -106,7 +124,7 @@ interface ListenDao {
         val like = likeOf(songId) ?: return
         if (!like.liked) return
         insertSignal(ListenSignal(listenId = openListenId(songId), songId = songId, kind = SignalKind.UNLIKE,
-            value = ListenSql.daysLiked(like.likedDate, nowStored), at = at))
+            value = ListenSql.daysLiked(like.likedDate, nowStored), at = at, profileId = activeProfileId()))
     }
 
     @Query(ListenSql.ADD_VISIBLE_MS)
@@ -130,11 +148,13 @@ interface ListenDao {
     @Query("UPDATE impression SET tappedAt = :at WHERE id = :id")
     fun markImpressionTapped(id: Long, at: Long)
 
-    @Query("SELECT id FROM impression WHERE tappedAt = :tappedAt ORDER BY id DESC LIMIT 1")
+    @Query("SELECT id FROM my_impression WHERE tappedAt = :tappedAt ORDER BY id DESC LIMIT 1")
     fun impressionIdByTap(tappedAt: Long): Long?
 
-    // ---- Backfill of the legacy play log, see engine/LegacyBackfill.kt. The same SQL runs in its JVM test.
-    @Query("""SELECT e.id, e.songId, e.timestamp, e.playTime, s.duration FROM event e JOIN song s ON s.id = e.songId
+    // ---- Backfill of the legacy play log, see engine/LegacyBackfill.kt. The same SQL runs in its JVM test. Every
+    // profile's events, each listen made with its event's profile (Unreleased.PROFILES): an import into one profile is
+    // backfilled whoever is listening when it runs.
+    @Query("""SELECT e.id, e.songId, e.timestamp, e.playTime, s.duration, e.profileId FROM event e JOIN song s ON s.id = e.songId
         WHERE e.id > :afterId AND NOT EXISTS (SELECT 1 FROM listen l WHERE l.sourceEventId = e.id) ORDER BY e.id LIMIT :limit""")
     fun pendingLegacyEvents(afterId: Long, limit: Int): List<LegacyEventRow>
 
@@ -238,7 +258,7 @@ interface ListenDao {
      * How many listens started after [since], failed plays left out: what Battery use on Balanced
      * counts before Home's engine rows are built again (BatteryUse.rowStands).
      */
-    @Query("SELECT COUNT(*) FROM listen WHERE startedAt > :since AND endReason != 5")
+    @Query("SELECT COUNT(*) FROM my_listen WHERE startedAt > :since AND endReason != 5")
     fun listenCountSince(since: Long): Int
 
     /** When the latest listen started, open ones included and failed plays left out; null with none. */
@@ -250,7 +270,7 @@ interface ListenDao {
     fun buildLeans(ids: List<Long>): List<com.dd3boh.outertune.engine.BuildLean>
 
     // ---- The loop: grading what was shown, applying what was graded, keeping the weights.
-    @Query("SELECT * FROM impression WHERE gradedAt IS NULL AND visibleAt IS NOT NULL ORDER BY id")
+    @Query("SELECT * FROM my_impression WHERE gradedAt IS NULL AND visibleAt IS NOT NULL ORDER BY id")
     fun pendingImpressions(): List<Impression>
 
     /** [listenId] is the play the grade came from, when there was one; null leaves the column as it is. */
@@ -262,7 +282,7 @@ interface ListenDao {
     fun markWaiting(id: Long)
 
     /** Graded examples the engine placed, not yet applied, oldest first. */
-    @Query("SELECT * FROM impression WHERE gradedAt IS NOT NULL AND appliedAt IS NULL AND features IS NOT NULL AND u > 0 ORDER BY gradedAt, id")
+    @Query("SELECT * FROM my_impression WHERE gradedAt IS NOT NULL AND appliedAt IS NULL AND features IS NOT NULL AND u > 0 ORDER BY gradedAt, id")
     fun unappliedExamples(): List<Impression>
 
     /** Everything applied so far, in the order it was applied: a rebuild replays exactly this. */
@@ -276,13 +296,13 @@ interface ListenDao {
     @Query("UPDATE impression SET appliedAt = :at WHERE id = :id")
     fun markApplied(id: Long, at: Long)
 
-    @Query("UPDATE impression SET appliedAt = NULL WHERE appliedAt IS NOT NULL")
+    @Query("UPDATE impression SET appliedAt = NULL WHERE appliedAt IS NOT NULL AND id IN (SELECT id FROM my_impression)")
     fun unapplyAll()
 
-    @Query("SELECT * FROM engine_weight")
+    @Query("SELECT * FROM my_engine_weight")
     fun engineWeights(): List<EngineWeight>
 
-    @Query("SELECT * FROM engine_weight")
+    @Query("SELECT * FROM my_engine_weight")
     fun engineWeightsFlow(): Flow<List<EngineWeight>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -292,7 +312,7 @@ interface ListenDao {
     fun gradedByTeam(): Flow<List<TeamOutcome>>
 
     /** The engine's slotted, graded cards: prediction beside grade, for the Brier score and the reliability table. */
-    @Query("SELECT p AS p, y AS y FROM impression WHERE team = 1 AND slot >= 0 AND gradedAt IS NOT NULL AND u > 0 AND p IS NOT NULL AND y IS NOT NULL")
+    @Query("SELECT p AS p, y AS y FROM my_impression WHERE team = 1 AND slot >= 0 AND gradedAt IS NOT NULL AND u > 0 AND p IS NOT NULL AND y IS NOT NULL")
     fun engineCalibration(): Flow<List<PredictionGrade>>
 
     /**
@@ -342,25 +362,29 @@ interface ListenDao {
     @Query(com.dd3boh.outertune.engine.EngineSql.SEEN)
     fun engineSeen(since: Long): List<EngineSeenRow>
 
-    @Query("SELECT kind, targetId, label, reason FROM recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now")
+    @Query("SELECT kind, targetId, label, reason FROM my_recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now")
     fun engineExclusions(now: Long): List<EngineExclusionRow>
 
-    @Query("SELECT builtAt, seeds FROM row_build WHERE rowKey IN (1, 4) AND builtAt >= :since")
+    @Query("SELECT builtAt, seeds FROM my_row_build WHERE rowKey IN (1, 4) AND builtAt >= :since")
     fun engineRecentSeeds(since: Long): List<EngineSeedsRow>
 
     // ---- Exclusions: what the recommendation rows must never suggest.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertExclusion(exclusion: RecommendationExclusion): Long
 
-    @Query("SELECT * FROM recommendation_exclusion WHERE kind = :kind AND targetId = :targetId LIMIT 1")
+    @Query("SELECT * FROM my_recommendation_exclusion WHERE kind = :kind AND targetId = :targetId LIMIT 1")
     fun exclusion(kind: Int, targetId: String): RecommendationExclusion?
 
+    /** [exclusion] of [profileId]'s, whoever is listening: what a play leaves behind is its own profile's (playProfile). */
+    @Query("SELECT * FROM recommendation_exclusion WHERE profileId = :profileId AND kind = :kind AND targetId = :targetId LIMIT 1")
+    fun exclusionOf(kind: Int, targetId: String, profileId: Long): RecommendationExclusion?
+
     /** The songs kept out because YouTube no longer serves them (reason 4), while that is in force. See GoneSongs. */
-    @Query("SELECT targetId FROM recommendation_exclusion WHERE kind = 1 AND reason = 4 AND (expiresAt IS NULL OR expiresAt > :now)")
+    @Query("SELECT targetId FROM my_recommendation_exclusion WHERE kind = 1 AND reason = 4 AND (expiresAt IS NULL OR expiresAt > :now)")
     fun goneSongIds(now: Long): List<String>
 
     /** Takes [ids] back off that list, and only off that one: a ban or a rest on the same song stays. */
-    @Query("DELETE FROM recommendation_exclusion WHERE kind = 1 AND reason = 4 AND targetId IN (:ids)")
+    @Query("DELETE FROM recommendation_exclusion WHERE kind = 1 AND reason = 4 AND targetId IN (:ids) AND profileId = ${ProfileSql.ACTIVE}")
     fun deleteGone(ids: List<String>)
 
     @Query("DELETE FROM recommendation_exclusion WHERE id = :id")
@@ -394,14 +418,14 @@ interface ListenDao {
     @Query(RecommendationSql.IS_DONT_PLAY)
     fun isDontPlay(songId: String): Boolean
 
-    @Query("SELECT * FROM recommendation_exclusion ORDER BY createdAt DESC")
+    @Query("SELECT * FROM my_recommendation_exclusion ORDER BY createdAt DESC")
     fun exclusions(): Flow<List<RecommendationExclusion>>
 
-    @Query("SELECT COUNT(*) FROM recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now")
+    @Query("SELECT COUNT(*) FROM my_recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now")
     fun activeExclusionCount(now: Long): Flow<Int>
 
     /** An exclusion in force, with its target's version group left to the caller. */
-    @Query("SELECT kind, targetId, label, reason FROM recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now")
+    @Query("SELECT kind, targetId, label, reason FROM my_recommendation_exclusion WHERE expiresAt IS NULL OR expiresAt > :now")
     fun activeExclusions(now: Long): Flow<List<EngineExclusionRow>>
 
     // ---- Forget this listening: a session or a day stops teaching, and what it taught is skipped.
@@ -422,16 +446,18 @@ interface ListenDao {
     fun forgettableBetween(from: Long, to: Long): Int
 
     /** When a session began: its first listen's start. */
-    @Query("SELECT MIN(startedAt) FROM listen WHERE sessionId = :sessionId")
+    @Query("SELECT MIN(startedAt) FROM my_listen WHERE sessionId = :sessionId")
     fun sessionStart(sessionId: Long): Long?
 
     // Also by the play a grade recorded: a tap whose link was lost is graded by its song's play just
-    // after it (Grading), and only the impression knows which play that was.
-    @Query("UPDATE impression SET u = 0, outcome = 6 WHERE id IN (SELECT impressionId FROM listen WHERE learn = 0 AND impressionId IS NOT NULL) OR listenId IN (SELECT id FROM listen WHERE learn = 0)")
+    // after it (Grading), and only the impression knows which play that was. The active profile's
+    // listens: the forgetting is theirs, and so are the cards their plays graded.
+    @Query("UPDATE impression SET u = 0, outcome = 6 WHERE id IN (SELECT impressionId FROM my_listen WHERE learn = 0 AND impressionId IS NOT NULL) OR listenId IN (SELECT id FROM my_listen WHERE learn = 0)")
     fun dropForgottenExamples()
 
-    @Query("SELECT COUNT(*) FROM event WHERE songId = :songId")
-    fun playCountOf(songId: String): Int
+    /** [songId]'s counted plays of [profileId]'s, whoever is listening: what a play leaves behind is its own profile's. */
+    @Query("SELECT COUNT(*) FROM event WHERE profileId = :profileId AND songId = :songId")
+    fun playCountOf(songId: String, profileId: Long): Int
 
     // ---- History, see db/HistorySql.kt and history/HistoryRemoval.kt.
     @Transaction
@@ -460,20 +486,20 @@ interface ListenDao {
     fun insertImpressions(impressions: List<Impression>): List<Long>
 
     /** The latest closed listen, for the session rule; an open row has no end yet. */
-    @Query("SELECT * FROM listen WHERE endReason != 6 ORDER BY endedAt DESC LIMIT 1")
+    @Query("SELECT * FROM my_listen WHERE endReason != 6 ORDER BY endedAt DESC LIMIT 1")
     fun lastListen(): Listen?
 
-    /** Pulls a queue out of what the engine learns from, after the fact. */
-    @Query("UPDATE listen SET learn = :learn WHERE queueId = :queueId")
+    /** Pulls a queue out of what the engine learns from, after the fact: the active profile's plays of it. */
+    @Query("UPDATE listen SET learn = :learn WHERE queueId = :queueId AND profileId = ${ProfileSql.ACTIVE}")
     fun setQueueLearns(queueId: Long, learn: Boolean)
 
-    @Query("SELECT COUNT(*) FROM listen")
+    @Query("SELECT COUNT(*) FROM my_listen")
     fun listenCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM listen WHERE counted")
+    @Query("SELECT COUNT(*) FROM my_listen WHERE counted")
     fun countedListenCount(): Flow<Int>
 
-    @Query("SELECT COUNT(DISTINCT sessionId) FROM listen")
+    @Query("SELECT COUNT(DISTINCT sessionId) FROM my_listen")
     fun sessionCount(): Flow<Int>
 
     @Query(EngineSql.LISTENS_BY_END)
@@ -485,13 +511,13 @@ interface ListenDao {
     @Query(EngineSql.CARDS_SEEN)
     fun cardsSeen(): Flow<List<CardsSeenRow>>
 
-    @Query("SELECT * FROM listen ORDER BY endedAt DESC LIMIT :limit")
+    @Query("SELECT * FROM my_listen ORDER BY endedAt DESC LIMIT :limit")
     fun recentListens(limit: Int): Flow<List<Listen>>
 
     @Query("""
         SELECT listen.id, song.title, listen.endReason, listen.origin, listen.originSlot, listen.ratio,
                listen.playedMs, listen.endedAt, listen.counted, listen.autoplayDepth, listen.learn
-        FROM listen JOIN song ON song.id = listen.songId
+        FROM my_listen listen JOIN song ON song.id = listen.songId
         ORDER BY CASE WHEN listen.endedAt = 0 THEN 1 ELSE 0 END DESC, listen.endedAt DESC LIMIT :limit
     """)
     /** The newest listens, the one still going (endedAt 0) first: it came last, as the oldest of all (26 Nov 2026). */
@@ -506,11 +532,11 @@ interface ListenDao {
     @Query("SELECT EXISTS(SELECT 1 FROM song WHERE id = :id)")
     fun songExists(id: String): Boolean
 
-    @Query("SELECT * FROM row_build WHERE rowKey = :rowKey ORDER BY builtAt DESC LIMIT 1")
+    @Query("SELECT * FROM my_row_build WHERE rowKey = :rowKey ORDER BY builtAt DESC LIMIT 1")
     fun lastBuild(rowKey: Int): RowBuild?
 
     /** A row's last [n] builds, newest first: the build a row shown again was first shown in is among them (RowAge). */
-    @Query("SELECT * FROM row_build WHERE rowKey = :rowKey ORDER BY builtAt DESC LIMIT :n")
+    @Query("SELECT * FROM my_row_build WHERE rowKey = :rowKey ORDER BY builtAt DESC LIMIT :n")
     fun lastBuilds(rowKey: Int, n: Int): List<RowBuild>
 
     /** Builds whose day is over and not yet scored, oldest first. */
@@ -519,19 +545,19 @@ interface ListenDao {
      * engine's: cards is null for the library and YouTube rows, and requiring it meant those two
      * were written down and never scored.
      */
-    @Query("SELECT * FROM row_build WHERE gradedAt IS NULL AND (cards IS NOT NULL OR shownIds != '') AND builtAt < :before ORDER BY builtAt")
+    @Query("SELECT * FROM my_row_build WHERE gradedAt IS NULL AND (cards IS NOT NULL OR shownIds != '') AND builtAt < :before ORDER BY builtAt")
     fun buildsToScore(before: Long): List<RowBuild>
 
-    @Query("SELECT MIN(builtAt) FROM row_build WHERE rowKey = :rowKey AND builtAt > :after")
+    @Query("SELECT MIN(builtAt) FROM my_row_build WHERE rowKey = :rowKey AND builtAt > :after")
     fun nextBuildAt(rowKey: Int, after: Long): Long?
 
     @Query("UPDATE row_build SET plays = :plays, hits = :hits, gradedAt = :at WHERE id = :id")
     fun scoreBuild(id: Long, plays: Int, hits: Int, at: Long)
 
-    @Query("SELECT rowKey AS rowKey, COUNT(*) AS builds, SUM(plays) AS plays, SUM(hits) AS hits FROM row_build WHERE gradedAt IS NOT NULL GROUP BY rowKey")
+    @Query("SELECT rowKey AS rowKey, COUNT(*) AS builds, SUM(plays) AS plays, SUM(hits) AS hits FROM my_row_build WHERE gradedAt IS NOT NULL GROUP BY rowKey")
     fun buildScores(): Flow<List<BuildScore>>
 
-    @Query("SELECT COUNT(*) FROM impression WHERE buildId = :buildId AND slot < 0")
+    @Query("SELECT COUNT(*) FROM my_impression WHERE buildId = :buildId AND slot < 0")
     fun poolPicksOf(buildId: Long): Int
 
     // ---- The Stats page's insights, see stats/ListeningInsights.kt. Plain reads, once for each

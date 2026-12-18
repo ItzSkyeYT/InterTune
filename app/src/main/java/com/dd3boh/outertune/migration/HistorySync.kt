@@ -86,7 +86,9 @@ class HistorySync(
 
         database.transactionNow {
             plays.map { it.songId }.distinct().forEach { id -> items[id]?.let { insert(it.toMediaMetadata()) } }
-            plays.forEach { insert(Event(songId = it.songId, timestamp = LocalDateTime.ofInstant(Instant.ofEpochMilli(it.endedAtMs), zone), playTime = it.playTimeMs)) }
+            // Into the active profile's history (Unreleased.PROFILES), which `here` above was read from.
+            val profileId = activeProfileId()
+            plays.forEach { insert(Event(songId = it.songId, timestamp = LocalDateTime.ofInstant(Instant.ofEpochMilli(it.endedAtMs), zone), playTime = it.playTimeMs, profileId = profileId)) }
         }
         gathered.newestStartMs?.let { newest -> context.dataStore.edit { it[ListenBrainzPlaysSinceKey] = maxOf(since, newest) } }
         Log.i(TAG, "brought in ${plays.size} plays of ${plays.map { it.songId }.distinct().size} songs; not found: $notFound")

@@ -25,13 +25,16 @@ import com.dd3boh.outertune.history.HistoryRule
  *
  * The fragments come once per table alias (l for the row in hand, p or d for the piece it
  * continues), as a Room query has to be a constant.
+ *
+ * Everything is read through the active profile's views (my_listen and the others, ProfileSql):
+ * History is the history of whoever is listening, and a play's pieces are all one person's.
  */
 object HistorySql {
-    private const val L_REMOVED = """((l.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = l.sourceEventId))
-        OR EXISTS (SELECT 1 FROM listen_signal s WHERE s.listenId = l.id AND s.kind = ${SignalKind.REMOVED_FROM_HISTORY}))"""
+    private const val L_REMOVED = """((l.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM my_event e WHERE e.id = l.sourceEventId))
+        OR EXISTS (SELECT 1 FROM my_listen_signal s WHERE s.listenId = l.id AND s.kind = ${SignalKind.REMOVED_FROM_HISTORY}))"""
 
-    private const val P_REMOVED = """((p.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = p.sourceEventId))
-        OR EXISTS (SELECT 1 FROM listen_signal s WHERE s.listenId = p.id AND s.kind = ${SignalKind.REMOVED_FROM_HISTORY}))"""
+    private const val P_REMOVED = """((p.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM my_event e WHERE e.id = p.sourceEventId))
+        OR EXISTS (SELECT 1 FROM my_listen_signal s WHERE s.listenId = p.id AND s.kind = ${SignalKind.REMOVED_FROM_HISTORY}))"""
 
     /**
      * A play the service wrote twice. When MusicService.logListen loses track of the row it opened
@@ -45,11 +48,11 @@ object HistorySql {
      * first of those ended rather than stopped, and both are plays.
      */
     private const val L_REWRITTEN = """(l.endReason = ${EndReason.STOPPED} AND l.sourceEventId IS NULL
-        AND EXISTS (SELECT 1 FROM listen o WHERE o.songId = l.songId AND o.id > l.id
+        AND EXISTS (SELECT 1 FROM my_listen o WHERE o.songId = l.songId AND o.id > l.id
             AND o.startedAt BETWEEN l.startedAt - 1000 AND l.startedAt + 1000))"""
 
     private const val P_REWRITTEN = """(p.endReason = ${EndReason.STOPPED} AND p.sourceEventId IS NULL
-        AND EXISTS (SELECT 1 FROM listen o WHERE o.songId = p.songId AND o.id > p.id
+        AND EXISTS (SELECT 1 FROM my_listen o WHERE o.songId = p.songId AND o.id > p.id
             AND o.startedAt BETWEEN p.startedAt - 1000 AND p.startedAt + 1000))"""
 
     /** A piece History can show: closed (an open row is a song still playing), not taken out, not a copy. */
@@ -87,15 +90,15 @@ object HistorySql {
      * unknown length is not judged.
      */
     private const val CUR_RESUMES_P = """p.songId = up.songId
-        AND NOT EXISTS (SELECT 1 FROM listen x WHERE x.id > p.id AND x.id < up.cur AND x.continuesListenId = p.id)
-        AND NOT EXISTS (SELECT 1 FROM listen c WHERE c.id = up.cur AND c.durationMs > 0
+        AND NOT EXISTS (SELECT 1 FROM my_listen x WHERE x.id > p.id AND x.id < up.cur AND x.continuesListenId = p.id)
+        AND NOT EXISTS (SELECT 1 FROM my_listen c WHERE c.id = up.cur AND c.durationMs > 0
             AND c.playedMs > c.durationMs - p.endPositionMs + MAX($RESUME_SLACK_MS, c.durationMs / $RESUME_SLACK_PARTS))"""
 
     /**
      * The same as [CUR_RESUMES_P] for CHAIN's walk the other way: whether l resumes d. CHAIN's join
      * has already asked for the same song, which is what lets it find l by the songId index.
      */
-    private const val L_RESUMES_D = """NOT EXISTS (SELECT 1 FROM listen x WHERE x.id > d.id AND x.id < l.id AND x.continuesListenId = d.id)
+    private const val L_RESUMES_D = """NOT EXISTS (SELECT 1 FROM my_listen x WHERE x.id > d.id AND x.id < l.id AND x.continuesListenId = d.id)
         AND NOT (l.durationMs > 0 AND l.playedMs > l.durationMs - d.endPositionMs + MAX($RESUME_SLACK_MS, l.durationMs / $RESUME_SLACK_PARTS))"""
 
     /**
@@ -107,16 +110,16 @@ object HistorySql {
      */
     internal const val UP = """
         WITH RECURSIVE up(id, cur, prev, songId) AS (
-            SELECT l.id, l.id, l.continuesListenId, l.songId FROM listen l
+            SELECT l.id, l.id, l.continuesListenId, l.songId FROM my_listen l
             WHERE $L_VISIBLE
             UNION ALL
-            SELECT up.id, p.id, p.continuesListenId, p.songId FROM up JOIN listen p ON p.id = up.prev
+            SELECT up.id, p.id, p.continuesListenId, p.songId FROM up JOIN my_listen p ON p.id = up.prev
             WHERE p.id < up.cur AND $P_VISIBLE AND $CUR_RESUMES_P
         )
     """
 
     /** An [UP] row whose cur is the first piece of the play: the piece it continues, if any, does not take it. */
-    internal const val UP_AT_HEAD = """NOT EXISTS (SELECT 1 FROM listen p WHERE p.id = up.prev AND p.id < up.cur AND $P_VISIBLE AND $CUR_RESUMES_P)"""
+    internal const val UP_AT_HEAD = """NOT EXISTS (SELECT 1 FROM my_listen p WHERE p.id = up.prev AND p.id < up.cur AND $P_VISIBLE AND $CUR_RESUMES_P)"""
 
     /**
      * Every play History shows, newest first.
@@ -140,15 +143,15 @@ object HistorySql {
             CASE WHEN h.startedAt > 0 AND (h.endedAt <= 0 OR h.endedAt - h.startedAt >= h.playedMs - ${HistoryRule.SPAN_SLACK_MS})
                 THEN h.startedAt ELSE h.endedAt - h.playedMs END AS sortAt
         FROM up
-            JOIN listen l ON l.id = up.id
-            JOIN listen h ON h.id = up.cur
+            JOIN my_listen l ON l.id = up.id
+            JOIN my_listen h ON h.id = up.cur
         WHERE $UP_AT_HEAD
         GROUP BY up.cur
         HAVING SUM(l.playedMs) >= ${HistoryRule.MIN_HEARD_MS} OR MAX(l.counted) = 1
         UNION ALL
         SELECT NULL, e.id, e.songId, NULL, NULL, NULL, e.timestamp, e.playTime, 1, e.playTime, e.timestamp - e.playTime
-        FROM event e
-        WHERE NOT EXISTS (SELECT 1 FROM listen l WHERE l.sourceEventId = e.id)
+        FROM my_event e
+        WHERE NOT EXISTS (SELECT 1 FROM my_listen l WHERE l.sourceEventId = e.id)
         ORDER BY sortAt DESC
     """
 
@@ -168,23 +171,24 @@ object HistorySql {
         WITH RECURSIVE down(id) AS (
             SELECT :head
             UNION ALL
-            SELECT l.id FROM down JOIN listen d ON d.id = down.id
-                JOIN listen l ON l.songId = d.songId AND l.continuesListenId = d.id
+            SELECT l.id FROM down JOIN my_listen d ON d.id = down.id
+                JOIN my_listen l ON l.songId = d.songId AND l.continuesListenId = d.id
             WHERE l.id > d.id AND $L_VISIBLE AND $L_RESUMES_D
         )
         SELECT l.id AS id, l.songId AS songId, l.sourceEventId AS sourceEventId
-        FROM down JOIN listen l ON l.id = down.id
+        FROM down JOIN my_listen l ON l.id = down.id
         ORDER BY l.id
     """
 
-    /** What Remove from history writes against each piece: a signal, so the listen itself is kept. */
+    /** What Remove from history writes against each piece: a signal, so the listen itself is kept. The piece's profile's. */
     const val MARK_REMOVED = """
-        INSERT INTO listen_signal (listenId, songId, kind, positionMs, value, at)
-        VALUES (:listenId, :songId, ${SignalKind.REMOVED_FROM_HISTORY}, -1, 0, :at)
+        INSERT INTO listen_signal (listenId, songId, kind, positionMs, value, at, profileId)
+        VALUES (:listenId, :songId, ${SignalKind.REMOVED_FROM_HISTORY}, -1, 0, :at,
+            COALESCE((SELECT profileId FROM listen WHERE id = :listenId), ${ProfileSql.ACTIVE}))
     """
 
     const val DELETE_EVENT = "DELETE FROM event WHERE id = :id"
 
     /** What the listener did beyond playing, for the Recommendations page; History's removal marks are not that. */
-    const val SIGNAL_COUNT = "SELECT COUNT(*) FROM listen_signal WHERE kind != ${SignalKind.REMOVED_FROM_HISTORY}"
+    const val SIGNAL_COUNT = "SELECT COUNT(*) FROM my_listen_signal WHERE kind != ${SignalKind.REMOVED_FROM_HISTORY}"
 }

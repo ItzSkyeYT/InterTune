@@ -70,5 +70,5 @@ data class RowBuild(
      * Whose row this was built for (ProfileEntity), and so whose its cards (impressions) are. 1 on every row from before
      * profiles (schema 31).
      */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

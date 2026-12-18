@@ -116,7 +116,7 @@ fun toggleDontPlay(
     val at = System.currentTimeMillis()
     database.transaction {
         // Set over Not this song, it keeps the ban for when it is lifted.
-        val row = ExclusionsViewModel.dontPlay(song.id, song.title, at, exclusion(ExclusionsViewModel.KIND_SONG, song.id))
+        val row = ExclusionsViewModel.dontPlay(song.id, song.title, at, exclusion(ExclusionsViewModel.KIND_SONG, song.id), activeProfileId())
         insert(song)
         insertExclusion(row)
         if (plan.unlike == DislikePlan.Unlike.NOW) takeLikeBack(app, song.id, downloadUtil)

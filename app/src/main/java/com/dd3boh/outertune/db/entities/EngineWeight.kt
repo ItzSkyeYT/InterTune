@@ -25,5 +25,5 @@ data class EngineWeight(
     val hi: Float,
     val updates: Int = 0,
     /** Whose learning this is (ProfileEntity). 1 on every row from before profiles (schema 31). */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

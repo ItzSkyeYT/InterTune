@@ -25,5 +25,5 @@ data class RecentActivityEntity(
     val shufflePlaylistId: String?,
     val date: LocalDateTime = LocalDateTime.now(),
     /** Whose this is (ProfileEntity). 1 on every row from before profiles (schema 31). */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

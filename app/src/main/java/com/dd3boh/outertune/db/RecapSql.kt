@@ -10,7 +10,8 @@ package com.dd3boh.outertune.db
  * What the InterTune Recap reads from the listen log, kept as constants so that the DAO and
  * RecapSqlTest run the same text, the way [StatsSql] is. Plain reads, run once when the Recap is
  * worked out and never observed. With StatsSql.SONGS_BEFORE, SONG_ARTISTS and BOUNDS, which it
- * reads as the Stats page does.
+ * reads as the Stats page does. The active profile's listens (my_listen, ProfileSql): a Recap is
+ * one person's year.
  *
  * An open row (endReason 6) is a song still playing or a play the app died in, and is left out
  * everywhere, as on the Stats page.
@@ -21,7 +22,7 @@ object RecapSql {
     const val LISTENS = """
         SELECT l.id, l.songId, l.startedAt, l.endedAt, l.tzOffsetMin, l.playedMs, l.endReason, l.origin,
             l.sessionId, l.counted, l.continuesListenId, l.contextChip
-        FROM listen l
+        FROM my_listen l
         WHERE l.endedAt >= :from AND l.endReason != 6
     """
 
@@ -35,14 +36,14 @@ object RecapSql {
         SELECT m.songId, m.artistId, m.position, COALESCE(a.name, '') AS name, COALESCE(a.isLocal, 0) AS local
         FROM song_artist_map m
         LEFT JOIN artist a ON a.id = m.artistId
-        WHERE m.songId IN (SELECT songId FROM listen WHERE endedAt >= :from AND endReason != 6)
+        WHERE m.songId IN (SELECT songId FROM my_listen WHERE endedAt >= :from AND endReason != 6)
     """
 
     /** The songs heard since :from that are liked now: Auto's finds that were liked are ringed. */
     const val LIKED = """
         SELECT s.id
         FROM song s
-        WHERE s.liked AND s.id IN (SELECT songId FROM listen WHERE endedAt >= :from AND endReason != 6)
+        WHERE s.liked AND s.id IN (SELECT songId FROM my_listen WHERE endedAt >= :from AND endReason != 6)
     """
 
     /**
@@ -53,7 +54,7 @@ object RecapSql {
     const val AMOUNT = """
         SELECT COALESCE(SUM(CASE WHEN counted THEN 1 ELSE 0 END), 0) AS plays,
             COALESCE(SUM(playedMs), 0) AS playedMs
-        FROM listen
+        FROM my_listen
         WHERE endedAt >= :from AND endedAt < :to AND endReason != 6
     """
 }

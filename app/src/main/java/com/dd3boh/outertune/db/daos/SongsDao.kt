@@ -47,7 +47,7 @@ interface SongsDao {
             SELECT song.*
             FROM (
                 SELECT songId, SUM(playTime) AS totalPlayTime
-                FROM event
+                FROM my_event event
                 WHERE timestamp > :fromTimeStamp AND ${RecommendationSql.LEARNED_FROM}
                 GROUP BY songId
                 ORDER BY totalPlayTime DESC
@@ -151,13 +151,14 @@ interface SongsDao {
     @Query(StatsSql.MOST_PLAYED_SONGS)
     fun statsMostPlayedSongs(fromTimeStamp: Long, limit: Int = 6): Flow<List<PlayedSong>>
 
-    @Query("SELECT sum(count) from playCount WHERE song = :songId")
+    // The active profile's counts (my_play_count, Unreleased.PROFILES).
+    @Query("SELECT sum(count) from my_play_count WHERE song = :songId")
     fun getLifetimePlayCount(songId: String?): Int
 
-    @Query("SELECT sum(count) from playCount WHERE song = :songId AND year = :year")
+    @Query("SELECT sum(count) from my_play_count WHERE song = :songId AND year = :year")
     fun getPlayCountByYear(songId: String?, year: Int): Flow<Int>
 
-    @Query("SELECT count from playCount WHERE song = :songId AND year = :year AND month = :month")
+    @Query("SELECT count from my_play_count WHERE song = :songId AND year = :year AND month = :month")
     fun getPlayCountByMonth(songId: String?, year: Int, month: Int): Flow<Int>
 
     /**
@@ -244,7 +245,7 @@ interface SongsDao {
     @Transaction
     @Query("""
         SELECT song.*, (SELECT SUM(playCount.count) 
-            FROM playCount 
+            FROM my_play_count playCount 
             WHERE playCount.song = song.id) AS pc 
         FROM song 
         WHERE inLibrary IS NOT NULL 
@@ -503,7 +504,7 @@ interface SongsDao {
     @Transaction
     @Query("""
         SELECT song.*, (SELECT SUM(playCount.count) 
-            FROM playCount 
+            FROM my_play_count playCount 
             WHERE playCount.song = song.id) AS pc 
         FROM song 
         WHERE isLocal = 0 AND dateDownload IS NOT NULL
@@ -535,11 +536,12 @@ interface SongsDao {
     @Update
     fun update(song: SongEntity)
 
-    @Query("UPDATE playCount SET count = count + 1 WHERE song = :songId AND year = :year AND month = :month")
-    fun incrementPlayCount(songId: String, year: Int, month: Int)
+    @Query("UPDATE playCount SET count = count + 1 WHERE song = :songId AND year = :year AND month = :month AND profileId = :profileId")
+    fun incrementPlayCount(songId: String, year: Int, month: Int, profileId: Long)
 
     /**
-     * Increment by one the play count with today's year and month.
+     * Increment by one the play count with today's year and month, in [profileId]'s counts: the profile of the play's own
+     * listen (playProfile, Unreleased.PROFILES).
      *
      * Two plain statements and no reading first: the insert leaves a month that already has its
      * row alone. This runs inside the transaction that counts a play, on the thread holding the
@@ -550,10 +552,10 @@ interface SongsDao {
      * buffering and the app would not open past its splash screen.
      */
     @Transaction
-    fun incrementPlayCount(songId: String) {
+    fun incrementPlayCount(songId: String, profileId: Long) {
         val time = LocalDateTime.now().atOffset(ZoneOffset.UTC)
-        insert(PlayCountEntity(songId, time.year, time.monthValue, 0))
-        incrementPlayCount(songId, time.year, time.monthValue)
+        insert(PlayCountEntity(songId, time.year, time.monthValue, 0, profileId))
+        incrementPlayCount(songId, time.year, time.monthValue, profileId)
     }
 
     @Transaction

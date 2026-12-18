@@ -73,25 +73,26 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Query("SELECT * FROM lyrics WHERE id = :id")
     fun lyrics(id: String?): Flow<LyricsEntity?>
 
-    @Query("DELETE FROM event")
+    // The active profile's alone (Unreleased.PROFILES): one person clears their own, never another's.
+    @Query("DELETE FROM event WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearEvents()
 
-    @Query("DELETE FROM listen")
+    @Query("DELETE FROM listen WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearListens()
 
-    @Query("DELETE FROM listen_signal")
+    @Query("DELETE FROM listen_signal WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearListenSignals()
 
-    @Query("DELETE FROM impression")
+    @Query("DELETE FROM impression WHERE buildId IN (SELECT id FROM my_row_build)")
     fun clearImpressions()
 
-    @Query("DELETE FROM row_build")
+    @Query("DELETE FROM row_build WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearRowBuilds()
 
-    @Query("DELETE FROM engine_weight")
+    @Query("DELETE FROM engine_weight WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearEngineWeights()
 
-    @Query("DELETE FROM playCount")
+    @Query("DELETE FROM playCount WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearPlayCounts()
 
     /**
@@ -101,6 +102,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
      * listening and every play-count sort read. Without them, Keep listening would go on picking
      * artists from plays this erased. And the podcast episodes' places, how far each was heard
      * and when it was played (Unreleased.PODCASTS; the podcasts added to the library stay).
+     * The active profile's (Unreleased.PROFILES), but for the episodes' places, which are the
+     * phone's for now.
      */
     @Transaction
     fun clearListenHistory() {
@@ -114,7 +117,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
         clearEpisodes()
     }
 
-    @Query("SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")
+    @Query("SELECT * FROM my_search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC")
     fun searchHistory(query: String = ""): Flow<List<SearchHistory>>
 
     @Query(SearchHistorySql.CLEAR_ONLINE_HISTORY)
@@ -127,11 +130,17 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Query(SearchHistorySql.FORGET_LIBRARY_WORDS)
     fun forgetLibrarySearch(query: String)
 
-    /** A library search's words at the top of its history, once whatever their case: see SearchHistorySql. */
+    /** A library search's words at the top of its history, once whatever their case: see SearchHistorySql. The active profile's. */
     @Transaction
     fun keepLibrarySearch(query: String) {
         forgetLibrarySearch(query)
-        insert(LibrarySearchHistory(query = query))
+        insert(LibrarySearchHistory(query = query, profileId = activeProfileId()))
+    }
+
+    /** YouTube Music's search of [query] at the top of its history: the active profile's. */
+    @Transaction
+    fun keepOnlineSearch(query: String) {
+        insert(SearchHistory(query = query, profileId = activeProfileId()))
     }
 
     @Query(SearchHistorySql.CLEAR_LIBRARY_HISTORY)
@@ -239,11 +248,14 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(event: Event): Long
 
-    /** The plays since [from] with their song's title and first artist, which a history brought in leaves out (HistorySync). */
+    /**
+     * The plays since [from] with their song's title and first artist, which a history brought in leaves out (HistorySync):
+     * the active profile's, which it is brought into.
+     */
     @Query(
         """SELECT e.songId AS songId, e.timestamp AS timestamp, e.playTime AS playTime, s.title AS title,
            (SELECT a.name FROM song_artist_map m JOIN artist a ON a.id = m.artistId WHERE m.songId = e.songId ORDER BY m.position LIMIT 1) AS artist
-           FROM event e JOIN song s ON s.id = e.songId WHERE e.timestamp >= :from"""
+           FROM my_event e JOIN song s ON s.id = e.songId WHERE e.timestamp >= :from"""
     )
     fun playsSince(from: LocalDateTime): List<PlayHere>
 
@@ -613,11 +625,13 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     @Delete
     fun delete(item: RecentActivityEntity)
 
-    @Query("DELETE FROM recent_activity")
+    @Query("DELETE FROM recent_activity WHERE profileId = ${ProfileSql.ACTIVE}")
     fun clearRecentActivity()
 
+    /** [item] at the top of the active profile's recent activity. */
     @Transaction
     fun insertRecentActivityItem(item: YTItem) {
+        val profileId = activeProfileId()
         when (item) {
             is AlbumItem -> {
                 insert(
@@ -630,7 +644,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
                         type = RecentActivityType.ALBUM,
                         playlistId = item.playlistId,
                         radioPlaylistId = null,
-                        shufflePlaylistId = null
+                        shufflePlaylistId = null,
+                        profileId = profileId,
                     )
                 )
             }
@@ -646,7 +661,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
                         type = RecentActivityType.PLAYLIST,
                         playlistId = item.id,
                         radioPlaylistId = item.radioEndpoint?.playlistId,
-                        shufflePlaylistId = item.shuffleEndpoint?.playlistId
+                        shufflePlaylistId = item.shuffleEndpoint?.playlistId,
+                        profileId = profileId,
                     )
                 )
             }
@@ -662,7 +678,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
                         type = RecentActivityType.ARTIST,
                         playlistId = item.playEndpoint?.playlistId,
                         radioPlaylistId = item.radioEndpoint?.playlistId,
-                        shufflePlaylistId = item.shuffleEndpoint?.playlistId
+                        shufflePlaylistId = item.shuffleEndpoint?.playlistId,
+                        profileId = profileId,
                     )
                 )
             }
@@ -673,7 +690,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
         }
     }
 
-    @Query("SELECT * FROM recent_activity ORDER BY date DESC")
+    @Query("SELECT * FROM my_recent_activity ORDER BY date DESC")
     fun recentActivity(): Flow<List<RecentActivityEntity>>
 
     /**

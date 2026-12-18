@@ -117,8 +117,9 @@ class NoWaitingInTransactionsTest {
 
     private val increment: String by lazy {
         val dao = File(sources, "com/dd3boh/outertune/db/daos/SongsDao.kt").readText()
+        // In the first profile's counts, which every row of the test is (each profile's are its own: ProfileSqlTest).
         Regex("""@Query\("(UPDATE playCount SET count = count \+ 1[^"]*)"\)""").find(dao)!!.groupValues[1]
-            .replace(":songId", "?1").replace(":year", "?2").replace(":month", "?3")
+            .replace(":songId", "?1").replace(":year", "?2").replace(":month", "?3").replace(":profileId", "1")
     }
 
     private fun Connection.count(song: String, year: Int, month: Int) {

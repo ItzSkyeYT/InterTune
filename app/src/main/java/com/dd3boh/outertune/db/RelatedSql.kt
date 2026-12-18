@@ -95,7 +95,7 @@ object RelatedSql {
             (SELECT a.name FROM song_artist_map m JOIN artist a ON a.id = m.artistId
              WHERE m.songId = s.id ORDER BY m.position LIMIT 1) AS artist
         FROM song s
-        LEFT JOIN (SELECT songId, MAX(startedAt) AS heardAt FROM listen
+        LEFT JOIN (SELECT songId, MAX(startedAt) AS heardAt FROM my_listen
                    WHERE startedAt >= :since AND playedMs >= 30000 GROUP BY songId) h ON h.songId = s.id
         WHERE (h.songId IS NOT NULL OR s.liked)
           AND NOT EXISTS (SELECT 1 FROM related_song_map r WHERE r.songId = s.id AND r.source = 1)
@@ -129,7 +129,7 @@ object RelatedSql {
             (SELECT a.name FROM song_artist_map m JOIN artist a ON a.id = m.artistId
              WHERE m.songId = s.id ORDER BY m.position LIMIT 1) AS artist
         FROM song s
-        LEFT JOIN (SELECT songId, MAX(startedAt) AS heardAt FROM listen
+        LEFT JOIN (SELECT songId, MAX(startedAt) AS heardAt FROM my_listen
                    WHERE startedAt >= :since AND playedMs >= 30000 GROUP BY songId) h ON h.songId = s.id
         WHERE (h.songId IS NOT NULL OR s.liked)
           AND NOT EXISTS (SELECT 1 FROM related_song_map r WHERE r.songId = s.id AND r.source = 2)

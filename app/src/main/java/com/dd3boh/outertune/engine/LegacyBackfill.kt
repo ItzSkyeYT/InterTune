@@ -8,6 +8,7 @@ package com.dd3boh.outertune.engine
 
 import com.dd3boh.outertune.constants.EndReason
 import com.dd3boh.outertune.constants.PlayOrigin
+import com.dd3boh.outertune.db.ProfileSql
 import com.dd3boh.outertune.db.entities.Listen
 import java.time.ZoneId
 
@@ -20,6 +21,8 @@ data class LegacyEventRow(
     val playTime: Long,
     /** Seconds, or -1 when the song's length was never learned. */
     val duration: Int,
+    /** Whose play it was (Unreleased.PROFILES): its listen is that profile's too. */
+    val profileId: Long = ProfileSql.FIRST,
 )
 
 /** The end and session of the newest listen the backfill has already written. */
@@ -78,6 +81,7 @@ class LegacyBackfill(
                     sessionId = sessionId,
                     counted = true,
                     sourceEventId = e.id,
+                    profileId = e.profileId,
                 )
             }
             io.insertLegacyListens(rows)

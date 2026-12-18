@@ -627,6 +627,7 @@ class HomeViewModel @Inject constructor(
                     cards = row?.let { RowBuildCodec.encode(it.cards) },
                     shownIds = ids.joinToString("\n"),
                     lastFmShare = row?.lastFmShare,
+                    profileId = activeProfileId(),
                 ))
                 discoverBuildSongs = ids
                 discoverLogged.clear()
@@ -677,14 +678,16 @@ class HomeViewModel @Inject constructor(
     /** Not this song, less of this artist, never this artist: written, applied to every row at once, and the engine row built again. */
     fun exclude(kind: Int, targetId: String, label: String, reason: Int) {
         val now = System.currentTimeMillis()
-        val exclusion = RecommendationExclusion(
-            kind = kind, targetId = targetId, label = label, reason = reason, createdAt = now,
-            expiresAt = if (reason == ExclusionsViewModel.REASON_SNOOZE) now + ExclusionsViewModel.SNOOZE_MS else null,
-        )
         viewModelScope.launch(Dispatchers.IO) {
             // Never in place of Don't play this song, which also keeps the song out of radios.
             runCatching {
                 database.transactionNow {
+                    // The active profile's, whose Home it is (Unreleased.PROFILES).
+                    val exclusion = RecommendationExclusion(
+                        kind = kind, targetId = targetId, label = label, reason = reason, createdAt = now,
+                        expiresAt = if (reason == ExclusionsViewModel.REASON_SNOOZE) now + ExclusionsViewModel.SNOOZE_MS else null,
+                        profileId = activeProfileId(),
+                    )
                     if (ExclusionsViewModel.mayReplace(this.exclusion(kind, targetId)?.reason, reason)) insertExclusion(exclusion)
                 }
             }.onFailure { Log.w("HomeViewModel", "Could not write an exclusion", it) }
@@ -1059,6 +1062,7 @@ class HomeViewModel @Inject constructor(
                         shownIds = row.cards.joinToString("\n") { it.songId },
                         lastFmShare = row.lastFmShare,
                         lean = stored.code, leanApplied = row.lean.code, leadWeight = row.leadWeight,
+                        profileId = activeProfileId(),
                     ))
                 }
             }.onFailure { Log.w("HomeViewModel", "Shadow build failed", it) }
@@ -1594,6 +1598,7 @@ class HomeViewModel @Inject constructor(
                     lean = if (engineRow != null) lean.code else 0,
                     leanApplied = engineRow?.lean?.code ?: 0,
                     leadWeight = engineRow?.leadWeight ?: 1.0,
+                    profileId = activeProfileId(),
                 ))
                 currentBuildSongs = ids
                 currentTeam = rowKey
@@ -3052,6 +3057,24 @@ class HomeViewModel @Inject constructor(
         // just set to answer in (AppLanguage.follow), so both are asked for again.
         viewModelScope.launch {
             AppLanguage.changes.collect { if (Unreleased.HOME_PIPELINE) restartHome() else refresh(force = true) }
+        }
+        // Somebody else listening (Unreleased.PROFILES, a switch in Settings > Profiles): every row is built again from
+        // their own plays, cards and bans, which every read of them keeps to now. What was kept of the last person's Home
+        // goes first, the Quick picks and the feed's chips kept for the next start and the engine's last input and row,
+        // so none of it is shown to the next one. The music plays on.
+        if (Unreleased.PROFILES) viewModelScope.launch {
+            database.activeProfile().map { it?.id }.distinctUntilChanged().drop(1).collect {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        KeptQuickPicks.clear(context.filesDir)
+                        KeptQuickPicks.clearChips(context.filesDir)
+                    }.onFailure { Log.w("HomeViewModel", "Could not let the last profile's kept rows go", it) }
+                }
+                engineInputCache = null
+                lastEngineBuildAt = 0L
+                lastDiscoverBuildAt = 0L
+                if (Unreleased.HOME_PIPELINE) restartHome() else refresh(force = true)
+            }
         }
         // Where similar songs come from changes the engine's whole graph; the input cache notices
         // the mode by itself, and these are the rebuilds, at once for any change, so the row on

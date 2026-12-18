@@ -192,12 +192,14 @@ class EngineLearning(private val context: Context, private val database: MusicDa
         return learner
     }
 
+    /** The weights as [learner] has them, the active profile's (Unreleased.PROFILES): each profile learns its own. */
     private fun MusicDatabase.store(learner: Learner) {
         val updates = engineWeights().associate { it.name to it.updates }
         val count = (updates.values.maxOrNull() ?: 0) + learner.updates
+        val profileId = activeProfileId()
         upsertEngineWeights(learner.asMap().map { (name, value) ->
             val prior = Features.priors[name]!!
-            EngineWeight(name, value.toFloat(), prior.value.toFloat(), prior.lo.toFloat(), prior.hi.toFloat(), count)
+            EngineWeight(name, value.toFloat(), prior.value.toFloat(), prior.lo.toFloat(), prior.hi.toFloat(), count, profileId)
         })
     }
 

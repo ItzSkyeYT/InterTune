@@ -42,12 +42,12 @@ class DontPlayBanSqlTest {
 
     private fun exec(sql: String) = db.createStatement().use { it.execute(sql) }
 
-    /** What Room's insertExclusion (REPLACE on the unique kind and target) does with a row. */
+    /** What Room's insertExclusion (REPLACE on the unique profile, kind and target) does with a row. */
     private fun write(row: RecommendationExclusion) = db.prepareStatement(
-        "INSERT OR REPLACE INTO recommendation_exclusion (kind, targetId, label, reason, createdAt, expiresAt) VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT OR REPLACE INTO recommendation_exclusion (kind, targetId, label, reason, createdAt, expiresAt, profileId) VALUES (?, ?, ?, ?, ?, ?, ?)"
     ).use { st ->
         st.setInt(1, row.kind); st.setString(2, row.targetId); st.setString(3, row.label); st.setInt(4, row.reason)
-        st.setLong(5, row.createdAt); st.setObject(6, row.expiresAt)
+        st.setLong(5, row.createdAt); st.setObject(6, row.expiresAt); st.setLong(7, row.profileId)
         st.executeUpdate()
     }
 
@@ -57,12 +57,13 @@ class DontPlayBanSqlTest {
             if (!rs.next()) null else RecommendationExclusion(
                 id = rs.getLong("id"), kind = rs.getInt("kind"), targetId = rs.getString("targetId"), label = rs.getString("label"),
                 reason = rs.getInt("reason"), createdAt = rs.getLong("createdAt"), expiresAt = rs.getObject("expiresAt")?.let { (it as Number).toLong() },
+                profileId = rs.getLong("profileId"),
             )
         }
     }
 
     /** What toggleDontPlay writes: the row it makes from the one there. */
-    private fun dontPlay(id: String, at: Long) = write(ExclusionsViewModel.dontPlay(id, id, at, there(id)))
+    private fun dontPlay(id: String, at: Long) = write(ExclusionsViewModel.dontPlay(id, id, at, there(id), ProfileSql.FIRST))
 
     /** ListenDao.liftDontPlay: its two statements, in one transaction there. */
     private fun lift(id: String) {
@@ -76,7 +77,7 @@ class DontPlayBanSqlTest {
 
     @Test
     fun `Don't play set over Not this song keeps the ban, and lifted, the ban is back`() {
-        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_BAN, createdAt = 1_000L))
+        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_BAN, createdAt = 1_000L, profileId = 1L))
         dontPlay("af1", at = 2_000L)
         assertEquals(REASON_DONT_PLAY_BANNED, there("af1")?.reason)
         assertEquals("not played anywhere while it is set", listOf("af1"), dontPlaySongs())
@@ -89,7 +90,7 @@ class DontPlayBanSqlTest {
 
     @Test
     fun `Don't play on its own goes when lifted, and a ban beside it on another song stays`() {
-        write(RecommendationExclusion(kind = 1, targetId = "ro2", label = "Rosanna", reason = REASON_BAN, createdAt = 1_000L))
+        write(RecommendationExclusion(kind = 1, targetId = "ro2", label = "Rosanna", reason = REASON_BAN, createdAt = 1_000L, profileId = 1L))
         dontPlay("af1", at = 2_000L)
         assertEquals(REASON_DONT_PLAY, there("af1")?.reason)
         lift("af1")
@@ -102,13 +103,13 @@ class DontPlayBanSqlTest {
 
     @Test
     fun `a snooze is not made a ban, and Don't play twice keeps what it kept`() {
-        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_SNOOZE, createdAt = 1_000L, expiresAt = 9_000L))
+        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_SNOOZE, createdAt = 1_000L, expiresAt = 9_000L, profileId = 1L))
         dontPlay("af1", at = 2_000L)
         assertEquals(REASON_DONT_PLAY, there("af1")?.reason)
         lift("af1")
         assertNull(there("af1"))
 
-        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_BAN, createdAt = 3_000L))
+        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_BAN, createdAt = 3_000L, profileId = 1L))
         dontPlay("af1", at = 4_000L)
         dontPlay("af1", at = 5_000L)
         assertEquals(REASON_DONT_PLAY_BANNED, there("af1")?.reason)
@@ -123,7 +124,7 @@ class DontPlayBanSqlTest {
     fun `Dislike's read after the answer counts Don't play set over Not this song`() {
         // A Dislike on a song under Not this song writes Don't play set over the ban (6). It is still held, so the
         // Disliked word and the like taken back follow, and no like goes back to YouTube Music as if it were lifted.
-        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_BAN, createdAt = 1_000L))
+        write(RecommendationExclusion(kind = 1, targetId = "af1", label = "Africa", reason = REASON_BAN, createdAt = 1_000L, profileId = 1L))
         dontPlay("af1", at = 2_000L)
         assertEquals(REASON_DONT_PLAY_BANNED, there("af1")?.reason)
         assertTrue(isDontPlay("af1"))

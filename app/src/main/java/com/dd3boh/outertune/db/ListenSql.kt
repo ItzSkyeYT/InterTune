@@ -10,7 +10,9 @@ import com.dd3boh.outertune.constants.SignalKind
 
 /**
  * Reads of the listen log that decide what a play is, kept as constants so ListenDao and
- * ListenSqlTest run the same text, the way [StatsSql] is.
+ * ListenSqlTest run the same text, the way [StatsSql] is. Each reads the active profile's rows
+ * (my_listen and its kind, ProfileSql): a play resumes, and a session goes on, only from the same
+ * person's.
  */
 object ListenSql {
 
@@ -23,10 +25,10 @@ object ListenSql {
      * one behind a play that finished, is not where a new play picks up.
      */
     const val LAST_RESUMABLE = """
-        SELECT * FROM listen l
-        WHERE l.id = (SELECT MAX(id) FROM listen WHERE songId = :songId)
+        SELECT * FROM my_listen l
+        WHERE l.id = (SELECT MAX(id) FROM my_listen WHERE songId = :songId)
             AND l.endReason IN (4, 5, 6)
-            AND NOT EXISTS (SELECT 1 FROM listen c WHERE c.songId = l.songId AND c.continuesListenId = l.id)
+            AND NOT EXISTS (SELECT 1 FROM my_listen c WHERE c.songId = l.songId AND c.continuesListenId = l.id)
     """
 
     /**
@@ -38,7 +40,7 @@ object ListenSql {
     const val JUST_PLAYED = """
         SELECT DISTINCT s.id AS id, s.title AS title,
         (SELECT a.name FROM song_artist_map m JOIN artist a ON a.id = m.artistId WHERE m.songId = s.id ORDER BY m.position LIMIT 1) AS artist
-        FROM listen l JOIN song s ON s.id = l.songId
+        FROM my_listen l JOIN song s ON s.id = l.songId
         WHERE l.endReason != 5
           AND ((l.startedAt >= :dayAgo AND l.playedMs >= 30000 AND ((l.durationMs > 0 AND l.playedMs * 20 >= l.durationMs * 9) OR (l.durationMs <= 0 AND l.playedMs >= 120000)))
             OR l.sessionId = :sessionId)
@@ -47,11 +49,12 @@ object ListenSql {
     /**
      * Takes back the newest signal of :kind about :songId noted at :since or later: Undo of a song
      * taken out of the queue takes back the REMOVED_FROM_QUEUE noted for it. One row, the newest, so
-     * a second removal of the same song that is not undone keeps its own.
+     * a second removal of the same song that is not undone keeps its own. The active profile's, who
+     * undid it.
      */
     const val DROP_LAST_SIGNAL = """
         DELETE FROM listen_signal WHERE id = (
-            SELECT id FROM listen_signal WHERE songId = :songId AND kind = :kind AND at >= :since ORDER BY id DESC LIMIT 1
+            SELECT id FROM my_listen_signal WHERE songId = :songId AND kind = :kind AND at >= :since ORDER BY id DESC LIMIT 1
         )
     """
 
@@ -63,7 +66,7 @@ object ListenSql {
     /**
      * Adds [ms] to the time on screen of the card in [slot] of build [buildId] (a build has one impression a slot). By
      * the build and the slot rather than the impression's id, so time measured before the insert that names it has run
-     * still lands, on the same serial executor, after it.
+     * still lands, on the same serial executor, after it. By the build, whoever's it is: it was on screen.
      */
     const val ADD_VISIBLE_MS = "UPDATE impression SET visibleMs = visibleMs + :ms WHERE buildId = :buildId AND slot = :slot AND :ms > 0"
 
@@ -89,7 +92,10 @@ object ListenSql {
      */
     const val RECORDED_CAP = 50_000
 
-    /** The recorder's rows noted before :before (the index on `at` finds them). */
+    /**
+     * The recorder's rows noted before :before (the index on `at` finds them): the upkeep of the phone's storage, the
+     * same days and cap for every profile's rows together.
+     */
     const val TRIM_OLD_RECORDED = "DELETE FROM listen_signal WHERE kind IN ($RECORDED_KINDS) AND at < :before"
 
     /** The recorder's rows beyond the newest :cap of them, by id (ids only grow). With fewer, the inner select is empty. */

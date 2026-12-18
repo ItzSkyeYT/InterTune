@@ -22,5 +22,5 @@ data class PlayCountEntity(
     val month: Int = -1,
     val count: Int = -1,
     /** Whose plays these are (ProfileEntity). 1 on every row from before profiles (schema 31). */
-    @ColumnInfo(defaultValue = "1") val profileId: Long = 1,
+    @ColumnInfo(defaultValue = "1") val profileId: Long,
 )

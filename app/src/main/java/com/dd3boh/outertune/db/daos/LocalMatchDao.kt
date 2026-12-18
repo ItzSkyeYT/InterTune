@@ -89,12 +89,13 @@ data class LocalTwinRow(val songId: String, val youtubeId: String)
 object LocalMatchSql {
     /**
      * Every file the matcher may look for: a local song kept in the library, with a file, its tags, whether it is liked,
-     * when it came in, and when it was last heard for half a minute or more. The listen.songId index serves the last.
+     * when it came in, and when it was last heard for half a minute or more, by whoever is listening (my_listen). The
+     * listen.songId index serves the last.
      */
     const val FILES = """
         SELECT s.id AS id, s.title AS title, s.duration AS duration, s.localPath AS localPath, s.albumName AS album,
             s.liked AS liked, s.inLibrary AS addedAt,
-            (SELECT MAX(l.startedAt) FROM listen l WHERE l.songId = s.id AND l.playedMs >= 30000) AS heardAt
+            (SELECT MAX(l.startedAt) FROM my_listen l WHERE l.songId = s.id AND l.playedMs >= 30000) AS heardAt
         FROM song s
         WHERE s.isLocal = 1 AND s.inLibrary IS NOT NULL AND s.localPath IS NOT NULL
     """

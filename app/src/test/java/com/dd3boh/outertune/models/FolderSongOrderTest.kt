@@ -154,7 +154,7 @@ class FolderSongOrderTest {
             date = LocalDateTime.of(released, 1, 1, 0, 0),
         ),
         artists = listOf(ArtistEntity(id = "LA$artist", name = artist, isLocal = true)),
-        playCount = if (plays == 0) emptyList() else listOf(PlayCountEntity("LS$title", 2026, 11, plays)),
+        playCount = if (plays == 0) emptyList() else listOf(PlayCountEntity("LS$title", 2026, 11, plays, 1)),
     )
 
     // Every column runs in an order of its own: by title Afterglow, Cold, Harbor, Midnight, Zero;

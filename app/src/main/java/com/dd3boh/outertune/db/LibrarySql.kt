@@ -16,7 +16,7 @@ import com.dd3boh.outertune.constants.ArtistSortType
 object LibrarySql {
 
     /**
-     * Liked songs by play count, least played first.
+     * Liked songs by play count, least played first: the active profile's counts (my_play_count).
      *
      * liked is a non-null boolean, so the WHERE liked IS NOT NULL this had matched every row of
      * the song table: tens of thousands on a phone that has been used for a while, counted in the
@@ -24,7 +24,7 @@ object LibrarySql {
      */
     const val LIKED_SONGS_BY_PLAY_COUNT = """
         SELECT song.*, (SELECT SUM(playCount.count)
-            FROM playCount
+            FROM my_play_count playCount
             WHERE playCount.song = song.id) AS pc
         FROM song
         WHERE liked

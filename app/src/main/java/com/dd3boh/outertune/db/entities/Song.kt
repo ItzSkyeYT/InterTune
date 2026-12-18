@@ -49,8 +49,9 @@ data class Song @Ignore @JvmOverloads constructor(
     )
     val genre: List<GenreEntity>? = null,
 
+    // The active profile's counts alone (MyPlayCount, Unreleased.PROFILES): another person's plays never count here.
     @Relation(
-        entity = PlayCountEntity::class,
+        entity = MyPlayCount::class,
         entityColumn = "song",
         parentColumn = "id",
     )

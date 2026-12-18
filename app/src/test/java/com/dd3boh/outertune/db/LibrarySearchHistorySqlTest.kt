@@ -78,7 +78,7 @@ class LibrarySearchHistorySqlTest {
         val keep = daoFunction("keepLibrarySearch")
         assertTrue(keep, "@Transaction" in keep)
         val forget = keep.indexOf("forgetLibrarySearch(query)")
-        assertTrue(keep, forget >= 0 && forget < keep.indexOf("insert(LibrarySearchHistory(query = query))"))
+        assertTrue(keep, forget >= 0 && forget < keep.indexOf("insert(LibrarySearchHistory(query = query, profileId = activeProfileId()))"))
         assertTrue("@Query(SearchHistorySql.FORGET_LIBRARY_WORDS)\n    fun forgetLibrarySearch(query: String)" in dao)
         assertTrue("@Insert(onConflict = OnConflictStrategy.REPLACE)\n    fun insert(searchHistory: LibrarySearchHistory)" in dao)
         assertTrue("@Query(SearchHistorySql.LIBRARY_HISTORY)\n    fun librarySearchHistory(): Flow<List<LibrarySearchHistory>>" in dao)
@@ -90,8 +90,8 @@ class LibrarySearchHistorySqlTest {
         keep("library only")
         assertEquals(listOf("library only"), words(SearchHistorySql.LIBRARY_HISTORY))
         assertEquals(listOf("online only"), words("SELECT * FROM search_history WHERE `query` LIKE '' || '%' ORDER BY id DESC"))
-        // YouTube Music's search reads its own table only, as it always has.
-        assertTrue("@Query(\"SELECT * FROM search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC\")" in dao)
+        // YouTube Music's search reads its own table only, as it always has: the active profile's rows of it.
+        assertTrue("@Query(\"SELECT * FROM my_search_history WHERE `query` LIKE :query || '%' ORDER BY id DESC\")" in dao)
     }
 
     @Test

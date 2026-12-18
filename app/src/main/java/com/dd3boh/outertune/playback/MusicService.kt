@@ -1106,6 +1106,7 @@ class MusicService : MediaLibraryService(),
                             RecommendationExclusion(
                                 kind = ExclusionsViewModel.KIND_SONG, targetId = id, label = title,
                                 reason = ExclusionsViewModel.REASON_GONE, createdAt = at, expiresAt = at + ExclusionsViewModel.GONE_MS,
+                                profileId = activeProfileId(),
                             )
                         )
                     }
@@ -8334,14 +8335,15 @@ class MusicService : MediaLibraryService(),
         val historyPaused = dataStore.get(PauseListenHistoryKey, false) || info.roomOff
         database.transaction {
             runCatching {
-                val open = openListens().firstOrNull { it.id == openId } ?: return@transaction
+                // By its id, whoever's it is: a song playing when somebody switched profile stays with whoever started it.
+                val open = openListenRow(openId) ?: return@transaction
                 update(open.copy(
                     endedAt = endedAt, playedMs = playedMs, durationMs = durationMs, ratio = ratio,
                     endReason = endReason, counted = counted, endPositionMs = endPositionMs,
                 ))
                 if (counted && !historyPaused) {
-                    incrementPlayCount(songId)
-                    val eventId = insert(Event(songId = songId, timestamp = LocalDateTime.now(), playTime = playedMs))
+                    incrementPlayCount(songId, open.profileId)
+                    val eventId = insert(Event(songId = songId, timestamp = LocalDateTime.now(), playTime = playedMs, profileId = open.profileId))
                     if (eventId > 0L) setListenSource(openId, eventId)
                 }
             }.onFailure { Log.w(TAG, "Could not close a cast listen", it) }
@@ -8429,6 +8431,9 @@ class MusicService : MediaLibraryService(),
                         impressionId = info.tappedAt?.let { impressionIdByTap(it) },
                         tappedAt = info.tappedAt,
                         output = info.output,
+                        // Whoever is listening as it starts (Unreleased.PROFILES): the play stays theirs if somebody
+                        // switches while it plays.
+                        profileId = activeProfileId(),
                     )
                 )
                 info.rowId = rowId
@@ -8485,7 +8490,8 @@ class MusicService : MediaLibraryService(),
         val threshold = (dataStore.get(minPlaybackDurKey, 30).toFloat() / 100).coerceIn(0.01f, 0.99f)
         database.query {
             runCatching {
-                openListens().forEach { open ->
+                // Every profile's: whoever's play the app died in.
+                openListensOfEveryProfile().forEach { open ->
                     val durationMs = songDurationSec(open.songId)?.takeIf { it > 0 }?.times(1000L) ?: -1L
                     val ratio = if (durationMs > 0) open.playedMs.toFloat() / durationMs else -1f
                     update(open.copy(
@@ -8504,7 +8510,8 @@ class MusicService : MediaLibraryService(),
         val now = System.currentTimeMillis()
         val listenId = currentStart(mediaId)?.rowId?.takeIf { it > 0 }
         database.query {
-            runCatching { insertSignal(ListenSignal(listenId = listenId, songId = mediaId, kind = kind, positionMs = positionMs, value = value, at = now)) }
+            // The play's own profile's, the active one's when no row was written for it.
+            runCatching { insertSignal(ListenSignal(listenId = listenId, songId = mediaId, kind = kind, positionMs = positionMs, value = value, at = now, profileId = playProfile(listenId ?: 0L))) }
                 .onFailure { Log.w(TAG, "Could not record signal", it) }
         }
     }
@@ -8603,7 +8610,8 @@ class MusicService : MediaLibraryService(),
         if (openId > 0L) {
             database.transaction {
                 runCatching {
-                    val open = openListens().firstOrNull { it.id == openId } ?: return@transaction
+                    // By its id, whoever's it is: a song playing when somebody switched profile stays with whoever started it.
+                    val open = openListenRow(openId) ?: return@transaction
                     update(open.copy(
                         endedAt = endedAt, playedMs = heardMs, durationMs = durationMs,
                         ratio = ratio, endReason = endReason, counted = counted, endPositionMs = endPosition,
@@ -8640,6 +8648,7 @@ class MusicService : MediaLibraryService(),
                     learn = info?.learn ?: true,
                     // As read when the play opened, or now for a play that never did (0.13.5's recorder).
                     output = info?.takeIf { it.opened }?.output ?: OutputKind.of(SoundRoute.type(this@MusicService), inCar, false),
+                    profileId = activeProfileId(),
                 )
             )
             written.complete(rowId)
@@ -8765,9 +8774,11 @@ class MusicService : MediaLibraryService(),
                 database.query {
                     runCatching {
                         val liked = isLiked(mediaItem.mediaId)
-                        if (liked != null && (liked || playCountOf(mediaItem.mediaId) >= 3) && exclusion(1, mediaItem.mediaId) == null) {
+                        // The play's own profile's, whoever is listening now: its plays, its rest.
+                        val profile = playProfile(listenId)
+                        if (liked != null && (liked || playCountOf(mediaItem.mediaId, profile) >= 3) && exclusionOf(1, mediaItem.mediaId, profile) == null) {
                             val at = System.currentTimeMillis()
-                            insertExclusion(RecommendationExclusion(kind = 1, targetId = mediaItem.mediaId, label = title, reason = 3, createdAt = at, expiresAt = at + 7L * 86_400_000))
+                            insertExclusion(RecommendationExclusion(kind = 1, targetId = mediaItem.mediaId, label = title, reason = 3, createdAt = at, expiresAt = at + 7L * 86_400_000, profileId = profile))
                         }
                     }.onFailure { Log.w(TAG, "Could not rest a skipped song", it) }
                 }
@@ -8779,14 +8790,17 @@ class MusicService : MediaLibraryService(),
                 // One transaction: History lists an event no listen points at yet from the event
                 // itself, so between two separate writes the play was listed twice.
                 database.transaction {
-                    incrementPlayCount(mediaItem.mediaId)
+                    // The play's own profile's, whoever is listening now (Unreleased.PROFILES).
+                    val profile = playProfile(listenId)
+                    incrementPlayCount(mediaItem.mediaId, profile)
                     try {
                         val eventId = insert(
                             Event(
                                 songId = mediaItem.mediaId,
                                 // When the play ended, as its listen says: a late report is not when (PlayBook.endedAt).
                                 timestamp = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(endedAt), java.time.ZoneId.systemDefault()),
-                                playTime = heardMs
+                                playTime = heardMs,
+                                profileId = profile,
                             )
                         )
                         // The listen and the legacy event are one play; the link keeps the

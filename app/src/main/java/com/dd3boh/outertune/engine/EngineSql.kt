@@ -6,9 +6,15 @@
 
 package com.dd3boh.outertune.engine
 
+import com.dd3boh.outertune.db.ProfileSql
+
 /**
  * SQL the engine's loader runs, and the counts How it's doing and Your data show, kept here so the
  * JVM tests can run the same text over the exported schema.
+ *
+ * What the listener did is read through the active profile's views (my_listen and the others,
+ * ProfileSql): each profile's recommendations are made from its own plays, cards and bans alone.
+ * The songs, their artists and the related lists are the phone's, read as before.
  */
 object EngineSql {
     /**
@@ -81,8 +87,8 @@ object EngineSql {
             AND m.position = (SELECT MIN(m2.position) FROM song_artist_map m2 WHERE m2.songId = s.id)
         LEFT JOIN artist a ON a.id = m.artistId
         WHERE s.liked = 1
-            OR s.id IN (SELECT songId FROM listen)
-            OR s.id IN (SELECT targetId FROM recommendation_exclusion WHERE kind = 1)
+            OR s.id IN (SELECT songId FROM my_listen)
+            OR s.id IN (SELECT targetId FROM my_recommendation_exclusion WHERE kind = 1)
         GROUP BY s.id
     """
 
@@ -94,7 +100,7 @@ object EngineSql {
      * 52% of 230 of them did).
      */
     const val SEEN = """
-        SELECT songId, visibleAt FROM impression
+        SELECT songId, visibleAt FROM my_impression
         WHERE visibleAt >= :since AND visibleAt > 0
           AND (tappedAt IS NULL OR (outcome = 1 AND y < 0.1))
     """
@@ -109,9 +115,10 @@ object EngineSql {
     /**
      * Every table [KNOWN_SONGS] reads, which MusicDatabase watches to drop the heard set it keeps
      * between builds (KeptUntilChanged): a table added to the query goes here too
-     * (HeardKeptTest reads both).
+     * (HeardKeptTest reads both). A view is watched through its tables, the profile table among
+     * them, so a switch of profile drops the heard set as a new play does.
      */
-    val KNOWN_SONGS_TABLES = arrayOf("song", "song_artist_map", "artist", "listen", "event", "playlist_song_map")
+    val KNOWN_SONGS_TABLES = arrayOf("song", "song_artist_map", "artist", "my_listen", "my_event", "playlist_song_map")
 
     const val KNOWN_SONGS = """
         SELECT s.id, s.title, a.name AS artistName
@@ -124,8 +131,8 @@ object EngineSql {
             OR s.dateDownload IS NOT NULL
             OR s.isLocal = 1
             OR s.localPath IS NOT NULL
-            OR s.id IN (SELECT songId FROM listen)
-            OR s.id IN (SELECT songId FROM event)
+            OR s.id IN (SELECT songId FROM my_listen)
+            OR s.id IN (SELECT songId FROM my_event)
             OR s.id IN (SELECT songId FROM playlist_song_map)
         GROUP BY s.id
     """
@@ -141,7 +148,7 @@ object EngineSql {
      * have none of it, so (sources & 11) reads them as (sources & 3) did.
      */
     const val SOURCE_EVIDENCE = """
-        SELECT songId, team, lane, sources, visibleAt, outcome, y FROM impression
+        SELECT songId, team, lane, sources, visibleAt, outcome, y FROM my_impression
         WHERE team IN (1, 4) AND slot >= 0 AND lane IN (1, 4) AND (sources & 4) != 0 AND (sources & 11) IN (1, 2, 8)
           AND outcome IN (0, 1, 2, 3) AND visibleAt >= :since
     """
@@ -163,7 +170,7 @@ object EngineSql {
      */
     const val GRADED_BY_TEAM = """
         SELECT team AS team, outcome AS outcome, COUNT(*) AS n, SUM(CASE WHEN y >= 0.5 THEN 1 ELSE 0 END) AS wins
-        FROM impression WHERE gradedAt IS NOT NULL AND slot >= 0 GROUP BY team, outcome
+        FROM my_impression WHERE gradedAt IS NOT NULL AND slot >= 0 GROUP BY team, outcome
     """
 
     /**
@@ -188,7 +195,7 @@ object EngineSql {
             COUNT(CASE WHEN i.visibleAt < :mid AND b.lean = :lean AND i.y >= 0.5 THEN 1 END) AS earlierPlayed,
             COUNT(CASE WHEN i.visibleAt >= :mid THEN 1 END) AS recentAny,
             COUNT(CASE WHEN i.visibleAt < :mid THEN 1 END) AS earlierAny
-        FROM impression i JOIN row_build b ON b.id = i.buildId
+        FROM my_impression i JOIN my_row_build b ON b.id = i.buildId
         WHERE i.team = 1 AND i.slot >= 0 AND i.gradedAt IS NOT NULL AND i.outcome IN (1, 2, 3)
           AND i.visibleAt >= :from AND i.visibleAt < :to
     """
@@ -205,7 +212,7 @@ object EngineSql {
             COUNT(CASE WHEN gradedAt IS NULL THEN 1 END) AS waiting,
             COUNT(CASE WHEN gradedAt IS NOT NULL AND outcome NOT IN (1, 2, 3) THEN 1 END) AS leftOut,
             COUNT(CASE WHEN tappedAt IS NOT NULL THEN 1 END) AS tapped
-        FROM impression WHERE slot >= 0 GROUP BY team ORDER BY team
+        FROM my_impression WHERE slot >= 0 GROUP BY team ORDER BY team
     """
 
     /**
@@ -215,7 +222,7 @@ object EngineSql {
      */
     const val LISTENS_BY_END = """
         SELECT endReason AS code, (endReason = 1 AND ratio >= 0 AND ratio < 0.8) AS early, COUNT(*) AS n
-        FROM listen GROUP BY code, early
+        FROM my_listen GROUP BY code, early
     """
 
     /**
@@ -230,29 +237,30 @@ object EngineSql {
     const val STARTS_BY_ORIGIN = """
         SELECT origin AS code,
             COUNT(DISTINCT CASE WHEN runId != 0 THEN runId END) + COUNT(CASE WHEN runId = 0 AND autoplayDepth = 0 THEN 1 END) AS n
-        FROM listen GROUP BY origin
+        FROM my_listen GROUP BY origin
     """
 
     /** Everything applied so far, in the order it was applied: a rebuild replays exactly this. */
-    const val APPLIED_EXAMPLES = "SELECT * FROM impression WHERE appliedAt IS NOT NULL AND features IS NOT NULL AND u > 0 ORDER BY appliedAt, id"
+    const val APPLIED_EXAMPLES = "SELECT * FROM my_impression WHERE appliedAt IS NOT NULL AND features IS NOT NULL AND u > 0 ORDER BY appliedAt, id"
 
     /**
      * The cards among [APPLIED_EXAMPLES]: what Your data says it has learned from, and rebuilt from.
      * A pool pick is an example too, a song you played from the spare pool behind the row, but it
      * was never on screen, so it is not counted as a card, as nowhere on How it's doing counts it.
      */
-    const val APPLIED_CARDS = "SELECT COUNT(*) FROM impression WHERE appliedAt IS NOT NULL AND features IS NOT NULL AND u > 0 AND slot >= 0"
+    const val APPLIED_CARDS = "SELECT COUNT(*) FROM my_impression WHERE appliedAt IS NOT NULL AND features IS NOT NULL AND u > 0 AND slot >= 0"
 
     /*
      * Forget the last session, and forget today's listening: the listens stop teaching. Only rows
      * that still teach are changed, so the count Room hands back is what this tap forgot. Without
      * that, a second tap marked the same rows again and said it had forgotten them all over again.
-     * The two counts are what Your data asks about before it forgets, on the same rows.
+     * The two counts are what Your data asks about before it forgets, on the same rows. The active
+     * profile's: one person forgets their own listening.
      */
-    const val FORGET_SESSION = "UPDATE listen SET learn = 0 WHERE sessionId = :sessionId AND learn = 1"
-    const val FORGET_BETWEEN = "UPDATE listen SET learn = 0 WHERE startedAt >= :from AND startedAt < :to AND learn = 1"
-    const val FORGETTABLE_IN_SESSION = "SELECT COUNT(*) FROM listen WHERE sessionId = :sessionId AND learn = 1"
-    const val FORGETTABLE_BETWEEN = "SELECT COUNT(*) FROM listen WHERE startedAt >= :from AND startedAt < :to AND learn = 1"
+    const val FORGET_SESSION = "UPDATE listen SET learn = 0 WHERE sessionId = :sessionId AND learn = 1 AND profileId = ${ProfileSql.ACTIVE}"
+    const val FORGET_BETWEEN = "UPDATE listen SET learn = 0 WHERE startedAt >= :from AND startedAt < :to AND learn = 1 AND profileId = ${ProfileSql.ACTIVE}"
+    const val FORGETTABLE_IN_SESSION = "SELECT COUNT(*) FROM my_listen WHERE sessionId = :sessionId AND learn = 1"
+    const val FORGETTABLE_BETWEEN = "SELECT COUNT(*) FROM my_listen WHERE startedAt >= :from AND startedAt < :to AND learn = 1"
 
     /**
      * A listen's columns in the engine's shape, [ListenRow], in its order. Every query that reads
@@ -261,10 +269,10 @@ object EngineSql {
     const val LISTEN_COLUMNS = "songId, startedAt, endedAt, playedMs, durationMs, endReason, origin, autoplayDepth, sessionId, tzOffsetMin, learn, runId, queueId, impressionId, contextChip, id, continuesListenId"
 
     /** Every listen, in the engine's shape: what a build, the grading and the scoring of builds read. */
-    const val LISTENS = "SELECT $LISTEN_COLUMNS FROM listen"
+    const val LISTENS = "SELECT $LISTEN_COLUMNS FROM my_listen"
 
     /** The listens started after :since, in the engine's shape: what Playing now counts before following the session. */
-    const val LISTENS_SINCE = "SELECT $LISTEN_COLUMNS FROM listen WHERE startedAt > :since"
+    const val LISTENS_SINCE = "SELECT $LISTEN_COLUMNS FROM my_listen WHERE startedAt > :since"
 
     /*
      * What the adaptive queue's taste reads of the log, a little at a time (ListenLog): every row
@@ -273,8 +281,8 @@ object EngineSql {
      * [LISTEN_MARK] to tell whether any of the others changed or went. ListenLogTest runs these
      * over the exported schema.
      */
-    const val LISTENS_IN_ORDER = "SELECT $LISTEN_COLUMNS FROM listen ORDER BY id"
-    const val LISTENS_NEW_OR_OPEN = "SELECT $LISTEN_COLUMNS FROM listen WHERE id > :after OR id IN (:open) ORDER BY id"
+    const val LISTENS_IN_ORDER = "SELECT $LISTEN_COLUMNS FROM my_listen ORDER BY id"
+    const val LISTENS_NEW_OR_OPEN = "SELECT $LISTEN_COLUMNS FROM my_listen WHERE id > :after OR id IN (:open) ORDER BY id"
 
     /**
      * A summary of the rows with an id up to :upTo, those in :except left out, that changes when
@@ -295,7 +303,7 @@ object EngineSql {
                 + (sessionId % 65423) * 17 + (tzOffsetMin % 65413) * 19 + learn * 23 + (runId % 65393) * 29
                 + (queueId % 65381) * 31 + (COALESCE(impressionId, 0) % 65371) * 37 + contextChip * 41
                 + (COALESCE(continuesListenId, 0) % 65357) * 43)), 0) AS sumB
-        FROM listen WHERE id <= :upTo AND id NOT IN (:except)
+        FROM my_listen WHERE id <= :upTo AND id NOT IN (:except)
     """
 
     /**
@@ -303,8 +311,8 @@ object EngineSql {
      * is left out, as the engine's input leaves it out (EngineListens.forBuild), so the two can be
      * compared.
      */
-    const val LATEST_LISTEN_START = "SELECT MAX(startedAt) FROM listen WHERE endReason != 5"
+    const val LATEST_LISTEN_START = "SELECT MAX(startedAt) FROM my_listen WHERE endReason != 5"
 
     /** The lean each build followed and what its lead lane weighs, for grading the build's impressions. */
-    const val BUILD_LEANS = "SELECT id, leanApplied, leadWeight FROM row_build WHERE id IN (:ids)"
+    const val BUILD_LEANS = "SELECT id, leanApplied, leadWeight FROM my_row_build WHERE id IN (:ids)"
 }

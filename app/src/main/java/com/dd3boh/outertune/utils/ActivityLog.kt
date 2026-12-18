@@ -57,8 +57,11 @@ object ActivityLog {
         val at = System.currentTimeMillis()
         val together = songIds.size.toFloat()
         database.transaction {
-            runCatching { songIds.forEach { insertSignal(ListenSignal(listenId = null, songId = it, kind = kind, value = together, at = at)) } }
-                .onFailure { Log.w("ActivityLog", "Could not record activity", it) }
+            runCatching {
+                // The active profile's, who put them in (Unreleased.PROFILES).
+                val profileId = activeProfileId()
+                songIds.forEach { insertSignal(ListenSignal(listenId = null, songId = it, kind = kind, value = together, at = at, profileId = profileId)) }
+            }.onFailure { Log.w("ActivityLog", "Could not record activity", it) }
         }
     }
 

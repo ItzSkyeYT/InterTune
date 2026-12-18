@@ -54,8 +54,9 @@ class HomePipelineWiringTest {
         assertTrue("homeAsk(Trigger.chip(null))" in chip && "homeAsk(Trigger.chip(chip.endpoint?.params))" in chip)
         assertTrue("homeAsk(Trigger.change(fresh = force))" in body("fun refresh("))
         assertTrue("homeMore(continuation, nextSections)" in body("fun loadMoreYouTubeItems("))
-        // Another account, source, language or country, or the app's own language: a new runner with its own kept copies.
-        assertEquals(2, Regex("""if \(Unreleased\.HOME_PIPELINE\) restartHome\(\) else refresh\(force = true\)""").findAll(model).count())
+        // Another account, source, language or country, the app's own language, or another profile listening
+        // (Unreleased.PROFILES): a new runner with its own kept copies.
+        assertEquals(3, Regex("""if \(Unreleased\.HOME_PIPELINE\) restartHome\(\) else refresh\(force = true\)""").findAll(model).count())
         // The engine's graph (where similar songs come from, a service caught up), the lean, Discover's switch and picks.
         assertEquals(2, Regex("""forcedLoad\(Trigger\.Topic\.GRAPH\)""").findAll(model).count())
         assertTrue("lastEngineBuildAt = 0L; forcedLoad(Trigger.Topic.ENGINE) }" in model)
