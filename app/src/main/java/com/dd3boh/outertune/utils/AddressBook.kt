@@ -78,6 +78,8 @@ data class Addresses(
     val nostr: List<String>,
     /** The project's Nostr key, 64 hex characters, or empty: no key, no Nostr. */
     val nostrKey: String,
+    /** What leaves the phone, where it goes and when: the privacy page (18 Dec 2026), ending with a slash. */
+    val privacy: String = "https://intertune.app/privacy/",
 )
 
 /**
@@ -164,6 +166,7 @@ object AddressBook {
         room = ROOM,
         nostr = relays,
         nostrKey = NOSTR_KEY,
+        privacy = "$SITE/privacy/",
     )
 
     /** addresses.json in the folder of a news file (…/polls.json), or null for an address that is not one. */
@@ -217,6 +220,7 @@ object AddressBook {
             room = o.single("room", defaults.room, ::folder),
             nostr = o.list("nostr", defaults.nostr, ::relay, MOST_RELAYS, mayBeEmpty = true),
             nostrKey = o.single("nostrKey", defaults.nostrKey, ::nostrKey),
+            privacy = o.single("privacy", defaults.privacy, ::folder),
         )
     }
 

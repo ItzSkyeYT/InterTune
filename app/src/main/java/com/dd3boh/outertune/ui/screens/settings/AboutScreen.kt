@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Help
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Code
@@ -244,6 +245,16 @@ fun AboutScreen(
                         navController.toSettings("settings/about/oss_licenses")
                     }
                 )
+                // What leaves the phone (his ask of 18 Dec 2026): InterTune's own page, so not in a fork's build.
+                if (BuiltInKeys.official) {
+                    PreferenceEntry(
+                        modifier = Modifier.settingRow(R.string.privacy),
+                        title = { Text(stringResource(R.string.privacy)) },
+                        description = stringResource(R.string.privacy_page_title),
+                        icon = { Icon(Icons.Rounded.Policy, null) },
+                        onClick = { uriHandler.openUri(Links.PRIVACY) },
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
 

@@ -80,6 +80,7 @@ class AddressBookTest {
         assertEquals("https://intertune.app/wiki/", today.wiki)
         assertEquals("https://intertune.app/s/", today.share)
         assertEquals("https://intertune.app/together/", today.room)
+        assertEquals("https://intertune.app/privacy/", today.privacy)
         assertEquals("https://hosted.weblate.org/engage/intertune/", today.translate)
         assertEquals("intertune.dev@gmail.com", today.mail)
         assertEquals(listOf(NamedAddress("Discord", "https://discord.gg/68jmqhMjXk"), NamedAddress("Instagram", "https://www.instagram.com/intertune.official/")), today.community)
@@ -124,6 +125,16 @@ class AddressBookTest {
         assertEquals(listOf("https://intertune.app/together/"), RoomCode.WEB_LINKS)
         assertEquals(listOf("https://intertune.app/s/"), AddressBook.sharePages)
         assertTrue(AddressBook.onGitHub(current.code))
+        // The privacy page (About, Privacy and history) and the AI filter's list as the released code has it (AI music).
+        assertEquals("https://intertune.app/privacy/", Links.PRIVACY)
+        assertEquals("https://github.com/ItzSkyeYT/InterTune/blob/visionos-fix/app/src/main/assets/ai_artists.txt", Links.AI_ARTISTS)
+    }
+
+    @Test
+    fun `a book can move the privacy page, and a page that is not https keeps today's`() {
+        val today = AddressBook.builtIn(emptyList(), emptyList(), "", TogetherSession.PUBLIC_RELAYS)
+        assertEquals("https://intertune.org/privacy/", AddressBook.read("""{"privacy":"https://intertune.org/privacy"}""", today).privacy)
+        assertEquals(today.privacy, AddressBook.read("""{"privacy":"http://intertune.org/privacy/"}""", today).privacy)
     }
 
     // ---- reading a book ------------------------------------------------------------------------------------------

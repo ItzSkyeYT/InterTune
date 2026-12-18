@@ -107,6 +107,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.hide_explicit, words = listOf(R.string.search_words_explicit)),
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.hide_video_songs, R.string.hide_video_songs_description),
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.ai_filter, words = listOf(R.string.ai_filter_recommendations, R.string.ai_filter_everywhere), there = Unreleased.AI_FILTER),
+    SettingEntry(Tour.ROUTE_LIBRARY, R.string.ai_filter_see_list, under = R.string.ai_filter, there = Unreleased.AI_FILTER),
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.blocked_artists, words = listOf(R.string.search_words_blocked_artists), there = Unreleased.ARTIST_BLOCK),
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.app_language, words = listOf(R.string.search_words_language)),
     SettingEntry(Tour.ROUTE_LIBRARY, R.string.youtube_language, words = listOf(R.string.search_words_language)),
@@ -275,6 +276,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_BACKUP, R.string.import_library_title, R.string.import_library_entry, words = listOf(R.string.search_words_import)),
 
     // Privacy and history
+    SettingEntry(Tour.ROUTE_PRIVACY, R.string.privacy_page_title, R.string.privacy_page_description, words = listOf(R.string.search_words_privacy)),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.pause_listen_history, words = listOf(R.string.search_words_privacy)),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.pause_remote_listen_history),
     SettingEntry(Tour.ROUTE_PRIVACY, R.string.min_playback_duration),
@@ -332,6 +334,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // About
     SettingEntry(Tour.ROUTE_ABOUT, R.string.attribution_title),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.oss_licenses_title, words = listOf(R.string.search_words_licenses)),
+    SettingEntry(Tour.ROUTE_ABOUT, R.string.privacy, R.string.privacy_page_title),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.walkthrough_start, words = listOf(R.string.search_words_tutorial)),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.welcome_back_entry, words = listOf(R.string.search_words_whats_new)),
     SettingEntry(Tour.ROUTE_ABOUT, R.string.tour_closer_entry, words = listOf(R.string.search_words_tutorial)),

@@ -29,6 +29,15 @@ object Links {
     /** Weblate's page for newcomers to the project: pick a language and start. */
     val TRANSLATE: String get() = AddressBook.current.translate
 
+    /** What leaves the phone, where and when: intertune.app/privacy/ (18 Dec 2026). */
+    val PRIVACY: String get() = AddressBook.current.privacy
+
+    /**
+     * The AI filter's hand-made list, as the released code has it (AiArtistList.ASSET on visionos-fix), so
+     * anyone can read what the filter goes by. A GitHub address: shown only while the code is there.
+     */
+    val AI_ARTISTS: String get() = "$REPO/blob/visionos-fix/app/src/main/assets/${com.dd3boh.outertune.models.AiArtistList.ASSET}"
+
     /** The project's own address, for whatever is not a bug or a translation. */
     val EMAIL: String get() = AddressBook.current.mail
 

@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.ui.platform.LocalUriHandler
+import com.dd3boh.outertune.constants.Links
+import com.dd3boh.outertune.utils.BuiltInKeys
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -83,6 +87,24 @@ fun PrivacySettings(
         columnModifier = Modifier
             .padding(horizontal = 16.dp)
     ) {
+        // Everything the app sends, where and when, on one page of InterTune's site (his yes of 18 Dec
+        // 2026), above the switches it explains. InterTune's own page, so not in a fork's build (FORKS.md).
+        if (BuiltInKeys.official) {
+            val uriHandler = LocalUriHandler.current
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PreferenceEntry(
+                    modifier = Modifier.settingRow(R.string.privacy_page_title),
+                    title = { Text(stringResource(R.string.privacy_page_title)) },
+                    description = stringResource(R.string.privacy_page_description),
+                    icon = { Icon(Icons.Rounded.Policy, null) },
+                    onClick = { uriHandler.openUri(Links.PRIVACY) },
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
         PreferenceGroupTitle(
             title = stringResource(R.string.grp_listen_history)
         )

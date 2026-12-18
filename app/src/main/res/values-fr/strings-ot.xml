@@ -2012,6 +2012,9 @@
     <string name="ai_filter_recommendations">Masquer des recommandations</string>
     <string name="ai_filter_everywhere">Bloquer partout</string>
     <string name="ai_filter_note">S\'appuie sur une liste d\'artistes IA faite à la main : la liste de blocage YouTube de CevvalKoala et quelques artistes IA connus. Elle peut se tromper : appuyez longuement sur un artiste pour le marquer IA ou non.</string>
+    <string name="ai_filter_see_list">Voir la liste</string>
+    <string name="privacy_page_title">Ce qui sort de votre téléphone</string>
+    <string name="privacy_page_description">Tout ce qu\'InterTune envoie, et quand.</string>
     <string name="ai_filter_explain">« Masquer des recommandations » écarte les titres IA de l\'accueil, des radios et de la lecture automatique. « Bloquer partout » les masque aussi dans la recherche et les passe dans la file. Les titres de votre bibliothèque et vos propres playlists ne sont jamais touchés.</string>
     <string name="ai_filter_mark_ai">Marquer comme IA</string>
     <string name="ai_filter_not_ai">Pas de l\'IA</string>

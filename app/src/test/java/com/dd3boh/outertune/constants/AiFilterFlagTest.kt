@@ -112,7 +112,8 @@ class AiFilterFlagTest {
     @Test
     fun `its texts have their French, and go to translators all together or not at all`() {
         val en = texts(english)
-        assertEquals("the filter's texts could not all be found", 11, en.size)
+        // 12 since See the list (18 Dec 2026), the row that opens the list itself.
+        assertEquals("the filter's texts could not all be found", 12, en.size)
         assertEquals(en.keys, texts(french).keys)
         // Held until the words have a yes (translatable="false"), then opened in one go.
         val held = en.keys.filter { name -> "translatable=\"false\"" in Regex("""<(string|plurals) name="$name"[^>]*>""").find(english)!!.value }

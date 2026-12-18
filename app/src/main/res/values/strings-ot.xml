@@ -2225,6 +2225,9 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="ai_filter_recommendations" translatable="false">Hide from recommendations</string>
     <string name="ai_filter_everywhere" translatable="false">Block everywhere</string>
     <string name="ai_filter_note" translatable="false">Uses a hand-made list of AI artists: CevvalKoala\'s YouTube blocklist and a few known AI acts. It can be wrong, so long-press an artist to mark it AI or not.</string>
+    <string name="ai_filter_see_list" translatable="false">See the list</string>
+    <string name="privacy_page_title" translatable="false">What leaves your phone</string>
+    <string name="privacy_page_description" translatable="false">Everything InterTune sends, and when.</string>
     <string name="ai_filter_explain" translatable="false">\"Hide from recommendations\" keeps AI songs off Home, radios and autoplay. \"Block everywhere\" also hides them in search and skips them in the queue. Songs in your library and your own playlists are never touched.</string>
     <string name="ai_filter_mark_ai" translatable="false">Mark as AI</string>
     <string name="ai_filter_not_ai" translatable="false">Not AI</string>
