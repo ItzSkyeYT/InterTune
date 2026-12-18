@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
+import com.dd3boh.outertune.constants.AccountChannelsKey
 import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.constants.AccountNameKey
 import com.dd3boh.outertune.constants.DataSyncIdKey
@@ -50,7 +51,7 @@ object SignIns {
      * Last.fm's session, ListenBrainz's token. One account's name is never kept with another's key.
      */
     val SERVICES: List<List<Preferences.Key<String>>> = listOf(
-        listOf(InnerTubeCookieKey, DataSyncIdKey, AccountNameKey, AccountEmailKey, AccountChannelHandleKey),
+        listOf(InnerTubeCookieKey, DataSyncIdKey, AccountNameKey, AccountEmailKey, AccountChannelHandleKey, AccountChannelsKey),
         listOf(LastFmSessionKey, LastFmUsernameKey),
         listOf(ListenBrainzTokenKey, ListenBrainzUserKey),
     )

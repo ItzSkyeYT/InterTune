@@ -816,6 +816,13 @@ val AccountEmailKey = stringPreferencesKey("accountEmail")
 val AccountChannelHandleKey = stringPreferencesKey("accountChannelHandle")
 
 /**
+ * The YouTube channels of the signed-in account as YouTube last listed them, its own and its Brand Accounts', with
+ * their names and pictures: the row that picks one, and its picture, are there at once (AccountChannels). Asked again
+ * at each sign-in and each time Account settings opens; gone with the account.
+ */
+val AccountChannelsKey = stringPreferencesKey("accountChannels")
+
+/**
  * Set once the account picker that Login opens by itself has been dismissed, or has come back
  * without an account. Login then opens Google's page straight away, as it did before the picker,
  * and the picker opens only from Pick one. Picking an account clears it. See LoginScreen.

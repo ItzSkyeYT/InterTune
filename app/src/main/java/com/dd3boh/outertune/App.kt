@@ -57,6 +57,7 @@ import coil3.request.allowHardware
 import coil3.request.transitionFactory
 import com.dd3boh.outertune.constants.AiLabelledSongsKey
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
+import com.dd3boh.outertune.constants.AccountChannelsKey
 import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.constants.AccountNameKey
 import com.dd3boh.outertune.constants.DataSyncIdKey
@@ -477,6 +478,7 @@ class App : Application(), SingletonImageLoader.Factory {
                     settings.remove(AccountNameKey)
                     settings.remove(AccountEmailKey)
                     settings.remove(AccountChannelHandleKey)
+                    settings.remove(AccountChannelsKey)
                     // The last sync times belong to the account that is going. Left behind,
                     // they held the next account's first sync back behind the old one's
                     // cooldowns, up to half an hour.

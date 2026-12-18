@@ -17,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,11 +28,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.dd3boh.outertune.App.Companion.forgetAccount
+import com.dd3boh.outertune.LocalAppScope
+import com.dd3boh.outertune.LocalSyncUtils
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
+import com.dd3boh.outertune.constants.AccountChannelsKey
 import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.constants.AccountNameKey
 import com.dd3boh.outertune.constants.DataSyncIdKey
@@ -41,11 +46,18 @@ import com.dd3boh.outertune.constants.UseLoginForBrowse
 import com.dd3boh.outertune.constants.VisitorDataKey
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.SwitchPreference
+import com.dd3boh.outertune.ui.dialog.ChannelDialog
+import com.dd3boh.outertune.ui.dialog.ChannelPicture
 import com.dd3boh.outertune.ui.dialog.InfoLabel
 import com.dd3boh.outertune.ui.dialog.TextFieldDialog
+import com.dd3boh.outertune.utils.AccountChannels
+import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.rememberPreference
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.utils.parseCookieString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.settings.settingRow
 import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
@@ -67,6 +79,19 @@ fun ColumnScope.AccountFrag(navController: NavController) {
     // The note under these rows says what signing in can cost. Whoever signs in from here has had
     // it before them, so the dialog that says it to people signed in earlier is not owed to them.
     val (_, setAccountNoticeSeen) = rememberPreference(AccountNoticeSeenKey, defaultValue = false)
+
+    // The account's YouTube channels, its own and its Brand Accounts', and the one the app uses
+    // (AccountChannels). Kept, so the row is there at once, and asked again each time this page
+    // opens signed in: a channel made or left since, and an account signed in before the app asked.
+    val channelsKept by rememberPreference(AccountChannelsKey, "")
+    val channels = remember(channelsKept) { AccountChannels.decode(channelsKept) }
+    val channelInUse = remember(channels, dataSyncId) { AccountChannels.inUse(channels, dataSyncId) }
+    var showChannels by remember { mutableStateOf(false) }
+    val appScope = LocalAppScope.current
+    val syncUtils = LocalSyncUtils.current
+    LaunchedEffect(innerTubeCookie) {
+        if (isLoggedIn) withContext(Dispatchers.IO) { AccountChannels.refresh(context.dataStore) }
+    }
 
     // temp vars
     var showToken: Boolean by remember {
@@ -92,6 +117,17 @@ fun ColumnScope.AccountFrag(navController: NavController) {
     // The row used to snap in and out on login and logout.
     AnimatedVisibility(isLoggedIn) {
         Column {
+            // Which channel of the account the app uses, where there is more than one. It comes in,
+            // rather than snapping, when the list asked for as the page opens brings a second one.
+            AnimatedVisibility(AccountChannels.choice(channels)) {
+                PreferenceEntry(
+                    modifier = Modifier.settingRow(R.string.youtube_channel),
+                    title = { Text(stringResource(R.string.youtube_channel)) },
+                    description = channelInUse?.name,
+                    icon = { ChannelPicture(url = channelInUse?.thumbnailUrl, size = 24.dp) },
+                    onClick = { showChannels = true },
+                )
+            }
             PreferenceEntry(
                 modifier = Modifier.settingRow(R.string.action_logout),
                 title = { Text(stringResource(R.string.action_logout)) },
@@ -136,6 +172,24 @@ fun ColumnScope.AccountFrag(navController: NavController) {
      * ---------------------------
      */
 
+    // Another channel picked: every request is its from now on, Home and the account's page load
+    // again as it (AccountChannels.use), and its library comes in an automatic sync started now.
+    if (showChannels) {
+        ChannelDialog(
+            channels = channels,
+            selected = channelInUse,
+            onPick = { channel ->
+                showChannels = false
+                if (AccountChannels.idOf(dataSyncId) != channel.id) {
+                    appScope.launch {
+                        AccountChannels.use(context.dataStore, channel)
+                        syncUtils.startAutoSync()
+                    }
+                }
+            },
+            onDismiss = { showChannels = false },
+        )
+    }
 
     if (showTokenEditor) {
         val text =

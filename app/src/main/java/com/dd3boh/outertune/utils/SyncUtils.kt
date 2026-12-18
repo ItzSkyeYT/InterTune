@@ -153,6 +153,15 @@ class SyncUtils @Inject constructor(
         tryAutoSync(true)
     }
 
+    /**
+     * An automatic sync started now on this class's own scope, for an account that has just changed: another YouTube
+     * channel picked in Account settings (AccountChannels), whose library is wanted without waiting for the next start.
+     * It holds to what every automatic sync holds to (the switch, Battery use), and leaving the screen does not stop it.
+     */
+    fun startAutoSync() {
+        scope.launch { tryAutoSync() }
+    }
+
     private suspend fun autoSync(bypassCd: Boolean): SyncResult {
         if (bypassCd) {
             if (!context.isUserLoggedIn()) return SyncResult.NOTHING
@@ -301,6 +310,9 @@ class SyncUtils @Inject constructor(
 
         try {
             Log.d(TAG, "Liked songs synchronization started")
+            // The account LM is read as. Another channel picked while it is read (AccountChannels) leaves it partly the
+            // channel before's: then nothing is unliked and nothing is remembered as the new channel's (below).
+            val readAs = LikedSync.accountKey(context.dataStore[DataSyncIdKey], context.dataStore[AccountEmailKey])
 
             // Get remote and local liked songs
             YouTube.playlist("LM").onSuccess { page ->
@@ -343,7 +355,7 @@ class SyncUtils @Inject constructor(
                 // unliked, and used to be unliked anyway, all of it on a first sign-in.
                 val accountKey = LikedSync.accountKey(
                     context.dataStore[DataSyncIdKey], context.dataStore[AccountEmailKey]
-                )
+                ).takeIf { it == readAs }
                 val snapshots = LikedSnapshotStore(File(context.filesDir, LIKED_SNAPSHOT_DIR))
                 val snapshot = accountKey?.let { snapshots.read(it) }
                 val localLikes = database.likedSongsByNameAsc().first().filterNot { it.song.isLocal }

@@ -3033,10 +3033,13 @@ class HomeViewModel @Inject constructor(
             context.dataStore.data
                 .map {
                     // The language and the country YouTube answers in too: the feed and Explore on
-                    // screen are in the old one until they are asked for again.
+                    // screen are in the old one until they are asked for again. And the channel of
+                    // the account, another one picked in Account settings (AccountChannels): the
+                    // feed is that channel's.
                     listOf(
                         it[InnerTubeCookieKey].orEmpty(), it[QuickPicksSourceKey].orEmpty(),
                         it[ContentLanguageKey].orEmpty(), it[ContentCountryKey].orEmpty(),
+                        it[DataSyncIdKey].orEmpty(),
                     )
                 }
                 .distinctUntilChanged()

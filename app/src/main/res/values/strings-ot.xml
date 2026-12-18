@@ -2374,6 +2374,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Words that also find a setting in that search, never shown: what people may type for it that its name and line do not say. Comma separated, any order. -->
     <string name="search_words_login">sign in, account, Google, YouTube</string>
     <string name="search_words_logout">sign out, account</string>
+    <string name="search_words_youtube_channel">brand account, channel, switch account, profile</string>
     <string name="search_words_token">token, cookie, advanced login</string>
     <string name="search_words_lastfm">lastfm, scrobble, scrobbling</string>
     <string name="search_words_ytm_sync">YouTube Music, playlists, likes, library</string>
@@ -3827,4 +3828,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="link_other_not_found" translatable="false">Couldn\'t find this song on YouTube Music.</string>
     <string name="link_other_unreadable" translatable="false">This link doesn\'t say which song it is.</string>
     <string name="link_other_which" translatable="false">Which one is it?</string>
+    <!-- The account's YouTube channels, its own and its Brand Accounts' (AccountChannels): the row in Account settings and the question at sign-in, held from translators until 0.14 is released. Its search words (search_words_youtube_channel) are with the others, open to them as every search word is (SettingsSearchTest). -->
+    <string name="youtube_channel" translatable="false">YouTube channel</string>
+    <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses. Your library, likes and history come from it.</string>
 </resources>

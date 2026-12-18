@@ -2,6 +2,7 @@ package com.dd3boh.outertune.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dd3boh.outertune.utils.AccountChannels
 import com.dd3boh.outertune.utils.WhyStopped
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.reportException
@@ -34,6 +35,8 @@ class AccountViewModel @Inject constructor() : ViewModel() {
         load()
         // Another language for YouTube (the app's, or the YouTube Music rows): the page loads again in it.
         viewModelScope.launch { ContentLocale.changes.collect { load() } }
+        // Another channel of the account, picked in Account settings, which this page's gear leads to: its library.
+        viewModelScope.launch { AccountChannels.changes.collect { load() } }
     }
 
     /** Asks again once the three requests are done: the page's Retry. */

@@ -81,6 +81,7 @@ internal fun settingsPlace(route: String): Pair<SettingsCategory?, Int?> {
 val SETTINGS_INDEX: List<SettingEntry> = listOf(
     // Account and sync
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.login, words = listOf(R.string.search_words_login)),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.youtube_channel, under = R.string.login, words = listOf(R.string.search_words_youtube_channel)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.action_logout, under = R.string.login, words = listOf(R.string.search_words_logout)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.token_hidden, words = listOf(R.string.search_words_token)),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.use_login_for_browse, R.string.use_login_for_browse_desc),

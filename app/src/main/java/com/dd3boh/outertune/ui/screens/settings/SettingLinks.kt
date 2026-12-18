@@ -63,6 +63,7 @@ object SettingLinks {
      */
     val IDS: Map<Int, String> = mapOf(
         R.string.login to "login",
+        R.string.youtube_channel to "youtube-channel",
         R.string.action_logout to "log-out",
         R.string.token_hidden to "token",
         R.string.use_login_for_browse to "login-for-browsing",
