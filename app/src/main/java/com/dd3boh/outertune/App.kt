@@ -23,6 +23,7 @@ import com.dd3boh.outertune.models.DontPlay
 import com.dd3boh.outertune.models.AiArtistList
 import com.dd3boh.outertune.models.AiFilter
 import com.dd3boh.outertune.models.AiFilterMode
+import com.dd3boh.outertune.models.AiLabels
 import androidx.glance.appwidget.updateAll
 import com.dd3boh.outertune.widget.MusicWidget
 import com.dd3boh.outertune.widget.RecognitionWidgetReceiver
@@ -54,6 +55,7 @@ import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.transitionFactory
+import com.dd3boh.outertune.constants.AiLabelledSongsKey
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
 import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.constants.AccountNameKey
@@ -324,12 +326,20 @@ class App : Application(), SingletonImageLoader.Factory {
                     }
                 }
                 val database by lazy { EntryPointAccessors.fromApplication(this@App, WidgetEntryPoint::class.java).database() }
+                // YouTube's own label on AI-made songs, asked about in the background only while the filter is on (AiLabels).
+                AiFilter.onSeen = AiLabels::ask
+                val labelsStarted = java.util.concurrent.atomic.AtomicBoolean(false)
                 dataStore.data
                     .map { if (AiFilter.modeOf(it) == AiFilterMode.OFF) AiFilter() else AiFilter.of(it, list.ids, emptySet()) }
                     .distinctUntilChanged()
                     .flatMapLatest { filter ->
+                        if (!filter.isOff && labelsStarted.compareAndSet(false, true)) {
+                            AiLabels.start(this, dataStore[AiLabelledSongsKey].orEmpty()) { kept ->
+                                launch { dataStore.edit { it[AiLabelledSongsKey] = kept } }
+                            }
+                        }
                         if (filter.isOff) flowOf(filter)
-                        else database.chosenSongIds().map { filter.copy(chosenSongs = it.toHashSet()) }
+                        else combine(database.chosenSongIds(), AiLabels.labelled) { chosen, labelled -> filter.copy(chosenSongs = chosen.toHashSet(), labelled = labelled) }
                             // Not knowing what the listener chose, it hides nothing rather than risk their songs.
                             .catch { e ->
                                 Log.w(TAG, "AI filter: could not read the songs the listener chose, so it hides nothing", e)

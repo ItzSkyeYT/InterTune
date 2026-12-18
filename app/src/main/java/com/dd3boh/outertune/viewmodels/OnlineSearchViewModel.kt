@@ -107,7 +107,7 @@ class OnlineSearchViewModel @Inject constructor(
         }
         // An artist marked from its menu here, or the setting changed, shows at once.
         viewModelScope.launch {
-            AiFilter.changes.map { Triple(it.mode, it.markedAi, it.notAi) }.distinctUntilChanged().drop(1).collect { showAll() }
+            AiFilter.changes.map { listOf(it.mode, it.markedAi, it.notAi, it.labelled) }.distinctUntilChanged().drop(1).collect { showAll() }
         }
         // Another language for YouTube (the app's, or the YouTube Music rows): the results are asked
         // again in it, and replace the ones shown only once they come (askAgain).

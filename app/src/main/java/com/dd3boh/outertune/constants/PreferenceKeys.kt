@@ -201,6 +201,8 @@ val PersistentQueueKey = booleanPreferencesKey("persistentQueue")
  * naming a queue that is gone, the last queue is taken, as it always was.
  */
 val PlayingQueueKey = longPreferencesKey("playingQueue")
+/** The songs YouTube labels as AI-made, kept between starts (AiLabels): asked only while the AI filter is on. */
+val AiLabelledSongsKey = stringSetPreferencesKey("aiLabelledSongs")
 
 /**
  * The ids of the queues kept to songs never heard, a Discover pick's (playback/NeverHeardQueue.kt),

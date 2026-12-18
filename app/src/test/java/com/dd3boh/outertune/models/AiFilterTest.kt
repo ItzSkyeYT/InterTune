@@ -291,4 +291,35 @@ class AiFilterTest {
         assertEquals(AiFilterMode.OFF, AiFilter.modeOf(preferencesOf(AiFilterKey to "SOMETIMES"), enabled = true))
         assertEquals(AiFilterMode.RECOMMENDATIONS, AiFilter.modeOf(preferencesOf(AiFilterKey to "RECOMMENDATIONS"), enabled = true))
     }
+
+    @Test
+    fun `a song YouTube labels as AI is hidden as a listed artist's is, unless chosen or its artist marked Not AI`() {
+        val labelled = recommendations.copy(labelled = setOf("aiSong"))
+        assertTrue(labelled.hidesInRecommendations(song("aiSong", human)))
+        assertEquals(listOf(song("plain", human)), labelled.recommendations(listOf(song("aiSong", human), song("plain", human))))
+        assertTrue(labelled.isAi(media("aiSong", human)))
+        assertTrue(labelled.isAi(stored("aiSong", human)))
+        assertFalse("chosen: in the library", labelled.isAi(media("aiSong", human, inLibrary = true)))
+        assertFalse("chosen: in a playlist they made", labelled.copy(chosenSongs = setOf("aiSong")).isAi(song("aiSong", human)))
+        assertFalse("its artist marked Not AI", labelled.copy(notAi = setOf(human)).isAi(song("aiSong", human)))
+        assertFalse("a file of their own", labelled.isAi(media("aiSong", human, isLocal = true)))
+        assertFalse("off hides nothing", AiFilter(labelled = setOf("aiSong")).hidesInRecommendations(song("aiSong", human)))
+    }
+
+    @Test
+    fun `the songs the filter looks at go to be asked about, only while it is on, never a file of the listener's`() {
+        val seen = mutableListOf<String>()
+        AiFilter.onSeen = { seen += it }
+        try {
+            AiFilter().recommendations(listOf(song("a", human)))
+            assertTrue("off asks nothing", seen.isEmpty())
+            recommendations.recommendations(listOf(song("a", human), album("al", human)))
+            recommendations.recommendedMedia(listOf(media("b", human), media("c", human, isLocal = true)))
+            everywhere.search(listOf(song("d", human)))
+            everywhere.skips(media("e", human))
+            assertEquals(listOf("a", "b", "d", "e"), seen)
+        } finally {
+            AiFilter.onSeen = {}
+        }
+    }
 }

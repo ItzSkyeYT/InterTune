@@ -3091,7 +3091,7 @@ class HomeViewModel @Inject constructor(
         // So does the AI filter's setting, or an artist marked from its menu; not every change
         // to the library, which only ever brings songs back that the rows could not have held.
         viewModelScope.launch {
-            AiFilter.changes.map { Triple(it.mode, it.markedAi, it.notAi) }.distinctUntilChanged().drop(1).collect { if (Unreleased.HOME_PIPELINE) homeRetidy() else tidyRows() }
+            AiFilter.changes.map { listOf(it.mode, it.markedAi, it.notAi, it.labelled) }.distinctUntilChanged().drop(1).collect { if (Unreleased.HOME_PIPELINE) homeRetidy() else tidyRows() }
         }
         viewModelScope.launch {
             // ListenBrainz's in Last.fm's place with Unreleased.LB_SIMILAR, whichever has just caught up.

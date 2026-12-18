@@ -59,6 +59,8 @@ data class AiFilter(
     val notAi: Set<String> = emptySet(),
     /** Ids of the songs the listener chose: in the library, liked, downloaded, or in a playlist they made. */
     val chosenSongs: Set<String> = emptySet(),
+    /** Songs YouTube labels as AI-made (AiLabels), as far as asked; an artist the listener marked Not AI clears them. */
+    val labelled: Set<String> = emptySet(),
 ) {
     val isOff: Boolean
         get() = mode == AiFilterMode.OFF
@@ -72,9 +74,12 @@ data class AiFilter(
     /** The rule for a song by several artists: AI when any of them is. */
     fun isAiSong(artistIds: Iterable<String?>): Boolean = artistIds.any(::isAiArtist)
 
+    /** A song YouTube labels as AI-made, by artists none of whom the listener marked Not AI. */
+    fun isLabelled(id: String, artistIds: Iterable<String?>): Boolean = id in labelled && artistIds.none { it != null && it in notAi }
+
     /** Whether [item] is by an AI artist, whatever the state. A song the listener chose never is. */
     fun isAi(item: YTItem): Boolean = when (item) {
-        is SongItem -> item.id !in chosenSongs && isAiSong(item.artists.map { it.id })
+        is SongItem -> item.id !in chosenSongs && item.artists.map { it.id }.let { isAiSong(it) || isLabelled(item.id, it) }
         is AlbumItem -> isAiSong(item.artists.orEmpty().map { it.id })
         is ArtistItem -> isAiArtist(item.id)
         // A playlist of the listener's own account is theirs, whoever else is in it.
@@ -82,10 +87,16 @@ data class AiFilter(
     }
 
     fun isAi(song: MediaMetadata): Boolean =
-        !song.isLocal && song.inLibrary == null && !song.liked && song.id !in chosenSongs && isAiSong(song.artists.map { it.id })
+        !song.isLocal && song.inLibrary == null && !song.liked && song.id !in chosenSongs &&
+            song.artists.map { it.id }.let { isAiSong(it) || isLabelled(song.id, it) }
 
     fun isAi(song: Song): Boolean = !song.song.isLocal && song.song.inLibrary == null && !song.song.liked &&
-        song.song.dateDownload == null && song.id !in chosenSongs && isAiSong(song.artists.map { it.id })
+        song.song.dateDownload == null && song.id !in chosenSongs && song.artists.map { it.id }.let { isAiSong(it) || isLabelled(song.id, it) }
+
+    // ---- what YouTube's label is asked about: the YouTube songs the filter looks at, while it is on ----
+    private fun seenItems(items: List<YTItem>) { if (!isOff) onSeen(items.mapNotNull { (it as? SongItem)?.id }) }
+    private fun seenMedia(items: List<MediaMetadata>) { if (!isOff) onSeen(items.filterNot { it.isLocal }.map { it.id }) }
+    private fun seenSongs(items: List<Song>) { if (!isOff) onSeen(items.filterNot { it.song.isLocal }.map { it.id }) }
 
     // ---- recommendations: Home, Quick picks, radio and autoplay, in both states that are on ----
 
@@ -93,11 +104,11 @@ data class AiFilter(
 
     fun hidesInRecommendations(song: Song): Boolean = !isOff && isAi(song)
 
-    fun <T : YTItem> recommendations(items: List<T>): List<T> = if (isOff) items else items.filterNot(::isAi)
+    fun <T : YTItem> recommendations(items: List<T>): List<T> = if (isOff) items else items.also(::seenItems).filterNot(::isAi)
 
-    fun recommendedMedia(items: List<MediaMetadata>): List<MediaMetadata> = if (isOff) items else items.filterNot(::isAi)
+    fun recommendedMedia(items: List<MediaMetadata>): List<MediaMetadata> = if (isOff) items else items.also(::seenMedia).filterNot(::isAi)
 
-    fun recommendedSongs(items: List<Song>): List<Song> = if (isOff) items else items.filterNot(::isAi)
+    fun recommendedSongs(items: List<Song>): List<Song> = if (isOff) items else items.also(::seenSongs).filterNot(::isAi)
 
     /** Home's rows from YouTube without AI songs; a row left empty goes, as ContentFilter.home does. */
     fun home(page: HomePage): HomePage = if (isOff) page else
@@ -109,6 +120,7 @@ data class AiFilter(
      */
     fun radio(items: List<SongItem>, start: Int): Pair<List<SongItem>, Int> {
         if (isOff) return items to start
+        seenItems(items)
         val kept = ArrayList<SongItem>(items.size)
         var at = 0
         items.forEachIndexed { index, item ->
@@ -127,6 +139,7 @@ data class AiFilter(
 
     fun <T : YTItem> search(items: List<T>): Kept<List<T>> {
         if (!everywhere) return Kept(items, 0)
+        seenItems(items)
         val shown = items.filterNot(::isAi)
         return Kept(shown, items.size - shown.size)
     }
@@ -146,7 +159,7 @@ data class AiFilter(
     // ---- the queue: Block everywhere only ----
 
     /** Whether the player passes over [song] when it comes to it by itself. */
-    fun skips(song: MediaMetadata): Boolean = everywhere && isAi(song)
+    fun skips(song: MediaMetadata): Boolean = everywhere && song.also { seenMedia(listOf(it)) }.let(::isAi)
 
     companion object {
         /**
@@ -186,6 +199,10 @@ data class AiFilter(
                 chosenSongs = chosenSongs,
             )
         }
+
+        /** Where the songs the filter looks at go to be asked about (AiLabels.ask, set by App); nowhere in the tests. */
+        @Volatile
+        var onSeen: (Collection<String>) -> Unit = {}
 
         private val state = MutableStateFlow(AiFilter())
 
