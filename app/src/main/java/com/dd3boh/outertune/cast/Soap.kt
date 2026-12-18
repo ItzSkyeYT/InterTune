@@ -6,9 +6,20 @@
 
 package com.dd3boh.outertune.cast
 
-/** A renderer refused an action: the UPnP error code when it gave one (401 Invalid Action and so on). */
+/**
+ * A renderer refused an action: the UPnP error code when it gave one (401 Invalid Action and so on).
+ * Without one, what it said instead, most often only its HTTP status: a report that read
+ * "SetAVTransportURI was refused" and nothing more (#455) could not tell a renderer that turned
+ * the request away from one whose page for it was missing.
+ */
 class UpnpFault(val action: String, val code: Int?, val description: String?) :
-    CastLinkException("$action was refused" + (code?.let { " ($it${description?.let { d -> ", $d" } ?: ""})" } ?: ""))
+    CastLinkException(
+        "$action was refused" + when {
+            code != null -> " ($code${description?.let { d -> ", $d" } ?: ""})"
+            !description.isNullOrBlank() -> " ($description)"
+            else -> ""
+        },
+    )
 
 /**
  * UPnP control calls: SOAP 1.1 envelopes posted to a service's control url.
@@ -18,11 +29,25 @@ class UpnpFault(val action: String, val code: Int?, val description: String?) :
  * expect and the classic thing senders get wrong.
  */
 object Soap {
-    /** The error codes a sender acts on (UPnP AVTransport:1, section 2.4). */
+    /** The error codes a sender acts on (UPnP AVTransport:1, section 2.4, and the Device Architecture's own). */
     const val INVALID_ACTION = 401
     const val INVALID_ARGS = 402
+    const val ACTION_FAILED = 501
+    const val ARGUMENT_VALUE_INVALID = 600
+    const val ARGUMENT_VALUE_OUT_OF_RANGE = 601
     const val TRANSITION_NOT_AVAILABLE = 701
     const val TRANSPORT_LOCKED = 705
+
+    /**
+     * Whether a refused SetAVTransportURI may have been refused for the track's metadata, and is
+     * worth asking again with less of it (DlnaLink): no UPnP error at all, which is what a renderer
+     * whose own handling of the request failed sends (#455: an HTTP error and no code), arguments
+     * it calls wrong (402, 600, 601), or a failure it gives no reason for (501). Not 714 or 716,
+     * which say the type or the address was the trouble, nor 701 and 705, a renderer busy with
+     * another song, which is stopped first instead.
+     */
+    fun mayBeTheMetadata(code: Int?): Boolean =
+        code == null || code == INVALID_ARGS || code == ACTION_FAILED || code == ARGUMENT_VALUE_INVALID || code == ARGUMENT_VALUE_OUT_OF_RANGE
 
     fun body(serviceType: String, action: String, args: List<Pair<String, String>>): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"utf-8\"?>")

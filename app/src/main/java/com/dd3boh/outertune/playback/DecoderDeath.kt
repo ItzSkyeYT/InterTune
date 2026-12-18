@@ -29,6 +29,11 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecDecoderException
  * is stopped or skipped as before, never sent round again. And only a song that can be fetched
  * again is sent on: a file on the phone or a download is what it is, though AAC still comes first.
  * MusicService.onPlayerError acts on it, before anything else decides.
+ *
+ * The same the other way: a phone's AAC decoder failing (#478: c2.android.aac.decoder on a TECNO,
+ * Android 13, refusing every song's first buffer) sends the song on in Opus, and Opus comes first
+ * for the rest of the run ([opusFirst]). Only while no Opus decoder has failed in this run: then
+ * both have, nothing is gained by going round, and AAC stays first as above.
  */
 @OptIn(UnstableApi::class)
 object DecoderDeath {
@@ -47,14 +52,24 @@ object DecoderDeath {
     var aacFirst: Boolean = false
         private set
 
-    /** The songs sent on in AAC this run: each once. */
+    /** Since an AAC decoder failed in this run, and no Opus one: Opus first, wherever a song has it. */
+    @Volatile
+    var opusFirst: Boolean = false
+        private set
+
+    /** The songs sent on in the other format this run: each once, whichever way. */
     private val sentOn = HashSet<String>()
 
     /** Whether [error] is a decoder failing on Opus: the renderer's own error, on an audio/opus track. */
-    fun isOpusDecoderFailure(error: PlaybackException): Boolean {
+    fun isOpusDecoderFailure(error: PlaybackException): Boolean = isDecoderFailure(error, MimeTypes.AUDIO_OPUS)
+
+    /** Whether [error] is a decoder failing on AAC: the renderer's own error, on an audio/mp4a-latm track. */
+    fun isAacDecoderFailure(error: PlaybackException): Boolean = isDecoderFailure(error, MimeTypes.AUDIO_AAC)
+
+    private fun isDecoderFailure(error: PlaybackException, sampleMimeType: String): Boolean {
         if (error.errorCode !in DECODER_FAILURES) return false
         val renderer = error as? ExoPlaybackException ?: return false
-        return renderer.type == ExoPlaybackException.TYPE_RENDERER && renderer.rendererFormat?.sampleMimeType == MimeTypes.AUDIO_OPUS
+        return renderer.type == ExoPlaybackException.TYPE_RENDERER && renderer.rendererFormat?.sampleMimeType == sampleMimeType
     }
 
     /**
@@ -67,14 +82,29 @@ object DecoderDeath {
     fun goesOnInAac(songId: String, error: PlaybackException, refetchable: Boolean): Boolean {
         if (!isOpusDecoderFailure(error)) return false
         aacFirst = true
+        opusFirst = false
+        return refetchable && sentOn.add(songId)
+    }
+
+    /**
+     * The player failed on [songId] with [error]. True when the song is to go on from where it
+     * stopped, in Opus: its AAC decoder failed, no Opus decoder has failed in this run, it can be
+     * fetched again ([refetchable]) and it was not sent on already. Opus comes first for the rest
+     * of the run from then on, whatever the song.
+     */
+    @Synchronized
+    fun goesOnInOpus(songId: String, error: PlaybackException, refetchable: Boolean): Boolean {
+        if (!isAacDecoderFailure(error) || aacFirst) return false
+        opusFirst = true
         return refetchable && sentOn.add(songId)
     }
 
     /**
      * Whether a stream of [mimeType] kept from before, an address or a cached copy, is to be
-     * fetched again at a song's start: Opus, once AAC comes first.
+     * fetched again at a song's start: Opus once AAC comes first, AAC once Opus does.
      */
-    fun refetches(mimeType: String?): Boolean = aacFirst && mimeType?.startsWith("audio/webm") == true
+    fun refetches(mimeType: String?): Boolean =
+        (aacFirst && mimeType?.startsWith("audio/webm") == true) || (opusFirst && mimeType?.startsWith("audio/mp4") == true)
 
     /** The decoder that failed, by its name, for the log ("c2.android.opus.decoder"); null when the error does not say. */
     fun decoderOf(error: Throwable): String? = generateSequence(error) { it.cause }.take(10)
@@ -84,6 +114,7 @@ object DecoderDeath {
     @Synchronized
     internal fun forget() {
         aacFirst = false
+        opusFirst = false
         sentOn.clear()
     }
 }

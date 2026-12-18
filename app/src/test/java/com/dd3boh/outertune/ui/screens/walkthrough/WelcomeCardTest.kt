@@ -139,7 +139,8 @@ class WelcomeCardTest {
         assertEquals("what 0.13 brings names its own build", "0.13", releaseAt(104))
         assertEquals("and 0.13.1, a fix release, as well", "0.13", releaseAt(105))
         assertEquals("what 0.13.5 brings names its own build", "0.13.5", releaseAt(106))
-        assertEquals("which names every build after it until the next", "0.13.5", releaseAt(v0115 + 30))
+        assertEquals("what 0.13.6 brings names its own build", "0.13.6", releaseAt(107))
+        assertEquals("which names every build after it until the next", "0.13.6", releaseAt(v0115 + 30))
     }
 
     @Test

@@ -1855,7 +1855,7 @@
     <string name="tour_closer_tab_arrangement">Les onglets de la barre du bas, et leur ordre. Un onglet que vous n\'ouvrez jamais peut en être retiré.</string>
     <string name="tour_closer_default_tab">L\'onglet sur lequel l\'application s\'ouvre. Si vous écoutez surtout votre bibliothèque, vous pouvez commencer là plutôt que sur l\'Accueil.</string>
     <string name="tour_closer_auto_load_more">Désactivé, la musique s\'arrête quand la file d\'attente est finie.</string>
-    <string name="tour_closer_media_buttons">Les deux boutons en plus dans la notification et sur l\'écran de verrouillage, à côté de précédent, lecture et suivant : j\'aime, radio, aléatoire, répétition ou ajout à la bibliothèque.</string>
+    <string name="tour_closer_media_buttons">Les boutons de la notification et de l\'écran de verrouillage : mettez j\'aime, radio, aléatoire, répétition ou ajout à la bibliothèque à la place de précédent ou suivant, ou à la fin.</string>
     <string name="tour_closer_audio_quality">Combien de données prend un titre. Faible convient à un petit forfait. Qualité de lecture actuelle, sur cet écran, montre ce que reçoit le titre en cours.</string>
     <string name="tour_closer_transition_fade">Pour écouter sans coupure sèche entre les titres. La durée du fondu apparaît en dessous une fois activé.</string>
     <string name="tour_closer_spatial_audio">Place la musique devant vous plutôt que dans votre tête. Casque le fait dans l\'application, donc ça marche sur tout téléphone.</string>
@@ -2535,6 +2535,11 @@
     <string name="widgets_all_options_full_cover">Taille du texte, ce qu\'il affiche</string>
     <string name="widgets_all_options_shelf">Arrière-plan, boutons, lignes</string>
     <string name="widgets_add_from_home">Cet écran d\'accueil n\'accepte pas les widgets des applications. Ajoutez-les depuis sa propre liste de widgets.</string>
+    <!-- Nouveautés de 0.13.6 (Walkthrough.kt, V0_13_6): held from translators until his yes on the words, as in values. -->
+    <string name="new_notification_buttons_title" translatable="false">Choisir les boutons de la notification</string>
+    <string name="new_notification_buttons_body" translatable="false">Remplacez le précédent ou le suivant par le bouton j\'aime, radio ou aléatoire, ou changez ceux de la fin. C\'est dans Apparence, sous Boutons des commandes multimédias.</string>
+    <string name="new_notification_buttons_way" translatable="false">Les boutons de la notification et de l\'écran de verrouillage se choisissent ici.</string>
+    <string name="new_notification_buttons_here" translatable="false">Les boutons de la notification se choisissent ici. Maintenez un bouton et glissez-le où vous voulez, ou touchez-le pour choisir sa place.</string>
     <!-- Nouveautés de 0.13 (Walkthrough.kt, V0_13). -->
     <string name="new_settings_count_body">Nouveau, et désactivé tant que vous ne l\'activez pas : un comptage hebdomadaire des réglages que vous avez changés, sans nom ni identifiant.</string>
     <string name="new_settings_count_way">Ce qu\'InterTune garde de votre historique, et les comptages anonymes qu\'elle peut envoyer, se règlent ici.</string>
@@ -3583,7 +3588,7 @@
     <string name="link_other_which">Laquelle est-ce ?</string>
     <!-- The account's YouTube channels (AccountChannels): held from translators with the English until 0.14 is released. -->
     <string name="youtube_channel" translatable="false">Chaîne YouTube</string>
-    <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise. Votre bibliothèque, vos j\'aime et votre historique en viennent.</string>
+    <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise : la bibliothèque, les j\'aime et l\'historique viennent d\'elle.</string>
     <!-- Listening profiles, Settings > Profiles (Unreleased.PROFILES): held from translators with the English while the flag holds them back. -->
     <string name="profiles" translatable="false">Profils</string>
     <string name="profiles_intro" translatable="false">Chaque personne qui écoute ici a son propre historique, ses stats, son Recap et ses recommandations. Les j\'aime, playlists, téléchargements et connexions sont partagés pour l\'instant.</string>

@@ -1090,7 +1090,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="tour_closer_tab_arrangement">Which tabs the bar at the bottom has, and in what order. A tab you never open can be taken off it.</string>
     <string name="tour_closer_default_tab">The tab the app opens on. Somebody who mostly plays their own library can start there instead of on Home.</string>
     <string name="tour_closer_auto_load_more">Off, the music stops when the queue runs out.</string>
-    <string name="tour_closer_media_buttons">The two extra buttons in the notification and on the lock screen, beside previous, play and next: like, radio, shuffle, repeat or add to library.</string>
+    <string name="tour_closer_media_buttons">The buttons in the notification and on the lock screen: put like, radio, shuffle, repeat or add to library in place of previous or next, or at the end.</string>
     <string name="tour_closer_audio_quality">How much data a song takes. Low suits a small data plan. Playing now at, on this screen, shows what the song playing is getting.</string>
     <string name="tour_closer_transition_fade">For listening without hard cuts between songs. How long the fade lasts appears under it once it is on.</string>
     <string name="tour_closer_spatial_audio">Puts the music in front of you instead of inside your head. Headphones does it in the app, so it works on any phone.</string>
@@ -2712,6 +2712,11 @@ while also allowing users to translate our app as well. New, specific strings to
         <item quantity="one">%1$d could not be converted</item>
         <item quantity="other">%1$d could not be converted</item>
     </plurals>
+    <!-- What's new in 0.13.6 (Walkthrough.kt, V0_13_6): the card for choosing the buttons in the notification (#366), and its two bubbles, on Settings' row of Look and feel and on Media control buttons. Held from translators until his yes on the words, French beside them in values-fr. -->
+    <string name="new_notification_buttons_title" translatable="false">Choose the buttons in the notification</string>
+    <string name="new_notification_buttons_body" translatable="false">Swap previous or next for the like, radio or shuffle button, or change the ones at the end. It\'s in Look and feel, under Media control buttons.</string>
+    <string name="new_notification_buttons_way" translatable="false">The buttons in the notification and on the lock screen are picked in here.</string>
+    <string name="new_notification_buttons_here" translatable="false">The notification\'s buttons are chosen here. Hold a button and drag it where you want it, or tap it to pick a place.</string>
     <!-- What's new in 0.13.5 (Walkthrough.kt, V0_13_5): the weekly settings count's card, titled with its switch's label, and its two bubbles, on Settings' row of Privacy and history and on the switch. -->
     <string name="new_settings_count_body">New, and off until you turn it on: a weekly count of the settings you changed, with no name or ID.</string>
     <string name="new_settings_count_way">What InterTune keeps of your history, and the anonymous counts it can send, are set in here.</string>
@@ -3831,7 +3836,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="link_other_which" translatable="false">Which one is it?</string>
     <!-- The account's YouTube channels, its own and its Brand Accounts' (AccountChannels): the row in Account settings and the question at sign-in, held from translators until 0.14 is released. Its search words (search_words_youtube_channel) are with the others, open to them as every search word is (SettingsSearchTest). -->
     <string name="youtube_channel" translatable="false">YouTube channel</string>
-    <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses. Your library, likes and history come from it.</string>
+    <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses: the library, likes and history come from it.</string>
     <!-- Listening profiles, Settings > Profiles (Unreleased.PROFILES): held from translators while the flag holds them back, French beside them. Its search words (search_words_profiles) are with the others, open to them as every search word is (SettingsSearchTest). profile_delete_body's %1$s is stats_plays, "1,234 plays". -->
     <string name="profiles" translatable="false">Profiles</string>
     <string name="profiles_intro" translatable="false">Everyone who listens here gets their own history, Stats, Recap and recommendations. Likes, playlists, downloads and sign-ins are shared for now.</string>

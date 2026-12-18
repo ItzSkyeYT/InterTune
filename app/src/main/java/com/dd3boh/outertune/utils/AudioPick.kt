@@ -39,7 +39,8 @@ import com.zionhuang.innertube.models.response.PlayerResponse
  *
  * Once the phone's own Opus decoder has failed in this run (#381, DecoderDeath), every tier chooses
  * as it does among the AAC streams alone: 141 or 140 where Auto would have taken Opus. A song with
- * no AAC stream still plays its Opus.
+ * no AAC stream still plays its Opus. Once its AAC decoder has failed, and no Opus one (#478), the
+ * same among the Opus streams alone: 774 or 251 where Highest would have taken Premium's AAC.
  */
 internal object AudioPick {
     const val OPUS_WORTH = 1.5
@@ -61,10 +62,16 @@ internal object AudioPick {
         metered: Boolean,
         /** The phone's Opus decoder failed in this run: AAC wherever the song has it (DecoderDeath.aacFirst). */
         aacFirst: Boolean = false,
+        /** The phone's AAC decoder failed in this run, and no Opus one: Opus wherever the song has it (DecoderDeath.opusFirst). */
+        opusFirst: Boolean = false,
     ): PlayerResponse.StreamingData.Format? {
         // Here, so that nothing can choose a stream without it.
         val original = OriginalAudio.of(formats)
-        val offered = if (aacFirst) original.filter { !it.isOpus }.ifEmpty { original } else original
+        val offered = when {
+            aacFirst -> original.filter { !it.isOpus }.ifEmpty { original }
+            opusFirst -> original.filter { it.isOpus }.ifEmpty { original }
+            else -> original
+        }
         return when {
             quality == AudioQuality.LOW -> smallest(offered)
             quality == AudioQuality.AUTO && metered -> middle(offered)

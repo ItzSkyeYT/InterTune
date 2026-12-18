@@ -45,6 +45,18 @@ class SongRoutes(private val keepMs: Long = KEEP_MS, private val most: Int = MOS
         songs[id]?.takeIf { now - it.at in 0 until keepMs }?.routes?.toSet() ?: emptySet()
 
     /**
+     * [routes] are asked in their usual place again for [id]: a walk that asked them last ran out
+     * of time. On a slow network a walk reaches two or three clients before its time is up, and
+     * the ones asked last were never reached, try after try, while the clients asked first could
+     * not serve the song (#471: VISIONOS had served it and was not asked again in four tries). Any
+     * other route marked meanwhile stays last, and what [refused] knows is kept.
+     */
+    @Synchronized
+    fun askInPlace(id: String, routes: Set<String>) {
+        songs[id]?.routes?.removeAll(routes)
+    }
+
+    /**
      * The routes whose address, played unchecked, the player was refused for [id] while the app
      * had the visitorData [under]. The song's next walk takes VISIONOS's silent check for the
      * same refusal, so that a new visitorData is tried (issue #17); under another visitorData

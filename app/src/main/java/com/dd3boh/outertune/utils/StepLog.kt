@@ -117,10 +117,13 @@ object StepLog {
     fun gaveUp(videoId: String, tries: Int, reason: String): String =
         "PLAYING: gave up on [$videoId] after $tries ${if (tries == 1) "try" else "tries"}: $reason"
 
-    /** The phone's Opus decoder failed on [videoId] at [positionMs], and the song goes on in AAC (#381, DecoderDeath). */
-    fun decoderDied(videoId: String, decoder: String?, positionMs: Long): String =
-        "PLAYING: [$videoId] the Opus decoder${decoder?.let { " $it" } ?: ""} failed at ${at(positionMs)}: " +
-            "the song goes on from there in AAC, which comes first for the rest of this run"
+    /**
+     * The phone's Opus decoder failed on [videoId] at [positionMs], and the song goes on in AAC
+     * (#381, DecoderDeath); or its AAC decoder, and the song goes on in Opus (#478).
+     */
+    fun decoderDied(videoId: String, decoder: String?, positionMs: Long, failed: String = "Opus", goesOnIn: String = "AAC"): String =
+        "PLAYING: [$videoId] the $failed decoder${decoder?.let { " $it" } ?: ""} failed at ${at(positionMs)}: " +
+            "the song goes on from there in $goesOnIn, which comes first for the rest of this run"
 
     fun rests(client: String, until: String, strikes: Int, why: String): String =
         "routes: $client rests until $until ($strikes ${if (strikes == 1) "strike" else "strikes"}: $why)"
