@@ -5,10 +5,10 @@ This update fixes search, playlists, lyrics and a few crashes, and lets you choo
 ## New
 
 - Choose the buttons in the media notification: tap or drag one in place of previous or next, or add one at the end (#366).
-- Searching a song opens on the song itself, with its music video just under it.
-- The Library shows an Offline chip from the start, with the songs kept on your phone.
+- Sometimes when searching for a song it would show music videos first, but now it finds the actual song so you dont have to go to the songs tab. (helpful ik)
+- The Library shows an Offline chip from the start, with the songs kept on your phone. Just think of it as a cached song filter. Not downloaded, cached. This is where a larger cache value pays off 👀 
 - A download that can't be read says so and offers Download again.
-- If you report a crash that a newer version already fixes, InterTune tells you to update first.
+- If you report a crash that a newer version already fixes, InterTune tells you to update first. Yes i'm doing this because i'm tired of receiving a crash/bug report even though it was already taken care of/fixed
 
 ## Fixed
 
@@ -44,3 +44,5 @@ This update fixes search, playlists, lyrics and a few crashes, and lets you choo
 - Going back to Home from search left your words in the search bar.
 - Samsung's long screenshots (Scroll capture) stopped early on short lists.
 - Back with the player open over a search closed the search first, not the player.
+
+essentially just fixed a bunch of annoying doodads, just to keep things running smoothly :) 
