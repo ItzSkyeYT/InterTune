@@ -70,9 +70,20 @@ class WakeUpWiringTest {
     }
 
     @Test
+    fun `the row says it follows the sleep timer`() {
+        // Two testers turned it on, set a time five minutes ahead and waited (18 Dec 2026): only the sleep timer's stop arms
+        // it, and the row said nothing of the kind. The line under its words says so, in both languages.
+        val row = source("ui/component/SleepTimer.kt").substringAfter("private fun WakeUpRow()").substringBefore("private fun SwitchRow(")
+        assertTrue("R.string.wake_up_after_sleep_timer" in row)
+        fun line(dir: String) = Regex("""<string name="wake_up_after_sleep_timer">([^<]+)</string>""").find(strings(dir))!!.groupValues[1]
+        assertTrue("sleep timer" in line("values"))
+        assertTrue("minuterie de sommeil" in line("values-fr"))
+    }
+
+    @Test
     fun `every text is there in English and in French`() {
         val names = Regex("""<string name="(wake_[a-z_]+)">""").findAll(strings("values")).map { it.groupValues[1] }.toList()
-        assertEquals(11, names.size)
+        assertEquals(12, names.size)
         assertEquals(names, Regex("""<string name="(wake_[a-z_]+)">""").findAll(strings("values-fr")).map { it.groupValues[1] }.toList())
     }
 

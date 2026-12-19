@@ -606,12 +606,21 @@ private fun WakeUpRow() {
             }
         },
     ) {
-        WordsAndTime(
-            words = stringResource(R.string.wake_up),
-            time = formatTimeOfDay(context, time),
-            change = stringResource(R.string.wake_up_at),
-            onTime = { showTime = true },
-        )
+        // The time alone read as an alarm's: two testers turned it on, set a time five minutes ahead and waited for music
+        // that nothing had armed (18 Dec 2026). The line under it says what it follows: the sleep timer's stop.
+        Column {
+            WordsAndTime(
+                words = stringResource(R.string.wake_up),
+                time = formatTimeOfDay(context, time),
+                change = stringResource(R.string.wake_up_at),
+                onTime = { showTime = true },
+            )
+            Text(
+                text = stringResource(R.string.wake_up_after_sleep_timer),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 
     if (showTime) {
@@ -693,6 +702,8 @@ private fun SwitchRow(
                 .alpha(if (enabled) 1f else 0.5f),
             content = label,
         )
+        // Words that run to two lines (Wake up to music's) stop short of the switch rather than touch it.
+        Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
