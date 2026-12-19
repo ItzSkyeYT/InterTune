@@ -389,11 +389,14 @@ fun QueueSheet(
      * selection or a search in it is left first either way, by its own handlers further in.
      */
     backClosesPlayer: Boolean = false,
+    /** Where the collapsed strip stands, as [BottomSheet]'s collapsedSpan: under a tablet's queue pane, not across both. */
+    collapsedSpan: Pair<Dp, Dp>? = null,
 ) {
     Log.v("QueueSheet", "Q-1")
     val haptic = LocalHapticFeedback.current
     BottomSheet(
         state = state,
+        collapsedSpan = collapsedSpan,
         backMoves = if (backClosesPlayer) playerBottomSheetState else state,
         background = {
             Box(

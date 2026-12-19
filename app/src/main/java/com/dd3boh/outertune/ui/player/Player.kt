@@ -159,6 +159,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -228,6 +229,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastForEachIndexed
 import androidx.compose.ui.util.lerp
@@ -2275,6 +2277,12 @@ fun BottomSheetPlayer(
                  * Not a Row on phones. This branch is also what portrait and small landscape use,
                  * and they have no width to spare.
                  */
+                // A tablet's two panes: the cover's side, which the title, the bar and the controls under it take as their
+                // width, so the whole player is one column the width of its cover (his "visual refresh", 19 Dec 2026).
+                var tabletCoverSide by remember { mutableStateOf(Dp.Unspecified) }
+                // Above and below the swipeable cover: half the queue's strip on a phone; on a tablet, whose queue has a pane
+                // of its own, little, and the cover takes the rest.
+                val artworkPad = if (tabletTwoPane) TabletArtworkPadding else queueLayout.artworkPadding
                 Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -2288,7 +2296,9 @@ fun BottomSheetPlayer(
                         // artwork is sized from whatever the column has left. Reserve only the
                         // handle.
                         .padding(
-                            bottom = if (tabletTwoPane) TabletQueueHandleReserve
+                            // Two panes: the queue's strip stands under the queue's own pane (tabletQueueSpan), so this one
+                            // keeps clear of the system's bar only, and the cover has the rest (19 Dec 2026).
+                            bottom = if (tabletTwoPane) bottomBarsInset
                             // Less the half of the queue's strip that its arrow gave up: the controls stand in it.
                             else queueReserve - queueLayout.outputRoom
                         )
@@ -2299,6 +2309,10 @@ fun BottomSheetPlayer(
                             .nestedScroll(state.preUpPostDownNestedScrollConnection)
                     ) {
                         Log.v(TAG, "PLR-3.2b")
+                        // The square the cover is drawn in: Thumbnail's 8dp either side on its side, centred, and the swipe's
+                        // padding above and below it.
+                        val coverSide = minOf(maxWidth - 16.dp, maxHeight - if (swipeToSkip) artworkPad * 2 else 0.dp)
+                        if (tabletTwoPane) SideEffect { tabletCoverSide = coverSide }
                         if (compactPlayer && !compactCoverFits(maxHeight)) {
                             // No room for a cover worth the name, so none rather than a sliver.
                         } else if (!swipeToSkip) {
@@ -2320,7 +2334,7 @@ fun BottomSheetPlayer(
                                 currentIndex = currentMediaIndex,
                                 scrollable = state.isExpanded,
                                 expanded = state.isExpanded,
-                                modifier = Modifier.padding(vertical = queueLayout.artworkPadding),
+                                modifier = Modifier.padding(vertical = artworkPad),
                                 onSkip = { forward -> skipFromArtwork(playerConnection, forward) },
                             ) {
                                 Thumbnail(
@@ -2343,12 +2357,18 @@ fun BottomSheetPlayer(
                         // the player moves or changes size for it. Everywhere else it is one of the
                         // player's buttons since 0.13 (PlayerPin.CAST, his word of 20 Nov 2026).
                         if (tabletTwoPane) {
+                            // Beside the cover's top right corner, where it belongs to the player, not out by the queue's pane
+                            // (19 Dec 2026); at the pane's corner as before where the pane has no room for it beside the cover.
+                            val beside = (maxWidth - coverSide) / 2 >= TabletCastRoom
                             CastButton(
                                 tint = onBackgroundColor,
-                                modifier = Modifier
+                                modifier = (if (beside) Modifier
+                                    .align(Alignment.TopStart)
+                                    .offset(x = (maxWidth + coverSide) / 2 + 4.dp, y = (maxHeight - coverSide) / 2)
+                                else Modifier
                                     .align(Alignment.TopEnd)
                                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                    .padding(end = 4.dp)
+                                    .padding(end = 4.dp))
                                     .tourTarget(Tour.PLAYER_CAST)
                             )
                         }
@@ -2403,7 +2423,10 @@ fun BottomSheetPlayer(
                         val statusBar = WindowInsets.systemBars.getTop(LocalDensity.current)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.shrinkToFitHeight(keepClearAtTop = statusBar)
+                            modifier = Modifier
+                                .shrinkToFitHeight(keepClearAtTop = statusBar)
+                                // Two panes: the cover's width, its own padding either side, as the cover has its margin.
+                                .then(if (tabletTwoPane && tabletCoverSide.isSpecified) Modifier.width(tabletCoverSide + hPadding * 2) else Modifier)
                         ) {
                             controlsContent(controlsFor)
                             // A small player keeps this gap in queueReserve instead, outside the
@@ -2431,6 +2454,9 @@ fun BottomSheetPlayer(
                                 .windowInsetsPadding(
                                     WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
                                 )
+                                // The queue's collapsed strip stands under this pane now (tabletQueueSpan): the list stops
+                                // above it, or its arrow sat on the last row.
+                                .padding(bottom = queueReserve)
                         ) {
                             QueueContent(
                                 playerState = state,
@@ -2473,6 +2499,12 @@ fun BottomSheetPlayer(
             CompositionLocalProvider(LocalQueueSheet provides queueSheetState) { lol() }
         }
 
+        // A tablet's two panes: the queue's collapsed strip, and its arrow, under the queue's pane, which is the half
+        // of the width on the side the queue is (19 Dec 2026). It stood across both, its arrow on the line between them.
+        val tabletQueueSpan = run {
+            val half = LocalConfiguration.current.screenWidthDp.dp / 2
+            if (LocalLayoutDirection.current == LayoutDirection.Rtl) 0.dp to half else half to half
+        }
         QueueSheet(
             modifier = Modifier.focusRequester(queueFocus),
             state = queueSheetState,
@@ -2487,6 +2519,7 @@ fun BottomSheetPlayer(
             compact = queueLayout.compactSheet,
             backdrop = if (liquidGlass && Unreleased.GLASS_QUEUE) playerBackdrop else null,
             glassIntensity = glassIntensity,
+            collapsedSpan = if (tabletTwoPane) tabletQueueSpan else null,
             backClosesPlayer = queueBack(queueBackClosesPlayer, compact = queueLayout.compactSheet, tabletPane = tabletTwoPane) == QueueBack.CLOSE_PLAYER,
         )
 
@@ -2570,6 +2603,12 @@ fun BottomSheetPlayer(
  * tablet does not need because the queue is permanently beside the player.
  */
 private val TabletQueueHandleReserve = 48.dp
+
+/** A tablet's cover above and below: the phone's half a queue strip there is height the cover is short of. */
+private val TabletArtworkPadding = 8.dp
+
+/** Room beside a tablet's cover for the cast button: its 48dp and a margin. */
+private val TabletCastRoom = 56.dp
 
 /** The side gutter of a small player, Material's margin for a compact window. */
 private val CompactPlayerGutter = 16.dp
