@@ -275,7 +275,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` InterTune's own screen on Chromecasts, with Google Home's Next button working\
 `[~]` Spatial audio for surround recordings, and Strength, Room and Ambience controls\
 `[~]` Similar artists in the Favourite artists mix\
-`[ ]` Tablets: settings in two panes, and the player as a side pane that can show lyrics *(in progress)* ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
+`[~]` Tablets on their side: lists two abreast, an album's, a playlist's or an artist's page beside its songs, settings in two panes, and the player beside its queue ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
+`[~]` Wake up to music: when the sleep timer stops the music at night, it starts again at the time you set, fading in over a minute\
 `[ ]` A look made for foldable and flip phones *(in progress)*\
 `[ ]` Play or shuffle the whole Quick picks row from its title\
 `[x]` Your own songs: an artist or genre with & or a comma in its name stays whole\
