@@ -105,6 +105,7 @@ import com.dd3boh.outertune.ui.theme.themeColorScheme
 import com.dd3boh.outertune.ui.theme.extractGradientColors
 import com.dd3boh.outertune.ui.theme.extractThemeSource
 import com.dd3boh.outertune.ui.utils.CoverBlur
+import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
 import com.dd3boh.outertune.utils.AlbumPopular
 import com.dd3boh.outertune.utils.coilCoroutine
@@ -367,12 +368,22 @@ private fun PlayingBackground(style: PlayerBackgroundStyle, playing: MediaMetada
 /**
  * The side of a page's big cover: a little smaller than the player's (which is the window less 32 dp each side), held
  * to 360 dp, and beside the list on a phone on its side to under half the window's height, so Play stays in sight.
+ *
+ * Beside the list on a tablet it is the height left once what stands around it has its own: the top bar, the title
+ * and its lines, the buttons, Play and Shuffle, the mini player and the gesture bar, about the same on any window.
+ * A share of the height put Play under the mini player on a Tab S4 (19 Dec 2026).
  */
 @Composable
 private fun bigCoverSide(width: Dp): Dp {
     val side = min(width - 112.dp, 360.dp).coerceAtLeast(120.dp)
-    return if (rememberHeaderBeside()) min(side, (LocalConfiguration.current.screenHeightDp * 0.42f).dp) else side
+    if (!rememberHeaderBeside()) return side
+    val height = LocalConfiguration.current.screenHeightDp.dp
+    return if (LocalLandscape.current.active) min(side, height * 0.42f)
+    else min(side, (height - TallHeaderAround).coerceAtLeast(120.dp))
 }
+
+/** What a big cover's header beside its list has around the cover on a tablet: see [bigCoverSide]. */
+private val TallHeaderAround = 490.dp
 
 /**
  * The head of an album's or a playlist's page under its big cover (#289): the cover big and centred ([cover], told its

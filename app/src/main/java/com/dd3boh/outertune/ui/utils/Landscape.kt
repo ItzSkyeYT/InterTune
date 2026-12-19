@@ -73,12 +73,21 @@ data class Landscape(
     val active: Boolean = enabled && windowHeight < ShortHeight && windowWidth >= MinWidth
 
     /**
+     * Whether the window is as wide as Material's expanded class, whatever its height: a tablet on its side, a
+     * foldable open. Only the rules that come from the width follow it: two rows abreast, and a page's header beside
+     * its list. What a short window needs (the mini player as a panel, the header on one line) stays with [active].
+     * A tablet had none of it, so its lists were phone rows stretched across 2560 pixels, a title at one end and its
+     * menu at the other (his Tab S4, 19 Dec 2026).
+     */
+    val wide: Boolean = enabled && windowWidth >= WideMinWidth
+
+    /**
      * How many rows of a list go side by side in [width]: two once each has [ListColumnMinWidth],
      * which is a narrow phone held upright, and never more, because a third column on the widest
      * phones would be the only place the app has three of anything.
      */
     fun listColumns(width: Dp): Int =
-        if (active && width >= ListColumnMinWidth * 2) 2 else 1
+        if ((active || wide) && width >= ListColumnMinWidth * 2) 2 else 1
 
     /** The width a floating panel (the search pill, the mini player) takes of the [available] width. */
     fun panelWidth(available: Dp): Dp =
@@ -96,7 +105,7 @@ data class Landscape(
      */
     fun panelSpan(left: Dp, right: Dp, rtl: Boolean = false): Pair<Dp, Dp> {
         val available = (windowWidth - left - right).coerceAtLeast(0.dp)
-        val halves = listColumns(available) > 1
+        val halves = active && listColumns(available) > 1
         val width = if (halves) min(PanelMaxWidth, available / 2) else panelWidth(available)
         val spare = available - width
         val start = when {
@@ -141,6 +150,9 @@ data class Landscape(
 
         /** At least this wide, or it is a small window and not a phone on its side. */
         val MinWidth = 600.dp
+
+        /** Material's expanded width class: from here a window is [wide], however tall. */
+        val WideMinWidth = 840.dp
 
         /** A floating panel upright on a large phone, less its gutters. */
         val PanelMaxWidth = 440.dp
@@ -188,7 +200,7 @@ val LocalLandscape = staticCompositionLocalOf { Landscape.Upright }
 @Composable
 fun rememberListColumns(): Int {
     val landscape = LocalLandscape.current
-    if (!landscape.active) return 1
+    if (!landscape.active && !landscape.wide) return 1
     val insets = LocalPlayerAwareWindowInsets.current
     val direction = LocalLayoutDirection.current
     return with(LocalDensity.current) {
@@ -332,10 +344,14 @@ fun paneInsets(underTopBar: Boolean = true): WindowInsets {
  * which on most phones is the difference between its Play button being in sight and not. Above
  * it is the top bar, or nothing with [underTopBar] false, for a picture that runs up under the
  * status bar as it does upright.
+ *
+ * A tablet's mini player is the bar it is upright, the whole width, so there it is over this half too, and the header
+ * keeps clear of it: Play and Shuffle were under it on a Tab S4 (19 Dec 2026).
  */
 @Composable
 fun headerPaneInsets(underTopBar: Boolean = true): WindowInsets {
-    val bottom = WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
+    val bottom = if (LocalLandscape.current.active) WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
+    else LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)
     return if (underTopBar) {
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top).add(bottom)
     } else {

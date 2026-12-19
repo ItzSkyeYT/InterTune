@@ -51,6 +51,26 @@ class LandscapeTest {
     }
 
     @Test
+    fun `a tablet on its side has two rows abreast and keeps everything else`() {
+        for (tablet in listOf(window(1280, 800), window(1138, 711), window(960, 600), window(841, 701))) {
+            assertTrue("$tablet", tablet.wide)
+            assertFalse("$tablet", tablet.active)
+            assertEquals("$tablet", 2, tablet.listColumns(tablet.windowWidth - 80.dp))
+            // The mini player stays the bar it is, and a page of settings keeps its width.
+            assertEquals(tablet.windowWidth, tablet.panelWidth(tablet.windowWidth))
+            assertEquals(Pair(80.dp, tablet.windowWidth - 80.dp), tablet.panelSpan(left = 80.dp, right = 0.dp))
+            assertEquals(720.dp, tablet.readingWidth(720.dp))
+        }
+        // Upright it is narrower than a tablet on its side, and keeps one row a line.
+        for (upright in listOf(window(800, 1280), window(711, 1138), window(839, 1200))) {
+            assertFalse("$upright", upright.wide)
+            assertEquals("$upright", 1, upright.listColumns(upright.windowWidth))
+        }
+        assertFalse(window(1280, 800, enabled = false).wide)
+        assertFalse(Landscape.Upright.wide)
+    }
+
+    @Test
     fun `a small window is short without being wide`() {
         assertFalse(window(300, 250).active)
         assertFalse(window(448, 300).active)
