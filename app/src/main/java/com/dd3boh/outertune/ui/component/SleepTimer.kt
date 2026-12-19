@@ -702,6 +702,8 @@ private fun SwitchRow(
                 .alpha(if (enabled) 1f else 0.5f),
             content = label,
         )
+        // Words that run to two lines (Wake up to music's) stop short of the switch rather than touch it.
+        Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
