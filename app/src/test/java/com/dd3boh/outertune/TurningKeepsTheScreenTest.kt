@@ -35,7 +35,8 @@ class TurningKeepsTheScreenTest {
         // not from one read once when the screen was made.
         val main = File("src/main/java/com/dd3boh/outertune/MainActivity.kt").readText()
         assertTrue(main.contains("LocalWindowInfo.current.containerSize"))
-        assertTrue(main.contains("remember(windowPx, laidOutWidth, windowDensity)"))
+        // (And the tablet's mini player switch, Landscape.DOCKED_MINI_ON_TABLET, which debug builds can try either way.)
+        assertTrue(main.contains("remember(windowPx, laidOutWidth, windowDensity, dockedMini)"))
     }
 
     @Test

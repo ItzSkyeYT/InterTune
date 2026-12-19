@@ -110,6 +110,7 @@ import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.component.FontSizeRange
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
@@ -383,35 +384,35 @@ fun AutoPlaylistScreen(
         // the window showed, but stands beside the list in a half of its own (Landscape.kt).
         val twoPanes = rememberHeaderBeside()
         val header = @Composable {
+                val strictShown = playlistType == PlaylistType.FAVOURITES && Unreleased.FAVOURITES_GUESTS && songs.isNotEmpty()
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(12.dp)
                 ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(AlbumThumbnailSize)
-                                .background(
-                                    MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
-                                    shape = RoundedCornerShape(ThumbnailCornerRadius)
-                                )
-                        ) {
-                            Icon(
-                                imageVector = thumbnail,
-                                contentDescription = null,
-                                tint = LocalContentColor.current.copy(alpha = 0.8f),
+                    // The picture and, beside it, the name and its buttons: on a tablet the picture large above them (HeaderTop).
+                    HeaderTop(
+                        upright = AlbumThumbnailSize,
+                        gap = 12.dp,
+                        cover = { side ->
+                            Box(
                                 modifier = Modifier
-                                    .size(AlbumThumbnailSize / 2 + 16.dp)
-                                    .align(Alignment.Center)
-                            )
-                        }
-
-                        Column(
-                            verticalArrangement = Arrangement.Center,
-                        ) {
+                                    .size(side)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
+                                        shape = RoundedCornerShape(ThumbnailCornerRadius)
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = thumbnail,
+                                    contentDescription = null,
+                                    tint = LocalContentColor.current.copy(alpha = 0.8f),
+                                    modifier = Modifier
+                                        .size(side / 2 + 16.dp * (side / AlbumThumbnailSize))
+                                        .align(Alignment.Center)
+                                )
+                            }
+                        },
+                        info = {
                             AutoResizeText(
                                 text = playlist.name,
                                 fontWeight = FontWeight.Bold,
@@ -510,106 +511,109 @@ fun AutoPlaylistScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    // Whether similar artists join the favourites. Here, above the buttons that
-                    // play the list, and not in Settings: it is about this one list, and the list
-                    // underneath shows at once what it did. The whole row is the switch, so a
-                    // screen reader says its name with its state.
-                    if (playlistType == PlaylistType.FAVOURITES && Unreleased.FAVOURITES_GUESTS && songs.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .toggleable(
-                                    value = favouritesStrict,
-                                    role = Role.Switch,
-                                    onValueChange = onFavouritesStrictChange,
-                                )
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.favourites_strict),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        when {
-                                            favouritesStrict -> R.string.favourites_strict_on
-                                            guestCount == 0 -> R.string.favourites_strict_off_none
-                                            else -> R.string.favourites_strict_off
-                                        }
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Switch(checked = favouritesStrict, onCheckedChange = null)
-                        }
-                    }
-
-                    if (songs.isNotEmpty()) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Button(
-                                onClick = {
-                                    playerConnection.playQueue(
-                                        ListQueue(
-                                            title = playlist.name,
-                                            items = songs.map { it.toMediaMetadata() },
-                                            playlistId = playlist.browseId,
-                                            smartList = smartList,
-                                        ),
-                                        origin = PlayOrigin.PLAYLIST,
-                                    )
-                                },
-                                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                                )
-                                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                                Text(stringResource(R.string.play))
+                        },
+                        // The favourites' switch between the name and Play, then Play and Shuffle: on a tablet the picture
+                        // leaves them the room they take as laid out (the switch's words take one line or two).
+                        below = {
+                            // Whether similar artists join the favourites. Here, above the buttons that
+                            // play the list, and not in Settings: it is about this one list, and the list
+                            // underneath shows at once what it did. The whole row is the switch, so a
+                            // screen reader says its name with its state.
+                            if (strictShown) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = favouritesStrict,
+                                            role = Role.Switch,
+                                            onValueChange = onFavouritesStrictChange,
+                                        )
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.favourites_strict),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                when {
+                                                    favouritesStrict -> R.string.favourites_strict_on
+                                                    guestCount == 0 -> R.string.favourites_strict_off_none
+                                                    else -> R.string.favourites_strict_off
+                                                }
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Switch(checked = favouritesStrict, onCheckedChange = null)
+                                }
                             }
 
-                            OutlinedButton(
-                                onClick = {
-                                    playerConnection.playQueue(
-                                        ListQueue(
-                                            title = playlist.name,
-                                            items = songs.map { it.toMediaMetadata() },
-                                            startShuffled = true,
-                                            playlistId = playlist.browseId,
-                                            smartList = smartList,
-                                        ),
-                                        origin = PlayOrigin.PLAYLIST,
-                                    )
-                                },
-                                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Shuffle,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                                )
-                                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                                Text(stringResource(R.string.shuffle))
-                            }
+                            if (songs.isNotEmpty()) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = playlist.name,
+                                                    items = songs.map { it.toMediaMetadata() },
+                                                    playlistId = playlist.browseId,
+                                                    smartList = smartList,
+                                                ),
+                                                origin = PlayOrigin.PLAYLIST,
+                                            )
+                                        },
+                                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(ButtonDefaults.IconSize)
+                                        )
+                                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                                        Text(stringResource(R.string.play))
+                                    }
 
-                            if (savedTwice > 0) {
-                                SavedTwiceButton(savedTwice, onClick = { navController.navigate(SavedTwicePlace.Liked.route) })
+                                    OutlinedButton(
+                                        onClick = {
+                                            playerConnection.playQueue(
+                                                ListQueue(
+                                                    title = playlist.name,
+                                                    items = songs.map { it.toMediaMetadata() },
+                                                    startShuffled = true,
+                                                    playlistId = playlist.browseId,
+                                                    smartList = smartList,
+                                                ),
+                                                origin = PlayOrigin.PLAYLIST,
+                                            )
+                                        },
+                                        contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Shuffle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(ButtonDefaults.IconSize)
+                                        )
+                                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                                        Text(stringResource(R.string.shuffle))
+                                    }
+
+                                    if (savedTwice > 0) {
+                                        SavedTwiceButton(savedTwice, onClick = { navController.navigate(SavedTwicePlace.Liked.route) })
+                                    }
+                                }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         val listContent: LazyListScope.() -> Unit = {
@@ -700,7 +704,7 @@ fun AutoPlaylistScreen(
             }
         }
         if (twoPanes) {
-            HeaderBesideList(header = header) { half ->
+            HeaderBesideList(header = header, stacked = true) { half ->
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = paneInsets().asPaddingValues(),

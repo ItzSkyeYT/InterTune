@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,24 +51,120 @@ class LandscapeTest {
         assertFalse(window(1024, 600).active)
     }
 
+    /** The two tablets the tablet pass was drawn on, on their side, 1536 x 960dp and 960 x 600dp, and a 10-inch one. */
+    private val tablets = listOf(window(1536, 960), window(960, 600), window(1280, 800))
+
     @Test
-    fun `a tablet on its side has two rows abreast and keeps everything else`() {
-        for (tablet in listOf(window(1280, 800), window(1138, 711), window(960, 600), window(841, 701))) {
-            assertTrue("$tablet", tablet.wide)
-            assertFalse("$tablet", tablet.active)
-            assertEquals("$tablet", 2, tablet.listColumns(tablet.windowWidth - 80.dp))
-            // The mini player stays the bar it is, and a page of settings keeps its width.
-            assertEquals(tablet.windowWidth, tablet.panelWidth(tablet.windowWidth))
-            assertEquals(Pair(80.dp, tablet.windowWidth - 80.dp), tablet.panelSpan(left = 80.dp, right = 0.dp))
-            assertEquals(720.dp, tablet.readingWidth(720.dp))
+    fun `a tablet on its side is laid out wide, and keeps what only a short window needs as it was`() {
+        for (tablet in tablets) {
+            assertTrue("${tablet.windowWidth}", tablet.tablet)
+            assertTrue("${tablet.windowWidth}", tablet.wide)
+            // A slim handle, a dialog shrunk for the keyboard: only for a short window.
+            assertFalse("${tablet.windowWidth}", tablet.active)
         }
-        // Upright it is narrower than a tablet on its side, and keeps one row a line.
-        for (upright in listOf(window(800, 1280), window(711, 1138), window(839, 1200))) {
-            assertFalse("$upright", upright.wide)
-            assertEquals("$upright", 1, upright.listColumns(upright.windowWidth))
+        // Unfolded on its side, at the smallest width that is called a tablet.
+        assertTrue(window(841, 701).tablet)
+        // Upright, a tablet keeps the layout it has.
+        assertFalse(window(960, 1536).wide)
+        assertFalse(window(600, 960).wide)
+        assertFalse(window(800, 1280).wide)
+        assertFalse(window(1536, 960, enabled = false).wide)
+    }
+
+    @Test
+    fun `no phone is a tablet, whichever way it is held, so on a phone wide is on its side and nothing more`() {
+        for (width in 240..1100 step 7) {
+            for (height in 240..1100 step 7) {
+                val phone = window(width, height)
+                // A phone's short side is under 600dp.
+                if (minOf(width, height) >= 600) continue
+                assertFalse("$width x $height", phone.tablet)
+                assertEquals("$width x $height", phone.active, phone.wide)
+            }
         }
-        assertFalse(window(1280, 800, enabled = false).wide)
-        assertFalse(Landscape.Upright.wide)
+        assertFalse(large.tablet)
+        assertFalse(upright.tablet)
+        assertTrue(large.wide)
+        assertFalse(upright.wide)
+    }
+
+    @Test
+    fun `on a tablet a list is two rows abreast, and a header stands beside its list`() {
+        // 1536dp less the rail's 80, and 960dp less the rail: halves of 728 and of 440.
+        assertEquals(2, window(1536, 960).listColumns(1456.dp))
+        assertEquals(2, window(960, 600).listColumns(880.dp))
+        // The cover in a header beside its list keeps its upright size where there is room for it.
+        assertEquals(144.dp, window(1536, 960).headerCover(upright = 144.dp, room = 404.dp))
+        // A settings page and a card keep the caps a tablet had.
+        assertEquals(720.dp, window(1536, 960).readingWidth(720.dp))
+        assertEquals(Dp.Infinity, window(1536, 960).cardWidth())
+    }
+
+    @Test
+    fun `on a tablet the mini player and a menu keep their upright width, under the list's half`() {
+        val big = window(1536, 960)
+        assertEquals(440.dp, big.panelWidth(1456.dp))
+        val (left, width) = big.panelSpan(left = 80.dp, right = 0.dp)
+        assertEquals(440.dp, width)
+        // Up against the far edge, as on a phone on its side.
+        assertEquals(1536.dp, left + width)
+        assertEquals(Pair(520.dp, 440.dp), window(960, 600).panelSpan(left = 80.dp, right = 0.dp))
+    }
+
+    @Test
+    fun `a tablet's mini player is the panel unless it is docked, and a phone's on its side always the panel`() {
+        // In the branch: the panel (A), his pick between the two pending.
+        assertFalse(Landscape.DOCKED_MINI_ON_TABLET)
+        val panel = window(1536, 960)
+        assertTrue(panel.panelMini)
+        assertFalse(panel.dockedMini)
+        val docked = Landscape(1536.dp, 960.dp, dockedMiniOnTablet = true)
+        assertTrue(docked.dockedMini)
+        assertFalse(docked.panelMini)
+        // The switch is a tablet's alone: a phone on its side keeps its panel, upright nothing floats.
+        assertTrue(Landscape(997.dp, 448.dp, dockedMiniOnTablet = true).panelMini)
+        assertFalse(Landscape(997.dp, 448.dp, dockedMiniOnTablet = true).dockedMini)
+        assertFalse(Landscape(448.dp, 997.dp, dockedMiniOnTablet = true).panelMini)
+        assertFalse(Landscape(448.dp, 997.dp, dockedMiniOnTablet = true).dockedMini)
+    }
+
+    @Test
+    fun `a stacked header's cover is its column's width, smaller where what is under it would go out of sight`() {
+        // 1536x960: the column is 400 wide and the room 820 under Play's 60: the cover is the whole column.
+        assertEquals(400, stackedCoverSide(width = 400, room = 820, infoHeight = 156, gap = 16, upright = 144))
+        // 960x600: 396 of room under Play: the cover gives way so Play stays in sight.
+        assertEquals(224, stackedCoverSide(width = 400, room = 396, infoHeight = 156, gap = 16, upright = 144))
+        // An album at 960x600, the mini player a panel (A): 428 of room, 60 of it under the title (Play), 122 the title's.
+        assertEquals(230, stackedCoverSide(width = 400, room = 428 - 60, infoHeight = 122, gap = 16, upright = 144))
+        // The same, the mini player docked (B): the page ends above the bar, 364 of room.
+        assertEquals(166, stackedCoverSide(width = 400, room = 364 - 60, infoHeight = 122, gap = 16, upright = 144))
+    }
+
+    @Test
+    fun `a stacked header's cover goes back beside the title where above it would be smaller than there`() {
+        // A local playlist at 960x600: Play and Mix's two-line row take 154 under the title (12 + 48 + 12 + 82). Above the
+        // title the cover would have 136 (A) or 72 (B), less than its 144 beside it: beside it, then, and all in sight.
+        assertNull(stackedCoverSide(width = 400, room = 428 - 154, infoHeight = 122, gap = 16, upright = 144))
+        assertNull(stackedCoverSide(width = 400, room = 364 - 154, infoHeight = 122, gap = 16, upright = 144))
+        // Its size beside the title is never more than the column's width.
+        assertEquals(120, stackedCoverSide(width = 120, room = 400, infoHeight = 156, gap = 16, upright = 144))
+        assertNull(stackedCoverSide(width = 120, room = 100, infoHeight = 156, gap = 16, upright = 144))
+        // At 1536x960 the same playlist keeps the whole column's cover.
+        assertEquals(400, stackedCoverSide(width = 400, room = 788 - 154, infoHeight = 122, gap = 16, upright = 144))
+    }
+
+    @Test
+    fun `a stacked header's column is in the middle of its half, or lines up with the back button where it nearly would`() {
+        // 1536x960: the half is 728 and the column 424 with its padding: 152 in, plainly the middle.
+        assertEquals(152.dp, stackedColumnStart(half = 728.dp, column = 424.dp))
+        // 960x600: the half is 440: in the middle the column would be 8 in, missing the back button's edge by 8. It
+        // starts at the half's edge, its content 12 in, as the button's circle is.
+        assertEquals(0.dp, stackedColumnStart(half = 440.dp, column = 424.dp))
+        // A half barely wider still lines up; one plainly wider is the middle again.
+        assertEquals(0.dp, stackedColumnStart(half = 470.dp, column = 424.dp))
+        assertEquals(28.dp, stackedColumnStart(half = 480.dp, column = 424.dp))
+        // A half narrower than the column's cap: the column is the half.
+        assertEquals(0.dp, stackedColumnStart(half = 400.dp, column = 400.dp))
     }
 
     @Test

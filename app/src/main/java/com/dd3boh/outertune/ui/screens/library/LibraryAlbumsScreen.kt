@@ -86,6 +86,8 @@ import com.dd3boh.outertune.utils.rememberPreference
 import com.dd3boh.outertune.viewmodels.LibraryAlbumsViewModel
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.SideBySide
+import com.dd3boh.outertune.ui.utils.LocalBannerInPlace
+import com.dd3boh.outertune.ui.component.LibraryStorageBanner
 import com.dd3boh.outertune.ui.utils.itemsInColumns
 import com.dd3boh.outertune.ui.utils.rememberListColumns
 import com.dd3boh.outertune.ui.utils.QuietPullToRefreshBox
@@ -183,8 +185,8 @@ fun LibraryAlbumsScreen(
 
     LaunchedEffect(Unit) { viewModel.syncAlbums() }
 
-    // On a phone on its side the chips and the sort row share a line, a half each (Landscape.kt).
-    val oneHeaderLine = LocalLandscape.current.active
+    // On its side, a phone or a tablet, the chips and the sort row share a line, a half each (Landscape.kt).
+    val oneHeaderLine = LocalLandscape.current.wide
     // The list view runs two rows abreast there, as Songs does.
     val columns = columnsWhileOrdering(rememberListColumns(), canDrag)
     val filterContent = @Composable {
@@ -192,7 +194,8 @@ fun LibraryAlbumsScreen(
             mutableStateOf(context.checkSelfPermission(MEDIA_PERMISSION_LEVEL) != PackageManager.PERMISSION_GRANTED)
         }
         Column {
-            if (localLibEnable && showStoragePerm) {
+            // On a tablet the line of chips and sort draws it across the whole width above them (SideBySide).
+            if (localLibEnable && showStoragePerm && LocalBannerInPlace.current) {
                 StoragePermissionBanner(
                     onClick = {
                         showStoragePerm =
@@ -343,7 +346,7 @@ fun LibraryAlbumsScreen(
                         contentType = CONTENT_TYPE_HEADER
                     ) {
                         if (oneHeaderLine) {
-                            SideBySide({ libraryFilterContent?.let { it() } ?: filterContent() }, { headerContent() })
+                            SideBySide({ libraryFilterContent?.let { it() } ?: filterContent() }, { headerContent() }, banner = { LibraryStorageBanner() })
                         } else {
                             libraryFilterContent?.let { it() } ?: filterContent()
                         }
@@ -416,7 +419,7 @@ fun LibraryAlbumsScreen(
                         contentType = CONTENT_TYPE_HEADER
                     ) {
                         if (oneHeaderLine) {
-                            SideBySide({ libraryFilterContent?.let { it() } ?: filterContent() }, { headerContent() })
+                            SideBySide({ libraryFilterContent?.let { it() } ?: filterContent() }, { headerContent() }, banner = { LibraryStorageBanner() })
                         } else {
                             libraryFilterContent?.let { it() } ?: filterContent()
                         }

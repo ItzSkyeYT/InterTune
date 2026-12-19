@@ -174,10 +174,10 @@ class CastPinTest {
         val player = File(source, "ui/player/Player.kt").readText()
         assertTrue("PlayerPin.CAST -> castCircle()" in player)
         assertEquals("by the title and in Connected's row", 2, Regex("""PlayerPin\.CAST -> castLook\?\.let \{ cast ->""").findAll(player).count())
-        // Where it can be drawn at all: where casting is, and not on a tablet's two panes, which keep theirs at the top
-        // (the other pins are PinActions', which takes this one only to say whether it is there).
+        // Where it can be drawn at all: where casting is, a tablet's player included since it is one column (the other pins
+        // are PinActions', which takes this one only to say whether it is there).
         assertTrue("cast = castLook.takeIf { castShown })" in player)
-        assertTrue("val castShown = castLook != null && !tabletTwoPane" in player)
+        assertTrue("val castShown = castLook != null\n" in player)
         val actions = File(source, "ui/player/PinActions.kt").readText()
         assertTrue("shown = { pin -> pinOffered(pin) && (pin != PlayerPin.CAST || cast != null) }," in actions)
         assertTrue("PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueCircle))" in player)
