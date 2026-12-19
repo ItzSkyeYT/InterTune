@@ -37,4 +37,17 @@ class ToasterTest {
         assertTrue(cancel >= 0 && show > cancel)
         assertTrue("it keeps no screen alive", "context.applicationContext" in toaster)
     }
+
+    @Test
+    fun `on Android 7_1 a toast whose window comes too late is let go, not a crash`() {
+        // #480 and #489 (a ZTE 701ZT on 7.1.2): BadTokenException in Toast$TN.handleShow, Android's frames only. A toast's
+        // window token lasts as long as the toast; a main thread busy past that hands the toast a dead one. Android 8 lets
+        // it go by itself, 7.1 closes the app.
+        val toaster = File(sources, "utils/Toaster.kt").readText()
+        val show = toaster.substringAfter("fun show(context: Context, text: CharSequence?").substringBefore("toast.show()")
+        assertTrue("guarded on 7.1 only", Regex("""SDK_INT == Build\.VERSION_CODES\.N_MR1\) SafeToast\.guard\(toast\)""").containsMatchIn(show))
+        val add = toaster.substringAfter("override fun addView(").substringBefore("\n        }\n")
+        assertTrue("the one failure is let go", "catch (e: WindowManager.BadTokenException)" in add)
+        assertTrue("and nothing else", "catch (e: Exception)" !in add && "catch (e: Throwable)" !in add)
+    }
 }
