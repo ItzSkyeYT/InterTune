@@ -220,8 +220,12 @@ internal data class PlayerControlSizes(
  * A small player's play button is 56dp, Material's ordinary floating button. There every dp of
  * height the controls do not take goes to the cover, and at 72dp the play button and the gap above
  * it took 84dp of a keypad phone's 355dp. The other icons keep their size.
+ *
+ * A tablet's column ([tablet]) has its controls a tenth smaller than a phone's, and only 4dp between the times and them:
+ * the cover takes the height they give up, half again as big as it was (his pick of 19 Dec 2026, B of two pictures, "and
+ * bring down a bit the space between the player buttons and the play head").
  */
-internal fun playerControlSizes(landscapePlayer: Boolean, compact: Boolean): PlayerControlSizes = when {
+internal fun playerControlSizes(landscapePlayer: Boolean, compact: Boolean, tablet: Boolean = false): PlayerControlSizes = when {
     compact -> PlayerControlSizes(
         playButton = 56.dp,
         playIcon = 28.dp,
@@ -240,6 +244,15 @@ internal fun playerControlSizes(landscapePlayer: Boolean, compact: Boolean): Pla
         gapAboveTransport = 12.dp,
     )
 
+    tablet -> PlayerControlSizes(
+        playButton = 64.dp,
+        playIcon = 32.dp,
+        playingCorner = 22.dp,
+        pausedCorner = 32.dp,
+        transportIcon = 28.dp,
+        gapAboveTransport = 4.dp,
+    )
+
     else -> PlayerControlSizes(
         playButton = 72.dp,
         playIcon = 36.dp,
@@ -256,7 +269,12 @@ internal fun playerControlSizes(landscapePlayer: Boolean, compact: Boolean): Pla
  * player, where every dp goes to the cover.
  */
 internal object ConnectedRowGap {
-    fun above(compact: Boolean): Dp = if (compact) 16.dp else 24.dp
+    /** On a tablet ([tablet]) 12dp: its column gives the height to the cover (19 Dec 2026). */
+    fun above(compact: Boolean, tablet: Boolean = false): Dp = when {
+        tablet -> 12.dp
+        compact -> 16.dp
+        else -> 24.dp
+    }
 }
 
 /** The narrowest each of Connected's buttons under a small player's controls gets. */

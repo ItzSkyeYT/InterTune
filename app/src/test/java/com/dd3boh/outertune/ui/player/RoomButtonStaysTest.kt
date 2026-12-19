@@ -147,7 +147,9 @@ class RoomButtonStaysTest {
         val segment = player.substringAfter("private fun PlayerActionSegment(").substringBefore("\n}")
         assertTrue(segment, "OptionalLongPressLabel(contentDescription) {" in segment)
         assertFalse("onLongClick" in segment)
-        assertTrue(segment, ".then(if (circle) Modifier.size(40.dp) else Modifier.height(40.dp).widthIn(min = width))" in segment)
+        // 40dp, a tenth less in a tablet's column (LocalPlayerSegmentScale).
+        assertTrue(segment, ".then(if (circle) Modifier.size(PlayerSegmentHeight * k) else Modifier.height(PlayerSegmentHeight * k).widthIn(min = width * k))" in segment)
+        assertEquals(40.dp, PlayerSegmentHeight)
         assertTrue("val roomInRow = roomApart && !roomByTitle" in connectedRow)
         assertTrue("val rowRoomFirst = roomAtFreeEnd && roomInRow" in connectedRow)
         assertTrue("val rowRoomBeforeMenu = roomBeforeMenu && roomInRow" in connectedRow)

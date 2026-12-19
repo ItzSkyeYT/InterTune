@@ -202,8 +202,10 @@ class QuickActionRowTest {
         // QuickActionIconOnlyWidth is the icon's 22dp and 10dp either side, from PlayerActionSegment.
         val segment = player.substringAfter("private fun PlayerActionSegment(").substringBefore("\n}\n")
         // 10dp either side but in the room's circle beside the title, which is round and as wide as it is high.
-        assertTrue(segment.contains(".padding(horizontal = if (circle) 0.dp else 10.dp)"))
-        assertTrue(segment.contains(".size(22.dp)"))
+        // A tenth smaller in a tablet's column (LocalPlayerSegmentScale), everything in it by the same.
+        assertTrue(segment.contains(".padding(horizontal = if (circle) 0.dp else 10.dp * k)"))
+        assertTrue(segment.contains(".size(22.dp * k)"))
+        assertTrue(segment.contains("Modifier.height(PlayerSegmentHeight * k).widthIn(min = width * k)"))
         assertEquals(22.dp + 10.dp * 2, QuickActionIconOnlyWidth)
     }
 
@@ -212,7 +214,9 @@ class QuickActionRowTest {
         // Ti-Die, #testers 20 Nov 2026: as much as above the controls, it looked less (the times stand in the space above).
         assertEquals(24.dp, ConnectedRowGap.above(compact = false))
         assertEquals(16.dp, ConnectedRowGap.above(compact = true))
+        // A tablet's column gives the height to its cover (19 Dec 2026).
+        assertEquals(12.dp, ConnectedRowGap.above(compact = false, tablet = true))
         val player = File("src/main/java/com/dd3boh/outertune/ui/player/Player.kt").readText()
-        assertTrue(player.contains(".padding(horizontal = hPadding)\n                        .padding(top = ConnectedRowGap.above(compactPlayer))"))
+        assertTrue(player.contains(".padding(horizontal = hPadding)\n                        .padding(top = ConnectedRowGap.above(compactPlayer, tablet = tabletTwoPane))"))
     }
 }

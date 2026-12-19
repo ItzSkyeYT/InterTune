@@ -19,8 +19,10 @@ import java.io.File
  * screen and stood 5dp over the title's line, the title and the seek bar ran 32dp from the pane's sides past a cover 40dp
  * in, the queue's arrow sat in the middle of the screen 4dp under the controls. Now the cover is as big as the height
  * allows, the title's line, the seek bar and the controls share its edges, and the column stands in the middle of its half
- * with 24dp at the least around it. Every change is a tablet's own: upright nothing moves. Partly read from the source, as
- * the other layout tests are: what Compose draws where cannot be looked at on the JVM.
+ * with 16dp at the least above and below it and 24dp at its sides. 19 Dec 2026 (his "THE ALBUM SIZE AND BUTTON PROPORTIONS
+ * IS FUCKING TERRIBLE ON THE LEFT COLUMN", then B of two pictures): the controls a tenth smaller, the gaps tighter and the
+ * queue's arrow under the queue, so the cover is half again as big. Every change is a tablet's own: upright nothing moves.
+ * Partly read from the source, as the other layout tests are: what Compose draws where cannot be looked at on the JVM.
  */
 class TabletPlayerSpacingTest {
     private val folder = File("src/main/java/com/dd3boh/outertune")
@@ -31,52 +33,69 @@ class TabletPlayerSpacingTest {
     /** The tablet's column, from its condition to the phone's column after it. */
     private val tablet = player.substringAfter("                    if (tabletTwoPane) {\n                        /**").substringBefore("} else Column(")
 
-    private val sizes = playerControlSizes(landscapePlayer = false, compact = false)
+    private val sizes = playerControlSizes(landscapePlayer = false, compact = false, tablet = true)
     private val classic = tabletControlsEstimate(connected = false, sizes = sizes)
     private val connected = tabletControlsEstimate(connected = true, sizes = sizes)
 
-    /** Under the cover: the gap, the controls, the gap and the queue's 24dp arrow. */
-    private fun under(controls: androidx.compose.ui.unit.Dp) = TabletColumnGap + controls + TabletColumnGap + 24.dp
+    /** Under the cover: the gap and the controls. The queue's arrow is under the queue's pane. */
+    private fun under(controls: androidx.compose.ui.unit.Dp) = TabletCoverGap + controls
 
     @Test
     fun `the controls are counted as the emulator measured them`() {
-        // 52 the title's line, 48 the seek bar, 16 its times, 12 the gap, 72 the play button; Connected's row 24 + 40 more.
-        assertEquals(200.dp, classic)
-        assertEquals(264.dp, connected)
+        // 52 the title's line, 48 the seek bar, 16 its times, 4 the gap, 64 the play button; Connected's row 12 + 36 more.
+        assertEquals(184.dp, classic)
+        assertEquals(232.dp, connected)
         assertEquals(24.dp, TabletColumnGap)
+        assertEquals(16.dp, TabletColumnRoom)
+        assertEquals(20.dp, TabletCoverGap)
+        assertEquals(0.9f, TabletSegmentScale)
     }
 
     @Test
-    fun `at 1536x960 the column is as wide as its cover, with 24dp above and below`() {
-        val c = tabletColumn(paneWidth = 768.dp, paneHeight = 960.dp, under = under(classic), controlsMin = transportMinWidth(sizes.playButton, 4))
-        assertEquals(640.dp, c.cover)
-        assertEquals(c.cover, c.width)
-        assertEquals(24.dp, c.room)
-        val k = tabletColumn(paneWidth = 768.dp, paneHeight = 960.dp, under = under(connected), controlsMin = transportMinWidth(sizes.playButton, 4))
-        assertEquals(576.dp, k.cover)
+    fun `on a Tab S4 on its side the cover is half again as big as the merged branch had it, in Connected`() {
+        // 2560x1600 at 360dpi: 1138x711dp, a half of 569, the status bar and the gesture bar about 48dp of the height. With
+        // Connected the 3 Dec column was 243dp on the emulator; B, his pick of 19 Dec 2026, drew it at 368dp.
+        val k = tabletColumn(paneWidth = 569.dp, paneHeight = 663.dp, under = under(connected), controlsMin = transportMinWidth(sizes.playButton, 4))
+        assertEquals(379.dp, k.cover)
         assertEquals(k.cover, k.width)
-        assertEquals(24.dp, k.room)
+        assertEquals(16.dp, k.room)
     }
 
     @Test
-    fun `at 960x600 the controls need more than the cover, and the column takes their width with the cover in its middle`() {
+    fun `at 1536x960 the column is as wide as its cover, with 16dp at the least above and below`() {
+        val c = tabletColumn(paneWidth = 768.dp, paneHeight = 960.dp, under = under(classic), controlsMin = transportMinWidth(sizes.playButton, 4))
+        assertEquals("as wide as the pane allows", 720.dp, c.cover)
+        assertEquals(c.cover, c.width)
+        assertEquals(18.dp, c.room)
+        val k = tabletColumn(paneWidth = 768.dp, paneHeight = 960.dp, under = under(connected), controlsMin = transportMinWidth(sizes.playButton, 4))
+        assertEquals(676.dp, k.cover)
+        assertEquals(k.cover, k.width)
+        assertEquals(16.dp, k.room)
+    }
+
+    @Test
+    fun `at 960x600 the cover is now as wide as the controls need, in both styles`() {
         val min = transportMinWidth(sizes.playButton, 4)
-        assertEquals("four slots of 56dp, the play button and its gaps", 312.dp, min)
-        assertEquals("with the seek buttons", 424.dp, transportMinWidth(sizes.playButton, 6))
+        assertEquals("four slots of 56dp, the play button and its gaps", 304.dp, min)
+        assertEquals("with the seek buttons", 416.dp, transportMinWidth(sizes.playButton, 6))
         val c = tabletColumn(paneWidth = 480.dp, paneHeight = 600.dp, under = under(classic), controlsMin = min)
-        assertEquals(280.dp, c.cover)
-        assertEquals(312.dp, c.width)
+        assertEquals(364.dp, c.cover)
+        assertEquals(c.cover, c.width)
         val k = tabletColumn(paneWidth = 480.dp, paneHeight = 600.dp, under = under(connected), controlsMin = min)
-        assertEquals(216.dp, k.cover)
-        assertEquals(312.dp, k.width)
-        assertEquals(24.dp, k.room)
+        assertEquals(316.dp, k.cover)
+        assertEquals(k.cover, k.width)
+        assertEquals(16.dp, k.room)
+        // With the seek buttons the controls still need more, and the cover stands in their middle.
+        val s = tabletColumn(paneWidth = 480.dp, paneHeight = 600.dp, under = under(connected), controlsMin = transportMinWidth(sizes.playButton, 6))
+        assertEquals(416.dp, s.width)
+        assertEquals(316.dp, s.cover)
     }
 
     @Test
-    fun `the room is the same above and below, never under 24dp, and the column never wider than the pane allows`() {
+    fun `the room is the same above and below, never under 16dp, and the column never wider than the pane allows`() {
         for (w in listOf(480, 600, 768, 900, 1280)) for (h in listOf(600, 720, 800, 960, 1200)) for (controls in listOf(classic, connected)) {
             val c = tabletColumn(paneWidth = w.dp, paneHeight = h.dp, under = under(controls), controlsMin = transportMinWidth(sizes.playButton, 4))
-            assertTrue("$w x $h", c.room >= 24.dp)
+            assertTrue("$w x $h", c.room >= 16.dp)
             assertTrue("$w x $h", c.width <= (w - 48).dp)
             assertTrue("$w x $h", c.width >= c.cover)
             // Above and below are the same: what the cover and the rest leave, halved.
@@ -92,6 +111,11 @@ class TabletPlayerSpacingTest {
         assertTrue(tablet, "coverBox(Modifier.size(width = column.width, height = column.cover))" in tablet)
         assertTrue(tablet, ".onSizeChanged { controlsHeight = with(density) { it.height.toDp() } }" in tablet)
         assertTrue(tablet, "controlsContent(controlsFor)" in tablet)
+        // Connected's buttons a tenth smaller there, as the transport is.
+        assertTrue(tablet, "CompositionLocalProvider(LocalPlayerSegmentScale provides TabletSegmentScale) {" in tablet)
+        assertTrue(tablet, "Spacer(Modifier.height(TabletCoverGap))" in tablet)
+        assertTrue(tablet, "under = TabletCoverGap + controlsHeight," in tablet)
+        assertTrue("val controlSizes = playerControlSizes(landscapePlayer = landscapePlayer, compact = compactPlayer, tablet = tabletTwoPane)" in player)
         assertTrue(tablet, ".windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))" in tablet)
         assertTrue(tablet, ".shrinkToFitHeight()" in tablet)
         // Nothing under the cover has a gutter of its own there: the title's line, the seek bar and the controls keep the
@@ -101,12 +125,15 @@ class TabletPlayerSpacingTest {
     }
 
     @Test
-    fun `the queue's arrow stands at the foot of the column, and the sheet has no strip on a tablet`() {
-        assertTrue(tablet, "queueSheetState.expandSoft()" in tablet)
-        assertTrue(tablet, "imageVector = Icons.Rounded.ExpandLess," in tablet)
-        assertTrue(tablet, "Spacer(Modifier.height(TabletColumnGap - IconButtonInset))" in tablet)
-        // As much above the cover as the arrow's button keeps under the arrow, so the room is the same both ways.
-        assertTrue(tablet, "if (arrow) Spacer(Modifier.height(IconButtonInset))" in tablet)
+    fun `the queue's arrow stands under the queue's pane, the list ending above it, and the sheet has no strip on a tablet`() {
+        // Not in the player's column any more: the cover has that height (19 Dec 2026).
+        assertFalse(tablet, "Icons.Rounded.ExpandLess" in tablet)
+        val pane = player.substringAfter("// The right pane.").substringBefore("QueueSheet(")
+        assertTrue(pane, "queueSheetState.expandSoft()" in pane)
+        assertTrue(pane, "imageVector = Icons.Rounded.ExpandLess," in pane)
+        assertTrue(pane, ".align(Alignment.BottomCenter)" in pane)
+        assertTrue(pane, ".padding(bottom = TabletQueueArrowRoom)" in pane)
+        assertTrue(pane, "val queueArrow = queueLayout.showHandle" in pane)
         assertTrue("showHandle = queueLayout.showHandle && !tabletTwoPane," in player)
         assertTrue("dismissedBound = if (tabletTwoPane) 0.dp else queueLayout.sheetDismissed," in player)
         assertTrue("collapsedBound = if (tabletTwoPane) 0.dp else queueLayout.sheetCollapsed," in player)
