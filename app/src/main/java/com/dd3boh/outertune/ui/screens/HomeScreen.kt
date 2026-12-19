@@ -101,6 +101,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -771,8 +772,16 @@ fun HomeScreen(
         // it is obvious the row scrolls. It used to leave a tenth of the screen, which is wide
         // enough to read as a second column starting rather than as a hint. A tablet still gets
         // two side by side, which is what the 0.475 branch is for.
-        val horizontalLazyGridItemWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.94f
-        val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
+        // The width Home's rows have: the window less the insets its list is padded with, which hold the navigation
+        // rail on a tablet. Worked out from the whole window, the second column ran off the screen by the rail's width,
+        // its menus out of reach (his Tab S4, 19 Dec 2026).
+        val playerAwareInsets = LocalPlayerAwareWindowInsets.current
+        val layoutDirection = LocalLayoutDirection.current
+        val rowWidth = maxWidth - with(density) {
+            (playerAwareInsets.getLeft(this, layoutDirection) + playerAwareInsets.getRight(this, layoutDirection)).toDp()
+        }
+        val horizontalLazyGridItemWidthFactor = if (rowWidth * 0.475f >= 320.dp) 0.475f else 0.94f
+        val horizontalLazyGridItemWidth = rowWidth * horizontalLazyGridItemWidthFactor
         // Each row's snap made again whenever a column's share of the width changes: kept from Home's first
         // drawing, a Home first drawn on its side (two columns, 0.475) went on snapping upright as if the
         // columns were half as wide, and a fling stopped a quarter column in, the first column cut at the
