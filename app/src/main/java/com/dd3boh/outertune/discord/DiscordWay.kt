@@ -34,12 +34,12 @@ enum class DiscordWay {
     SIGNED_IN;
 
     /** What the sign-in's line goes by (PresenceDriver): off while this isn't the way, whatever sign-in is still kept. */
-    fun forSignIn(signedIn: Boolean, historyPaused: Boolean) =
-        PresenceSettings(on = this == SIGNED_IN, signedIn = signedIn, historyPaused = historyPaused)
+    fun forSignIn(signedIn: Boolean, historyPaused: Boolean, hidePaused: Boolean = false) =
+        PresenceSettings(on = this == SIGNED_IN, signedIn = signedIn, historyPaused = historyPaused, hidePaused = hidePaused)
 
     /** What the add-on's line goes by (AddonDriver): off while this isn't the way, though the add-on is there. */
-    internal fun forAddon(ready: Boolean, historyPaused: Boolean, awake: Boolean = true) =
-        AddonDriver.Settings(on = this == APP, ready = ready, historyPaused = historyPaused, awake = awake)
+    internal fun forAddon(ready: Boolean, historyPaused: Boolean, awake: Boolean = true, hidePaused: Boolean = false) =
+        AddonDriver.Settings(on = this == APP, ready = ready, historyPaused = historyPaused, awake = awake, hidePaused = hidePaused)
 
     companion object {
         /** The way [stored] names; [OFF] for none, or for a name this version doesn't know. */

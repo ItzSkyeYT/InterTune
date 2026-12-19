@@ -77,6 +77,7 @@ object SettingLinks {
         R.string.discord_way_app to "discord-app",
         R.string.discord_way_account to "discord-account",
         R.string.discord_sign_in to "discord-sign-in",
+        R.string.discord_hide_paused to "discord-hide-paused",
         R.string.discord_let_ask to "discord-requests",
         R.string.discord_let_ask_guests to "discord-guests",
         R.string.scanner_manual_btn to "sync-now",

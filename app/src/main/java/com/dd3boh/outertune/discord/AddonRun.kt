@@ -8,6 +8,7 @@ package com.dd3boh.outertune.discord
 
 import android.content.Context
 import androidx.media3.common.Player
+import com.dd3boh.outertune.constants.DiscordHidePausedKey
 import com.dd3boh.outertune.constants.DiscordWayKey
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
 import com.dd3boh.outertune.discord.AddonDriver.Input
@@ -68,17 +69,20 @@ internal class AddonRun(private val context: Context, private val playing: Playi
     }
 
     /**
-     * Whether this is the way, where the add-on stands and Pause listen history. Android is asked about the add-on only
-     * once it is the way, and says then when it is installed, updated, removed, or put to sleep by the phone.
+     * Whether this is the way, where the add-on stands, Pause listen history and Hide it while paused. Android is asked
+     * about the add-on only once it is the way, and says then when it is installed, updated, removed, or put to sleep by
+     * the phone.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun wants(): Flow<AddonDriver.Settings> =
         context.dataStore.data
-            .map { DiscordWay.of(it[DiscordWayKey]) to (it[PauseListenHistoryKey] ?: false) }
+            .map { Triple(DiscordWay.of(it[DiscordWayKey]), it[PauseListenHistoryKey] ?: false, it[DiscordHidePausedKey] ?: false) }
             .distinctUntilChanged()
-            .flatMapLatest { (way, historyPaused) ->
-                if (way != DiscordWay.APP || historyPaused) flowOf(way.forAddon(ready = false, historyPaused = historyPaused))
-                else DiscordAddon.standings(context).map { way.forAddon(ready = it.ours, historyPaused = false, awake = it != AddonStanding.ASLEEP) }
+            .flatMapLatest { (way, historyPaused, hidePaused) ->
+                if (way != DiscordWay.APP || historyPaused) flowOf(way.forAddon(ready = false, historyPaused = historyPaused, hidePaused = hidePaused))
+                else DiscordAddon.standings(context).map {
+                    way.forAddon(ready = it.ours, historyPaused = false, awake = it != AddonStanding.ASLEEP, hidePaused = hidePaused)
+                }
             }
             .distinctUntilChanged()
 

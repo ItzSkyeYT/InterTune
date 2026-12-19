@@ -96,7 +96,7 @@ class DiscordPresenceGateTest {
         // The service holds it lazily, so nothing of it is made without the flag.
         assertWritten("playback/MusicService.kt", "lateinit var discordPresence: dagger.Lazy<DiscordPresence>")
         val index = File(sources, "ui/screens/settings/SettingsIndex.kt").readLines().filter { "R.string.discord_" in it }
-        assertEquals("the switch, its two ways, the sign-in, and who may ask to listen (DoorTest)", 6, index.size)
+        assertEquals("the switch, its two ways, the sign-in, Hide it while paused, and who may ask to listen (DoorTest)", 7, index.size)
         assertTrue(index.toString(), index.all { "there = Unreleased.DISCORD_PRESENCE" in it })
         // The route sits inside the flag's check.
         val nav = code(File(sources, "ui/navigation/AppNavGraph.kt"))
@@ -121,6 +121,17 @@ class DiscordPresenceGateTest {
         assertTrue(row, sets.containsMatchIn(row) && "description = stringResource(R.string.discord_risk)" in row)
         val writers = sources.walkTopDown().filter { it.extension == "kt" && Regex("""\[DiscordWayKey] = """).containsMatchIn(code(it)) }.map { it.name }.toSet()
         assertEquals(setOf("DiscordWay.kt", "DiscordAccount.kt"), writers)
+    }
+
+    @Test
+    fun `Hide it while paused is off until turned on, and both ways read it as the card does`() {
+        assertTrue("rememberPreference(DiscordHidePausedKey, defaultValue = false)" in code(File(sources, "ui/screens/settings/fragments/DiscordFrag.kt")))
+        for (run in listOf("discord/DiscordPresence.kt", "discord/AddonRun.kt")) {
+            val read = code(File(sources, run))
+            assertTrue(run, "it[DiscordHidePausedKey] ?: false" in read)
+            // Handed to the line whatever it waits on, the sign-in or the add-on's standing.
+            assertEquals(run, 2, Regex("""hidePaused = hidePaused\b""").findAll(read).count())
+        }
     }
 
     @Test
@@ -243,9 +254,12 @@ class DiscordPresenceGateTest {
         assertFalse(signIns, Regex("(?i)discord").containsMatchIn(signIns))
         // The vault is under noBackupFilesDir, which neither Android's backup nor the app's takes.
         assertTrue("File(context.noBackupFilesDir, FOLDER)" in code(File(discord, "DiscordAccount.kt")))
-        // The only Discord setting is the way chosen.
+        // The only Discord settings are the way chosen and Hide it while paused.
         val keys = File(sources, "constants/PreferenceKeys.kt").readLines().filter { Regex("(?i)discord").containsMatchIn(it) && it.trimStart().startsWith("val ") }
-        assertEquals(listOf("val DiscordWayKey = stringPreferencesKey(\"discordWay\")"), keys.map { it.trim() })
+        assertEquals(
+            listOf("val DiscordWayKey = stringPreferencesKey(\"discordWay\")", "val DiscordHidePausedKey = booleanPreferencesKey(\"discordHidePaused\")"),
+            keys.map { it.trim() },
+        )
     }
 
     @Test

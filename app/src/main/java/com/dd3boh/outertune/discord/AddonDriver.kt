@@ -53,9 +53,10 @@ internal class AddonDriver(
     /**
      * [on]: the add-on is the way chosen. [ready]: it is installed, and ours (AddonStanding.ours). [awake]: the phone hasn't
      * put it to sleep (AddonStanding.ASLEEP). Asleep, it is tried all the same, each try waiting longer, since not every
-     * phone may say when it wakes; one that says so has it bound at once.
+     * phone may say when it wakes; one that says so has it bound at once. [hidePaused]: Hide it while paused, which takes
+     * the song down once a pause's grace is over (PresencePlan).
      */
-    data class Settings(val on: Boolean, val ready: Boolean, val historyPaused: Boolean, val awake: Boolean = true) {
+    data class Settings(val on: Boolean, val ready: Boolean, val historyPaused: Boolean, val awake: Boolean = true, val hidePaused: Boolean = false) {
         /** What plays goes this way. */
         val wanted: Boolean get() = on && ready && !historyPaused
     }
@@ -161,7 +162,7 @@ internal class AddonDriver(
     }
 
     private fun decide(now: Long) {
-        when (val plan = PresencePlan.planForAddon(snapshot, settings.wanted, now, labels, join)) {
+        when (val plan = PresencePlan.planForAddon(snapshot, settings.wanted, now, labels, join, hidePaused = settings.hidePaused)) {
             // Nothing is kept up for a quick return, as the sign-in's line is: binding again costs next to nothing.
             Plan.Close, Plan.Clear -> letGo(now)
             // What shows stays as it is, and what waited to go does not any more.

@@ -112,6 +112,40 @@ class PresencePlanTest {
     }
 
     @Test
+    fun `with Hide it while paused, a pause holds what shows for 5 s, then shows nothing either way, until the music goes again`() {
+        val hide = on.copy(hidePaused = true)
+        val cover = "mp:external/abc/https/lh3.googleusercontent.com/abc"
+        val paused = playing(meansToPlay = false, pausedAt = 10_000)
+
+        // The sign-in's line: a passing pause does not flicker, then nothing, for as long as the pause lasts.
+        assertEquals(Plan.Hold(15_000), PresencePlan.plan(paused, hide, now = 10_000, labels = labels, cover = cover, applicationId = app))
+        assertEquals(Plan.Hold(15_000), PresencePlan.plan(paused, hide, now = 14_999, labels = labels, cover = cover, applicationId = app))
+        assertEquals(Plan.Clear, PresencePlan.plan(paused, hide, now = 15_000, labels = labels, cover = cover, applicationId = app))
+        assertEquals(Plan.Clear, PresencePlan.plan(paused, hide, now = 3_615_000, labels = labels, cover = cover, applicationId = app))
+        val held = playing(pausedAt = 10_000).copy(held = true)
+        assertEquals("held back by a call, the same", Plan.Clear, PresencePlan.plan(held, hide, now = 15_000, labels = labels))
+        // Playing again: the song and its time bar.
+        assertEquals(readAt - 30_000, shown(PresencePlan.plan(playing(), hide, now = 20_000, labels = labels, cover = cover, applicationId = app)).start)
+
+        // The add-on: the same.
+        fun addon(s: PlayerSnapshot, now: Long, hidePaused: Boolean = true) =
+            PresencePlan.planForAddon(s, wanted = true, now = now, labels = labels, hidePaused = hidePaused)
+        assertEquals(Plan.Hold(15_000), addon(paused, now = 14_999))
+        assertEquals(Plan.Clear, addon(paused, now = 15_000))
+        assertEquals(Plan.Clear, addon(paused, now = 3_615_000))
+        assertEquals(readAt - 30_000, shown(addon(playing(), now = 20_000)).start)
+
+        // Off, as it is until turned on: the song as paused after the grace, both ways, as before.
+        assertFalse(on.hidePaused)
+        assertEquals(DiscordApp.PAUSED_ASSET, shown(PresencePlan.plan(paused, on, now = 15_000, labels = labels, cover = cover, applicationId = app)).smallImage)
+        assertEquals(DiscordApp.PAUSED_ASSET, shown(PresencePlan.planForAddon(paused, wanted = true, now = 15_000, labels = labels)).smallImage)
+        assertNull(shown(addon(paused, now = 15_000, hidePaused = false)).start)
+        // Not the way, or listen history paused: the line closes, the switch on or not.
+        assertEquals(Plan.Close, PresencePlan.plan(paused, hide.copy(historyPaused = true), now = 15_000, labels = labels))
+        assertEquals(Plan.Close, PresencePlan.planForAddon(paused, wanted = false, now = 15_000, labels = labels, hidePaused = true))
+    }
+
+    @Test
     fun `a call holding the music back is a pause, though the player still means to play`() {
         val held = playing(pausedAt = 10_000).copy(held = true)
         assertTrue(held.meansToPlay)

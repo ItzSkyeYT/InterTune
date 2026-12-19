@@ -62,8 +62,8 @@ data class PlayerSnapshot(
     val going: Boolean get() = meansToPlay && !held
 }
 
-/** The switch, whether a sign-in is kept, and Pause listen history. */
-data class PresenceSettings(val on: Boolean, val signedIn: Boolean, val historyPaused: Boolean) {
+/** The switch, whether a sign-in is kept, and Pause listen history; [hidePaused], Hide it while paused. */
+data class PresenceSettings(val on: Boolean, val signedIn: Boolean, val historyPaused: Boolean, val hidePaused: Boolean = false) {
     /** What plays goes by the sign-in's line. */
     val wanted: Boolean get() = on && signedIn && !historyPaused
 }
@@ -161,6 +161,8 @@ sealed interface Plan {
  *   song shows as paused (his rule of 16 Dec 2026): no time bar, and the pause sign in the corner of its cover, until the
  *   music goes again or the app closes (DiscordPresence.detach). Paused before anything went since the app opened, as a
  *   queue the app brings back: nothing.
+ * - Hide it while paused on (a tester's ask of 19 Dec 2026: Discord's phone app counts up on a paused card): nothing once
+ *   that grace is over, until the music goes again.
  * - Ended, stopped, nothing in the queue, or a podcast episode, which goes to nobody: gone at once.
  * - Not the way chosen, no sign-in or no add-on, or Pause listen history on: nothing, and the line closes.
  *
@@ -198,29 +200,49 @@ object PresencePlan {
         cover: String? = null,
         applicationId: String = DiscordApp.APPLICATION_ID,
         art: (String) -> String? = { it },
-    ): Plan = plan(snapshot, settings.wanted, now) { song, s, paused ->
+    ): Plan = plan(snapshot, settings.wanted, settings.hidePaused, now) { song, s, paused ->
         activity(song, s, labels, join, cover, applicationId, paused = paused, art = art)
     }
 
     /**
      * The plan for [snapshot] through the add-on at [now], while [wanted] (the add-on is the way, it is there, and listen
-     * history isn't paused). The cover goes by its own address, which Discord's library takes as it is, and the pictures
-     * and buttons always go: the application they belong to is the add-on's.
+     * history isn't paused), and [hidePaused] as Hide it while paused is set. The cover goes by its own address, which
+     * Discord's library takes as it is, and the pictures and buttons always go: the application they belong to is the
+     * add-on's.
      */
-    fun planForAddon(snapshot: PlayerSnapshot?, wanted: Boolean, now: Long, labels: PresenceLabels, join: JoinOffer? = null): Plan =
-        plan(snapshot, wanted, now) { song, s, paused ->
-            activity(song, s, labels, join, cover = song.cover, applicationId = "", pictures = true, imageMax = AddonWire.COVER_MAX, paused = paused)
-        }
+    fun planForAddon(
+        snapshot: PlayerSnapshot?,
+        wanted: Boolean,
+        now: Long,
+        labels: PresenceLabels,
+        join: JoinOffer? = null,
+        hidePaused: Boolean = false,
+    ): Plan = plan(snapshot, wanted, hidePaused, now) { song, s, paused ->
+        activity(song, s, labels, join, cover = song.cover, applicationId = "", pictures = true, imageMax = AddonWire.COVER_MAX, paused = paused)
+    }
 
-    /** When something shows, and when not: the same for both ways. [activity] makes what shows, paused or not. */
-    private fun plan(snapshot: PlayerSnapshot?, wanted: Boolean, now: Long, activity: (PresenceSong, PlayerSnapshot, Boolean) -> PresenceActivity): Plan {
+    /**
+     * When something shows, and when not: the same for both ways. [activity] makes what shows, paused or not; with
+     * [hidePaused], nothing shows past a pause's grace.
+     */
+    private fun plan(
+        snapshot: PlayerSnapshot?,
+        wanted: Boolean,
+        hidePaused: Boolean,
+        now: Long,
+        activity: (PresenceSong, PlayerSnapshot, Boolean) -> PresenceActivity,
+    ): Plan {
         if (!wanted) return Plan.Close
         val s = snapshot ?: return Plan.Clear
         val song = s.song?.takeUnless { it.episode } ?: return Plan.Clear
         if (s.state == PlayState.IDLE || s.state == PlayState.ENDED) return Plan.Clear
         if (!s.going) {
             val until = (s.pausedAt ?: return Plan.Clear) + PAUSE_GRACE_MS
-            return if (now < until) Plan.Hold(until) else Plan.Show(activity(song, s, true))
+            return when {
+                now < until -> Plan.Hold(until)
+                hidePaused -> Plan.Clear
+                else -> Plan.Show(activity(song, s, true))
+            }
         }
         return Plan.Show(activity(song, s, false))
     }

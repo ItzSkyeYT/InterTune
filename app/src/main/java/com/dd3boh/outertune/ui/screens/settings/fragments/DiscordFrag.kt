@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -43,6 +44,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.DiscordHidePausedKey
 import com.dd3boh.outertune.constants.DiscordWayKey
 import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.constants.ListenRequestsGuestsKey
@@ -92,6 +94,9 @@ class DiscordViewModel @Inject constructor(private val account: DiscordAccount) 
  * (discord_login); Signed in as the account, which signs out at a tap, as Last.fm's and ListenBrainz's rows disconnect;
  * or, once Discord has ended the sign-in itself, that, leading to the page again. The switch turned off, or the other way
  * picked, keeps the sign-in, and the row to end it stays in sight.
+ *
+ * Then, while one of the ways is chosen: Hide it while paused, off until turned on, which takes the song off the profile
+ * a few seconds into a pause, whichever way it went (PresencePlan).
  */
 @Composable
 fun ColumnScope.DiscordFrag(navController: NavController) {
@@ -152,6 +157,16 @@ fun ColumnScope.DiscordFrag(navController: NavController) {
                 onClick = { navController.navigate("discord_login") },
             )
         }
+    }
+    AnimatedVisibility(visible = way != DiscordWay.OFF) {
+        val (hidePaused, setHidePaused) = rememberPreference(DiscordHidePausedKey, defaultValue = false)
+        SwitchPreference(
+            modifier = Modifier.settingRow(R.string.discord_hide_paused),
+            title = { Text(stringResource(R.string.discord_hide_paused)) },
+            icon = { Icon(Icons.Rounded.PauseCircle, null) },
+            checked = hidePaused,
+            onCheckedChange = setHidePaused,
+        )
     }
     if (Unreleased.LISTEN_REQUESTS && togetherAvailable) {
         AnimatedVisibility(visible = way != DiscordWay.OFF) {

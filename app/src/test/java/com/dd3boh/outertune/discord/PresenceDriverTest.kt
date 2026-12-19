@@ -280,6 +280,43 @@ class PresenceDriverTest {
     }
 
     @Test
+    fun `with Hide it while paused, the song goes once the pause's grace is over, and comes back on the same line as the music goes on`() {
+        startShowing()
+        give(Input.Settings(on.copy(hidePaused = true)))
+        assertEquals("nothing changes while it plays", 1, presences().size)
+
+        pause(30_000)
+        passTo(now + PresencePlan.PAUSE_GRACE_MS - 1)
+        assertEquals("a passing pause does not flicker", 1, presences().size)
+        passTo(now + 1)
+        assertEquals(2, presences().size)
+        assertNull("cleared", activity(presences().last()))
+        assertTrue("the line stays a while for a quick return", phone.closed.isEmpty())
+
+        // The music goes on within the line's linger: the song and its time bar, on the same session.
+        now += 60_000
+        phone.playing = playing()
+        give(Input.Played)
+        assertEquals(3, presences().size)
+        assertEquals("Song", details(presences().last()))
+        assertTrue(activity(presences().last())!!["timestamps"] != null)
+
+        // Turned off during a pause, the song shows as paused, at the pace's next turn; turned on again, it goes.
+        pause(now + 30_000)
+        passTo(now + PresencePlan.PAUSE_GRACE_MS)
+        assertNull(activity(presences().last()))
+        give(Input.Settings(on))
+        passTo(now + PresencePacer.GAP_MS)
+        assertEquals("Song", details(presences().last()))
+        assertNull("as paused: no time bar", activity(presences().last())!!["timestamps"])
+        give(Input.Settings(on.copy(hidePaused = true)))
+        passTo(now + PresencePacer.GAP_MS)
+        assertNull(activity(presences().last()))
+        assertEquals(6, presences().size)
+        assertEquals(1, identifies())
+    }
+
+    @Test
     fun `a podcast episode after a song takes the song off at once, and nothing of the episode goes`() {
         startShowing()
         now = 10_000

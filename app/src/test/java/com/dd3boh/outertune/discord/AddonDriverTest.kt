@@ -187,6 +187,42 @@ class AddonDriverTest {
     }
 
     @Test
+    fun `with Hide it while paused, the song goes once the pause's grace is over and the add-on is let go, and comes back as the music goes on`() {
+        startShowing()
+        give(Input.Changed(on.copy(hidePaused = true)))
+        assertEquals("nothing changes while it plays", emptyList<String>(), phone.asked)
+
+        now = 30_000
+        pause()
+        passTo(now + PresencePlan.PAUSE_GRACE_MS - 1)
+        assertEquals("a passing pause does not flicker", emptyList<String>(), phone.asked)
+        passTo(now + 1)
+        assertEquals(listOf("clear", "unbind"), phone.asked)
+        passTo(now + 60 * 60_000)
+        assertEquals("nothing more for as long as the pause lasts", listOf("clear", "unbind"), phone.asked)
+
+        // The music goes on: bound again, and handed the song with its time bar.
+        phone.asked.clear()
+        play()
+        comes()
+        assertEquals(listOf("bind", "Song"), phone.asked)
+        assertTrue(phone.songs.last().start != null)
+
+        // Turned off during a pause, the song shows as paused, at the pace's next turn; turned on again, it goes.
+        phone.asked.clear()
+        now += 30_000
+        pause()
+        passTo(now + PresencePlan.PAUSE_GRACE_MS)
+        give(Input.Changed(on))
+        comes()
+        passTo(now + PresencePacer.GAP_MS)
+        assertEquals(listOf("clear", "unbind", "bind", "Song"), phone.asked)
+        assertEquals(DiscordApp.PAUSED_ASSET, phone.songs.last().smallImage)
+        give(Input.Changed(on.copy(hidePaused = true)))
+        assertEquals(listOf("clear", "unbind", "bind", "Song", "clear", "unbind"), phone.asked)
+    }
+
+    @Test
     fun `the end of the queue takes the song down and lets the add-on go, and nothing is left waiting`() {
         startShowing()
         now = 30_000

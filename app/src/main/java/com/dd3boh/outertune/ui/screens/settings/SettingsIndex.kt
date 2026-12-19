@@ -95,6 +95,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_way_app, R.string.discord_way_app_description, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_way_account, R.string.discord_risk, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_sign_in, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
+    SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_hide_paused, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_let_ask, R.string.discord_let_ask_explain, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE && Unreleased.LISTEN_REQUESTS),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.discord_let_ask_guests, R.string.discord_let_ask_guests_explain, under = R.string.discord_show, words = listOf(R.string.search_words_discord), there = Unreleased.DISCORD_PRESENCE && Unreleased.LISTEN_REQUESTS),
     SettingEntry(Tour.ROUTE_ACCOUNT, R.string.scanner_manual_btn, words = listOf(R.string.search_words_sync_now)),

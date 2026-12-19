@@ -3446,6 +3446,7 @@
     <string name="discord_listen_together" translatable="false">Écouter ensemble</string>
     <string name="discord_open_in_app" translatable="false">Ouvrir dans InterTune</string>
     <string name="discord_paused" translatable="false">En pause</string>
+    <string name="discord_hide_paused" translatable="false">Masquer pendant la pause</string>
     <string name="discord_listen_together_with" translatable="false">Écouter ensemble · %d personnes</string>
     <string name="discord_let_ask" translatable="false">Laisser les gens demander à écouter</string>
     <string name="discord_let_ask_explain" translatable="false">« Écouter ensemble » sur votre profil vous envoie une demande. Personne n\'entre sans votre accord.</string>

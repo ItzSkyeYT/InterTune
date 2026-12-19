@@ -11,6 +11,7 @@ import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.DiscordHidePausedKey
 import com.dd3boh.outertune.constants.DiscordWayKey
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
 import com.dd3boh.outertune.constants.Unreleased
@@ -239,19 +240,19 @@ private class SignedInRun(
     }
 
     /**
-     * Whether this is the way, the sign-in and Pause listen history. The sign-in is read only once it is the way, so
-     * otherwise nothing asks the Keystore.
+     * Whether this is the way, the sign-in, Pause listen history and Hide it while paused. The sign-in is read only once it
+     * is the way, so otherwise nothing asks the Keystore.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun wants(): Flow<PresenceSettings> =
         context.dataStore.data
-            .map { DiscordWay.of(it[DiscordWayKey]) to (it[PauseListenHistoryKey] ?: false) }
+            .map { Triple(DiscordWay.of(it[DiscordWayKey]), it[PauseListenHistoryKey] ?: false, it[DiscordHidePausedKey] ?: false) }
             .distinctUntilChanged()
-            .flatMapLatest { (way, historyPaused) ->
-                if (way != DiscordWay.SIGNED_IN || historyPaused) flowOf(way.forSignIn(signedIn = false, historyPaused = historyPaused))
+            .flatMapLatest { (way, historyPaused, hidePaused) ->
+                if (way != DiscordWay.SIGNED_IN || historyPaused) flowOf(way.forSignIn(signedIn = false, historyPaused = historyPaused, hidePaused = hidePaused))
                 else {
                     account.load()
-                    account.state.map { way.forSignIn(signedIn = it is DiscordSignIn.SignedIn, historyPaused = false) }
+                    account.state.map { way.forSignIn(signedIn = it is DiscordSignIn.SignedIn, historyPaused = false, hidePaused = hidePaused) }
                 }
             }
             .distinctUntilChanged()

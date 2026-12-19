@@ -171,6 +171,9 @@ val ListenBrainzPlaysSinceKey = longPreferencesKey("listenBrainzPlaysSince")
  */
 val DiscordWayKey = stringPreferencesKey("discordWay")
 
+/** Hide it while paused: whether a paused song leaves the Discord profile once the pause's grace is over; unset is no. */
+val DiscordHidePausedKey = booleanPreferencesKey("discordHidePaused")
+
 /** Whether others may ask to listen together from the person's Discord profile (Unreleased.LISTEN_REQUESTS); unset is yes. */
 val ListenRequestsKey = booleanPreferencesKey("listenRequests")
 
