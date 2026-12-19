@@ -171,13 +171,13 @@ data class Landscape(
 
     companion object {
         /**
-         * The mini player on a tablet on its side, his pick between the two on a sheet (3 Dec 2026): false keeps the panel
-         * a phone on its side has, of a phone's width under the second half of the page, the page going on around it (A);
-         * true docks it as a bar along the foot of the page, the page ending above it, its song and buttons at a phone's
-         * width in its middle (B). Debug builds try either without a build: `am start -n <app>/.MainActivity --es
-         * tabletmini docked` (or panel; none to come back to this).
+         * The mini player on a tablet on its side: true docks it as a bar along the foot of the page, the page ending above
+         * it, its song and buttons at a phone's width in its middle (B, his pick of 19 Dec 2026 from the 3 Dec sheet: nothing
+         * scrolls under it); false would keep the panel a phone on its side has, of a phone's width under the second half of
+         * the page, the page going on around it (A). Debug builds try either without a build: `am start -n
+         * <app>/.MainActivity --es tabletmini docked` (or panel; none to come back to this).
          */
-        const val DOCKED_MINI_ON_TABLET = false
+        const val DOCKED_MINI_ON_TABLET = true
 
         /** Under this the window is short: Material's compact height class. */
         val ShortHeight = 480.dp

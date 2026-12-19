@@ -112,10 +112,13 @@ class LandscapeTest {
     }
 
     @Test
-    fun `a tablet's mini player is the panel unless it is docked, and a phone's on its side always the panel`() {
-        // In the branch: the panel (A), his pick between the two pending.
-        assertFalse(Landscape.DOCKED_MINI_ON_TABLET)
-        val panel = window(1536, 960)
+    fun `a tablet's mini player is docked unless it is the panel, and a phone's on its side always the panel`() {
+        // His pick of 19 Dec: the bar along the foot (B).
+        assertTrue(Landscape.DOCKED_MINI_ON_TABLET)
+        val tablet = window(1536, 960)
+        assertTrue(tablet.dockedMini)
+        assertFalse(tablet.panelMini)
+        val panel = Landscape(1536.dp, 960.dp, dockedMiniOnTablet = false)
         assertTrue(panel.panelMini)
         assertFalse(panel.dockedMini)
         val docked = Landscape(1536.dp, 960.dp, dockedMiniOnTablet = true)

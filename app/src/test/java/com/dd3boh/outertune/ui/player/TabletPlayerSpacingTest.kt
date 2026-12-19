@@ -124,8 +124,10 @@ class TabletPlayerSpacingTest {
     fun `a tablet keeps its status bar and taskbar with the player open, and the screen still stays on while it plays`() {
         // His answer of 3 Dec 2026: the bars stay on a tablet; a phone on its side hides them as before.
         assertTrue("val hideBars = immersiveLandscape && !LocalLandscape.current.tablet" in player)
-        assertTrue("DisposableEffect(hideBars) {" in player)
-        assertTrue("        if (hideBars) {" in player)
+        // 0.14's choice to hide only the status bar comes after it: a tablet's bars stay either way.
+        assertTrue("DisposableEffect(hideBars, statusBarHidden) {" in player)
+        assertTrue("        when {\n            hideBars -> {" in player)
+        assertTrue("val statusBarHidden = Unreleased.PLAYER_HIDE_STATUS_BAR && hideStatusBar && openFully && !immersiveLandscape" in player)
         assertFalse("DisposableEffect(immersiveLandscape)" in player)
         // Lean-back itself, and the screen kept on by it, are as they were.
         assertTrue("            !isLandscape -> false\n            state.isExpanded -> true" in player)
@@ -139,7 +141,7 @@ class TabletPlayerSpacingTest {
     }
 
     @Test
-    fun `a tablet's mini player is the panel in the branch, and a switch docks it`() {
+    fun `a tablet's mini player is docked, and the panel stays a switch away`() {
         assertTrue("val miniPlayerSpan = if (landscapeWindow.panelMini) {" in player)
         assertTrue("collapsedSolid = landscapeWindow.dockedMini," in player)
         val mini = File(folder, "ui/player/MiniPlayer.kt").readText()
