@@ -353,6 +353,7 @@ fun OnlinePlaylistScreen(
                 colours = coverColours,
                 scrolled = { lazyListState.headerScrolled() },
                 playing = mediaMetadata?.takeIf { playing -> songs.any { it.id == playing.id } },
+                known = playlist != null,
             )
         }
         ScrollToTopManager(navController, lazyListState)

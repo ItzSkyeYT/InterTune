@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.screens
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -111,8 +112,13 @@ class CoverPageTest {
         assertTrue(page.contains("BigCoverHeader("))
         // No cover: the app's own colours, and the player's background only (no soft gradient without a cover's colours).
         assertTrue(page.contains("CoverPageTheme(null) {"))
-        assertTrue(page.contains("CoverPageBackground(backdrop, CoverColours.NONE, { lazyListState.headerScrolled() }, mediaMetadata?.takeIf { playingHere })"))
+        assertTrue(page.contains("backdrop, CoverColours.NONE, { lazyListState.headerScrolled() }, mediaMetadata?.takeIf { playingHere },"))
         assertTrue(page.contains("val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null"))
+        // Play and Shuffle are the same buttons under either header, with Smart Shuffle's list for Liked songs.
+        assertTrue(page.contains("buttons = { if (songs.isNotEmpty()) listButtons() },"))
+        assertEquals(2, Regex("""listButtons\(\)""").findAll(page).count())
+        val buttons = page.substringAfter("val listButtons: @Composable RowScope.() -> Unit = {").substringBefore("val oldHeader = @Composable {")
+        assertEquals(2, Regex("""smartList = smartList,""").findAll(buttons).count())
     }
 
     @Test
@@ -144,5 +150,35 @@ class CoverPageTest {
         assertTrue(source("constants/Dimensions.kt").contains("val ThinListItemHeight = 56.dp"))
         // The mark and the number fit the thin row, with the 6 dp round a row's picture.
         assertTrue(source("ui/screens/CoverPage.kt").contains("private val TrackNumberHeight = ThinListItemHeight - 12.dp"))
+    }
+
+    @Test
+    fun `the player's background is there at once on a page opened while one of its songs plays`() {
+        // Ti-Die, 16 Dec 2026: it faded in over a second after the page opened, the page's songs coming a moment after
+        // its first frame. Until the page knows them, and on its first answer then, it is drawn as it is.
+        val page = source("ui/screens/CoverPage.kt")
+        assertFalse(page.contains("animateFloatAsState"))
+        assertTrue(page.contains("val fade = remember { Animatable(shown) }"))
+        assertTrue(page.contains("if (settled) {\n            fade.animateTo(shown, tween(PLAYING_FADE_MS))\n        } else {\n            fade.snapTo(shown)\n            settled = known\n        }"))
+        // Each page says when it knows its songs; an album knows its own songs from the first frame by their album.
+        assertTrue(source("ui/screens/AlbumScreen.kt").contains("known = albumWithSongs != null)"))
+        assertTrue(source("ui/screens/AlbumScreen.kt").contains("playing.album?.id == viewModel.albumId || albumWithSongs?.songs?.any { it.id == playing.id } == true"))
+        assertTrue(source("ui/screens/playlist/LocalPlaylistScreen.kt").contains("known = playlistWithSongs.first != null,"))
+        assertTrue(source("ui/screens/playlist/OnlinePlaylistScreen.kt").contains("known = playlist != null,"))
+        assertTrue(source("ui/screens/playlist/AutoPlaylistScreen.kt").contains("known = songs.isNotEmpty(),"))
+        // The Gradient's colours are remembered for the app's run too, so they are there with it.
+        assertTrue(page.contains("var colors by remember(song.id) { mutableStateOf(cover?.let { CoverColoursMemory.playing[it] }?.gradient.orEmpty()) }"))
+    }
+
+    @Test
+    fun `the soft wash fades in only when its colours are read as the page opens`() {
+        // His yes of 20 Dec 2026: not on every open. Remembered colours (CoverColoursMemory) are there with the cover.
+        val page = source("ui/screens/CoverPage.kt")
+        assertTrue(page.contains("val shown = remember { Animatable(if (fadeIn) 0f else 1f) }"))
+        assertTrue(page.contains("SoftGradient(colours.gradient, colours.readNow, scrolled)"))
+        assertTrue(page.contains("colours = read.copy(readNow = colours.gradient.isEmpty())"))
+        // What is remembered is the colours alone, never marked as read now.
+        assertTrue(page.contains("CoverColoursMemory.app[cover] = read\n"))
+        assertEquals(false, CoverColours(null, emptyList()).readNow)
     }
 }

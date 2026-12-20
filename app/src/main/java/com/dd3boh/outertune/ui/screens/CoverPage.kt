@@ -7,7 +7,6 @@
 package com.dd3boh.outertune.ui.screens
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -139,9 +138,14 @@ private const val SOFT_MIDDLE = 0.16f
 private const val SOFT_LENGTH = 1.5f
 private const val SOFT_SLIDE = 0.6f
 
-/** A cover's colours for its page: the colour its theme is made from, and its gradient's two (lightest first). */
+/**
+ * A cover's colours for its page: the colour its theme is made from, and its gradient's two (lightest first).
+ * [readNow]: read from its picture while the page was open with none to show, so they come a moment after it and the
+ * soft gradient fades them in; false when they were remembered from an earlier visit (CoverColoursMemory) and there with
+ * the cover.
+ */
 @Immutable
-data class CoverColours(val seed: Color?, val gradient: List<Color>) {
+data class CoverColours(val seed: Color?, val gradient: List<Color>, val readNow: Boolean = false) {
     companion object {
         val NONE = CoverColours(null, emptyList())
     }
@@ -168,6 +172,12 @@ class CoverColoursMemory(private val kept: Int = 32) {
     companion object {
         /** The app's, kept for its run. */
         val app = CoverColoursMemory()
+
+        /**
+         * The Gradient of the player's background behind a page, for the playing song's cover (PlayingBackground), kept
+         * apart from the pages' own: a page opened again on one of its songs playing has it from its first frame.
+         */
+        val playing = CoverColoursMemory()
     }
 }
 
@@ -203,9 +213,10 @@ fun rememberCoverColours(cover: Any?): CoverColours {
             ).image?.toBitmap()
             bitmap?.let { CoverColours(it.extractThemeSource(), it.extractGradientColors()) }
         }
-        // A picture that can't be read now (offline, say) keeps the colours remembered for it, if it has any.
+        // A picture that can't be read now (offline, say) keeps the colours remembered for it, if it has any. Faded in
+        // only where the page had none to show (a first visit): remembered ones are already there.
         if (read != null) {
-            colours = read
+            colours = read.copy(readNow = colours.gradient.isEmpty())
             CoverColoursMemory.app[cover] = read
         }
     }
@@ -270,8 +281,9 @@ fun LazyListState.headerScrolled(): Float {
 /**
  * Behind a page under its big cover, when it has one ([style], rememberCoverPageBackdrop): a soft gradient of the
  * cover's two colours ([colours]), longer than the window, that the list scrolls on to its darker end ([scrolled]); and
- * while one of the page's songs is the one playing ([playing]), the player's own background faded in over it, drawn as
- * the player draws it, so the player opens over the same picture.
+ * while one of the page's songs is the one playing ([playing]), the player's own background over it, drawn as the player
+ * draws it, so the player opens over the same picture. [known]: whether the page has its songs yet, so that the
+ * background is there at once on a page opened while one of them plays (PlayingBackground).
  */
 @Composable
 fun CoverPageBackground(
@@ -279,23 +291,25 @@ fun CoverPageBackground(
     colours: CoverColours,
     scrolled: () -> Float,
     playing: MediaMetadata?,
+    known: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (style == null) return
     Box(modifier.fillMaxSize()) {
-        SoftGradient(colours.gradient, scrolled)
-        PlayingBackground(style, playing)
+        SoftGradient(colours.gradient, colours.readNow, scrolled)
+        PlayingBackground(style, playing, known)
     }
 }
 
 @Composable
-private fun SoftGradient(gradient: List<Color>, scrolled: () -> Float) {
+private fun SoftGradient(gradient: List<Color>, fadeIn: Boolean, scrolled: () -> Float) {
     if (gradient.size < 2) return
     val surface = MaterialTheme.colorScheme.surface
     val top = lerp(surface, gradient[0], SOFT_TOP)
     val middle = lerp(surface, gradient[1], SOFT_MIDDLE)
-    // Faded in, as a picture that arrives a moment after the page should.
-    val shown = remember { Animatable(0f) }
+    // Faded in when its colours were read as the page opened, as a picture that arrives a moment after the page should;
+    // there at once when they were remembered from an earlier visit (his yes of 20 Dec 2026: no fade on every open).
+    val shown = remember { Animatable(if (fadeIn) 0f else 1f) }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(600)) }
     Box(
         Modifier
@@ -315,18 +329,31 @@ private fun SoftGradient(gradient: List<Color>, scrolled: () -> Float) {
 
 /**
  * The player's background for [playing]'s cover in the chosen [style], with the player's numbers (Player.kt, and
- * CoverPageTest checks they are still its own), faded in while a song of the page plays and out when none does.
+ * CoverPageTest checks they are still its own), faded in when a song of the page starts and out when none plays, as the
+ * player fades from song to song. There at once on a page opened while one of its songs plays (Ti-Die, 16 Dec 2026):
+ * until the page knows its songs ([known]), and on its first answer then, it is drawn as it is. The songs come a moment
+ * after the page's first frame, and it used to fade in for a second after the page opened.
  */
 @Composable
-private fun PlayingBackground(style: PlayerBackgroundStyle, playing: MediaMetadata?) {
+private fun PlayingBackground(style: PlayerBackgroundStyle, playing: MediaMetadata?, known: Boolean) {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current ?: return
     // The song stays drawn while its picture fades out.
     var lastSong by remember { mutableStateOf<MediaMetadata?>(null) }
     SideEffect { if (playing != null) lastSong = playing }
-    val fade by animateFloatAsState(if (playing != null) 1f else 0f, tween(PLAYING_FADE_MS), label = "playing background")
+    val shown = if (playing != null) 1f else 0f
+    val fade = remember { Animatable(shown) }
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(shown, known) {
+        if (settled) {
+            fade.animateTo(shown, tween(PLAYING_FADE_MS))
+        } else {
+            fade.snapTo(shown)
+            settled = known
+        }
+    }
     val song = playing ?: lastSong ?: return
-    if (fade == 0f && playing == null) return
+    if (fade.value == 0f && playing == null) return
 
     val useDarkTheme = rememberAppDark()
     val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
@@ -346,7 +373,7 @@ private fun PlayingBackground(style: PlayerBackgroundStyle, playing: MediaMetada
     Box(
         Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = fade }
+            .graphicsLayer { alpha = fade.value }
             .background(MaterialTheme.colorScheme.surfaceColorAtElevation(NavigationBarDefaults.Elevation))
     ) {
         when (style) {
@@ -387,12 +414,15 @@ private fun PlayingBackground(style: PlayerBackgroundStyle, playing: MediaMetada
             }
 
             PlayerBackgroundStyle.GRADIENT -> {
-                var colors by remember(song.id) { mutableStateOf<List<Color>>(emptyList()) }
+                // From its first frame when this cover's were read before in the app's run (CoverColoursMemory.playing).
+                var colors by remember(song.id) { mutableStateOf(cover?.let { CoverColoursMemory.playing[it] }?.gradient.orEmpty()) }
                 LaunchedEffect(song.id) {
-                    colors = withContext(coilCoroutine) {
+                    val read = withContext(coilCoroutine) {
                         context.imageLoader.execute(ImageRequest.Builder(context).data(cover).allowHardware(false).build())
                             .image?.toBitmap()?.extractGradientColors()
-                    } ?: emptyList()
+                    }
+                    if (read != null && cover != null) CoverColoursMemory.playing[cover] = CoverColours(null, read)
+                    colors = read ?: colors
                 }
                 if (colors.size >= 2) {
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colors), alpha = gradientAlpha))

@@ -626,6 +626,7 @@ fun LocalPlaylistScreen(
                 colours = coverColours,
                 scrolled = { lazyListState.headerScrolled() },
                 playing = mediaMetadata?.takeIf { playing -> playlistWithSongs.second.any { it.song.id == playing.id } },
+                known = playlistWithSongs.first != null,
             )
         }
         Log.v("LocalPlaylistScreen", "P_RC-2.1")

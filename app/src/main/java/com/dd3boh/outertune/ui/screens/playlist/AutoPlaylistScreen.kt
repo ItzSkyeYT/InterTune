@@ -877,7 +877,10 @@ fun AutoPlaylistScreen(
         CoverPageTheme(null) {
             CompositionLocalProvider(LocalPlainHearts provides Unreleased.COVER_PAGES) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                    CoverPageBackground(backdrop, CoverColours.NONE, { lazyListState.headerScrolled() }, mediaMetadata?.takeIf { playingHere })
+                    CoverPageBackground(
+                        backdrop, CoverColours.NONE, { lazyListState.headerScrolled() }, mediaMetadata?.takeIf { playingHere },
+                        known = songs.isNotEmpty(),
+                    )
                     page()
                 }
             }

@@ -842,12 +842,16 @@ fun AlbumScreen(
         // songs plays (CoverPage).
         val cover = albumWithSongs?.album?.thumbnailUrl?.let { getThumbnailModel(if (it.startsWith("/storage")) it else it.resize(100, 100), 100, 100) }
         val colours = rememberCoverColours(cover)
-        val playingHere = mediaMetadata?.takeIf { playing -> albumWithSongs?.songs?.any { it.id == playing.id } == true }
+        // A song of this album, from the page's first frame by its album, before the songs are read; a song of it
+        // played from another album by the songs, once they are.
+        val playingHere = mediaMetadata?.takeIf { playing ->
+            playing.album?.id == viewModel.albumId || albumWithSongs?.songs?.any { it.id == playing.id } == true
+        }
         CoverPageTheme(colours.seed) {
             // Its hearts in the colour of the icons beside them, as #289 asks (LocalPlainHearts).
             CompositionLocalProvider(LocalPlainHearts provides Unreleased.COVER_PAGES) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                    CoverPageBackground(backdrop, colours, { state.headerScrolled() }, playingHere)
+                    CoverPageBackground(backdrop, colours, { state.headerScrolled() }, playingHere, known = albumWithSongs != null)
                     page()
                 }
             }
