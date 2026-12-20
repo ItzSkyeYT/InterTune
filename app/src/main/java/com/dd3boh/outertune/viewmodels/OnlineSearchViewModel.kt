@@ -243,8 +243,8 @@ class OnlineSearchViewModel @Inject constructor(
     private fun showSummary() {
         val page = summaryAll ?: return
         val kept = if (aiShown) AiFilter.Kept(page, 0) else AiFilter.current.search(page)
-        // The All page opens on the songs, not the top section's videos (SongsFirst.kt).
-        summaryPage = kept.shown.songsFirst()
+        // The All page opens on the songs, not the top section's videos, and on the song the words name (SongsFirst.kt).
+        summaryPage = kept.shown.songsFirst(query)
         aiHidden[SUMMARY] = kept.hidden
     }
 
