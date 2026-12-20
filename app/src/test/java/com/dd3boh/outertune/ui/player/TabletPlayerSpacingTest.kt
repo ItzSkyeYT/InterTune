@@ -175,8 +175,8 @@ class TabletPlayerSpacingTest {
         assertTrue("val placedBySheet = LocalLandscape.current.panelMini" in mini)
         assertTrue(".then(if (docked) Modifier.wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Landscape.PanelMaxWidth) else Modifier)" in mini)
         val main = File(folder, "MainActivity.kt").readText()
-        assertTrue("val dockedMini = if (BuildConfig.DEBUG && tabletMiniTrial.isNotEmpty()) tabletMiniTrial == TABLET_MINI_DOCKED" in main)
-        assertTrue("if (BuildConfig.DEBUG) setTabletMiniTrial(intent)" in main)
+        assertTrue("dockedMiniOnTablet = Landscape.DOCKED_MINI_ON_TABLET)" in main)
+        assertFalse("the trial switch for the pictures is gone with his pick", "tabletMiniTrial" in main)
         // Docked, the bar's corners are square where it meets the window's edges, rounding only as it is drawn up.
         val sheet = File(folder, "ui/component/BottomSheet.kt").readText()
         assertTrue("if (collapsedSolid) Modifier.graphicsLayer {" in sheet)

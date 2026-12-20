@@ -174,8 +174,7 @@ data class Landscape(
          * The mini player on a tablet on its side: true docks it as a bar along the foot of the page, the page ending above
          * it, its song and buttons at a phone's width in its middle (B, his pick of 19 Dec 2026 from the 3 Dec sheet: nothing
          * scrolls under it); false would keep the panel a phone on its side has, of a phone's width under the second half of
-         * the page, the page going on around it (A). Debug builds try either without a build: `am start -n
-         * <app>/.MainActivity --es tabletmini docked` (or panel; none to come back to this).
+         * the page, the page going on around it (A).
          */
         const val DOCKED_MINI_ON_TABLET = true
 

@@ -190,7 +190,6 @@ import com.dd3boh.outertune.constants.HighContrastKey
 import com.dd3boh.outertune.constants.LibraryFilterKey
 import com.dd3boh.outertune.constants.LyricKaraokeEnable
 import com.dd3boh.outertune.constants.LyricsBlurKey
-import com.dd3boh.outertune.constants.TabletMiniTrialKey
 import com.dd3boh.outertune.constants.LyricsWordsLookKey
 import com.dd3boh.outertune.constants.MinMiniPlayerHeight
 import com.dd3boh.outertune.constants.MiniPlayerHeight
@@ -528,10 +527,6 @@ private fun playFromWidget(
 /** How long the theme keeps its colour while the song shown is awaited, before it is called empty (ThemeSeed). */
 private const val NO_SONG_GRACE_MS = 2500L
 
-/** The debug app's start extra that sets the tablet's mini player for pictures (setTabletMiniTrial), and its docked word. */
-private const val TABLET_MINI_TRIAL = "tabletmini"
-private const val TABLET_MINI_DOCKED = "docked"
-
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     val MAIN_TAG = "MainOtActivity"
@@ -651,7 +646,6 @@ class MainActivity : ComponentActivity() {
         if (intent.action == DownloadsShortcut.ACTION) pendingDownloads.asked = true
         handlePlayFromSearch(intent)
         if (Unreleased.LYRICS_BLUR) setLyricsBlurTrial(intent)
-        if (BuildConfig.DEBUG) setTabletMiniTrial(intent)
         if (Unreleased.LYRICS_WORDS_LOOKS) setLyricsWordsTrial(intent)
     }
 
@@ -682,21 +676,6 @@ class MainActivity : ComponentActivity() {
             dataStore.edit { settings ->
                 trial.strength?.let { settings[LyricsBlurKey] = it }
                 trial.wordByWord?.let { settings[LyricKaraokeEnable] = it }
-            }
-        }
-    }
-
-    /**
-     * The debug app's mini player on a tablet on its side set from a command line, for the pictures of the two his pick
-     * is between (Landscape.DOCKED_MINI_ON_TABLET): `am start -n <app>/.MainActivity --es tabletmini docked`, or panel,
-     * or none to go back to the switch.
-     */
-    private fun setTabletMiniTrial(intent: Intent) {
-        val trial = intent.getStringExtra(TABLET_MINI_TRIAL)?.trim()?.lowercase() ?: return
-        Log.i(MAIN_TAG, "Tablet mini player trial: $trial")
-        lifecycleScope.launch {
-            dataStore.edit { settings ->
-                settings[TabletMiniTrialKey] = if (trial == TABLET_MINI_DOCKED || trial == "panel") trial else ""
             }
         }
     }
@@ -997,14 +976,11 @@ class MainActivity : ComponentActivity() {
             // size can be the wider of the two (Landscape.laidOutWidth). Forgotten when the
             // system's size changes, so a width from before a turn is never the one used.
             var laidOutWidth by remember(windowPx) { mutableIntStateOf(0) }
-            // The mini player a tablet on its side has (Landscape.DOCKED_MINI_ON_TABLET), tried in a debug build from a
-            // command line (setTabletMiniTrial).
-            val (tabletMiniTrial) = rememberPreference(TabletMiniTrialKey, defaultValue = "")
-            val dockedMini = if (BuildConfig.DEBUG && tabletMiniTrial.isNotEmpty()) tabletMiniTrial == TABLET_MINI_DOCKED
-            else Landscape.DOCKED_MINI_ON_TABLET
-            val landscape = remember(windowPx, laidOutWidth, windowDensity, dockedMini) {
+            // The mini player a tablet on its side has: docked along the foot of the page (Landscape.DOCKED_MINI_ON_TABLET,
+            // his pick of 19 Dec 2026; the trial switch for its pictures went with it).
+            val landscape = remember(windowPx, laidOutWidth, windowDensity) {
                 with(windowDensity) {
-                    Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp(), dockedMiniOnTablet = dockedMini)
+                    Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp(), dockedMiniOnTablet = Landscape.DOCKED_MINI_ON_TABLET)
                 }
             }
 //            val tabMode = this@MainActivity.tabMode()
