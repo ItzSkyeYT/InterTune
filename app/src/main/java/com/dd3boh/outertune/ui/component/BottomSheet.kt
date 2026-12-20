@@ -19,8 +19,12 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,8 +40,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -50,9 +56,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -62,8 +74,10 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -125,6 +139,12 @@ fun BottomSheet(
      */
     collapsedSolid: Boolean = false,
     /**
+     * The pane a floating mini player draws in [collapsedSpan] (a tablet's, Landscape.floatingMini), which the sheet grows
+     * out of as it opens: from the pane's place and size to the whole window ([growingBounds]), filled with [background]
+     * from the first frames, the page around it not dimmed. Null: the sheet opens as it always has.
+     */
+    floatingPane: FloatingPane? = null,
+    /**
      * The sheet a Back moves: this one, unless it is told otherwise. The queue's sheet is given the
      * player's when Back from the queue closes the player (issue #30), and then a Back closes the
      * whole player in one step and leaves the queue open in it.
@@ -168,8 +188,16 @@ fun BottomSheet(
     Box(
         modifier = modifier
             .graphicsLayer {
-                // background fades during about 10%-61% progress
-                alpha = (1.4f * (state.progress.coerceAtLeast(0.1f) - 0.1f).pow(0.5f)).coerceIn(0f, 1f)
+                if (floatingPane != null && collapsedSpan != null) {
+                    // The player's colours fill the panel as it grows into the player, and only it: the page around it is
+                    // not dimmed. Read here, while the layer is drawn, so the drag moves no composition.
+                    alpha = floatingFill(state.progress)
+                    shape = GrowingShape(growing(this, state, collapsedSpan, floatingPane), dy = 0f)
+                    clip = true
+                } else {
+                    // background fades during about 10%-61% progress
+                    alpha = (1.4f * (state.progress.coerceAtLeast(0.1f) - 0.1f).pow(0.5f)).coerceIn(0f, 1f)
+                }
             }
             .fillMaxSize(),
         content = background
@@ -255,6 +283,13 @@ fun BottomSheet(
                     val radius = if (state.isExpanded) 0.dp else 16.dp * (state.progress * 8f).coerceIn(0f, 1f)
                     shape = RoundedCornerShape(topStart = radius, topEnd = radius)
                     clip = true
+                } else if (floatingPane != null && collapsedSpan != null) Modifier.graphicsLayer {
+                    // Floating: at rest the sheet's own top corners, as always, so nothing of the pane (the plain one's
+                    // shadow) is cut; on its way up the player growing out of the pane, in the sheet's own place, which
+                    // is the window's moved down to where the sheet's top is.
+                    shape = if (state.isCollapsed) TopCorners
+                    else GrowingShape(growing(this, state, collapsedSpan, floatingPane), dy = sheetTop(this, state))
+                    clip = true
                 } else Modifier.clip(
                     RoundedCornerShape(
                         topStart = if (!state.isExpanded) 16.dp else 0.dp,
@@ -322,6 +357,9 @@ fun BottomSheet(
             if (MiniPlayerHeight + MinMiniPlayerHeight >= state.collapsedBound || collapsedSolid) {
                 colors[1] = collapsedBackgroundColor
             }
+            // A floating pane's press is drawn in the pane's own shape: the box takes every touch as before, but its ripple
+            // was a rectangle running down into the clear gap under the pane.
+            val press = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier
                     .then(
@@ -349,8 +387,11 @@ fun BottomSheet(
                     // and the buttons inside it could not be reached at all. The collapsed
                     // content offers its own way to open the sheet from the keys.
                     .focusProperties { canFocus = false }
-                    .clickable(
-                        onClick = state::expandSoft
+                    .then(
+                        if (floatingPane != null && collapsedSpan != null) Modifier.clickable(press, indication = null, onClick = state::expandSoft)
+                        else Modifier.clickable(
+                            onClick = state::expandSoft
+                        )
                     )
                     .fillMaxWidth()
                     .height(state.collapsedBound)
@@ -360,8 +401,17 @@ fun BottomSheet(
                             startY = startY,
                         )
                     ),
-                content = collapsedContent
-            )
+            ) {
+                collapsedContent()
+                if (floatingPane != null && collapsedSpan != null) Box(
+                    Modifier
+                        .padding(horizontal = floatingPane.insetX, vertical = floatingPane.insetY)
+                        .fillMaxWidth()
+                        .height(MiniPlayerHeight - floatingPane.insetY * 2)
+                        .clip(RoundedCornerShape(floatingPane.radius))
+                        .indication(press, LocalIndication.current)
+                )
+            }
         }
     }
 }
@@ -386,6 +436,126 @@ internal fun backPreviewEnd(collapsedBound: Dp, movesAnother: Boolean): Dp =
 
 /** See [backPreviewEnd]. Any height above the collapsed one keeps the content, and one dp does not show. */
 internal val BackPreviewShortBy = 1.dp
+
+/**
+ * The pane a floating mini player draws in its box ([BottomSheet]'s floatingPane): [insetX] in from the box's sides,
+ * [insetY] from its top and its foot, [radius] its corners. What the player grows out of.
+ */
+@Immutable
+data class FloatingPane(val insetX: Dp, val insetY: Dp, val radius: Dp)
+
+/** Where the player stands in the window as it grows out of a [FloatingPane], in pixels ([growingBounds]). */
+@Immutable
+internal data class GrowingBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val topRadius: Float,
+    val bottomRadius: Float,
+)
+
+/**
+ * Where the player stands in the window as it opens out of a floating mini player, in the window's pixels: the pane's
+ * place and size at [progress] 0, and while the sheet is pulled down to go, the whole window from [FloatingGrownBy] of
+ * the way on, eased between ([floatingGrowth]). [sheetTop] is where the sheet's top is, which the finger or the spring
+ * moves; the pane's box is [spanLeft] and [spanWidth] across and stands [below] above the window's foot, the pane
+ * [insetX] and [insetY] in from the box's edges with corners of [radius]. Its top corners go from the pane's to the
+ * sheet's own [sheetRadius], square once [expanded]; its lower ones go to square, as its foot reaches the window's.
+ */
+internal fun growingBounds(
+    progress: Float,
+    expanded: Boolean,
+    windowWidth: Float,
+    windowHeight: Float,
+    sheetTop: Float,
+    spanLeft: Float,
+    spanWidth: Float,
+    below: Float,
+    insetX: Float,
+    insetY: Float,
+    radius: Float,
+    sheetRadius: Float,
+): GrowingBounds {
+    val grown = floatingGrowth(progress)
+    val rest = 1f - grown
+    return GrowingBounds(
+        left = (spanLeft + insetX) * rest,
+        top = sheetTop + insetY * rest,
+        right = windowWidth - (windowWidth - spanLeft - spanWidth + insetX) * rest,
+        bottom = windowHeight - (below + insetY) * rest,
+        topRadius = if (expanded) 0f else radius + (sheetRadius - radius) * grown,
+        bottomRadius = radius * rest,
+    )
+}
+
+/**
+ * How far the player has grown out of a floating mini player at [progress] of the way up: all the way by
+ * [FloatingGrownBy], eased, so the player's own content, which comes in from 15% to 40% of the way, is not cut at the
+ * window's sides once it is all there.
+ */
+internal fun floatingGrowth(progress: Float): Float =
+    FastOutSlowInEasing.transform((progress / FloatingGrownBy).coerceIn(0f, 1f))
+
+/** See [floatingGrowth]. */
+internal const val FloatingGrownBy = 0.4f
+
+/**
+ * How much of the player's colours fill it as it grows out of a floating mini player: all of them by [FloatingFilledBy]
+ * of the way, so it reads as one card growing, and none at rest.
+ */
+internal fun floatingFill(progress: Float): Float = (progress / FloatingFilledBy).coerceIn(0f, 1f)
+
+/** See [floatingFill]. */
+internal const val FloatingFilledBy = 0.06f
+
+/** The sheet's corners while it is not open, at the top. */
+private val SheetCorner = 16.dp
+private val TopCorners = RoundedCornerShape(topStart = SheetCorner, topEnd = SheetCorner)
+
+/** Where the sheet's top is in the window, in pixels, as its offset puts it. */
+private fun sheetTop(layer: GraphicsLayerScope, state: BottomSheetState): Float =
+    with(layer) { (state.expandedBound - state.value).roundToPx().coerceAtLeast(0).toFloat() }
+
+/** [growingBounds] for [state] as it is now, from a layer the window's size, which the sheet and its background are. */
+private fun growing(layer: GraphicsLayerScope, state: BottomSheetState, span: Pair<Dp, Dp>, pane: FloatingPane): GrowingBounds =
+    with(layer) {
+        growingBounds(
+            progress = state.progress,
+            expanded = state.isExpanded,
+            windowWidth = size.width,
+            windowHeight = size.height,
+            sheetTop = sheetTop(layer, state),
+            spanLeft = span.first.toPx(),
+            spanWidth = span.second.toPx(),
+            // The box is the mini player's height at the top of the collapsed sheet: the rest is the gap under it.
+            below = (state.collapsedBound - MiniPlayerHeight).toPx(),
+            insetX = pane.insetX.toPx(),
+            insetY = pane.insetY.toPx(),
+            radius = pane.radius.toPx(),
+            sheetRadius = SheetCorner.toPx(),
+        )
+    }
+
+/** [bounds] as a shape for a layer whose top is [dy] down the window. A new one for each place, so the layer clips anew. */
+private data class GrowingShape(val bounds: GrowingBounds, val dy: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val top = CornerRadius(bounds.topRadius)
+        val bottom = CornerRadius(bounds.bottomRadius)
+        return Outline.Rounded(
+            RoundRect(
+                left = bounds.left,
+                top = bounds.top - dy,
+                right = bounds.right,
+                bottom = bounds.bottom - dy,
+                topLeftCornerRadius = top,
+                topRightCornerRadius = top,
+                bottomRightCornerRadius = bottom,
+                bottomLeftCornerRadius = bottom,
+            )
+        )
+    }
+}
 
 /**
  * The player's sheet, for a screen under it that has a back of its own to give way with: while

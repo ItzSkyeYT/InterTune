@@ -167,38 +167,70 @@ class TabletPlayerSpacingTest {
         assertTrue(tablet, ".windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))" in tablet)
     }
 
+    /**
+     * His B of 20 Dec 2026 (refresh-1219/tab-1220/mock-bar-sheet.jpg), after the docked bar on his Tab S4: "i dont like the
+     * wide player bar... it looks badly optimised". The mini player floats in the middle of the page at a phone's width, a
+     * little above the foot, the page going on around it; the docked bar stays one switch away (DOCKED_MINI_ON_TABLET).
+     */
     @Test
-    fun `a tablet's mini player is docked, and the panel stays a switch away`() {
+    fun `a tablet's mini player floats in the middle of the page, and the docked bar stays a switch away`() {
         assertTrue("val miniPlayerSpan = if (landscapeWindow.panelMini) {" in player)
         assertTrue("collapsedSolid = landscapeWindow.dockedMini," in player)
+        // Floating, the sheet paints nothing under the panel or beside it: the page shows, with no strip and no fade.
+        assertTrue("collapsedBackgroundColor = if ((liquidGlass && LocalAppBackdrop.current != null) || LocalPlainDock.current || landscapeWindow.floatingMini) Color.Transparent" in player)
+        // And the player grows out of it: out of the pane the mini player draws, the glass's or the plain one's as on a
+        // phone, or the tablet's own panel.
+        assertTrue("floatingPane = if (landscapeWindow.floatingMini) miniPane() else null," in player)
+        val mini0 = File(folder, "ui/player/MiniPlayer.kt").readText()
+        assertTrue("if (LocalAppBackdrop.current != null || LocalPlainDock.current) FloatingPane(insetX = 8.dp, insetY = 2.dp, radius = 24.dp)" in mini0)
+        assertTrue("else FloatingPane(insetX = 0.dp, insetY = 0.dp, radius = TabletPanelCorner)" in mini0)
+        assertEquals(2, Regex(Regex.escape(".padding(horizontal = 8.dp, vertical = 2.dp)")).findAll(mini0).count())
+        assertTrue("val glassShape = RoundedCornerShape(24.dp)" in mini0)
+        assertTrue("val glassOn = glass != null" in mini0 && "val glass = rememberGlassSpec()" in mini0)
         val mini = File(folder, "ui/player/MiniPlayer.kt").readText()
         assertTrue("val placedBySheet = LocalLandscape.current.panelMini" in mini)
         assertTrue(".then(if (docked) Modifier.wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Landscape.PanelMaxWidth) else Modifier)" in mini)
+        // Without glass or the plain pane, the panel of its own: the bar's colour, a hairline round it, 16dp corners.
+        assertTrue("val tabletPanel = LocalLandscape.current.floatingMini && !floats" in mini)
+        assertTrue("internal val TabletPanelCorner = 16.dp" in mini)
+        assertTrue("internal val TabletPanelShape = RoundedCornerShape(TabletPanelCorner)" in mini)
+        assertTrue(".background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), TabletPanelShape)" in mini)
+        assertTrue(".border(1.dp, MaterialTheme.colorScheme.outlineVariant, TabletPanelShape)" in mini)
         val main = File(folder, "MainActivity.kt").readText()
         assertTrue("dockedMiniOnTablet = Landscape.DOCKED_MINI_ON_TABLET)" in main)
         assertFalse("the trial switch for the pictures is gone with his pick", "tabletMiniTrial" in main)
+        // Floating, the panel stands a little above the gesture bar, and the page's foot leaves room for it and a gap above.
+        assertTrue("else if (landscape.floatingMini) Landscape.FloatingMiniLift" in main)
+        assertTrue("if (!playerBottomSheetState.isDismissed) bottom += miniPlayerRoom" in main)
+        assertTrue("val miniPlayerRoom = landscape.miniPlayerRoom" in main)
+        val keys = main.substringAfter("val playerAwareWindowInsets =").substringBefore(") {")
+        assertTrue(keys, "miniPlayerRoom" in keys)
         // Docked, the bar's corners are square where it meets the window's edges, rounding only as it is drawn up.
         val sheet = File(folder, "ui/component/BottomSheet.kt").readText()
         assertTrue("if (collapsedSolid) Modifier.graphicsLayer {" in sheet)
         assertTrue("val radius = if (state.isExpanded) 0.dp else 16.dp * (state.progress * 8f).coerceIn(0f, 1f)" in sheet)
-        // Docked, the page ends where the bar starts: no gap under it to run on into, and a header's half ends above it too.
+        // Docked, the page ends where the bar starts: no gap under it to run on into.
         assertTrue("else if (landscape.dockedMini) 0.dp" in main)
+        // Docked or floating, the mini player stands over a header's half too, and that half ends above it.
         val landscape = File(folder, "ui/utils/Landscape.kt").readText()
-        assertTrue("val bottom = if (LocalLandscape.current.dockedMini) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)" in landscape)
+        assertTrue("val bottom = if (LocalLandscape.current.tablet) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)" in landscape)
     }
 
     /**
-     * Docked (B), the bar has no edge of its own for the line to end at, and across its whole 440dp the line stuck out 12dp
-     * past the cover and 17.5dp past the Next arrow (3 Dec 2026). It runs under the song and its buttons only now: the
-     * cover's edge is 6dp + 6dp in, the arrow's 12dp (its button round the icon) + 5.5dp (the arrow in its icon).
+     * Docked (B of 19 Dec), the bar has no edge of its own for the line to end at, and across its whole 440dp the line stuck
+     * out 12dp past the cover and 17.5dp past the Next arrow (3 Dec 2026). It runs under the song and its buttons only now:
+     * the cover's edge is 6dp + 6dp in, the arrow's 12dp (its button round the icon) + 5.5dp (the arrow in its icon). The
+     * tablet's floating panel has the same line, 2dp above its foot, clear of its hairline and its rounded corners.
      */
     @Test
     fun `docked, the mini player's line runs under its song and its buttons only`() {
         val mini = File(folder, "ui/player/MiniPlayer.kt").readText()
         assertTrue("internal val DockedLineStart = 12.dp" in mini)
         assertTrue("internal val DockedLineEnd = 17.5.dp" in mini)
-        assertTrue("docked -> if (coverOnRight) Modifier.absolutePadding(left = DockedLineEnd, right = DockedLineStart)" in mini)
+        assertTrue("docked || tabletPanel -> if (coverOnRight) Modifier.absolutePadding(left = DockedLineEnd, right = DockedLineStart)" in mini)
         assertTrue("else Modifier.absolutePadding(left = DockedLineStart, right = DockedLineEnd)" in mini)
+        assertTrue(".then(if (tabletPanel) Modifier.padding(bottom = TabletPanelLineLift) else Modifier)" in mini)
+        assertTrue("internal val TabletPanelLineLift = 2.dp" in mini)
         // What the two numbers are measured from: the cover's paddings, and the arrow's place in its 24dp icon.
         assertTrue("modifier = Modifier.padding(horizontal = 6.dp)" in mini)
         assertTrue(".padding(6.dp)\n                .size(48.dp)" in mini)

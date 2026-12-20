@@ -17,6 +17,7 @@ import com.dd3boh.outertune.ui.utils.plainPanel
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,6 +95,7 @@ import com.kyant.backdrop.effects.blur
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.ScreenshotHold
 import com.dd3boh.outertune.ui.utils.Landscape
+import com.dd3boh.outertune.ui.component.FloatingPane
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
@@ -136,6 +139,9 @@ fun MiniPlayer(
     // Docked on a tablet (Landscape.dockedMini): the bar is the width of the page, and the song and its buttons keep a
     // phone's width in its middle.
     val docked = LocalLandscape.current.dockedMini
+    // Floating on a tablet (Landscape.floatingMini) without the glass or the plain pane: a panel of its own, in the bar's
+    // colour with a hairline round it, the page going on under it and beside it (his B of 20 Dec 2026).
+    val tabletPanel = LocalLandscape.current.floatingMini && !floats
     // The line is drawn left to right in any language (PlaybackOrder); the cover is on the right in a right-to-left one.
     val coverOnRight = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
@@ -175,6 +181,10 @@ fun MiniPlayer(
                     Modifier
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                         .plainPanel(glassShape, shadow = 4.dp)
+                } else if (tabletPanel) {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp), TabletPanelShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, TabletPanelShape)
                 } else Modifier
             )
     ) {
@@ -194,12 +204,14 @@ fun MiniPlayer(
                         when {
                             floats -> Modifier.padding(horizontal = 20.dp)
                             // Docked, the bar has no edge of its own for the line to end at: it runs under the song and
-                            // its buttons only (DockedLineStart, DockedLineEnd).
-                            docked -> if (coverOnRight) Modifier.absolutePadding(left = DockedLineEnd, right = DockedLineStart)
+                            // its buttons only (DockedLineStart, DockedLineEnd). The tablet's floating panel too.
+                            docked || tabletPanel -> if (coverOnRight) Modifier.absolutePadding(left = DockedLineEnd, right = DockedLineStart)
                             else Modifier.absolutePadding(left = DockedLineStart, right = DockedLineEnd)
                             else -> Modifier
                         }
                     )
+                    // On the tablet's panel, clear of its hairline and its rounded corners (TabletPanelLineLift).
+                    .then(if (tabletPanel) Modifier.padding(bottom = TabletPanelLineLift) else Modifier)
                     .height(2.dp)
                     .then(if (floats) Modifier.clip(CircleShape) else Modifier)
                     .align(Alignment.BottomCenter),
@@ -313,6 +325,27 @@ fun MiniPlayer(
  */
 internal val DockedLineStart = 12.dp
 internal val DockedLineEnd = 17.5.dp
+
+/**
+ * A tablet's floating mini player without the glass or the plain pane (Landscape.floatingMini): its corners, the sheet's own
+ * as it opens and concentric with the cover inside it (6dp corners, 8 to 12dp in).
+ */
+internal val TabletPanelCorner = 16.dp
+internal val TabletPanelShape = RoundedCornerShape(TabletPanelCorner)
+
+/** How far above that panel's foot its line runs: off its hairline, and inside its rounded corners at either end. */
+internal val TabletPanelLineLift = 2.dp
+
+/**
+ * The pane a tablet's floating mini player draws in its box, which the player grows out of as it opens (BottomSheet's
+ * floatingPane): the glass's or the plain pane's (8dp in from the sides, 2dp from top and foot, glassShape's 24dp corners),
+ * or the tablet's own panel, the whole box with [TabletPanelShape]'s corners. The glass is there where the app's backdrop
+ * is, as MiniPlayer's glassOn has it.
+ */
+@Composable
+fun miniPane(): FloatingPane =
+    if (LocalAppBackdrop.current != null || LocalPlainDock.current) FloatingPane(insetX = 8.dp, insetY = 2.dp, radius = 24.dp)
+    else FloatingPane(insetX = 0.dp, insetY = 0.dp, radius = TabletPanelCorner)
 
 @Composable
 fun MiniMediaInfo(

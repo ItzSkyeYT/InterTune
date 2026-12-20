@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.DialogWindowProvider
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
+import com.dd3boh.outertune.constants.MiniPlayerHeight
 import com.dd3boh.outertune.constants.Unreleased
 
 /**
@@ -99,12 +100,27 @@ data class Landscape(
     /**
      * A tablet's mini player docked: a bar along the foot of the page, as wide as the page, the page ending above it, its
      * song and buttons at [PanelMaxWidth] in its middle. Otherwise, where the window is [wide], it is a panel of that width
-     * under the second half of the page ([panelSpan]), the page going on around it.
+     * ([panelSpan]), the page going on around it.
      */
     val dockedMini: Boolean = tablet && dockedMiniOnTablet
 
     /** The mini player is a floating panel of its upright width ([panelSpan]): on a phone's side, and a tablet's unless [dockedMini]. */
     val panelMini: Boolean = wide && !dockedMini
+
+    /**
+     * A tablet's mini player floating: a rounded panel of [PanelMaxWidth] in the middle of the page, under the search pill,
+     * [FloatingMiniLift] above the gesture bar, the page going on around it and ending [FloatingMiniLift] above it
+     * ([miniPlayerRoom]); the player opens out of it. His pick of 20 Dec 2026, B of three, after the docked bar on his Tab S4:
+     * "i dont like the wide player bar... it looks badly optimised". A phone on its side keeps its panel under the second
+     * half of the page.
+     */
+    val floatingMini: Boolean = tablet && !dockedMini
+
+    /**
+     * What the page leaves at its foot for the mini player, over the system's bars: its height, and where it floats on a
+     * tablet ([floatingMini]) the gap under it and the same again above it, so a list's last row ends clear of it.
+     */
+    val miniPlayerRoom: Dp = if (floatingMini) MiniPlayerHeight + FloatingMiniLift * 2 else MiniPlayerHeight
 
     /**
      * How many rows of a list go side by side in [width]: two once each has [ListColumnMinWidth],
@@ -127,10 +143,12 @@ data class Landscape(
      * one, the right unless [rtl], and is no wider than it. In the middle of the page it lay
      * across the join, and on any phone under about 430dp tall that put it over the buttons of
      * a header standing in the first half. Where the page is one column it is in the middle.
+     * A tablet's floating panel ([floatingMini]) is in the middle of the page too, under the
+     * search pill: there the header's half ends above it ([headerPaneInsets]).
      */
     fun panelSpan(left: Dp, right: Dp, rtl: Boolean = false): Pair<Dp, Dp> {
         val available = (windowWidth - left - right).coerceAtLeast(0.dp)
-        val halves = listColumns(available) > 1
+        val halves = listColumns(available) > 1 && !floatingMini
         val width = if (halves) min(PanelMaxWidth, available / 2) else panelWidth(available)
         val spare = available - width
         val start = when {
@@ -171,12 +189,19 @@ data class Landscape(
 
     companion object {
         /**
-         * The mini player on a tablet on its side: true docks it as a bar along the foot of the page, the page ending above
-         * it, its song and buttons at a phone's width in its middle (B, his pick of 19 Dec 2026 from the 3 Dec sheet: nothing
-         * scrolls under it); false would keep the panel a phone on its side has, of a phone's width under the second half of
-         * the page, the page going on around it (A).
+         * The mini player on a tablet on its side: false floats it, a rounded panel of a phone's width in the middle of the
+         * page, the page going on around it ([floatingMini]: B, his pick of 20 Dec 2026 once the bar was on his Tab S4);
+         * true docks it as a bar along the foot of the page, the page ending above it, its song and buttons at a phone's
+         * width in its middle (his pick of 19 Dec 2026 from the 3 Dec sheet, "badly optimised" on his tablet a day later).
          */
-        const val DOCKED_MINI_ON_TABLET = true
+        const val DOCKED_MINI_ON_TABLET = false
+
+        /**
+         * How far a tablet's floating mini player ([floatingMini]) stands above the system's bar at the foot of the window
+         * (the gesture handle, the taskbar or the buttons), and the page's end above it: what a phone on its side lifts its
+         * panel by where it has no gesture bar.
+         */
+        val FloatingMiniLift = 8.dp
 
         /** Under this the window is short: Material's compact height class. */
         val ShortHeight = 480.dp
@@ -558,16 +583,18 @@ fun paneInsets(underTopBar: Boolean = true): WindowInsets {
 
 /**
  * What the header's half of [HeaderBesideList] keeps clear of. Below it is the gesture bar and
- * no more: the mini player sits under the other half ([Landscape.panelSpan]) and is never over
- * this one, and a header that left room for it all the same lost 64dp of a window that has 400,
- * which on most phones is the difference between its Play button being in sight and not. Above
- * it is the top bar, or nothing with [underTopBar] false, for a picture that runs up under the
+ * no more on a phone: the mini player sits under the other half ([Landscape.panelSpan]) and is
+ * never over this one, and a header that left room for it all the same lost 64dp of a window
+ * that has 400, which on most phones is the difference between its Play button being in sight
+ * and not. On a tablet it is the mini player as well, which stands over both halves. Above it
+ * is the top bar, or nothing with [underTopBar] false, for a picture that runs up under the
  * status bar as it does upright.
  */
 @Composable
 fun headerPaneInsets(underTopBar: Boolean = true): WindowInsets {
-    // Docked on a tablet (Landscape.dockedMini) the mini player is a bar under both halves, and this one ends above it too.
-    val bottom = if (LocalLandscape.current.dockedMini) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)
+    // On a tablet the mini player stands over this half too, docked under both halves (Landscape.dockedMini) or floating in
+    // the middle of the page across the join (Landscape.floatingMini), and this one ends above it.
+    val bottom = if (LocalLandscape.current.tablet) LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom)
     else WindowInsets.systemBars.only(WindowInsetsSides.Bottom)
     return if (underTopBar) {
         LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top).add(bottom)

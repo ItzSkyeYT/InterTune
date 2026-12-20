@@ -976,8 +976,8 @@ class MainActivity : ComponentActivity() {
             // size can be the wider of the two (Landscape.laidOutWidth). Forgotten when the
             // system's size changes, so a width from before a turn is never the one used.
             var laidOutWidth by remember(windowPx) { mutableIntStateOf(0) }
-            // The mini player a tablet on its side has: docked along the foot of the page (Landscape.DOCKED_MINI_ON_TABLET,
-            // his pick of 19 Dec 2026; the trial switch for its pictures went with it).
+            // The mini player a tablet on its side has: floating in the middle of the page (Landscape.DOCKED_MINI_ON_TABLET
+            // false, his pick of 20 Dec 2026), or docked along its foot (true).
             val landscape = remember(windowPx, laidOutWidth, windowDensity) {
                 with(windowDensity) {
                     Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp(), dockedMiniOnTablet = Landscape.DOCKED_MINI_ON_TABLET)
@@ -1506,6 +1506,9 @@ class MainActivity : ComponentActivity() {
                         // Docked on a tablet (Landscape.dockedMini) it is a bar down to the foot of the window with
                         // nothing under it, and the page ends exactly where it starts.
                         else if (landscape.dockedMini) 0.dp
+                        // Floating on a tablet (Landscape.floatingMini) it stands a little above the gesture bar, the
+                        // page going on under it and around it.
+                        else if (landscape.floatingMini) Landscape.FloatingMiniLift
                         else if (landscape.wide) (if (bottomInset >= 16.dp) 0.dp else 8.dp)
                         else MinMiniPlayerHeight
                     }
@@ -1523,6 +1526,9 @@ class MainActivity : ComponentActivity() {
                             .collect { (colour, down) -> if (down && pagesThemeColor != colour) pagesThemeColor = colour }
                     }
 
+                    // The mini player's height, and on a tablet where it floats the gaps under and above it, so a
+                    // list's last row ends clear of it (Landscape.miniPlayerRoom).
+                    val miniPlayerRoom = landscape.miniPlayerRoom
                     // Keyed on the rail too: a turn no longer makes a new screen, so without it the
                     // pages kept the left edge they had upright and ran under the rail on their side.
                     val playerAwareWindowInsets =
@@ -1530,11 +1536,12 @@ class MainActivity : ComponentActivity() {
                             bottomInset,
                             playerBottomSheetState.isDismissed,
                             useNavRail,
+                            miniPlayerRoom,
                         ) {
                             // TODO: Navbar is shown in all screens except for oobe (which doesn't use these insets). Idk what do to tbh
                             var bottom = bottomInset + if (!useNavRail) NavigationBarHeight else 0.dp
 
-                            if (!playerBottomSheetState.isDismissed) bottom += MiniPlayerHeight
+                            if (!playerBottomSheetState.isDismissed) bottom += miniPlayerRoom
                             windowsInsets
                                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
                                 .add(cutoutInsets.only(WindowInsetsSides.Horizontal))
