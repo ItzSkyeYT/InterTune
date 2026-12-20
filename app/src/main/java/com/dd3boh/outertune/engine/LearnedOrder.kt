@@ -77,7 +77,7 @@ object LearnedOrder {
     /** A model read from its text; null for one that names other features than [RankFeatures] or cannot be read. */
     fun read(text: String): TreeEnsemble? = runCatching { TreeEnsemble.parse(text) }.getOrNull()?.takeIf { it.featureNames == RankFeatures.NAMES }
 
-    private val RELATED = listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR)
+    private val RELATED = listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR, Origin.PLAYED_TOGETHER)
 
     /** What the ranker reads of [input]: the listens heard well and to learn from, oldest first. */
     fun rankInput(input: EngineInput, pool: CandidatePool, p: EngineParams): RankInput {

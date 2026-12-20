@@ -52,7 +52,15 @@ enum class Origin(val bit: Int) {
     ARTIST_SONGS(128),
 
     /** A new release by an artist the listener plays. */
-    NEW_RELEASE(256);
+    NEW_RELEASE(256),
+
+    /**
+     * The songs people play right before or after a song, from ListenBrainz's public listening data (CC0), in a file on
+     * the phone (recs/together, experiments/features/recs-model/DESIGN-APP.md): a related list of its own beside
+     * YouTube's, behind Unreleased.PLAYED_TOGETHER, its edges carrying this bit as their list's (Provenance.TOGETHER in
+     * the app), as ListenBrainz's similar songs carry 8.
+     */
+    PLAYED_TOGETHER(512);
 
     companion object {
         /** The impression log's CONTESTED flag (Provenance.CONTESTED): never an origin's bit. */

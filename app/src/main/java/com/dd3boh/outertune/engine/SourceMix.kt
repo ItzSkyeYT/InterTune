@@ -29,8 +29,16 @@ object Provenance {
     const val LISTENBRAINZ = 8
     /** The second source's bit, whichever it is in a build. */
     const val SECOND = LASTFM or LISTENBRAINZ
+    /**
+     * The songs people play right before or after a song (Unreleased.PLAYED_TOGETHER, engine/PlayedTogether): a list
+     * of its own beside YouTube's, from a file on the phone, never the second source, so How similar songs are split
+     * neither counts nor sees it. Origin.PLAYED_TOGETHER's bit, the next free one.
+     */
+    const val TOGETHER = 512
     /** Every list's bit. */
-    const val LISTS = YOUTUBE or SECOND
+    const val LISTS = YOUTUBE or SECOND or TOGETHER
+    /** The two lists How similar songs are split shares places between (Lanes): YouTube's and the second source's. */
+    const val SPLIT = YOUTUBE or SECOND
 
     /** Whether [bits] name YouTube's list and the second source's. */
     fun both(bits: Int) = bits and YOUTUBE != 0 && bits and SECOND != 0

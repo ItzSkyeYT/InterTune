@@ -156,7 +156,8 @@ class Assembly(
         c.artistId?.let { perArtist[it] = (perArtist[it] ?: 0) + 1; perArtistApart.getOrPut(it) { IntArray(2) }[kind(c)]++ }
         if (c.lane == Lane.RELATED && c.seedId != null) perSeed[c.seedId] = (perSeed[c.seedId] ?: 0) + 1
         used[c.lane] = (used[c.lane] ?: 0) + 1
-        val bits = c.sources and Provenance.LISTS
+        // The split's own two lists: a card only another list proposed (the played-together lists) is outside it.
+        val bits = c.sources and Provenance.SPLIT
         if (splits(c.lane) && bits != 0) {
             edgeCards++
             // A song both lists proposed fills whichever source was due, so agreement never costs
@@ -175,7 +176,7 @@ class Assembly(
             lastDue = due()
             // Cards no list proposed stay in, so the split never pushes a library song out, and
             // when the due source has nothing open the place goes to what the lane has.
-            val narrowed = open.filter { it.sources and lastDue != 0 || it.sources and Provenance.LISTS == 0 }
+            val narrowed = open.filter { it.sources and lastDue != 0 || it.sources and Provenance.SPLIT == 0 }
             if (narrowed.any { it.sources and lastDue != 0 }) open = narrowed
         }
         val quota = effectiveQuotas[lane] ?: 0

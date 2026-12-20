@@ -55,6 +55,7 @@ import com.dd3boh.outertune.engine.EngineParams
 import com.dd3boh.outertune.engine.EngineLoader
 import com.dd3boh.outertune.engine.EngineInput
 import com.dd3boh.outertune.engine.EngineInputKeeper
+import com.dd3boh.outertune.engine.PlayedTogether
 import com.dd3boh.outertune.engine.HeardSet
 import com.dd3boh.outertune.engine.Card
 import com.dd3boh.outertune.engine.CardImpressions
@@ -723,8 +724,11 @@ class HomeViewModel @Inject constructor(
 
     private val engineInputLock = kotlinx.coroutines.sync.Mutex()
 
-    /** The kept input's reads, with the listen log they keep (a snapshot keeps it too). */
-    private val keptReads by lazy { EngineLoader.KeptReads(database) }
+    /**
+     * The kept input's reads, with the listen log they keep (a snapshot keeps it too), and the played-together lists'
+     * edges while their file is on the phone (Unreleased.PLAYED_TOGETHER).
+     */
+    private val keptReads by lazy { EngineLoader.KeptReads(database, together = { PlayedTogether.edges(context) }) }
 
     /**
      * The engine's input kept between builds (Unreleased.HOME_PIPELINE): read whole once, then only what changed. Declared
@@ -772,7 +776,7 @@ class HomeViewModel @Inject constructor(
             // never dropped by a pull nor read again whole because five minutes went by (EngineInputKeeper).
             if (Unreleased.HOME_PIPELINE) return@withLock keptInput(now, m)
             engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS && engineInputMode == m }?.second
-                ?: run { LoadTiming.mark("engine input read start"); EngineLoader.load(database, now, mode = m, localTwins = LocalMatchWork.twins(context)) }
+                ?: run { LoadTiming.mark("engine input read start"); EngineLoader.load(database, now, mode = m, localTwins = LocalMatchWork.twins(context), together = PlayedTogether.edges(context)) }
                     .also { engineInputCache = now to it; engineInputMode = m; LoadTiming.mark("engine input read end songs=${it.songs.size} listens=${it.listens.size} edges=${it.edges.size}") }
         }
     }
@@ -796,6 +800,15 @@ class HomeViewModel @Inject constructor(
         // stand too, for the pull that may follow the opening (readInputAhead), unless the battery is to be spared.
         if (Unreleased.HOME_PIPELINE) readInputAhead()
         else viewModelScope.launch(Dispatchers.IO) { runCatching { if (!opensOnKeptRows()) engineInput(System.currentTimeMillis()) } }
+        // The played-together file came or went (downloaded, removed): the next build reads the input whole, with or
+        // without its edges.
+        if (PlayedTogether.on()) viewModelScope.launch(Dispatchers.IO) {
+            var seen = PlayedTogether.changes.value
+            PlayedTogether.changes.collect { n ->
+                if (n != seen) engineInputLock.withLock { inputKeeper.forget(); engineInputCache = null }
+                seen = n
+            }
+        }
     }
 
     /**

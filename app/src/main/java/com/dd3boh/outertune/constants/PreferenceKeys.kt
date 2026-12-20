@@ -487,6 +487,12 @@ val ListenBrainzSimilarSinceKey = longPreferencesKey("listenBrainzSimilarSince")
  * reads as LocalMatchWork.DEFAULT_ON. Off, nothing about a file is sent.
  */
 val LocalFilesSimilarKey = booleanPreferencesKey("localFilesSimilar")
+
+/**
+ * Whether the played-together lists' card above Quick picks has been answered, either way (Unreleased.PLAYED_TOGETHER):
+ * it asks once. Settings > Recommendations still gets or removes the file.
+ */
+val PlayedTogetherAskedKey = booleanPreferencesKey("playedTogetherAsked")
 /** Build the engine row in the background while another source is showing, to compare a day later. */
 val ShadowComparisonKey = booleanPreferencesKey("shadowComparison")
 /** A skip before the middle of a liked or often-played song rests it from the engine row for a week. */

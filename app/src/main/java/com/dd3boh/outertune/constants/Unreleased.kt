@@ -1540,6 +1540,23 @@ object Unreleased {
     val NEW_ENGINE = BuildConfig.PREVIEW_FEATURES
 
     /**
+     * Songs played together (his "yes!" of 20 Dec 2026, his picks that evening; experiments/features/recs-model/
+     * DESIGN-APP.md): one more related list for the 0.14 engine, the songs people play right before or after a song,
+     * worked out from ListenBrainz's public listening data (CC0). A file of about 15 MB (the 200,000 songs with the most
+     * listeners, 20 neighbours each, their names), downloaded once from a GitHub release used for data alone, its size and
+     * SHA-256 pinned (engine/PlayedTogether), on Wi-Fi, after a yes: a card above Quick picks asks once, and Settings >
+     * Recommendations gets it, shows it and removes it. Mapped from the app's own files, never on the heap. At each read of
+     * the engine's input every seed's neighbours that the phone's song table already holds become edges with
+     * Provenance.TOGETHER beside YouTube's list (PlayedTogetherEdges): no request, nothing about anyone's listening sent.
+     * No YouTube search for a neighbour the phone has never seen yet (his "later", once this step is judged).
+     *
+     * Read with NEW_ENGINE beside it. Debug builds only, until the judges (the crowd, his replay, the Opus judge, Try
+     * both) say it helps. Its texts are held from translators, French beside them. Without it nothing is asked, fetched or
+     * read, and no edge carries the bit.
+     */
+    val PLAYED_TOGETHER = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Album and playlist pages under a big cover, the way #289 asks (Ti-Die and Niko in #testers, 27 Nov 2026; his "yep",
      * for 0.14 or earlier, never 0.13). An album, from YouTube Music or from files: its cover big and centred, a little
      * smaller than the player's, the title, the artist, the year, the genre when the files say it and the album's length

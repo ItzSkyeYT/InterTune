@@ -57,6 +57,11 @@ object EngineLoader {
         localTwins: Boolean = false,
         /** The listens as already read for [now] (KeptReads reads them a little at a time); null reads them here. */
         readListens: List<ListenRow>? = null,
+        /**
+         * The played-together lists (Unreleased.PLAYED_TOGETHER, PlayedTogether.edges): each seed's neighbours on the phone
+         * become edges beside its own, the index built again from the songs read here. Null: the edges as stored.
+         */
+        together: PlayedTogetherEdges? = null,
     ): EngineInput {
         val tz = TimeZone.getDefault().getOffset(now) / 60_000
         val (gone, exclusions) = splitGone(database.engineExclusions(now))
@@ -66,11 +71,13 @@ object EngineLoader {
         // that failed is left out.
         val listens = readListens ?: EngineListens.forBuild(database.engineListens(), now)
         val day = 86_400_000L
-        val edges = when (mode) {
+        val stored = when (mode) {
             SimilarSource.YOUTUBE -> database.engineEdges(0)
             SimilarSource.LASTFM -> database.engineEdges(if (listenBrainz) RelatedSongMap.SOURCE_LISTENBRAINZ else 1)
             SimilarSource.BOTH -> if (listenBrainz) database.engineEdgesAllListenBrainz() else database.engineEdgesAll()
         }.map { Edge(it.songId, it.relatedSongId, it.sources) }
+        // Before the files' twins, so an edge to a song the listener has as a file points at the file here too.
+        val edges = if (together == null) stored else together.also { it.reset(songs.values) }.merge(stored)
         return EngineInput(
             now = now,
             songs = songs,
@@ -107,16 +114,19 @@ object EngineLoader {
     class KeptReads(
         private val database: MusicDatabase,
         private val listenBrainz: Boolean = Unreleased.LB_SIMILAR,
+        /** The played-together lists when they are on and on the phone (PlayedTogether.edges), asked at each read. */
+        private val together: () -> PlayedTogetherEdges? = { null },
     ) : EngineInputKeeper.Reads {
         /** The listens as last read, kept with the input; a snapshot (EngineInputSnapshot) keeps it too. */
         val log = ListenLog()
 
         override fun whole(now: Long, key: EngineInputKeeper.Key): EngineInput =
-            load(database, now, mode = key.mode, listenBrainz = listenBrainz, localTwins = key.twins, readListens = listens(now))
+            load(database, now, mode = key.mode, listenBrainz = listenBrainz, localTwins = key.twins, readListens = listens(now), together = together())
 
         override fun songMark(): Long = database.engineSongMark()
         override fun edgeMark(): Long = database.engineEdgeMark()
-        override fun songsAfter(after: Long, gone: Set<String>): List<SongRow> = database.engineSongsAfter(after).map { songRow(it, gone) }
+        override fun songsAfter(after: Long, gone: Set<String>): List<SongRow> =
+            database.engineSongsAfter(after).map { songRow(it, gone) }.also { rows -> together()?.add(rows) }
         override fun flagged(gone: Set<String>): List<SongRow> = database.engineSongsFlagged().map { songRow(it, gone) }
 
         override fun songs(ids: Collection<String>, gone: Set<String>): List<SongRow> =
@@ -130,7 +140,10 @@ object EngineLoader {
                 SimilarSource.LASTFM -> database.engineEdgesOf(if (listenBrainz) RelatedSongMap.SOURCE_LISTENBRAINZ else 1, chunk)
                 SimilarSource.BOTH -> if (listenBrainz) database.engineEdgesAllListenBrainzOf(chunk) else database.engineEdgesAllOf(chunk)
             }
-        }.map { Edge(it.songId, it.relatedSongId, it.sources) }
+        }.map { Edge(it.songId, it.relatedSongId, it.sources) }.let { stored ->
+            // As a whole read merges them; an input restored from a snapshot builds the index here, from the table, once.
+            together()?.also { it.ensure { database.engineSongs().map { r -> songRow(r, emptySet()) } } }?.merge(stored) ?: stored
+        }
 
         override fun twins(): List<LocalTwins.Twin> = database.localTwins().map { LocalTwins.Twin(it.songId, it.youtubeId) }
         override fun exclusions(now: Long): Pair<Set<String>, List<ExclusionRow>> = splitGone(database.engineExclusions(now))

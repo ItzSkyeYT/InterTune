@@ -100,7 +100,7 @@ class CandidatePoolTest {
         assertEquals(
             listOf(
                 "YOUTUBE_RELATED" to 1, "LASTFM_SIMILAR" to 2, "LISTENBRAINZ_SIMILAR" to 8, "YOUTUBE_RADIO" to 16,
-                "LIBRARY" to 32, "HEARD" to 64, "ARTIST_SONGS" to 128, "NEW_RELEASE" to 256,
+                "LIBRARY" to 32, "HEARD" to 64, "ARTIST_SONGS" to 128, "NEW_RELEASE" to 256, "PLAYED_TOGETHER" to 512,
             ),
             Origin.entries.map { it.name to it.bit },
         )

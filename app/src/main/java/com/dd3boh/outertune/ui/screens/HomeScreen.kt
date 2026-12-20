@@ -977,6 +977,14 @@ fun HomeScreen(
                 }
             }
 
+            // The played-together lists' one question (Unreleased.PLAYED_TOGETHER with the 0.14 engine), above Quick
+            // picks, whose picks it is about: nothing is drawn once it is answered or the file is on the phone.
+            if (Unreleased.PLAYED_TOGETHER && Unreleased.NEW_ENGINE) {
+                item(key = "played_together_ask", contentType = "played_together_ask") {
+                    PlayedTogetherAskIfAny(Modifier.animateItem())
+                }
+            }
+
             // A word from the app itself too, so beside the card above and ahead of the two below.
             // Forgotten as it is first drawn: it is said once, and stays up until it is answered.
             if (autoBlockerNote) {

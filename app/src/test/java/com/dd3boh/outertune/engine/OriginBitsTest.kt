@@ -23,11 +23,14 @@ class OriginBitsTest {
         assertEquals(Provenance.LASTFM, Origin.LASTFM_SIMILAR.bit)
         assertEquals(Provenance.SOURCES, Origin.YOUTUBE_RELATED.bit or Origin.LASTFM_SIMILAR.bit)
         assertEquals(Provenance.LISTENBRAINZ, Origin.LISTENBRAINZ_SIMILAR.bit)
-        assertEquals(Provenance.LISTS, Origin.bitsOf(listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR)))
+        // The played-together lists' (20 Dec 2026) are a list's bit too, 512, never the second source's.
+        assertEquals(Provenance.TOGETHER, Origin.PLAYED_TOGETHER.bit)
+        assertEquals(Provenance.LISTS, Origin.bitsOf(listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR, Origin.PLAYED_TOGETHER)))
+        assertEquals(0, Provenance.TOGETHER and Provenance.SECOND)
         assertEquals(Provenance.CONTESTED, Origin.CONTESTED_BIT)
         assertEquals(0, Origin.ALL_BITS and Provenance.CONTESTED)
         // Every other origin lies outside the bits the log uses, so its readers see none of them.
-        for (o in Origin.entries - Origin.YOUTUBE_RELATED - Origin.LASTFM_SIMILAR - Origin.LISTENBRAINZ_SIMILAR) {
+        for (o in Origin.entries - Origin.YOUTUBE_RELATED - Origin.LASTFM_SIMILAR - Origin.LISTENBRAINZ_SIMILAR - Origin.PLAYED_TOGETHER) {
             assertEquals("${o.name} clear of the log's bits", 0, o.bit and (Provenance.LISTS or Provenance.CONTESTED))
             assertEquals(false, Provenance.isEvidence(o.bit or Provenance.CONTESTED))
         }

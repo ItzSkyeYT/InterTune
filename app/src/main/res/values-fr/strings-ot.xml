@@ -3592,4 +3592,18 @@
     <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise : la bibliothèque, les j\'aime et l\'historique viennent d\'elle.</string>
     <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES): held from translators until Mel has seen it on a screen, French beside the English. -->
     <string name="native_crash_text" translatable="false">Désolé pour ça. Le crash vient du code natif, alors voici ce qu\'Android en a gardé. Rien n\'a été envoyé, et le signaler aide à le corriger sur votre appareil.</string>
+    <!-- Songs played together (Unreleased.PLAYED_TOGETHER): held from translators, French beside the English, for Mel's OK. -->
+    <string name="played_together" translatable="false">Titres écoutés ensemble</string>
+    <string name="played_together_info" translatable="false">Des suggestions tirées de ce que les gens écoutent à la suite, d\'après les écoutes publiques de ListenBrainz. C\'est un fichier de 15 Mo, téléchargé une fois en Wi-Fi. Ce que vous écoutez ne quitte jamais votre téléphone.</string>
+    <string name="played_together_get" translatable="false">15 Mo, en Wi-Fi. Touchez pour le télécharger.</string>
+    <string name="played_together_waiting" translatable="false">En attente du Wi-Fi. Touchez pour annuler.</string>
+    <string name="played_together_getting" translatable="false">%1$s sur %2$s. Touchez pour annuler.</string>
+    <string name="played_together_ready" translatable="false">Sur ce téléphone, vérifié</string>
+    <string name="played_together_remove" translatable="false">Supprimer</string>
+    <string name="played_together_failed" translatable="false">Le fichier reçu n\'est pas le bon. Touchez pour réessayer.</string>
+    <string name="played_together_refused" translatable="false">Le serveur a refusé le téléchargement. Touchez pour réessayer.</string>
+    <string name="played_together_ask_title" translatable="false">De meilleures suggestions grâce aux titres écoutés ensemble ?</string>
+    <string name="played_together_ask_text" translatable="false">Un fichier de 15 Mo, téléchargé une fois en Wi-Fi. Ce que vous écoutez reste sur votre téléphone.</string>
+    <string name="played_together_ask_yes" translatable="false">Télécharger</string>
+    <string name="played_together_ask_no" translatable="false">Pas maintenant</string>
 </resources>

@@ -144,6 +144,9 @@ class EngineCrowdTrial {
         // Of the songs heard before each start that have a list at all, how many took the second source's.
         var seedsWithList = 0L; var seedsFromExtra = 0L
         val mergeExtra = System.getenv("ENGINE_CROWD_EXTRA_MODE") == "merge"
+        // The bit the second source's edges carry: Last.fm's by default, as on 20 Nov; ENGINE_CROWD_EXTRA_BIT=512 tags
+        // them as the played-together lists' own list (Provenance.TOGETHER), the way the app loads those (20 Dec 2026).
+        val extraBit = System.getenv("ENGINE_CROWD_EXTRA_BIT")?.toIntOrNull() ?: Provenance.LASTFM
 
         val index = File(dir, "index.tsv").readLines().filter { it.isNotBlank() }.map { l -> l.split('\t').let { Triple(it[0].toInt(), it[1].toLong(), it[2].toInt()) } }
         val events = File(dir, "events.tsv").readLines().filter { it.isNotBlank() }.map { l -> l.split('\t').let { Event(it[0].toInt(), it[1].toLong(), it[2].toInt(), it[3] == "1") } }.groupBy { it.user }
@@ -190,7 +193,7 @@ class EngineCrowdTrial {
                     val xFrom = xFirst[id]
                     if (xFrom != null) {
                         var j = xFrom
-                        while (j < nExtra && xSeed[j] == id) { songRow(xRel[j]); edges += Edge("s$id", "s${xRel[j]}", Provenance.LASTFM); j++ }
+                        while (j < nExtra && xSeed[j] == id) { songRow(xRel[j]); edges += Edge("s$id", "s${xRel[j]}", extraBit); j++ }
                         seedsWithList++; seedsFromExtra++
                         if (!mergeExtra) continue
                     }
@@ -254,7 +257,7 @@ class EngineCrowdTrial {
                             val xFrom = xFirst[id]
                             if (xFrom != null) {
                                 var j = xFrom
-                                while (j < nExtra && xSeed[j] == id) { songs2.getOrPut("s${xRel[j]}") { rowOf(xRel[j]) }; edges2 += Edge(a, "s${xRel[j]}", Provenance.LASTFM); j++ }
+                                while (j < nExtra && xSeed[j] == id) { songs2.getOrPut("s${xRel[j]}") { rowOf(xRel[j]) }; edges2 += Edge(a, "s${xRel[j]}", extraBit); j++ }
                             }
                             val from = seedFirst[id]
                             if (from != null && (xFrom == null || mergeExtra)) {

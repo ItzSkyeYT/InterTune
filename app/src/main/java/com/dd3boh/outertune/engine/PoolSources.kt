@@ -25,11 +25,15 @@ import com.dd3boh.outertune.recs.SourceList
  * the rules below, one song at a time ([SongOrigins]): the cards and the pool never disagree (CardOriginsTest).
  */
 object PoolSources {
-    /** Provenance's bits on an edge, and the origin each one is: ListenBrainz's lists carry their own (8) since 3 Dec 2026. */
+    /**
+     * Provenance's bits on an edge, and the origin each one is: ListenBrainz's lists carry their own (8) since 3 Dec 2026,
+     * the played-together lists theirs (512) since 20 Dec.
+     */
     private val RELATED = listOf(
         Provenance.YOUTUBE to Origin.YOUTUBE_RELATED,
         Provenance.LASTFM to Origin.LASTFM_SIMILAR,
         Provenance.LISTENBRAINZ to Origin.LISTENBRAINZ_SIMILAR,
+        Provenance.TOGETHER to Origin.PLAYED_TOGETHER,
     )
 
     /**

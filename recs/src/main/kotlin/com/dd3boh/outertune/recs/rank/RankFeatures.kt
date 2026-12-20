@@ -353,7 +353,7 @@ class RankFeatures(private val input: RankInput) {
         private const val NEW_SHARE_WINDOW = 300
         /** The songs heard last that count as near for r_near10. */
         private const val NEAR = 10
-        private val RELATED = listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR)
+        private val RELATED = listOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR, Origin.PLAYED_TOGETHER)
 
         /** Every feature's name, in the order [of] writes them: the model file names them in this order too. */
         val NAMES: List<String> = listOf(

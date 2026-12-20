@@ -15,23 +15,47 @@ class PhoneSong(val id: String, val title: String, val artist: String?)
  * no request. Built once from the song table and kept; on a library used for months that is tens of thousands of
  * titles, so not at every build.
  */
-class PhoneIndex(songs: Iterable<PhoneSong>) {
-    private val byHash = HashMap<Long, MutableList<String>>()
-    private val byBase = HashMap<Long, MutableList<String>>()
+class PhoneIndex(songs: Iterable<PhoneSong> = emptyList()) {
+    /** Each key's song id, or a list of ids when several songs share it (most keys have one: no list for them). */
+    private val byHash = HashMap<Long, Any>()
+    private val byBase = HashMap<Long, Any>()
 
     init {
+        add(songs)
+    }
+
+    /**
+     * [songs] added: the songs the table gained since the index was built (a new row, one replaced: its keys are added
+     * beside the old ones, which only cost a missed match until the index is built again whole).
+     */
+    fun add(songs: Iterable<PhoneSong>) {
         for (s in songs) {
             val (keys, base) = TogetherKey.keysAndBase(s.title, s.artist)
-            for (k in keys) byHash.getOrPut(TogetherKey.hash(k)) { ArrayList(1) }.add(s.id)
-            base?.let { byBase.getOrPut(TogetherKey.hash(it)) { ArrayList(1) }.add(s.id) }
+            for (k in keys) put(byHash, TogetherKey.hash(k), s.id)
+            base?.let { put(byBase, TogetherKey.hash(it), s.id) }
         }
+    }
+
+    private fun put(map: HashMap<Long, Any>, hash: Long, id: String) {
+        when (val had = map[hash]) {
+            null -> map[hash] = id
+            is String -> if (had != id) map[hash] = arrayListOf(had, id)
+            is ArrayList<*> -> @Suppress("UNCHECKED_CAST") (had as ArrayList<String>).let { if (id !in it) it.add(id) }
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun read(map: HashMap<Long, Any>, hash: Long): List<String>? = when (val v = map[hash]) {
+        null -> null
+        is String -> listOf(v)
+        else -> v as List<String>
     }
 
     /**
      * The songs whose keys hash to [hash], in the order they were given; when none, the songs whose base key does (a
      * neighbour "The Sound of Silence" is the phone's "The Sound of Silence (Electric Version)" when that is all it has).
      */
-    fun ids(hash: Long): List<String> = byHash[hash] ?: byBase[hash].orEmpty()
+    fun ids(hash: Long): List<String> = read(byHash, hash) ?: read(byBase, hash).orEmpty()
 
     /** How many distinct keys the phone's songs have. */
     val keys: Int get() = byHash.size

@@ -3840,4 +3840,18 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses: the library, likes and history come from it.</string>
     <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES, debug builds only): the crash page's first sentence when the crash it offers was a native one, read from Android's own record at the next start (NativeCrash). Held from translators until Mel has seen it on a screen, French beside it. -->
     <string name="native_crash_text" translatable="false">Sorry about that. It crashed in native code, so this is what Android kept of it. Nothing was sent, and reporting it helps get it fixed on your device.</string>
+    <!-- Songs played together (Unreleased.PLAYED_TOGETHER, debug builds only): the row on Settings > Recommendations and the card above Quick picks that asks once. Held from translators, French beside it. -->
+    <string name="played_together" translatable="false">Songs played together</string>
+    <string name="played_together_info" translatable="false">Picks from what people play one after another, worked out from ListenBrainz\'s public listening data. It\'s a 15 MB file, downloaded once on Wi-Fi. What you play never leaves your phone.</string>
+    <string name="played_together_get" translatable="false">15 MB, on Wi-Fi. Tap to get it.</string>
+    <string name="played_together_waiting" translatable="false">Waiting for Wi-Fi. Tap to cancel.</string>
+    <string name="played_together_getting" translatable="false">%1$s of %2$s. Tap to cancel.</string>
+    <string name="played_together_ready" translatable="false">On this phone, checked</string>
+    <string name="played_together_remove" translatable="false">Remove</string>
+    <string name="played_together_failed" translatable="false">The file that came wasn\'t the right one. Tap to try again.</string>
+    <string name="played_together_refused" translatable="false">The server turned the download down. Tap to try again.</string>
+    <string name="played_together_ask_title" translatable="false">Better picks from songs people play together?</string>
+    <string name="played_together_ask_text" translatable="false">A 15 MB file, downloaded once on Wi-Fi. What you play stays on your phone.</string>
+    <string name="played_together_ask_yes" translatable="false">Download</string>
+    <string name="played_together_ask_no" translatable="false">Not now</string>
 </resources>

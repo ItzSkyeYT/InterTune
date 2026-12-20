@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.ManageHistory
 import androidx.compose.material3.ElevatedCard
@@ -60,6 +61,11 @@ import com.dd3boh.outertune.constants.SimilarSource
 import com.dd3boh.outertune.constants.SimilarSourceKey
 import com.dd3boh.outertune.constants.TidyHomeRowsKey
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.ui.screens.PlayedTogetherEnd
+import com.dd3boh.outertune.ui.screens.playedTogetherLine
+import com.dd3boh.outertune.ui.screens.playedTogetherTap
+import com.dd3boh.outertune.ui.screens.rememberPlayedTogetherState
+import androidx.compose.runtime.rememberCoroutineScope
 import com.dd3boh.outertune.engine.ContextChip
 import com.dd3boh.outertune.engine.LeanChoice
 import com.dd3boh.outertune.engine.NewAuto
@@ -306,6 +312,21 @@ fun RecommendationsSettings(
                     description = stringResource(R.string.local_files_similar_description),
                     checked = localFilesSimilar,
                     onCheckedChange = { viewModel.setLocalFilesSimilar(it) },
+                )
+            }
+            // The played-together lists (Unreleased.PLAYED_TOGETHER): got, waited for, removed here, beside where similar
+            // songs come from, since it is one more of them (PlayedTogetherViews).
+            if (Unreleased.PLAYED_TOGETHER && Unreleased.NEW_ENGINE) {
+                val together = rememberPlayedTogetherState()
+                val togetherScope = rememberCoroutineScope()
+                val togetherTitle = stringResource(R.string.played_together)
+                PreferenceEntry(
+                    modifier = Modifier.settingRow(R.string.played_together),
+                    title = { Text(togetherTitle) },
+                    description = playedTogetherLine(together),
+                    icon = { Icon(Icons.Rounded.Hub, null) },
+                    trailingContent = { PlayedTogetherEnd(together, togetherTitle) },
+                    onClick = { playedTogetherTap(context, togetherScope, together) },
                 )
             }
             Spacer(Modifier.height(16.dp))

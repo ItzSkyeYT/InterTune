@@ -23,7 +23,7 @@ class CardImpressionsTest {
     fun `the log keeps the origins from 16 up, clear of Provenance's bits and the contested flag`() {
         assertEquals(16 or 32 or 64 or 128 or 256, CardImpressions.ORIGIN_BITS)
         assertEquals(0, CardImpressions.ORIGIN_BITS and (Provenance.LISTS or Provenance.CONTESTED))
-        val related = setOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR)
+        val related = setOf(Origin.YOUTUBE_RELATED, Origin.LASTFM_SIMILAR, Origin.LISTENBRAINZ_SIMILAR, Origin.PLAYED_TOGETHER)
         for (o in Origin.entries) assertEquals(o.name, o !in related, o.bit and CardImpressions.ORIGIN_BITS != 0)
     }
 
