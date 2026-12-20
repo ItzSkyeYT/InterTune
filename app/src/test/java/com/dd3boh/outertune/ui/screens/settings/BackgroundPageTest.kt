@@ -64,10 +64,11 @@ class BackgroundPageTest {
         assertTrue(page.contains("onDismissRequest = onClose,"))
         assertTrue(page.contains("properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),"))
         assertTrue(page.contains("TuneRoundButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), pane, onClose)"))
-        // Nothing to type on it: the keyboard the search of Settings had open never comes up over it (seen on the emulator,
-        // 20 Dec 2026, for half a second as a result opened it).
-        assertTrue(page.contains("window.setSoftInputMode(adjust or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)"))
-        assertTrue(page.contains("hide(WindowInsetsCompat.Type.ime())"))
+        // Nothing to type on it: never the keyboard's window, and above it, so the keyboard the search of Settings had open
+        // never comes up over it (seen on the emulator, 20 Dec 2026, for a second as a result opened it). Not the soft
+        // input mode, which Compose's Dialog sets again at each update of its parameters (DialogWrapper.updateParameters).
+        assertTrue(page.contains("window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)"))
+        assertFalse(page.contains("setSoftInputMode("))
     }
 
     @Test

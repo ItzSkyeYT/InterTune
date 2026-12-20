@@ -103,7 +103,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -206,14 +205,13 @@ fun BackgroundPage(onClose: () -> Unit) {
         val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         DisposableEffect(view, dark) {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
-                // Nothing to type here: the keyboard the search of Settings had open never comes up over the page. It
-                // did, for half a second, as a result opened it (the emulator, 20 Dec 2026).
-                val adjust = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
-                window.setSoftInputMode(adjust or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+                // Nothing to type here, so the page is never the keyboard's window and stands above it: the keyboard the
+                // search of Settings had open came up over it for a second as a result opened it (the emulator, 20 Dec
+                // 2026). Not the soft input mode, which the Dialog sets again at each update of its parameters.
+                window.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark
-                    hide(WindowInsetsCompat.Type.ime())
                 }
             }
             onDispose { }
