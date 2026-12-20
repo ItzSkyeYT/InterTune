@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens.settings.fragments
 
+import android.view.WindowManager
 import androidx.annotation.StringRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -102,6 +103,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -204,9 +206,14 @@ fun BackgroundPage(onClose: () -> Unit) {
         val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         DisposableEffect(view, dark) {
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
+                // Nothing to type here: the keyboard the search of Settings had open never comes up over the page. It
+                // did, for half a second, as a result opened it (the emulator, 20 Dec 2026).
+                val adjust = window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+                window.setSoftInputMode(adjust or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
                 WindowCompat.getInsetsController(window, view).apply {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark
+                    hide(WindowInsetsCompat.Type.ime())
                 }
             }
             onDispose { }
