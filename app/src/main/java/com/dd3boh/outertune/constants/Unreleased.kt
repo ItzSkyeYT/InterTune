@@ -1830,11 +1830,12 @@ object Unreleased {
      * through a turn, as it kept the tuner (LivingTuneDoor). Settings' search and a setting's link open it at the setting,
      * by its route (Tour.ROUTE_BACKGROUND_PAGE), which no screen of the navigation has.
      *
-     * Debug builds only, to be judged from pictures first (experiments/features/bg-page/DESIGN.md). Its words are the
-     * app's own but one line, living_blur_still_in_look_and_feel, held from translators with its French beside it.
+     * The debug app and his Preview (his yes of 20 Dec 2026 to the pictures, experiments/features/bg-page/sheet-page.jpg;
+     * Glass intensity stays in Look and feel, his pick), testers later. Its words are the app's own but one line,
+     * living_blur_still_in_look_and_feel (his OK of 20 Dec), held from translators until the next push, French beside it.
      * Without the flag the row opens its list of choices, the sample and its Edit pencil open the Living blur
      * tuner, and the search and links know no page. To ship: set this to true, then drop LivingBlurTune and
      * LivingBlurSample with the checks that read it, in ThemeFrag, MainActivity, SettingsIndex and BackgroundPage.
      */
-    val BACKGROUND_PAGE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val BACKGROUND_PAGE = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }
