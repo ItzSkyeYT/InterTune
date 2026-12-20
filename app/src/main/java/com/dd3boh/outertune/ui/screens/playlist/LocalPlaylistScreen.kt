@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -182,7 +184,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.ui.screens.BigCoverHeader
 import com.dd3boh.outertune.ui.screens.CoverColours
@@ -194,6 +195,8 @@ import com.dd3boh.outertune.ui.screens.rememberCoverColours
 import com.dd3boh.outertune.ui.screens.rememberCoverPageBackdrop
 import com.dd3boh.outertune.utils.joinByBullet
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.HeaderTop
+import com.dd3boh.outertune.ui.utils.LocalHeaderRoom
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
@@ -982,6 +985,7 @@ fun LocalPlaylistScreen(
                         )
                     }
                 },
+                stacked = true,
             ) { half ->
                 LazyColumn(
                     state = lazyListState,
@@ -1370,17 +1374,10 @@ fun LocalPlaylistHeader(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.padding(12.dp)
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            itemVerticalAlignment = Alignment.CenterVertically
-        ) {
-            cover(coverSize, RoundedCornerShape(AlbumCornerRadius))
-
-            Column(
-                verticalArrangement = Arrangement.Center,
-                modifier = if (onOneLine) Modifier.widthIn(max = paneWidth - 36.dp - coverSize) else Modifier,
-            ) {
+        // The cover at [side], as 0.14 draws it (a tap on it chooses another where one can be chosen).
+        val coverAt: @Composable (Dp) -> Unit = { side -> cover(side, RoundedCornerShape(AlbumCornerRadius)) }
+        // The name, the counts and the buttons beside the cover, or under it on a tablet.
+        val info: @Composable ColumnScope.() -> Unit = {
                 AutoResizeText(
                     text = playlist.playlist.name,
                     fontWeight = FontWeight.Bold,
@@ -1416,18 +1413,39 @@ fun LocalPlaylistHeader(
                 Row {
                     actions()
                 }
+        }
+
+        // Play and Shuffle (Saved twice beside them), then Mix's row: under the title upright, and on a tablet under it
+        // too, where the cover leaves them the room they take as laid out (HeaderTop).
+        val below: @Composable ColumnScope.() -> Unit = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                playButtons()
+            }
+
+            if (Unreleased.AUTOMIX_EDITOR && navController != null) {
+                MixRow(playlistId = playlist.id, songCount = songs.size)
             }
         }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            playButtons()
-        }
-
-        if (Unreleased.AUTOMIX_EDITOR && navController != null) {
-            MixRow(playlistId = playlist.id, songCount = songs.size)
+        if (LocalHeaderRoom.current != null) {
+            // On a tablet beside the list (HeaderBesideList): the cover large above the rest, as the music apps do.
+            HeaderTop(upright = coverSize, gap = 12.dp, cover = coverAt, info = info, below = below)
+        } else {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                coverAt(coverSize)
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    modifier = if (onOneLine) Modifier.widthIn(max = paneWidth - 36.dp - coverSize) else Modifier,
+                ) { info() }
+            }
+            below()
         }
     }
 }

@@ -134,6 +134,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import com.dd3boh.outertune.db.entities.AlbumWithSongs
 import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.LocalLandscape
+import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.paneInsets
 import com.dd3boh.outertune.ui.utils.paneTop
 import com.dd3boh.outertune.ui.utils.rememberHeaderBeside
@@ -416,39 +418,37 @@ fun AlbumScreen(
         Column(
             modifier = Modifier.padding(12.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val thumbnailUrl = albumWithSongsLocal.album.thumbnailUrl
-                if (thumbnailUrl != null) {
-                    val px = (AlbumThumbnailSize.value * density.density).roundToInt()
-                    AsyncImage(
-                        model = if (thumbnailUrl.startsWith("/storage")) LocalArtworkPath(
-                            thumbnailUrl,
-                            px,
-                            px
-                        ) else thumbnailUrl,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(AlbumThumbnailSize)
-                            .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                    )
-                } else {
-                    // TODO: use painter fallback
-                    AsyncImageLocal(
-                        image = { null },
-                        placeholderIcon = Icons.Rounded.Album,
-                        modifier = Modifier
-                            .size(AlbumThumbnailSize)
-                            .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                    )
-                }
-
-                Spacer(Modifier.width(16.dp))
-
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                ) {
+            // The cover and, beside it, the title and its buttons: on a tablet the cover large above them (HeaderTop).
+            HeaderTop(
+                upright = AlbumThumbnailSize,
+                gap = 16.dp,
+                cover = { side ->
+                    val thumbnailUrl = albumWithSongsLocal.album.thumbnailUrl
+                    if (thumbnailUrl != null) {
+                        val px = (side.value * density.density).roundToInt()
+                        AsyncImage(
+                            model = if (thumbnailUrl.startsWith("/storage")) LocalArtworkPath(
+                                thumbnailUrl,
+                                px,
+                                px
+                            ) else thumbnailUrl,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(side)
+                                .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                        )
+                    } else {
+                        // TODO: use painter fallback
+                        AsyncImageLocal(
+                            image = { null },
+                            placeholderIcon = Icons.Rounded.Album,
+                            modifier = Modifier
+                                .size(side)
+                                .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                        )
+                    }
+                },
+                info = {
                     AutoResizeText(
                         text = albumWithSongsLocal.album.title,
                         fontWeight = FontWeight.Bold,
@@ -481,14 +481,14 @@ fun AlbumScreen(
                     Row {
                         albumActions(albumWithSongsLocal)
                     }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                albumButtons(albumWithSongsLocal)
-            }
+                },
+                // Play and Shuffle across the column, under the title.
+                below = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        albumButtons(albumWithSongsLocal)
+                    }
+                },
+            )
         }
     }
 
@@ -743,12 +743,15 @@ fun AlbumScreen(
         if (twoPanes) {
             HeaderBesideList(
                 header = { albumWithSongs?.takeIf { it.songs.isNotEmpty() }?.let { header(it) } },
+                stacked = true,
             ) { half ->
                 LazyColumn(
                     state = state,
-                    // Just under the status bar: the back button floats over the other half, and
-                    // there is no bar on this side for the songs to keep clear of.
-                    contentPadding = paneInsets(underTopBar = false).asPaddingValues(),
+                    // Just under the status bar on a phone on its side: the back button floats over
+                    // the other half, and there is no bar on this side for the songs to keep clear of.
+                    // A tablet has the height to start them under the bar, whose fade runs the whole
+                    // width and dimmed the first song there (19 Dec 2026).
+                    contentPadding = paneInsets(underTopBar = !LocalLandscape.current.active).asPaddingValues(),
                     modifier = half.padding(bottom = if (inSelectMode) 64.dp else 0.dp),
                     content = listContent,
                 )

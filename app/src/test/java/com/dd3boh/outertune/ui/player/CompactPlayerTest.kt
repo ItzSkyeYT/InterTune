@@ -165,6 +165,11 @@ class CompactPlayerTest {
         assertEquals(PlayerControlSizes(72.dp, 36.dp, 24.dp, 36.dp, 32.dp, 12.dp), portrait)
         val landscape = playerControlSizes(landscapePlayer = true, compact = false)
         assertEquals(PlayerControlSizes(84.dp, 36.dp, 24.dp, 36.dp, 42.dp, 12.dp), landscape)
+        // A tablet's column: a tenth smaller, and 4dp under the times, the cover taking the rest (his pick of 19 Dec 2026).
+        val tablet = playerControlSizes(landscapePlayer = false, compact = false, tablet = true)
+        assertEquals(PlayerControlSizes(64.dp, 32.dp, 22.dp, 32.dp, 28.dp, 4.dp), tablet)
+        assertEquals(tablet.playButton / 2, tablet.pausedCorner)
+        assertTrue("a small window still wins", playerControlSizes(landscapePlayer = false, compact = true, tablet = true).playButton == 56.dp)
     }
 
     @Test

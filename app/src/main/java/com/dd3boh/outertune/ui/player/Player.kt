@@ -15,6 +15,7 @@ import com.dd3boh.outertune.ui.dialog.TogetherSheet
 import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.together.seekHeldLine
 import com.dd3boh.outertune.utils.Toaster
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Group
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.playback.BatteryUse
@@ -68,6 +69,7 @@ import com.dd3boh.outertune.ui.component.felt
 import com.dd3boh.outertune.ui.component.rememberSleepTimerState
 import com.dd3boh.outertune.ui.component.openProxySetting
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.dd3boh.outertune.ui.component.SleepTimerDialog
@@ -155,6 +157,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -700,10 +703,12 @@ fun BottomSheetPlayer(
      * something is loaded again, and since the player keeps queueReserve clear either way, nothing
      * moves when it does.
      */
+    // A tablet's two panes collapse it to nothing, as with the queue on a button: the queue's arrow stands in the player's
+    // column (tabletColumn), and a strip at the foot of the screen lay over the bottom of the controls and the queue's pane.
     val queueSheetState = rememberBottomSheetState(
-        dismissedBound = queueLayout.sheetDismissed,
+        dismissedBound = if (tabletTwoPane) 0.dp else queueLayout.sheetDismissed,
         expandedBound = state.expandedBound,
-        collapsedBound = queueLayout.sheetCollapsed,
+        collapsedBound = if (tabletTwoPane) 0.dp else queueLayout.sheetCollapsed,
         // Down, unless it was left open with Back from the queue closing the player: see below.
         initialAnchor = queueSheetStartAnchor(queueBackClosesPlayer, queueLeftOpen)
     )
@@ -828,6 +833,13 @@ fun BottomSheetPlayer(
     }
 
     /**
+     * Whether lean-back hides the system bars: on a phone on its side, and not on a tablet (Landscape.tablet: its short
+     * side 600dp or more, the rule its layout goes by), which keeps its status bar and taskbar with the player open (his
+     * answer of 3 Dec 2026). The screen still stays on while it plays (landscapeKeepAwake), as before.
+     */
+    val hideBars = immersiveLandscape && !LocalLandscape.current.tablet
+
+    /**
      * Landscape with the player open is a lean-back "now playing" mode: hide the system bars, since
      * the user is looking at artwork rather than reading. An edge swipe brings them back
      * transiently, and onDispose restores them so collapsing or rotating cannot strand the user
@@ -852,13 +864,13 @@ fun BottomSheetPlayer(
     val statusBarHidden = Unreleased.PLAYER_HIDE_STATUS_BAR && hideStatusBar && openFully && !immersiveLandscape
 
     val currentView = LocalView.current
-    DisposableEffect(immersiveLandscape, statusBarHidden) {
+    DisposableEffect(hideBars, statusBarHidden) {
         val controller = (currentView.context as? Activity)?.window?.let {
             WindowCompat.getInsetsController(it, currentView)
         }
 
         when {
-            immersiveLandscape -> {
+            hideBars -> {
                 controller?.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller?.hide(WindowInsetsCompat.Type.systemBars())
@@ -908,7 +920,7 @@ fun BottomSheetPlayer(
     // page, not a bar the width of the screen. Null upright, where the sheet is the whole width
     // as before.
     val landscapeWindow = LocalLandscape.current
-    val miniPlayerSpan = if (landscapeWindow.active) {
+    val miniPlayerSpan = if (landscapeWindow.panelMini) {
         val insets = LocalPlayerAwareWindowInsets.current
         with(LocalDensity.current) {
             landscapeWindow.panelSpan(
@@ -1082,6 +1094,8 @@ fun BottomSheetPlayer(
         // downwards either, rather than sliding away and springing back as if it were about to go.
         pinAtCollapsed = !swipeToDismissPlayer,
         collapsedSpan = miniPlayerSpan,
+        // Docked on a tablet, the bar is solid down to the foot of the screen: nothing of the page shows under it.
+        collapsedSolid = landscapeWindow.dockedMini,
         collapsedContent = {
             MiniPlayer(
                 position = shownPosition,
@@ -1115,6 +1129,8 @@ fun BottomSheetPlayer(
              */
             val landscapePlayer = isLandscape && !tabMode
             val hPadding = when {
+                // A tablet's column is exactly as wide as its cover, and everything under the cover keeps its edges.
+                tabletTwoPane -> 0.dp
                 compactPlayer -> CompactPlayerGutter
                 landscapePlayer -> 24.dp
                 else -> PlayerHorizontalPadding
@@ -1131,7 +1147,7 @@ fun BottomSheetPlayer(
              * size as lyrics came up read as the player shrinking its buttons. The lyrics take the
              * artwork's place, which is plenty of room without the controls giving any up.
              */
-            val controlSizes = playerControlSizes(landscapePlayer = landscapePlayer, compact = compactPlayer)
+            val controlSizes = playerControlSizes(landscapePlayer = landscapePlayer, compact = compactPlayer, tablet = tabletTwoPane)
             val transportIconSize = controlSizes.transportIcon
             val playButtonSize = controlSizes.playButton
 
@@ -1161,10 +1177,10 @@ fun BottomSheetPlayer(
                     PlayerPins.fit(PinPlace.CLASSIC, pins[PinPlace.CLASSIC].orEmpty(), PlayerPins.classicMost(queueLayout.queueButton)).toSet()
                 else (pins[PinPlace.CONNECTED_TITLE].orEmpty() + pins[PinPlace.CONNECTED_ROW].orEmpty()).toSet()
             }
-            // The cast button as one of the player's buttons (PlayerPin.CAST): not on a tablet's two panes, which keep
-            // theirs at the top right, nor without casting.
+            // The cast button as one of the player's buttons (PlayerPin.CAST), wherever there is casting. A tablet's two
+            // panes had theirs at the top right of the cover's pane, which their one column (tabletColumn) has no corner for.
             val castLook = rememberCastLook()
-            val castShown = castLook != null && !tabletTwoPane
+            val castShown = castLook != null
             val pinActions = rememberPinActions(mediaMetadata, navController, state, stylePins, inRoom, openRoom = { showRoom = true }, cast = castLook.takeIf { castShown })
             val roomApart = inRoom && PlayerPin.LISTEN_TOGETHER !in stylePins
             // Where that button goes, as said above; a pinned room's button is its pin, in the pins' place.
@@ -1355,6 +1371,15 @@ fun BottomSheetPlayer(
                 if (menuAtTop) menuCircle()
             }
 
+            // Where the buttons by the title stand in this layout, and there is always a place: see titleButtonsPlace.
+            val titleButtons = titleButtonsPlace(
+                landscape = isLandscape,
+                tablet = tabletTwoPane,
+                wide = wideScreen,
+                small = compactPlayer,
+                style = buttonsStyle,
+            )
+
             /**
              * Classic's four circles in a small window, two in a column on each side of the cover:
              * queue and sleep timer on the left, like and the menu on the right. The window is
@@ -1362,7 +1387,7 @@ fun BottomSheetPlayer(
              * circles above the title took height the cover could have had. On a keypad, left and
              * right from the cover reach them.
              */
-            val classicBesideCover = compactPlayer && buttonsStyle == PlayerButtonsStyle.CLASSIC
+            val classicBesideCover = titleButtons == TitleButtonsPlace.BESIDE_COVER
             val classicSideColumn: @Composable (Boolean) -> Unit = { left ->
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -1524,7 +1549,8 @@ fun BottomSheetPlayer(
             val actionButtons = if (buttonsStyle == PlayerButtonsStyle.CONNECTED) connectedButtons else classicButtons
 
             /**
-             * Whether the buttons by the title sit beside it, sharing its line.
+             * Whether the buttons by the title sit beside it, sharing its line, or in a row above
+             * it. titleButtonsPlace says which, in every layout.
              *
              * Always in portrait. Phone landscape used to put them in a row above the title, and a
              * long title then ran on right underneath share and like, touching them wherever the
@@ -1533,21 +1559,20 @@ fun BottomSheetPlayer(
              * row at the top of the two-pane column, lined up with the artwork, and narrow
              * landscape keeps the buttons above the title.
              *
-             * A tablet in landscape shows them nowhere, and keeps it that way unless the queue is
-             * on a button in Classic. Classic's queue button lives in its row of circles, and
-             * without that row the saved queues would be out of reach, so the row sits beside the
-             * title there too. Connected's queue button is in the row under the controls, which a
-             * tablet already shows.
+             * A tablet in landscape has them beside the title too, as upright: its left pane is the
+             * upright player's column. It used to show them nowhere unless Classic's queue circle
+             * needed them, so a tablet had no like button, and in Classic, the default, no
+             * three-dots button either: nothing on its player opened the menu (a Galaxy Tab S9 FE,
+             * on Discord, 3 Dec 2026). Its cast button stays at the top right (castShown), so there
+             * is still only one.
              *
              * A small window puts Classic's circles beside the cover instead (see classicBesideCover):
              * four circles beside the title left the title a few letters on a keypad phone, and a
              * row of them above it took height from the cover. Connected's pair stays beside the
              * title, with the queue in the row under the controls.
              */
-            val buttonsAboveTitle = isLandscape && !tabMode && !wideScreen
-            val buttonsBesideTitle = (!isLandscape && !classicBesideCover) ||
-                (landscapeTwoPane && buttonsStyle == PlayerButtonsStyle.CONNECTED) ||
-                (tabMode && queueAsButton && buttonsStyle == PlayerButtonsStyle.CLASSIC)
+            val buttonsAboveTitle = titleButtons == TitleButtonsPlace.ABOVE_TITLE
+            val buttonsBesideTitle = titleButtons == TitleButtonsPlace.BESIDE_TITLE
 
             // Lyrics, the sleep timer and the menu under the transport controls, filled while the
             // thing they control is on. The timer shows what is left, so a running timer is visible
@@ -1619,7 +1644,7 @@ fun BottomSheetPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = hPadding)
-                        .padding(top = ConnectedRowGap.above(compactPlayer))
+                        .padding(top = ConnectedRowGap.above(compactPlayer, tablet = tabletTwoPane))
                 ) {
                     if (rowRoomFirst) roomSegment(0)
                     if (queueLayout.queueButton) queueSegment()
@@ -2235,7 +2260,7 @@ fun BottomSheetPlayer(
                         // Classic's buttons sit at the very top of the column rather than riding
                         // the centred block, so they line up with the top of the artwork.
                         // Connected's pair sits beside the title instead, see buttonsBesideTitle.
-                        if (!buttonsBesideTitle) {
+                        if (titleButtons == TitleButtonsPlace.TOP_OF_COLUMN) {
                             Row(
                                 horizontalArrangement = Arrangement.End,
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2276,23 +2301,6 @@ fun BottomSheetPlayer(
                  * and they have no width to spare.
                  */
                 Row(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .then(if (tabletTwoPane) Modifier.weight(1f) else Modifier)
-                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                        // On a tablet the collapsed sheet is just a handle, not a peek at the queue,
-                        // because the queue is already in the side pane. Reserving the full peek
-                        // height under the controls leaves a dead band at the bottom, holds the
-                        // controls up, and costs the artwork the same height twice over, since the
-                        // artwork is sized from whatever the column has left. Reserve only the
-                        // handle.
-                        .padding(
-                            bottom = if (tabletTwoPane) TabletQueueHandleReserve
-                            // Less the half of the queue's strip that its arrow gave up: the controls stand in it.
-                            else queueReserve - queueLayout.outputRoom
-                        )
-                ) {
                     val coverBox: @Composable (Modifier) -> Unit = { boxModifier -> BoxWithConstraints(
                         contentAlignment = Alignment.Center,
                         modifier = boxModifier
@@ -2303,7 +2311,10 @@ fun BottomSheetPlayer(
                             // No room for a cover worth the name, so none rather than a sliver.
                         } else if (!swipeToSkip) {
                             Thumbnail(
-                                smallWindow = compactPlayer,
+                                // A tablet's column can leave the lyrics in the cover's place under 200dp (960x600 dp,
+                                // Connected): there too their fades take a quarter of the height and not 64dp at each
+                                // end, which met in the middle and left one line in sight (lyricsFadeLength).
+                                smallWindow = compactPlayer || tabletTwoPane,
                                 modifier = Modifier
 //                                .width(horizontalLazyGridItemWidth)
                                     .animateContentSize(),
@@ -2320,11 +2331,12 @@ fun BottomSheetPlayer(
                                 currentIndex = currentMediaIndex,
                                 scrollable = state.isExpanded,
                                 expanded = state.isExpanded,
-                                modifier = Modifier.padding(vertical = queueLayout.artworkPadding),
+                                // A tablet's column keeps its own room around the cover (tabletColumn).
+                                modifier = Modifier.padding(vertical = if (tabletTwoPane) 0.dp else queueLayout.artworkPadding),
                                 onSkip = { forward -> skipFromArtwork(playerConnection, forward) },
                             ) {
                                 Thumbnail(
-                                    smallWindow = compactPlayer,
+                                    smallWindow = compactPlayer || tabletTwoPane,
                                     modifier = Modifier
                                         .width(maxWidth)
                                         .animateContentSize(),
@@ -2338,21 +2350,75 @@ fun BottomSheetPlayer(
                             }
                         }
 
-                        // A tablet's two panes show no buttons by the title, so the cast button stays laid
-                        // over the empty top right corner there, under the status bar, so nothing else on
-                        // the player moves or changes size for it. Everywhere else it is one of the
-                        // player's buttons since 0.13 (PlayerPin.CAST, his word of 20 Nov 2026).
-                        if (tabletTwoPane) {
-                            CastButton(
-                                tint = onBackgroundColor,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
-                                    .padding(end = 4.dp)
-                                    .tourTarget(Tour.PLAYER_CAST)
-                            )
-                        }
                     } }
+                    if (tabletTwoPane) {
+                        /**
+                         * A tablet's player: one column, as the leading apps lay it out on a tablet on its side (YouTube
+                         * Music, Apple Music, Spotify). The cover as big as the height allows, and under it the title's
+                         * line, the seek bar, the controls and the queue's arrow, all exactly as wide as the cover, the
+                         * whole column in the middle of its half with the same room above and below (tabletColumn).
+                         * Spread over the half instead, the title and the seek bar ran past the cover's edges, and a cover
+                         * given room above and below for its gaps stood in the middle of them, small and floating.
+                         */
+                        // The controls' height under the cover, as last laid out: the cover is sized from it.
+                        var controlsHeight by remember(buttonsStyle) {
+                            mutableStateOf(tabletControlsEstimate(connected = buttonsStyle == PlayerButtonsStyle.CONNECTED, sizes = controlSizes))
+                        }
+                        val density = LocalDensity.current
+                        BoxWithConstraints(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                // Under the same edge as the queue's pane beside it (safe drawing: a notch as well as the
+                                // status bar), so the two halves start on one line. The cover's own padding for the status
+                                // bar adds nothing more.
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+                        ) {
+                            val column = tabletColumn(
+                                paneWidth = maxWidth,
+                                paneHeight = maxHeight,
+                                // Under the cover: the gap and the controls. The queue's arrow stands under the queue's pane.
+                                under = TabletCoverGap + controlsHeight,
+                                controlsMin = transportMinWidth(playButtonSize, slots = if (seekIncrement != SeekIncrement.OFF) 6 else 4),
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                // A pane too short for the column (the tablet layout put on a phone on its side) shrinks it as
+                                // a block rather than cutting off the controls at its foot.
+                                modifier = Modifier
+                                    .width(column.width)
+                                    .shrinkToFitHeight()
+                            ) {
+                                // The column's width and the cover's height: the cover is a square in its middle, and the
+                                // lyrics that take its place have the column's width, the title's line and the seek bar's.
+                                if (column.cover >= CompactCoverMinHeight) coverBox(Modifier.size(width = column.width, height = column.cover))
+                                Spacer(Modifier.height(TabletCoverGap))
+                                val controlsFor = mediaMetadata
+                                if (controlsFor != null) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .onSizeChanged { controlsHeight = with(density) { it.height.toDp() } }
+                                    ) {
+                                        // Connected's buttons a tenth smaller, as the transport is (playerControlSizes): the
+                                        // cover is the big thing on a tablet (his pick of 19 Dec 2026, B of two pictures).
+                                        CompositionLocalProvider(LocalPlayerSegmentScale provides TabletSegmentScale) {
+                                            controlsContent(controlsFor)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                            // Less the half of the queue's strip that its arrow gave up: the controls stand in it.
+                            .padding(bottom = queueReserve - queueLayout.outputRoom)
+                    ) {
                     if (classicBesideCover) {
                         BoxWithConstraints(
                             modifier = Modifier
@@ -2432,17 +2498,45 @@ fun BottomSheetPlayer(
                                     WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
                                 )
                         ) {
-                            QueueContent(
-                                playerState = state,
-                                onTerminate = {
-                                    state.dismiss()
-                                    playerConnection.service.queueBoard.detachedHead = false
+                            // The queue's arrow under the queue's own pane, where it opens what it belongs to, and not under
+                            // the player's column, whose cover has that height instead (his pick of 19 Dec 2026): the list
+                            // ends above it. The queue's sheet has no strip of its own on a tablet (queueSheetState).
+                            val queueArrow = queueLayout.showHandle
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(if (queueArrow) Modifier
+                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                                        .padding(bottom = TabletQueueArrowRoom)
+                                    else Modifier)
+                            ) {
+                                QueueContent(
+                                    playerState = state,
+                                    onTerminate = {
+                                        state.dismiss()
+                                        playerConnection.service.queueBoard.detachedHead = false
+                                    },
+                                    navController = navController,
+                                    // Up next only. Choosing a different saved queue stays in the
+                                    // slide-up sheet, where the rest of queue management lives.
+                                    songsOnly = true
+                                )
+                            }
+                            if (queueArrow) IconButton(
+                                onClick = {
+                                    queueSheetState.expandSoft()
+                                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                                 },
-                                navController = navController,
-                                // Up next only. Choosing a different saved queue stays in the
-                                // slide-up sheet, where the rest of queue management lives.
-                                songsOnly = true
-                            )
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ExpandLess,
+                                    tint = onBackgroundColor,
+                                    contentDescription = stringResource(R.string.queue),
+                                )
+                            }
                         }
                     }
                 }
@@ -2483,7 +2577,7 @@ fun BottomSheetPlayer(
             },
             onBackgroundColor = onBackgroundColor,
             navController = navController,
-            showHandle = queueLayout.showHandle,
+            showHandle = queueLayout.showHandle && !tabletTwoPane,
             compact = queueLayout.compactSheet,
             backdrop = if (liquidGlass && Unreleased.GLASS_QUEUE) playerBackdrop else null,
             glassIntensity = glassIntensity,
@@ -2563,13 +2657,56 @@ fun BottomSheetPlayer(
     }
 }
 
+/** The room a 48dp icon button leaves around its 24dp icon, to line the icon itself up with what is beside it. */
+private val IconButtonInset = 12.dp
+
+/** Under a tablet's queue pane, the queue's arrow: its 48dp button, the list ending above it. */
+private val TabletQueueArrowRoom = 48.dp
+
+/** The room in a tablet's player column at its sides: from the pane's edges to the column at the least. */
+internal val TabletColumnGap = 24.dp
+
+/** The least room above a tablet's player column and under it: the cover has every dp more (19 Dec 2026). */
+internal val TabletColumnRoom = 16.dp
+
+/** Between a tablet's cover and the title's line under it. */
+internal val TabletCoverGap = 20.dp
+
+/** Connected's buttons on a tablet, against a phone's: a tenth smaller, as the transport is (playerControlSizes). */
+internal const val TabletSegmentScale = 0.9f
+
+/** A tablet's player column ([tabletColumn]): how wide it is, its cover's side, and the room above it and below it. */
+internal data class TabletColumn(val width: Dp, val cover: Dp, val room: Dp)
+
 /**
- * Space kept under the tablet player's controls for the queue handle.
- *
- * Only the arrow needs to fit. The full collapsed-sheet height is for a peek at the queue, which a
- * tablet does not need because the queue is permanently beside the player.
+ * The player in a tablet's half as one column ([paneWidth] by [paneHeight]): the cover as big as the height allows once
+ * [under] (everything below the cover's bottom edge: the gap, the title's line, the seek bar and the controls) has its
+ * room, never nearer than [TabletColumnRoom] to the top or the bottom nor [TabletColumnGap] to a side, and the column
+ * exactly as wide as the cover, so the title's line, the seek bar and the controls share its edges. Where the cover would
+ * be narrower than the controls need ([controlsMin], [transportMinWidth]) the column has that width and the cover stands
+ * in its middle. The room left over is the same above the column as below it.
  */
-private val TabletQueueHandleReserve = 48.dp
+internal fun tabletColumn(paneWidth: Dp, paneHeight: Dp, under: Dp, controlsMin: Dp): TabletColumn {
+    val widest = (paneWidth - TabletColumnGap * 2).coerceAtLeast(0.dp)
+    val cover = minOf(paneHeight - TabletColumnRoom * 2 - under, widest).coerceAtLeast(0.dp)
+    val width = maxOf(cover, minOf(controlsMin, widest))
+    return TabletColumn(width = width, cover = cover, room = ((paneHeight - cover - under) / 2).coerceAtLeast(0.dp))
+}
+
+/**
+ * The narrowest the transport controls are laid out: their [slots] at [LandscapeTransportSlot] each, the slot they get
+ * on a phone at the least, and the play button with its gaps between them.
+ */
+internal fun transportMinWidth(playButton: Dp, slots: Int): Dp = LandscapeTransportSlot * slots + playButton + PlayButtonGap * 2
+
+/**
+ * The height of a tablet's controls under the cover before they are first laid out: the title's line, the seek bar and its
+ * times, the gap and the transport controls, and Connected's row under them, its buttons a tenth smaller there
+ * ([TabletSegmentScale]). Measured once laid out, so a larger font only corrects it a frame later.
+ */
+internal fun tabletControlsEstimate(connected: Boolean, sizes: PlayerControlSizes): Dp =
+    52.dp + 48.dp + 16.dp + sizes.gapAboveTransport + sizes.playButton +
+        if (connected) ConnectedRowGap.above(compact = false, tablet = true) + PlayerSegmentHeight * TabletSegmentScale else 0.dp
 
 /** The side gutter of a small player, Material's margin for a compact window. */
 private val CompactPlayerGutter = 16.dp
@@ -2622,6 +2759,41 @@ private val NO_COVER_GRADIENT = listOf(Color(0xFF595959), Color(0xFF0D0D0D))
  */
 internal fun landscapeCoverSide(shortSide: Dp, gutter: Dp = PlayerHorizontalPadding): Dp =
     (shortSide - gutter * 2).coerceAtLeast(0.dp)
+
+/** Where the buttons by the title stand, Classic's circles or Connected's pair: see [titleButtonsPlace]. */
+internal enum class TitleButtonsPlace {
+    /** On the title's line, after it. */
+    BESIDE_TITLE,
+
+    /** In a row of their own above the title. */
+    ABOVE_TITLE,
+
+    /** At the top of the controls' column, level with the top of the cover. */
+    TOP_OF_COLUMN,
+
+    /** In two columns, one on each side of the cover. */
+    BESIDE_COVER,
+}
+
+/**
+ * Where the player puts the buttons by the title in each of its layouts. There is always a place:
+ * they hold like, the pins and, by default in Classic, the three-dots button, which nothing else on
+ * the player has.
+ *
+ * Upright, beside the title. A tablet on its side ([tablet], the tablet layout) the same, its left
+ * pane being the upright player's column: until 3 Dec 2026 it had them nowhere, unless Classic's
+ * queue circle needed them. A phone on its side wide enough for two panes ([wide]) has Connected's
+ * pair beside the title and Classic's circles at the top of the controls' column, and one too
+ * narrow for them a row above the title. A small window ([small], only ever upright) puts Classic's
+ * circles on each side of the cover.
+ */
+internal fun titleButtonsPlace(landscape: Boolean, tablet: Boolean, wide: Boolean, small: Boolean, style: PlayerButtonsStyle): TitleButtonsPlace = when {
+    small && style == PlayerButtonsStyle.CLASSIC -> TitleButtonsPlace.BESIDE_COVER
+    !landscape || tablet -> TitleButtonsPlace.BESIDE_TITLE
+    !wide -> TitleButtonsPlace.ABOVE_TITLE
+    style == PlayerButtonsStyle.CONNECTED -> TitleButtonsPlace.BESIDE_TITLE
+    else -> TitleButtonsPlace.TOP_OF_COLUMN
+}
 
 /**
  * Whether some queue list is genuinely on screen right now, i.e. whether the adaptive queue must
@@ -3028,6 +3200,12 @@ private fun PlayerCircleButton(
     }
 }
 
+/** A segment of Connected's groups: its height, a round one's side. */
+internal val PlayerSegmentHeight = 40.dp
+
+/** How much smaller Connected's segments are drawn here: 1 on a phone, [TabletSegmentScale] in a tablet's column. */
+internal val LocalPlayerSegmentScale = compositionLocalOf { 1f }
+
 /** One segment of a connected group: an icon, and a short label beside it when there is one. */
 @Composable
 private fun PlayerActionSegment(
@@ -3057,13 +3235,14 @@ private fun PlayerActionSegment(
     greyed: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
+    val k = LocalPlayerSegmentScale.current
     // A long press says the button's own name (LongPressLabel), nothing shown otherwise.
     OptionalLongPressLabel(contentDescription) {
         Row(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
-                .then(if (circle) Modifier.size(40.dp) else Modifier.height(40.dp).widthIn(min = width))
+                .then(if (circle) Modifier.size(PlayerSegmentHeight * k) else Modifier.height(PlayerSegmentHeight * k).widthIn(min = width * k))
                 .clip(shape)
                 .then(
                     // Frosted, with no lens, highlight or shadow. Those draw a bright rim, and at this
@@ -3094,13 +3273,13 @@ private fun PlayerActionSegment(
                     onClick()
                 }
                 .onOffState(on)
-                .padding(horizontal = if (circle) 0.dp else 10.dp)
+                .padding(horizontal = if (circle) 0.dp else 10.dp * k)
         ) {
             Icon(
                 painter = painter,
                 contentDescription = contentDescription,
                 tint = if (greyed) content.copy(alpha = DISABLED_ICON_ALPHA) else content,
-                modifier = Modifier.offset(x = nudge).size(22.dp)
+                modifier = Modifier.offset(x = nudge).size(22.dp * k)
             )
             if (label != null) {
                 Spacer(Modifier.width(6.dp))

@@ -110,6 +110,7 @@ import com.dd3boh.outertune.ui.component.FailedNote
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.RetryWhenSignInChanges
 import com.dd3boh.outertune.ui.utils.HeaderBesideList
+import com.dd3boh.outertune.ui.utils.HeaderTop
 import com.dd3boh.outertune.ui.utils.backToMain
 import com.dd3boh.outertune.ui.utils.linkStylesWithFocus
 import com.dd3boh.outertune.ui.utils.paneInsets
@@ -596,22 +597,20 @@ fun OnlinePlaylistScreen(
             Column(
                 modifier = Modifier.padding(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AsyncImage(
-                        model = playlist.thumbnail,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(AlbumThumbnailSize)
-                            .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                    )
-
-                    Spacer(Modifier.width(16.dp))
-
-                    Column(
-                        verticalArrangement = Arrangement.Center,
-                    ) {
+                // The cover and, beside it, the title and its buttons: on a tablet the cover large above them (HeaderTop).
+                HeaderTop(
+                    upright = AlbumThumbnailSize,
+                    gap = 16.dp,
+                    cover = { side ->
+                        AsyncImage(
+                            model = playlist.thumbnail,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(side)
+                                .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                        )
+                    },
+                    info = {
                         AutoResizeText(
                             text = playlist.title,
                             fontWeight = FontWeight.Bold,
@@ -633,14 +632,14 @@ fun OnlinePlaylistScreen(
                         Row {
                             playlistActions(playlist)
                         }
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    playlistButtons(playlist)
-                }
+                    },
+                    // Play and Shuffle across the column, under the title.
+                    below = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            playlistButtons(playlist)
+                        }
+                    },
+                )
             }
         }
         // #289's way (Unreleased.COVER_PAGES): the cover big and centred, as an album's, so the two match.
@@ -828,6 +827,7 @@ fun OnlinePlaylistScreen(
             val shown = playlist?.takeIf { !isSearching }
             HeaderBesideList(
                 header = shown?.let { { header(it) } },
+                stacked = true,
             ) { half ->
                 LazyColumn(
                     state = lazyListState,

@@ -38,7 +38,8 @@ class HideStatusBarTest {
         assertTrue(latch, "state.isExpanded -> true" in latch)
         assertTrue(latch, "state.isCollapsed || state.isDismissed -> false" in latch)
         assertTrue(latch, "else -> openFully // mid-drag, hold" in latch)
-        val effect = player.substringAfter("DisposableEffect(immersiveLandscape, statusBarHidden) {").substringBefore("\n    }\n")
+        // A tablet keeps its bars (hideBars, the tablet branch's answer of 3 Dec 2026): the effect follows it.
+        val effect = player.substringAfter("DisposableEffect(hideBars, statusBarHidden) {").substringBefore("\n    }\n")
         val hidden = effect.substringAfter("statusBarHidden -> {").substringBefore("}")
         assertTrue(hidden, "controller?.hide(WindowInsetsCompat.Type.statusBars())" in hidden)
         assertFalse(hidden, "Type.systemBars()" in hidden)

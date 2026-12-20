@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -101,10 +102,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.min
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -233,6 +237,17 @@ private fun Modifier.fingerOn(onChange: (Boolean) -> Unit): Modifier = pointerIn
         }
     }
 }
+
+/**
+ * How wide a card of Home's sideways rows is, in a window [window] wide whose rows are [row] wide (the window less the
+ * rail, a cutout and the bars). On a phone a card is nearly the whole row, 0.94 of it, with a sliver of the next one
+ * showing so it is obvious the row scrolls; it used to leave a tenth, which is wide enough to read as a second column
+ * starting rather than as a hint. Once two can each have 320dp of the window they stand side by side, at 0.475 of it,
+ * but never more than half the row: a share of the whole window ran the second past the screen's edge on a tablet on
+ * its side, its ⋮ cut in half at 960x600, and stopped every fling 19dp past a card's edge (3 Dec 2026).
+ */
+internal fun homeCardWidth(window: Dp, row: Dp): Dp =
+    if (window * 0.475f >= 320.dp) min(window * 0.475f, row / 2) else row * 0.94f
 
 /**
  * Which label belongs over Quick picks, named after what the row actually draws: YouTube's
@@ -767,12 +782,17 @@ fun HomeScreen(
     ) {
         val listThumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
 
-        // On a phone a card is nearly the whole width, with a sliver of the next one showing so
-        // it is obvious the row scrolls. It used to leave a tenth of the screen, which is wide
-        // enough to read as a second column starting rather than as a hint. A tablet still gets
-        // two side by side, which is what the 0.475 branch is for.
-        val horizontalLazyGridItemWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.94f
-        val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
+        // A card's width (homeCardWidth) in the row it is really in: Home's width less what the list and the row keep
+        // clear of either side, the rail, a cutout and the bars, which they take off as padding.
+        val layoutDirection = LocalLayoutDirection.current
+        val rowSides = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
+            .add(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+        val rowWidth = maxWidth - with(density) {
+            (rowSides.getLeft(this, layoutDirection) + rowSides.getRight(this, layoutDirection)).toDp()
+        }
+        val horizontalLazyGridItemWidth = homeCardWidth(window = maxWidth, row = rowWidth)
+        // Its share of the row, which the snaps below place it by: a fling stops with a card at the row's start.
+        val horizontalLazyGridItemWidthFactor = horizontalLazyGridItemWidth / rowWidth
         // Each row's snap made again whenever a column's share of the width changes: kept from Home's first
         // drawing, a Home first drawn on its side (two columns, 0.475) went on snapping upright as if the
         // columns were half as wide, and a fling stopped a quarter column in, the first column cut at the
@@ -812,7 +832,7 @@ fun HomeScreen(
         }
 
         ScrollToTopManager(navController, lazylistState)
-        val tilesBeside = LocalLandscape.current.active
+        val tilesBeside = LocalLandscape.current.wide
         LazyColumn(
             state = lazylistState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
@@ -828,7 +848,8 @@ fun HomeScreen(
                 ) {
                     // Upright each tile has an equal share of the row, its title under its icon.
                     // On its side a share of the row is 200dp, and the row a quarter of the
-                    // height: there they are pills at the start, title beside icon.
+                    // height, and on a tablet on its side the tiles stood 286dp apart: there they
+                    // are pills at the start, title beside icon.
                     val tile = if (tilesBeside) Modifier else Modifier.weight(1f)
                     // One size for the titles: the smallest that any of them needs.
                     val titleSize = remember { SameTextSize() }

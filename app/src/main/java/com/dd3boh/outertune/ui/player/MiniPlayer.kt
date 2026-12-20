@@ -28,7 +28,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
@@ -80,6 +83,8 @@ import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
 import com.dd3boh.outertune.ui.utils.keyboardClickable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.dd3boh.outertune.ui.utils.rememberGlassSpec
 import com.dd3boh.outertune.ui.utils.stillGlass
 import com.dd3boh.outertune.utils.rememberPreference
@@ -87,6 +92,7 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.ScreenshotHold
+import com.dd3boh.outertune.ui.utils.Landscape
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 
@@ -126,7 +132,12 @@ fun MiniPlayer(
 
     // On its side the sheet has already put this panel clear of the rail and the cutout, at its
     // upright width (Landscape.panelSpan), and the insets again would squeeze it.
-    val placedBySheet = LocalLandscape.current.active
+    val placedBySheet = LocalLandscape.current.panelMini
+    // Docked on a tablet (Landscape.dockedMini): the bar is the width of the page, and the song and its buttons keep a
+    // phone's width in its middle.
+    val docked = LocalLandscape.current.dockedMini
+    // The line is drawn left to right in any language (PlaybackOrder); the cover is on the right in a right-to-left one.
+    val coverOnRight = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -136,6 +147,7 @@ fun MiniPlayer(
                 if (placedBySheet) Modifier
                 else Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal))
             )
+            .then(if (docked) Modifier.wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = Landscape.PanelMaxWidth) else Modifier)
 //            .background(MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp))
             .then(
                 if (glassOn) {
@@ -178,7 +190,16 @@ fun MiniPlayer(
                 drawStopIndicator = { },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = if (floats) 20.dp else 0.dp)
+                    .then(
+                        when {
+                            floats -> Modifier.padding(horizontal = 20.dp)
+                            // Docked, the bar has no edge of its own for the line to end at: it runs under the song and
+                            // its buttons only (DockedLineStart, DockedLineEnd).
+                            docked -> if (coverOnRight) Modifier.absolutePadding(left = DockedLineEnd, right = DockedLineStart)
+                            else Modifier.absolutePadding(left = DockedLineStart, right = DockedLineEnd)
+                            else -> Modifier
+                        }
+                    )
                     .height(2.dp)
                     .then(if (floats) Modifier.clip(CircleShape) else Modifier)
                     .align(Alignment.BottomCenter),
@@ -282,6 +303,16 @@ fun MiniPlayer(
         }
     }
 }
+
+/**
+ * Where a docked mini player's line (Landscape.dockedMini) starts and ends: under the cover's edge, 12dp in
+ * (MiniMediaInfo's 6dp and the cover's own 6dp), and under the outer arrow's, 17.5dp in from the other side (its 48dp
+ * button's 12dp round the 24dp icon, then the arrow's own 5.5dp inside it: Next's, or Previous's at the left in a
+ * right-to-left language). Across the bar's whole 440dp it stuck out 12dp past the cover and 17.5dp past the arrow
+ * (3 Dec 2026).
+ */
+internal val DockedLineStart = 12.dp
+internal val DockedLineEnd = 17.5.dp
 
 @Composable
 fun MiniMediaInfo(

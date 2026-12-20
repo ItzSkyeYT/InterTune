@@ -115,12 +115,12 @@ class WelcomeBackStopsTest {
     @Test
     fun `a stop outside Settings is marked once, in the file that draws its place`() {
         // Where each place is drawn: Home (and its nav bar, which MainActivity draws), Listen together's sheet, the
-        // player, the Playlists screen. The player marks its cast button in each of the places a pin can be drawn,
-        // and a tablet's at the top right: only one of them is drawn at a time.
+        // player, the Playlists screen. The player marks its cast button in each of the places a pin can be drawn, a
+        // tablet's included since its player is one column (3 Dec 2026): only one of them is drawn at a time.
         val drawnIn = mapOf(
             Tour.HOME_TOGETHER to listOf("HomeScreen.kt"),
             Tour.TOGETHER_START to listOf("TogetherDialog.kt"),
-            Tour.PLAYER_CAST to List(4) { "Player.kt" },
+            Tour.PLAYER_CAST to List(3) { "Player.kt" },
             Tour.NAV_LIBRARY to listOf("MainActivity.kt"),
             Tour.PLAYLISTS_SORT to listOf("LibraryPlaylistsScreen.kt"),
         )

@@ -1344,7 +1344,14 @@ fun BoxScope.QueueContent(
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                // The tablet's pane (songsOnly) lines its title up with what is around it: its letters start
+                // over the songs' pictures, 14dp in (the row's 8dp and the picture's 6dp), and their top is level
+                // with the player's cover, 24dp down (the 24sp letters start 4dp into their line); the lock
+                // stands over the songs' drag handles. Upright and in the queue's sheet, as it always was.
+                .then(
+                    if (songsOnly) Modifier.padding(start = 14.dp, top = 20.dp, end = 24.dp, bottom = 8.dp)
+                    else Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

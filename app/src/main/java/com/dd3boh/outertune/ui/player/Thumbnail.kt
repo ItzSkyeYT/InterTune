@@ -161,7 +161,14 @@ fun Thumbnail(
                     .fillMaxSize()
                     // Held to a size of its own (the phone on its side), the cover keeps the margin it has upright,
                     // the same at the left as above and below it; hugging the edge was for a cover that filled the height.
-                    .padding(horizontal = if (isLandscape && maxSide.isUnspecified) 8.dp else PlayerHorizontalPadding)
+                    // A tablet's player gives it a box exactly its size (tabletColumn), which it fills.
+                    .padding(
+                        horizontal = when {
+                            tabMode -> 0.dp
+                            isLandscape && maxSide.isUnspecified -> 8.dp
+                            else -> PlayerHorizontalPadding
+                        }
+                    )
             ) {
                 BoxWithConstraints(
                     modifier = Modifier

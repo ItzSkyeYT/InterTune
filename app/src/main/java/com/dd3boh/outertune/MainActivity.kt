@@ -976,9 +976,11 @@ class MainActivity : ComponentActivity() {
             // size can be the wider of the two (Landscape.laidOutWidth). Forgotten when the
             // system's size changes, so a width from before a turn is never the one used.
             var laidOutWidth by remember(windowPx) { mutableIntStateOf(0) }
+            // The mini player a tablet on its side has: docked along the foot of the page (Landscape.DOCKED_MINI_ON_TABLET,
+            // his pick of 19 Dec 2026; the trial switch for its pictures went with it).
             val landscape = remember(windowPx, laidOutWidth, windowDensity) {
                 with(windowDensity) {
-                    Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp())
+                    Landscape(Landscape.laidOutWidth(windowPx.width, laidOutWidth).toDp(), windowPx.height.toDp(), dockedMiniOnTablet = Landscape.DOCKED_MINI_ON_TABLET)
                 }
             }
 //            val tabMode = this@MainActivity.tabMode()
@@ -1499,8 +1501,12 @@ class MainActivity : ComponentActivity() {
                     fun getNavPadding(): Dp {
                         return if (!useNavRail) (if (slimNav) 52.dp else 68.dp)
                         // On its side the mini player is a panel floating over the page, and the
-                        // gap under it is the gesture bar's, or a small one where there is none.
-                        else if (landscape.active) (if (bottomInset >= 16.dp) 0.dp else 8.dp)
+                        // gap under it is the gesture bar's, or a small one where there is none. A
+                        // tablet's too: lifted 16dp, the page ran on under it, in the gap.
+                        // Docked on a tablet (Landscape.dockedMini) it is a bar down to the foot of the window with
+                        // nothing under it, and the page ends exactly where it starts.
+                        else if (landscape.dockedMini) 0.dp
+                        else if (landscape.wide) (if (bottomInset >= 16.dp) 0.dp else 8.dp)
                         else MinMiniPlayerHeight
                     }
 
