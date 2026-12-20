@@ -77,14 +77,14 @@ import java.io.File
 /**
  * A listening room while it lasts, held by the [MusicService] (his yes of 17 Oct 2026 for 0.13).
  *
- * The leader says where it is in which song, on every change and every couple of seconds, and
- * what its queue plays next. Everyone else plays the same song from YouTube itself, with the
- * leader's queue as its own, measures the gap to the leader's clock from pings, and every quarter
- * of a second checks how far off it is: a little, and it plays a touch faster or slower until it
- * closes; a lot, and it jumps. Once in step it locks and lets small wobbles be (SyncLock). A
- * follower may pause; play puts it back with the leader. Messages are sealed with the room code's
- * key and signed with a key made for this session alone, then sent through Nostr relays
- * (RelayPool).
+ * The leader says where it is in which song, at once on every change and every few seconds while
+ * nothing changes (BeatPace), and what its queue plays next. Everyone else plays the same song
+ * from YouTube itself, with the leader's queue as its own, measures the gap to the leader's
+ * clock from pings, and every quarter of a second checks how far off it is: a little, and it
+ * plays a touch faster or slower until it closes; a lot, and it jumps. Once in step it locks and
+ * lets small wobbles be (SyncLock). A follower may pause; play puts it back with the leader.
+ * Messages are sealed with the room code's key and signed with a key made for this session
+ * alone, then sent through Nostr relays (RelayPool).
  *
  * The owner made the room. It leads until it hands the lead to someone (his word of 17 Oct: "the
  * original host stays host as in they can switch back and close the room"), and it alone can take
@@ -296,6 +296,7 @@ class TogetherSession(
         },
         client = OkHttpClient(),
         scope = scope,
+        own = me,
     )
     private var gap = ClockGap()
     /** Who made the room: this phone, or the first that said so in its Here. */
@@ -329,6 +330,10 @@ class TogetherSession(
     private var roomQueue: TogetherMessage.Queue? = null
     private var settleUntil = 0L
     private var lastSentState = 0L
+    private var lastSentQueue = 0L
+
+    /** When the beat says where this phone is while it leads and nothing changes: see [BeatPace]. */
+    private val beat = BeatPace()
     private var pingsToLeader = 0
     private val heard = RoomPresence(MEMBER_TIMEOUT_MS)
     /** What each one said of themselves in their Here: their name and whether they made the room. */
@@ -615,15 +620,16 @@ class TogetherSession(
                 delay(SONGS_KEPT_MS)
             }
         }
-        // The leader's beat: where it is every couple of seconds, and its queue now and then.
+        // The leader's beat: where it is every few seconds while nothing changes (BeatPace), and its queue now and then,
+        // to the few relays that carry the room (BeatRelays). A change goes at once and to every relay (onEvents).
         scope.launch {
-            var beats = 0
             while (isActive) {
                 if (leading) {
-                    if (System.currentTimeMillis() - lastSentState >= TogetherMessage.HEARTBEAT_MS - 50) sendState()
-                    if (++beats % QUEUE_EVERY_BEATS == 0) sendQueue()
+                    val now = System.currentTimeMillis()
+                    if (beat.due(now, lastSentState) && sendState(lean = true)) beat.beat()
+                    if (now - lastSentQueue >= QUEUE_EVERY_MS) sendQueue(lean = true)
                 }
-                delay(TogetherMessage.HEARTBEAT_MS)
+                delay(BeatPace.LOOK_MS)
             }
         }
         // A follower's pings: every second at first, so the clock gap is known within moments.
@@ -837,13 +843,18 @@ class TogetherSession(
         sayHere()
     }
 
-    private fun sendState() {
+    /**
+     * Where this phone is in its song. [lean]: the beat while nothing changes, to the few relays that carry the room
+     * (BeatRelays); else it is said at once, a change or to a newcomer, to every relay, and a few quick beats follow
+     * (BeatPace). False when nothing could be said yet.
+     */
+    private fun sendState(lean: Boolean = false): Boolean {
         val player = service.exoPlayer
-        val item = player.currentMediaItem ?: return
+        val item = player.currentMediaItem ?: return false
         // A song from a file here goes as the others can hear it, its match on YouTube Music or a made-up id, never as
         // itself, and only once it is known which: see PhoneSongs.
         val fromFile = if (fromThisPhone(item.metadata?.isLocal, item.mediaId)) {
-            phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = true) ?: return
+            phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = true) ?: return false
         } else null
         onlyHere(fromFile is PhoneSongs.OnlyHere)
         lastSentState = System.currentTimeMillis()
@@ -860,8 +871,11 @@ class TogetherSession(
                 speed = player.playbackParameters.speed.toDouble(),
                 atMs = lastSentState,
                 fromFile = fromFile is PhoneSongs.Heard,
-            )
+            ),
+            toFew = lean,
         )
+        if (!lean) beat.changed()
+        return true
     }
 
     /** The queue goes out once the player is done changing it: autoplay adds songs a few at a time. */
@@ -874,9 +888,14 @@ class TogetherSession(
         }
     }
 
-    private fun sendQueue() {
+    /**
+     * This phone's queue, to every relay; [lean]: the beat's copy of it while it has not changed, to the few that carry the
+     * room (BeatRelays). Every change goes at once (queueSoon), and a newcomer gets it as it comes.
+     */
+    private fun sendQueue(lean: Boolean = false) {
         val player = service.exoPlayer
-        send(TogetherMessage.Queue(ownQueue(), player.repeatMode, player.shuffleModeEnabled))
+        lastSentQueue = System.currentTimeMillis()
+        send(TogetherMessage.Queue(ownQueue(), player.repeatMode, player.shuffleModeEnabled), toFew = lean)
     }
 
     /**
@@ -940,12 +959,13 @@ class TogetherSession(
         if (only && heard.isNotEmpty()) Toaster.show(service, R.string.together_song_only_here, Toast.LENGTH_LONG)
     }
 
-    private fun send(message: TogetherMessage) {
+    /** [message] to the room through every relay, or [toFew], the beat, through the few that carry it (BeatRelays). */
+    private fun send(message: TogetherMessage, toFew: Boolean = false) {
         scope.launch {
             val event = withContext(Dispatchers.Default) {
                 NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", code.tag)), code.seal(TogetherMessage.encode(message, sender = me)))
             }
-            pool.publish(event)
+            pool.publish(event, most = if (toFew) BeatRelays.MOST else null)
         }
     }
 
@@ -1011,10 +1031,12 @@ class TogetherSession(
             left(from)
             return
         }
-        // A newcomer gets where the leader is and its queue at once, not at the next beat two
-        // seconds on: a guest who joined waited seconds for the song (his ask of 26 Oct 2026). The
-        // queue goes again once the player is done with it, as after any change.
-        if (from !in heard && leading) {
+        // A newcomer gets where the leader is and its queue at once, not at the next beat seconds
+        // on: a guest who joined waited seconds for the song (his ask of 26 Oct 2026). The queue
+        // goes again once the player is done with it, as after any change. And so does a phone heard
+        // again after a silence, its connection lost and back: what was said meanwhile never reached
+        // it, and the beat is six seconds apart (BeatPace).
+        if (leading && heard.silentFor(from, now) > BACK_AFTER_MS) {
             sendQueue()
             sendState()
             queueSoon()
@@ -2773,9 +2795,12 @@ class TogetherSession(
         private const val QUEUE_SWAP_MS = 2_000L
         /** How long the leader waits for a proposed song to load before it puts it at the guest's spot. */
         private const val PROPOSAL_LOAD_MS = 8_000L
-        /** The leader's queue goes out this long after its last change, and every this many beats. */
+        /** The leader's queue goes out this long after its last change, and again with the beat this long after the last. */
         private const val QUEUE_SETTLE_MS = 600L
-        private const val QUEUE_EVERY_BEATS = 15
+        private const val QUEUE_EVERY_MS = 90_000L
+
+        /** A phone not heard this long, two of its Heres, is one whose connection was lost and is back: see onEvent. */
+        private const val BACK_AFTER_MS = 2 * TogetherMessage.HERE_MS
         /** The owner leaves an old room this long after telling everyone where the new one is. */
         private const val MOVE_AFTER_MS = 1_500L
         /** A held move in the song this far or more says why it went back (seekHeldHere). */

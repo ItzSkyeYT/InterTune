@@ -141,7 +141,7 @@ class GuestCastTest {
         assertEquals(0, guest.caughtUp)
         // What a leader sends still comes from the phone's own player, cast or not, and its listener and beat are as
         // they were: the host's side of a cast comes later.
-        for (name in listOf("private fun sendState()", "private fun sendQueue()", "private fun ownQueue()")) {
+        for (name in listOf("private fun sendState(", "private fun sendQueue(", "private fun ownQueue()")) {
             val body = session.substringAfter(name).substringBefore("\n    }\n")
             assertTrue(name, "val player = service.exoPlayer" in body)
             assertFalse(name, "castOn" in body || "casting" in body)

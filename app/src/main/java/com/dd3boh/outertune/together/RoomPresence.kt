@@ -21,4 +21,7 @@ internal class RoomPresence(
 
     /** Takes off whoever was last heard more than [timeoutMs] before [now]; true when anyone was. */
     fun dropQuiet(now: Long): Boolean = lastHeard.entries.removeAll { now - it.value > timeoutMs }
+
+    /** How long [key] has said nothing at [now]: for ever when it is not on the list, a newcomer or one gone. */
+    fun silentFor(key: String, now: Long): Long = lastHeard[key]?.let { now - it } ?: Long.MAX_VALUE
 }

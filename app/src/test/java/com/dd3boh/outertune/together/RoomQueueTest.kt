@@ -45,8 +45,9 @@ class RoomQueueTest {
         val match = session.substringAfter("private fun matchQueue() {").substringBefore("private fun upcoming(")
         assertTrue("if (here == wanted) return" in match)
         assertTrue("replace = true," in match)
-        // The leader's queue goes again every few beats, changed or not (15 of 2 s): "next for like 20 seconds".
-        assertTrue("if (++beats % QUEUE_EVERY_BEATS == 0) sendQueue()" in session)
+        // The leader's queue goes again with the beat, changed or not (every 30 s before 0.14's lean beat, 90 s since):
+        // "next for like 20 seconds".
+        assertTrue("if (now - lastSentQueue >= QUEUE_EVERY_MS) sendQueue(lean = true)" in session)
         // A follower's own changes are sent nowhere: its player's events are the room's only while it leads.
         assertTrue(events.trimStart().startsWith("if (!leading) return"))
     }

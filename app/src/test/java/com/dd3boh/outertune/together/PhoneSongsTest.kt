@@ -371,7 +371,7 @@ class PhoneSongsTest {
 
     @Test
     fun `the one in control sends a song from a file as the others can hear it, and only once that is known`() {
-        val state = session.substringAfter("private fun sendState()").substringBefore("\n    }\n")
+        val state = session.substringAfter("private fun sendState(").substringBefore("\n    }\n")
         assertTrue("phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = true) ?: return" in state)
         assertTrue("songId = fromFile?.id ?: item.mediaId" in state)
         assertTrue("title = fromFile?.title ?: metadata.title" in state)
@@ -415,7 +415,7 @@ class PhoneSongsTest {
         assertFalse("\"file\"" in TogetherMessage.encode(state.copy(fromFile = false)))
         val old = """{"t":"state","song":"dQw4w9WgXcQ","title":"t","artist":"a","pos":0,"playing":true,"speed":1.0,"at":1}"""
         assertFalse((TogetherMessage.decode(old) as TogetherMessage.State).fromFile)
-        val sent = session.substringAfter("private fun sendState()").substringBefore("\n    }\n")
+        val sent = session.substringAfter("private fun sendState(").substringBefore("\n    }\n")
         assertTrue("fromFile = fromFile is PhoneSongs.Heard," in sent)
         assertTrue("songMatched = message.fromFile && !onlyThere," in session)
         assertTrue("if (!status.leading && status.songMatched && !status.waitingForHost) {" in sheet)
