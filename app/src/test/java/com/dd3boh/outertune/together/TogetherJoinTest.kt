@@ -118,7 +118,7 @@ class TogetherJoinTest {
     fun `the leader answers a newcomer with where it is and its queue at once`() {
         val newcomer = session.substringAfter("if (leading && heard.silentFor(from, now) > BACK_AFTER_MS) {").substringBefore("}")
         assertTrue(newcomer.contains("sendState()"))
-        assertTrue(newcomer.contains("sendQueue()"))
+        assertTrue(newcomer.contains("sendQueue(pictures = true)"))
     }
 
     @Test
@@ -138,7 +138,7 @@ class TogetherJoinTest {
         assertTrue(inQueue.contains("seekTo(index, (leaderAt(state, now)"))
         assertTrue("a second jump while it loads would throw the first load away", inQueue.contains("arriving = false"))
         // A new queue starts its song at 0:00: it is marked, and follow sends it on while it loads.
-        assertTrue(switch.substringAfter("val queue = roomQueue?.songs").contains("arriving = true"))
+        assertTrue(switch.substringAfter("val room = roomQueue?.takeIf { it.songs.firstOrNull()?.id == state.songId }").contains("arriving = true"))
         val follow = session.substringAfter("private fun follow()").substringBefore("private fun toLeadersSong(")
         assertTrue(follow.contains("if (arriving) arrive(player, state, now)"))
     }

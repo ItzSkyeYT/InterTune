@@ -37,6 +37,16 @@ import com.dd3boh.outertune.ui.dialog.NamedLine
 internal fun queueIsTheRooms(inRoom: Boolean, leading: Boolean, ownWay: Boolean): Boolean = inRoom && !leading && !ownWay
 
 /**
+ * Whether the song at [index] of the queue on this phone stays put, [current] being the one playing: every song of the
+ * room's queue on a guest that may not change it ([readOnly]), and on one that may ([arranges]) the song the room plays
+ * and those before it, which have played (RoomPlayed). The person in control looks for a guest's change after the song
+ * playing alone (RoomArrange), so nothing else would have it. No handle, no swipe, no Remove from queue, and no song
+ * dragged in among them.
+ */
+internal fun roomRowFixed(readOnly: Boolean, arranges: Boolean, index: Int, current: Int): Boolean =
+    readOnly || (arranges && index <= current)
+
+/**
  * The line over the queue's songs while they are the room's ([queueIsTheRooms]): who chooses the music, by the name
  * their phone goes by in rooms ([leaderName], the host until it is known), and how to add a song. Its picture is the
  * room's own, centred where the rows' covers are, and its words start where their titles do. The name is lit when it

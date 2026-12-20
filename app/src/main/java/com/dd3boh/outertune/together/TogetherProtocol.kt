@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.together
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -114,7 +115,18 @@ sealed interface TogetherMessage {
      * one, so it plays the same song next and repeats as the leader does. It is not shown in the
      * room (his word of 17 Oct 2026: shared "so the client has an idea what will happen").
      */
-    data class Queue(val songs: List<Song>, val repeat: Int, val shuffle: Boolean) : TogetherMessage
+    data class Queue(
+        val songs: List<Song>,
+        val repeat: Int,
+        val shuffle: Boolean,
+        /**
+         * The songs before the one playing, the oldest first, the last [PLAYED_SONGS] of them (RoomPlayed, 0.14): a guest's
+         * queue holds them before the song playing, as a queue of one's own does. Never in [songs], whose first song a build
+         * before 0.14 takes for the one playing; those builds never read this. Null from a host before 0.14, which says
+         * nothing of them; empty from one with none.
+         */
+        val played: List<Song>? = null,
+    ) : TogetherMessage
 
     /**
      * A guest's change to the room's queue, for the person in control to make while the owner lets everyone change it
@@ -207,6 +219,8 @@ sealed interface TogetherMessage {
         const val HERE_MS = 10_000L
         /** How many songs of the leader's queue travel, the one playing first. */
         const val QUEUE_SONGS = 30
+        /** And how many of the songs before it, at most (Queue.played). */
+        const val PLAYED_SONGS = 20
         /** The longest a Here's developer proof is read (DevBadge's are 128): anything longer is no proof. */
         private const val DEV_PROOF_MAX = 160
 
@@ -283,6 +297,8 @@ sealed interface TogetherMessage {
             is Queue -> buildJsonObject {
                 put("t", "queue"); put("repeat", message.repeat); put("shuffle", message.shuffle)
                 put("songs", songsJson(message.songs))
+                // Each without a picture's field when it goes without its picture, most of a song's bytes (RoomPlayed).
+                message.played?.let { put("played", songsJson(it.takeLast(PLAYED_SONGS), pictureAlways = false)) }
             }
             is Arrange -> buildJsonObject {
                 put("t", "arrange"); put("song", message.songId)
@@ -315,13 +331,28 @@ sealed interface TogetherMessage {
             Bye -> buildJsonObject { put("t", "bye") }
         }
 
-        private fun songsJson(songs: List<Song>) = buildJsonArray {
+        /** [songs] as a word carries them; [pictureAlways] false leaves out the picture's field of a song that has none. */
+        private fun songsJson(songs: List<Song>, pictureAlways: Boolean = true) = buildJsonArray {
             songs.forEach { song ->
                 addJsonObject {
-                    put("id", song.id); put("title", song.title); put("artist", song.artist); put("thumb", thumbnailFor(song.thumbnail))
+                    put("id", song.id); put("title", song.title); put("artist", song.artist)
+                    val thumb = thumbnailFor(song.thumbnail)
+                    if (pictureAlways || thumb.isNotEmpty()) put("thumb", thumb)
                     WhoAdded.named(song.by)?.let { put("by", it) }
                 }
             }
+        }
+
+        /**
+         * The songs before the one playing in a queue word ([Queue.played]), the last [PLAYED_SONGS]: null when it has none,
+         * from a host before 0.14, or when it is not a list. Each checked as the queue's own are, and one that is not a song
+         * passed over; its picture may be missing.
+         */
+        private fun playedOf(o: JsonObject): List<Song>? = (o["played"] as? JsonArray)?.takeLast(PLAYED_SONGS)?.mapNotNull { item ->
+            val song = item as? JsonObject ?: return@mapNotNull null
+            fun f(key: String) = (song[key] as? JsonPrimitive)?.contentOrNull
+            val id = f("id")?.takeIf(SONG_ID::matches) ?: return@mapNotNull null
+            Song(id, f("title").orEmpty().take(TEXT_MAX), f("artist").orEmpty().take(TEXT_MAX), thumbnailFor(f("thumb")), by = WhoAdded.named(f("by")))
         }
 
         /** A word's songs, as many as a room's word has at most: one whose id is none is left out, the others are kept. */
@@ -384,6 +415,7 @@ sealed interface TogetherMessage {
                     songs = songsOf(o),
                     repeat = o["repeat"]!!.jsonPrimitive.int.coerceIn(0, 2),
                     shuffle = o["shuffle"]!!.jsonPrimitive.boolean,
+                    played = playedOf(o),
                 )
                 "arrange" -> Arrange(
                     known(s("song")), after = o["after"]?.jsonPrimitive?.content?.let(::known),

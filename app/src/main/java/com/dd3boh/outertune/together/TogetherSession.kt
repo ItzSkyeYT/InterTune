@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.edit
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -890,19 +891,19 @@ class TogetherSession(
 
     /**
      * This phone's queue, to every relay; [lean]: the beat's copy of it while it has not changed, to the few that carry the
-     * room (BeatRelays). Every change goes at once (queueSoon), and a newcomer gets it as it comes.
+     * room (BeatRelays). Every change goes at once (queueSoon), and a newcomer gets it as it comes. The songs before the one
+     * playing go with it (RoomPlayed), with their [pictures] only to a newcomer or a phone back after a silence, and from a
+     * phone just given control: everyone else has them from when they were still to play.
      */
-    private fun sendQueue(lean: Boolean = false) {
+    private fun sendQueue(lean: Boolean = false, pictures: Boolean = false) {
         val player = service.exoPlayer
         lastSentQueue = System.currentTimeMillis()
-        send(TogetherMessage.Queue(ownQueue(), player.repeatMode, player.shuffleModeEnabled), toFew = lean)
+        send(TogetherMessage.Queue(ownQueue(), player.repeatMode, player.shuffleModeEnabled, played = playedQueue(pictures)), toFew = lean)
     }
 
     /**
-     * This phone's queue from the song playing on, in the order it plays. A song from a file on this phone never goes as
-     * itself: no other phone can play it, and an untagged file's name was its title, shown in every guest's queue (review
-     * 2, 18 Nov 2026). It goes as the same recording on YouTube Music once one is found by its tags, and is left out while
-     * it is looked for or when none is (PhoneSongs); the next few are looked for while this phone is in control.
+     * This phone's queue from the song playing on, in the order it plays, each song as the room gets it ([roomSong]): the
+     * next few from files here are looked for while this phone is in control.
      */
     private fun ownQueue(): List<TogetherMessage.Song> {
         val player = service.exoPlayer
@@ -913,25 +914,51 @@ class TogetherSession(
         var index = player.currentMediaItemIndex
         var ahead = 0
         while (index != C.INDEX_UNSET && songs.size < TogetherMessage.QUEUE_SONGS) {
-            val item = timeline.getWindow(index, window).mediaItem
-            if (!fromThisPhone(item.metadata?.isLocal, item.mediaId)) {
-                val metadata = item.mediaMetadata
-                songs += TogetherMessage.Song(
-                    id = item.mediaId,
-                    title = metadata.title?.toString().orEmpty(),
-                    artist = metadata.artist?.toString().orEmpty(),
-                    // Never a file's path: a song from the phone has it as its picture (TogetherMessage.thumbnailFor).
-                    thumbnail = TogetherMessage.thumbnailFor(metadata.artworkUri?.toString()),
-                    // Whoever put it in when that is not this phone, so that it teaches only theirs (WhoAdded).
-                    by = whoAdded.sent(item.mediaId),
-                )
-            } else {
-                val heard = phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = leading && ahead++ < PhoneSongs.AHEAD)
-                if (heard is PhoneSongs.Heard) songs += heard.song.copy(by = whoAdded.sent(heard.song.id))
-            }
+            roomSong(timeline.getWindow(index, window).mediaItem) { leading && ahead++ < PhoneSongs.AHEAD }?.let { songs += it }
             index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
         }
         return songs
+    }
+
+    /**
+     * The songs before the one playing in this phone's queue, the oldest first, the last few (RoomPlayed): each as the room
+     * gets it ([roomSong]), none from a file looked for, as they have played. With their [pictures], or without.
+     */
+    private fun playedQueue(pictures: Boolean): List<TogetherMessage.Song> {
+        val player = service.exoPlayer
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return emptyList()
+        val window = Timeline.Window()
+        val shuffle = player.shuffleModeEnabled
+        return RoomPlayed.before(
+            player.currentMediaItemIndex,
+            previous = { timeline.getPreviousWindowIndex(it, Player.REPEAT_MODE_OFF, shuffle).takeIf { at -> at != C.INDEX_UNSET } },
+        ) {
+            roomSong(timeline.getWindow(it, window).mediaItem) { false }?.let { song -> if (pictures) song else song.copy(thumbnail = "") }
+        }
+    }
+
+    /**
+     * [item] as the room gets it, in this phone's queue: null when it does not go. A song from a file on this phone never
+     * goes as itself: no other phone can play it, and an untagged file's name was its title, shown in every guest's queue
+     * (review 2, 18 Nov 2026). It goes as the same recording on YouTube Music once one is found by its tags, looked for when
+     * [lookUp] says so, and is left out while it is looked for or when none is (PhoneSongs).
+     */
+    private fun roomSong(item: MediaItem, lookUp: () -> Boolean): TogetherMessage.Song? {
+        if (!fromThisPhone(item.metadata?.isLocal, item.mediaId)) {
+            val metadata = item.mediaMetadata
+            return TogetherMessage.Song(
+                id = item.mediaId,
+                title = metadata.title?.toString().orEmpty(),
+                artist = metadata.artist?.toString().orEmpty(),
+                // Never a file's path: a song from the phone has it as its picture (TogetherMessage.thumbnailFor).
+                thumbnail = TogetherMessage.thumbnailFor(metadata.artworkUri?.toString()),
+                // Whoever put it in when that is not this phone, so that it teaches only theirs (WhoAdded).
+                by = whoAdded.sent(item.mediaId),
+            )
+        }
+        val heard = phoneSongs.forRoom(item.mediaId, item.metadata, lookUp = lookUp())
+        return if (heard is PhoneSongs.Heard) heard.song.copy(by = whoAdded.sent(heard.song.id)) else null
     }
 
     /**
@@ -1035,9 +1062,10 @@ class TogetherSession(
         // on: a guest who joined waited seconds for the song (his ask of 26 Oct 2026). The queue
         // goes again once the player is done with it, as after any change. And so does a phone heard
         // again after a silence, its connection lost and back: what was said meanwhile never reached
-        // it, and the beat is six seconds apart (BeatPace).
+        // it, and the beat is six seconds apart (BeatPace). With the pictures of the songs before the one playing, which
+        // the others have from when they were still to play, and this phone does not (RoomPlayed).
         if (leading && heard.silentFor(from, now) > BACK_AFTER_MS) {
-            sendQueue()
+            sendQueue(pictures = true)
             sendState()
             queueSoon()
         }
@@ -1310,13 +1338,14 @@ class TogetherSession(
         matchedQueue = null
         lock.reset()
         if (key == me) {
-            // Its own playing is the room's now: no more nudging, and its own repeat mode.
+            // Its own playing is the room's now: no more nudging, and its own repeat mode. Its queue the room's, the songs
+            // before the one playing with their pictures: they may be songs the others never had (RoomPlayed).
             ownWay = false
             pausedHere = false
             ownSpeed()
             _status.value = _status.value.copy(driftMs = null, ownWay = false, waitingForHost = false, locked = false, pausedHere = false)
             sendState()
-            sendQueue()
+            sendQueue(pictures = true)
         } else {
             _status.value = _status.value.copy(driftMs = null, waitingForHost = true, locked = false)
         }
@@ -2597,8 +2626,10 @@ class TogetherSession(
         // Else with the leader's queue from that song on, which it sends a moment after a change,
         // so it is waited for that long. Without it, the song alone, and the queue comes after.
         // Never a radio of this phone's own: that played other songs next than the leader did,
-        // more of them, and nothing ever put it right (his find of 17 Oct 2026).
-        val queue = roomQueue?.songs?.takeIf { it.firstOrNull()?.id == state.songId }
+        // more of them, and nothing ever put it right (his find of 17 Oct 2026). The songs before
+        // that one come with it, before it here too (RoomPlayed).
+        val room = roomQueue?.takeIf { it.songs.firstOrNull()?.id == state.songId }
+        val queue = room?.songs
         // A song from the host's phone is never first in its queue (ownQueue leaves those out), so
         // no queue is waited for: waiting played the next song's start here (review 3, 18 Nov 2026).
         if (queue == null && !fromThisPhone(null, state.songId)) {
@@ -2617,25 +2648,28 @@ class TogetherSession(
         // A queue resolves for a moment before its song arrives: all of that is the room's doing.
         // And the leader chose it, not this listener: learning must not read it as their pick.
         mine(SONG_SWITCH_MS)
-        queue?.let { whoAdded.came(it, leaderKey ?: WhoAdded.SOMEONE) }
-        val songs = queue?.map(::metadataOf) ?: listOf(
-            MediaMetadata(
-                id = state.songId,
-                title = state.title,
-                artists = listOf(MediaMetadata.Artist(id = null, name = state.artist)),
-                duration = -1,
-                thumbnailUrl = "https://i.ytimg.com/vi/${state.songId}/hqdefault.jpg",
-                genre = null,
-            )
+        room?.let { whoAdded.came(it.played.orEmpty() + it.songs, leaderKey ?: WhoAdded.SOMEONE) }
+        val (songs, start) = room?.let { roomItems(it, player) } ?: (
+            listOf(
+                MediaMetadata(
+                    id = state.songId,
+                    title = state.title,
+                    artists = listOf(MediaMetadata.Artist(id = null, name = state.artist)),
+                    duration = -1,
+                    thumbnailUrl = "https://i.ytimg.com/vi/${state.songId}/hqdefault.jpg",
+                    genre = null,
+                )
+            ) to 0
         )
-        service.playQueue(ListQueue(items = songs), playWhenReady = state.playing, replace = true, origin = PlayOrigin.EXTERNAL)
+        service.playQueue(ListQueue(items = songs, startIndex = start), playWhenReady = state.playing, replace = true, origin = PlayOrigin.EXTERNAL)
     }
 
     /**
      * This phone's queue made the leader's, from the song both play on, so that the same song
      * comes next here as there (his find of 17 Oct 2026: a follower's queue held more songs than
      * the leader's). The song playing goes on through it: the queue board keeps a song playing
-     * when the queue that replaces it starts with that song.
+     * when the queue that replaces it starts on that song, the songs before it put in around it
+     * (QueueBoard.setCurrQueue).
      */
     private fun matchQueue() {
         val room = roomQueue ?: return
@@ -2644,16 +2678,19 @@ class TogetherSession(
         if (room.songs.firstOrNull()?.id != current) return
         matchedQueue = room
         // The room's songs, each whoever's its word says, in this phone's queue now: only its own teach it (WhoAdded).
-        whoAdded.came(room.songs, leaderKey ?: WhoAdded.SOMEONE)
+        whoAdded.came(room.played.orEmpty() + room.songs, leaderKey ?: WhoAdded.SOMEONE)
         val wanted = room.songs.drop(1).map { it.id }
         val here = upcoming(player)
-        if (here == wanted) return
-        Log.i(TAG, "The room's queue here: ${wanted.size} songs after this one, in place of ${here.size}")
+        // And the songs before this one as the room has them (RoomPlayed): from a host before 0.14, none said, whatever is
+        // there stays, as before.
+        if (here == wanted && RoomPlayed.kept(before(player), room.played?.map { it.id })) return
+        Log.i(TAG, "The room's queue here: ${room.played?.size ?: 0} songs before this one and ${wanted.size} after it, in place of ${here.size} after it")
         // The song goes on through the swap, so this is short: long enough for the queue to load,
         // not so long that a skip of the listener's own is taken for the room's.
         mine(QUEUE_SWAP_MS)
+        val (items, start) = roomItems(room, player)
         service.playQueue(
-            ListQueue(items = room.songs.map(::metadataOf)),
+            ListQueue(items = items, startIndex = start),
             // As the room wants it when the swap lands, not as it was when asked: a guest that caught up from a pause of
             // its own was paused again by it, and stayed paused here (CatchUp).
             playWhenReady = CatchUp.swapPlays(pausedHere, lastState?.playing, player.playWhenReady),
@@ -2676,6 +2713,32 @@ class TogetherSession(
         return ids
     }
 
+    /**
+     * What this phone's queue holds before the song playing, the oldest first, as far back as a room's word reaches and
+     * one more (RoomPlayed.kept).
+     */
+    private fun before(player: Player): List<String> {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return emptyList()
+        val window = Timeline.Window()
+        val ids = ArrayList<String>()
+        var index = timeline.getPreviousWindowIndex(player.currentMediaItemIndex, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        while (index != C.INDEX_UNSET && ids.size <= TogetherMessage.PLAYED_SONGS) {
+            ids += timeline.getWindow(index, window).mediaItem.mediaId
+            index = timeline.getPreviousWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        }
+        return ids.asReversed()
+    }
+
+    /**
+     * The room's queue [room] as this phone's, and where in it the room's song is: the songs before that one (RoomPlayed),
+     * each with the picture this phone's queue has for it when its word carried none, then that song and those after it.
+     */
+    private fun roomItems(room: TogetherMessage.Queue, player: Player): Pair<List<MediaMetadata>, Int> {
+        val pictures = (0 until player.mediaItemCount).mapNotNull { player.getMediaItemAt(it).metadata }.associate { it.id to it.thumbnailUrl }
+        return RoomPlayed.order(room, played = { metadataOf(it, RoomPlayed.cover(it, pictures::get)) }, toPlay = ::metadataOf)
+    }
+
     /** Where [songId] is in this phone's player: after the song playing if it is there twice. */
     private fun indexOf(player: Player, songId: String): Int? {
         val timeline = player.currentTimeline
@@ -2684,12 +2747,12 @@ class TogetherSession(
         return at.firstOrNull { it > player.currentMediaItemIndex } ?: at.firstOrNull()
     }
 
-    private fun metadataOf(song: TogetherMessage.Song) = MediaMetadata(
+    private fun metadataOf(song: TogetherMessage.Song, thumbnail: String = song.thumbnail) = MediaMetadata(
         id = song.id,
         title = song.title,
         artists = listOf(MediaMetadata.Artist(id = null, name = song.artist)),
         duration = -1,
-        thumbnailUrl = song.thumbnail.ifBlank { null },
+        thumbnailUrl = thumbnail.ifBlank { null },
         genre = null,
     )
 

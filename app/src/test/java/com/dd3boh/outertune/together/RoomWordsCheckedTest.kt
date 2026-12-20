@@ -127,6 +127,8 @@ class RoomWordsCheckedTest {
             TogetherMessage.Suggest(video, "T", "A", song.thumbnail, "Niko", atEnd = true, batch = "b1", index = 1, count = 3),
             TogetherMessage.Queue(List(TogetherMessage.QUEUE_SONGS) { song }, 1, true),
             TogetherMessage.Queue(listOf(song, own), 2, false),
+            TogetherMessage.Queue(listOf(song), 0, false, played = List(TogetherMessage.PLAYED_SONGS) { song.copy(thumbnail = "") }),
+            TogetherMessage.Queue(listOf(song), 0, false, played = listOf(song, song.copy(by = "ab".repeat(32)))),
             TogetherMessage.Arrange(video, after = "LSabcdEFGH"),
             TogetherMessage.Arrange(video, remove = true),
             TogetherMessage.Propose(listOf(song, own), 61_000, "Niko"),

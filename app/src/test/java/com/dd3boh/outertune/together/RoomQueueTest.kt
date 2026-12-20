@@ -43,7 +43,7 @@ class RoomQueueTest {
         assertTrue("if (!ownWay) {" in onQueue)
         assertTrue("matchQueue()" in onQueue.substringAfter("if (!ownWay) {"))
         val match = session.substringAfter("private fun matchQueue() {").substringBefore("private fun upcoming(")
-        assertTrue("if (here == wanted) return" in match)
+        assertTrue("if (here == wanted && RoomPlayed.kept(before(player), room.played?.map { it.id })) return" in match)
         assertTrue("replace = true," in match)
         // The leader's queue goes again with the beat, changed or not (every 30 s before 0.14's lean beat, 90 s since):
         // "next for like 20 seconds".
@@ -80,7 +80,7 @@ class RoomQueueTest {
         // Read-only unless the host lets everyone change the queue and the person in control takes a guest's changes
         // (RoomArrangeTest); then the song the room plays alone stays put.
         assertTrue("val roomReadOnly = roomsQueue && !roomArranges" in queue)
-        assertTrue("val roomFixed = roomReadOnly || (roomArranges && index == currentWindowIndex)" in queue)
+        assertTrue("val roomFixed = roomRowFixed(roomReadOnly, roomArranges, index, currentWindowIndex)" in queue)
         // the line, over the songs and out of the list, while the queue on show is the one that plays
         val list = queue.substringAfter("val songList: @Composable ColumnScope.(PaddingValues) -> Unit").substringBefore("LazyColumn(")
         assertTrue("val roomLine = roomsQueue && (!detachedHead || movesStoredQueue)" in list)
