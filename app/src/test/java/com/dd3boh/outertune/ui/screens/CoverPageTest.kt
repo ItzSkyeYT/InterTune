@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -60,5 +61,67 @@ class CoverPageTest {
         val page = source("ui/screens/CoverPage.kt")
         assertTrue(page.contains("if (!dynamic || cover == null) {"))
         assertTrue(page.contains("return style.takeIf { dynamic && it != PlayerBackgroundStyle.FOLLOW_THEME }"))
+        // Colours remembered from an earlier visit only while Dynamic theme is on.
+        assertTrue(page.contains("mutableStateOf(cover?.takeIf { dynamic }?.let { CoverColoursMemory.app[it] } ?: CoverColours.NONE)"))
+    }
+
+    /** The code of every source file, by its path under outertune/, without its comments. */
+    private val sources: Map<String, String> by lazy {
+        val root = File("src/main/java/com/dd3boh/outertune")
+        root.walkTopDown().filter { it.extension == "kt" }.associate { file ->
+            file.relativeTo(root).path to file.readText()
+                .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+                .lines().joinToString("\n") { it.substringBefore("//") }
+        }
+    }
+
+    @Test
+    fun `hearts on the pages under a big cover have the colour of the icons beside them, and only there`() {
+        // #289: "make the heart icon monochrome like the other two". The rows' hearts (Icon.Favorite), and the page's
+        // own heart button on an album and on a YouTube Music playlist.
+        assertTrue(source("ui/component/items/Items.kt").contains(
+            "tint = if (LocalPlainHearts.current) LocalContentColor.current else MaterialTheme.colorScheme.error,"
+        ))
+        assertTrue(source("ui/screens/AlbumScreen.kt").contains(
+            "tint = if (albumWithSongsLocal.album.bookmarkedAt != null && !LocalPlainHearts.current) MaterialTheme.colorScheme.error else LocalContentColor.current"
+        ))
+        assertTrue(source("ui/screens/playlist/OnlinePlaylistScreen.kt").contains(
+            "tint = if (dbPlaylist?.playlist?.bookmarkedAt != null && !LocalPlainHearts.current) MaterialTheme.colorScheme.error else LocalContentColor.current"
+        ))
+        // Provided by the four pages, always from the flag: without it every heart is red, as before. LocalPlaylistScreen
+        // and OnlinePlaylistScreen are in CoverPageTheme with the flag off too, so the hearts must not ride on that.
+        val provides = Regex("""LocalPlainHearts\s+provides\s+([^)\s]+)""")
+        val providers = sources.flatMap { (path, code) -> provides.findAll(code).map { path to it.groupValues[1] } }
+        assertEquals(
+            setOf(
+                "ui/screens/AlbumScreen.kt", "ui/screens/playlist/LocalPlaylistScreen.kt",
+                "ui/screens/playlist/OnlinePlaylistScreen.kt", "ui/screens/playlist/AutoPlaylistScreen.kt",
+            ),
+            providers.map { it.first }.toSet(),
+        )
+        for ((path, value) in providers) assertEquals("$path provides LocalPlainHearts from something else", "Unreleased.COVER_PAGES", value)
+        // No other way in: false by default.
+        assertTrue(source("ui/component/items/Items.kt").contains("val LocalPlainHearts = staticCompositionLocalOf { false }"))
+    }
+
+    @Test
+    fun `Liked songs, Downloaded and the favourite artists' list get the big header under the flag, and the old one without`() {
+        val page = source("ui/screens/playlist/AutoPlaylistScreen.kt")
+        assertTrue(page.contains("val header = if (Unreleased.COVER_PAGES) bigHeader else oldHeader"))
+        assertTrue(page.contains("BigCoverHeader("))
+        // No cover: the app's own colours, and the player's background only (no soft gradient without a cover's colours).
+        assertTrue(page.contains("CoverPageTheme(null) {"))
+        assertTrue(page.contains("CoverPageBackground(backdrop, CoverColours.NONE, { lazyListState.headerScrolled() }, mediaMetadata?.takeIf { playingHere })"))
+        assertTrue(page.contains("val backdrop = if (Unreleased.COVER_PAGES) rememberCoverPageBackdrop() else null"))
+    }
+
+    @Test
+    fun `an album's songs are listed by AlbumNumbers under the flag, each heading an item keyed by its disc`() {
+        val page = source("ui/screens/AlbumScreen.kt")
+        assertTrue(page.contains("is AlbumNumbers.Row.Disc -> item(key = \"disc-\${row.disc}\", contentType = \"disc heading\") {"))
+        // The link's song is scrolled to by its row, the headings above it counted.
+        assertTrue(page.contains("val item = if (Unreleased.COVER_PAGES) rows.indexOfFirst { it is AlbumNumbers.Row.Song && it.index == index } else index"))
+        // The rows are worked out only with the flag on.
+        assertTrue(page.contains("if (!Unreleased.COVER_PAGES) emptyList<AlbumNumbers.Row>()"))
     }
 }

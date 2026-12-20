@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
@@ -57,6 +58,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -127,6 +129,13 @@ import kotlinx.coroutines.flow.flowOf
 import com.dd3boh.outertune.ui.utils.collectWhileShown
 
 const val ActiveBoxAlpha = 0.6f
+
+/**
+ * Whether a heart has the colour of the icons beside it instead of red: on the album and playlist pages under their big
+ * cover, as #289 asks ("make the heart icon monochrome like the other two"). Each of those pages provides it from
+ * Unreleased.COVER_PAGES, so it is false, and every heart red as before, everywhere else and without the flag.
+ */
+val LocalPlainHearts = staticCompositionLocalOf { false }
 
 /**
  * How strong a song the listener chose not to play (DontPlay) shows in a list: half, as a row of
@@ -942,7 +951,7 @@ object Icon {
         Icon(
             imageVector = Icons.Rounded.Favorite,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = if (LocalPlainHearts.current) LocalContentColor.current else MaterialTheme.colorScheme.error,
             modifier = Modifier
                 .size(18.dp)
                 .padding(end = 2.dp)

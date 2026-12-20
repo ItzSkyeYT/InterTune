@@ -3840,4 +3840,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses: the library, likes and history come from it.</string>
     <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES, debug builds only): the crash page's first sentence when the crash it offers was a native one, read from Android's own record at the next start (NativeCrash). Held from translators until Mel has seen it on a screen, French beside it. -->
     <string name="native_crash_text" translatable="false">Sorry about that. It crashed in native code, so this is what Android kept of it. Nothing was sent, and reporting it helps get it fixed on your device.</string>
+    <!-- The album pages under a big cover (Unreleased.COVER_PAGES, #289): over each disc's songs on an album of files on more than one, and what TalkBack says on the dot beside one of an album's most played songs. Held from translators until he says yes to the words, French beside them. -->
+    <string name="cover_page_disc" translatable="false">Disc %1$d</string>
+    <string name="cover_page_most_played" translatable="false">One of the most played</string>
 </resources>
