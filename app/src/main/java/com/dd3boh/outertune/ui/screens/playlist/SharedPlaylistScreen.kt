@@ -363,8 +363,13 @@ fun SharedPlaylistScreen(
                     }
                     return@listContent
                 }
-                if (!isSearching && !twoPanes && (rows.isNotEmpty() || !isLoading)) {
-                    item(key = "header") { header() }
+                // The header's place is there from the first frame, its stand-in while nothing has come back: the list keeps
+                // its first row where it is, and a header put in above a stand-in of its own scrolled the page down.
+                if (!isSearching && !twoPanes) {
+                    item(key = "header") {
+                        if (rows.isNotEmpty() || !isLoading) header()
+                        else if (Unreleased.COVER_PAGES) ShimmerHost { BigCoverPlaceholder() }
+                    }
                 }
                 itemsIndexed(items = shownRows, key = { index, _ -> index }) { index, row ->
                     when (row) {
@@ -433,9 +438,6 @@ fun SharedPlaylistScreen(
                 } else if (isLoading) {
                     item(key = "loading") {
                         ShimmerHost {
-                            if (rows.isEmpty() && !twoPanes) {
-                                if (Unreleased.COVER_PAGES) BigCoverPlaceholder()
-                            }
                             repeat(if (rows.isEmpty()) 6 else 2) { ListItemPlaceHolder() }
                         }
                     }
