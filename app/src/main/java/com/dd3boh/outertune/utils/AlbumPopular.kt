@@ -70,6 +70,30 @@ object AlbumPopular {
     fun namesArtists(songArtists: List<String>, credit: Set<String>): Boolean =
         songArtists.isNotEmpty() && songArtists.map(::key).toSet() != credit
 
+    /**
+     * Whether a song's row on one thin line (his pick of 20 Dec 2026, Apple Music's way) adds a line for its artists:
+     * only for an artist who is neither the album's [credit] nor named in its [title], as a compilation's songs have.
+     * A feat. stays in the title ("Instant Crush (feat. Julian Casablancas)"), so it adds none. Names compared without
+     * case, and only as whole words of the title.
+     */
+    fun namesArtistsBesideTitle(title: String, songArtists: List<String>, credit: Set<String>): Boolean {
+        if (!namesArtists(songArtists, credit)) return false
+        val words = key(title)
+        return songArtists.map(::key).any { it.isNotEmpty() && it !in credit && !inWords(words, it) }
+    }
+
+    /** Whether [name] stands in [text] as words of its own, not inside another word ("Ode" is not in "Episode"). */
+    private fun inWords(text: String, name: String): Boolean {
+        var at = text.indexOf(name)
+        while (at >= 0) {
+            val before = text.getOrNull(at - 1)
+            val after = text.getOrNull(at + name.length)
+            if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return true
+            at = text.indexOf(name, at + 1)
+        }
+        return false
+    }
+
     private fun titleKey(title: String) = title.trim().lowercase()
 
     /**

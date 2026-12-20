@@ -653,7 +653,7 @@ fun AlbumScreen(
                             )
                         }
                     } else null,
-                    showArtists = !Unreleased.COVER_PAGES || AlbumPopular.namesArtists(song.artists.map { it.name }, credit),
+                    showArtists = !Unreleased.COVER_PAGES || AlbumPopular.namesArtistsBesideTitle(song.song.title, song.artists.map { it.name }, credit),
                     showLikedIcon = !Unreleased.COVER_PAGES,
                     showInLibraryIcon = !Unreleased.COVER_PAGES,
                     // One thin line a song, its length at the end (his pick of 20 Dec 2026).
