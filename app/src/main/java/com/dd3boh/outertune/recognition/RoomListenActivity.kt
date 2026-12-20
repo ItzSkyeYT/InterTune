@@ -105,9 +105,12 @@ class RoomListenActivity : ComponentActivity() {
             }
         }
         // Set before the service starts, so it does not take the engine's not running yet for a
-        // listen that is over (RecognitionService).
+        // listen that is over (RecognitionService); and let go if Android will not start it.
         PhoneAudio.awaitingStart = true
-        RecognitionService.startInRoom(this)
+        runCatching { RecognitionService.startInRoom(this) }.onFailure {
+            PhoneAudio.awaitingStart = false
+            Log.w(TAG, "Android would not start the listen", it)
+        }
         finish()
     }
 
