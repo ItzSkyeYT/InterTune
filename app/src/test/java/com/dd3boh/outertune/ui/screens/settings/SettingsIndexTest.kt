@@ -159,6 +159,7 @@ class SettingsIndexTest {
             "settings/library" to "Tour.ROUTE_LIBRARY",
             "settings/local" to "Tour.ROUTE_LOCAL",
             "settings/appearance" to "Tour.ROUTE_LOOK_AND_FEEL",
+            "settings/appearance/background" to "Tour.ROUTE_BACKGROUND_PAGE",
             "settings/widgets" to "Tour.ROUTE_WIDGETS",
             "settings/player" to "Tour.ROUTE_PLAYER",
             "settings/battery" to "Tour.ROUTE_BATTERY",

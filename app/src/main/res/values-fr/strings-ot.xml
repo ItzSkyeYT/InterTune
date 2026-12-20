@@ -2523,6 +2523,7 @@
     <string name="animations_description">Sans animations, les écrans changent tout de suite et les fonds restent immobiles. Plus léger pour les téléphones anciens.</string>
     <string name="animations_held_note">Désactivé tant que les animations sont coupées dans les réglages d\'Android.</string>
     <string name="living_blur_still_switch">Reste immobile tant que le réglage « Animations », en haut de cette page, est désactivé.</string>
+    <string name="living_blur_still_in_look_and_feel" translatable="false">Reste immobile tant que le réglage « Animations » est désactivé dans Apparence.</string>
     <string name="search_words_animations">mouvement, transitions, effets, téléphone lent, ralentissements</string>
     <string name="widgets">Widgets</string>
     <string name="settings_widgets_description">Ajoutez des widgets à votre écran d\'accueil, et changez l\'apparence de chacun.</string>

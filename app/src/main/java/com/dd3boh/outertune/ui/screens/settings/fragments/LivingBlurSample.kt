@@ -300,7 +300,7 @@ private val EDIT_INSET = 8.dp
 private val EDIT_GAP = 8.dp
 
 /** The fill of the small buttons over the picture, the refresh and the pencil. */
-private val BUTTON_ON_PICTURE = Color.Black.copy(alpha = 0.45f)
+internal val BUTTON_ON_PICTURE = Color.Black.copy(alpha = 0.45f)
 
 /** Which song the sample's refresh button plays next, apart so it can be tested. */
 internal object SampleSong {

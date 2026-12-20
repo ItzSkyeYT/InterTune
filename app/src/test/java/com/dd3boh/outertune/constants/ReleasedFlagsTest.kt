@@ -301,6 +301,25 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `the player's background page stays in the debug app, read where it is opened, drawn and found`() {
+        // Ti-Die's idea, his pick of 21 Nov 2026, for 0.14: out of the previews testers get until he has seen it in pictures
+        // (experiments/features/bg-page). Named here so that shipping it takes more than adding a name to the list above.
+        assertEquals(DEBUG_ONLY, flags["BACKGROUND_PAGE"])
+        assertFalse("BACKGROUND_PAGE" in inEveryBuild)
+        assertEquals(
+            setOf(
+                "MainActivity.kt", "ui/screens/settings/SettingsIndex.kt", "ui/screens/settings/fragments/ThemeFrag.kt",
+                "ui/screens/settings/fragments/BackgroundPage.kt",
+            ),
+            readers("BACKGROUND_PAGE"),
+        )
+        // Without it Look and feel is as it was: the row's list of choices, the sample under it and the tuner its pencil opens.
+        assertWritten("ui/screens/settings/fragments/ThemeFrag.kt", "opensInstead = if (Unreleased.BACKGROUND_PAGE) ({ tune.open = true }) else null,")
+        assertWritten("MainActivity.kt", "if (Unreleased.BACKGROUND_PAGE) BackgroundPageHost(livingTune) else LivingTuneHost(livingTune)")
+        assertWritten("ui/screens/settings/fragments/BackgroundPage.kt", "if (!Unreleased.BACKGROUND_PAGE) return false")
+    }
+
+    @Test
     fun `the web client's video stream is on in every build, read where it was written`() {
         // His pick of 20 Dec 2026 for 0.14: the last way a song plays since YouTube's change of 18 Dec (#484, #490).
         assertTrue("WEB_VIDEO_STREAM" in inEveryBuild)

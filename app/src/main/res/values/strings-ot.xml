@@ -2820,6 +2820,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="animations_description">When off, screens change at once and backgrounds stand still. Easier on older phones.</string>
     <string name="animations_held_note">Off while animations are off in Android\'s settings.</string>
     <string name="living_blur_still_switch">Stands still while \"Animations\" is off, at the top of this page.</string>
+    <!-- On the page of every style (Unreleased.BACKGROUND_PAGE, debug only): held from translators, French beside it. -->
+    <string name="living_blur_still_in_look_and_feel" translatable="false">Stands still while \"Animations\" is off in Look and feel.</string>
     <!-- The settings search's words for Animations: open to translators, as every search word is (SettingsSearchTest). -->
     <string name="search_words_animations">motion, transitions, effects, slow phone, lag</string>
     <!-- Settings > Widgets (WidgetsSettings, Unreleased.WIDGETS_PAGE): its row in Settings, its parts, All options' lines for each style, Add, and the note where the home screen takes no widget from an app. Their French is beside them in values-fr. widgets_cells is a widget's size in cells, figures and a sign: nothing to translate. -->

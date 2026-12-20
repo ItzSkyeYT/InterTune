@@ -114,6 +114,8 @@ fun <T> ListPreference(
     isEnabled: Boolean = true,
     /** A line under each choice in the list, on what it does. None by default; an empty line is not drawn. */
     valueDescription: (@Composable (T) -> String)? = null,
+    /** What a tap opens in place of the list of choices, where the choices have a page of their own; null for the list. */
+    opensInstead: (() -> Unit)? = null,
 ) {
     var showDialog by remember {
         mutableStateOf(false)
@@ -172,7 +174,7 @@ fun <T> ListPreference(
         content = content,
         icon = icon,
         trailingContent = trailingContent,
-        onClick = { showDialog = true },
+        onClick = opensInstead ?: { showDialog = true },
         isEnabled = isEnabled
     )
 }
@@ -191,6 +193,7 @@ inline fun <reified T : Enum<T>> EnumListPreference(
     values: List<T> = enumValues<T>().toList(),
     noinline disabled: (T) -> Boolean = { false },
     noinline valueDescription: (@Composable (T) -> String)? = null,
+    noinline opensInstead: (() -> Unit)? = null,
 ) {
     ListPreference(
         modifier = modifier,
@@ -205,6 +208,7 @@ inline fun <reified T : Enum<T>> EnumListPreference(
         isEnabled = isEnabled,
         onDisabled = disabled,
         valueDescription = valueDescription,
+        opensInstead = opensInstead,
     )
 }
 

@@ -189,13 +189,7 @@ fun ColumnScope.ThemePlayerFrag() {
         key = PlayerBackgroundStyleKey,
         defaultValue = DEFAULT_PLAYER_BACKGROUND
     )
-    val availableBackgroundStyles = PlayerBackgroundStyle.entries.filter {
-        when (it) {
-            PlayerBackgroundStyle.BLUR -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            PlayerBackgroundStyle.LIVING -> Unreleased.LIVING_BACKGROUND
-            else -> true
-        }
-    }
+    val availableBackgroundStyles = offeredBackgroundStyles()
     val (glassIntensity, onGlassIntensityChange) = rememberPreference(
         PlayerGlassIntensityKey,
         defaultValue = 1f
@@ -212,6 +206,11 @@ fun ColumnScope.ThemePlayerFrag() {
         PlayerBackgroundStyle.GRADIENT -> stringResource(R.string.player_background_gradient)
         else -> stringResource(R.string.player_background_blur)
     }
+
+    // The whole-screen tuner (Unreleased.LIVING_TUNE), opened from the pencil on the sample. The activity keeps it
+    // open and draws it (LivingTuneHost): turning the phone moves this page into Settings' two panes and back. With
+    // Unreleased.BACKGROUND_PAGE it is the page of every style (BackgroundPageHost), which the row itself opens.
+    val tune = LocalLivingTune.current
 
     EnumListPreference(
         modifier = Modifier.tourTarget(Tour.SETTING_PLAYER_BACKGROUND).settingRow(R.string.player_background_style),
@@ -230,7 +229,10 @@ fun ColumnScope.ThemePlayerFrag() {
                 PlayerBackgroundStyle.LIVING -> stringResource(R.string.player_background_living)
             }
         },
-        values = availableBackgroundStyles
+        values = availableBackgroundStyles,
+        // Every style and its settings on a page of their own, in place of the list (Ti-Die's idea, his pick of
+        // 21 Nov 2026): no sample under the row then, the page shows each style whole.
+        opensInstead = if (Unreleased.BACKGROUND_PAGE) ({ tune.open = true }) else null,
     )
 
     // Only there with the style it belongs to, and right under it. Shown through the same reveal
@@ -240,10 +242,7 @@ fun ColumnScope.ThemePlayerFrag() {
     val livingStrength by rememberPreference(LivingStrengthKey, defaultValue = LivingField.DEFAULT_STRENGTH)
     val livingSmoothing by rememberPreference(LivingSmoothingKey, defaultValue = LivingField.DEFAULT_SMOOTHING)
     val livingColours by rememberEnumPreference(LivingColoursKey, defaultValue = LivingColours.MAIN)
-    // The whole-screen tuner (Unreleased.LIVING_TUNE), opened from the pencil on the sample. The activity keeps it
-    // open and draws it (LivingTuneHost): turning the phone moves this page into Settings' two panes and back.
-    val tune = LocalLivingTune.current
-    AnimatedVisibility(playerBackground == PlayerBackgroundStyle.LIVING && Unreleased.LIVING_BACKGROUND) {
+    AnimatedVisibility(playerBackground == PlayerBackgroundStyle.LIVING && Unreleased.LIVING_BACKGROUND && !Unreleased.BACKGROUND_PAGE) {
         Column {
             LivingBlurSample(
                 strength = livingStrength,
@@ -381,6 +380,18 @@ fun ColumnScope.ThemePlayerFrag() {
                 )
             }
         }
+    }
+}
+
+/**
+ * The player background styles this phone and this build offer: Blur from Android 12, Living blur where the build has it.
+ * The row's list of choices and the page of every style (BackgroundPage) offer the same.
+ */
+internal fun offeredBackgroundStyles(): List<PlayerBackgroundStyle> = PlayerBackgroundStyle.entries.filter {
+    when (it) {
+        PlayerBackgroundStyle.BLUR -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        PlayerBackgroundStyle.LIVING -> Unreleased.LIVING_BACKGROUND
+        else -> true
     }
 }
 

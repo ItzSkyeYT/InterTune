@@ -245,6 +245,7 @@ import com.dd3boh.outertune.ui.player.BottomSheetPlayer
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
 import com.dd3boh.outertune.ui.screens.settings.SettingLinks
 import com.dd3boh.outertune.ui.screens.settings.SettingsFollowTheTurn
+import com.dd3boh.outertune.ui.screens.settings.fragments.BackgroundPageHost
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneDoor
 import com.dd3boh.outertune.ui.screens.settings.fragments.LivingTuneHost
 import com.dd3boh.outertune.ui.screens.settings.fragments.LocalLivingTune
@@ -2230,8 +2231,9 @@ class MainActivity : ComponentActivity() {
                             onOpenPlaylist = { id -> navController.navigate("local_playlist/$id") },
                         )
 
-                        // The Living blur tuner Look and feel opened, over whatever is on screen.
-                        LivingTuneHost(livingTune)
+                        // The Living blur tuner Look and feel opened, over whatever is on screen; with Unreleased.BACKGROUND_PAGE
+                        // the page of every style the same door opens (BackgroundPage).
+                        if (Unreleased.BACKGROUND_PAGE) BackgroundPageHost(livingTune) else LivingTuneHost(livingTune)
 
                         /*
                          * A word when the phone's battery saver puts the app on Saver (SaverNote): what
