@@ -38,7 +38,10 @@ import kotlin.math.abs
  * phone it names is the owner from then on, once it says so (RoomHandOn).
  */
 sealed interface TogetherMessage {
-    /** The leader's playback: sent on every change and every [HEARTBEAT_MS]. [atMs] is the leader's clock. */
+    /**
+     * The leader's playback: sent at once on every change, then [HEARTBEAT_MS] apart a few times, then every
+     * [BeatPace.STEADY_MS] while nothing changes (BeatPace). [atMs] is the leader's clock.
+     */
     data class State(
         val songId: String,
         val title: String,
@@ -199,6 +202,7 @@ sealed interface TogetherMessage {
 
     companion object {
         const val KIND = 21430
+        /** The beat just after a change (BeatPace), and its whole rhythm before 0.14; a word said until answered goes as often. */
         const val HEARTBEAT_MS = 2_000L
         const val HERE_MS = 10_000L
         /** How many songs of the leader's queue travel, the one playing first. */

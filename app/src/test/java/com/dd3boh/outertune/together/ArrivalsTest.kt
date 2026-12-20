@@ -30,10 +30,10 @@ class ArrivalsTest {
         }
     }
 
-    /** The room from [from] to [to]: the host's beat every two seconds, and each of [people] there every ten. */
+    /** The room from [from] to [to]: the host's beat every six seconds (BeatPace), and each of [people] there every ten. */
     private fun Phone.play(from: Long, to: Long, people: List<String>, theHost: String? = "host") {
         for (now in from..to step 1_000) {
-            if (theHost != null && now % 2_000 == 0L) word(theHost, now)
+            if (theHost != null && now % BeatPace.STEADY_MS == 0L) word(theHost, now)
             if (theHost != null && now % 10_000 == 0L) word(theHost, now, here = true, theHost = true)
             people.forEachIndexed { i, who -> if ((now + i * 1_000) % 10_000 == 0L) word(who, now, here = true) }
         }

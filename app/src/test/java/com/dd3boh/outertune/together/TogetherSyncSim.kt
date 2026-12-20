@@ -77,13 +77,21 @@ class OldPolicy(private val tolerance: Long = 60) : Policy {
  * guest's follow loop run as the session runs it, a look every 250 ms. Counts what the ears hear:
  * each speed change flushes the audio chain (DefaultAudioSink.setupAudioProcessors), each seek is a cut.
  */
-class TogetherSyncSim(
+internal class TogetherSyncSim(
     seed: Long,
     /** Where this guest starts against the host, ms: 0 in step, -2000 two seconds behind. */
     private val startOffsetMs: Long = 0,
     private val spikes: Boolean = false,
     private val policy: Policy,
     private val hostWobbleMs: Double = 45.0,
+    /**
+     * The host's beat as the session paces it since 0.14 (BeatPace, its loop looking once a second, where it is said at
+     * once as the guest comes and after a seek), or null for one every [TogetherMessage.HEARTBEAT_MS] as before.
+     */
+    private val pace: BeatPace? = null,
+    /** When the host jumps [seekByMs] on in its song, in seconds from the start, said at once; null for never. */
+    private val seekAtS: Int? = null,
+    private val seekByMs: Long = 30_000,
 ) {
     class Result(
         val speedChanges: Int,
@@ -111,7 +119,8 @@ class TogetherSyncSim(
         val hostOff = 3_700L + rnd.nextInt(2_000)
         fun hostClock(t: Long) = t + hostOff + (t * 30 / 1_000_000)      // 30 ppm of its own
         val song0 = 60_000L
-        fun hostPos(t: Long) = song0 + t
+        val seekAt = seekAtS?.let { it * 1000L }
+        fun hostPos(t: Long) = song0 + t + if (seekAt != null && t >= seekAt) seekByMs else 0L
         var pos = (song0 + startOffsetMs).toDouble()
         var speed = 1.0
         var settleUntil = 0L
@@ -121,6 +130,7 @@ class TogetherSyncSim(
         var nextPing = 500L
         var pings = 0
         var nextState = 0L
+        var lastSent = 0L
         var lastT = 0L
         var lastOutOfStepT = -1L
         val gaps = ArrayList<Double>()
@@ -131,8 +141,7 @@ class TogetherSyncSim(
         while (t <= end) {
             pos += (t - lastT) * speed
             lastT = t
-            while (nextState <= t) {
-                val sentAt = nextState
+            fun say(sentAt: Long) {
                 val st = TogetherMessage.State(
                     songId = "s", title = "", artist = "", positionMs = hostPos(sentAt) + (rnd.nextGaussian() * hostWobbleMs).toLong(),
                     playing = true, speed = 1.0, atMs = hostClock(sentAt),
@@ -140,7 +149,22 @@ class TogetherSyncSim(
                 inbox += Msg(sentAt + delay()) {
                     if (lastState == null || st.atMs >= lastState!!.atMs) { lastState = st; policy.state(st) }
                 }
-                nextState += TogetherMessage.HEARTBEAT_MS
+            }
+            val seekNow = seekAt != null && t == seekAt
+            if (pace == null) {
+                while (nextState <= t) {
+                    say(nextState)
+                    nextState += TogetherMessage.HEARTBEAT_MS
+                }
+                if (seekNow) say(t)
+            } else if (t == 0L || seekNow) {
+                say(t)
+                lastSent = t
+                pace.changed()
+            } else if (t % BeatPace.LOOK_MS == 0L && pace.due(t, lastSent)) {
+                say(t)
+                lastSent = t
+                pace.beat()
             }
             while (nextPing <= t) {
                 val asked = nextPing

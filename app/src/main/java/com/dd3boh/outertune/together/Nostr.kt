@@ -106,6 +106,22 @@ data class NostrEvent(
             append('"')
         }
 
+        /**
+         * Whether the relay's message [text] carries an event by [key], read without parsing it: its first `"pubkey"`
+         * field names that key. In a room's own words only the event's own field can: everything else in them is hex,
+         * base64 or a number, so the words of anyone else never match; a message that does not say is left to be read.
+         */
+        internal fun byAuthor(text: String, key: String): Boolean {
+            var i = text.indexOf("\"pubkey\"")
+            if (i < 0) return false
+            i += 8
+            while (i < text.length && text[i].isWhitespace()) i++
+            if (i >= text.length || text[i] != ':') return false
+            i++
+            while (i < text.length && text[i].isWhitespace()) i++
+            return i + key.length + 2 <= text.length && text[i] == '"' && text.startsWith(key, i + 1) && text[i + 1 + key.length] == '"'
+        }
+
         /** The event in a relay's `["EVENT", sub, {...}]`, or null. */
         fun parse(o: JsonObject): NostrEvent? = runCatching {
             NostrEvent(
@@ -133,9 +149,9 @@ class Incoming(val event: NostrEvent, val live: Boolean)
 
 /**
  * Several Nostr relays at once, all carrying one subscription. Every event is sent to every
- * connected relay and each one arriving is handed on once, so a room keeps working while any one
- * relay does. A dropped connection comes back after a growing pause, from a second again once it
- * had stayed up a while (RelayRetry).
+ * connected relay, or to a few for a room's beat (BeatRelays), and each one arriving is handed on
+ * once, so a room keeps working while any one relay does. A dropped connection comes back after a
+ * growing pause, from a second again once it had stayed up a while (RelayRetry).
  */
 class RelayPool(
     private val urls: List<String>,
@@ -152,6 +168,11 @@ class RelayPool(
     private val limit: Limit? = null,
     /** The relay with this address is left alone for a while: it went over [limit]. Called from its own thread. */
     private val onLimit: (relay: String) -> Unit = {},
+    /**
+     * The key this phone signs as, a room's: its own words, which most relays hand back to whoever sent them, are
+     * dropped before they are read at all (no filter can leave them out: NIP-01 has no "not by"). Null keeps them.
+     */
+    private val own: String? = null,
 ) {
     /** More than [events] or [bytes] in a minute from one relay, and it is left alone for [awayMs]: by then it has cost its data, read or not. */
     class Limit(val events: Int, val bytes: Int, val awayMs: Long)
@@ -181,6 +202,15 @@ class RelayPool(
      */
     private val retries = ConcurrentHashMap<String, Job>()
 
+    /** By relay, when each author's word last came through it live, by [clock]: what BeatRelays picks by. From OkHttp's threads. */
+    private val heardThrough = ConcurrentHashMap<String, ConcurrentHashMap<String, Long>>()
+
+    /** The relays that handed this phone its own words back: they pass words on. */
+    private val echoes: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The relays the last beat went to, to say only when they change. */
+    @Volatile private var fewLast: List<String> = emptyList()
+
     fun start() {
         running = true
         urls.forEach { connect(it, 0) }
@@ -193,14 +223,49 @@ class RelayPool(
         sockets.values.forEach { it.close(1000, null) }
         sockets.clear()
         askedAt.clear()
+        heardThrough.clear()
         _connected.value = 0
     }
 
-    /** Sends [event] to every connected relay; how many it went to. */
-    fun publish(event: NostrEvent): Int {
+    /**
+     * Sends [event] to every connected relay, or to [most] of them, those that carry the room best (BeatRelays); how many
+     * it went to.
+     */
+    fun publish(event: NostrEvent, most: Int? = null): Int {
         val text = buildJsonArray { add(JsonPrimitive("EVENT")); add(event.toJson()) }.toString()
         remember(event.id)
-        return sockets.values.count { it.send(text) }
+        val to = if (most == null) sockets.values.toList() else few(most)
+        return to.count { it.send(text) }
+    }
+
+    /** The sockets of the [most] connected relays that carry the room best: see BeatRelays. */
+    private fun few(most: Int): List<WebSocket> {
+        // containsKey, not `in`: on a ConcurrentHashMap that is its old contains(), which looks among the values.
+        val picked = BeatRelays.pick(urls.filter { sockets.containsKey(it) }, heardThrough, echoes, clock(), most)
+        if (picked != fewLast) {
+            fewLast = picked
+            Log.i(TAG, "The beat goes to ${picked.joinToString()}")
+        }
+        return picked.mapNotNull { sockets[it] }
+    }
+
+    /** [url] handed this phone its own word back. */
+    private fun echoed(url: String) {
+        if (echoes.add(url)) Log.i(TAG, "$url hands this phone its own words back: dropped unread")
+    }
+
+    /** A live word of [author]'s came through [url]. Strangers can write under any tag: only the last while's are kept. */
+    private fun heard(url: String, author: String) {
+        val through = heardThrough.computeIfAbsent(url) { ConcurrentHashMap() }
+        val now = clock()
+        through[author] = now
+        if (through.size > HEARD_KEPT) {
+            through.values.removeIf { now - it > BeatRelays.CARRIES_MS }
+            if (through.size > HEARD_KEPT) {
+                through.clear()
+                through[author] = now
+            }
+        }
     }
 
     private fun remember(id: String): Boolean = synchronized(seen) {
@@ -261,17 +326,37 @@ class RelayPool(
                     onLimit(url)
                     return
                 }
+                // This phone's own word, handed back: most relays send each word to everyone listening, its sender too, and
+                // a room's beat came back that way at half the download of the one in control (RESULT.md, 15 Dec 2026).
+                // Dropped here, before it is read at all; it shows only that the relay passes words on (BeatRelays).
+                if (own != null && NostrEvent.byAuthor(text, own)) {
+                    echoed(url)
+                    return
+                }
                 val message = runCatching { Json.parseToJsonElement(text) as JsonArray }.getOrNull() ?: return
                 if (message.size >= 3 && message[0].jsonPrimitive.content == "EVENT") {
                     val event = (message[2] as? JsonObject)?.let(NostrEvent::parse) ?: return
-                    // Every relay passes each event on: a copy of one already taken is not checked again.
-                    if (event.id in seen) return
+                    // A relay that writes its words its own way, the drop above passed over.
+                    if (event.pubkey == own) {
+                        echoed(url)
+                        return
+                    }
+                    val live = caughtUp(webSocket)
+                    // Every relay passes each event on: a copy of one already taken is not checked again. Which relays
+                    // bring whose words is what the beat goes by (BeatRelays).
+                    if (event.id in seen) {
+                        if (live) heard(url, event.pubkey)
+                        return
+                    }
                     // Only what its author signed, as itself: a relay could resend any member's sealed word under a new
                     // id or another key, and a suggestion was queued again, a proposal asked again, someone gone kept on
                     // the list (review of 0.13, 18 Nov 2026). Before it is remembered, so a forged copy cannot shut
                     // out the real one.
                     if (!event.valid()) return
-                    if (remember(event.id)) _events.tryEmit(Incoming(event, live = caughtUp(webSocket)))
+                    if (remember(event.id)) {
+                        if (live) heard(url, event.pubkey)
+                        _events.tryEmit(Incoming(event, live = live))
+                    }
                 } else if (message.size >= 2 && message[0].jsonPrimitive.content == "EOSE") {
                     // All it kept is sent: what comes next from this relay is live.
                     askedAt.remove(webSocket)
@@ -315,6 +400,9 @@ class RelayPool(
         private const val TAG = "RelayPool"
         private const val SUB = "room"
         private const val SEEN_KEPT = 2_000
+
+        /** The authors kept a relay, for the beat's choice: a room holds a few, anyone else writing under its tag goes. */
+        private const val HEARD_KEPT = 64
 
         /** A relay that has not said EOSE this long after it was asked is taken to have sent all it kept. */
         const val CAUGHT_UP_MS = 5_000L

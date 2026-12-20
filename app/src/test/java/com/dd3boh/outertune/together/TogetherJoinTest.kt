@@ -116,7 +116,7 @@ class TogetherJoinTest {
 
     @Test
     fun `the leader answers a newcomer with where it is and its queue at once`() {
-        val newcomer = session.substringAfter("if (from !in heard && leading) {").substringBefore("}")
+        val newcomer = session.substringAfter("if (leading && heard.silentFor(from, now) > BACK_AFTER_MS) {").substringBefore("}")
         assertTrue(newcomer.contains("sendState()"))
         assertTrue(newcomer.contains("sendQueue()"))
     }

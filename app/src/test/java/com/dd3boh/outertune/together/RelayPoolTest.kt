@@ -192,6 +192,74 @@ class RelayPoolTest {
     }
 
     @Test
+    fun `this phone's own words handed back are dropped unread, those from before it came too`() {
+        // 15 Dec 2026: five relays of seven handed the one in control its own beat back, half its download, each read,
+        // its id hashed and passed over. And a phone back in its room with the same key (RoomMemory) took its own words
+        // from before as anyone's: they were valid, and not among the ones this pool sent.
+        val secret = Secp256k1.newSecretKey()
+        val me = Secp256k1.publicKey(secret).toHex()
+        val relays = Relays()
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.Unconfined)
+        val pool = RelayPool(listOf("wss://one.example", "wss://two.example", "wss://three.example"), buildJsonObject {}, relays, scope, own = me)
+        val got = Collections.synchronizedList(mutableListOf<NostrEvent>())
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { pool.events.collect { got += it.event } }
+        pool.start()
+        relays.made.forEach { (socket, listener) -> listener.onOpen(socket, opened(socket)); listener.onMessage(socket, """["EOSE","room"]""") }
+        fun relayed(at: Int, e: NostrEvent) = relays.made[at].let { (socket, listener) ->
+            listener.onMessage(socket, buildJsonArray { add(JsonPrimitive("EVENT")); add(JsonPrimitive("room")); add(e.toJson()) }.toString())
+        }
+        val mine = NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", "tag")), "sealed")
+        pool.publish(mine)
+        relayed(1, mine)
+        val before = NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", "tag")), "said before", createdAt = mine.createdAt - 600)
+        relayed(2, before)
+        assertEquals("this phone's own word was taken", emptyList<NostrEvent>(), got.toList())
+        val theirs = NostrEvent.signed(Secp256k1.newSecretKey(), TogetherMessage.KIND, listOf(listOf("t", "tag")), "sealed")
+        relayed(0, theirs)
+        assertEquals(listOf(theirs), got.toList())
+        // Handing a phone its own words back shows a relay passes words on: before anyone is heard there, the beat goes
+        // there first. Here someone is heard through the first: that one, then those that hand words back.
+        val beat = NostrEvent.signed(secret, TogetherMessage.KIND, listOf(listOf("t", "tag")), "beat")
+        assertEquals(2, pool.publish(beat, most = 2))
+        val beatSentTo = relays.made.map { (socket, _) -> socket.sent.any { beat.id in it } }
+        assertEquals(listOf(true, true, false), beatSentTo)
+        pool.stop()
+        job.cancel()
+    }
+
+    @Test
+    fun `the beat goes to three relays, those that bring the others' words, and every other word to all`() {
+        var now = 0L
+        val relays = Relays()
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.Unconfined)
+        val urls = (1..5).map { "wss://r$it.example" }
+        val pool = RelayPool(urls, buildJsonObject {}, relays, scope, clock = { now }, own = Secp256k1.publicKey(Secp256k1.newSecretKey()).toHex())
+        pool.start()
+        relays.made.forEach { (socket, listener) -> listener.onOpen(socket, opened(socket)); listener.onMessage(socket, """["EOSE","room"]""") }
+        // Ana's word comes through the fourth and the fifth relays only.
+        val ana = NostrEvent.signed(Secp256k1.newSecretKey(), TogetherMessage.KIND, listOf(listOf("t", "tag")), "here")
+        for (at in listOf(3, 4)) relays.made[at].let { (socket, listener) ->
+            listener.onMessage(socket, buildJsonArray { add(JsonPrimitive("EVENT")); add(JsonPrimitive("room")); add(ana.toJson()) }.toString())
+        }
+        fun sentTo(e: NostrEvent) = relays.made.mapIndexedNotNull { i, (socket, _) -> i.takeIf { socket.sent.any { e.id in it } } }
+        val beat = event.copy(id = "1".repeat(64))
+        assertEquals(3, pool.publish(beat, most = BeatRelays.MOST))
+        assertEquals(listOf(0, 3, 4), sentTo(beat))
+        val word = event.copy(id = "2".repeat(64))
+        assertEquals(5, pool.publish(word))
+        assertEquals(listOf(0, 1, 2, 3, 4), sentTo(word))
+        // Half a minute without a word of Ana's: the first three again.
+        now += BeatRelays.CARRIES_MS + 1
+        val later = event.copy(id = "3".repeat(64))
+        pool.publish(later, most = BeatRelays.MOST)
+        assertEquals(listOf(0, 1, 2), sentTo(later))
+        pool.stop()
+        job.cancel()
+    }
+
+    @Test
     fun `a relay that had stayed up starts its waits again from a second when it drops`() {
         // The waits: a second, doubling, half a minute at most.
         assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), (0..6).map(RelayRetry::waitMs))

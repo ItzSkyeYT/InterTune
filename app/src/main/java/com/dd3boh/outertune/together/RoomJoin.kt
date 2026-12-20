@@ -33,7 +33,7 @@ internal class RoomEnds {
 /**
  * When a guest that joins now gives up on a room that does not answer (his word of 21 Nov 2026: "the join button has to
  * serve as the last check if anyone is in the room"). The host answers a newcomer at once, the leader sends where it is
- * every two seconds and the host says it is there every ten, so a live room answers within seconds of a relay coming
+ * every few seconds and the host says it is there every ten, so a live room answers within seconds of a relay coming
  * up. [WAIT_MS] of silence with a relay up is a room that is closed, a host whose phone is off or asleep, or a wrong
  * code. The wait counts only while a relay answers: no network is not an empty room.
  */
