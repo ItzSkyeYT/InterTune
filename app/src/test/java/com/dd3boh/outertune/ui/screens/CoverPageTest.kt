@@ -119,6 +119,8 @@ class CoverPageTest {
         assertEquals(2, Regex("""listButtons\(\)""").findAll(page).count())
         val buttons = page.substringAfter("val listButtons: @Composable RowScope.() -> Unit = {").substringBefore("val oldHeader = @Composable {")
         assertEquals(2, Regex("""smartList = smartList,""").findAll(buttons).count())
+        // The count says itself once, on the big header's line, as on the other playlists' pages.
+        assertTrue(page.contains("if (!Unreleased.COVER_PAGES) stickyHeader("))
     }
 
     @Test

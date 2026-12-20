@@ -695,7 +695,8 @@ fun AutoPlaylistScreen(
             }
 
             if (songs.isNotEmpty()) {
-                stickyHeader(
+                // Not under the big picture, whose line counts the songs already, as the other playlists' pages do.
+                if (!Unreleased.COVER_PAGES) stickyHeader(
                     key = "header",
                     contentType = CONTENT_TYPE_HEADER
                 ) {
