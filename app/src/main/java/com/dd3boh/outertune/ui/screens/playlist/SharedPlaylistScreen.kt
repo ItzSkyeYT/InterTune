@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -95,7 +96,6 @@ import com.dd3boh.outertune.ui.component.TopBarActions
 import com.dd3boh.outertune.ui.component.TopBarSearchField
 import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
-import com.dd3boh.outertune.ui.component.items.ItemThumbnail
 import com.dd3boh.outertune.ui.component.items.ListItem
 import com.dd3boh.outertune.ui.component.items.MediaMetadataListItem
 import com.dd3boh.outertune.ui.component.rememberHeaderGone
@@ -376,14 +376,17 @@ fun SharedPlaylistScreen(
                         is SharedRow.Missing -> ListItem(
                             title = row.file.title,
                             subtitle = joinByBullet(row.file.artist.ifEmpty { null }, stringResource(R.string.share_playlist_not_found)),
+                            // A song from a file has no picture: the note, as the share page draws it.
                             thumbnailContent = {
-                                ItemThumbnail(
-                                    thumbnailUrl = null,
-                                    isActive = false,
-                                    isPlaying = false,
-                                    shape = RoundedCornerShape(ThumbnailCornerRadius),
-                                    modifier = Modifier.size(ListThumbnailSize),
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(ListThumbnailSize)
+                                        .clip(RoundedCornerShape(ThumbnailCornerRadius))
+                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                ) {
+                                    Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             },
                             trailingContent = {
                                 IconButton(onClick = { navController.navigate("search/${missingWords(row).urlEncode()}") }) {
