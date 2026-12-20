@@ -69,7 +69,8 @@ class PlaybackFaultsTest {
     @Test
     fun `the queue's saves run on a scope that logs a failure`() {
         val board = code("playback/QueueBoard.kt")
-        assertTrue("val coroutineScope = CoroutineScope(saveDispatcher + saveFailed)" in board)
+        // On the save lane and marked as it (QueueBoard.readOnLane), with the handler that logs.
+        assertTrue("val coroutineScope = CoroutineScope(saveDispatcher + saveFailed + onLane.asContextElement(true))" in board)
         assertTrue("CoroutineExceptionHandler" in board)
     }
 
@@ -148,7 +149,11 @@ class PlaybackFaultsTest {
         closeShuffleGaps(songs)
         assertEquals(listOf(2, 0, 3, 1), songs.map { it.shuffleIndex })
         assertEquals(listOf("b", "d", "a", "c"), songs.sortedBy { it.shuffleIndex }.map { it.id })
-        assertEquals("both reads of a saved queue renumber", 2, Regex("closeShuffleGaps\\(").findAll(code("db/daos/QueueDao.kt")).count() - 1)
+        // Every read of a saved queue's songs goes through queueSongs, which renumbers: the queue read at
+        // start, a queue read when first needed (SavedSongs), and the queue a resume plays.
+        val dao = code("db/daos/QueueDao.kt")
+        assertTrue("closeShuffleGaps(rows.mapTo(" in dao.substringAfter("internal fun queueSongs(").substringBefore("\n\n"))
+        assertEquals("every read of a saved queue renumbers", 3, Regex("""queueSongs\((getQueueSongs|queueSongsNow|shuffledSongs)""").findAll(dao).count())
     }
 
     @Test

@@ -106,6 +106,21 @@ class QueueStartTest {
             board?.await()
         }
 
+        /** The titles whose saved songs a start had read first (SavedSongs), "(none)" when the board held no such queue. */
+        val songsAsked = mutableListOf<String>()
+        /** A title whose read a test holds: [held] once it is asked, and it ends when the test completes [release]. */
+        var hold: String? = null
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        override suspend fun songsReady(title: String) {
+            songsAsked += title + (if (queues.any { it.title == title }) "" else " (none)")
+            if (title == hold) {
+                held.complete(Unit)
+                release.await()
+            }
+        }
+
         override fun addQueue(
             title: String,
             items: List<MediaMetadata>,
@@ -254,6 +269,56 @@ class QueueStartTest {
 
     private val started = "player: prepare, playWhenReady true"
     private val tags = "(origin 3, slot 2, run 7)"
+
+    // A saved queue's songs are read when first needed (SavedSongs, #493): a start that adds to the
+    // queue of its title has them read first, off the main thread, and goes on only while it is wanted.
+
+    @Test
+    fun `a start that adds to a queue of its title has that queue's songs read first`() = runBlocking {
+        val service = Service()
+        val start = QueueStart(service)
+        start.play(ListQueue(title = "Album", items = listOf(song("A"), song("B"))), replace = false)
+        start.play(ListQueue(title = "Album", items = listOf(song("A"), song("B"), song("C"))), replace = false)
+        assertEquals(listOf("Album (none)", "Album"), service.songsAsked)
+        // And then as ever: the list compared with the songs read, the new one added.
+        assertEquals(listOf("A", "B", "C"), service.queues.single().queue.map { it.id })
+        // A radio of a title of its own, added to: read before its song goes in, once.
+        val radio = LateQueue(song("R"))
+        val job = launch { start.play(radio, title = "Mine", replace = false) }
+        radio.asked.await()
+        radio.answer.complete(Queue.Status("R Mix", listOf(song("R"), song("S")), 0))
+        job.join()
+        assertEquals(listOf("Album (none)", "Album", "Mine (none)"), service.songsAsked)
+    }
+
+    @Test
+    fun `a start that puts its list in place of a queue reads nothing first`() = runBlocking {
+        val service = Service()
+        val start = QueueStart(service)
+        start.play(ListQueue(title = "Album", items = listOf(song("A"))))
+        start.play(ListQueue(title = "Album", items = listOf(song("B"))))
+        val radio = LateQueue(song("R"))
+        val job = launch { start.play(radio) }
+        radio.asked.await()
+        radio.answer.complete(Queue.Status("R Mix", listOf(song("R"), song("S")), 0))
+        job.join()
+        assertTrue(service.songsAsked.toString(), service.songsAsked.isEmpty())
+    }
+
+    @Test
+    fun `a start asked for while the songs were read goes first, and the one before adds nothing`() = runBlocking {
+        val service = Service()
+        val start = QueueStart(service)
+        start.play(ListQueue(title = "Album", items = listOf(song("A"))), replace = false)
+        service.hold = "Album"
+        val first = async { start.play(ListQueue(title = "Album", items = listOf(song("A"), song("B"))), replace = false) }
+        service.held.await()
+        assertTrue(start.play(ListQueue(title = "Other", items = listOf(song("O"))), replace = false))
+        service.release.complete(Unit)
+        assertFalse("dropped for the newer start", first.await())
+        assertFalse(service.asked.toString(), service.asked.any { it.startsWith("add 'Album' [A, B]") })
+        assertEquals("load 'Other' [O] at 0 $tags", service.board().last())
+    }
 
     // The start
 

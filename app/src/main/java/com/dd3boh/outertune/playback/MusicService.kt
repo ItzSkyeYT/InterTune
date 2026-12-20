@@ -3343,6 +3343,8 @@ class MusicService : MediaLibraryService(),
             runCatching { noteByHand(queue, ids) }.onFailure { Log.w(TAG, "Could not note the songs put in by hand", it) }
         }
 
+        override suspend fun songsReady(title: String) = queueBoard.songsReady(title)
+
         override fun hasQueue(title: String) = queueBoard.masterQueues.any { it.title == title }
 
         override fun dropQueue(title: String) {
@@ -3976,11 +3978,14 @@ class MusicService : MediaLibraryService(),
             // start. Read before the new board clears the list it shares with this one.
             val playingId = queueBoard.getCurrentQueue()?.id ?: dataStore[PlayingQueueKey]
             if (persistQueue) {
-                queueBoard = QueueBoard(this, queueBoard.masterQueues, database.readQueue().toMutableList(), maxQueues, playingId)
+                // The queue playing comes whole, and the small ones; every other saved queue's songs are
+                // read on the save lane when they are first needed (SavedSongs, #493).
+                queueBoard = QueueBoard(this, queueBoard.masterQueues, database.readQueue(playingId, lane = { read -> QueueBoard.readOnLane(read) }).toMutableList(), maxQueues, playingId)
             } else {
                 queueBoard = QueueBoard(this, queueBoard.masterQueues, maxQueues = maxQueues)
             }
-            Log.d(TAG, "Queue with $maxQueues queue limit. Persist queue = $persistQueue. Queues loaded = ${queueBoard.masterQueues.size}")
+            Log.d(TAG, "Queue with $maxQueues queue limit. Persist queue = $persistQueue. Queues loaded = ${queueBoard.masterQueues.size}, " +
+                    "their songs read for ${queueBoard.masterQueues.count { it.songsRead }}")
             // A Discover pick's queue keeps to songs never heard after a restart: its id was kept,
             // and the songs known are read again the first time it asks for more.
             neverHeardQueues.restore(
@@ -4167,8 +4172,9 @@ class MusicService : MediaLibraryService(),
         val playing = data[playingQueueAt(data.map { it.id }, queueBoard.getCurrentQueue()?.id)]
         // Only when the player is holding this queue on its current song. A run that never loaded
         // it has an empty player at 0, and writing that sent the next resume back to the start.
+        // Its song at its place, as it stands: a queue whose songs were never read was never in the player (SavedSongs).
         playing.lastSongPos = ResumePoint.onStop(
-            playerSongId, playing.queue.getOrNull(playing.queuePos)?.id, currentPosition, playing.lastSongPos
+            playerSongId, playing.songAtPlaceIfRead()?.id, currentPosition, playing.lastSongPos
         )
         notePlayingQueue(playing.id)
         database.updateAllQueues(data)

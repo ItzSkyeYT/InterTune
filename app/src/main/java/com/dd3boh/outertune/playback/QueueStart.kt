@@ -100,6 +100,13 @@ internal class QueueStart(private val service: Target) {
         /** Returns once there is a queue board to add to. */
         suspend fun boardReady()
 
+        /**
+         * Returns once the songs of the board's queue of [title], when there is one, are read
+         * (QueueBoard.songsReady): a saved queue's songs are read when first needed (SavedSongs), and
+         * addQueue, adding to them, would otherwise read them on the main thread.
+         */
+        suspend fun songsReady(title: String) {}
+
         /** QueueBoard.addQueue. */
         fun addQueue(
             title: String,
@@ -258,6 +265,12 @@ internal class QueueStart(private val service: Target) {
             // point for a queue, this song was loaded where the other had stopped: 1:35 into a
             // song tapped a moment ago, or past its end, where it ended as it started.
             if (title == null) service.dropQueue(PRELOAD_TITLE)
+            // A queue of this title that is added to, not replaced, has its songs read first. Both
+            // checks again after the wait, as after every wait here.
+            if (!replace) {
+                service.songsReady(queueTitle ?: PRELOAD_TITLE)
+                if (service.destroyed || number != lastStart) return false
+            }
             q = service.addQueue(
                 queueTitle ?: PRELOAD_TITLE,
                 listOf(preloadItem),
@@ -297,8 +310,8 @@ internal class QueueStart(private val service: Target) {
             own ?: throw e
         }
         // The same after the network wait. Nothing below suspends but the filling of a radio of
-        // one, which checks both again, and onDestroy runs on the same main thread, so it cannot
-        // slip in between.
+        // one and the read of a saved queue's songs before they are added to, which check both
+        // again, and onDestroy runs on the same main thread, so it cannot slip in between.
         if (service.destroyed) return false
         // Nor can another tap. One made during the wait has the player now, or will have it when
         // its own answer comes, and this answer is dropped whole: it is not loaded, and it leaves
@@ -332,6 +345,12 @@ internal class QueueStart(private val service: Target) {
 
         Log.d(TAG, "playQueue: Queue initial status item count: ${initialStatus.items.size}")
         if (!initialStatus.items.isEmpty()) {
+            // A saved queue of this title that the list is added to, not put in place of, has its
+            // songs read first (SavedSongs): addQueue compares the list with them, or adds to them.
+            if (!(replace || preloadItem != null)) {
+                service.songsReady(queueTitle ?: service.untitled)
+                if (service.destroyed || number != lastStart) return false
+            }
             val (items, start) = initialStatus.withPreload(preloadItem)
             // The artists of the song this queue starts from count as chosen in it (AiFilter.forQueue).
             items.getOrNull(start)?.let { song -> AiFilter.startedFrom(song.artists.map { it.id }) }

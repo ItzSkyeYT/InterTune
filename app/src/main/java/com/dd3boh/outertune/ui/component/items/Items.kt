@@ -499,13 +499,14 @@ fun QueueListItem(
     number: Int? = null,
 ) = ListItem(
     title = (if (number != null) "$number. " else "") + (queue.title ?: "Queue"),
+    // As saved, for a queue whose songs are not read yet: nothing here reads them (SavedSongs).
     subtitle = joinByBullet(
         pluralStringResource(
             R.plurals.n_song,
-            queue.getCurrentQueueShuffled().size,
-            queue.getCurrentQueueShuffled().size
+            queue.shownSize(),
+            queue.shownSize()
         ),
-        makeTimeString(queue.getDuration() * 1000L)
+        makeTimeString(queue.shownDuration() * 1000L)
     ),
     thumbnailContent = {
         Icon(
