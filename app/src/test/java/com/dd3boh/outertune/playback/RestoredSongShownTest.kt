@@ -156,7 +156,7 @@ class RestoredSongShownTest {
         val init = service.substringAfter("suspend fun initQueue(onlyIfNeeded: Boolean = false) {").substringBefore("\n    }\n")
         val waited = init.indexOf("queueSaveUnderWay?.takeIf { it.isActive }")
         assertTrue("initQueue no longer waits for the last service's save", waited >= 0)
-        assertTrue("initQueue reads the saved queues before that save has landed", waited < init.indexOf("database.readQueue()"))
+        assertTrue("initQueue reads the saved queues before that save has landed", waited < init.indexOf("database.readQueue("))
         assertTrue("the wait has no bound", "withTimeoutOrNull(LAST_QUEUE_SAVE_WAIT_MS) { save.join() }" in init)
         val deInit = service.substringAfter("fun deInitQueue(waitForSave: Boolean = true) {").substringBefore("\n    }\n")
         assertTrue("onDestroy's save is not noted for the next service", "queueSaveUnderWay = save" in deInit)

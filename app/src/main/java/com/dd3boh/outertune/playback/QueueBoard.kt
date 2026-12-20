@@ -8,6 +8,7 @@
 
 package com.dd3boh.outertune.playback
 
+import android.os.Looper
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -26,17 +27,22 @@ import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.extensions.toMediaItem
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
+import com.dd3boh.outertune.models.SavedSongs
 import com.dd3boh.outertune.utils.ActivityLog
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.PriorityBlockingQueue
@@ -517,7 +523,9 @@ class QueueBoard(
             val deleted = masterQueues.indexOf(match)
             masterQueues.remove(match)
             masterIndex = masterIndexAfterDelete(deleted, masterIndex, masterQueues.size)
-            // The queue playing may have been this one: the queue current now is noted instead.
+            // The queue playing may have been this one: the queue current now is noted instead. Its songs are
+            // not read here: a caller about to load it reads them first (the list's Delete, an emptied queue), and
+            // the others put another queue in its place at once (a new queue on a full board, a start).
             notePlaying()
 
             // In line with the saves (see saveDispatcher): a save of this queue asked for before
@@ -901,6 +909,60 @@ class QueueBoard(
     fun setCurrQueueWithoutLoading(item: MultiQueueObject) = bubbleUp(item)
 
     /**
+     * [q]'s songs read now when they are not yet (SavedSongs), on the save lane and off the main
+     * thread, for a caller that knows they come next: a queue tapped in the list of queues, one
+     * picked in Add to queue, a start of that title (QueueStart). Without it the first look at them
+     * reads them there and then, on the main thread. A read that fails is logged and left for that
+     * first look to try again.
+     */
+    suspend fun songsReady(q: MultiQueueObject?) {
+        val songs = q?.queue as? SavedSongs ?: return
+        if (songs.isRead) return
+        try {
+            withContext(saveDispatcher + onLane.asContextElement(true)) { songs.readNow() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the songs of queue ${q?.title} ahead", e)
+        }
+    }
+
+    /** [songsReady] for the queue of [title] and its own queue of songs added ("$title +"), which addQueue adds to. */
+    suspend fun songsReady(title: String) {
+        songsReady(masterQueues.firstOrNull { it.title == title })
+        songsReady(masterQueues.firstOrNull { it.title == "$title +\u200B" })
+    }
+
+    /**
+     * The queue that is current once [item] is deleted (deleteQueue): the one current now, or when
+     * [item] is that one, the one that takes its place. For its songs to be read before the delete.
+     */
+    fun queueAfterDeleting(item: MultiQueueObject): MultiQueueObject? {
+        val deleted = masterQueues.indexOfFirst { it.title == item.title }
+        if (deleted < 0) return getCurrentQueue()
+        val after = masterQueues.filterIndexed { i, _ -> i != deleted }
+        return after.getOrNull(masterIndexAfterDelete(deleted, masterIndex, after.size))
+    }
+
+    /**
+     * The current queue loaded into the player as setCurrQueue() loads it, once its songs are read:
+     * at once when they are, and otherwise after they are read off the main thread, on [scope], unless
+     * another queue was made current meanwhile. Only for a player that holds nothing meanwhile: a
+     * queue emptied by hand, deleted with its last song (the queue sheet's dropIfEmptied).
+     */
+    fun setCurrQueueWhenRead(scope: CoroutineScope) {
+        val next = getCurrentQueue()
+        if (next == null || next.songsRead) {
+            setCurrQueue()
+            return
+        }
+        scope.launch(Dispatchers.Main.immediate) {
+            songsReady(next)
+            if (getCurrentQueue() === next) setCurrQueue()
+        }
+    }
+
+    /**
      * Update the current position index of the current queue
      *
      * @param index
@@ -931,7 +993,7 @@ class QueueBoard(
     val queueSongMap = PriorityBlockingQueue<PriorityJob>()
     var jobActive = Mutex()
     // One save at a time, in the order they were asked for: see saveDispatcher.
-    val coroutineScope = CoroutineScope(saveDispatcher + saveFailed)
+    val coroutineScope = CoroutineScope(saveDispatcher + saveFailed + onLane.asContextElement(true))
 
     /**
      * Execute the most recent save request, with a 5 second delay from function call
@@ -985,6 +1047,9 @@ class QueueBoard(
     }
 
     private fun saveQueueSongs(mq: MultiQueueObject) {
+        // A saved queue whose songs were never read has none to write: its rows are its songs
+        // (SavedSongs). Its row alone, or the save would read every song to write it back as it is.
+        if (!mq.songsRead) return saveQueue(mq)
         if (player.persistentQueue) {
             // The songs are copied here, on the player's thread: the save walks the list on IO, and
             // the live list shrinking under it crashed with an index past its end (24 Sep). Only
@@ -1093,6 +1158,26 @@ class QueueBoard(
          * still be running.
          */
         private val saveDispatcher = Dispatchers.IO.limitedParallelism(1)
+
+        /** True on a thread while it runs a job of the save lane: see [readOnLane]. */
+        private val onLane = ThreadLocal<Boolean>()
+
+        /**
+         * [read], the read of a saved queue's songs (SavedSongs, through QueueDao.readQueue), on the
+         * save lane, the caller waiting for it: after every save already asked for, so that a queue a
+         * board built again (Max queues, a scan) reads is the one the old board's last save wrote, and
+         * one read at a time, so that a second read of the same queue finds it done. Asked on the lane
+         * itself, as a save or a read ahead does, it runs at once: waiting for the lane there would wait
+         * for ever. Asked on the main thread it is said in the log, since that is a path [songsReady] does
+         * not cover yet.
+         */
+        fun readOnLane(read: () -> Unit) {
+            if (onLane.get() == true) return read()
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                Log.w("QueueBoard", "A saved queue's songs read on the main thread", Throwable("asked here"))
+            }
+            runBlocking(saveDispatcher + onLane.asContextElement(true)) { read() }
+        }
 
         /**
          * A save or delete that fails (a full phone fails them all) is logged: on a scope with no

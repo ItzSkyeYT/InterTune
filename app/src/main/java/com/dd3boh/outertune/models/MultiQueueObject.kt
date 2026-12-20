@@ -35,6 +35,47 @@ data class MultiQueueObject(
 ) {
 
     /**
+     * The data class's own equals, field for field, but for one thing: songs not read yet
+     * (SavedSongs) are the same only as themselves, and are never read to be compared. The list of
+     * queues is compared that way at each of its changes (the player's sheet and the queue sheet keep
+     * it as a key), and after a board built again a queue held as a plain list on one side would have
+     * the other side's songs read for it, on the main thread, every saved queue in turn.
+     *
+     * A field added to the class goes in here and in [hashCode] too (SavedSongsTest counts them).
+     */
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MultiQueueObject) return false
+        return id == other.id && title == other.title && sameSongs(queue, other.queue) && shuffled == other.shuffled &&
+            queuePos == other.queuePos && lastSongPos == other.lastSongPos && index == other.index &&
+            playlistId == other.playlistId && origin == other.origin && originSlot == other.originSlot &&
+            learn == other.learn && runId == other.runId
+    }
+
+    /** The data class's own, every field; songs not read yet stand for themselves alone (SavedSongs.hashCode). */
+    override fun hashCode(): Int {
+        var h = id.hashCode()
+        h = 31 * h + title.hashCode()
+        h = 31 * h + queue.hashCode()
+        h = 31 * h + shuffled.hashCode()
+        h = 31 * h + queuePos
+        h = 31 * h + lastSongPos.hashCode()
+        h = 31 * h + index
+        h = 31 * h + (playlistId?.hashCode() ?: 0)
+        h = 31 * h + origin
+        h = 31 * h + originSlot
+        h = 31 * h + learn.hashCode()
+        h = 31 * h + runId.hashCode()
+        return h
+    }
+
+    private fun sameSongs(a: MutableList<MediaMetadata>, b: MutableList<MediaMetadata>): Boolean {
+        if (a === b) return true
+        if ((a is SavedSongs && !a.isRead) || (b is SavedSongs && !b.isRead)) return false
+        return a == b
+    }
+
+    /**
      * A queue made by hand says where it began, and starts a run of its own. Add to queue, then
      * Create queue or a queue from the list, builds the queue with QueueBoard.addQueue and loads it
      * into the player without going through playQueue, so it used to keep origin 0 and every
@@ -92,10 +133,31 @@ data class MultiQueueObject(
      * a song. Through getCurrentSong it used to repair the queue's place in passing, which in that
      * moment switched the shuffle off and moved the queue to its start, and a list shrinking under
      * the read threw, which failed that song's load.
+     *
+     * Null as well for a saved queue whose songs have not been read (SavedSongs), and they are not
+     * read for it: the player has never held that queue, and its callers then go by the song's own
+     * row, as for a song not in the queue. A read on the loader's thread would hold it on the database.
      */
     fun findSong(mediaId: String): MediaMetadata? = runCatching {
-        queue.getOrNull(queuePos)?.takeIf { it.id == mediaId } ?: queue.fastFirstOrNull { it.id == mediaId }
+        val songs = songsIfRead() ?: return@runCatching null
+        songs.getOrNull(queuePos)?.takeIf { it.id == mediaId } ?: songs.fastFirstOrNull { it.id == mediaId }
     }.getOrNull()
+
+    /**
+     * Whether this queue's songs are in memory: false for a saved queue whose songs have not been
+     * read yet (SavedSongs). They are read the first time anything asks for them.
+     */
+    val songsRead: Boolean get() = queue.let { it !is SavedSongs || it.isRead }
+
+    /** The songs as they are in memory; null for a saved queue whose songs have not been read. Reads nothing. */
+    private fun songsIfRead(): List<MediaMetadata>? = queue.let { if (it is SavedSongs) it.readOrNull() else it }
+
+    /**
+     * The song at [queuePos] in the stored order, as the queue stands: a place out of range is not
+     * repaired, and gives null. Null too for a saved queue whose songs have not been read, which the
+     * player has never held. Reads nothing.
+     */
+    fun songAtPlaceIfRead(): MediaMetadata? = songsIfRead()?.getOrNull(queuePos)
 
     /**
      * Returns the index of current queue position considering shuffle state
@@ -155,6 +217,17 @@ data class MultiQueueObject(
      * Get the length of the queue
      */
     fun getSize() = queue.size
+
+    /**
+     * The number of songs as the list of queues shows it: for a saved queue whose songs have not
+     * been read (SavedSongs), the count saved, without reading them. What decides goes by [getSize],
+     * which reads them: the count saved can be more than the songs left, when a song deleted from the
+     * library took its queue rows with it.
+     */
+    fun shownSize(): Int = queue.let { if (it is SavedSongs && !it.isRead) it.savedSize else it.size }
+
+    /** [getDuration] as the list of queues shows it, without reading the songs: as [shownSize]. */
+    fun shownDuration(): Int = queue.let { if (it is SavedSongs && !it.isRead) it.savedDuration else getDuration() }
 
     /**
      * This queue with its own copy of the song list, for a save that runs on another thread while

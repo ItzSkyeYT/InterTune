@@ -31,6 +31,7 @@ import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.ui.component.items.ListItem
 import com.dd3boh.outertune.ui.component.items.QueueListItem
 import com.dd3boh.outertune.utils.Toaster
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 
@@ -71,6 +72,8 @@ fun AddToQueueDialog(
     var showCreateQueueDialog by rememberSaveable {
         mutableStateOf(false)
     }
+    // A queue picked whose songs are being read (below): the picks after it wait for nothing.
+    var adding by remember { mutableStateOf(false) }
 
 
     LaunchedEffect(Unit) {
@@ -103,9 +106,22 @@ fun AddToQueueDialog(
             QueueListItem(
                 queue = queue,
                 number = queues.size - i,
-                modifier = Modifier.clickable {
-                    onAdd(queue.title)
-                    onDismiss()
+                modifier = Modifier.clickable(enabled = !adding) {
+                    // A saved queue whose songs are not read yet (SavedSongs) has them read first, off
+                    // the main thread, for the songs to go in with them: then added, as before. At once,
+                    // on this turn, when there is nothing to read.
+                    val board = playerConnection?.service?.queueBoard
+                    if (board == null) {
+                        onAdd(queue.title)
+                        onDismiss()
+                    } else {
+                        adding = true
+                        playerConnection.scope.launch(Dispatchers.Main.immediate) {
+                            board.songsReady(queue.title)
+                            onAdd(queue.title)
+                            onDismiss()
+                        }
+                    }
                 }
             )
         }

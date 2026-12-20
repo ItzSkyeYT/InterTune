@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.playback
 
+import com.dd3boh.outertune.db.daos.QueueCount
 import com.dd3boh.outertune.db.daos.QueueDao
 import com.dd3boh.outertune.db.daos.playingQueueAt
 import com.dd3boh.outertune.db.entities.QueueEntity
@@ -47,6 +48,9 @@ class QueueResumeTest {
         val songs = HashMap<Long, List<QueueSong>>()
         override fun getAllQueues(): Flow<List<QueueEntity>> = flowOf(rows.values.sortedBy { it.index })
         override fun getQueueSongs(queueId: Long): Flow<List<QueueSong>> = flowOf(songs[queueId].orEmpty())
+        override suspend fun queueCounts(): List<QueueCount> =
+            songs.filterValues { it.isNotEmpty() }.map { (id, list) -> QueueCount(id, list.size, list.sumOf { it.song.song.duration.toLong() }) }
+        override fun queueSongsNow(queueId: Long): List<QueueSong> = songs[queueId].orEmpty()
         override fun insert(queue: QueueEntity) { rows[queue.id] = queue }
         override fun insert(queueSong: QueueSongMap) = error("not used here")
         override fun update(queue: QueueEntity) { if (queue.id in rows) rows[queue.id] = queue }
@@ -153,7 +157,7 @@ class QueueResumeTest {
         val initQueue = body(service, "initQueue")
         val noted = "val playingId = queueBoard.getCurrentQueue()?.id ?: dataStore[PlayingQueueKey]"
         assertTrue("initQueue takes the board's own queue first, then the noted one", noted in initQueue)
-        val built = initQueue.indexOf("QueueBoard(this, queueBoard.masterQueues, database.readQueue().toMutableList(), maxQueues, playingId)")
+        val built = initQueue.indexOf("QueueBoard(this, queueBoard.masterQueues, database.readQueue(playingId, lane = { read -> QueueBoard.readOnLane(read) }).toMutableList(), maxQueues, playingId)")
         assertTrue("the saved queues are built on it", built > initQueue.indexOf(noted))
     }
 

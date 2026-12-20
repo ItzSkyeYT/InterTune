@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.db.daos
 
+import android.util.Log
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -12,6 +13,7 @@ import com.dd3boh.outertune.db.entities.QueueSong
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.db.entities.QueueSongMap
 import com.dd3boh.outertune.models.MultiQueueObject
+import com.dd3boh.outertune.models.SavedSongs
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.models.MediaMetadata
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +29,53 @@ import kotlinx.coroutines.flow.first
 internal fun closeShuffleGaps(songs: MutableList<MediaMetadata>): MutableList<MediaMetadata> {
     songs.sortedBy { it.shuffleIndex }.forEachIndexed { i, song -> song.shuffleIndex = i }
     return songs
+}
+
+/**
+ * A saved queue's rows as the board holds its songs: in their stored order, each with its shuffle
+ * number, the numbers closed up (closeShuffleGaps). Every read of a queue's songs comes through here.
+ */
+internal fun queueSongs(rows: List<QueueSong>): MutableList<MediaMetadata> =
+    closeShuffleGaps(rows.mapTo(ArrayList(rows.size)) { row -> row.song.toMediaMetadata().also { it.shuffleIndex = row.shuffledIndex } })
+
+/** [songs] under [row], the queue as it was saved. */
+internal fun savedQueue(row: QueueEntity, songs: MutableList<MediaMetadata>) = MultiQueueObject(
+    id = row.id,
+    title = row.title,
+    queue = songs,
+    shuffled = row.shuffled,
+    queuePos = row.queuePos,
+    origin = row.origin,
+    originSlot = row.originSlot,
+    learn = row.learn,
+    runId = row.runId,
+    lastSongPos = row.lastSongPos,
+    index = row.index,
+    playlistId = row.playlistId
+)
+
+/** How many songs a saved queue holds and how long they last, counted in the database (QueueDao.queueCounts). */
+data class QueueCount(val queueId: Long, val songs: Int, val seconds: Long)
+
+/** QueueDao.queueCounts: the songs of each saved queue counted through the join its read makes (QueueCountSqlTest). */
+const val QUEUE_COUNTS_SQL = "SELECT queue_song_map.queueId AS queueId, COUNT(*) AS songs, COALESCE(SUM(song.duration), 0) AS seconds " +
+    "FROM queue_song_map JOIN song ON queue_song_map.songId = song.id GROUP BY queue_song_map.queueId"
+
+/**
+ * Up to how many songs a saved queue is read whole as the app starts, as the queue playing always is
+ * (QueueDao.readQueue): 19 queues of 100 are 0.6 MB at most. The queue of one ("Radio⁠temp") among
+ * them, whose song the list of queues names it by.
+ */
+internal const val READ_WHOLE_UP_TO = 100
+
+/**
+ * Which of the saved queues [rows], in the list's order, are read whole as the app starts: the queue
+ * playing ([playingId], found as the board finds it, playingQueueAt) and every queue of up to
+ * [READ_WHOLE_UP_TO] songs. The rest have their songs read when they are first needed (SavedSongs).
+ */
+internal fun readWhole(rows: List<QueueEntity>, counts: Map<Long, Int>, playingId: Long?): Set<Long> {
+    val playing = rows.getOrNull(playingQueueAt(rows.map { it.id }, playingId))?.id
+    return rows.filter { it.id == playing || (counts[it.id] ?: 0) <= READ_WHOLE_UP_TO }.mapTo(HashSet()) { it.id }
 }
 
 /**
@@ -60,36 +109,46 @@ interface QueueDao {
     @Query("SELECT song.*, queue_song_map.shuffledIndex from queue_song_map JOIN song ON queue_song_map.songId = song.id WHERE queueId = :queueId ORDER BY `index`")
     fun getQueueSongs(queueId: Long): Flow<List<QueueSong>>
 
-    suspend fun readQueue(): List<MultiQueueObject> {
-        val resultQueues = ArrayList<MultiQueueObject>()
-        val queues = getAllQueues().first()
+    /**
+     * How many songs each saved queue holds and how long they last, as the read of its songs finds
+     * them (getQueueSongs joins the song table, so a row whose song is gone counts for nothing). A
+     * queue with no song is not listed.
+     */
+    @Query(QUEUE_COUNTS_SQL)
+    suspend fun queueCounts(): List<QueueCount>
 
-        queues.forEach { queue ->
-            val shuffledSongs = getQueueSongs(queue.id).first()
-            if (shuffledSongs.isEmpty()) return@forEach
-            resultQueues.add(
-                MultiQueueObject(
-                    id = queue.id,
-                    title = queue.title,
-                    queue = closeShuffleGaps(shuffledSongs.map {
-                        val s = it.song.toMediaMetadata()
-                        s.shuffleIndex = it.shuffledIndex
-                        s
-                    }.toMutableList()),
-                    shuffled = queue.shuffled,
-                    queuePos = queue.queuePos,
-                    origin = queue.origin,
-                    originSlot = queue.originSlot,
-                    learn = queue.learn,
-                    runId = queue.runId,
-                    lastSongPos = queue.lastSongPos,
-                    index = queue.index,
-                    playlistId = queue.playlistId
-                )
-            )
+    /**
+     * [getQueueSongs] as a plain read, for a saved queue's songs read when they are first needed
+     * (SavedSongs): on the queue saves' lane, off the main thread, where a Flow's first value would
+     * first bring Room's triggers up to date under its lock.
+     */
+    @Transaction
+    @Query("SELECT song.*, queue_song_map.shuffledIndex from queue_song_map JOIN song ON queue_song_map.songId = song.id WHERE queueId = :queueId ORDER BY `index`")
+    fun queueSongsNow(queueId: Long): List<QueueSong>
+
+    /**
+     * The saved queues for the board (MusicService.initQueue), in the list's order. Only the queue
+     * playing ([playingId], the queue the board starts on) and the small ones come with their songs
+     * (readWhole); every other one comes with its count and length, and its songs are read the first
+     * time something asks for them (SavedSongs), inside [lane]: where and when that read runs. This
+     * read every queue whole, 19 of them by default, and 19 of 2,000 songs were 12.4 MB at every start
+     * (#493). A queue with no song is left out, as it always was.
+     */
+    suspend fun readQueue(playingId: Long? = null, lane: ((() -> Unit) -> Unit)? = null): List<MultiQueueObject> {
+        val counts = queueCounts().associate { it.queueId to it }
+        val rows = getAllQueues().first().filter { (counts[it.id]?.songs ?: 0) > 0 }
+        val whole = readWhole(rows, counts.mapValues { it.value.songs }, playingId)
+        return rows.mapNotNull { row ->
+            val count = counts.getValue(row.id)
+            val songs = if (row.id in whole) {
+                queueSongs(getQueueSongs(row.id).first()).takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            } else {
+                SavedSongs(count.songs, count.seconds.toInt(), lane) {
+                    queueSongs(queueSongsNow(row.id)).also { Log.d("QueueDao", "Saved queue \"${row.title}\": its ${it.size} songs read") }
+                }
+            }
+            savedQueue(row, songs)
         }
-
-        return resultQueues
     }
 
     /**
@@ -110,24 +169,7 @@ interface QueueDao {
         val shuffledSongs = getQueueSongs(q.id).first()
         if (shuffledSongs.isEmpty()) return null
 
-        val queue = MultiQueueObject(
-            id = q.id,
-            title = q.title,
-            queue = closeShuffleGaps(shuffledSongs.map {
-                val s = it.song.toMediaMetadata()
-                s.shuffleIndex = it.shuffledIndex
-                s
-            }.toMutableList()),
-            shuffled = q.shuffled,
-            queuePos = q.queuePos,
-            origin = q.origin,
-            originSlot = q.originSlot,
-            learn = q.learn,
-            runId = q.runId,
-            lastSongPos = q.lastSongPos,
-            index = q.index,
-            playlistId = q.playlistId
-        )
+        val queue = savedQueue(q, queueSongs(shuffledSongs))
         // The list is the rows in their order, so the song at the queue's place is that row. Asked
         // after getCurrentSong, which first puts a place that names no song back on the first one.
         val current = queue.getCurrentSong()

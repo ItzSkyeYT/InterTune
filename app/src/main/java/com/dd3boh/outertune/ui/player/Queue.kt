@@ -639,7 +639,9 @@ fun BoxScope.QueueContent(
         val emptied = qb.getCurrentQueue()?.takeIf { it.getSize() == 0 } ?: return@drop null
         playerConnection.player.pause()
         val remainingQueues = qb.deleteQueue(emptied)
-        qb.setCurrQueue()
+        // The queue now current, once its songs are read: a saved queue's are read when first needed
+        // (SavedSongs), off the main thread here, the player holding nothing meanwhile.
+        qb.setCurrQueueWhenRead(playerConnection.scope)
         exitDetachHead()
         if (remainingQueues < 1) onTerminate()
         QueueUndo.Dropped(emptied, qb.getCurrentQueue()?.id)
@@ -1264,6 +1266,10 @@ fun BoxScope.QueueContent(
                                     } else {
                                         coroutineScope.launch(Dispatchers.Main) {
                                             isSearching = false
+                                            // Its songs read first, off the main thread, when they
+                                            // are not yet (SavedSongs); a queue gone meanwhile is not played.
+                                            qb.songsReady(mq)
+                                            if (qb.masterQueues.none { it === mq }) return@launch
                                             qb.setCurrQueue(mq, origin = PlayOrigin.QUEUE)
                                             // prepare() first, else it cannot start after playback
                                             // was stopped by an auto-skip on error.
@@ -1298,14 +1304,22 @@ fun BoxScope.QueueContent(
                                     ResizableIconButton(
                                         icon = Icons.Rounded.Close,
                                         onClick = {
-                                            val remainingQueues =
-                                                qb.deleteQueue(mq)
-                                            if (playingQueue == index) {
-                                                qb.setCurrQueue()
-                                            }
-                                            exitDetachHead()
-                                            if (remainingQueues < 1) {
-                                                onTerminate.invoke()
+                                            val wasPlaying = playingQueue == index
+                                            // The queue that takes the place of the one playing has its
+                                            // songs read before the delete, off the main thread
+                                            // (SavedSongs), then the delete and its load go as one, as
+                                            // before: at once when they are read already.
+                                            playerConnection.scope.launch(Dispatchers.Main.immediate) {
+                                                if (wasPlaying) qb.songsReady(qb.queueAfterDeleting(mq))
+                                                val remainingQueues =
+                                                    qb.deleteQueue(mq)
+                                                if (wasPlaying) {
+                                                    qb.setCurrQueue()
+                                                }
+                                                exitDetachHead()
+                                                if (remainingQueues < 1) {
+                                                    onTerminate.invoke()
+                                                }
                                             }
                                         },
                                     )

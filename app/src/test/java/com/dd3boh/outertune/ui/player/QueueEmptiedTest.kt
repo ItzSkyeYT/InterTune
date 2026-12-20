@@ -30,10 +30,11 @@ class QueueEmptiedTest {
     fun `an emptied queue is deleted as the list's Delete deletes one`() {
         assertTrue("only the queue left with nothing", "getSize() == 0" in drop)
         assertTrue("nothing starts by itself", "player.pause()" in drop)
-        for (step in listOf("qb.deleteQueue(", "qb.setCurrQueue()", "exitDetachHead()", "onTerminate()")) {
+        // The next queue loaded once its songs are read (SavedSongs: a saved queue's are read when first needed).
+        for (step in listOf("qb.deleteQueue(", "qb.setCurrQueueWhenRead(", "exitDetachHead()", "onTerminate()")) {
             assertTrue(step, step in drop)
         }
-        assertTrue("the pause comes before the next queue is loaded", drop.indexOf("player.pause()") < drop.indexOf("qb.setCurrQueue()"))
+        assertTrue("the pause comes before the next queue is loaded", drop.indexOf("player.pause()") < drop.indexOf("qb.setCurrQueueWhenRead("))
         // the list's own Delete, which it follows
         val delete = queue.substringAfter("qb.deleteQueue(mq)").substringBefore("Text(").let { "qb.deleteQueue(mq)$it" }
         assertTrue("qb.deleteQueue(mq)" in delete && "qb.setCurrQueue()" in delete && "onTerminate.invoke()" in delete)

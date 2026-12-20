@@ -14,6 +14,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,7 @@ import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.PlayOrigin
+import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.models.MultiQueueObject
 import com.dd3boh.outertune.ui.component.items.QueueListItem
 import com.dd3boh.outertune.ui.dialog.AddToPlaylistDialog
@@ -41,7 +43,6 @@ fun QueueMenu(
         onDismiss()
         return
     }
-    val songs = mq.getCurrentQueueShuffled()
     var learns by remember(mq.id) { mutableStateOf(mq.learn) }
 
     var showChoosePlaylistDialog by rememberSaveable {
@@ -107,13 +108,24 @@ fun QueueMenu(
      * Dialogs
      * ---------------------------
      */
-    if (showChoosePlaylistDialog) {
+    // The queue's songs in play order, for the two dialogs, read as one of them opens: a saved queue's
+    // songs are read when first needed (SavedSongs), off the main thread here, and not just because
+    // the menu was opened. Copied on the main thread, because the queue is a list the player changes
+    // and the writes below walk it on another.
+    val wantsSongs = showChoosePlaylistDialog || showChooseQueueDialog
+    val songs by produceState<List<MediaMetadata>?>(null, mq, wantsSongs) {
+        if (wantsSongs) {
+            playerConnection.service.queueBoard.songsReady(mq)
+            value = mq.getCurrentQueueShuffled().toList()
+        }
+    }
+
+    val queued = songs
+    if (showChoosePlaylistDialog && queued != null) {
         // A queue holds songs that were only ever listed here, a radio's upcoming ones or a
         // search's, and the song table may not have them: a saved queue has them, one that was
         // not (Persistent queue off) or that changed a moment ago does not, and the playlist's
-        // map needs them there (#62). Copied here, on the main thread, because the queue is a
-        // list the player changes and the write below walks it on another.
-        val queued = songs.toList()
+        // map needs them there (#62).
         AddToPlaylistDialog(
             navController = navController,
             songIds = queued.map { it.id },
@@ -127,13 +139,13 @@ fun QueueMenu(
         )
     }
 
-    if (showChooseQueueDialog) {
+    if (showChooseQueueDialog && queued != null) {
         AddToQueueDialog(
-            songs = { songs },
+            songs = { queued },
             onAdd = { queueName ->
                 val q = playerConnection.service.queueBoard.addQueue(
                     queueName,
-                    songs,
+                    queued,
                     forceInsert = true,
                     delta = false,
                     origin = PlayOrigin.QUEUE
