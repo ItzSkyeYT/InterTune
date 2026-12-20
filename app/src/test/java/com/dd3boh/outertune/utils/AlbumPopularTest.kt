@@ -125,6 +125,12 @@ class AlbumPopularTest {
         assertTrue(AlbumPopular.namesArtistsBesideTitle("Episode", listOf("Mira Tolland", "Ode"), files))
         assertFalse(AlbumPopular.namesArtistsBesideTitle("Salt (feat. Ode)", listOf("Mira Tolland", "Ode"), files))
         assertFalse("a song that names nobody", AlbumPopular.namesArtistsBesideTitle("Salt", emptyList(), files))
+        // Files often name two artists in one ("Mira Tolland & Ode"): each of them is looked for.
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Salt (feat. Ode)", listOf("Mira Tolland & Ode"), files))
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Salt (feat. Ode)", listOf("Mira Tolland feat. Ode"), files))
+        assertTrue(AlbumPopular.namesArtistsBesideTitle("Salt", listOf("Mira Tolland & Ode"), files))
+        // A duo on someone else's album keeps its line.
+        assertTrue(AlbumPopular.namesArtistsBesideTitle("The Boxer", listOf("Simon & Garfunkel"), various))
     }
 
     @Test

@@ -79,8 +79,16 @@ object AlbumPopular {
     fun namesArtistsBesideTitle(title: String, songArtists: List<String>, credit: Set<String>): Boolean {
         if (!namesArtists(songArtists, credit)) return false
         val words = key(title)
-        return songArtists.map(::key).any { it.isNotEmpty() && it !in credit && !inWords(words, it) }
+        fun said(name: String) = name in credit || inWords(words, name)
+        return songArtists.map(::key).filter { it.isNotEmpty() }.any { name ->
+            // Two artists in one name, as files often have them ("Mira Tolland & Ode"): each said is enough.
+            val parts = name.split(JOINERS).map { it.trim() }.filter { it.isNotEmpty() }
+            !said(name) && !(parts.size > 1 && parts.all(::said))
+        }
     }
+
+    /** What joins two artists in one name: "&", "and", "x", "feat.", "ft.", "featuring", "with", a comma, ";" or "/". */
+    private val JOINERS = Regex("""\s+(?:&|and|x|feat\.?|ft\.?|featuring|with)\s+|\s*[,;/]\s*""")
 
     /** Whether [name] stands in [text] as words of its own, not inside another word ("Ode" is not in "Episode"). */
     private fun inWords(text: String, name: String): Boolean {
