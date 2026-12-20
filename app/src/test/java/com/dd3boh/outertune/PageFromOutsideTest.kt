@@ -49,7 +49,7 @@ class PageFromOutsideTest {
 
     @Test
     fun `the player and the search overlay are put away the way the downloads tap put them away`() {
-        val putAway = activity.substring(activity.indexOf("fun putAwayForPage()"), activity.indexOf("// The recognition tile and widget"))
+        val putAway = activity.substring(activity.indexOf("fun putAwayForPage()"), activity.indexOf("// The recognition widget"))
         assertTrue("if (playerBottomSheetState.isExpanded) playerBottomSheetState.collapseSoft()" in putAway)
         assertTrue("searchActive = false" in putAway)
         // An open menu, the player's or a song's, would stay over the page.
