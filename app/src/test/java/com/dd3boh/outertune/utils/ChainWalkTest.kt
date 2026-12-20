@@ -99,6 +99,8 @@ class ChainWalkTest {
         YTPlayerUtils.authMode = PlaybackAuthMode.WHEN_REFUSED
         // The chain as it was without VISIONOS's other identities, which the tests that are about them put in.
         YTPlayerUtils.identitiesInChain = false
+        // The web client's video stream as the debug build has it, which the tests run as: on.
+        YTPlayerUtils.videoStreamInChain = Unreleased.WEB_VIDEO_STREAM
         YTPlayerUtils.askWebClientFirst = false
         YTPlayerUtils.forgetWhatTheTrialLearned()
         YTPlayerUtils.streamMemory = Memory()
@@ -127,6 +129,7 @@ class ChainWalkTest {
         YouTube.visitorData = null
         YTPlayerUtils.authMode = PlaybackAuthMode.WHEN_REFUSED
         YTPlayerUtils.identitiesInChain = Unreleased.VISIONOS_IDENTITIES
+        YTPlayerUtils.videoStreamInChain = Unreleased.WEB_VIDEO_STREAM
         YTPlayerUtils.askWebClientFirst = false
         YTPlayerUtils.forgetWhatTheTrialLearned()
         YTPlayerUtils.streamMemory = Memory()
@@ -295,6 +298,12 @@ class ChainWalkTest {
             headOf?.let { return it(url) }
             return if (client in heads) heads[client] else 200
         }
+
+        /** The length each address's HEAD gives, by the address: none unless a test says. Only the web client's video stream's is read. */
+        var lengthOf: (String) -> Long? = { null }
+
+        override suspend fun headAndLength(url: String, patient: Boolean): YTPlayerUtils.Head? =
+            head(url, patient)?.let { YTPlayerUtils.Head(it, lengthOf(url)) }
 
         /** A read from far in gets what the check got, unless a test says otherwise. */
         var readsPast: ((String) -> Int?)? = null
@@ -3518,5 +3527,214 @@ class ChainWalkTest {
         assertTrue(data.streamUrl.startsWith("sabr://"))
         assertEquals("en-US.4", script.sabrAsked.single().data.format.audioTrack?.id)
         assertEquals("en-US.4", data.format.audioTrack?.id)
+    }
+
+    // ---- the web client's video stream, itag 18 (Unreleased.WEB_VIDEO_STREAM, 8 Dec 2026) ----
+
+    /** The video stream's address as the web client's answer issues it, on a host of its own so that [Script.head] tells it from the audio's. */
+    private val videoIssued = "https://web-remix-video.googlevideo.com/videoplayback?itag=18&n=VIDEO-ISSUED"
+
+    /** What it comes to once [solving] has answered, as it is asked for and played: a cpn and no po token. */
+    private val videoAsked = "https://web-remix-video.googlevideo.com/videoplayback?itag=18&n=SOLVED&sig=UNSCRAMBLED&cpn=${Script.CPN}"
+
+    /** Its length, which only its HEAD says: the official video's of OUTPUT-3. */
+    private val videoLength = 17_493_467L
+
+    /** [answer] with the video stream in its formats: ciphered as a web client's audio is, or at [url] as it stands. */
+    private fun withVideo(answer: PlayerResponse, url: String? = null) = answer.copy(
+        streamingData = answer.streamingData?.copy(
+            formats = listOf(
+                PlayerResponse.StreamingData.Format(
+                    itag = 18, url = url, mimeType = "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"",
+                    bitrate = 389_363, width = 640, height = 360, contentLength = null, quality = "medium", fps = 25,
+                    qualityLabel = "360p", averageBitrate = null, audioQuality = "AUDIO_QUALITY_LOW", approxDurationMs = "359491",
+                    audioSampleRate = 44_100, audioChannels = 2, loudnessDb = null, lastModified = null,
+                    signatureCipher = if (url == null) "s=VIDEO-SCRAMBLED&sp=sig&url=" + URLEncoder.encode(videoIssued, "UTF-8") else null,
+                ),
+            ),
+        ),
+    )
+
+    /**
+     * 8 Dec 2026 on the Dell's emulator: VISIONOS's and IOS's addresses refused, the main client
+     * the bot check, the web client OK and its audio address answering [audio] with every token,
+     * its video stream [video].
+     */
+    private fun webAudioRefused(audio: Int? = 403, video: Int? = 200) = Script(
+        says = mapOf(
+            "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200")),
+            "ANDROID_VR" to listOf(refused(bot)),
+            "ANDROID_VR as a new visitor" to listOf(refused(bot, carrying = newVisitor)),
+            "IOS" to listOf(playable("IOS", loudness = 5.0, seconds = "200")),
+            "WEB_REMIX" to listOf(withVideo(ciphered())),
+        ),
+        heads = mapOf("VISIONOS" to 403, "IOS" to 403, "web-remix" to audio, "web-remix-video" to video),
+        playerScript = playerScript,
+        solver = solving,
+        canSolve = true,
+    ).apply { lengthOf = { url -> videoLength.takeIf { "web-remix-video" in url } } }
+
+    @Test
+    fun `the web client's audio refused with every token, the song plays from its video stream, its length from the HEAD`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = webAudioRefused()
+        val data = walk(script).getOrThrow()
+
+        assertEquals(
+            listOf("VISIONOS", "ANDROID_VR", "IOS", "ANDROID_VR as a new visitor", "VISIONOS", "ANDROID_VR", "WEB_REMIX"),
+            script.askedOf,
+        )
+        assertEquals("its signature and n in the audio's round of the solver", listOf(listOf("SCRAMBLED", "VIDEO-SCRAMBLED") to listOf("ISSUED", "VIDEO-ISSUED")), script.solved)
+        // Every token once, at once: with a video stream to fall back on, the audio is not waited for 6 s first (his
+        // pick of 20 Dec 2026, since YouTube's change of 18 Dec refuses it then just the same).
+        assertEquals(
+            "asked once the audio was refused with every token, with a cpn and no token",
+            listOf(asked(Script.VIDEO_TOKEN), asked(Script.SESSION_TOKEN), asked(null), videoAsked),
+            script.checked.takeLast(4),
+        )
+        assertEquals("no pause before the video stream", emptyList<Long>(), script.paused)
+        assertEquals(videoAsked, data.streamUrl)
+        assertEquals(18, data.format.itag)
+        assertEquals("the format names none, the HEAD gave it", videoLength, data.format.contentLength)
+        assertTrue(data.validated)
+        assertEquals("WEB_REMIX", data.client)
+        assertEquals(
+            "VISIONOS OK, HEAD 403, ANDROID_VR LOGIN_REQUIRED, WEB_REMIX OK, HEAD 403 with no token, its video stream (itag 18) HEAD 200",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        // At its end since #420, and at its start.
+        assertEquals("each refused try was read at its end and at its start", List(3) { listOf(3_000_000L - 16, 0L) }.flatten(), script.readFrom)
+        // It served, so it is first for the next song, as when its audio serves.
+        assertEquals("WEB_REMIX", YTPlayerUtils.streamMemory.worked)
+    }
+
+    @Test
+    fun `the web client's audio served, its video stream is never asked`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = webAudioRefused(audio = 200)
+        val data = walk(script).getOrThrow()
+
+        assertEquals(251, data.format.itag)
+        assertEquals(asked(Script.VIDEO_TOKEN), data.streamUrl)
+        assertTrue("nothing of the video stream fetched: ${script.checked}", script.checked.none { "web-remix-video" in it })
+        assertTrue(YTPlayerUtils.lastStreamTrail.orEmpty().endsWith("WEB_REMIX OK, HEAD 200 with the video's token"))
+    }
+
+    @Test
+    fun `the video stream refused too, the song fails as it did, and the trail says what both got`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val failure = walk(webAudioRefused(video = 403)).exceptionOrNull()
+
+        assertEquals("YouTube refused the stream (HTTP 403)", failure?.message)
+        assertEquals(
+            "VISIONOS OK, HEAD 403, ANDROID_VR LOGIN_REQUIRED, WEB_REMIX OK, HEAD 403 with no token, its video stream (itag 18) HEAD 403, IOS OK, HEAD 403",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertTrue("remembered as refused, like any client of the chain", "WEB_REMIX" in YTPlayerUtils.streamMemory.refusedAt)
+    }
+
+    @Test
+    fun `never the video stream of an app client, whose answer has one too`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = Script(
+            says = mapOf(
+                "VISIONOS" to listOf(withVideo(playable("VISIONOS", loudness = 5.0, seconds = "200"), url = "https://VISIONOS-video.example/videoplayback?itag=18")),
+                "ANDROID_VR" to listOf(refused(bot)),
+                "ANDROID_VR as a new visitor" to listOf(refused(bot, carrying = newVisitor)),
+                "IOS" to listOf(withVideo(playable("IOS", loudness = 5.0, seconds = "200"), url = "https://IOS-video.example/videoplayback?itag=18")),
+            ),
+            heads = mapOf("VISIONOS" to 403, "IOS" to 403),
+        )
+        val failure = walk(script).exceptionOrNull()
+
+        assertEquals("YouTube refused the stream (HTTP 403)", failure?.message)
+        assertTrue("no video stream fetched: ${script.checked}", script.checked.none { "itag=18" in it })
+    }
+
+    @Test
+    fun `never the video stream of the experiment's client`() {
+        experimentOn()
+        val script = Script(
+            says = mapOf("WEB_REMIX" to listOf(withVideo(ciphered())), "VISIONOS" to listOf(playable("VISIONOS", loudness = 5.0, seconds = "200"))),
+            heads = mapOf("web-remix" to 403, "web-remix-video" to 200),
+            playerScript = playerScript,
+            solver = solving,
+        )
+        val data = walk(script).getOrThrow()
+
+        assertTrue(data.streamUrl.startsWith("https://VISIONOS.example/"))
+        assertEquals("not even solved", listOf(listOf("SCRAMBLED") to listOf("ISSUED")), script.solved)
+        assertTrue(script.checked.none { "web-remix-video" in it })
+    }
+
+    @Test
+    fun `with the flag off the walk is the one of before, the video stream neither solved nor asked`() {
+        YTPlayerUtils.videoStreamInChain = false
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = webAudioRefused()
+        val failure = walk(script).exceptionOrNull()
+
+        assertEquals("YouTube refused the stream (HTTP 403)", failure?.message)
+        assertEquals(
+            "VISIONOS OK, HEAD 403, ANDROID_VR LOGIN_REQUIRED, WEB_REMIX OK, HEAD 403 with no token, after 6 s, IOS OK, HEAD 403",
+            YTPlayerUtils.lastStreamTrail,
+        )
+        assertEquals(listOf(listOf("SCRAMBLED") to listOf("ISSUED")), script.solved)
+        assertTrue(script.checked.none { "web-remix-video" in it })
+    }
+
+    @Test
+    fun `a download's walk never takes the video stream, which it would save`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = webAudioRefused()
+        val failure = runBlocking {
+            YTPlayerUtils.playerResponseForPlayback("TESTVIDEO01", null, AudioQuality.HIGH, connectivity, script, forDownload = true)
+        }.exceptionOrNull()
+
+        assertEquals("YouTube refused the stream (HTTP 403)", failure?.message)
+        assertEquals(listOf(listOf("SCRAMBLED") to listOf("ISSUED")), script.solved)
+        assertTrue(script.checked.none { "web-remix-video" in it })
+    }
+
+    @Test
+    fun `a receiver's walk never takes the video stream either`() {
+        remembering("VISIONOS", "ANDROID_VR")
+        val script = webAudioRefused()
+        val failure = runBlocking(YTPlayerUtils.RouteWish("TESTVIDEO01", emptySet(), null, audioOnly = true)) {
+            YTPlayerUtils.playerResponseForPlayback("TESTVIDEO01", null, AudioQuality.HIGH, connectivity, script)
+        }.exceptionOrNull()
+
+        assertEquals("YouTube refused the stream (HTTP 403)", failure?.message)
+        assertTrue(script.checked.none { "web-remix-video" in it })
+    }
+
+    @Test
+    fun `mid-song, the video stream the player has bytes of is asked first, and the audio when it is refused`() {
+        fun walkWanting(script: Script) = runBlocking(YTPlayerUtils.RouteWish("TESTVIDEO01", emptySet(), 18 to videoLength)) {
+            YTPlayerUtils.playerResponseForPlayback("TESTVIDEO01", null, AudioQuality.HIGH, connectivity, script)
+        }.getOrThrow()
+
+        // Its audio would serve: the rest of the song comes from the stream the player is reading all the same.
+        remembering("WEB_REMIX", "VISIONOS", "ANDROID_VR")
+        val served = webAudioRefused(audio = 200)
+        val data = walkWanting(served)
+        assertEquals(listOf("WEB_REMIX"), served.askedOf)
+        assertEquals("no audio check, no wait", listOf(videoAsked), served.checked)
+        assertEquals(emptyList<Long>(), served.paused)
+        assertEquals(18, data.format.itag)
+        assertEquals(videoLength, data.format.contentLength)
+        assertEquals("WEB_REMIX OK, its video stream (itag 18) HEAD 200, the stream the player has bytes of", YTPlayerUtils.lastStreamTrail)
+
+        // Refused, the song goes on with its audio, as it would with any other client.
+        YTPlayerUtils.forgetWhatTheTrialLearned()
+        remembering("WEB_REMIX", "VISIONOS", "ANDROID_VR")
+        val refusedFirst = webAudioRefused(audio = 200, video = 403)
+        val audio = walkWanting(refusedFirst)
+        assertEquals(listOf(videoAsked, asked(Script.VIDEO_TOKEN)), refusedFirst.checked)
+        assertEquals(251, audio.format.itag)
+        assertEquals(
+            "WEB_REMIX OK, HEAD 200 with the video's token, its video stream (itag 18) HEAD 403, the stream the player has bytes of",
+            YTPlayerUtils.lastStreamTrail,
+        )
     }
 }

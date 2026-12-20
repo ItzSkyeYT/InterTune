@@ -26,6 +26,8 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.dd3boh.outertune.constants.ShareAudioFocusKey
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.extensions.withoutVideo
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.seekableMp3Extractors
 import com.dd3boh.outertune.recap.RecapSoundPlan.Step
@@ -355,6 +357,8 @@ class RecapPlayer(
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 30_000, 500, 1_000).build())
         .build()
         .also { p ->
+            // A song found on the web client's video stream is heard and its video never decoded, as in the player (MusicService).
+            if (Unreleased.WEB_VIDEO_STREAM) p.trackSelectionParameters = p.trackSelectionParameters.withoutVideo()
             p.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     if (state == Player.STATE_ENDED && p === active) holding[p]?.let { plan.ended(it.first) }
