@@ -259,13 +259,13 @@ class RecognitionService : Service() {
         // the microphone, its answer a notification, as the phone tile's.
         if (roomTile) {
             answered = false
-            watchForTheSong()
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 engine.start(null, continuous = false)
             }
             PhoneAudio.awaitingStart = false
-            // Nothing started (a run that was ending, or the microphone taken back meanwhile): the service goes.
-            if (!engine.running.value) stopSelf()
+            // Nothing started (a run that was ending, or the microphone taken back meanwhile): the service goes,
+            // and no answer an earlier listen left on show is taken for this one's.
+            if (engine.running.value) watchForTheSong() else stopSelf()
         }
         // Not sticky on purpose. If the system kills this, silently reopening the microphone later
         // without the user asking is exactly the behaviour nobody wants from a listening feature.

@@ -110,11 +110,12 @@ class TilesKeepTheAppInFrontTest {
         assertTrue("val roomTile = consent == null && intent?.getBooleanExtra(EXTRA_HEADLESS, false) == true" in start)
         assertTrue("if (consent == null) headless = roomTile" in start)
         val room = between(start, "if (roomTile) {", "// Not sticky on purpose.")
-        assertTrue("watchForTheSong()" in room)
         assertTrue("one listen only", "engine.start(null, continuous = false)" in room)
         assertTrue("the microphone unchecked", "checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)" in room)
         assertTrue("PhoneAudio.awaitingStart = false" in room)
-        assertTrue("a listen that did not start keeps the service", "if (!engine.running.value) stopSelf()" in room)
+        // Watched only once it listens: a listen that did not start neither keeps the service nor gives an old answer.
+        assertTrue("if (engine.running.value) watchForTheSong() else stopSelf()" in room)
+        assertTrue(room.indexOf("engine.start(null, continuous = false)") < room.indexOf("watchForTheSong()"))
         // Started only once Android has put the service in front, with the microphone's type.
         assertTrue(start.indexOf("startForeground(") < start.indexOf("if (roomTile) {"))
         val watch = between(service, "private fun watchForTheSong()", "\n    }\n")
