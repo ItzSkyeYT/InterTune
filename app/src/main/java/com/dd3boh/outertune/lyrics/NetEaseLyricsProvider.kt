@@ -38,12 +38,16 @@ import okhttp3.Request
  * word. Two requests of its web interface, with no account and no key: its search, then a song's lyrics by its id.
  * It is not a published API, so it can change or close at any time.
  *
- * The automatic lookup takes only its words timed one by one, made into TTML like Better Lyrics' (see [NetEase.ttml]).
- * Its lyrics timed by line are left to the sources after it, which had every one of those songs timed already in the
- * measurement, so that it never puts its lines in place of theirs. The lyrics search gets whatever it has.
+ * The automatic lookup takes its words timed one by one at once, made into TTML like Better Lyrics' (see [NetEase.ttml]).
+ * Its lyrics timed by line wait behind the sources after it ([linesHeldBack]), which had every one of those songs timed
+ * already in the measurement, so that it never puts its lines in place of theirs; they are taken only when none of
+ * them has timed lyrics, over plain words (19 Dec 2026: Better Lyrics' plain lines were shown for PATRÃO NO COMANDO by
+ * SCHWVFTY while NetEase had it timed). The lyrics search gets whatever it has.
  */
 object NetEaseLyricsProvider : LyricsProvider {
     override val name = "NetEase Cloud Music"
+
+    override val linesHeldBack = true
 
     override fun isEnabled(context: Context): Boolean = context.dataStore[EnableNetEaseKey] ?: true
 
@@ -84,7 +88,7 @@ object NetEaseLyricsProvider : LyricsProvider {
     /**
      * NetEase's search for the title and the first artist, its songs that are this one by [LyricsMatch.ranked] within
      * three seconds, those naming no one else first ([NetEase.closest]), and the first of the two closest that has
-     * the words timed one by one. No second search by the title alone: on the 200 songs measured it found one more
+     * the words timed one by one, else the first one's lines (held back by the lookup). No second search by the title alone: on the 200 songs measured it found one more
      * song and one wrong one, BTS's "Dynamite" given Mai Kuraki's "DYNAMITE", which LyricsMatch lets through while a
      * name in Latin letters may meet one in Japanese.
      */
@@ -97,10 +101,13 @@ object NetEaseLyricsProvider : LyricsProvider {
     internal suspend fun lookUp(query: LyricsQuery, requests: Requests): Result<String> = runCatching {
         check(query.knowsDuration) { "No length to check NetEase's timings against" }
         val songs = NetEase.songs(requests.search(NetEase.keyword(query.searchTitle, query.artists.firstOrNull())))
+        var lines: String? = null
         for (song in NetEase.closest(songs, query).take(2)) {
-            NetEase.read(requests.lyrics(song.id), NetEase.Names(query, song))?.timedByWord?.let { return@runCatching it }
+            val found = NetEase.read(requests.lyrics(song.id), NetEase.Names(query, song)) ?: continue
+            found.timedByWord?.let { return@runCatching it }
+            if (lines == null) lines = found.timedByLine
         }
-        throw NoSuchElementException("NetEase has no lyrics timed word by word for this song")
+        lines ?: throw NoSuchElementException("NetEase has no timed lyrics for this song")
     }
 
     /**

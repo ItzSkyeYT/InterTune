@@ -116,11 +116,15 @@ object LyricsLookup {
         onFailure: (LyricsProvider, Throwable) -> Unit,
     ): Outcome {
         var plain: String? = null
+        // Lines from a source that holds them back ([LyricsProvider.linesHeldBack]): taken when no later source has
+        // timed lyrics, over plain words. PATRÃO NO COMANDO by SCHWVFTY showed Better Lyrics' plain lines while NetEase
+        // had it timed by line (his nitpick of 19 Dec 2026).
+        var heldBack: String? = null
         var answered = false
         var instrumental = false
         for (provider in providers) {
             currentCoroutineContext().ensureActive()
-            if (plain != null && !provider.offersSynced) continue
+            if ((plain != null || heldBack != null) && !provider.offersSynced) continue
             val result = try {
                 provider.getLyrics(query)
             } catch (e: Exception) {
@@ -153,10 +157,15 @@ object LyricsLookup {
                 onFailure(provider, IllegalStateException("${provider.name} gave lyrics with a second copy of each line in another script"))
                 continue
             }
-            if (LyricsMatch.isSynced(text)) return Outcome(text, answered)
+            if (LyricsMatch.isSynced(text)) {
+                if (!provider.linesHeldBack || LyricsMatch.isTtml(text)) return Outcome(text, answered)
+                if (heldBack == null) heldBack = text
+                continue
+            }
             if (plain == null) plain = text
         }
-        return Outcome(plain, answered, instrumental = plain == null && instrumental)
+        val found = heldBack ?: plain
+        return Outcome(found, answered, instrumental = found == null && instrumental)
     }
 
     /**

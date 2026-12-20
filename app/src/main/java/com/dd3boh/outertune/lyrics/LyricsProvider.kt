@@ -11,6 +11,13 @@ interface LyricsProvider {
      */
     val offersSynced: Boolean get() = true
 
+    /**
+     * Whether lyrics timed by line from this provider wait behind every later source's timing. NetEase is asked early
+     * for its words timed one by one; its lines are taken only when no source after it has timed lyrics, and then
+     * still over plain words.
+     */
+    val linesHeldBack: Boolean get() = false
+
     fun isEnabled(context: Context): Boolean
 
     /** Lyrics for the song playing, checked against it; a failure when none fit. */

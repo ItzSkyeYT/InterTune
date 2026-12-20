@@ -64,6 +64,7 @@ class NetEaseLyricsProviderTest {
     /** NetEase in the lookup's walk, answering from [requests]. */
     private fun provider(requests: NetEaseLyricsProvider.Requests) = object : LyricsProvider {
         override val name = NetEaseLyricsProvider.name
+        override val linesHeldBack = NetEaseLyricsProvider.linesHeldBack
         override fun isEnabled(context: Context) = true
         override suspend fun getLyrics(query: LyricsQuery) = NetEaseLyricsProvider.lookUp(query, requests)
     }
@@ -216,17 +217,29 @@ class NetEaseLyricsProviderTest {
     }
 
     @Test
-    fun `lyrics timed only by line are left to the sources after NetEase, and offered in the search`() = runBlocking {
+    fun `lyrics timed only by line wait behind the sources after NetEase, beat plain words, and are offered in the search`() = runBlocking {
         val song = query("Enjoy the Silence", "Depeche Mode", duration = 373)
         val netEase = Saved(mapOf("Enjoy the Silence Depeche Mode" to saved("search-enjoy-the-silence.json")), mapOf(27336496L to saved("lyric-enjoy-the-silence.json")))
-        assertTrue(NetEaseLyricsProvider.lookUp(song, netEase).isFailure)
+        val lines = NetEaseLyricsProvider.lookUp(song, netEase).getOrThrow()
         assertEquals(listOf("search Enjoy the Silence Depeche Mode", "lyrics 27336496"), netEase.asked)
+        assertTrue(LyricsMatch.isSynced(lines))
+        assertFalse(LyricsMatch.isTtml(lines))
+        assertTrue(NetEaseLyricsProvider.linesHeldBack)
 
-        // The source after it answers, as it did before NetEase was asked.
+        // A source after it with timed lyrics answers, as it did before NetEase was asked.
         val lrcLib = "[00:04.80]The line timing LRCLIB has"
         val walk = LyricsLookup.firstFound(listOf(provider(netEase), answering("LrcLib", lrcLib)), song) { _, _ -> }
         assertEquals(lrcLib, walk.lyrics)
         assertTrue(walk.answered)
+
+        // Plain words before it and nothing timed after it: its lines, not the plain words (19 Dec 2026).
+        val nothing = object : LyricsProvider {
+            override val name = "LrcLib"
+            override fun isEnabled(context: Context) = true
+            override suspend fun getLyrics(query: LyricsQuery) = Result.failure<String>(NoSuchElementException("none"))
+        }
+        val held = LyricsLookup.firstFound(listOf(answering("Better Lyrics", "Biscuit marble feather"), provider(netEase), nothing), song) { _, _ -> }
+        assertEquals(lines, held.lyrics)
 
         // In the search, its lines, without the "Artist-Title" line and the empty lines before the first words.
         val offered = mutableListOf<String>()

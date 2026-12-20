@@ -40,6 +40,7 @@ class LyricsLookupTest {
     private class Fake(
         override val name: String,
         override val offersSynced: Boolean = true,
+        override val linesHeldBack: Boolean = false,
         val answer: suspend () -> Result<String>,
     ) : LyricsProvider {
         var calls = 0
@@ -80,6 +81,32 @@ class LyricsLookupTest {
         val a = Fake("a") { Result.success("plain words") }
         val b = Fake("b") { Result.success("[00:01.00]timed") }
         assertEquals("[00:01.00]timed", LyricsLookup.firstFound(listOf(a, b), query) { _, _ -> }.lyrics)
+    }
+
+    @Test
+    fun `held-back lines come after every later source's timing, but before plain words`() = runBlocking {
+        // PATRÃO NO COMANDO by SCHWVFTY (19 Dec 2026): Better Lyrics had plain lines, NetEase the song timed by line.
+        val plain = Fake("Better Lyrics") { Result.success("plain words") }
+        val held = Fake("NetEase", linesHeldBack = true) { Result.success("[00:00.489]held back lines") }
+        val none = failing("LRCLIB")
+        assertEquals("[00:00.489]held back lines", LyricsLookup.firstFound(listOf(plain, held, none), query) { _, _ -> }.lyrics)
+        assertEquals("the sources after it are still asked", 1, none.calls)
+
+        val later = Fake("LRCLIB") { Result.success("[00:01.00]later timing") }
+        assertEquals("[00:01.00]later timing", LyricsLookup.firstFound(listOf(plain, held, later), query) { _, _ -> }.lyrics)
+
+        val plainOnly = Fake("YouTube Music", offersSynced = false) { Result.success("other plain words") }
+        assertEquals("[00:00.489]held back lines", LyricsLookup.firstFound(listOf(held, plainOnly), query) { _, _ -> }.lyrics)
+        assertEquals("a plain-only source is not asked once held-back lines are in hand", 0, plainOnly.calls)
+    }
+
+    @Test
+    fun `words timed one by one from a source that holds its lines back are taken at once`() = runBlocking {
+        val ttml = "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><div><p begin=\"00:01.000\" end=\"00:02.000\">x</p></div></body></tt>"
+        val held = Fake("NetEase", linesHeldBack = true) { Result.success(ttml) }
+        val later = Fake("LRCLIB") { Result.success("[00:01.00]later timing") }
+        assertEquals(ttml, LyricsLookup.firstFound(listOf(held, later), query) { _, _ -> }.lyrics)
+        assertEquals(0, later.calls)
     }
 
     @Test
