@@ -38,6 +38,24 @@ fun readTtml(text: String): SemanticLyrics? =
 
 /** What a result in Search lyrics shows of itself: its words, never TTML's markup nor a credit's tag. */
 fun lyricsPreview(text: String): String {
-    if (!LyricsMatch.isTtml(text)) return UnisonCredit.strip(text)
+    if (!LyricsMatch.isTtml(text)) return lrcWords(UnisonCredit.strip(text))
     return readTtml(text)?.unsyncedText?.map { it.first }?.filter { it.isNotBlank() }?.joinToString("\n").orEmpty()
 }
+
+/**
+ * The words of lyrics timed by line, without their times and tags ([00:00.489], [ar:SCHWVFTY], <00:05.30>), for the
+ * search's preview: his screenshot of 19 Dec 2026 showed "[00:00.489]Pés sobre o concreto". Lines left with no words
+ * are dropped, so two lines of preview show two lines of words. Plain words pass as they are.
+ */
+internal fun lrcWords(text: String): String {
+    if (!LyricsMatch.isSynced(text)) return text
+    return text.lineSequence()
+        .filterNot { LRC_TAG.matches(it.trim()) }
+        .map { it.replace(LRC_LINE_TIMES, "").replace(LRC_WORD_TIME, "").trim() }
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
+}
+
+private val LRC_LINE_TIMES = Regex("""^(\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?])+""")
+private val LRC_WORD_TIME = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>""")
+private val LRC_TAG = Regex("""^\[[A-Za-z#]+:[^\]]*]$""")
