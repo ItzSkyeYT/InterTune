@@ -195,6 +195,14 @@ class LazySavedQueuesTest {
     }
 
     @Test
+    fun `a delete reads nothing ahead`() {
+        // A new queue on a full board deletes the first one, which can be the one playing (kept at the top of the list
+        // after a restart): the queue then current was read for nothing, 2,000 songs, while another was being loaded.
+        val delete = body(code("playback/QueueBoard.kt"), "fun deleteQueue(")
+        assertFalse(delete, "readNow" in delete || "songsReady" in delete)
+    }
+
+    @Test
     fun `a queue whose songs were never read is never written back`() {
         val save = body(code("playback/QueueBoard.kt"), "private fun saveQueueSongs(")
         val skip = save.indexOf("if (!mq.songsRead) return saveQueue(mq)")

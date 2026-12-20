@@ -523,14 +523,10 @@ class QueueBoard(
             val deleted = masterQueues.indexOf(match)
             masterQueues.remove(match)
             masterIndex = masterIndexAfterDelete(deleted, masterIndex, masterQueues.size)
-            // The queue playing may have been this one: the queue current now is noted instead.
+            // The queue playing may have been this one: the queue current now is noted instead. Its songs are
+            // not read here: a caller about to load it reads them first (the list's Delete, an emptied queue), and
+            // the others put another queue in its place at once (a new queue on a full board, a start).
             notePlaying()
-            // And it is the one loaded next: its songs read now, on the lane, when they are not yet.
-            getCurrentQueue()?.takeIf { !it.songsRead }?.let { next ->
-                coroutineScope.launch {
-                    runCatching { (next.queue as? SavedSongs)?.readNow() }.onFailure { Log.w(TAG, "Could not read the songs of queue ${next.title} ahead", it) }
-                }
-            }
 
             // In line with the saves (see saveDispatcher): a save of this queue asked for before
             // the delete, still waiting its turn, would otherwise put the row back after it.
