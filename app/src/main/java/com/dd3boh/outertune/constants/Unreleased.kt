@@ -1834,4 +1834,22 @@ object Unreleased {
      * out. To drop it: this flag, ScreenshotHold, its reads (ScreenshotHoldTest names them) and the manifests' lines.
      */
     val SCREENSHOT_HOLD = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * The player's background on one full-screen page, every style and its settings together (Ti-Die's idea, his pick of
+     * 21 Nov 2026, for 0.14). The Player background style row in Look and feel opens it in place of its list of choices,
+     * and the Living blur sample under the row goes: the page is the whole-screen tuner grown to every style, each style a
+     * round picture of itself from the song playing, the chosen one drawn behind the whole page, its own settings right
+     * above the styles (Living blur's three), the play row under them (BackgroundPage). The activity keeps it open
+     * through a turn, as it kept the tuner (LivingTuneDoor). Settings' search and a setting's link open it at the setting,
+     * by its route (Tour.ROUTE_BACKGROUND_PAGE), which no screen of the navigation has.
+     *
+     * The debug app and his Preview (his yes of 20 Dec 2026 to the pictures, experiments/features/bg-page/sheet-page.jpg;
+     * Glass intensity stays in Look and feel, his pick), testers later. Its words are the app's own but one line,
+     * living_blur_still_in_look_and_feel (his OK of 20 Dec), held from translators until the next push, French beside it.
+     * Without the flag the row opens its list of choices, the sample and its Edit pencil open the Living blur
+     * tuner, and the search and links know no page. To ship: set this to true, then drop LivingBlurTune and
+     * LivingBlurSample with the checks that read it, in ThemeFrag, MainActivity, SettingsIndex and BackgroundPage.
+     */
+    val BACKGROUND_PAGE = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

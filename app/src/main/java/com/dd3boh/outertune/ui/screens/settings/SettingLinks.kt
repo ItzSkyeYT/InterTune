@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.ui.screens.settings.fragments.isBackgroundPage
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.Toaster
@@ -112,6 +113,13 @@ object SettingLinks {
         R.string.dark_theme to "dark-theme",
         R.string.pure_black to "pure-black",
         R.string.player_background_style to "player-background",
+        R.string.player_background_default to "background-follow-theme",
+        R.string.player_background_gradient to "background-gradient",
+        R.string.player_background_blur to "background-blur",
+        R.string.player_background_living to "living-blur",
+        R.string.player_living_colours to "living-blur-colours",
+        R.string.living_tune_strength to "living-blur-strength",
+        R.string.living_tune_smoothing to "living-blur-smoothing",
         R.string.player_liquid_glass to "liquid-glass",
         R.string.glass_plain to "without-glass",
         R.string.player_glass_intensity to "glass-intensity",
@@ -352,7 +360,8 @@ object SettingLinks {
      */
     fun open(target: SettingLinkTarget, navController: NavController) {
         val entry = (target as? SettingLinkTarget.Setting)?.entry
-        if (entry != null && navController.graph.findNode(entry.route) != null) {
+        // The background page's settings are no screen of the navigation: the jump opens the page (SettingJumpHost).
+        if (entry != null && (isBackgroundPage(entry.route) || navController.graph.findNode(entry.route) != null)) {
             SettingJump.show(entry.jump())
         } else if (navController.currentDestination?.route != Tour.ROUTE_SETTINGS) {
             navController.navigate(Tour.ROUTE_SETTINGS)

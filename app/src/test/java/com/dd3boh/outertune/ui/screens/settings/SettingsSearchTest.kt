@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.screens.settings
 
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -173,11 +174,13 @@ class SettingsSearchTest {
         // A choice's name finds the setting it is a choice of.
         assertTrue("Player background style" in titles(inEnglish, "living blur"))
         // The name of a row that went finds the row it hangs from now: Living blur's three are set in the tuner,
-        // opened from the sample under the style (27 Nov 2026).
-        for (typed in listOf("living blur smoothing", "living blur intensity", "living blur colours")) {
-            assertEquals(typed, "Player background style", titles(inEnglish, typed).first())
+        // opened from the sample under the style (27 Nov 2026). With the page of every style (Unreleased.BACKGROUND_PAGE)
+        // they find the three on the page, which the style's row opens.
+        val page = Unreleased.BACKGROUND_PAGE
+        for ((typed, there) in listOf("living blur smoothing" to "Smoothing", "living blur intensity" to "Strength", "living blur colours" to "Living blur colours")) {
+            assertEquals(typed, if (page) there else "Player background style", titles(inEnglish, typed).first())
         }
-        assertEquals("Style d'arrière-plan du lecteur", titles(inFrench, "douceur du flou vivant").first())
+        assertEquals(if (page) "Douceur" else "Style d'arrière-plan du lecteur", titles(inFrench, "douceur du flou vivant").first())
         // The wide button that opened the tuner went on 28 Nov 2026 for the sample's pencil: its name finds the style too.
         assertEquals("Player background style", titles(inEnglish, "Tune on the whole screen").first())
         assertEquals("Style d'arrière-plan du lecteur", titles(inFrench, "Régler en plein écran").first())

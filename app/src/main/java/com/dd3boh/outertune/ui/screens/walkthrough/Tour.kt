@@ -289,6 +289,12 @@ object Tour {
     const val ROUTE_LOOK_AND_FEEL = "settings/appearance"
     const val ROUTE_PLAYER = "settings/player"
 
+    /**
+     * The player's background on a page of its own (Unreleased.BACKGROUND_PAGE), further in from Look and feel. No screen
+     * of the navigation: the activity draws it over the window, and a jump there opens it (SettingJumpHost).
+     */
+    const val ROUTE_BACKGROUND_PAGE = "settings/appearance/background"
+
     // The rest of what the Settings list leads to (SETTINGS_CATEGORIES).
     const val ROUTE_ACCOUNT = "settings/account_sync"
     const val ROUTE_LIBRARY = "settings/library"

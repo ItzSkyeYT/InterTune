@@ -141,8 +141,10 @@ class LookAndFeelCleanupTest {
     @Test
     fun `the search knows no row that is gone, and finds Living blur's old rows on the style they hang from`() {
         val index = read("ui/screens/settings/SettingsIndex.kt")
-        for (gone in listOf("grouped_player_controls", "player_living_colours", "player_living_strength", "player_living_smoothing")) {
-            assertFalse("$gone has an entry", Regex("""SettingEntry\([^,]+, R\.string\.$gone\b""").containsMatchIn(index))
+        assertFalse(Regex("""SettingEntry\([^,]+, R\.string\.grouped_player_controls\b""").containsMatchIn(index))
+        // Not in Look and feel; on the page of every style (Unreleased.BACKGROUND_PAGE) Living blur's colours are a row again.
+        for (gone in listOf("player_living_colours", "player_living_strength", "player_living_smoothing")) {
+            assertFalse("$gone has an entry", Regex("""SettingEntry\(Tour\.ROUTE_LOOK_AND_FEEL, R\.string\.$gone\b""").containsMatchIn(index))
         }
         val style = index.lines().single { "SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_background_style," in it }
         // And the wide button's name, which opened the tuner until the sample's pencil did (28 Nov 2026).

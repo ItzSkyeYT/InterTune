@@ -36,6 +36,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.ui.screens.settings.fragments.LocalLivingTune
+import com.dd3boh.outertune.ui.screens.settings.fragments.takeJump
 import com.dd3boh.outertune.ui.screens.walkthrough.SETTINGS_CLOSER_LOOK
 import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import com.dd3boh.outertune.ui.screens.walkthrough.TourTargets
@@ -243,14 +245,19 @@ fun SettingJumpHost(navController: NavController) {
     // the bottom sat behind them (seen on the Pixel 5, 7 Nov 2026).
     val third = with(LocalDensity.current) { LocalLandscape.current.windowHeight.toPx() } / 3f
     val resources = LocalResources.current
+    // The page of every player background style, which the activity draws over the window (BackgroundPage).
+    val backgroundPage = LocalLivingTune.current
     LaunchedEffect(jump) {
         if (jump == null) return@LaunchedEffect
         val searched = SettingJump.searched
         try {
             // A link opens over where the explanation was, so Back returns there, as from any link.
             // In the two panes the screen opens on the right, over the one the link was on, and the
-            // list stays. A search result opens as the list opens a screen.
-            if (navController.currentDestination?.route != jump.route) navController.toSettings(jump.route, over = !searched)
+            // list stays. A search result opens as the list opens a screen. A setting of the background
+            // page opens the page, over whatever is there, and a setting anywhere else closes it.
+            if (!backgroundPage.takeJump(jump.route) && navController.currentDestination?.route != jump.route) {
+                navController.toSettings(jump.route, over = !searched)
+            }
             SettingJump.unfolding = jump.fold?.let { resources.getString(it) }
             val row = arrived(jump)
             if (row != null) {

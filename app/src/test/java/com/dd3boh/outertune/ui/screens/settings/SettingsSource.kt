@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.screens.settings
 
+import com.dd3boh.outertune.ui.screens.walkthrough.Tour
 import java.io.File
 
 /**
@@ -75,7 +76,7 @@ internal class SettingsSource(sources: File) {
         fns.any { fn -> Regex("""\btitle\s*:\s*String\b""").containsMatchIn(fn.params) && ROW_COMPONENTS.any { Regex("""\b$it\s*\(""").containsMatchIn(fn.text.substring(fn.start, fn.end)) } }
     }.keys
 
-    /** The settings routes the navigation has, each with the composable it draws and the flags it is behind. */
+    /** The settings routes the navigation has, and the pages drawn over the window, each with the composable that draws it and the flags it is behind. */
     val routes: Map<String, Pair<String, Set<String>>> = run {
         val nav = blank(File(sources, "ui/navigation/AppNavGraph.kt").readText())
         val gated = Regex("""\bif\s*\(""").findAll(nav).mapNotNull { m ->
@@ -88,7 +89,7 @@ internal class SettingsSource(sources: File) {
         Regex("""screen\("(settings/[^"]*)"\)\s*\{\s*([A-Z][A-Za-z]+)\(""").findAll(nav).associate { m ->
             val flags = gated.filter { (s, e, _) -> m.range.first in s..e }.flatMap { it.third }.toSet()
             m.groupValues[1] to (m.groupValues[2] to flags)
-        }
+        } + OVER_THE_WINDOW
     }
 
     /** Every row of every screen of settings. */
@@ -202,7 +203,15 @@ internal class SettingsSource(sources: File) {
         val ROW_COMPONENTS = listOf(
             "PreferenceEntry", "SwitchPreference", "ListPreference", "EnumListPreference",
             "EditTextPreference", "ExplainedPreference", "ExplainedSwitchPreference",
+            // The background page's own (BackgroundPage.kt): a style to pick, and the chosen style's settings.
+            "BackgroundStyleChoice", "LivingColoursChoice", "PageSlider",
         )
+
+        /**
+         * Pages of settings the activity draws over the window rather than the navigation, by the route a search result
+         * or a link opens them by (SettingJumpHost), with the composable that draws each and the flags it is behind.
+         */
+        val OVER_THE_WINDOW = mapOf(Tour.ROUTE_BACKGROUND_PAGE to ("BackgroundPage" to setOf("Unreleased.BACKGROUND_PAGE")))
 
         private val STRING = Regex("""R\.string\.(\w+)""")
         private val FLAG = Regex("""^!?(Unreleased\.[A-Z][A-Z0-9_]*|ENABLE_FFMETADATAEX)$""")

@@ -52,6 +52,8 @@ private val FURTHER_PAGES = mapOf(
     "settings/recommendations/doing" to R.string.recommendations_doing_title,
     "settings/recommendations/data" to R.string.recommendations_data_title,
     "settings/player/equalizer" to R.string.equalizer,
+    // Drawn over the window by the activity rather than the navigation (Unreleased.BACKGROUND_PAGE).
+    Tour.ROUTE_BACKGROUND_PAGE to R.string.player_background_style,
 )
 
 /** The screen of the list that [route] is on or under, and its title further in, if it is further in. */
@@ -137,8 +139,17 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.pure_black, words = listOf(R.string.search_words_pure_black)),
     // Living blur's colours, strength and smoothing had rows under the style until 27 Nov 2026; they are set in the
     // tuner the sample under it opens, and their names find the style. So does the name of the wide button that
-    // opened the tuner until 28 Nov 2026, when the sample's pencil took its place.
-    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_background_style, words = listOf(R.string.player_background_blur, R.string.player_background_living, R.string.player_background_gradient, R.string.player_living_colours, R.string.player_living_strength, R.string.player_living_smoothing, R.string.living_tune_open)),
+    // opened the tuner until 28 Nov 2026, when the sample's pencil took its place. With the page of every style
+    // (Unreleased.BACKGROUND_PAGE), which the row opens, the three names find the three on the page instead.
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_background_style, words = listOf(R.string.player_background_blur, R.string.player_background_living, R.string.player_background_gradient, R.string.living_tune_open) + if (Unreleased.BACKGROUND_PAGE) emptyList() else listOf(R.string.player_living_colours, R.string.player_living_strength, R.string.player_living_smoothing)),
+    // The page of every style: the styles, and Living blur's own three, which light Living blur while another is chosen.
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.player_background_default, there = Unreleased.BACKGROUND_PAGE),
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.player_background_gradient, there = Unreleased.BACKGROUND_PAGE),
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.player_background_blur, there = Unreleased.BACKGROUND_PAGE),
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.player_background_living, there = Unreleased.BACKGROUND_PAGE),
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.player_living_colours, under = R.string.player_background_living, words = listOf(R.string.living_tune_three_colours, R.string.living_tune_cover), there = Unreleased.BACKGROUND_PAGE),
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.living_tune_strength, under = R.string.player_background_living, words = listOf(R.string.player_living_strength), there = Unreleased.BACKGROUND_PAGE),
+    SettingEntry(Tour.ROUTE_BACKGROUND_PAGE, R.string.living_tune_smoothing, under = R.string.player_background_living, words = listOf(R.string.player_living_smoothing), there = Unreleased.BACKGROUND_PAGE),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_liquid_glass, R.string.player_liquid_glass_description, words = listOf(R.string.search_words_glass)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.glass_plain, R.string.glass_plain_description, under = R.string.player_liquid_glass, there = Unreleased.GLASS_LAYOUT_PLAIN),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.player_glass_intensity, under = R.string.player_liquid_glass),

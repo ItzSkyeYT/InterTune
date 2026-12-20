@@ -363,7 +363,7 @@ private fun TuneBar(
  * is too short the two names get smaller together ([names]).
  */
 @Composable
-private fun SegmentLabel(text: String, names: SameTextSize) {
+internal fun SegmentLabel(text: String, names: SameTextSize) {
     // The button's own style, which gives its size in sp, as shrinkToFit needs.
     val style = MaterialTheme.typography.labelLarge.merge(LocalTextStyle.current)
     val autoSize = style.shrinkToFit(smallest = 11.sp, text = text, row = names)
@@ -411,7 +411,7 @@ private fun TuneSliders(sideBySide: Boolean, strength: Float, onStrength: (Float
 }
 
 /** Between the two sliders side by side: the bar's own margin. */
-private val SLIDERS_GAP = 20.dp
+internal val SLIDERS_GAP = 20.dp
 
 /** A slider with its name and value over it. The name smaller where half a narrow bar cannot hold it whole ([names]). */
 @Composable
@@ -447,7 +447,7 @@ private fun TuneSlider(@StringRes label: Int, value: Float, onChange: (Float) ->
  * and the cover share the other. [sideBySide] is the window's (TunePlan.sideBySide), which the bar's sliders go by too.
  */
 @Composable
-private fun TuneScreen(modifier: Modifier, sideBySide: Boolean, content: @Composable () -> Unit) {
+internal fun TuneScreen(modifier: Modifier, sideBySide: Boolean, content: @Composable () -> Unit) {
     Layout(content, modifier) { parts, constraints ->
         val (topRow, coverAndSong, bar) = parts
         val width = constraints.maxWidth
@@ -479,7 +479,7 @@ private fun TuneScreen(modifier: Modifier, sideBySide: Boolean, content: @Compos
  * room is wide. Nothing goes past the room: the lines are left out where even they do not fit.
  */
 @Composable
-private fun CoverAndSong(modifier: Modifier, song: @Composable () -> Unit, cover: @Composable () -> Unit) {
+internal fun CoverAndSong(modifier: Modifier, song: @Composable () -> Unit, cover: @Composable () -> Unit) {
     Layout(contents = listOf(cover, song), modifier = modifier) { (coverParts, songParts), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
@@ -518,7 +518,7 @@ internal object TunePlan {
 
 /** A round button over the picture: on a pane of glass, or Material's own tonal one where the player has no glass. */
 @Composable
-private fun TuneRoundButton(icon: ImageVector, description: String, pane: Pane, onClick: () -> Unit) {
+internal fun TuneRoundButton(icon: ImageVector, description: String, pane: Pane, onClick: () -> Unit) {
     if (!pane.glass) {
         FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) { Icon(icon, description) }
         return
@@ -532,10 +532,10 @@ private fun TuneRoundButton(icon: ImageVector, description: String, pane: Pane, 
  * What every pane on this screen is made of: the dock's glass over the picture, or its still frost on Saver, and the wash
  * over it; with Liquid glass off ([glass] false) only the wash, a plain panel.
  */
-private class Pane(val spec: GlassSpec, val tint: Color, val glass: Boolean = true)
+internal class Pane(val spec: GlassSpec, val tint: Color, val glass: Boolean = true)
 
 /** One pane of glass, the queue bar's recipe (Queue.kt glassPane), with a wash that keeps what is on it readable. */
-private fun Modifier.pane(pane: Pane, shape: Shape): Modifier {
+internal fun Modifier.pane(pane: Pane, shape: Shape): Modifier {
     val spec = pane.spec
     if (!pane.glass) return this.background(pane.tint, shape)
     if (spec.still) return this.stillGlass { shape }.background(pane.tint, shape)
@@ -560,7 +560,9 @@ private fun Modifier.pane(pane: Pane, shape: Shape): Modifier {
  * Whether the whole-screen tuner is open. The activity keeps it and draws the tuner over every screen ([LivingTuneHost]);
  * Look and feel's button opens it. Look and feel kept it before, and turning the phone, which moves Look and feel between a
  * page of its own and Settings' two panes, made it anew and closed the tuner (his report of 27 Nov 2026). Saved with the
- * activity, so a change of language or text size, which makes the activity anew, leaves it open too.
+ * activity, so a change of language or text size, which makes the activity anew, leaves it open too. With
+ * Unreleased.BACKGROUND_PAGE the same door is the page of every style's (BackgroundPageHost), which the Player background
+ * style row opens, and a search result or a link to one of its settings (SettingJumpHost).
  */
 @Stable
 class LivingTuneDoor {
