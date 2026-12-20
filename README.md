@@ -248,6 +248,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[ ]` Downloaded songs offers to remove the extra copies an old bug left, once it can tell which files are complete\
 `[x]` Save your recap as a video to share, with its music\
 `[ ]` Premium accounts get the 256 kbps stream\
+`[~]` A song YouTube turns away every other way plays from its video stream, at a lower quality, instead of failing\
 `[ ]` Lyrics videos\
 `[ ]` Better word by word lyrics\
 `[ ]` Match your library from another service by logging in to it\
