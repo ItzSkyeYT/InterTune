@@ -124,4 +124,25 @@ class CoverPageTest {
         // The rows are worked out only with the flag on.
         assertTrue(page.contains("if (!Unreleased.COVER_PAGES) emptyList<AlbumNumbers.Row>()"))
     }
+
+    @Test
+    fun `an album's songs are one thin line each with the length at the end, under the flag only`() {
+        // His pick of 20 Dec 2026 (2B, Apple Music's way): the length at the end of the row, the download mark beside it,
+        // a line under the title only for artists who aren't the album's.
+        assertTrue(source("ui/screens/AlbumScreen.kt").contains("lengthAtEnd = Unreleased.COVER_PAGES,"))
+        val rowsAsking = sources.filterValues { Regex("""\blengthAtEnd = """).containsMatchIn(it) }.keys
+        assertEquals(setOf("ui/screens/AlbumScreen.kt"), rowsAsking)
+        val row = source("ui/component/items/SongItems.kt")
+        assertTrue(row.contains("lengthAtEnd: Boolean = false,"))
+        assertTrue(row.contains("subtitle = if (lengthAtEnd) {\n                song.artists.joinToString { it.name }.takeIf { showArtists }\n            } else joinByBullet("))
+        assertTrue(row.contains("if (showDownloadIcon && !song.song.isLocal && !lengthAtEnd) {"))
+        assertTrue(row.contains("minHeight = if (lengthAtEnd) ThinListItemHeight else null,"))
+        // Every other list keeps its rows as they are, 64 dp and fixed.
+        assertTrue(source("ui/component/items/Items.kt").contains(
+            "internal fun Modifier.listItemHeight(min: Dp?): Modifier = if (min == null) height(ListItemHeight) else heightIn(min = min)"
+        ))
+        assertTrue(source("constants/Dimensions.kt").contains("val ThinListItemHeight = 56.dp"))
+        // The mark and the number fit the thin row, with the 6 dp round a row's picture.
+        assertTrue(source("ui/screens/CoverPage.kt").contains("private val TrackNumberHeight = ThinListItemHeight - 12.dp"))
+    }
 }

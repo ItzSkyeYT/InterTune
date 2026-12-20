@@ -87,7 +87,7 @@ import com.dd3boh.outertune.constants.DarkMode
 import com.dd3boh.outertune.constants.DarkModeKey
 import com.dd3boh.outertune.constants.DynamicThemeKey
 import com.dd3boh.outertune.constants.HighContrastKey
-import com.dd3boh.outertune.constants.ListThumbnailSize
+import com.dd3boh.outertune.constants.ThinListItemHeight
 import com.dd3boh.outertune.constants.LivingColours
 import com.dd3boh.outertune.constants.LivingColoursKey
 import com.dd3boh.outertune.constants.LivingSmoothingKey
@@ -576,6 +576,9 @@ fun coverFacts(year: Int?, genre: String?, songs: String?, seconds: Long, format
 private val MarkWidth = 14.dp
 private val NumberWidth = 30.dp
 
+/** Their height: a thin row's (ThinListItemHeight), less the 6 dp round a row's picture (ListItem). */
+private val TrackNumberHeight = ThinListItemHeight - 12.dp
+
 /** Where a row's content starts: the list item's own padding (8 dp) and its picture's (6 dp). */
 private val RowContentStart = 14.dp
 
@@ -609,7 +612,7 @@ fun TrackNumber(number: Int?, mark: AlbumPopular.Mark, isActive: Boolean, isPlay
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .width(MarkWidth + numberWidth)
-            .height(ListThumbnailSize)
+            .height(TrackNumberHeight)
     ) {
         Box(Modifier.width(MarkWidth), contentAlignment = Alignment.Center) {
             when (mark) {

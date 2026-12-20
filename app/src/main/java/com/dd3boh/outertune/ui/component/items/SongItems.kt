@@ -53,6 +53,7 @@ import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.GridThumbnailHeight
 import com.dd3boh.outertune.constants.ListThumbnailSize
+import com.dd3boh.outertune.constants.ThinListItemHeight
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.db.entities.Playlist
 import com.dd3boh.outertune.db.entities.PlaylistSong
@@ -118,6 +119,12 @@ fun SongListItem(
     showArtists: Boolean = true,
     /** What the row is drawn on as it swipes (SwipeToQueueBox): nothing over a page with a picture behind it. */
     swipeFill: Color = MaterialTheme.colorScheme.surface,
+    /**
+     * One thin line, as an album's page under its big cover lists its songs (Unreleased.COVER_PAGES, his pick of 20 Dec
+     * 2026, Apple Music's way): the length at the end of the row before the menu, the download mark beside it, and a
+     * line under the title only for the artists, when they're shown.
+     */
+    lengthAtEnd: Boolean = false,
 ) {
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
@@ -127,7 +134,9 @@ fun SongListItem(
     val listItem: @Composable () -> Unit = {
         ListItem(
             title = song.song.title,
-            subtitle = joinByBullet(
+            subtitle = if (lengthAtEnd) {
+                song.artists.joinToString { it.name }.takeIf { showArtists }
+            } else joinByBullet(
                 song.artists.joinToString { it.name }.takeIf { showArtists },
                 caption ?: makeTimeString(song.song.duration * 1000L)
             ),
@@ -140,12 +149,8 @@ fun SongListItem(
                 } else if (showInLibraryIcon && song.song.inLibrary != null) {
                     Icon.Library()
                 }
-                if (showDownloadIcon && !song.song.isLocal) {
-                    // Kept for the row, as in MediaMetadataListItem: with a new flow each time the
-                    // row was composed, its watch on the download started over every time.
-                    val downloadUtil = LocalDownloadUtil.current
-                    val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectWhileShown(null)
-                    Icon.Download(download)
+                if (showDownloadIcon && !song.song.isLocal && !lengthAtEnd) {
+                    SongDownloadMark(song)
                 }
             },
             thumbnailContent = {
@@ -160,6 +165,20 @@ fun SongListItem(
                 )
             },
             trailingContent = {
+                if (lengthAtEnd) {
+                    // The download mark, then the length, in the line under a title's colour and size.
+                    if (showDownloadIcon && !song.song.isLocal) {
+                        SongDownloadMark(song)
+                    }
+                    Text(
+                        text = makeTimeString(song.song.duration * 1000L),
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
                 if (trailingText != null) {
                     // Styled as the subtitle, so it reads as part of the row rather than a control.
                     Text(
@@ -215,6 +234,7 @@ fun SongListItem(
             isSelected = inSelectMode == true && isSelected,
             isActive = isActive,
             isDontPlay = dontPlay,
+            minHeight = if (lengthAtEnd) ThinListItemHeight else null,
             modifier = modifier.combinedClickable(
                 onClick = {
                     if (inSelectMode == true) {
@@ -251,6 +271,17 @@ fun SongListItem(
         swipeEnabled = swipeEnabled,
         fill = swipeFill,
     )
+}
+
+/**
+ * A streamed song's download mark in its row (Icon.Download). Kept for the row, as in MediaMetadataListItem: with a new
+ * flow each time the row was composed, its watch on the download started over every time.
+ */
+@Composable
+private fun SongDownloadMark(song: Song) {
+    val downloadUtil = LocalDownloadUtil.current
+    val download by remember(song.id) { downloadUtil.getDownload(song.id) }.collectWhileShown(null)
+    Icon.Download(download)
 }
 
 /**

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
@@ -167,6 +169,10 @@ fun rememberIsDontPlay(id: String, title: String, artist: String?): Boolean {
     return remember(dontPlay, id, title, artist) { dontPlay.covers(id, title, artist) }
 }
 
+/** A list row's height: [ListItemHeight] as every list has it, or with [min] at least that and as tall as its text needs. */
+@PublishedApi
+internal fun Modifier.listItemHeight(min: Dp?): Modifier = if (min == null) height(ListItemHeight) else heightIn(min = min)
+
 // Basic list item
 @Composable
 inline fun ListItem(
@@ -180,6 +186,8 @@ inline fun ListItem(
     isAvailable: Boolean = true,
     /** A song the listener chose not to play (DontPlay): shown switched off, unless it is the one playing. */
     isDontPlay: Boolean = false,
+    /** The row's least height, taller for large text (an album's thin rows: ThinListItemHeight); none: ListItemHeight. */
+    minHeight: Dp? = null,
 ) {
     // Picked by hand and playing, it is on: only a song waiting in the list is shown off.
     val switchedOff = isDontPlay && !isActive
@@ -188,7 +196,7 @@ inline fun ListItem(
         verticalAlignment = Alignment.CenterVertically,
         modifier = (if (isActive) {
             modifier // playing highlight
-                .height(ListItemHeight)
+                .listItemHeight(minHeight)
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(
@@ -198,13 +206,13 @@ inline fun ListItem(
                 )
         } else if (isSelected == true) {
             modifier // inactive selected
-                .height(ListItemHeight)
+                .listItemHeight(minHeight)
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(color = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.4f))
         } else {
             modifier // default
-                .height(ListItemHeight)
+                .listItemHeight(minHeight)
                 .padding(horizontal = 8.dp)
         }).dontPlaySaid(offSaid)
     ) {
@@ -272,6 +280,7 @@ fun ListItem(
     isSelected: Boolean? = false,
     isActive: Boolean = false,
     isDontPlay: Boolean = false,
+    minHeight: Dp? = null,
 ) = ListItem(
     title = title,
     subtitle = {
@@ -292,7 +301,8 @@ fun ListItem(
     modifier = modifier,
     isSelected = isSelected,
     isActive = isActive,
-    isDontPlay = isDontPlay
+    isDontPlay = isDontPlay,
+    minHeight = minHeight,
 )
 
 @Composable
