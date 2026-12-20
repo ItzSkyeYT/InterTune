@@ -283,7 +283,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[ ]` Play or shuffle the whole Quick picks row from its title\
 `[x]` Your own songs: an artist or genre with & or a comma in its name stays whole\
 `[x]` Choose the buttons in the media notification: like, radio, shuffle, repeat or add to library in place of previous or next, or at the end ([#366](https://github.com/ItzSkyeYT/InterTune/pull/366))\
-`[x]` Reporting a crash that a newer version already fixes asks you to update first
+`[x]` Reporting a crash that a newer version already fixes asks you to update first\
+`[~]` A crash in the app's native code can be reported too: it's offered at the next start, the way other crashes are
 
 </details>
 
