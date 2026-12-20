@@ -67,6 +67,7 @@ import com.dd3boh.outertune.together.RoomColours
 import com.dd3boh.outertune.together.RoomName
 import com.dd3boh.outertune.together.RoomPhoto
 import com.dd3boh.outertune.together.RoomPictures
+import com.dd3boh.outertune.together.RoomProfile
 import com.dd3boh.outertune.together.RoomProfileStore
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.dataStore
@@ -251,6 +252,20 @@ internal fun RoomCircle(name: String, colour: Int, size: Dp, modifier: Modifier 
 /** [jpeg], a photo made on this phone (RoomPictures.make), as a picture to draw: checked and read as any photo from a room is. */
 internal fun photoPicture(jpeg: ByteArray): ImageBitmap? =
     (RoomPhoto.check(jpeg) as? RoomPhoto.Clean)?.let(RoomPictures::picture)?.asImageBitmap()
+
+/**
+ * This phone's room profile as kept, and again as it changes; null until it is read. Its colour is picked first when none is
+ * yet (RoomProfileStore.colour), so that the circle has the one colour from the start: shown before, the name's stood in for
+ * a moment, and the box then opened on another (Settings, 20 Dec 2026).
+ */
+@Composable
+internal fun rememberRoomProfile(): RoomProfile? {
+    val context = LocalContext.current
+    return produceState<RoomProfile?>(null, context) {
+        RoomProfileStore.colour(context)
+        RoomProfileStore.flow(context).collect { value = it }
+    }.value
+}
 
 /** The picture of the photo kept as [text] (RoomProfile.photo), read off the main thread; null for none. */
 @Composable

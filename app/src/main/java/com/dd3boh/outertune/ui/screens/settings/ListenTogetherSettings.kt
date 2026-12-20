@@ -28,7 +28,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +48,6 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.TogetherCatchUpKey
 import com.dd3boh.outertune.constants.TogetherEveryoneArrangesKey
 import com.dd3boh.outertune.constants.TogetherEveryoneControlsKey
-import com.dd3boh.outertune.together.RoomProfileStore
 import com.dd3boh.outertune.together.RoomSettings
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
@@ -69,6 +67,7 @@ import com.dd3boh.outertune.ui.dialog.RoomCircle
 import com.dd3boh.outertune.ui.dialog.RoomProfileDialog
 import com.dd3boh.outertune.ui.dialog.RoomTourDialog
 import com.dd3boh.outertune.ui.dialog.rememberKeptPhoto
+import com.dd3boh.outertune.ui.dialog.rememberRoomProfile
 import com.dd3boh.outertune.ui.dialog.phoneModel
 import com.dd3boh.outertune.utils.rememberPreference
 import kotlin.math.roundToInt
@@ -119,7 +118,7 @@ fun ListenTogetherSettings(
             if (Unreleased.ROOM_PROFILE) {
                 // The room profile (his pick of 20 Dec 2026): the circle in the icon's place, so that every title of the card
                 // stays where it was, the name under it, and the box it is set in, as at a first room and in a room.
-                val profile by remember(context) { RoomProfileStore.flow(context) }.collectAsState(null)
+                val profile = rememberRoomProfile()
                 var editing by rememberSaveable { mutableStateOf(false) }
                 if (editing) RoomProfileDialog(firstRoom = false, onDismiss = { editing = false }, onDone = { editing = false })
                 PreferenceEntry(

@@ -144,7 +144,6 @@ import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.together.RoomCode
 import com.dd3boh.outertune.together.RoomColours
 import com.dd3boh.outertune.together.RoomName
-import com.dd3boh.outertune.together.RoomProfileStore
 import com.dd3boh.outertune.together.RoomRole
 import com.dd3boh.outertune.together.controlFromOlder
 import com.dd3boh.outertune.together.TogetherSession
@@ -160,7 +159,6 @@ import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.shareSheet
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
@@ -1190,7 +1188,7 @@ private fun People(
     val myName by produceState(phoneModel()) { value = togetherName(context) }
     // With room profiles (Unreleased.ROOM_PROFILE) this phone's circle is in its colour, under its name as kept, and a tap on
     // it opens the box it is set in (his pick of 20 Dec 2026: it did nothing before).
-    val mine by remember(context) { if (Unreleased.ROOM_PROFILE) RoomProfileStore.flow(context) else flowOf(null) }.collectAsState(null)
+    val mine = if (Unreleased.ROOM_PROFILE) rememberRoomProfile() else null
     var editing by rememberSaveable { mutableStateOf(false) }
     if (editing) RoomProfileDialog(firstRoom = false, onDismiss = { editing = false }, onDone = { editing = false })
     val shownName = mine?.name ?: myName
