@@ -3590,6 +3590,6 @@
     <!-- The account's YouTube channels (AccountChannels): held from translators with the English until 0.14 is released. -->
     <string name="youtube_channel" translatable="false">Chaîne YouTube</string>
     <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise : la bibliothèque, les j\'aime et l\'historique viennent d\'elle.</string>
-    <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES): held from translators until Mel has seen it on a screen, French beside the English. -->
+    <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES): his OK of 20 Dec 2026; held from translators until the next push of texts, French beside the English. -->
     <string name="native_crash_text" translatable="false">Désolé pour ça. Le crash vient du code natif, alors voici ce qu\'Android en a gardé. Rien n\'a été envoyé, et le signaler aide à le corriger sur votre appareil.</string>
 </resources>

@@ -941,10 +941,11 @@ object Unreleased {
      * message and the crashing thread's frames (NativeCrash, Tombstone; experiments/features/native-crash/DESIGN.md).
      * Nothing leaves the phone without a tap, and Android 10 and earlier have nothing new.
      *
-     * Debug builds only, until Mel has seen it on a screen. Its one text (native_crash_text) is held from translators,
-     * French beside it. Without the flag nothing is read or set, and the crash page is what it was.
+     * The debug app and his Preview (his yes of 20 Dec 2026, after the pictures: so that his S25U's native crashes come up
+     * too), testers later. Its one text (native_crash_text, his OK of 20 Dec in both languages) waits for the next push of
+     * texts to translators. Without the flag nothing is read or set, and the crash page is what it was.
      */
-    val NATIVE_CRASHES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    val NATIVE_CRASHES = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 
     /**
      * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song

@@ -13,7 +13,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Native crashes reportable (Unreleased.NATIVE_CRASHES) is the debug app's alone, read at the start off the main thread,
+ * Native crashes reportable (Unreleased.NATIVE_CRASHES) is the debug app's and his Preview's, read at the start off the main thread,
  * offered by the crash page with its own words and title, sends nothing by itself, and its words are held from translators.
  */
 class NativeCrashWiringTest {
@@ -26,9 +26,9 @@ class NativeCrashWiringTest {
     private fun read(path: String) = code(File(sources, path).readText())
 
     @Test
-    fun `the flag is the debug app's alone, read where the app starts`() {
+    fun `the flag is the debug app's and his Preview's, read where the app starts`() {
         assertTrue(
-            Regex("""^\s*val NATIVE_CRASHES = BuildConfig\.DEV_BUILD && BuildConfig\.BUILD_TYPE == "debug"\s*$""", RegexOption.MULTILINE)
+            Regex("""^\s*val NATIVE_CRASHES = BuildConfig\.BUILD_TYPE == "debug" \|\| BuildConfig\.BUILD_TYPE == "preview"\s*$""", RegexOption.MULTILINE)
                 .containsMatchIn(read("constants/Unreleased.kt")),
         )
         val readers = sources.walkTopDown()
