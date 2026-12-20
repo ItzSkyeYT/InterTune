@@ -49,6 +49,19 @@ object CrashLog {
     }
 
     /**
+     * A native crash, read from Android's record at a later start ([NativeCrash]): kept here as a crash is, so the crash
+     * page offers it the same way. Not over a crash kept after it and still waiting: the newest wins, as it does here.
+     * True when it was kept.
+     */
+    fun keepNative(context: Context, report: String, at: Long): Boolean = keep(file(context), report, at)
+
+    internal fun keep(file: File, report: String, at: Long): Boolean = runCatching {
+        val newer = file.exists() && file.lastModified() > at
+        if (!newer) file.writeText(report)
+        !newer
+    }.getOrDefault(false)
+
+    /**
      * [report] with the addresses out of its trace. A crash kept by a build from before they were
      * taken out still names them, and the launch after the update is the one that offers it. The
      * lines above the first empty one are the app's own and stay as they are: the version among

@@ -934,6 +934,19 @@ object Unreleased {
     val UPDATE_FIRST = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * Native crashes reportable (his pick of 20 Dec 2026, his idea of 14 Dec: "the sign-in crash was there since 0.11 and
+     * nobody could report it"): a crash in native code ends the app before CrashLog can keep anything, so at the next start
+     * Android's own record of how the last runs ended is read (ApplicationExitInfo, Android 11 and up), and a native crash
+     * is offered on the crash page as a Java crash is: once, by its time, its tombstone trimmed to the signal, the abort
+     * message and the crashing thread's frames (NativeCrash, Tombstone; experiments/features/native-crash/DESIGN.md).
+     * Nothing leaves the phone without a tap, and Android 10 and earlier have nothing new.
+     *
+     * Debug builds only, until Mel has seen it on a screen. Its one text (native_crash_text) is held from translators,
+     * French beside it. Without the flag nothing is read or set, and the crash page is what it was.
+     */
+    val NATIVE_CRASHES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * Downloads other apps can use (third in the 0.13 poll, the loudest topic on Discord): a song
      * downloaded into a folder set under Storage and downloads is saved as a file every player and
      * car opens, "Artist - Title.opus" for YouTube's Opus and "Artist - Title.m4a" for its AAC, the

@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import com.dd3boh.outertune.ui.screens.settings.SETTINGS_INDEX
 import com.dd3boh.outertune.ui.screens.settings.SettingJump
 import com.dd3boh.outertune.ui.screens.settings.jump
 import com.dd3boh.outertune.utils.CrashLog
+import com.dd3boh.outertune.utils.NativeCrash
 import com.dd3boh.outertune.utils.InstallSource
 import com.dd3boh.outertune.utils.ProblemLog
 import com.dd3boh.outertune.utils.ReportRelay
@@ -92,6 +94,10 @@ private const val ISSUE_BODY_LIMIT = 6000
 fun CrashReportDialog() {
     val context = LocalContext.current
     var report by remember { mutableStateOf(CrashLog.read(context)) }
+    // A native crash is read from Android's own record as the app starts, off the main thread (NativeCrash), maybe after
+    // this page first looked: it looks again once one is kept.
+    val nativeKept by NativeCrash.kept.collectAsState()
+    LaunchedEffect(nativeKept) { if (nativeKept > 0 && report == null) report = CrashLog.read(context) }
     val relay = Unreleased.REPORT_RELAY && BuiltInKeys.official
     // Anonymous, or with the person's GitHub account, as in Report a problem (ReportWayKey).
     var way by rememberEnumPreference(ReportWayKey, ReportWay.ANONYMOUS)
@@ -148,9 +154,12 @@ fun CrashReportDialog() {
     }
     // The exception line, the first one after the device header, makes the title.
     val cause = text.substringAfter("\n\n").lineSequence().firstOrNull().orEmpty().take(120)
+    // A native crash, read from Android's record of it (NativeCrash): its first line names it, and is the title as it is.
+    val native = NativeCrash.isReport(baseText)
+    val issueTitle = if (native) cause else "Crash: $cause"
     val openGitHub = {
         val base = "${Links.ISSUES}/new".toUri().buildUpon()
-            .appendQueryParameter("title", "Crash: $cause")
+            .appendQueryParameter("title", issueTitle)
             .build()
         // What they typed, then the trace from its top, as much as the link holds for someone signed out.
         val said = if (relay && words.what.isNotBlank()) words.what.trim().take(FORM_WHAT_LIMIT) + "\n\n" else ""
@@ -197,7 +206,7 @@ fun CrashReportDialog() {
                     Text(stringResource(R.string.update_first_same_crash, BuildConfig.VERSION_NAME, waiting.versionName))
                     Spacer(Modifier.height(8.dp))
                 }
-                Text(stringResource(R.string.crash_report_text))
+                Text(stringResource(if (native) R.string.native_crash_text else R.string.crash_report_text))
                 if (newer != null && !updateFirst) {
                     NoteCard(
                         icon = Icons.Rounded.Update,
@@ -267,7 +276,7 @@ fun CrashReportDialog() {
                             build = ProblemLog.build(),
                             device = ProblemLog.device(),
                             report = text,
-                            title = "Crash: $cause",
+                            title = issueTitle,
                             contact = words.contact,
                             what = words.what,
                         )

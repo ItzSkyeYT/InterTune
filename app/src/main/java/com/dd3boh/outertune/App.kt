@@ -85,6 +85,7 @@ import com.dd3boh.outertune.playback.StandInMemory
 import com.dd3boh.outertune.ui.utils.CoverFade
 import com.dd3boh.outertune.utils.CoilBitmapLoader
 import com.dd3boh.outertune.utils.CrashLog
+import com.dd3boh.outertune.utils.NativeCrash
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.utils.ReportFeed
 import com.dd3boh.outertune.utils.RunLogs
@@ -158,6 +159,12 @@ class App : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // First, so a crash anywhere below is kept for the next launch to offer. See CrashLog.
         CrashLog.install(this)
+        // A native crash leaves CrashLog nothing: this run's version goes in Android's record of it, and the record of the
+        // runs before is read for one, which the crash page then offers too. Off the main thread. See NativeCrash.
+        if (Unreleased.NATIVE_CRASHES) GlobalScope.launch(Dispatchers.IO) {
+            NativeCrash.markRun(this@App)
+            NativeCrash.check(this@App)
+        }
         // Before there is a player: what Media3 logs for itself names the phone's address too.
         PlayerLogger.install()
         // Before any request: how long loading takes, in the log on a test phone that asks for it (LoadTiming).
