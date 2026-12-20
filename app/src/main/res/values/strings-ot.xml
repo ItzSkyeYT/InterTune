@@ -3840,4 +3840,29 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses: the library, likes and history come from it.</string>
     <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES, the debug app and his Preview; his OK of the words, 20 Dec 2026): the crash page's first sentence when the crash it offers was a native one, read from Android's own record at the next start (NativeCrash). Held from translators until Mel has seen it on a screen, French beside it. -->
     <string name="native_crash_text" translatable="false">Sorry about that. It crashed in native code, so this is what Android kept of it. Nothing was sent, and reporting it helps get it fixed on your device.</string>
+    <!-- Visits to Home under How it's doing's For developers (Unreleased.NEW_ENGINE, engine/Visits.kt): held from translators while the flag holds it back. -->
+    <string name="recommendations_visits" translatable="false">Visits to Home</string>
+    <string name="recommendations_visits_row" translatable="false">%1$s: %2$s</string>
+    <plurals name="recommendations_visits_with_play" translatable="false">
+        <item quantity="one">%1$d of %2$d visit with a play</item>
+        <item quantity="other">%1$d of %2$d visits with a play</item>
+    </plurals>
+    <plurals name="recommendations_visits_waiting" translatable="false">
+        <item quantity="one">%1$d visit waiting on a play</item>
+        <item quantity="other">%1$d visits waiting on a play</item>
+    </plurals>
+    <plurals name="recommendations_visits_left_out" translatable="false">
+        <item quantity="one">%1$d visit whose tap never played</item>
+        <item quantity="other">%1$d visits whose taps never played</item>
+    </plurals>
+    <string name="recommendations_visits_plays" translatable="false">Plays per visit: %1$s</string>
+    <string name="recommendations_visits_good" translatable="false">Played well: %1$d of %2$d (%3$s)</string>
+    <string name="recommendations_visits_overlap" translatable="false">Cards also seen the visit before: %1$s</string>
+    <string name="recommendations_visits_up" translatable="false">Going up: %1$s over the last two weeks, from %2$s the two weeks before</string>
+    <string name="recommendations_visits_down" translatable="false">Going down: %1$s over the last two weeks, from %2$s the two weeks before</string>
+    <string name="recommendations_visits_no_change" translatable="false">No clear change: %1$s over the last two weeks, %2$s the two weeks before</string>
+    <string name="recommendations_visits_too_early" translatable="false">Too early to compare the last two weeks with the two before: 30 visits needed in each</string>
+    <string name="recommendations_visits_too_early_choice" translatable="false">Too early to compare the last two weeks with the two before, since you changed what Quick picks leans toward</string>
+    <string name="recommendations_visits_meaning" translatable="false">Visits where a card stayed in view. Rates from 30 visits. More visits with a play is better.</string>
+    <string name="recommendations_visits_info" translatable="false">A visit is Home on screen until you leave it. It has a play when a card you tapped played, and played well means a good part of the song or a like. Visits stay 60 days, on this phone only.</string>
 </resources>

@@ -26,6 +26,9 @@ import com.dd3boh.outertune.recs.rank.TreeEnsemble
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.db.Converters
 import com.dd3boh.outertune.engine.Lean
+import com.dd3boh.outertune.engine.LeanChoice
+import com.dd3boh.outertune.engine.VisitLog
+import com.dd3boh.outertune.engine.VisitRecorder
 import com.dd3boh.outertune.engine.LeanGaveWay
 import com.dd3boh.outertune.engine.LeanOnScreen
 import com.dd3boh.outertune.engine.LeanRow
@@ -1549,6 +1552,8 @@ class HomeViewModel @Inject constructor(
      */
     fun quickPicksShown(source: Int, songs: List<MediaMetadata>, kept: Boolean = false, ytSongs: List<SongItem>? = null) {
         val ids = songs.map { it.id }
+        // Before every return below: the visit's cards are those on screen, a kept row's included (homeVisitStarted).
+        if (Unreleased.NEW_ENGINE) { visitRowIds = ids; visitRowKey = quickPicksRowKey(source) }
         if (kept) holdKeptRow()
         if (Unreleased.KEPT_QUICK_PICKS && !kept) keepShown(source, ids, ytSongs)
         if (kept && (source == 2 || source == 3)) return
@@ -1655,6 +1660,7 @@ class HomeViewModel @Inject constructor(
     /** A card has been at least half visible for long enough to count as seen. */
     fun quickPickSeen(slot: Int) {
         if (context.dataStore.get(PauseListenHistoryKey, false) || !context.dataStore.get(LearnFromListeningKey, true)) return
+        if (Unreleased.NEW_ENGINE) visitRowIds.getOrNull(slot)?.let { visits.seen(it, visitRowKey) }
         val now = System.currentTimeMillis()
         database.transaction {
             runCatching {
@@ -1672,6 +1678,7 @@ class HomeViewModel @Inject constructor(
      */
     fun quickPickTapped(slot: Int, tappedAt: Long) {
         if (context.dataStore.get(PauseListenHistoryKey, false) || !context.dataStore.get(LearnFromListeningKey, true)) return
+        if (Unreleased.NEW_ENGINE) visitRowIds.getOrNull(slot)?.let { visits.tapped(it, visitRowKey, tappedAt) }
         database.transaction {
             runCatching {
                 val songId = currentBuildSongs.getOrNull(slot) ?: return@transaction
@@ -1683,6 +1690,35 @@ class HomeViewModel @Inject constructor(
                 markImpressionTapped(id, tappedAt)
             }.onFailure { Log.w("HomeViewModel", "Could not record a tap", it) }
         }
+    }
+
+    // ---- Visits to Home, the 0.14 engine's step 2 (Unreleased.NEW_ENGINE, engine/Visits.kt): from Home in view to Home
+    // left, the Quick picks cards that stayed in view and those tapped, kept on the phone for How it's doing's For
+    // developers. On the main thread, as Home calls them; the file is written past it. Nothing reads them to build a row.
+    private val visits = VisitRecorder()
+
+    /** The row on screen as Home last said it ([quickPicksShown]), a kept row's too: what a slot seen or tapped holds. */
+    private var visitRowIds: List<String> = emptyList()
+    private var visitRowKey = 0
+    private val visitDir by lazy { java.io.File(context.noBackupFilesDir, VisitLog.DIR) }
+
+    /** A visit is kept only with the listen history recorded and Learn from listening on: otherwise nothing is inferred. */
+    private fun visitsKept(): Boolean =
+        !context.dataStore.get(PauseListenHistoryKey, false) && context.dataStore.get(LearnFromListeningKey, true)
+
+    /** Home in view from [at] (HomeScreen, on RESUMED): a visit starts. */
+    fun homeVisitStarted(at: Long) {
+        if (!Unreleased.NEW_ENGINE) return
+        visits.start(at, LeanChoice.selected(context.dataStore[QuickPicksLeanKey]).code, visitsKept())
+    }
+
+    /** Home left at [at]: the visit is kept when a card stayed in view or was tapped. */
+    fun homeVisitEnded(at: Long) {
+        if (!Unreleased.NEW_ENGINE) return
+        val visit = visits.end(at) ?: return
+        if (!visitsKept()) return
+        Log.d("HomeViewModel", "visit kept: row ${visit.rowKey}, ${visit.seen.size} cards seen, ${visit.taps.size} tapped, ${(at - visit.startedAt) / 1000} s")
+        viewModelScope.launch(Dispatchers.IO) { VisitLog.append(visitDir, visit, at) }
     }
 
     val isRefreshing = MutableStateFlow(false)

@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.EngineCopyLoadedKey
+import com.dd3boh.outertune.engine.VisitLog
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
 import com.dd3boh.outertune.constants.PauseListenHistoryKey
 import com.dd3boh.outertune.constants.PauseRemoteListenHistoryKey
@@ -56,6 +59,7 @@ import com.dd3boh.outertune.ui.screens.walkthrough.tourTarget
 @Composable
 fun ColumnScope.ListenHistoryFrag() {
     val database = LocalDatabase.current
+    val context = LocalContext.current
 
     val (pauseListenHistory, onPauseListenHistoryChange) = rememberPreference(
         key = PauseListenHistoryKey,
@@ -158,8 +162,11 @@ fun ColumnScope.ListenHistoryFrag() {
                 TextButton(
                     onClick = {
                         showClearListenHistoryDialog = false
+                        val visitDir = File(context.noBackupFilesDir, VisitLog.DIR)
                         database.query {
                             clearListenHistory()
+                            // The visits to Home go with what Quick picks showed (engine/Visits.kt).
+                            VisitLog.clear(visitDir)
                             // The episodes' places went with it (Unreleased.PODCASTS): the player's copy goes too, so
                             // none is written back or resumed from.
                             if (Unreleased.PODCASTS) MusicService.alive()?.episodes?.forget()

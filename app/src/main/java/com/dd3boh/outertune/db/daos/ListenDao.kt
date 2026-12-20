@@ -234,6 +234,10 @@ interface ListenDao {
     @Query(EngineSql.LISTENS_SINCE)
     fun listensSince(since: Long): List<com.dd3boh.outertune.engine.ListenRow>
 
+    /** The listens a tap on a card opened since [since], with the tap's moment: for the visits to Home (engine/Visits.kt). */
+    @Query(EngineSql.LISTEN_TAPS)
+    fun listenTaps(since: Long): List<com.dd3boh.outertune.engine.ListenTap>
+
     /**
      * How many listens started after [since], failed plays left out: what Battery use on Balanced
      * counts before Home's engine rows are built again (BatteryUse.rowStands).

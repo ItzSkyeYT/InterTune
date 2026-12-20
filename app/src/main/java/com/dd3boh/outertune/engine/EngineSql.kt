@@ -307,4 +307,10 @@ object EngineSql {
 
     /** The lean each build followed and what its lead lane weighs, for grading the build's impressions. */
     const val BUILD_LEANS = "SELECT id, leanApplied, leadWeight FROM row_build WHERE id IN (:ids)"
+
+    /**
+     * Every listen a tap on a card opened since :since, with the tap's moment, which the player carries from the tap to the
+     * row it opens: what the visits to Home are settled against (VisitScore.settle, ListenTap).
+     */
+    const val LISTEN_TAPS = "SELECT id, tappedAt FROM listen WHERE tappedAt IS NOT NULL AND startedAt > :since"
 }

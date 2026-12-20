@@ -82,6 +82,13 @@ import com.dd3boh.outertune.engine.percentText
 import com.dd3boh.outertune.engine.per100Texts
 import com.dd3boh.outertune.engine.predictionBands
 import com.dd3boh.outertune.engine.predictionOf
+import com.dd3boh.outertune.engine.COMPARE_ROW_KEY
+import com.dd3boh.outertune.engine.ENGINE_ROW_KEY
+import com.dd3boh.outertune.engine.LIBRARY_ROW_KEY
+import com.dd3boh.outertune.engine.VisitReport
+import com.dd3boh.outertune.engine.YOUTUBE_ROW_KEY
+import java.text.NumberFormat
+import kotlin.math.roundToInt
 import com.dd3boh.outertune.ui.component.ColumnWithContentPadding
 import com.dd3boh.outertune.ui.component.ExplainButton
 import com.dd3boh.outertune.ui.component.ExplainedGroupTitle
@@ -132,6 +139,7 @@ fun RecommendationsDoingSettings(
     val calibration by viewModel.calibration.collectAsState(initial = emptyList())
     val weights by viewModel.weights.collectAsState(initial = emptyList())
     val buildScores by viewModel.buildScores.collectAsState(initial = emptyList())
+    val visitReport by viewModel.visitReport.collectAsState(initial = null)
     val (shadowComparison, onShadowComparisonChange) = rememberPreference(ShadowComparisonKey, defaultValue = true)
     val (quickPicksSource, _) = rememberEnumPreference(QuickPicksSourceKey, defaultValue = QuickPicksSource.YOUTUBE)
     // Off, EngineLearning.run returns at once and nothing is judged, which the summary has to say.
@@ -481,6 +489,8 @@ fun RecommendationsDoingSettings(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                 )
             }
+            // Under Unreleased.NEW_ENGINE, the visits to Home (engine/Visits.kt), once one is kept.
+            if (Unreleased.NEW_ENGINE) visitReport?.takeIf { it.rows.isNotEmpty() }?.let { VisitsEntry(it, locale) }
             if (showWeights) {
                 WeightsEntry(weights, updates)
             }
@@ -667,6 +677,59 @@ internal fun MeaningLine(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.padding(top = 4.dp),
 )
+
+/**
+ * Visits to Home (Unreleased.NEW_ENGINE, engine/Visits.kt): each row's visits with a play, of those settled, and from
+ * 30 of them (VisitScore.MIN_VISITS) the plays per visit, the share played well and the cards seen the visit before, with
+ * Best recommendations' two fortnights compared under its own. The visits still waiting and those left out are named
+ * beside them, never counted in.
+ */
+@Composable
+private fun VisitsEntry(report: VisitReport, locale: Locale) {
+    val rowNames = mapOf(
+        ENGINE_ROW_KEY to stringResource(R.string.recommendations_team_engine),
+        LIBRARY_ROW_KEY to stringResource(R.string.recommendations_team_library),
+        YOUTUBE_ROW_KEY to stringResource(R.string.recommendations_team_youtube),
+        COMPARE_ROW_KEY to stringResource(R.string.recommendations_row_try_both),
+    )
+    fun percent(share: Double) = percentText((share * 100).roundToInt(), locale)
+    val decimal = NumberFormat.getNumberInstance(locale).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
+    val lines = ArrayList<String>()
+    for (r in report.rows) {
+        val name = rowNames[r.rowKey] ?: continue
+        val waiting = pluralStringResource(R.plurals.recommendations_visits_waiting, r.waiting, r.waiting)
+        val leftOut = pluralStringResource(R.plurals.recommendations_visits_left_out, r.leftOut, r.leftOut)
+        val first = when {
+            r.settled > 0 -> pluralStringResource(R.plurals.recommendations_visits_with_play, r.settled, r.withPlay, r.settled) +
+                (if (r.showsRates) " (${percent(r.playRate)})" else "")
+            r.waiting > 0 -> waiting
+            else -> leftOut
+        }
+        lines += stringResource(R.string.recommendations_visits_row, name, first)
+        if (r.showsRates) {
+            lines += stringResource(R.string.recommendations_visits_plays, decimal.format(r.playsPerVisit))
+            if (r.plays > 0) lines += stringResource(R.string.recommendations_visits_good, r.goodPlays, r.plays, percent(r.goodRate))
+            r.overlap?.let { lines += stringResource(R.string.recommendations_visits_overlap, percent(it)) }
+            if (r.rowKey == ENGINE_ROW_KEY) report.trend?.let { t ->
+                lines += when (t) {
+                    Trend.TooEarly -> stringResource(R.string.recommendations_visits_too_early)
+                    Trend.TooEarlySinceChoice -> stringResource(R.string.recommendations_visits_too_early_choice)
+                    is Trend.Up -> stringResource(R.string.recommendations_visits_up, percent(t.recent / 100), percent(t.earlier / 100))
+                    is Trend.Down -> stringResource(R.string.recommendations_visits_down, percent(t.recent / 100), percent(t.earlier / 100))
+                    is Trend.NoClearChange -> stringResource(R.string.recommendations_visits_no_change, percent(t.recent / 100), percent(t.earlier / 100))
+                }
+            }
+        }
+        if (r.settled > 0 && r.waiting > 0) lines += waiting
+        if (r.leftOut > 0 && (r.settled > 0 || r.waiting > 0)) lines += leftOut
+    }
+    StatEntry(
+        title = stringResource(R.string.recommendations_visits),
+        numbers = lines.joinToString("\n"),
+        meaning = stringResource(R.string.recommendations_visits_meaning),
+        explanation = stringResource(R.string.recommendations_visits_info),
+    )
+}
 
 /** What each thing counts for in a card's score now, beside where it started. */
 @Composable

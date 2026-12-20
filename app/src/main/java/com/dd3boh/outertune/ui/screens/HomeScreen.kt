@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -683,6 +684,17 @@ fun HomeScreen(
     // What was just played leaves Quick picks when Home comes back into view, not under the finger.
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.applyTidy() }
+    }
+    // Under Unreleased.NEW_ENGINE, a visit to Home: from Home in view until it is left (engine/Visits.kt).
+    if (Unreleased.NEW_ENGINE) LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.homeVisitStarted(System.currentTimeMillis())
+            try {
+                awaitCancellation()
+            } finally {
+                viewModel.homeVisitEnded(System.currentTimeMillis())
+            }
+        }
     }
     LaunchedEffect(shownPicks, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
