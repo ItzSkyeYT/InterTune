@@ -1833,4 +1833,20 @@ object Unreleased {
      * out. To drop it: this flag, ScreenshotHold, its reads (ScreenshotHoldTest names them) and the manifests' lines.
      */
     val SCREENSHOT_HOLD = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Share a playlist (his idea of 16 Dec 2026, his pick of 20 Dec: option A of experiments/features/share-playlist/
+     * NOTES.md). Share beside Search on a playlist's page and in its menu, for every playlist: the link carries the
+     * name and each song's YouTube id after the #, a song from a file its name (SharedPlaylistLink), so it needs no
+     * account and nothing is kept anywhere. Opened in the app, it is a page like someone else's playlist (Play,
+     * Shuffle, the heart, the menu) and the heart keeps a copy as their own (SharedPlaylistScreen). Without the app,
+     * the share page lists the songs (site/s/index.html). A playlist on YouTube Music still shares its own link when
+     * "Links you share" says YouTube Music.
+     *
+     * The debug app and his Preview. Without the flag the menu shares what it always did, a playlist's page has no
+     * Share and a shared playlist's link opens nothing, as before. To ship: set this to true and deploy the share page
+     * with its playlist view. To drop it: this flag and its reads (SharedPlaylistTest names them), SharedPlaylistLink,
+     * SharedPlaylistScreen and its view model, the route and the share_playlist texts.
+     */
+    val SHARE_PLAYLIST = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

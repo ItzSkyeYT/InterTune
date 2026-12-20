@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.utils
 
+import com.dd3boh.outertune.constants.Unreleased
 import java.net.URI
 import java.net.URLDecoder
 
@@ -21,6 +22,8 @@ sealed interface YouTubeLink {
     data class Video(val id: String, val playlistId: String?, val playNow: Boolean = false) : YouTubeLink
     /** An album's page, by the id YouTube Music browses it under ("MPREb_..."). */
     data class Album(val id: String) : YouTubeLink
+    /** A playlist shared with its songs in the link (SharedPlaylistLink, Unreleased.SHARE_PLAYLIST). */
+    data class SharedList(val playlist: SharedPlaylist) : YouTubeLink
 
     companion object {
         private val HOSTS = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
@@ -83,9 +86,11 @@ sealed interface YouTubeLink {
          * With words around it (the title another app's Share puts before its link, "look at this",
          * brackets, a full stop), the first address in them that opens something. The whole text was
          * taken for the address, which it is not, and nothing opened and nothing was said.
+         *
+         * [lists]: a shared playlist's link opens one (Unreleased.SHARE_PLAYLIST); without it, nothing, as before.
          */
-        fun parse(text: String, sharePages: List<String> = AddressBook.sharePages): YouTubeLink? {
-            return candidates(text).firstNotNullOfOrNull { address(it, sharePages) }
+        fun parse(text: String, sharePages: List<String> = AddressBook.sharePages, lists: Boolean = Unreleased.SHARE_PLAYLIST): YouTubeLink? {
+            return candidates(text).firstNotNullOfOrNull { address(it, sharePages, lists) }
         }
 
         /** What [parse] tries, in its order: the whole text, then each web address in it. */
@@ -154,7 +159,7 @@ sealed interface YouTubeLink {
         }
 
         /** What one address opens, or null. */
-        private fun address(text: String, sharePages: List<String>): YouTubeLink? {
+        private fun address(text: String, sharePages: List<String>, lists: Boolean = false): YouTubeLink? {
             val uri = runCatching { URI(text) }.getOrNull() ?: return null
             val scheme = uri.scheme?.lowercase()
             if (scheme in APP_SCHEMES) return youtubeApp(uri.rawSchemeSpecificPart, sharePages)
@@ -167,7 +172,7 @@ sealed interface YouTubeLink {
             if (scheme != OWN_SCHEME && host == SHORT_HOST) {
                 return path.singleOrNull()?.takeIf { it.matches(ID) }?.let { Video(it, list) }
             }
-            if (scheme != OWN_SCHEME) sharePagesOn(host, sharePages).takeIf { it.isNotEmpty() }?.let { return sharePage(it, path, uri.rawFragment) }
+            if (scheme != OWN_SCHEME) sharePagesOn(host, sharePages).takeIf { it.isNotEmpty() }?.let { return sharePage(it, path, uri.rawFragment, lists) }
             if (scheme != OWN_SCHEME && host !in HOSTS) return null
             // On the app's own links the page's name stands where YouTube's host would be.
             val segments = if (scheme == OWN_SCHEME) listOf(host) + path else path
@@ -176,6 +181,9 @@ sealed interface YouTubeLink {
                 "channel", "c" -> segments.getOrNull(1)?.takeIf { it.matches(ID) }?.let(::Channel)
                 "watch" -> query["v"]?.takeIf { it.matches(ID) }?.let { Video(it, list) }
                 "play" -> if (scheme != OWN_SCHEME) null else query["v"]?.takeIf { it.matches(ID) }?.let { Video(it, list, playNow = true) }
+                // A shared playlist, which the share page hands the app under its own scheme, the page's keys in the
+                // query: intertune://shared?t=...&p=... (Unreleased.SHARE_PLAYLIST).
+                "shared" -> if (scheme != OWN_SCHEME || !lists) null else SharedPlaylistLink.read(uri.rawQuery)?.let(::SharedList)
                 // A Short, a live's own page, and the old player's address: the video's id comes next. Only YouTube's,
                 // and the manifest hands the app /v/ and /embed/ links: they opened Home and nothing else.
                 "shorts", "live", "v" -> if (scheme == OWN_SCHEME) null else idAfter(segments)?.let { Video(it, list) }
@@ -211,9 +219,10 @@ sealed interface YouTubeLink {
          * the version after 0.12.6 (intertune.app/s/v/<id>#t=...), before that after the #
          * (intertune.app/s/#v=...), in the page's own keys, v= a song and l= a list, an album's for
          * one. The name, the artists, the length and the kind beside them (t=, a=, d=, k=) are for
-         * the page to show. With both, it is the song, as on the page.
+         * the page to show. With both, it is the song, as on the page. With neither, a shared
+         * playlist's songs (p=, SharedPlaylistLink) when [lists] says so.
          */
-        private fun sharePage(pages: List<List<String>>, whole: List<String>, fragment: String?): YouTubeLink? {
+        private fun sharePage(pages: List<List<String>>, whole: List<String>, fragment: String?, lists: Boolean): YouTubeLink? {
             // The path after the page's own folder (s/ on intertune.app), the longest that fits.
             val path = pages.sortedByDescending { it.size }.firstOrNull { whole.size >= it.size && whole.subList(0, it.size) == it }
                 ?.let { whole.drop(it.size) } ?: return null
@@ -228,6 +237,7 @@ sealed interface YouTubeLink {
             return when {
                 song != null -> Video(song, null)
                 list != null -> Playlist(list)
+                lists -> SharedPlaylistLink.read(fragment)?.let(::SharedList)
                 else -> null
             }
         }

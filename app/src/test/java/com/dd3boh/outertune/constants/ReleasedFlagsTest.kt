@@ -274,6 +274,8 @@ class ReleasedFlagsTest {
                 "ui/screens/playlist/LocalPlaylistScreen.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt",
                 // A podcast's page has the playlist page's head, under its big cover with it (Unreleased.PODCASTS).
                 "ui/screens/podcast/PodcastScreen.kt",
+                // A playlist shared with its songs in the link opens as a playlist's page (Unreleased.SHARE_PLAYLIST).
+                "ui/screens/playlist/SharedPlaylistScreen.kt",
             ),
             readers("COVER_PAGES"),
         )

@@ -3840,4 +3840,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="youtube_channel_explain" translatable="false">Pick the channel InterTune uses: the library, likes and history come from it.</string>
     <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES, debug builds only): the crash page's first sentence when the crash it offers was a native one, read from Android's own record at the next start (NativeCrash). Held from translators until Mel has seen it on a screen, French beside it. -->
     <string name="native_crash_text" translatable="false">Sorry about that. It crashed in native code, so this is what Android kept of it. Nothing was sent, and reporting it helps get it fixed on your device.</string>
+    <!-- Share a playlist (Unreleased.SHARE_PLAYLIST): the note when a playlist has more songs than its link holds, the name of a shared playlist that has none, and a song from someone's files that wasn't found. Held from translators until Mel has seen it on a screen, French beside it. -->
+    <string name="share_playlist_first_songs" translatable="false">The link holds the first %1$s songs.</string>
+    <string name="share_playlist_untitled" translatable="false">Shared playlist</string>
+    <string name="share_playlist_not_found" translatable="false">Not found</string>
 </resources>

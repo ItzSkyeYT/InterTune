@@ -74,6 +74,8 @@ import com.dd3boh.outertune.ui.screens.playlist.LocalPlaylistScreen
 import com.dd3boh.outertune.ui.screens.mix.MIX_EDITOR_ROUTE
 import com.dd3boh.outertune.ui.screens.mix.MixEditorScreen
 import com.dd3boh.outertune.ui.screens.playlist.OnlinePlaylistScreen
+import com.dd3boh.outertune.ui.screens.playlist.SHARED_PLAYLIST_ROUTE
+import com.dd3boh.outertune.ui.screens.playlist.SharedPlaylistScreen
 import com.dd3boh.outertune.ui.screens.search.OnlineSearchResult
 import com.dd3boh.outertune.ui.screens.search.SearchBarContainer
 import com.dd3boh.outertune.ui.screens.search.SearchFilters
@@ -351,6 +353,21 @@ fun NavGraphBuilder.appDestinations(
             )
         ) {
             LocalPlaylistScreen(navController, scrollBehavior)
+        }
+        if (Unreleased.SHARE_PLAYLIST) {
+            // A playlist shared with its songs in the link (SharedPlaylistLink): its keys, written again from what was read.
+            screen(
+                route = SHARED_PLAYLIST_ROUTE,
+                arguments = listOf(
+                    navArgument("keys") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) {
+                SharedPlaylistScreen(navController)
+            }
         }
         screen(
             route = "auto_playlist/{playlistId}",

@@ -3592,4 +3592,8 @@
     <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise : la bibliothèque, les j\'aime et l\'historique viennent d\'elle.</string>
     <!-- Native crashes reportable (Unreleased.NATIVE_CRASHES): held from translators until Mel has seen it on a screen, French beside the English. -->
     <string name="native_crash_text" translatable="false">Désolé pour ça. Le crash vient du code natif, alors voici ce qu\'Android en a gardé. Rien n\'a été envoyé, et le signaler aide à le corriger sur votre appareil.</string>
+    <!-- Share a playlist (Unreleased.SHARE_PLAYLIST): held from translators with the English until Mel has seen it on a screen. -->
+    <string name="share_playlist_first_songs" translatable="false">Le lien contient les %1$s premiers titres.</string>
+    <string name="share_playlist_untitled" translatable="false">Playlist partagée</string>
+    <string name="share_playlist_not_found" translatable="false">Introuvable</string>
 </resources>

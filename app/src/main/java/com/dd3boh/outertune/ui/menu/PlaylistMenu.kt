@@ -160,6 +160,10 @@ fun PlaylistMenu(
     val editable: Boolean = playlist.playlist.isEditable
 
     val mixMenu = if (Unreleased.AUTOMIX_EDITOR && songs.size >= 2) rememberMixMenuSwitch(playlist.id) else null
+    // Share for every playlist, its songs in the link (Unreleased.SHARE_PLAYLIST). Null where there is no such Share.
+    val sharePlaylist = rememberSharePlaylist()
+    // The Share a playlist on YouTube Music has always had, in its place: by "Links you share" with the flag.
+    val shareInPlace = playlist.playlist.shareLink != null
 
     var showEditDialog by remember {
         mutableStateOf(false)
@@ -340,13 +344,17 @@ fun PlaylistMenu(
                 icon = Icons.Rounded.Share,
                 title = R.string.share
             ) {
-                val intent = Intent().apply {
-                    action = Intent.ACTION_SEND
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, shareLink)
+                if (sharePlaylist != null) {
+                    withSongs { list -> sharePlaylist(playlist.playlist.name, list, shareLink, onDismiss) }
+                } else {
+                    val intent = Intent().apply {
+                        action = Intent.ACTION_SEND
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareLink)
+                    }
+                    context.startActivity(context.shareSheet(intent))
+                    onDismiss()
                 }
-                context.startActivity(context.shareSheet(intent))
-                onDismiss()
             }
         }
         GridMenuItem(
@@ -364,6 +372,15 @@ fun PlaylistMenu(
             ) {
                 flip()
                 onDismiss()
+            }
+        }
+        // A playlist made here had no Share: it gets one at the end, so no item people know moves.
+        if (sharePlaylist != null && !shareInPlace && playlist.songCount > 0) {
+            GridMenuItem(
+                icon = Icons.Rounded.Share,
+                title = R.string.share
+            ) {
+                withSongs { list -> sharePlaylist(playlist.playlist.name, list, null, onDismiss) }
             }
         }
     }

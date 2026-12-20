@@ -65,6 +65,7 @@ import com.dd3boh.outertune.utils.scanners.uriListFromString
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.menu.openOtherSong
+import com.dd3boh.outertune.ui.screens.playlist.sharedPlaylistRoute
 import com.dd3boh.outertune.utils.OtherLink
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.SongItem
@@ -216,6 +217,9 @@ fun youtubeNavigator(
         is YouTubeLink.Channel -> navController.navigate("artist/${link.id}")
 
         is YouTubeLink.Album -> navController.navigate("album/${link.id}")
+
+        // A playlist shared with its songs in the link (Unreleased.SHARE_PLAYLIST): its page, nothing played or kept yet.
+        is YouTubeLink.SharedList -> navController.navigate(sharedPlaylistRoute(link.playlist))
 
         is YouTubeLink.Video -> coroutineScope.launch {
             withContext(Dispatchers.IO) {
