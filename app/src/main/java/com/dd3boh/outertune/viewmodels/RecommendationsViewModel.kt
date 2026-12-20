@@ -9,6 +9,21 @@ package com.dd3boh.outertune.viewmodels
 import com.dd3boh.outertune.engine.EngineLearning
 import com.dd3boh.outertune.engine.LeanChoice
 import com.dd3boh.outertune.engine.SourceMix
+import android.util.Log
+import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.db.Converters
+import com.dd3boh.outertune.engine.SongRow
+import com.dd3boh.outertune.engine.VersionGroups
+import com.dd3boh.outertune.engine.VersionLink
+import com.dd3boh.outertune.engine.VisitLog
+import com.dd3boh.outertune.engine.VisitReport
+import com.dd3boh.outertune.engine.VisitScore
+import com.dd3boh.outertune.engine.storedLocalToInstant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +97,36 @@ class RecommendationsViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { lean -> TrendWindows.at(System.currentTimeMillis()).let { database.engineCardTrend(it.from, it.mid, it.to, lean.code) } }
     private val learning by lazy { EngineLearning(context, database) }
+
+    /**
+     * Under Unreleased.NEW_ENGINE, the visits to Home and what came of them (engine/Visits.kt), for For developers: worked
+     * out again whenever the listen log changes, as a tap's play is opened and closed, and when the choice under Quick
+     * picks leans toward changes. Null without the flag, and when they could not be read.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val visitReport: Flow<VisitReport?> = if (!Unreleased.NEW_ENGINE) flowOf(null) else combine(
+        database.listenCount(),
+        context.dataStore.data.map { LeanChoice.selected(it[QuickPicksLeanKey]).code }.distinctUntilChanged(),
+    ) { _, lean -> lean }
+        .mapLatest { lean -> runCatching { visitReportNow(lean) }.onFailure { Log.w("Recommendations", "Could not read the visits", it) }.getOrNull() }
+        .flowOn(Dispatchers.IO)
+
+    /** The visits kept, settled against the listen log as it stands; the songs they and the listens name, for groups and likes. */
+    private suspend fun visitReportNow(lean: Int): VisitReport {
+        val now = System.currentTimeMillis()
+        val visits = VisitLog.read(java.io.File(context.noBackupFilesDir, VisitLog.DIR), now)
+        if (visits.isEmpty()) return VisitReport.EMPTY
+        val since = visits.minOf { it.startedAt } - 86_400_000L
+        val listens = database.listensSince(since)
+        val taps = database.listenTaps(since)
+        val ids = (visits.flatMap { v -> v.seen + v.taps.map { it.songId } } + listens.map { it.songId }).toSet().toList()
+        val songs = ids.chunked(900).flatMap { database.songsByIds(it).first() }.associate {
+            it.id to SongRow(it.id, it.song.title, it.artists.firstOrNull()?.id, it.artists.firstOrNull()?.name, it.song.liked,
+                it.song.likedDate?.let { d -> storedLocalToInstant(Converters().dateToTimestamp(d)!!) }?.takeIf { _ -> it.song.liked })
+        }
+        val groups = VersionGroups(songs.values, database.engineVersionLinks().map { VersionLink(it.songId, it.versionId) })
+        return VisitScore.report(visits, listens, taps, songs, groups, now, lean)
+    }
 
     /** The change on Your data waiting for a yes. Here, not on the page, so a rotation keeps the dialog. */
     private val pending = PendingAsk()

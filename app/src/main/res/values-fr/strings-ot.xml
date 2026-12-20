@@ -3590,4 +3590,32 @@
     <!-- The account's YouTube channels (AccountChannels): held from translators with the English until 0.14 is released. -->
     <string name="youtube_channel" translatable="false">Chaîne YouTube</string>
     <string name="youtube_channel_explain" translatable="false">Choisissez la chaîne qu\'InterTune utilise : la bibliothèque, les j\'aime et l\'historique viennent d\'elle.</string>
+    <!-- Visits to Home under How it's doing's For developers (Unreleased.NEW_ENGINE, engine/Visits.kt): held from translators while the flag holds it back. -->
+    <string name="recommendations_visits" translatable="false">Visites de l\'accueil</string>
+    <string name="recommendations_visits_row" translatable="false">%1$s : %2$s</string>
+    <plurals name="recommendations_visits_with_play" translatable="false">
+        <item quantity="one">sur %2$d visite, %1$d avec une écoute</item>
+        <item quantity="many">sur %2$d visites, %1$d avec une écoute</item>
+        <item quantity="other">sur %2$d visites, %1$d avec une écoute</item>
+    </plurals>
+    <plurals name="recommendations_visits_waiting" translatable="false">
+        <item quantity="one">%1$d visite en attente d\'une écoute</item>
+        <item quantity="many">%1$d visites en attente d\'une écoute</item>
+        <item quantity="other">%1$d visites en attente d\'une écoute</item>
+    </plurals>
+    <plurals name="recommendations_visits_left_out" translatable="false">
+        <item quantity="one">%1$d visite où la carte touchée n\'a pas joué</item>
+        <item quantity="many">%1$d visites où les cartes touchées n\'ont pas joué</item>
+        <item quantity="other">%1$d visites où les cartes touchées n\'ont pas joué</item>
+    </plurals>
+    <string name="recommendations_visits_plays" translatable="false">Écoutes par visite : %1$s</string>
+    <string name="recommendations_visits_good" translatable="false">Bien écoutées : %1$d sur %2$d (%3$s)</string>
+    <string name="recommendations_visits_overlap" translatable="false">Cartes déjà vues à la visite d\'avant : %1$s</string>
+    <string name="recommendations_visits_up" translatable="false">En hausse : %1$s ces deux dernières semaines, contre %2$s les deux semaines d\'avant</string>
+    <string name="recommendations_visits_down" translatable="false">En baisse : %1$s ces deux dernières semaines, contre %2$s les deux semaines d\'avant</string>
+    <string name="recommendations_visits_no_change" translatable="false">Pas de changement net : %1$s ces deux dernières semaines, %2$s les deux semaines d\'avant</string>
+    <string name="recommendations_visits_too_early" translatable="false">Trop tôt pour comparer les deux dernières semaines aux deux d\'avant : il faut 30 visites dans chaque période</string>
+    <string name="recommendations_visits_too_early_choice" translatable="false">Trop tôt pour comparer les deux dernières semaines aux deux d\'avant, depuis que vous avez changé ce que la Sélection Rapide privilégie</string>
+    <string name="recommendations_visits_meaning" translatable="false">Les visites où une carte est restée à l\'écran. Taux à partir de 30 visites. Plus de visites avec une écoute, c\'est mieux.</string>
+    <string name="recommendations_visits_info" translatable="false">Une visite, c\'est l\'accueil à l\'écran jusqu\'à ce que vous le quittiez. Elle a une écoute quand une carte touchée a joué, et bien écoutée veut dire une bonne partie du titre ou un j\'aime. Les visites restent 60 jours, sur ce téléphone seulement.</string>
 </resources>
