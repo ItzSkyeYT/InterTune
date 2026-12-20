@@ -154,14 +154,17 @@ class SharedPlaylistViewModel @Inject constructor(
                     else -> {
                         searches++
                         val outcome = try {
-                            matcher.resolve(ImportedTrack(file.title, listOfNotNull(file.artist.takeIf { it.isNotEmpty() })))
+                            matcher.resolve(
+                                ImportedTrack(file.title, listOfNotNull(file.artist.takeIf { it.isNotEmpty() }), durationSeconds = file.seconds.takeIf { it > 0 })
+                            )
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
                             reportException(e)
                             null
                         }
-                        // Only a song it is sure of: the nearest one taken for it would play as if it were right.
+                        // Only a song it is sure of, which takes the length: the nearest one taken for it would play as if
+                        // it were right.
                         if (outcome is Outcome.Matched) SharedRow.Online(outcome.best.candidate) else SharedRow.Missing(file)
                     }
                 }

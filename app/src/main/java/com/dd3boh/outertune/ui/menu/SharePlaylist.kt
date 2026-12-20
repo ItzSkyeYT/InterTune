@@ -23,9 +23,12 @@ import com.dd3boh.outertune.utils.SharedSong
 import com.dd3boh.outertune.utils.shareSheet
 import java.text.NumberFormat
 
-/** The songs of a playlist as its link carries them (SharedPlaylistLink): a song from a file by its name, any other by its id. */
+/**
+ * The songs of a playlist as its link carries them (SharedPlaylistLink): a song from a file by its name and its length,
+ * any other by its id.
+ */
 fun sharedSongs(songs: List<Song>): List<SharedSong> = songs.map { song ->
-    if (song.song.isLocal) SharedSong.File(song.song.title, song.artists.joinToString(", ") { it.name })
+    if (song.song.isLocal) SharedSong.File(song.song.title, song.artists.joinToString(", ") { it.name }, song.song.duration.coerceAtLeast(0))
     else SharedSong.Id(song.id)
 }
 

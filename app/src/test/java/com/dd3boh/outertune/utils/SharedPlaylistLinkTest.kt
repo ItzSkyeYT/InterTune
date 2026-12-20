@@ -45,7 +45,7 @@ class SharedPlaylistLinkTest {
             listOf(
                 SharedSong.File("Intro (demo)", "Me"),
                 SharedSong.Id(ids[0]),
-                SharedSong.File("Alors on danse (Radio Edit)", "Stromae"),
+                SharedSong.File("Alors on danse (Radio Edit)", "Stromae", 208),
                 SharedSong.Id(ids[1]),
                 SharedSong.Id(ids[0]),
                 SharedSong.File("Untitled", ""),
@@ -54,7 +54,9 @@ class SharedPlaylistLinkTest {
         val link = SharedPlaylistLink.link(page, playlist)
         // p= last, so a chat that drops a full stop at the end of a link never cuts a name.
         assertTrue(link, link.substringAfter("&p=").matches(Regex("~${ids[0]}~${ids[1]}${ids[0]}~")))
-        assertTrue(link, "&f=Alors%20on%20danse%20%28Radio%20Edit%29~Stromae" in link)
+        // A file's length rides with its name: without it YouTube Music's search is never sure of a song.
+        assertTrue(link, "&f=Alors%20on%20danse%20%28Radio%20Edit%29~Stromae~208&" in link)
+        assertTrue(link, "&f=Intro%20%28demo%29~Me&" in link)
         assertEquals(playlist, SharedPlaylistLink.read(keysOf(link)))
     }
 
@@ -123,6 +125,20 @@ class SharedPlaylistLinkTest {
             "dQw4w9WgXcQ BSTsnWoslP4", "dQw4w9WgXcQ%20BSTsnWoslP4", "dQw4w9WgXcQ\u0000BSTsnWoslP4", "ＡＢＣＤＥＦＧＨＩＪＫ",
         )) {
             assertNull(p, SharedPlaylistLink.read("t=X&p=$p"))
+        }
+    }
+
+    @Test
+    fun `a file's length is a number of seconds up to a day, or none`() {
+        fun seconds(written: String) = (SharedPlaylistLink.read("f=A~B~$written&p=~")!!.songs.single() as SharedSong.File).seconds
+        assertEquals(208, seconds("208"))
+        assertEquals(86400, seconds("86400"))
+        for (bad in listOf("0", "-5", "86401", "9999999", "2e3", "3:28", "%32%30%38", "", "１２", "208~9")) {
+            assertEquals(bad, if (bad == "208~9") 208 else 0, seconds(bad))
+        }
+        // Not sent when it is not one.
+        for (n in listOf(0, -1, 86401)) {
+            assertTrue("&f=A~B&" in SharedPlaylistLink.keys(SharedPlaylist("X", listOf(SharedSong.File("A", "B", n), SharedSong.Id(ids[0])))))
         }
     }
 
