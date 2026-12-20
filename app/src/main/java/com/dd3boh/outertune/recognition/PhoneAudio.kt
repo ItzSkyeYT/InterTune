@@ -54,8 +54,9 @@ object PhoneAudio {
     val USAGES = intArrayOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN)
 
     /**
-     * Set while a listen of the phone's own sound waits for its projection: the service is up
-     * before the engine starts, and must not take the engine's not running for a run that is over.
+     * Set while a listen of the phone's own sound waits for its projection, or a tile's listen of
+     * the room for the service to start it (RoomListenActivity): the service is up before the
+     * engine starts, and must not take the engine's not running for a run that is over.
      */
     @Volatile
     var awaitingStart = false

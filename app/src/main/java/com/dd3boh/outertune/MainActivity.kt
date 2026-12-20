@@ -461,7 +461,7 @@ internal class PendingLink : ViewModel() {
 }
 
 /**
- * A tap on the recognition tile or widget, waiting for the first destination and for setup to be
+ * A tap on the recognition widget, waiting for the first destination and for setup to be
  * done. Kept the way [PendingWidgetTap] keeps a tap, so a rotation does not listen again.
  */
 internal class PendingRecognition : ViewModel() {
@@ -893,8 +893,8 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == ACTION_PLAY_LIKED && freshLaunch(savedInstanceState != null, intent?.flags ?: 0)) {
             playLikedWhenReady()
         }
-        // The same for the recognition tile and widget: listening starts for the tap, not for a
-        // reopen from recents, which brings the tile's intent back.
+        // The same for the recognition widget: listening starts for the tap, not for a reopen
+        // from recents, which brings the widget's intent back.
         if (RecognitionShortcut.owed(intent?.action, savedInstanceState != null, intent?.flags ?: 0)) {
             pendingRecognition.asked = true
         }
@@ -1629,7 +1629,7 @@ class MainActivity : ComponentActivity() {
                         menuState.dismiss()
                     }
 
-                    // The recognition tile and widget: the recognition screen, listening, over
+                    // The recognition widget: the recognition screen, listening, over
                     // whatever is open, once the first destination is there and setup is done.
                     LaunchedEffect(pendingRecognition.asked, oobeStatus) {
                         if (!pendingRecognition.asked || oobeStatus < OOBE_VERSION) return@LaunchedEffect

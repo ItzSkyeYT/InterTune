@@ -34,7 +34,9 @@ import com.dd3boh.outertune.utils.Toaster
  * The Song on this phone tile's way to Android's "Start recording or casting?": a screen with
  * nothing on it, over the video that is playing, so that only Android's question shows and the
  * video is back the moment it is answered. Then the answer is handed to [RecognitionService], which
- * listens and posts what it finds as a notification. Nothing of InterTune comes forward.
+ * listens and posts what it finds as a notification. Nothing of InterTune comes forward, and the
+ * video's app is not told that the person is leaving it ([OVER_THE_APP]): it neither goes into its
+ * small window nor to the background, and goes on playing for the listen to hear.
  *
  * Before the question, what it needs: the microphone permission, which Android wants for the
  * phone's own sound too (PhoneAudio), and from Android 13 the one to post notifications, the
@@ -155,7 +157,8 @@ class PhoneListenActivity : ComponentActivity() {
     }
 
     companion object {
+        /** Over the app in front, which goes on playing and comes back when this closes ([OVER_THE_APP]). */
         fun intent(context: Context): Intent = Intent(context, PhoneListenActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            .addFlags(OVER_THE_APP)
     }
 }

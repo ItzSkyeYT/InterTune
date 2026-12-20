@@ -459,7 +459,7 @@ fun NavGraphBuilder.appDestinations(
         screen("recognition") {
             RecognitionScreen(navController, scrollBehavior)
         }
-        // From the Quick Settings tile and the home screen widget.
+        // From the home screen widget (the Quick Settings tiles listen over the app in front: RoomListenActivity).
         screen(RecognitionShortcut.ROUTE) {
             RecognitionScreen(navController, scrollBehavior, startListening = true)
         }
