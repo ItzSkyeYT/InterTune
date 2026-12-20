@@ -405,6 +405,26 @@ class SongsFirstTest {
     }
 
     @Test
+    fun `YouTube's real answer for METAMORPHOSIS INTERWORLD opens on INTERWORLD's song, not Chill Nation's upload`() {
+        // Signed out, the same evening: the top result is Chill Nation's "INTERWORLD - METAMORPHOSIS", an upload that the
+        // music video rule leaves first (another channel, another name), and INTERWORLD's song leads the Songs.
+        val sent = YouTube.decodeSearchSummary(text("metamorphosis-interworld.json"))
+        val top = sent.summaries.first()
+        assertEquals("NS9z2QHcZdY", top.items.first().id)
+        assertEquals(listOf("Chill Nation"), (top.items.first() as SongItem).artists.map { it.name })
+        assertSame(sent, sent.songsFirst())
+        val songs = sent.titled(SearchSummary.SONGS)
+        assertEquals("lJvRohYSrZM", songs.items.first().id)
+        val out = sent.songsFirst("METAMORPHOSIS INTERWORLD")
+        // INTERWORLD's song first, then the card as YouTube sent it, its own slowed and sped up uploads among it.
+        assertEquals(listOf("lJvRohYSrZM") + idsOf(top), idsOf(out.summaries.first()))
+        assertEquals(idsOf(songs).drop(1), idsOf(out.titled(SearchSummary.SONGS)))
+        // Nothing else moves.
+        assertEquals(sent.summaries.flatMap { idsOf(it) }.toSet(), out.summaries.flatMap { idsOf(it) }.toSet())
+        assertEquals(sent.summaries.filter { it !== top && it !== songs }, out.summaries.filter { it.title != "" && it.title != SearchSummary.SONGS })
+    }
+
+    @Test
     fun `a name is the same only with its odd characters, so a VLNS is not ?VLNS?`() {
         assertEquals(listOf("ntlxsq?", "?vlns?", "ronvxer", "trxshbxy"), searchWords("NTLXSQ?, ?VLNS?, RONVXER & TRXSHBXY"))
         // Letters drawn in another style, accents and apostrophes fold; feat., x and and only join names.
