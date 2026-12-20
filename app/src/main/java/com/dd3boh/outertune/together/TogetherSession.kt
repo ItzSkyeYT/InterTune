@@ -2661,7 +2661,8 @@ class TogetherSession(
                 )
             ) to 0
         )
-        service.playQueue(ListQueue(items = songs, startIndex = start), playWhenReady = state.playing, replace = true, origin = PlayOrigin.EXTERNAL)
+        // On the room's song, which nobody here picked: no pick's shuffle or Play next kept (PickedSongCallSitesTest).
+        service.playQueue(ListQueue(items = songs, startIndex = start, songPicked = false), playWhenReady = state.playing, replace = true, origin = PlayOrigin.EXTERNAL)
     }
 
     /**
@@ -2690,7 +2691,8 @@ class TogetherSession(
         mine(QUEUE_SWAP_MS)
         val (items, start) = roomItems(room, player)
         service.playQueue(
-            ListQueue(items = items, startIndex = start),
+            // On the room's song, which nobody here picked (PickedSongCallSitesTest).
+            ListQueue(items = items, startIndex = start, songPicked = false),
             // As the room wants it when the swap lands, not as it was when asked: a guest that caught up from a pause of
             // its own was paused again by it, and stayed paused here (CatchUp).
             playWhenReady = CatchUp.swapPlays(pausedHere, lastState?.playing, player.playWhenReady),

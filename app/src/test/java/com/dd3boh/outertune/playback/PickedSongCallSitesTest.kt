@@ -19,8 +19,10 @@ import java.io.File
  * button (issue #42) and, in debug builds, keeps the songs put in with Play next. A list screen
  * that left the mark off would start its list in order with shuffle on again, and nothing on
  * screen would say why. A list's Play and Shuffle buttons name no startIndex, say themselves how
- * the list is to play, and must not be marked. This reads the source, as PlayOriginCoverageTest
- * does.
+ * the list is to play, and must not be marked. A list the app itself starts past its first song,
+ * which no listener tapped, says so with songPicked = false: a listening room's queue on a guest,
+ * which starts on the room's song with the songs played before it (RoomPlayed, 20 Dec 2026). This
+ * reads the source, as PlayOriginCoverageTest does.
  */
 class PickedSongCallSitesTest {
 
@@ -41,7 +43,8 @@ class PickedSongCallSitesTest {
                 val at = "${file.relativeTo(sources)}:${text.substring(0, m.range.first).count { it == '\n' } + 1}"
                 val started = Regex("""\bstartIndex\s*=""").containsMatchIn(listArgs)
                 val marked = Regex("""\bsongPicked\s*=\s*true\b""").containsMatchIn(listArgs)
-                if (started && !marked) unmarked += at
+                val noPick = Regex("""\bsongPicked\s*=\s*false\b""").containsMatchIn(listArgs)
+                if (started && !marked && !noPick) unmarked += at
                 if (marked && !started) wrongly += at
                 if (marked) picks++
             }
