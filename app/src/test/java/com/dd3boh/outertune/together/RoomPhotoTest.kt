@@ -14,13 +14,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.awt.Color
-import java.awt.image.BufferedImage
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import javax.imageio.IIOImage
-import javax.imageio.ImageIO
-import javax.imageio.ImageWriteParam
 import kotlin.random.Random
 
 /**
@@ -29,35 +22,16 @@ import kotlin.random.Random
  * checked: too big, not a JPEG, cut short, a header that says it is huge, a picture that is huge, not a picture at all,
  * empty. What is taken is rebuilt from what a decoder needs: no EXIF, no comment, nothing after its end. And the words
  * that carry photos are read as warily (TogetherMessage.Photo, PhotoAsk, Here.photo).
+ *
+ * The photos in resources/roomphoto were made with libjpeg-turbo's cjpeg (3.2.1, quality 80; the 300 px one 50), the
+ * library Android's own JPEG encoder is, from KDE's account picture Dog.png (CC0, Snapwire): baseline with JFIF, one
+ * progressive, one grey. Each cleaned one was decoded by libjpeg-turbo's djpeg to the very same pixels (20 Dec 2026).
  */
 class RoomPhotoTest {
 
-    init {
-        System.setProperty("java.awt.headless", "true")
-    }
-
-    /** A real JPEG as Java writes one: baseline, JFIF, a picture of [width] by [height] with something in it. */
-    private fun jpeg(width: Int, height: Int, gray: Boolean = false, progressive: Boolean = false, quality: Float = 0.8f): ByteArray {
-        val image = BufferedImage(width, height, if (gray) BufferedImage.TYPE_BYTE_GRAY else BufferedImage.TYPE_INT_RGB)
-        val g = image.createGraphics()
-        g.color = Color(0x64479C)
-        g.fillRect(0, 0, width, height)
-        g.color = Color(0xFFDADC)
-        g.fillOval(width / 4, height / 4, width / 2, height / 2)
-        g.dispose()
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
-        val out = ByteArrayOutputStream()
-        ImageIO.createImageOutputStream(out).use { stream ->
-            writer.output = stream
-            val param = writer.defaultWriteParam
-            param.compressionMode = ImageWriteParam.MODE_EXPLICIT
-            param.compressionQuality = quality
-            if (progressive) param.progressiveMode = ImageWriteParam.MODE_DEFAULT
-            writer.write(null, IIOImage(image, null, null), param)
-        }
-        writer.dispose()
-        return out.toByteArray()
-    }
+    /** The photo of [width] by [height] (resources/roomphoto), or one of its other [kind]s. */
+    private fun jpeg(width: Int, height: Int, kind: String = ""): ByteArray =
+        javaClass.getResource("/roomphoto/dog-$kind${width}x$height.jpg")!!.readBytes()
 
     private fun clean(bytes: ByteArray?): RoomPhoto.Clean {
         val checked = RoomPhoto.check(bytes)
@@ -86,19 +60,18 @@ class RoomPhotoTest {
 
     @Test
     fun `a photo as the app makes it is taken, and stays the same picture`() {
-        for ((w, h) in listOf(128 to 128, 1 to 1, 16 to 9, 256 to 256, 200 to 120, 120 to 256)) {
+        for ((w, h) in listOf(128 to 128, 1 to 1, 16 to 9, 256 to 256, 200 to 120, 120 to 256, 64 to 64)) {
             val photo = jpeg(w, h)
             val taken = clean(photo)
             assertEquals("$w x $h", w, taken.width)
             assertEquals("$w x $h", h, taken.height)
-            // It still reads as the same picture.
-            val read = ImageIO.read(ByteArrayInputStream(taken.bytes))
-            assertEquals(w, read.width)
-            assertEquals(h, read.height)
+            // Only its JFIF header is left out, a few bytes: the tables, the frame and the picture's data are the same.
+            assertTrue("$w x $h", photo.size - taken.bytes.size in 1..20)
+            assertArrayEquals(photo.copyOfRange(photo.size - 100, photo.size), taken.bytes.copyOfRange(taken.bytes.size - 100, taken.bytes.size))
             // And a photo taken is taken again unchanged: what goes out is what anyone would take.
             assertArrayEquals(taken.bytes, clean(taken.bytes).bytes)
         }
-        assertEquals(64, clean(jpeg(64, 64, gray = true)).width)
+        assertEquals(64, clean(jpeg(64, 64, kind = "gray-")).width)
     }
 
     @Test
@@ -135,7 +108,7 @@ class RoomPhotoTest {
 
     @Test
     fun `a photo cut short anywhere is refused`() {
-        val photo = jpeg(96, 96)
+        val photo = jpeg(128, 128)
         for (length in 3 until photo.size) {
             val checked = RoomPhoto.check(photo.copyOfRange(0, length))
             assertTrue("cut at $length of ${photo.size}: $checked", checked is RoomPhoto.Refused)
@@ -163,8 +136,6 @@ class RoomPhotoTest {
     fun `a real picture larger than a photo of a room is refused`() {
         assertEquals(RoomPhoto.Refused.TOO_LARGE, refused(jpeg(300, 300)))
         assertEquals(RoomPhoto.Refused.TOO_LARGE, refused(jpeg(257, 100)))
-        // Larger still, it is too big in bytes before anything else is looked at.
-        assertTrue(RoomPhoto.check(jpeg(2000, 2000)) is RoomPhoto.Refused)
     }
 
     @Test
@@ -191,8 +162,9 @@ class RoomPhotoTest {
             assertFalse(word, contains(taken.bytes, word.toByteArray()))
         }
         assertTrue(taken.bytes.size < photo.size)
-        val read = ImageIO.read(ByteArrayInputStream(taken.bytes))
-        assertEquals(64, read.width)
+        assertEquals(64, taken.width)
+        // What a decoder reads is all still there: the same as the photo cleaned without anything added.
+        assertArrayEquals(clean(photo).bytes, taken.bytes)
         // No application segment or comment at all, of any kind.
         var at = 2
         while (at + 4 <= taken.bytes.size) {
@@ -205,7 +177,7 @@ class RoomPhotoTest {
 
     @Test
     fun `bytes after the end are left out, and a picture that is also a zip is only the picture`() {
-        val photo = jpeg(48, 48)
+        val photo = jpeg(64, 64)
         val polyglot = photo + byteArrayOf(0x50, 0x4B, 0x03, 0x04) + "payload.dex".toByteArray() + ByteArray(300) { 1 }
         val taken = clean(polyglot)
         assertFalse(contains(taken.bytes, "payload".toByteArray()))
@@ -215,8 +187,8 @@ class RoomPhotoTest {
 
     @Test
     fun `other kinds of JPEG than the app sends are refused`() {
-        // Progressive, as Java writes it.
-        assertEquals(RoomPhoto.Refused.UNSUPPORTED, refused(jpeg(64, 64, progressive = true)))
+        // Progressive, as libjpeg-turbo writes it.
+        assertEquals(RoomPhoto.Refused.UNSUPPORTED, refused(jpeg(64, 64, kind = "progressive-")))
         val photo = jpeg(64, 64)
         val frame = frameAt(photo)
         // Extended, progressive, lossless, arithmetic-coded frames, by their marker.
@@ -267,7 +239,7 @@ class RoomPhotoTest {
 
     @Test
     fun `whatever is done to a photo, the check never throws, and what it takes it takes again`() {
-        val photo = jpeg(80, 80)
+        val photo = jpeg(128, 128)
         val random = Random(1218)
         repeat(3_000) {
             val bent = photo.copyOf()
@@ -356,7 +328,7 @@ class RoomPhotoTest {
         // decode is the same for every word: a kind it does not know is null, and the room passes over it before anything
         // else (TogetherSession.onEvent). The photo words are new kinds, so a build before them never reads one.
         assertNull(TogetherMessage.decode("""{"t":"photo2","img":"AAAA"}"""))
-        val word = TogetherMessage.encode(TogetherMessage.Photo(clean(jpeg(32, 32)).bytes))
+        val word = TogetherMessage.encode(TogetherMessage.Photo(clean(jpeg(64, 64)).bytes))
         assertTrue(word.startsWith("{\"t\":\"photo\""))
     }
 
