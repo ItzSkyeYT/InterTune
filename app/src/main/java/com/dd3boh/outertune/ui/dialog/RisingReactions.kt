@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.dialog
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
@@ -19,8 +20,13 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -32,6 +38,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.together.RoomColours
@@ -41,6 +49,7 @@ import com.dd3boh.outertune.ui.utils.Animations
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.PI
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -80,6 +89,8 @@ internal fun RisingReactions(room: TogetherSession, spots: RisingSpots, modifier
     val flights = remember(room) { Flights() }
     val pictures = remember(density) { HashMap<String, TextLayoutResult>() }
     val names = remember(density, nameStyle) { HashMap<String, TextLayoutResult>() }
+    // Each sender's photo as the drawing takes it, made once a photo.
+    val faces = remember(room) { HashMap<Bitmap, ImageBitmap>() }
     val layer = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val frame = remember { mutableLongStateOf(0L) }
     val off = remember(room) { Channel<Unit>(Channel.CONFLATED) }
@@ -128,14 +139,30 @@ internal fun RisingReactions(room: TogetherSession, spots: RisingSpots, modifier
             val label = names.getOrPut(name) {
                 measurer.measure(name, nameStyle, overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = 120.dp.roundToPx()))
             }
-            val pill = Size(label.size.width + 14.dp.toPx(), label.size.height + 4.dp.toPx())
+            // The sender's colour (RoomColours) and their photo before their name, as their circle has them; the plain pill
+            // for someone gone by now.
+            val sender = flight.key?.let { key -> looks.firstOrNull { it.key == key } }
+            val colour = sender?.colour
+            if (faces.size > MOST_PICTURES) faces.clear()
+            val face = sender?.photo?.let { bitmap -> faces.getOrPut(bitmap) { bitmap.asImageBitmap() } }
+            val dot = if (face != null) label.size.height.toFloat() else 0f
+            val before = if (face != null) 3.dp.toPx() + dot + 4.dp.toPx() else 7.dp.toPx()
+            val pill = Size(before + label.size.width + 7.dp.toPx(), label.size.height + 4.dp.toPx())
             val left = (at.x - pill.width / 2).coerceIn(0f, (this.size.width - pill.width).coerceAtLeast(0f))
             val top = at.y + drawn.size.height * size / 2 + 1.dp.toPx()
-            // The sender's colour (RoomColours), as their circle has it; the plain pill for someone gone by now.
-            val colour = flight.key?.let { key -> looks.firstOrNull { it.key == key }?.colour }
             val back = colour?.let { Color(RoomColours.FILLS[it]) } ?: nameBack
             drawRoundRect(back, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = alpha * (if (colour != null) 1f else 0.85f))
-            drawText(label, color = colour?.let { Color(RoomColours.INKS[it]) } ?: nameColor, topLeft = Offset(left + 7.dp.toPx(), top + 2.dp.toPx()), alpha = alpha)
+            if (face != null) {
+                val x = left + 3.dp.toPx()
+                val y = top + 2.dp.toPx()
+                clipPath(Path().apply { addOval(Rect(x, y, x + dot, y + dot)) }) {
+                    drawImage(
+                        face, srcOffset = IntOffset.Zero, srcSize = IntSize(face.width, face.height),
+                        dstOffset = IntOffset(x.roundToInt(), y.roundToInt()), dstSize = IntSize(dot.roundToInt(), dot.roundToInt()), alpha = alpha,
+                    )
+                }
+            }
+            drawText(label, color = colour?.let { Color(RoomColours.INKS[it]) } ?: nameColor, topLeft = Offset(left + before, top + 2.dp.toPx()), alpha = alpha)
         }
     }
 }

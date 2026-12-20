@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.TogetherColourKey
 import com.dd3boh.outertune.constants.TogetherNameKey
+import com.dd3boh.outertune.constants.TogetherPhotoKey
 import com.dd3boh.outertune.ui.dialog.phoneModel
 import com.dd3boh.outertune.utils.dataStore
 import kotlinx.coroutines.flow.Flow
@@ -18,9 +19,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlin.random.Random
+import okio.ByteString.Companion.decodeBase64
+import okio.ByteString.Companion.toByteString
 
-/** This phone's room profile, what a room shows of its person (Unreleased.ROOM_PROFILE): their name and colour. */
-data class RoomProfile(val name: String, val colour: Int)
+/**
+ * This phone's room profile, what a room shows of its person (Unreleased.ROOM_PROFILE): their name, their colour, and their
+ * photo as kept, base64 text of a JPEG made and checked when it was chosen ([RoomProfileStore.photoOf] reads it), or none.
+ */
+data class RoomProfile(val name: String, val colour: Int, val photo: String? = null)
 
 /** Where this phone's room profile is kept: in the settings, the name where it always was, beside it the colour. */
 object RoomProfileStore {
@@ -29,7 +35,16 @@ object RoomProfileStore {
 
     fun of(prefs: Preferences): RoomProfile {
         val name = shownName(prefs[TogetherNameKey])
-        return RoomProfile(name, RoomColours.of(prefs[TogetherColourKey], name))
+        return RoomProfile(name, RoomColours.of(prefs[TogetherColourKey], name), prefs[TogetherPhotoKey]?.takeIf { it.isNotEmpty() })
+    }
+
+    /**
+     * The photo kept as [text], checked again as any photo from a room is (RoomPhoto.check): what goes out is what anyone would
+     * take, even from settings a backup brought back. Null for none, or for one that doesn't pass.
+     */
+    fun photoOf(text: String?): ByteArray? {
+        if (text.isNullOrEmpty() || text.length > RoomPhoto.MOST_TEXT) return null
+        return (RoomPhoto.check(text.decodeBase64()?.toByteArray()) as? RoomPhoto.Clean)?.bytes
     }
 
     /** The name the others see for [stored]: cleaned (RoomName), else the phone's model, never its own name from Android's settings. */
@@ -48,12 +63,17 @@ object RoomProfileStore {
         return kept
     }
 
-    /** What the box saves: [name], cleaned, none for the phone's model, and [colour]. */
-    suspend fun save(context: Context, name: String, colour: Int) {
+    /**
+     * What the box saves: [name], cleaned, none for the phone's model, [colour], and [photo] (a JPEG RoomPictures made, checked
+     * again here) or none.
+     */
+    suspend fun save(context: Context, name: String, colour: Int, photo: ByteArray?) {
         val clean = RoomName.clean(name)
+        val picture = (RoomPhoto.check(photo) as? RoomPhoto.Clean)?.bytes
         context.dataStore.edit { prefs ->
             if (clean.isEmpty()) prefs.remove(TogetherNameKey) else prefs[TogetherNameKey] = clean
             RoomColours.valid(colour)?.let { prefs[TogetherColourKey] = it }
+            if (picture != null) prefs[TogetherPhotoKey] = picture.toByteString().base64() else prefs.remove(TogetherPhotoKey)
         }
     }
 }

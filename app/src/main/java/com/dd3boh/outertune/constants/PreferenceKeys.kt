@@ -957,6 +957,12 @@ val TogetherNameKey = stringPreferencesKey("togetherName")
 /** The room profile's colour, one of RoomColours' eight, picked at random the first time (RoomProfileStore). */
 val TogetherColourKey = intPreferencesKey("togetherColour")
 
+/**
+ * The room profile's photo, base64 text of the JPEG made on this phone from the one chosen (RoomPictures.make): never the
+ * picked file itself. In the settings file, which no cloud backup carries (backup_rules.xml).
+ */
+val TogetherPhotoKey = stringPreferencesKey("togetherPhoto")
+
 /** The emojis the person added to tap in a room, with a space between them (RoomEmojis). */
 val RoomEmojisKey = stringPreferencesKey("roomEmojis")
 

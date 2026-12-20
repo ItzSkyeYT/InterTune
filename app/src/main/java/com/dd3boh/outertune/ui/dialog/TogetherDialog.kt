@@ -32,6 +32,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -178,6 +179,8 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -1191,10 +1194,11 @@ private fun People(
     var editing by rememberSaveable { mutableStateOf(false) }
     if (editing) RoomProfileDialog(firstRoom = false, onDismiss = { editing = false }, onDone = { editing = false })
     val shownName = mine?.name ?: myName
+    val myPhoto = rememberKeptPhoto(mine?.photo)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Person(
             stringResource(R.string.together_you), shownName, initials(shownName), owner = meOwner, leader = meLeading, you = true, dev = meDev,
-            colour = mine?.colour,
+            colour = mine?.colour, photo = myPhoto,
             onPress = if (Unreleased.ROOM_PROFILE) ({ editing = true }) else null,
             pressLabel = stringResource(R.string.together_profile_title),
         )
@@ -1202,11 +1206,13 @@ private fun People(
             key(member.key) {
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
                 var menu by remember { mutableStateOf(false) }
+                val face = member.photo
+                val photo = remember(face) { face?.asImageBitmap() }
                 AnimatedVisibility(shown, enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.85f)) {
                     Box {
                         Person(
                             member.name.ifBlank { "?" }, null, initials(member.name), owner = member.owner, leader = member.leader, dev = member.dev,
-                            colour = member.colour,
+                            colour = member.colour, photo = photo,
                             onPress = if (meOwner) {
                                 {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1258,6 +1264,8 @@ private fun Person(
     dev: Boolean = false,
     /** Their room profile's colour (RoomColours, Unreleased.ROOM_PROFILE): the circle's fill, the letters in its ink. Null: as before. */
     colour: Int? = null,
+    /** Their room profile's photo, in the circle in place of the letters (RoomPhoto): theirs as this phone read it, or this phone's own. */
+    photo: ImageBitmap? = null,
     onPress: (() -> Unit)? = null,
     /** What the tap opens, for TalkBack: their options, or for this phone's own circle its room profile. */
     pressLabel: String? = null,
@@ -1286,7 +1294,8 @@ private fun Person(
                         }
                     ),
             ) {
-                Text(
+                if (photo != null) Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                else Text(
                     initials,
                     style = MaterialTheme.typography.titleMedium,
                     color = when {

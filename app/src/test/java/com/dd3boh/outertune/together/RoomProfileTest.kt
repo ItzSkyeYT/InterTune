@@ -182,7 +182,7 @@ class RoomProfileTest {
 
     @Test
     fun `whose colour is whose, said or from the name, and forgotten when they go`() {
-        val faces = RoomFaces()
+        val faces = RoomFaces<String>()
         faces.said("ana", colour = 4)
         faces.said("leo", colour = null)
         assertEquals(4, faces.colourOf("ana", "Ana"))

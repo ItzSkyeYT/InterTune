@@ -68,6 +68,7 @@ import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
 import com.dd3boh.outertune.ui.dialog.RoomCircle
 import com.dd3boh.outertune.ui.dialog.RoomProfileDialog
 import com.dd3boh.outertune.ui.dialog.RoomTourDialog
+import com.dd3boh.outertune.ui.dialog.rememberKeptPhoto
 import com.dd3boh.outertune.ui.dialog.phoneModel
 import com.dd3boh.outertune.utils.rememberPreference
 import kotlin.math.roundToInt
@@ -127,7 +128,8 @@ fun ListenTogetherSettings(
                     description = profile?.name,
                     icon = {
                         val shown = profile
-                        if (shown != null) RoomCircle(shown.name, shown.colour, size = 24.dp) else Icon(Icons.Rounded.Badge, null)
+                        if (shown != null) RoomCircle(shown.name, shown.colour, size = 24.dp, photo = rememberKeptPhoto(shown.photo))
+                        else Icon(Icons.Rounded.Badge, null)
                     },
                     onClick = { editing = true },
                 )

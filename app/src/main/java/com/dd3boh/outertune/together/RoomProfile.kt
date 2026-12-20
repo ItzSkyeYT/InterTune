@@ -97,23 +97,117 @@ object RoomName {
 }
 
 /**
- * What each person in the room shows of themselves beyond their name (Unreleased.ROOM_PROFILE): the colour they said in their
- * Here, by their key in the room. Only for those still in it ([keep]).
+ * What each person in the room shows of themselves beyond their name (Unreleased.ROOM_PROFILE), by their key in the room: the
+ * colour they said in their Here, and their photo, [P] being the picture it was made into (a Bitmap; a word in the tests).
+ * Only for those still in the room ([keep]).
+ *
+ * A photo is never taken on its word: each Here says the mark of its sender's photo (RoomPhoto.mark), or none. A photo that
+ * comes is shown while its person's word says they have one, and goes as soon as it says they have none. One this phone has
+ * not got is asked for ([toAsk]) once their Here has said it for [ASK_AFTER_MS], [ASKS_MOST] times at most, and never again
+ * once it was refused. And the photos are looked at a few times a minute from each phone at most ([mayLook]), and a few more
+ * from all of them together, whoever sends them; [HELD_MOST] are kept at most.
  */
-internal class RoomFaces {
+internal class RoomFaces<P : Any> {
+    private class Held<P>(val mark: String, val picture: P)
+    private class Ask(val mark: String, var count: Int, var at: Long)
+
     private val colours = HashMap<String, Int>()
 
-    /** [key]'s word that says they are there named [colour], or none. */
-    fun said(key: String, colour: Int?) {
+    /** Each one's word on their photo: its mark, or null for none. A key not in it has not said yet. */
+    private val marks = HashMap<String, String?>()
+    private val markSince = HashMap<String, Long>()
+    private val held = HashMap<String, Held<P>>()
+    private val asks = HashMap<String, Ask>()
+    private val refused = HashMap<String, String>()
+    private val looked = HashMap<String, ArrayDeque<Long>>()
+    private val lookedAll = ArrayDeque<Long>()
+
+    /** [key]'s word that says they are there, at [now]: their [colour], and the mark of their [photo], or none. */
+    fun said(key: String, colour: Int?, photo: String? = null, now: Long = 0L) {
         val valid = RoomColours.valid(colour)
         if (valid != null) colours[key] = valid else colours.remove(key)
+        val mark = photo?.takeIf { RoomPhoto.isMark(it) }
+        if (!marks.containsKey(key) || marks[key] != mark) {
+            marks[key] = mark
+            markSince[key] = now
+        }
+        // They have none: none is shown, whatever came before.
+        if (mark == null) held.remove(key)
     }
 
     /** The colour [key], named [name], shows. */
     fun colourOf(key: String, name: String): Int = colours[key] ?: RoomColours.fromName(name)
 
+    /** The picture [key] shows, or null for their colour and letter. */
+    fun pictureOf(key: String): P? = held[key]?.picture
+
+    /** Whether a photo that came from [key] at [now] is looked at: not too often from one phone, nor from all of them. */
+    fun mayLook(key: String, now: Long): Boolean {
+        val theirs = looked.getOrPut(key) { ArrayDeque() }
+        // A time ahead of now is from a clock set back.
+        theirs.removeAll { it > now || now - it >= MINUTE_MS }
+        lookedAll.removeAll { it > now || now - it >= MINUTE_MS }
+        if (theirs.size >= LOOKS_EACH || lookedAll.size >= LOOKS_ALL) return false
+        if (theirs.isNotEmpty() && now - theirs.last() < LOOK_GAP_MS) return false
+        theirs.addLast(now)
+        lookedAll.addLast(now)
+        return true
+    }
+
+    /** [key]'s photo came, its [mark] the one this phone made of its bytes, read into [picture]: shown, unless they said they have none. */
+    fun got(key: String, mark: String, picture: P) {
+        if (marks.containsKey(key) && marks[key] == null) return
+        if (key !in held && held.size >= HELD_MOST) return
+        held[key] = Held(mark, picture)
+    }
+
+    /** [key]'s photo of [mark] was not taken: it is not asked for again. */
+    fun refused(key: String, mark: String) {
+        refused[key] = mark
+    }
+
+    /** Those to ask for their photo at [now]: their word says one this phone hasn't got, for a while, and not asked lately. */
+    fun toAsk(now: Long): List<String> = marks.mapNotNull { (key, mark) ->
+        val ask = asks[key]
+        when {
+            mark == null || held[key]?.mark == mark || refused[key] == mark -> null
+            now - (markSince[key] ?: now) < ASK_AFTER_MS -> null
+            ask != null && ask.mark == mark && (ask.count >= ASKS_MOST || now - ask.at < ASK_AGAIN_MS) -> null
+            else -> key
+        }
+    }
+
+    /** [key] was asked at [now] for the photo its word says. */
+    fun asked(key: String, now: Long) {
+        val mark = marks[key] ?: return
+        val ask = asks[key]
+        if (ask != null && ask.mark == mark) {
+            ask.count++
+            ask.at = now
+        } else {
+            asks[key] = Ask(mark, 1, now)
+        }
+    }
+
     /** Only those in [keys] are kept: the others have gone. */
     fun keep(keys: Set<String>) {
         colours.keys.retainAll(keys)
+        marks.keys.retainAll(keys)
+        markSince.keys.retainAll(keys)
+        held.keys.retainAll(keys)
+        asks.keys.retainAll(keys)
+        refused.keys.retainAll(keys)
+        looked.keys.retainAll(keys)
+    }
+
+    companion object {
+        const val ASK_AFTER_MS = 5_000L
+        const val ASK_AGAIN_MS = 20_000L
+        const val ASKS_MOST = 3
+        const val MINUTE_MS = 60_000L
+        const val LOOKS_EACH = 6
+        const val LOOK_GAP_MS = 2_000L
+        const val LOOKS_ALL = 30
+        const val HELD_MOST = 32
     }
 }
