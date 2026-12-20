@@ -301,10 +301,11 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `the player's background page stays in the debug app, read where it is opened, drawn and found`() {
+    fun `the player's background page is in the debug app and his Preview, read where it is opened, drawn and found`() {
         // Ti-Die's idea, his pick of 21 Nov 2026, for 0.14: out of the previews testers get until he has seen it in pictures
-        // (experiments/features/bg-page). Named here so that shipping it takes more than adding a name to the list above.
-        assertEquals(DEBUG_ONLY, flags["BACKGROUND_PAGE"])
+        // (experiments/features/bg-page); in his Preview too since his word of 20 Dec 2026. Named here so that shipping it
+        // takes more than adding a name to the list above.
+        assertEquals(HIS_PREVIEW, flags["BACKGROUND_PAGE"])
         assertFalse("BACKGROUND_PAGE" in inEveryBuild)
         assertEquals(
             setOf(
