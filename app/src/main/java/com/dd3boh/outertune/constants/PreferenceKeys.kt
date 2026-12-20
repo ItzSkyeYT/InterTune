@@ -954,6 +954,9 @@ val TogetherRelaysKey = stringPreferencesKey("togetherRelays")
 /** The name the others in a room see; empty or unset means the phone's own name. */
 val TogetherNameKey = stringPreferencesKey("togetherName")
 
+/** The room profile's colour, one of RoomColours' eight, picked at random the first time (RoomProfileStore). */
+val TogetherColourKey = intPreferencesKey("togetherColour")
+
 /** The emojis the person added to tap in a room, with a space between them (RoomEmojis). */
 val RoomEmojisKey = stringPreferencesKey("roomEmojis")
 

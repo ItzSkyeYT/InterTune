@@ -3023,6 +3023,15 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- Emojis in a room (Unreleased.ROOM_REACTIONS): held from translators while the flag holds them back. The first is read by TalkBack alone. -->
     <string name="together_react" translatable="false">React</string>
     <string name="together_add_emoji" translatable="false">Add an emoji</string>
+    <!-- A room profile (Unreleased.ROOM_PROFILE): held from translators while the flag holds it back. The fourth is read by TalkBack alone. -->
+    <string name="together_profile_title" translatable="false">Your room profile</string>
+    <string name="together_profile_setting" translatable="false">Room profile</string>
+    <string name="together_profile_colour" translatable="false">Colour</string>
+    <string name="together_profile_colour_of" translatable="false">Colour %1$d of %2$d</string>
+    <string name="together_profile_choose_photo" translatable="false">Choose a photo</string>
+    <string name="together_profile_remove_photo" translatable="false">Remove</string>
+    <string name="together_profile_photo_note" translatable="false">Only people in the room see it.</string>
+    <string name="together_profile_photo_failed" translatable="false">This photo can\'t be used. Try another one.</string>
     <string name="settings_together_description">Your name in rooms, and how closely phones keep in step</string>
     <string name="together_settings_you">You</string>
     <string name="together_settings_step">Keeping in step</string>

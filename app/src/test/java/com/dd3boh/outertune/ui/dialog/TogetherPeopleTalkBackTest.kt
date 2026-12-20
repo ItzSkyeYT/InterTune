@@ -32,7 +32,9 @@ class TogetherPeopleTalkBackTest {
 
     @Test
     fun `the owner's tap says what it opens, and the long press stays for a finger`() {
-        assertTrue(person, ".combinedClickable(onClickLabel = stringResource(R.string.options), onClick = onPress, onLongClick = onPress)" in person)
+        // Their options, or on this phone's own circle its room profile (Unreleased.ROOM_PROFILE).
+        assertTrue(person, ".combinedClickable(onClickLabel = pressLabel ?: stringResource(R.string.options), onClick = onPress, onLongClick = onPress)" in person)
+        assertTrue(dialog, "pressLabel = stringResource(R.string.together_profile_title)," in dialog)
         assertEquals("one tap, one way in", 1, Regex("""combinedClickable\(""").findAll(person).count())
     }
 

@@ -59,8 +59,11 @@ class ReactionGate(private val most: Int, private val windowMs: Long) {
  * the newest of theirs ([shown]).
  */
 class RoomReactions {
-    /** An emoji on its way up the room's screen from [at]. [name] is who sent it where it says so, null where it doesn't. */
-    data class Rising(val emoji: String, val own: Boolean, val name: String?, val at: Long)
+    /**
+     * An emoji on its way up the room's screen from [at]. [name] is who sent it where it says so, null where it doesn't; [key]
+     * is theirs in the room, for the pill under it to take their colour (Unreleased.ROOM_PROFILE), null for this phone's.
+     */
+    data class Rising(val emoji: String, val own: Boolean, val name: String?, val at: Long, val key: String? = null)
 
     /** Someone's pill on the cover: their newest emoji, since [at]. [key] is theirs in the room, null for this phone. */
     data class Shown(val key: String?, val name: String?, val emoji: String, val at: Long)
@@ -107,7 +110,7 @@ class RoomReactions {
         val named = namedAt[from].let { it == null || now - it !in 0 until NAMED_EVERY_MS }
         if (named) namedAt[from] = now
         for (i in 0 until took) {
-            _rising.tryEmit(Rising(emojis[i], own = false, name = name.takeIf { named && i == 0 }, at = now + i * SEND_EVERY_MS / took))
+            _rising.tryEmit(Rising(emojis[i], own = false, name = name.takeIf { named && i == 0 }, at = now + i * SEND_EVERY_MS / took, key = from))
         }
         show(Shown(from, name, emojis[took - 1], now), now)
         return took

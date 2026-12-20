@@ -11,6 +11,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.together.RoomColours
 import com.dd3boh.outertune.together.TogetherSession
 import com.dd3boh.outertune.ui.player.emojiStyle
 import com.dd3boh.outertune.ui.utils.Animations
@@ -59,7 +62,8 @@ internal class RisingSpots {
 /**
  * The room's emojis flying up its screen (his word of 14 Dec 2026: "we should be able to spam them in the room and like they
  * float up", "for everyone in the room screen"): this phone's from the button tapped, everyone else's from the bottom, the
- * first of a run with the name of who sends them. Over the whole page and never in the way of a tap.
+ * first of a run with the name of who sends them, on their colour with Unreleased.ROOM_PROFILE. Over the whole page and never
+ * in the way of a tap.
  *
  * All of them in one drawing, which alone is drawn again each frame, and only while something flies: with a composable
  * each, a room having fun would be the slowest screen of the app.
@@ -79,12 +83,14 @@ internal fun RisingReactions(room: TogetherSession, spots: RisingSpots, modifier
     val layer = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val frame = remember { mutableLongStateOf(0L) }
     val off = remember(room) { Channel<Unit>(Channel.CONFLATED) }
+    // Whose colour each pill takes (Unreleased.ROOM_PROFILE): the sender's as the room knows it now.
+    val status by room.status.collectAsState()
     LaunchedEffect(room, density) {
         room.risingReactions.collect { rising ->
             val page = layer[0]?.takeIf { it.isAttached } ?: return@collect
             val wait = (rising.at - System.currentTimeMillis()).coerceIn(0L, MOST_WAIT_MS)
             val set = flights.add(
-                rising.emoji, rising.name, SystemClock.uptimeMillis() + wait, own = rising.own,
+                rising.emoji, rising.name, SystemClock.uptimeMillis() + wait, own = rising.own, key = rising.key,
                 from = if (rising.own) spots.middleOf(rising.emoji, page) else null,
                 page = Size(page.size.width.toFloat(), page.size.height.toFloat()), dp = density.density, still = Animations.off,
             )
@@ -100,6 +106,7 @@ internal fun RisingReactions(room: TogetherSession, spots: RisingSpots, modifier
     // A layer of its own, or each frame would draw the whole sheet again.
     Canvas(modifier.onGloballyPositioned { layer[0] = it }.graphicsLayer().clearAndSetSemantics { }) {
         val now = frame.longValue
+        val looks = if (Unreleased.ROOM_PROFILE) status.members else emptyList()
         flights.forEach { flight ->
             val t = (now - flight.startMs) / 1000f
             if (t < 0f || t > flight.seconds) return@forEach
@@ -124,8 +131,11 @@ internal fun RisingReactions(room: TogetherSession, spots: RisingSpots, modifier
             val pill = Size(label.size.width + 14.dp.toPx(), label.size.height + 4.dp.toPx())
             val left = (at.x - pill.width / 2).coerceIn(0f, (this.size.width - pill.width).coerceAtLeast(0f))
             val top = at.y + drawn.size.height * size / 2 + 1.dp.toPx()
-            drawRoundRect(nameBack, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = alpha * 0.85f)
-            drawText(label, color = nameColor, topLeft = Offset(left + 7.dp.toPx(), top + 2.dp.toPx()), alpha = alpha)
+            // The sender's colour (RoomColours), as their circle has it; the plain pill for someone gone by now.
+            val colour = flight.key?.let { key -> looks.firstOrNull { it.key == key }?.colour }
+            val back = colour?.let { Color(RoomColours.FILLS[it]) } ?: nameBack
+            drawRoundRect(back, Offset(left, top), pill, CornerRadius(pill.height / 2), alpha = alpha * (if (colour != null) 1f else 0.85f))
+            drawText(label, color = colour?.let { Color(RoomColours.INKS[it]) } ?: nameColor, topLeft = Offset(left + 7.dp.toPx(), top + 2.dp.toPx()), alpha = alpha)
         }
     }
 }
@@ -154,7 +164,7 @@ internal class Flights(private val chance: Random = Random.Default) {
      * With the sky full another phone's is left out, and one's own takes the oldest one's place. [still]: animations are off,
      * so it only shows for a moment and goes.
      */
-    fun add(emoji: String, name: String?, startMs: Long, own: Boolean, from: Offset?, page: Size, dp: Float, still: Boolean): Boolean {
+    fun add(emoji: String, name: String?, startMs: Long, own: Boolean, from: Offset?, page: Size, dp: Float, still: Boolean, key: String? = null): Boolean {
         if (page.width <= 0f || page.height <= 0f) return false
         if (flying.size >= MOST) if (own) flying.removeAt(0) else return false
         val half = Flight.SIZE * dp / 2
@@ -163,7 +173,7 @@ internal class Flights(private val chance: Random = Random.Default) {
         val y = (from?.y ?: Float.MAX_VALUE).coerceIn(0f, page.height + half)
         val rise = if (still) 0f else (y * between(0.8f, 1f)).coerceAtLeast(Flight.LEAST_RISE * dp)
         flying += Flight(
-            emoji, name, startMs,
+            emoji, name, startMs, key = key,
             from = if (still) Offset(x, (if (from != null) y - 56 * dp else page.height * between(0.45f, 0.8f)).coerceAtLeast(half)) else Offset(x, y),
             rise = rise,
             seconds = if (still) Flight.STILL_SECONDS else (rise / dp / Flight.DP_A_SECOND).coerceIn(1.7f, 3.4f) * between(0.9f, 1.2f),
@@ -190,6 +200,8 @@ internal class Flight(
     val emoji: String,
     val name: String?,
     val startMs: Long,
+    /** Who sent it, by their key in the room, for their colour under it; null for this phone's own. */
+    val key: String? = null,
     private val from: Offset,
     private val rise: Float,
     val seconds: Float,

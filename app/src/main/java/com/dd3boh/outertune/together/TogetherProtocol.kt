@@ -94,6 +94,11 @@ sealed interface TogetherMessage {
          * (RoomSettings.door): the host's switch for it comes up then. A build before 14 Dec 2026 says nothing.
          */
         val shows: Boolean = false,
+        /**
+         * The colour of this phone's room profile, one of RoomColours' eight (Unreleased.ROOM_PROFILE): its circle and the pill
+         * under its emojis. A build before profiles says none and ignores it; none, or one not of the eight, is the name's.
+         */
+        val colour: Int? = null,
     ) : TogetherMessage
 
     /**
@@ -217,9 +222,8 @@ sealed interface TogetherMessage {
          */
         private val SONG_ID = Regex("[A-Za-z0-9_-]{11}|LS[A-Za-z0-9]{8}")
 
-        /** The longest title, artist and name a word is read with; a name typed in the app has at most 40 letters too. */
+        /** The longest title and artist a word is read with. A name is cleaned and held to 40 letters, as the app types it (RoomName). */
         private const val TEXT_MAX = 300
-        private const val NAME_MAX = 40
         private const val REACT_MAX = 800
 
         /** Past the end of any song, and a little before its start, where a leader on Bluetooth can say it is. */
@@ -260,7 +264,8 @@ sealed interface TogetherMessage {
             is Ping -> buildJsonObject { put("t", "ping"); put("c", message.askedAtMs); put("to", message.to) }
             is Pong -> buildJsonObject { put("t", "pong"); put("c", message.askedAtMs); put("h", message.hostMs); put("to", message.to) }
             is Here -> buildJsonObject {
-                put("t", "here"); put("name", message.name); put("owner", message.owner)
+                put("t", "here"); put("name", RoomName.clean(message.name)); put("owner", message.owner)
+                RoomColours.valid(message.colour)?.let { put("colour", it) }
                 message.dev?.let { put("dev", it) }
                 message.settings?.let { put("settings", it.toJson()) }
                 if (message.arranges) put("arranges", true)
@@ -274,7 +279,7 @@ sealed interface TogetherMessage {
             }
             is Suggest -> buildJsonObject {
                 put("t", "suggest"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
-                put("thumb", thumbnailFor(message.thumbnail)); put("by", message.by)
+                put("thumb", thumbnailFor(message.thumbnail)); put("by", RoomName.clean(message.by))
                 if (message.atEnd) put("end", true)
                 if (message.batch.isNotBlank() && message.count > 1) {
                     put("batch", message.batch); put("i", message.index); put("n", message.count)
@@ -290,7 +295,7 @@ sealed interface TogetherMessage {
                 if (message.remove) put("remove", true)
             }
             is Propose -> buildJsonObject {
-                put("t", "propose"); put("pos", message.positionMs); put("by", message.by)
+                put("t", "propose"); put("pos", message.positionMs); put("by", RoomName.clean(message.by))
                 put("songs", songsJson(message.songs))
             }
             is NotNow -> buildJsonObject { put("t", "notnow"); put("to", message.to); put("song", message.songId) }
@@ -354,7 +359,7 @@ sealed interface TogetherMessage {
             fun s(key: String) = o[key]!!.jsonPrimitive.content
             fun l(key: String) = o[key]!!.jsonPrimitive.long
             fun text(key: String) = s(key).take(TEXT_MAX)
-            fun name(key: String) = s(key).take(NAME_MAX)
+            fun name(key: String) = RoomName.clean(s(key).take(TEXT_MAX))
             // A word about a song whose id is none is left out whole: what is thrown here makes it null (decode).
             fun known(id: String) = id.also { require(SONG_ID.matches(it)) { "not a song's id" } }
             fun spot(key: String) = l(key).coerceIn(-BEFORE_START_MS, PAST_ANY_SONG_MS)
@@ -418,6 +423,8 @@ sealed interface TogetherMessage {
                 controls = o["controls"]?.jsonPrimitive?.content == "true",
                 locked = o["locked"]?.jsonPrimitive?.content == "true",
                 shows = o["shows"]?.jsonPrimitive?.content == "true",
+                // The room profile's colour (Unreleased.ROOM_PROFILE): a whole number of the eight, else none.
+                colour = RoomColours.valid((o["colour"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull),
             ) else message
         }
     }

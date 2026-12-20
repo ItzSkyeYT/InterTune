@@ -201,6 +201,7 @@ object SettingLinks {
         R.string.lyrics_karaoke_hz_title to "karaoke-update-speed",
         R.string.together_everyone_controls to "everyone-controls",
         R.string.together_name_setting to "name-in-rooms",
+        R.string.together_profile_setting to "room-profile",
         R.string.together_keep_in_history to "rooms-in-history",
         R.string.together_tour_entry to "how-rooms-work",
         R.string.download_on_wifi_only_title to "download-on-wifi-only",

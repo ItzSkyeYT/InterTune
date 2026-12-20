@@ -97,7 +97,7 @@ class TogetherSession(
     /** This phone made the room, or was handed it and hosts it again after a restart: see [owner]. */
     owner: Boolean,
     val relays: List<String>,
-    val name: String,
+    name: String,
     /**
      * The key this phone signs as in the room. A new one for a new room; the one it had for a room that comes back, so
      * that a host that returns is the same owner to the guests (RoomMemory).
@@ -209,16 +209,31 @@ class TogetherSession(
     /**
      * Someone else in the room: [key] is their key for this session, the name their phone's. [dev]: their Here proved
      * it is InterTune's developer's phone (DevBadge), checked here against the developer key. [shows]: what plays there is
-     * on its person's Discord profile (TogetherMessage.Here.shows).
+     * on its person's Discord profile (TogetherMessage.Here.shows). [colour]: their room profile's (RoomColours), the one
+     * they said or their name's, with Unreleased.ROOM_PROFILE; null without it.
      */
     data class Member(
         val key: String, val name: String, val owner: Boolean, val leader: Boolean, val dev: Boolean = false, val shows: Boolean = false,
+        val colour: Int? = null,
     ) {
         val id: String get() = key.take(8)
     }
 
     /** How many relays the room was asked to use; [Status.relaysConnected] says how many answer. */
     val relayCount: Int get() = relays.size
+
+    /**
+     * The name this phone shows in the room: its person's as the room started, and with Unreleased.ROOM_PROFILE as they change
+     * it, in the room's box or in Settings (RoomProfileStore). Cleaned as it goes out (RoomName).
+     */
+    var name: String = name
+        private set
+
+    /** This phone's colour in the room (RoomColours), said in its Here with Unreleased.ROOM_PROFILE; null before it is read, and without the flag. */
+    private var colour: Int? = null
+
+    /** What the others show of themselves beyond their names: their colours (RoomFaces, Unreleased.ROOM_PROFILE). */
+    private val faces = RoomFaces()
 
     /**
      * Nothing that goes wrong in a room takes the app down (his word of 21 Nov 2026: "anything bad that happens in the
@@ -596,6 +611,17 @@ class TogetherSession(
         // 22 Nov 2026), in Settings > Listen together or the room's sheet, the same keys (RoomSettings): said in its Here
         // as the room opens, and at once as they change.
         if (owner) keepOwnSettings()
+        // This phone's room profile (Unreleased.ROOM_PROFILE): its name and colour as kept, said in its Here, and at once as
+        // they change in the room's box or in Settings. A colour is picked the first time, so that there is one to say.
+        if (Unreleased.ROOM_PROFILE) scope.launch {
+            RoomProfileStore.colour(service)
+            RoomProfileStore.flow(service).collect { profile ->
+                if (profile.name == name && profile.colour == colour) return@collect
+                name = profile.name
+                colour = profile.colour
+                sayHere()
+            }
+        }
         scope.launch {
             while (isActive) {
                 // A room never outlives the service that holds it. One made on a service that has stopped has nothing
@@ -765,6 +791,7 @@ class TogetherSession(
             controls = true,
             locked = owner && roomLock.locked,
             shows = service.listenRequests?.mine?.value == true,
+            colour = colour,
         )
     )
 
@@ -1109,6 +1136,8 @@ class TogetherSession(
             if (message.controls) controllers += from else controllers -= from
             // Whether what plays there is on its person's Discord profile, for the host's switch (RoomSettings.door).
             if (message.shows) showing += from else showing -= from
+            // Their room profile's colour (Unreleased.ROOM_PROFILE): none from a build before profiles, which shows the name's.
+            if (Unreleased.ROOM_PROFILE) faces.said(from, message.colour)
         }
         said.keys.retainAll(heard.keys)
         handOn.keep(heard.keys)
@@ -1325,9 +1354,13 @@ class TogetherSession(
     }
 
     private fun publish() {
+        faces.keep(heard.keys)
         val members = heard.keys.map { key ->
             val (name, saidOwner) = said[key] ?: ("" to false)
-            Member(key, name, owner = saidOwner || key == ownerKey, leader = key == leaderKey, dev = devs.proven(key), shows = key in showing)
+            Member(
+                key, name, owner = saidOwner || key == ownerKey, leader = key == leaderKey, dev = devs.proven(key), shows = key in showing,
+                colour = if (Unreleased.ROOM_PROFILE) faces.colourOf(key, name) else null,
+            )
         }.sortedWith(compareByDescending<Member> { it.owner }.thenByDescending { it.leader })
         _status.value = _status.value.copy(
             others = heard.size,
@@ -1691,7 +1724,7 @@ class TogetherSession(
     private fun handOnWord(handing: RoomHandOn.Handing) = TogetherMessage.Here(
         name, owner = true, lead = handing.to, leadSince = handing.since,
         settings = _status.value.settings, arranges = true, dev = devProof, takesRoom = true, host = handing.to,
-        controls = true, locked = roomLock.locked,
+        controls = true, locked = roomLock.locked, colour = colour,
     )
 
     /** Says the word again while this phone hands the room on, and passes over a phone that does not take it: see [handTo]. */
