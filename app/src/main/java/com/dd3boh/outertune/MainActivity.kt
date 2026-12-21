@@ -215,6 +215,7 @@ import com.dd3boh.outertune.playback.DownloadsShortcut
 import com.dd3boh.outertune.playback.MediaControllerViewModel
 import com.dd3boh.outertune.playback.MusicService
 import com.dd3boh.outertune.playback.PlayerConnection
+import com.dd3boh.outertune.playback.StartWithApp
 import com.dd3boh.outertune.search.SystemSearch
 import com.dd3boh.outertune.utils.YouTubeLink
 import com.dd3boh.outertune.ui.dialog.RoomLeaveToPlay
@@ -424,6 +425,15 @@ internal fun freshLaunch(hadSavedInstanceState: Boolean, flags: Int): Boolean =
     !hadSavedInstanceState && (flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0
 
 /**
+ * Whether the app is opened for something of [action]'s own that the last queue is not to start under: Play liked songs,
+ * "play X", a song tapped on the widget, or song recognition listening to the room. Only for a launch made for it
+ * ([fresh]): opened again from recents or restored, it brings nothing.
+ */
+internal fun opensForItsOwn(action: String?, fresh: Boolean): Boolean = fresh && action in setOf(
+    MainActivity.ACTION_PLAY_LIKED, WidgetCommands.ACTION_PLAY_SONG, MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH, RecognitionShortcut.ACTION,
+)
+
+/**
  * Whether the launch intent's widget song is still owed: true only for a fresh launch whose
  * action is the widget's ACTION_PLAY_SONG intent. See [freshLaunch].
  */
@@ -570,6 +580,9 @@ class MainActivity : ComponentActivity() {
     lateinit var connectivityObserver: NetworkConnectivityObserver
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
+
+    /** The launch under way is for something of its own ([opensForItsOwn]): its start is not the app opening (StartWithApp). */
+    private var bringsItsOwn = false
 
     private val pendingWidgetTap: PendingWidgetTap by viewModels()
 
@@ -750,6 +763,10 @@ class MainActivity : ComponentActivity() {
     // can be missed while the app is in the background, so it is read again whenever the app is seen.
     override fun onStart() {
         super.onStart()
+        // The app opening, for Start playing when the app opens: said before the player is asked for (MediaControllerViewModel
+        // hears of the start after this), and not when it opens for something of its own, whose music the last queue used to
+        // start ahead of for a moment, or whose listen it broke off.
+        if (bringsItsOwn) bringsItsOwn = false else StartWithApp.opened.value = true
         PhoneBatterySaver.read(this)
     }
 
@@ -876,6 +893,7 @@ class MainActivity : ComponentActivity() {
         if (DownloadsShortcut.owed(intent?.action, savedInstanceState != null, intent?.flags ?: 0)) {
             pendingDownloads.asked = true
         }
+        bringsItsOwn = opensForItsOwn(intent?.action, freshLaunch(savedInstanceState != null, intent?.flags ?: 0))
         lifecycle.addObserver(controllerViewModel)
         controllerViewModel.addControllerCallback(lifecycle) { controller, _ ->
             // A controller comes again with every unlock: the connection made for the last one stops

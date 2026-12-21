@@ -10,6 +10,7 @@
 package com.dd3boh.outertune.playback
 
 import kotlin.math.abs
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.drop
 import com.dd3boh.outertune.models.blockedArtists
@@ -798,6 +799,9 @@ class MusicService : MediaLibraryService(),
      */
     private var carConnected = false
 
+    /** [carConnected] for Start playing when the app opens, which waits for one or the other ([resumeOnLaunchIfAsked]). */
+    private val carHere = MutableStateFlow(false)
+
     /** Let other apps play at the same time (ShareAudioFocusKey), as last read. */
     private var sharesFocus = false
     private val carType by lazy { androidx.car.app.connection.CarConnection(this).type }
@@ -805,6 +809,7 @@ class MusicService : MediaLibraryService(),
         val now = type != androidx.car.app.connection.CarConnection.CONNECTION_TYPE_NOT_CONNECTED
         if (now != carConnected) {
             carConnected = now
+            carHere.value = now
             if (::exoPlayer.isInitialized) applyAudioFocus()
         }
         // The driver's row of buttons is the held-back car rework's alone.
@@ -3773,7 +3778,15 @@ class MusicService : MediaLibraryService(),
         // All of it on the main thread. ExoPlayer means that about every access, not only the
         // mutating ones, and reading mediaItemCount from the offload scope took the whole service
         // down on the first attempt at this.
-        withContext(Dispatchers.Main) {
+        // On the service's scope, whose thread that is, so that the wait below ends with the service.
+        scope.launch {
+            // The app opened, as the switch says, or a car connected: never only because this service began, which Android
+            // sees to by itself after a restart of the phone (StartWithApp).
+            if (!StartWithApp.opened.value && !carHere.value) Log.i(TAG, "Resume on launch asked for, and the app is not open: the queue waits for it")
+            val starts = combine(StartWithApp.opened, carHere, playingNow) { app, car, playing -> StartWithApp.starts(app, car, playing) }
+                .filterNotNull().first()
+            if (!starts) return@launch
+
             // initQueue restores QueueBoard and stops there. Nothing pushes the songs into the
             // player on a cold start, so waiting for them was the second wrong guess: fifteen
             // seconds passed and the player was still empty, because normally it is the UI that
@@ -3782,7 +3795,7 @@ class MusicService : MediaLibraryService(),
                 val loaded = queueBoard.setCurrQueue(shouldResume = true)
                 if (loaded == null || activePlayer.mediaItemCount == 0) {
                     Log.i(TAG, "Resume on launch asked for, but there is no queue to restore")
-                    return@withContext
+                    return@launch
                 }
                 Log.i(TAG, "Restored queue ${loaded.id} for resume on launch")
             }
@@ -3794,7 +3807,7 @@ class MusicService : MediaLibraryService(),
             Log.i(TAG, "Resuming playback on launch")
             activePlayer.prepare()
             activePlayer.play()
-        }
+        }.join()
     }
 
     /**
