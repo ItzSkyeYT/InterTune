@@ -7,6 +7,9 @@
 package com.dd3boh.outertune
 
 import android.provider.MediaStore
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import com.dd3boh.outertune.playback.CarSearch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -118,6 +121,24 @@ class PlayFromSearchTest {
         assertEquals(PlaySearch.NOTHING, playSearchOutcome(0))
         // The session failed, answered with an error, or was gone.
         assertEquals(PlaySearch.FAILED, playSearchOutcome(null))
+    }
+
+    @Test
+    fun `the row that says why YouTube gave nothing is no song found`() {
+        fun row(id: String, playable: Boolean) = MediaItem.Builder().setMediaId(id)
+            .setMediaMetadata(MediaMetadata.Builder().setTitle(id).setIsPlayable(playable).setIsBrowsable(!playable).build())
+            .build()
+        val song = row("search/daft punk/abcdefghijk", playable = true)
+        val again = row(CarSearch.againId("daft punk"), playable = false)
+        assertEquals(PlaySearch.PLAY, playSearchOutcome(songsFound(listOf(song))))
+        assertEquals("the library's songs, with YouTube's half missing", 1, songsFound(listOf(song, again)))
+        assertEquals(PlaySearch.NOTHING, playSearchOutcome(songsFound(emptyList())))
+        // Offline, or refused, with no such song in the library: the search did not work, and nothing is played. Counted as a
+        // song, the last queue started instead of the one asked for.
+        assertEquals(PlaySearch.FAILED, playSearchOutcome(songsFound(listOf(again))))
+        val source = File("src/main/java/com/dd3boh/outertune/MainActivity.kt").readText()
+        val play = source.substringAfter("private fun playFromSearch(").substringBefore("\n    }\n")
+        assertTrue(play, "songsFound(result.value.orEmpty())" in play)
     }
 
     @Test

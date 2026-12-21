@@ -694,7 +694,7 @@ class MainActivity : ComponentActivity() {
                     // with an error: that was "No results found" too.
                     val found = try {
                         val result = browser.getSearchResult(query, 0, 1, null).await()
-                        if (result.resultCode == LibraryResult.RESULT_SUCCESS) result.value?.size ?: 0 else null
+                        if (result.resultCode == LibraryResult.RESULT_SUCCESS) songsFound(result.value.orEmpty()) else null
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -3089,6 +3089,16 @@ internal fun newIntentLink(action: String?, data: String?, text: String?): Strin
  */
 internal fun searchToPlay(action: String?, hasData: Boolean, query: String?): String? =
     if (action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH && !hasData) query?.trim().orEmpty() else null
+
+/**
+ * How many songs the session's [answer] to a search holds, or null when all it holds is the row that says YouTube Music gave
+ * nothing and searches again (MediaLibrarySessionCallback.searchAgainRow), which is there for a car to show. It was counted as
+ * a song found: "play X" with no connection, or with YouTube refusing the search, then started whatever had played last.
+ */
+internal fun songsFound(answer: List<MediaItem>): Int? {
+    val songs = answer.count { it.mediaMetadata.isPlayable == true }
+    return songs.takeIf { it > 0 || answer.isEmpty() }
+}
 
 /** What a "play X" search came to: something to play, an answer with nothing in it, or no answer at all. */
 internal enum class PlaySearch { PLAY, NOTHING, FAILED }
