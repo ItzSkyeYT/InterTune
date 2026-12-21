@@ -354,7 +354,7 @@ Thank you so much, everyone, for your support in this growing project!
 
 <p align="center"><img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/donors/tidie.png" width="64" height="64" alt="Ti-Die"><br><b>Ti-Die</b><br><sub>The first on Ko-fi · November 2026</sub></p>
 
-<p align="center"><img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/donors/frances.png" width="64" height="64" alt="Scary slug gaming"><br><b>Scary slug gaming</b><br><sub>Gave on Ko-fi · November 2026</sub></p>
+<p align="center"><img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/donors/frances.png" width="64" height="64" alt="scary slug gaming"><br><b>scary slug gaming</b><br><sub>Gave on Ko-fi · November 2026</sub></p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/donors/geogos.png" width="64" height="64" alt="Geogos"><br><b>Geogos</b><br><sub>The first on PayPal · November 2026</sub></p>
 
@@ -366,7 +366,7 @@ Thank you so much, everyone, for your support in this growing project!
 
 <!-- The app's About > Support InterTune and the site read the donors' names from this table (utils/Donors.kt, tools/site/build.py):
      one cell a donor, the name in bold first. A new donor goes in both here and above.
-<table><tr><td><b>Dismorphism</b></td><td><b>Ti-Die</b></td><td><b>Scary slug gaming</b></td><td><b>Geogos</b></td><td><b>Tortouli (TortonT on bbo)</b></td><td><b>MejduMelodiq (Iva)</b></td></tr></table>
+<table><tr><td><b>Dismorphism</b></td><td><b>Ti-Die</b></td><td><b>scary slug gaming</b></td><td><b>Geogos</b></td><td><b>Tortouli (TortonT on bbo)</b></td><td><b>MejduMelodiq (Iva)</b></td></tr></table>
 -->
 
 <br>
