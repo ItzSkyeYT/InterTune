@@ -71,7 +71,7 @@ class DynamicThemeDescriptionTest {
         // app no longer sits in the default colour until Play (24 Nov 2026).
         val effect = main.substringAfter("LaunchedEffect(playerConnection, enableDynamicTheme, isSystemInDarkTheme)").substringBefore("OuterTuneTheme(")
         assertTrue(effect.contains("playerConnection.mediaMetadata.collectLatest { song ->"))
-        assertTrue(effect.contains("song.getThumbnailModel(100, 100)"))
+        assertTrue(effect.contains("song.getThumbnailModel(ART_PREVIEW_PX, ART_PREVIEW_PX)"))
         assertTrue(effect.contains("extractThemeSource()"))
         // Off: the default colour, which is not taken from any song. With no song shown at all, the default too.
         assertTrue(Regex("""if \(!enableDynamicTheme\) \{\s*themeColor = DefaultThemeColor""").containsMatchIn(effect))
