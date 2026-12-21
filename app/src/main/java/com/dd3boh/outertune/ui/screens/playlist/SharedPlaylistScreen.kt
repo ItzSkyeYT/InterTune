@@ -199,18 +199,24 @@ fun SharedPlaylistScreen(
         }
     }
 
-    /** Play, Shuffle, or a tap on the row at [shownIndex]: from that song, the others after it in the list's order. */
-    fun play(shownIndex: Int? = null, shuffled: Boolean = false) {
-        val source = if (shownIndex != null && isSearching) shownRows else rows
+    /** Play or Shuffle: the whole list. */
+    fun play(shuffled: Boolean = false) {
+        val list = rows.mapNotNull { it.song }
+        if (list.isEmpty()) return
+        playerConnection.playQueue(ListQueue(title = name, items = list, startShuffled = shuffled), origin = PlayOrigin.PLAYLIST)
+    }
+
+    /** A tap on the row at [shownIndex]: from that song, the others after it in the list's order. */
+    fun playFrom(shownIndex: Int) {
+        val source = if (isSearching) shownRows else rows
         val list = source.mapNotNull { it.song }
         if (list.isEmpty()) return
         playerConnection.playQueue(
             ListQueue(
                 title = name,
                 items = list,
-                startIndex = shownIndex?.let { at -> source.take(at).count { it.song != null } } ?: 0,
-                startShuffled = shuffled,
-                songPicked = shownIndex != null,
+                startIndex = source.take(shownIndex).count { it.song != null },
+                songPicked = true,
             ),
             origin = PlayOrigin.PLAYLIST,
         )
@@ -433,7 +439,7 @@ fun SharedPlaylistScreen(
                                         }
                                     },
                                     modifier = Modifier.clickable {
-                                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else play(shownIndex = index)
+                                        if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(shownIndex = index)
                                     },
                                 )
                             }

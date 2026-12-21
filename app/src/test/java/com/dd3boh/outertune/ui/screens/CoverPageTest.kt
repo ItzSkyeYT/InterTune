@@ -89,7 +89,7 @@ class CoverPageTest {
         assertTrue(source("ui/screens/playlist/OnlinePlaylistScreen.kt").contains(
             "tint = if (dbPlaylist?.playlist?.bookmarkedAt != null && !LocalPlainHearts.current) MaterialTheme.colorScheme.error else LocalContentColor.current"
         ))
-        // Provided by the four pages, always from the flag: without it every heart is red, as before. LocalPlaylistScreen
+        // Provided by the five pages (a shared playlist's too), always from the flag: without it every heart is red, as before. LocalPlaylistScreen
         // and OnlinePlaylistScreen are in CoverPageTheme with the flag off too, so the hearts must not ride on that.
         val provides = Regex("""LocalPlainHearts\s+provides\s+([^)\s]+)""")
         val providers = sources.flatMap { (path, code) -> provides.findAll(code).map { path to it.groupValues[1] } }
@@ -97,6 +97,7 @@ class CoverPageTest {
             setOf(
                 "ui/screens/AlbumScreen.kt", "ui/screens/playlist/LocalPlaylistScreen.kt",
                 "ui/screens/playlist/OnlinePlaylistScreen.kt", "ui/screens/playlist/AutoPlaylistScreen.kt",
+                "ui/screens/playlist/SharedPlaylistScreen.kt",
             ),
             providers.map { it.first }.toSet(),
         )

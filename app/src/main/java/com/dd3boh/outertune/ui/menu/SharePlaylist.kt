@@ -20,6 +20,7 @@ import com.dd3boh.outertune.utils.ShareLinks
 import com.dd3boh.outertune.utils.SharedPlaylist
 import com.dd3boh.outertune.utils.SharedPlaylistLink
 import com.dd3boh.outertune.utils.SharedSong
+import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.shareSheet
 import java.text.NumberFormat
 
@@ -62,7 +63,7 @@ fun rememberSharePlaylist(): ((name: String, songs: List<Song>, youTubeMusic: St
             val caption = "$title · " + context.resources.getQuantityString(R.plurals.n_song, carried, carried)
             if (shared.songs.size > SharedPlaylistLink.MAX_SONGS) {
                 val most = NumberFormat.getIntegerInstance().format(SharedPlaylistLink.MAX_SONGS)
-                Toast.makeText(context, context.getString(R.string.share_playlist_first_songs, most), Toast.LENGTH_LONG).show()
+                Toaster.show(context, context.getString(R.string.share_playlist_first_songs, most), Toast.LENGTH_LONG)
             }
             if (youTubeMusic != null) {
                 shareLink(ShareLink(youTubeMusic = youTubeMusic, page = page, caption = caption), done)
