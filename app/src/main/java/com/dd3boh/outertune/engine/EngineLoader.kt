@@ -50,11 +50,8 @@ object EngineLoader {
         val tz = TimeZone.getDefault().getOffset(now) / 60_000
         val (gone, exclusions) = splitGone(database.engineExclusions(now))
         val songs = HashMap<String, SongRow>()
-        for (r in database.engineSongs()) {
-            val likedAt = r.likedDate?.let { storedLocalToInstant(it) }
-            val playable = r.id !in gone && (!r.isLocal || r.localPath.isNullOrEmpty() || File(r.localPath).exists())
-            songs[r.id] = SongRow(r.id, r.title, r.artistId, r.artistName, r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable, r.dateDownload != null)
-        }
+        val names = OneCopy()
+        for (r in database.engineSongs()) songs[r.id] = songRow(r, gone, names::of)
         // A row still open is the song playing now: it ends, for the engine's purposes, now. A play
         // that failed is left out.
         val listens = EngineListens.forBuild(database.engineListens(), now)
@@ -67,7 +64,7 @@ object EngineLoader {
                 SimilarSource.YOUTUBE -> database.engineEdges(0)
                 SimilarSource.LASTFM -> database.engineEdges(1)
                 SimilarSource.BOTH -> database.engineEdgesAll()
-            }.map { Edge(it.songId, it.relatedSongId, it.sources) },
+            }.let { edgesOn(songs, it) },
             versionLinks = database.engineVersionLinks().map { VersionLink(it.songId, it.versionId) },
             seen = database.engineSeen(now - 14 * day).map { SeenCard(it.songId, it.visibleAt) },
             exclusions = exclusions,
@@ -76,6 +73,32 @@ object EngineLoader {
             tzOffsetMin = tz,
             chip = chip,
         )
+    }
+
+    /**
+     * One song as the engine reads it: liked from when, and playable unless YouTube no longer serves it ([gone]) or it is
+     * a file no longer there. [name] gives the string the row keeps for its artist: the whole read's, one for every song
+     * of theirs ([OneCopy]).
+     */
+    fun songRow(r: EngineSongRow, gone: Set<String>, name: (String) -> String = { it }): SongRow {
+        val likedAt = r.likedDate?.let { storedLocalToInstant(it) }
+        val playable = r.id !in gone && (!r.isLocal || r.localPath.isNullOrEmpty() || File(r.localPath).exists())
+        return SongRow(r.id, r.title, r.artistId?.let(name), r.artistName?.let(name), r.liked, likedAt?.takeIf { r.liked }, r.inLibrary != null, r.isLocal, playable, r.dateDownload != null)
+    }
+
+    /**
+     * The edges of [rows], with the very ids [songs] is kept by. Each row of a query comes with strings of its own, and the
+     * whole library is kept for minutes: for 66,000 songs and 140,000 links, 12 of its 29 MB were copies of ids and artists
+     * it already had, on phones that give an app 128 MB for everything (#463, #495).
+     */
+    fun edgesOn(songs: Map<String, SongRow>, rows: List<EngineEdgeRow>): List<Edge> =
+        rows.map { Edge(songs[it.songId]?.id ?: it.songId, songs[it.relatedSongId]?.id ?: it.relatedSongId, it.sources) }
+
+    /** The first string it was given for each text, for every one after it: see [edgesOn]. */
+    class OneCopy {
+        private val kept = HashMap<String, String>()
+
+        fun of(text: String): String = kept.getOrPut(text) { text }
     }
 
     /**

@@ -110,6 +110,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -252,6 +253,8 @@ class HomeViewModel @Inject constructor(
     private var lastEngineSession = -1L
     private var lastEngineBucket = -1
     private var engineInputCache: Pair<Long, EngineInput>? = null
+    /** What lets go of it once it is too old for a build to take ([letGoOfInputLater]). */
+    private var inputLetGo: Job? = null
     /** The similar-songs mode the cached input was read with; a different one reads it again. */
     private var engineInputMode: SimilarSource? = null
     private val learning by lazy { EngineLearning(context, database) }
@@ -607,7 +610,25 @@ class HomeViewModel @Inject constructor(
         engineInputLock.withLock {
             val m = mode ?: similarMode()
             engineInputCache?.takeIf { now - it.first < ENGINE_INPUT_TTL_MS && engineInputMode == m }?.second
-                ?: EngineLoader.load(database, now, mode = m).also { engineInputCache = now to it; engineInputMode = m }
+                ?: run {
+                    // The one too old to use goes before the next is read, or the whole library is in memory twice.
+                    engineInputCache = null
+                    EngineLoader.load(database, now, mode = m)
+                }
+                    .also { engineInputCache = now to it; engineInputMode = m; letGoOfInputLater(now) }
+        }
+    }
+
+    /**
+     * Lets go of the input read at [at] once no build would take it any more ([ENGINE_INPUT_TTL_MS]). It holds every song and
+     * every link the phone has ever seen, 29 MB for a library used for months, and it stayed in memory for as long as Home
+     * did, the music playing on in the background included (#463, #495).
+     */
+    private fun letGoOfInputLater(at: Long) {
+        inputLetGo?.cancel()
+        inputLetGo = viewModelScope.launch {
+            delay(ENGINE_INPUT_TTL_MS)
+            if (engineInputCache?.first == at) engineInputCache = null
         }
     }
 
