@@ -50,18 +50,18 @@ class QueueMenuPlayNextTest {
     }
 
     @Test
-    fun `it comes after every entry people know the place of, before Recentre, which comes and goes last`() {
-        val at = grid.indexOf("title = R.string.play_next")
-        assertTrue(at > 0)
-        for (known in listOf(
-            "start_radio", "add_to_queue", "add_to_playlist", "remove_from_playlist", "add_to_library", "view_artist", "view_album",
-            "share", "toggle_lyrics", "details", "equalizer", "tempo_and_pitch", "signal_path", "together_title",
-        )) assertTrue(known, grid.indexOf("title = R.string.$known") in 0 until at)
-        for (known in listOf("DownloadGridMenu(", "SleepTimerGridMenu(", "dontPlayMenuItem(", "R.string.mix_edit_transition")) {
-            assertTrue(known, grid.indexOf(known) in 0 until at)
+    fun `it stands right after Start radio and before Add to queue, where the song menus have it`() {
+        // It went in last at first, so that no entry people knew moved, and was the one that had to be looked for
+        // ("WHY IS IT LAST IN THE MENU??", 21 Dec 2026).
+        fun titles(text: String) = Regex("""title = R\.string\.(\w+)""").findAll(text).map { it.groupValues[1] }.toList()
+        val three = listOf("start_radio", "play_next", "add_to_queue")
+        assertEquals(three, titles(grid).take(3))
+        for (path in listOf("ui/menu/SongMenu.kt", "ui/menu/YouTubeSongMenu.kt")) {
+            assertEquals(path, three, titles(source(path).substringAfter("kind = MenuKind.SONG,")).filter { it in three }.take(3))
         }
-        // Only Recentre after it, there while the head is tracked, so that nothing else moves as it comes and goes.
-        assertEquals(listOf("head_tracking_recentre"), Regex("""title = R\.string\.(\w+)""").findAll(grid.substring(at)).map { it.groupValues[1] }.drop(1).toList())
+        // The player's own menu begins as it always did, and Recentre, there while the head is tracked, still ends either.
+        assertEquals(listOf("start_radio", "add_to_queue", "add_to_playlist"), titles(grid.replace(entry, "")).take(3))
+        assertEquals("head_tracking_recentre", titles(grid).last())
     }
 
     @Test

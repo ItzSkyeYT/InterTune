@@ -430,6 +430,20 @@ fun PlayerMenu(
                 playerConnection.playQueue(YouTubeQueue.radio(mediaMetadata), isRadio = true, radioAsked = true)
                 onDismiss()
             }
+        // Play next, for a song in the queue (his report of 21 Dec 2026): not in the player's own menu, whose song is the
+        // one playing. Where the song menus have it, after Start radio and before Add to queue: last in the menu, it had
+        // to be looked for. Their own way too, so a guest in a room sends it to the room, and a song already further down
+        // goes in as a copy while its row there stays.
+        if (songHeader) {
+            GridMenuItem(
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                title = R.string.play_next
+            ) {
+                onDismiss()
+                playerConnection.enqueueNext(mediaMetadata.toMediaItem())
+                sayPlaysNext(appScope, context, snackbarHostState, mediaMetadata.title)
+            }
+        }
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
             title = R.string.add_to_queue
@@ -658,19 +672,6 @@ fun PlayerMenu(
                     navController.openMixEditor(mixEntry.pair)
                     onDismiss()
                 }
-            }
-        }
-        // Play next, for a song in the queue (his report of 21 Dec 2026): not in the player's own menu, whose song is the
-        // one playing. The song menus' own way, so a guest in a room sends it to the room, and a song already further
-        // down goes in as a copy while its row there stays. After every entry people know the place of.
-        if (songHeader) {
-            GridMenuItem(
-                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                title = R.string.play_next
-            ) {
-                onDismiss()
-                playerConnection.enqueueNext(mediaMetadata.toMediaItem())
-                sayPlaysNext(appScope, context, snackbarHostState, mediaMetadata.title)
             }
         }
         // Last, and only while something is actually tracking. It belongs in this menu because the
