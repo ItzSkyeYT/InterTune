@@ -145,6 +145,11 @@ class RelayPool(
     private val scope: CoroutineScope,
     /** Milliseconds that only go forward: a test's own, or the JVM's. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /**
+     * Whether an event is one of ours by what it holds, a room's: sealed with its key. Asked before the signature, which is
+     * the slow part to check. Null takes all. From OkHttp's threads.
+     */
+    private val opens: ((NostrEvent) -> Boolean)? = null,
 ) {
     private val sockets = ConcurrentHashMap<String, WebSocket>()
     private val seen = Collections.synchronizedSet(LinkedHashSet<String>())
@@ -228,6 +233,8 @@ class RelayPool(
                     val event = (message[2] as? JsonObject)?.let(NostrEvent::parse) ?: return
                     // Every relay passes each event on: a copy of one already taken is not checked again.
                     if (event.id in seen) return
+                    // Not one of ours: dropped before its signature is looked at, and not remembered.
+                    if (opens?.invoke(event) == false) return
                     // Only what its author signed, as itself: a relay could resend any member's sealed word under a new
                     // id or another key, and a suggestion was queued again, a proposal asked again, someone gone kept on
                     // the list (review of 0.13, 18 Nov 2026). Before it is remembered, so a forged copy cannot shut

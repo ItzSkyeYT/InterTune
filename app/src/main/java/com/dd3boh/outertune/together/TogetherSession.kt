@@ -268,8 +268,17 @@ class TogetherSession(
         },
         client = OkHttpClient(),
         scope = scope,
+        opens = ::isOurs,
     )
     private var gap = ClockGap()
+
+    /**
+     * Whether [word] is one of the room's: opened with its key, and sealed by the phone that signed it, as decodeFrom asks.
+     * From the relays' own threads.
+     */
+    private fun isOurs(word: NostrEvent): Boolean =
+        word.kind == TogetherMessage.KIND && code.open(word.content)?.let { TogetherMessage.sealedBy(it, word.pubkey) } == true
+
     /** Who made the room: this phone, or the first that said so in its Here. */
     private var ownerKey: String? = if (owner) me else null
     /** Who everyone follows: the owner's word, or before it, whoever sends the playback. */

@@ -313,6 +313,11 @@ sealed interface TogetherMessage {
             if (o["k"]?.jsonPrimitive?.content == sender) decodeObject(o) else null
         }.getOrNull()
 
+        /** Whether the phone whose key is [sender] sealed [text], whatever the word: what [decodeFrom] asks first. */
+        fun sealedBy(text: String, sender: String): Boolean = runCatching {
+            (Json.parseToJsonElement(text) as JsonObject)["k"]?.jsonPrimitive?.content == sender
+        }.getOrDefault(false)
+
         private fun decodeObject(o: JsonObject): TogetherMessage? {
             fun s(key: String) = o[key]!!.jsonPrimitive.content
             fun l(key: String) = o[key]!!.jsonPrimitive.long

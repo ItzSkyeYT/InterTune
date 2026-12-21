@@ -143,6 +143,49 @@ class RelayPoolTest {
     }
 
     @Test
+    fun `a word that doesn't open with the room's key goes no further, however well it is signed`() {
+        val code = RoomCode.generate()
+        val relays = Relays()
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + Dispatchers.Unconfined)
+        val pool = RelayPool(listOf("wss://one.example"), buildJsonObject {}, relays, scope, opens = { code.open(it.content) != null })
+        val got = Collections.synchronizedList(mutableListOf<NostrEvent>())
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { pool.events.collect { got += it.event } }
+        pool.start()
+        val (socket, listener) = relays.made.single()
+        listener.onOpen(socket, opened(socket))
+        fun word(content: String) = NostrEvent.signed(Secp256k1.newSecretKey(), TogetherMessage.KIND, listOf(listOf("t", code.tag)), content)
+        fun relayed(e: NostrEvent) = listener.onMessage(socket, buildJsonArray { add(JsonPrimitive("EVENT")); add(JsonPrimitive("room")); add(e.toJson()) }.toString())
+        relayed(word("sealed with nothing"))
+        relayed(word(RoomCode.generate().seal("another room's")))
+        assertEquals("only the room's words", emptyList<NostrEvent>(), got.toList())
+        val real = word(code.seal("the room's"))
+        // And only as its author signed it.
+        relayed(real.copy(content = code.seal("the room's again")))
+        assertEquals(emptyList<NostrEvent>(), got.toList())
+        relayed(real)
+        assertEquals(listOf(real), got.toList())
+        pool.stop()
+        job.cancel()
+
+        // Looked at before the signature, which is the slow part, and a room asks for it.
+        val nostr = File("src/main/java/com/dd3boh/outertune/together/Nostr.kt").readText()
+        val message = nostr.substringAfter("override fun onMessage(webSocket: WebSocket, text: String) {").substringBefore("override fun onClosed(")
+        assertTrue(message.indexOf("if (opens?.invoke(event) == false) return") in 0 until message.indexOf("if (!event.valid()) return"))
+        val session = File("src/main/java/com/dd3boh/outertune/together/TogetherSession.kt").readText()
+        assertTrue("        opens = ::isOurs,\n" in session)
+        val ours = session.substringAfter("private fun isOurs(word: NostrEvent): Boolean =").substringBefore("\n\n")
+        assertTrue(ours, "word.kind == TogetherMessage.KIND && code.open(word.content)" in ours)
+        // Sealed by the phone that signed it, as decodeFrom asks.
+        assertTrue(ours, "TogetherMessage.sealedBy(it, word.pubkey)" in ours)
+        val said = TogetherMessage.encode(TogetherMessage.Bye, sender = "aa")
+        assertTrue(TogetherMessage.sealedBy(said, "aa"))
+        assertFalse(TogetherMessage.sealedBy(said, "bb"))
+        assertFalse(TogetherMessage.sealedBy("not a word", "aa"))
+        assertFalse(TogetherMessage.sealedBy("""{"t":"bye"}""", "aa"))
+    }
+
+    @Test
     fun `the reconnects are kept where OkHttp's threads and the main one can both reach them`() {
         val nostr = File("src/main/java/com/dd3boh/outertune/together/Nostr.kt").readText()
         assertTrue("private val retries = ConcurrentHashMap<String, Job>()" in nostr)
