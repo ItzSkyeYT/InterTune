@@ -51,6 +51,10 @@ class SeekBarDragTest {
         val drag = File(dir, "SeekDrag.kt").readText()
         val loop = drag.substringAfter("awaitEachGesture {").substringBefore("\n    }\n")
         assertTrue("var lifted = false" in loop)
+        // Before the slider sees a move: a quick finger's first one can be past its slop, and its own drag seeks when
+        // Android takes the finger, which it cannot tell from a lift.
+        assertTrue("awaitPointerEvent(PointerEventPass.Initial)" in loop)
+        assertFalse("awaitPointerEvent()" in loop)
         assertTrue("lifted = !change.isConsumed\n                        if (claimed && lifted) change.consume()" in loop)
         // The bar then lets go of the finger's place, and seeks nowhere.
         val player = File(dir, "Player.kt").readText()
