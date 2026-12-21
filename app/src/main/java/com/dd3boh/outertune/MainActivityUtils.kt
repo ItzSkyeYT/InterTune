@@ -293,6 +293,10 @@ suspend fun scanInit(
                         }
                     }
                 }
+            } catch (e: ScannerAbortException) {
+                // Cancel, tapped on the scanner's card in Settings while this scan ran: stopped as asked. It is a Throwable
+                // and no Exception, so it went past the catch below and closed the app.
+                scanFailed = true
             } catch (e: Exception) {
                 scanFailed = true
                 coroutineScope.launch {
