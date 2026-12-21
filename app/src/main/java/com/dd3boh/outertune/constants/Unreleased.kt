@@ -914,11 +914,10 @@ object Unreleased {
      * signed out, or no more than gone. A failure on our side (a decoder, a refused stream, a server that does
      * not answer, a parse error) keeps Report exactly as it is: such reports found #332/#347, #353, #381 and
      * #392 in one week. So does a song private to an account, which InterTune can't play yet (#400). Its three
-     * new texts are held from translators, their French beside them for his yes.
-     *
-     * Debug builds only, until he has seen it on a screen. Without the flag the error screen is what it was.
+     * new texts are held from translators until the next push of texts, their French beside them (his yes, 21 Dec).
      */
-    val REFUSALS_SAY_WHY = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+    // On in every build from 0.14: his pick of 21 Dec 2026, after an age-restricted song seen on a screen (#500).
+    val REFUSALS_SAY_WHY = true
 
     /**
      * Update first, the smarter reporter's part (a) (experiments/night-1212/DESIGN.md), for 0.14: with a newer version
