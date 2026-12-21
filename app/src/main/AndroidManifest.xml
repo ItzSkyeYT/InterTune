@@ -459,11 +459,19 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!--
-          The tile in Quick Settings and the button on the home screen open the recognition screen
-          already listening (RecognitionShortcut). Neither starts the microphone by itself: from
-          Android 14 a microphone service can only start with the app in front, and the screen is
-          where the permission is asked and the run can be seen and stopped.
+          The Song around you tile listens to the room over the app in front, which stays there and
+          goes on playing (recognition/RoomListenActivity, his rule of 20 Dec 2026): through an
+          activity with nothing on it, which is the app in front a microphone service needs from
+          Android 14, asks for the microphone when it must, starts one listen and closes. The button
+          on the home screen opens the recognition screen already listening (RecognitionShortcut).
         -->
+        <activity
+            android:name=".recognition.RoomListenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".recognition.RecognitionTileService"
             android:exported="true"
@@ -479,7 +487,8 @@
         </service>
         <!--
           The third tile, "What's playing?", asks which of the two in a small question over the
-          panel and starts the one tapped (recognition/RecognitionChoiceTileService).
+          panel and starts the one tapped, over the app in front as the two tiles do
+          (recognition/RecognitionChoiceTileService).
         -->
         <service
             android:name=".recognition.RecognitionChoiceTileService"

@@ -197,8 +197,8 @@ class SongsFirstTest {
     @Test
     fun `only the All page is reordered, never a chip's results`() {
         val model = File("src/main/java/com/dd3boh/outertune/viewmodels/OnlineSearchViewModel.kt").readText()
-        assertEquals(1, Regex("""\.songsFirst\(\)""").findAll(model).count())
-        assertTrue(model.substringAfter("private fun showSummary()").substringBefore("private fun showItems").contains(".songsFirst()"))
+        assertEquals(1, Regex("""\.songsFirst\(""").findAll(model).count())
+        assertTrue(model.substringAfter("private fun showSummary()").substringBefore("private fun showItems").contains(".songsFirst("))
         assertFalse(model.substringAfter("private fun showItems").substringBefore("private fun showAll").contains("songsFirst"))
     }
 
@@ -327,5 +327,165 @@ class SongsFirstTest {
             SearchSummary("Albums", listOf(album("al"))),
         ))
         assertSame(sent, sent.songsFirst())
+    }
+
+    // The words a search names a song by, a song's name and then its artists, as a recognised song's search is made
+    // (Recognised.searchQuery). His S25U on 20 Dec 2026: the recognition of MONTAGEM POLYCHROME opened its search on
+    // PHONK 47's "(SUPER SLOWED)" re-upload, the artists' own songs lower down.
+
+    private val polychrome = "MONTAGEM POLYCHROME NTLXSQ?, ?VLNS?, RONVXER & TRXSHBXY"
+    private val polychromeArtists = listOf(
+        Artist("NTLXSQ?", "UCntlxsq"), Artist("?VLNS?", "UCvlns"), Artist("RONVXER", "UCronvxer"), Artist("TRXSHBXY", "UCzjZn0YccJiee911hx-rqJg"),
+    )
+
+    private fun byThem(id: String, title: String, type: String? = MUSIC_VIDEO_TYPE_ATV) =
+        SongItem(id = id, title = title, artists = polychromeArtists, thumbnail = "", musicVideoType = type)
+
+    private fun uploadBy(id: String, title: String, channel: String, type: String = MUSIC_VIDEO_TYPE_UGC) =
+        SongItem(id = id, title = title, artists = listOf(Artist(channel, "UC" + channel.filter { it.isLetterOrDigit() })), thumbnail = "", musicVideoType = type)
+
+    /**
+     * His page of that evening (experiments/bugs/recognise-minimises-1220/his-search.jpg), signed in: PHONK 47's song on
+     * top, the artists' two EPs, three videos of other people's uploads, then the songs, which his mini player hides.
+     * Those are YouTube's Songs for the same words signed out (montagem-polychrome.json and the Songs chip, same day).
+     */
+    private fun hisPage(vararg songs: SongItem) = SearchSummaryPage(listOf(
+        SearchSummary("", listOf(uploadBy("phonk47", "MONTAGEM POLYCHROME (SUPER SLOWED)", "PHONK 47", MUSIC_VIDEO_TYPE_ATV))),
+        SearchSummary("Albums", listOf(album("polychrome2"), album("polychrome"))),
+        SearchSummary("Videos", listOf(
+            uploadBy("loophit", "MONTAGEM POLYCHROME (SUPER SLOWED)", "Loop Hit Music"),
+            uploadBy("realfriend", "MONTAGEM POLYCHROME (Super Slowed)", "Real_Friend"),
+            uploadBy("phonk47ultra", "MONTAGEM POLYCHROME (ULTRA SLOWED)", "PHONK 47"),
+        )),
+        SearchSummary("Songs", songs.toList()),
+    ))
+
+    private val slowed = byThem("IpYscYW5oE8", "MONTAGEM POLYCHROME (Slowed)")
+    private val superSlowed = byThem("EiyLYsLxD64", "MONTAGEM POLYCHROME (Super Slowed)")
+    private val ultraSlowed = byThem("aX70xwbX674", "MONTAGEM POLYCHROME (Ultra Slowed)")
+    private val second = byThem("-sGTM6fxlXo", "MONTAGEM POLYCHROME 2")
+    private val spedUp = byThem("2P05brbo4-4", "MONTAGEM POLYCHROME (Speed Up)")
+    private val itself = byThem("dS3zysw7D_s", "MONTAGEM POLYCHROME")
+
+    @Test
+    fun `the recognised MONTAGEM POLYCHROME opens on the artists' own song, not PHONK 47's re-upload`() {
+        val sent = hisPage(superSlowed, ultraSlowed, second, spedUp)
+        val out = sent.songsFirst(polychrome)
+        // No song of that very name on his page: the artists' own version first, the first YouTube lists, then the re-upload.
+        assertEquals(listOf("", "Albums", "Videos", "Songs"), out.summaries.map { it.title })
+        assertEquals(listOf(superSlowed.id, "phonk47"), idsOf(out.summaries[0]))
+        assertEquals(listOf(ultraSlowed.id, second.id, spedUp.id), idsOf(out.summaries[3]))
+        // Everything else where YouTube put it.
+        assertEquals(sent.summaries.subList(1, 3), out.summaries.subList(1, 3))
+    }
+
+    @Test
+    fun `the song of that very name by the same artists goes first, above their versions of it`() {
+        val out = hisPage(superSlowed, ultraSlowed, second, spedUp, itself).songsFirst(polychrome)
+        assertEquals(listOf(itself.id, "phonk47"), idsOf(out.summaries[0]))
+        assertEquals(listOf(superSlowed.id, ultraSlowed.id, second.id, spedUp.id), idsOf(out.summaries[3]))
+        // Also when the artists' own version is the top result: the song itself goes above it.
+        val theirsOnTop = SearchSummaryPage(listOf(
+            SearchSummary("", listOf(slowed, album("polychrome"))),
+            SearchSummary("Songs", listOf(superSlowed, itself)),
+        ))
+        assertEquals(listOf(listOf(itself.id, slowed.id, "polychrome"), listOf(superSlowed.id)), ids(theirsOnTop.songsFirst(polychrome)))
+    }
+
+    @Test
+    fun `YouTube's real answer for those words parses with the four artists named as they are, and stays as sent`() {
+        val sent = YouTube.decodeSearchSummary(text("montagem-polychrome.json"))
+        val top = sent.summaries.first().items.first() as SongItem
+        assertEquals(slowed.id, top.id)
+        assertEquals("MONTAGEM POLYCHROME (Slowed)", top.title)
+        // Their names keep their question marks.
+        assertEquals(listOf("NTLXSQ?", "?VLNS?", "RONVXER", "TRXSHBXY"), top.artists.map { it.name })
+        // Signed out the top result is their own (Slowed) and no song of that very name is on the page: nothing moves.
+        assertSame(sent, sent.songsFirst(polychrome))
+    }
+
+    @Test
+    fun `YouTube's real answer for METAMORPHOSIS INTERWORLD opens on INTERWORLD's song, not Chill Nation's upload`() {
+        // Signed out, the same evening: the top result is Chill Nation's "INTERWORLD - METAMORPHOSIS", an upload that the
+        // music video rule leaves first (another channel, another name), and INTERWORLD's song leads the Songs.
+        val sent = YouTube.decodeSearchSummary(text("metamorphosis-interworld.json"))
+        val top = sent.summaries.first()
+        assertEquals("NS9z2QHcZdY", top.items.first().id)
+        assertEquals(listOf("Chill Nation"), (top.items.first() as SongItem).artists.map { it.name })
+        assertSame(sent, sent.songsFirst())
+        val songs = sent.titled(SearchSummary.SONGS)
+        assertEquals("lJvRohYSrZM", songs.items.first().id)
+        val out = sent.songsFirst("METAMORPHOSIS INTERWORLD")
+        // INTERWORLD's song first, then the card as YouTube sent it, its own slowed and sped up uploads among it.
+        assertEquals(listOf("lJvRohYSrZM") + idsOf(top), idsOf(out.summaries.first()))
+        assertEquals(idsOf(songs).drop(1), idsOf(out.titled(SearchSummary.SONGS)))
+        // Nothing else moves.
+        assertEquals(sent.summaries.flatMap { idsOf(it) }.toSet(), out.summaries.flatMap { idsOf(it) }.toSet())
+        assertEquals(sent.summaries.filter { it !== top && it !== songs }, out.summaries.filter { it.title != "" && it.title != SearchSummary.SONGS })
+    }
+
+    @Test
+    fun `a name is the same only with its odd characters, so a VLNS is not ?VLNS?`() {
+        assertEquals(listOf("ntlxsq?", "?vlns?", "ronvxer", "trxshbxy"), searchWords("NTLXSQ?, ?VLNS?, RONVXER & TRXSHBXY"))
+        // Letters drawn in another style, accents and apostrophes fold; feat., x and and only join names.
+        assertEquals(listOf("montagem", "polychrome"), searchWords("𝙈𝙊𝙉𝙏𝘼𝙂𝙀𝙈 𝙋𝙊𝙇𝙔𝘾𝙃𝙍𝙊𝙈𝙀"))
+        assertEquals(listOf("dont", "beyonce", "jay", "z"), searchWords("Don't (Beyoncé feat. JAY-Z)"))
+        val vlns = SearchSummaryPage(listOf(
+            SearchSummary("", listOf(uploadBy("copy", "Echo (Slowed)", "Somebody", MUSIC_VIDEO_TYPE_ATV))),
+            SearchSummary("Songs", listOf(track("plain", "Echo", Artist("VLNS", "UCplain")))),
+        ))
+        assertSame(vlns, vlns.songsFirst("Echo ?VLNS?"))
+        val theirs = SearchSummaryPage(listOf(
+            SearchSummary("", listOf(uploadBy("copy", "Echo (Slowed)", "Somebody", MUSIC_VIDEO_TYPE_ATV))),
+            SearchSummary("Songs", listOf(track("plain", "Echo", Artist("VLNS", "UCplain")), track("theirs", "Echo", Artist("?VLNS?", "UCvlns")))),
+        ))
+        assertEquals(listOf(listOf("theirs", "copy"), listOf("plain")), ids(theirs.songsFirst("Echo ?VLNS?")))
+    }
+
+    @Test
+    fun `another artist's song of the same name never goes first, nor another song by the same artists`() {
+        val covers = SearchSummaryPage(listOf(
+            SearchSummary("", listOf(uploadBy("phonk47", "MONTAGEM POLYCHROME (SUPER SLOWED)", "PHONK 47", MUSIC_VIDEO_TYPE_ATV))),
+            SearchSummary("Songs", listOf(
+                uploadBy("nomxn", "MONTAGEM POLYCHROME (Slowed)", "Nomxn14", MUSIC_VIDEO_TYPE_ATV),
+                second,
+                byThem("hardstyle", "MONTAGEM POLYCHROME HARDSTYLE"),
+            )),
+        ))
+        assertSame(covers, covers.songsFirst(polychrome))
+    }
+
+    @Test
+    fun `a top result that is the song the words name stays first`() {
+        val sent = SearchSummaryPage(listOf(
+            SearchSummary("", listOf(itself, uploadBy("phonk47", "MONTAGEM POLYCHROME (SUPER SLOWED)", "PHONK 47", MUSIC_VIDEO_TYPE_ATV))),
+            SearchSummary("Songs", listOf(superSlowed)),
+        ))
+        assertSame(sent, sent.songsFirst(polychrome))
+    }
+
+    @Test
+    fun `an artist, an album or a playlist on top stays, whatever the words name`() {
+        for (top in listOf(artist, album("al"), playlist("pl"))) {
+            val sent = SearchSummaryPage(listOf(SearchSummary("", listOf(top)), SearchSummary("Songs", listOf(itself))))
+            assertSame(sent, sent.songsFirst(polychrome))
+        }
+    }
+
+    @Test
+    fun `words that do not end with a song's artists change nothing the music video rule does not`() {
+        for (sent in listOf(sharpDressedMan, thunderstruck)) {
+            for (words in listOf("sharp dressed man", "Thunderstruck", "ZZ Top sharp dressed man")) {
+                assertEquals(words, sent.songsFirst(), sent.songsFirst(words))
+            }
+        }
+        // Named with its artist, the song still goes above its music video.
+        assertEquals(listOf(acdcThunderstruck) + thunderstruckVideos, idsOf(thunderstruck.songsFirst("Thunderstruck AC/DC").summaries[0]))
+    }
+
+    @Test
+    fun `the All page is ordered with the words searched`() {
+        val model = File("src/main/java/com/dd3boh/outertune/viewmodels/OnlineSearchViewModel.kt").readText()
+        assertTrue(model.substringAfter("private fun showSummary()").substringBefore("private fun showItems").contains(".songsFirst(query)"))
     }
 }

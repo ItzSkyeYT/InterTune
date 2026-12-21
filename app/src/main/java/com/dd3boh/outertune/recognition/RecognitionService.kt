@@ -60,8 +60,9 @@ class RecognitionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
-     * A listen the Song on this phone tile started: nobody is looking at a screen of ours, so what
-     * it finds, or that it found nothing, comes as a notification (PhoneSongTileService).
+     * A listen a tile started over another app, of the phone's own sound (PhoneSongTileService) or
+     * of the room (RoomListenActivity): nobody is looking at a screen of ours, so what it finds, or
+     * that it found nothing, comes as a notification.
      */
     private var headless = false
 
@@ -91,7 +92,7 @@ class RecognitionService : Service() {
             // engine starts only once Android has handed it over (PhoneAudio.awaitingStart).
             engine.running.collect { running ->
                 if (!running && !PhoneAudio.awaitingStart) {
-                    if (phoneListen && !answered && (headless || !appInFront())) notifyNothing()
+                    if (!answered && (headless || phoneListen && !appInFront())) notifyNothing()
                     stopSelf()
                 }
             }
@@ -159,15 +160,15 @@ class RecognitionService : Service() {
     }
 
     /**
-     * Posts the song a listen of the phone found, when nobody is looking at one of our screens to
-     * see it there: always for the tile's ([headless]), and for the screen's once somebody has gone
-     * to the video's app. See [phoneListen].
+     * Posts the song a listen found, when nobody is looking at one of our screens to see it there:
+     * always for a tile's ([headless]), and for the screen's listen of the phone once somebody has
+     * gone to the video's app. See [phoneListen].
      */
     private fun watchForTheSong() {
         songWatch?.cancel()
         songWatch = scope.launch {
             engine.state.collect { state ->
-                if (phoneListen && !answered && state is RecognitionEngine.State.Found) {
+                if ((phoneListen || headless) && !answered && state is RecognitionEngine.State.Found) {
                     answered = true
                     // The phone's sound is let go before the song is shown: the recording chip
                     // leaves the status bar as the song arrives, and nothing is taken longer than
@@ -204,9 +205,11 @@ class RecognitionService : Service() {
         // sound (PhoneAudio). The service has to be in the foreground with the mediaProjection type
         // before Android hands the projection over, and with that type only once it was said yes to.
         val consent = consentOf(intent)
+        // A listen of the room that a tile started over another app (RoomListenActivity).
+        val roomTile = consent == null && intent?.getBooleanExtra(EXTRA_HEADLESS, false) == true
         // Known before the notification is drawn, which says which sound it listens to.
         phoneListen = consent != null
-        if (consent == null) headless = false
+        if (consent == null) headless = roomTile
         val notification = build()
         // Its channels made again right before the foreground is asked, not only in onCreate: Android
         // posts the notification a moment after startForeground and closes the app when its channel is
@@ -251,6 +254,18 @@ class RecognitionService : Service() {
                 PhoneAudio.awaitingStart = false
                 if (projection == null) stopSelf()
             }
+        }
+        // The room tile's listen starts here too, the service being in front by now: one listen of
+        // the microphone, its answer a notification, as the phone tile's.
+        if (roomTile) {
+            answered = false
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                engine.start(null, continuous = false)
+            }
+            PhoneAudio.awaitingStart = false
+            // Nothing started (a run that was ending, or the microphone taken back meanwhile): the service goes,
+            // and no answer an earlier listen left on show is taken for this one's.
+            if (engine.running.value) watchForTheSong() else stopSelf()
         }
         // Not sticky on purpose. If the system kills this, silently reopening the microphone later
         // without the user asking is exactly the behaviour nobody wants from a listening feature.
@@ -309,15 +324,17 @@ class RecognitionService : Service() {
 
         // A listen of the phone's own sound shows itself once, briefly and without a sound, over the
         // video it listens to: the panel and Android's question are gone by then, and nothing else
-        // would say that it started (his "where's the listening notification??", 16 Oct 2026).
+        // would say that it started (his "where's the listening notification??", 16 Oct 2026). So
+        // does a tile's listen of the room, over whatever app is in front.
         val phone = phoneListen || PhoneAudio.projection.value != null
-        val builder = NotificationCompat.Builder(this, if (phone) PHONE_CHANNEL_ID else CHANNEL_ID)
+        val shown = phone || headless
+        val builder = NotificationCompat.Builder(this, if (shown) PHONE_CHANNEL_ID else CHANNEL_ID)
             // The sound bars, as everywhere song recognition is (his word of 16 Oct 2026).
             .setSmallIcon(R.drawable.ic_recognise)
             .setContentIntent(open)
             .addAction(0, getString(R.string.recognition_service_stop), stop)
             .setOngoing(true)
-            .setSilent(!phone)
+            .setSilent(!shown)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
@@ -395,9 +412,14 @@ class RecognitionService : Service() {
     private fun notifyNothing() {
         val kept = engine.state.value == RecognitionEngine.State.Kept
         val hint = getString(if (kept) R.string.recognise_later_kept else nothingHint())
+        val title = when {
+            kept -> R.string.recognise_later_waiting
+            phoneListen -> R.string.recognition_phone_nothing
+            else -> R.string.recognition_room_nothing
+        }
         val notification = NotificationCompat.Builder(this, RESULTS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_recognise)
-            .setContentTitle(getString(if (kept) R.string.recognise_later_waiting else R.string.recognition_phone_nothing))
+            .setContentTitle(getString(title))
             .setStyle(NotificationCompat.BigTextStyle().bigText(hint))
             .setContentText(hint)
             .setAutoCancel(true)
@@ -407,9 +429,12 @@ class RecognitionService : Service() {
     }
 
     /** Why nothing was found, as far as the engine knows: silence has its own likely reasons. */
-    private fun nothingHint(): Int =
-        if ((engine.state.value as? RecognitionEngine.State.Failed)?.heardNothing == true) R.string.recognition_phone_heard_nothing
-        else R.string.recognition_phone_nothing_hint
+    private fun nothingHint(): Int = when {
+        (engine.state.value as? RecognitionEngine.State.Failed)?.heardNothing != true -> R.string.recognition_phone_nothing_hint
+        phoneListen -> R.string.recognition_phone_heard_nothing
+        // The room's silence is the microphone's, as the screen says it.
+        else -> R.string.recognition_heard_nothing
+    }
 
     @SuppressLint("MissingPermission")
     private fun post(notification: android.app.Notification) {
@@ -506,6 +531,19 @@ class RecognitionService : Service() {
                 .putExtra(EXTRA_CONSENT_CODE, resultCode)
                 .putExtra(EXTRA_CONSENT_DATA, data)
                 .putExtra(EXTRA_HEADLESS, headless)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        /**
+         * One listen of the room for a tile, started from [RoomListenActivity] while it is the app
+         * in front, which a microphone service needs from Android 14. Its answer is a notification.
+         */
+        fun startInRoom(context: Context) {
+            val intent = Intent(context, RecognitionService::class.java).putExtra(EXTRA_HEADLESS, true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {

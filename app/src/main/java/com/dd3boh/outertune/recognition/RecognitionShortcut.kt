@@ -11,13 +11,14 @@ import android.content.Intent
 import com.dd3boh.outertune.MainActivity
 
 /**
- * The way in to song recognition from outside the app: the Quick Settings tile and the home screen
- * widget both open the app on the recognition screen, already listening, as the button beside the
- * search bar and then the big button would.
+ * The way in to song recognition from the home screen: the widget opens the app on the
+ * recognition screen, already listening, as the button beside the search bar and then the big
+ * button would. The Quick Settings tiles listen over the app in front instead, which stays there
+ * (RoomListenActivity, PhoneListenActivity).
  *
- * The microphone is never started from the tile or the widget themselves. From Android 14 a
- * microphone service cannot start while the app is in the background, and the screen is where the
- * permission is asked and where a run is seen and stopped.
+ * The microphone is never started from the widget itself. From Android 14 a microphone service
+ * cannot start while the app is in the background, and the screen is where the permission is
+ * asked and where a run is seen and stopped.
  */
 object RecognitionShortcut {
     const val ACTION = "dev.skye.intertune.action.RECOGNISE"

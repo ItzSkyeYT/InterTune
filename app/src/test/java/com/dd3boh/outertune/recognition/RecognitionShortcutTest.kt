@@ -61,16 +61,17 @@ class RecognitionShortcutTest {
     }
 
     @Test
-    fun `neither starts the microphone by itself, both open the screen`() {
-        // From Android 14 a microphone service cannot start with the app in the background, and
-        // the screen is where the permission is asked and the run is seen and stopped.
-        for (path in listOf(
-            "src/main/java/com/dd3boh/outertune/recognition/RecognitionTileService.kt",
-            "src/main/java/com/dd3boh/outertune/widget/RecognitionWidgetReceiver.kt",
+    fun `neither starts the microphone by itself, the widget opens the screen and the tile its own over the app in front`() {
+        // From Android 14 a microphone service cannot start with the app in the background: the
+        // widget's screen and the tile's (RoomListenActivity, TilesKeepTheAppInFrontTest) are where
+        // the permission is asked, and the tile's listens over the app in front, which stays there.
+        for ((path, opens) in listOf(
+            "src/main/java/com/dd3boh/outertune/recognition/RecognitionTileService.kt" to "RoomListenActivity.intent(",
+            "src/main/java/com/dd3boh/outertune/widget/RecognitionWidgetReceiver.kt" to "RecognitionShortcut.intent(",
         )) {
             val source = File(path).readText()
             assertFalse(path, "RecognitionService" in source.replace("RecognitionShortcut", ""))
-            assertTrue(path, "RecognitionShortcut.intent(" in source)
+            assertTrue(path, opens in source)
         }
         assertTrue("startListening = true" in File("src/main/java/com/dd3boh/outertune/ui/navigation/AppNavGraph.kt").readText())
     }

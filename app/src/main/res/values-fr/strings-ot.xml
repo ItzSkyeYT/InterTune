@@ -740,6 +740,8 @@
     <string name="recognition_phone_needs_permission">InterTune a aussi besoin du micro pour écouter cet appareil.</string>
     <string name="recognition_phone_heard_nothing">Aucun son n\'est venu de l\'appareil. Les titres d\'InterTune sont laissés de côté, et certaines applis bloquent l\'enregistrement.</string>
     <string name="recognition_room_tile">Titre autour de vous</string>
+    <string name="recognition_room_nothing">Aucun titre trouvé autour de vous</string>
+    <string name="recognition_room_needs_permission">InterTune a besoin du micro pour écouter autour de vous.</string>
     <string name="recognition_phone_continue">Continuer</string>
     <string name="recognition_phone_needs_notifications">InterTune a besoin des notifications pour vous donner le titre.</string>
     <string name="recognise_tap_to_listen">Appuyez pour écouter</string>

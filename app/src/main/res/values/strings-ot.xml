@@ -933,6 +933,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="recognition_phone_needs_permission">InterTune needs the microphone to listen to this device too.</string>
     <string name="recognition_phone_heard_nothing">No sound came through from the device. InterTune\'s own songs are left out, and some apps block recording.</string>
     <string name="recognition_room_tile">Song around you</string>
+    <string name="recognition_room_nothing">No song found around you</string>
+    <string name="recognition_room_needs_permission">InterTune needs the microphone to listen around you.</string>
     <string name="recognition_phone_continue">Continue</string>
     <string name="recognition_phone_needs_notifications">InterTune needs notifications to give you the song.</string>
     <string name="recognise_tap_to_listen">Tap to listen</string>
