@@ -146,7 +146,7 @@ class UpdateChecker @Inject constructor(
         // closed) cannot hide a newer one, and GitHub not answering (its rate limit, a block, the account
         // gone) is not the end of it. Every place the address book names for each, all at once (AddressBook).
         // Android installs an update only when it is signed like the app already there, wherever the apk
-        // comes from.
+        // comes from, and UpdateInstaller has it install nothing but InterTune.
         val book = AddressBook.current
         val (bodies, fromSite) = askEveryHost(book.releasesApi, ::releaseFrom) { signedLatest(book.update) }
         if (bodies.all { it == null } && fromSite == null) {

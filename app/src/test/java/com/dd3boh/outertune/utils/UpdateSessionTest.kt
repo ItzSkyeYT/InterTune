@@ -135,6 +135,22 @@ class UpdateSessionTest {
     }
 
     @Test
+    fun `the prompt installs InterTune and no other app`() {
+        // The name is given before the session is made.
+        val commit = body("private suspend fun commit(")
+        assertTrue("updatePackage(context.packageName, BuildConfig.PREVIEW_FEATURES, fake = fakeUpdateBytes(context) != null)" in commit)
+        assertTrue(commit.indexOf("setAppPackageName(app)") in 0 until commit.indexOf("installer.createSession(params)"))
+        val released = "dev.skye.intertune"
+        assertEquals(released, updatePackage(released, previewFeatures = false, fake = false))
+        // The Preview, the Tester and the debug app are offered the release too, which has another name than theirs.
+        for (own in listOf("$released.preview", "$released.tester", "$released.debug")) {
+            assertEquals(released, updatePackage(own, previewFeatures = true, fake = false))
+        }
+        // A debug build's fake update is the same build again.
+        assertEquals("$released.debug", updatePackage("$released.debug", previewFeatures = true, fake = true))
+    }
+
+    @Test
     fun `the watch on a session ends with the session`() {
         assertTrue("unwatch()" in body("private fun abandon()"))
         assertTrue("unwatch()" in body("private fun ended()"))
