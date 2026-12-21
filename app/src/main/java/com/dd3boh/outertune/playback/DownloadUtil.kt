@@ -196,7 +196,51 @@ class DownloadUtil @Inject constructor(
 
     // Concurrent, because media3 runs each download on its own thread and this is read and written
     // from all of them. An unsynchronised HashMap can corrupt its table under concurrent put.
-    private val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+    // Each song's address, until when it is good, and the client it came from (null for a stand-in's).
+    private val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, Triple<String, Long, String?>>()
+
+    /** Which failed reads of a download are its address's fault, judged as the player judges its own: see [readFailed]. */
+    private val failedReads = Recovery.LoadFailures()
+
+    /** The clients whose address failed a song's download lately, asked last for it: SongRoutes, apart from the player's. */
+    private val downloadRoutes = SongRoutes()
+
+    /** How many new addresses a song's download may take in a while: past them it fails, rather than go round for ever. */
+    private val newAddresses = Recovery.Budget()
+
+    /**
+     * A read of [id]'s download failed with [error], and media3 is about to try again (ReadsTold). An address at fault,
+     * refused or failing twice in a moment (Recovery.LoadFailures), is forgotten and its client asked last for the song,
+     * so that the next try asks for another. It used to be kept for the six hours it was good for: every try, and every
+     * Download tapped after them, was refused the same way until the app was closed (#355). The player lets go of its own
+     * since 8 Oct 2026 (StreamAddresses).
+     */
+    private fun readFailed(id: String?, error: IOException) {
+        if (id == null || error is DownloadStartsAgain) return
+        val now = SystemClock.elapsedRealtime()
+        val online = runCatching { connectivityManager.activeNetwork != null }.getOrDefault(true)
+        if (failedReads.decide(id, error, now, online) != Recovery.Decision.CHANGE_ROUTE) return
+        val kept = songUrlCache[id] ?: return
+        if (newAddresses.take(id, now) == null) return
+        songUrlCache.remove(id)
+        downloadRoutes.mark(id, kept.third, now)
+        val why = Recovery.status(error)?.let { "was refused (HTTP $it)" } ?: "failed twice in a moment"
+        Log.i(TAG, "The download of $id $why: the next try asks for another address")
+    }
+
+    /**
+     * What a download wants of its walk, as the player does of a song's (YTPlayerUtils.RouteWish): the clients whose
+     * address failed it lately asked last, and, taken up from [position], the stream its part is of when it is offered.
+     */
+    private fun wishOf(id: String, position: Long): YTPlayerUtils.RouteWish {
+        val row = if (position > 0L) runCatching { database.readOrNull { formatRow(id) } }.getOrNull() else null
+        return YTPlayerUtils.RouteWish(
+            id,
+            avoid = downloadRoutes.avoid(id, SystemClock.elapsedRealtime()),
+            // The row is the player's as much as the download's: only when its length is the part's own.
+            sameStream = row?.takeIf { sameRecordedStream(it.contentLength, recordedLength(downloadCache, id)) }?.let { it.itag to it.contentLength },
+        )
+    }
 
     /** Serialises the player requests that downloads make. See the gate in the resolver. */
     private val resolveGate = Any()
@@ -336,7 +380,7 @@ class DownloadUtil @Inject constructor(
         // recording goes by now, as the player plays it: see StandIns. Downloads keep a run of
         // their own, so a batch of them cannot end the player's (GoneRun), and report nothing.
         val resolveBegan = System.currentTimeMillis()
-        val played = runBlocking(Dispatchers.IO) {
+        val played = runBlocking(Dispatchers.IO + wishOf(mediaId, dataSpec.position)) {
             StandIns(
                 resolve = { id ->
                     paced()
@@ -421,7 +465,12 @@ class DownloadUtil @Inject constructor(
         }
         val streamUrl = downloadAddress(streamed.streamUrl, format.contentLength)
 
-        songUrlCache[mediaId] = streamUrl to System.currentTimeMillis() + (streamed.streamExpiresInSeconds * 1000L)
+        songUrlCache[mediaId] = Triple(
+            streamUrl,
+            System.currentTimeMillis() + (streamed.streamExpiresInSeconds * 1000L),
+            // Under its own id only: a stand-in's route is another song's.
+            streamed.client.takeIf { played.from == mediaId },
+        )
         dataSpec.withUri(streamUrl.toUri())
     }
     val downloadNotificationHelper = DownloadNotificationHelper(context, ExoDownloadService.CHANNEL_ID)
@@ -435,7 +484,7 @@ class DownloadUtil @Inject constructor(
             // As media3 makes them itself, but a fresh one for each try: see FreshDownloader.
             FreshDownloader.Factory(
                 DefaultDownloaderFactory(
-                    CacheDataSource.Factory().setCache(downloadCache).setUpstreamDataSourceFactory(dataSourceFactory),
+                    CacheDataSource.Factory().setCache(downloadCache).setUpstreamDataSourceFactory(ReadsTold.Factory(dataSourceFactory, ::readFailed)),
                     Executor(Runnable::run),
                 )
             ),
@@ -2250,6 +2299,8 @@ class DownloadUtil @Inject constructor(
                     if (download.state == Download.STATE_FAILED) {
                         runCatching { downloadManager.removeDownload(download.request.id) }
                             .onFailure { Log.w(TAG, "Could not free what the failed download of ${download.request.id} had", it) }
+                        // And its address: Download tapped after this asks for one afresh (#355, readFailed).
+                        songUrlCache.remove(download.request.id)
                     }
                 }
             }
