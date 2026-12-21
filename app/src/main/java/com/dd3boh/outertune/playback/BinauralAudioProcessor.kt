@@ -341,8 +341,12 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     private var restedFor = 0
     private var fieldBehind = false
 
-    /** Whether this buffer is one of those. */
-    private var resting = false
+    /**
+     * Whether the last buffer went that way. Internal for SameSoundTest: a change that took the short
+     * way from people would sound the same and only their battery would know.
+     */
+    internal var resting = false
+        private set
 
     /**
      * How many frames have gone through, so the delay to the ear can be measured rather than

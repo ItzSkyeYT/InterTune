@@ -10,6 +10,7 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.ByteBuffer
@@ -290,6 +291,32 @@ class SameSoundTest {
             repeat(6) { k -> for (e in ears) e.tilt(if (on) nod(k) else null); on(9600, k) }
         }
         assertSame("3D on, off and on", worst)
+    }
+
+    @Test
+    fun `a head at rest goes the short way, which is what saves the battery`() {
+        val p = BinauralAudioProcessor().apply { enabled = true }
+        val ears = Ears(null, p).start(format(48000, float = false))
+        val sound = List(2) { FloatArray(960) { n -> 0.5f * sin(n * 0.1f) } }
+        fun next(): Boolean { ears.play(sound, 0, 960, float = false); return p.resting }
+        fun soon(what: String) = assertTrue(what, (0 until 12).any { next() })
+
+        assertTrue("from the first buffer of a song", next())
+        ears.turn(0.3f)
+        assertFalse("not while it turns", next())
+        soon("again once it is still, wherever it looks")
+        ears.room(0.5f)
+        assertFalse("not in a room", next())
+        ears.room(0f)
+        soon("again without it")
+        ears.width(50f)
+        assertFalse("not as the width moves", next())
+        soon("again once it is left alone")
+        ears.strength(0.5f)
+        ears.bass(true)
+        assertTrue("and with the recording beside it", next())
+        ears.start(format(44100, float = false))
+        assertTrue("and from the first buffer of the next song, at another rate", next())
     }
 
     private companion object {
