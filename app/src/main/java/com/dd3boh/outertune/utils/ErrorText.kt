@@ -79,11 +79,12 @@ object ErrorText {
 
     /**
      * What signs somebody in, and an email address, left out of what a failure says: a header, cookies by their names, what
-     * a request is signed with, a session in an address.
+     * a request is signed with, a session in an address. A header's value goes up to its closing quote, or to the end of
+     * the line.
      */
     private val SIGN_INS = listOf(
-        Regex("""(Header value ')[\s\S]*?(' contains illegal character)""") to "$1…$2",
-        Regex("""(?<![A-Za-z0-9_-])((?:__Secure-[A-Za-z0-9_]+|(?:SAPI|API|H|S|O)?SID(?:CC|TS)?|LOGIN_INFO|NID)=)[^;\s'"]+""") to "$1…",
+        Regex("""(Header value ')(?:[\s\S]*?(?=' contains illegal character)|[^\r\n]*)""") to "$1…",
+        Regex("""(?<![A-Za-z0-9_-])((?:__Secure-[A-Za-z0-9_]+|[A-Za-z0-9_-]*SID(?:CC|TS)?|LOGIN_INFO|NID)=)[^;\s'"]+""") to "$1…",
         Regex("""\b(SAPISID(?:[13]P)?HASH|Token|Bearer) [A-Za-z0-9._~+/=-]{16,}""") to "$1 …",
         Regex("""([?&](?:sk|token|access_token|api_sig)=)[^&\s'"]+""") to "$1…",
         Regex("""(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}(?![A-Za-z0-9-])""") to "an email address",

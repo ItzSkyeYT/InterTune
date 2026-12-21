@@ -8,6 +8,7 @@ package com.dd3boh.outertune.utils
 
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
+import io.ktor.http.IllegalHeaderValueException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -194,6 +195,31 @@ class ErrorTextTest {
         }
     }
 
+    @Test
+    fun `a sign-in that a line's end cut short never gets through either, whole or a line at a time`() {
+        // A sign-in with a line's end on it or in it, as Ktor quotes it. The parts are made up.
+        val cookie = "SID=g.a000-secret1; HSID=Asecret2; SAPISID=x/secret3; __Secure-3PSIDTS=sidts-secret4; LOGIN_INFO=AFm:secret5; PREF=f6=40"
+        for (broken in listOf(
+            cookie + "\r", "\n" + cookie, cookie.replace("; SAPISID", ";\nSAPISID"), "SAPISIDHASH 1766348000_secret6\u0001",
+            // Cookies of Google's under other names, one with a quote in it, and the visitor data.
+            "SID=secret7; __Host-1PLSID=secret8;\nLSID=secret9", "SID=abc'secret10; PREF=f6=40\r", "Cgt-secret11%3D%3D\r",
+        )) {
+            val failure = IllegalHeaderValueException(broken, broken.indexOfFirst { it < ' ' })
+            assertTrue("the library no longer says the value, and this can go", "secret" in failure.toString())
+            val wrapped = RuntimeException("Could not load the page", failure)
+            val kept = listOf(
+                ErrorText.of(wrapped), ErrorText.withoutAddresses(failure.toString()), ErrorText.forLog(failure).stackTraceToString(),
+                FailureLog.line("Loading an album", wrapped), FailureLog.line("Loading an album", failure),
+            ) + failure.toString().lines().map { ProblemLog.scrub(it) }
+            for (text in kept) assertFalse(text, "secret" in text)
+            // Why it failed stays, which is what the line is read for.
+            assertTrue("contains illegal character" in ErrorText.of(wrapped))
+            assertTrue(FailureLog.line("Loading an album", failure).startsWith("Loading an album did not work: IllegalHeaderValueException: Header value '…"))
+        }
+        // Words about a cookie are not one.
+        for (text in listOf("Unexpected char 0x0d at 120 in cookie value", "the cookie has no SAPISID")) assertEquals(text, ErrorText.withoutAddresses(text))
+    }
+
     /**
      * A stream that could not be reached, top to bottom, as the error screen has it. The frames
      * and their line numbers are made up as well.
@@ -284,6 +310,7 @@ class ErrorTextTest {
         listOf(
             refused4, timedOut6, "from /:: (port 0)", "$host/[2001:db8::1234]:443", "$host/::ffff:203.0.113.57",
             unreachable().stackTraceToString(), "ip=2001%3Adb8%3A%3A1234&itag=251", "192.0.2 (port 443).44", ":: (port 443)1234",
+            "Header value 'SID=abc; HSID=def' contains illegal character", "Header value 'SID=abc",
         ).map { ErrorText.withoutAddresses(it) }.forEach { assertEquals(it, ErrorText.withoutAddresses(it)) }
     }
 
