@@ -208,8 +208,9 @@ class RoomHandOnTest {
         assertFalse(ends.owner(mel))
         assertFalse(ends.owner(niko))
         assertTrue(ends.end(niko))
-        assertTrue("TogetherMessage.End -> if (from == ownerKey || ends.end(from))" in session)
-        assertTrue("if (message.owner && ends.owner(from)) {" in session)
+        // This build takes it too from a host it never heard take the room, once the one before has gone quiet.
+        assertTrue("TogetherMessage.End -> if (from == ownerKey || ends.end(from) && believed())" in session)
+        assertTrue("if (message.owner && ends.owner(from) && (from == ownerKey || believed())) {" in session)
     }
 
     @Test

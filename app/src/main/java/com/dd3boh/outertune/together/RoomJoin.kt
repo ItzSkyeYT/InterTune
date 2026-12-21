@@ -28,6 +28,17 @@ internal class RoomEnds {
         enders += key
         return key in owners
     }
+
+    companion object {
+        /**
+         * Whether the word of someone who says they made the room is taken here, when they are not the host this phone knows.
+         * Never on the phone that hosts the room ([hosting]), nor while the host this phone knows is heard: there is one
+         * host. It is before anyone is known to have made it ([hostKnown]), and once the host known has gone quiet
+         * ([hostAway], HostAbsence.away): a phone that missed the word handing the room on (RoomHandOn) still hears it closed
+         * by its next host.
+         */
+        fun believed(hosting: Boolean, hostKnown: Boolean, hostAway: Boolean): Boolean = !hosting && (!hostKnown || hostAway)
+    }
 }
 
 /**

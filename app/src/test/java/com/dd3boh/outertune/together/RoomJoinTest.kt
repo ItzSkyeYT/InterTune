@@ -70,8 +70,29 @@ class RoomJoinTest {
     @Test
     fun `a live close is never passed over, and a room whose maker closed it ends at once`() {
         val event = session.substringAfter("private fun onEvent(event: NostrEvent) {").substringBefore("\n    }\n\n")
-        assertTrue(event, "TogetherMessage.End -> if (from == ownerKey || ends.end(from)) {" in event)
-        assertTrue(event, "if (message.owner && ends.owner(from)) {" in event)
+        assertTrue(event, "TogetherMessage.End -> if (from == ownerKey || ends.end(from) && believed()) {" in event)
+        assertTrue(event, "if (message.owner && ends.owner(from) && (from == ownerKey || believed())) {" in event)
+    }
+
+    @Test
+    fun `while the host is heard nobody else is taken for it`() {
+        assertFalse(RoomEnds.believed(hosting = false, hostKnown = true, hostAway = false))
+        for (known in listOf(true, false)) for (away in listOf(true, false)) {
+            assertFalse("on the host's own phone", RoomEnds.believed(hosting = true, hostKnown = known, hostAway = away))
+        }
+        // What the word is kept for: a close that came before the word of who made the room, and the close of a host this
+        // phone never heard take the room, once the one before has gone quiet.
+        assertTrue(RoomEnds.believed(hosting = false, hostKnown = false, hostAway = false))
+        assertTrue(RoomEnds.believed(hosting = false, hostKnown = true, hostAway = true))
+        // It goes by the host's own silence, as the line saying the host is away does, and every place asks it.
+        val rule = session.substringAfter("private fun believed(): Boolean = RoomEnds.believed(").substringBefore("\n    )\n")
+        assertTrue(rule, "hosting = owner," in rule && "hostKnown = ownerKey != null," in rule)
+        assertTrue(rule, "HostAbsence.away(System.currentTimeMillis(), maxOf(ownerHeardAt, startedAt))" in rule)
+        val before = session.substringAfter("private fun fromBefore(event: NostrEvent) {").substringBefore("\n    }\n")
+        assertEquals(2, Regex("""believed\(\)""").findAll(before).count())
+        assertTrue("private fun isHost(key: String, said: Boolean): Boolean = key == ownerKey || said && believed()" in session)
+        assertTrue("val joined = owner && newcomer && !isHost(from, message.owner)" in session)
+        assertTrue("owner = isHost(key, saidOwner)," in session)
     }
 
     @Test
@@ -137,7 +158,7 @@ class RoomJoinTest {
         // His word of 21 Nov 2026: no sign on the S25U that the Pixel was joining, nor on the Pixel after Join.
         val event = session.substringAfter("private fun onEvent(event: NostrEvent) {").substringBefore("\n    }\n\n")
         assertTrue(event, "val newcomer = from !in said" in event)
-        assertTrue(event, "val joined = owner && newcomer && !message.owner" in event)
+        assertTrue(event, "val joined = owner && newcomer && !isHost(from, message.owner)" in event)
         // by the name they chose, once the proof of InterTune's developer in their Here is checked (DevBadge), else at once
         assertTrue(event, "if (joined) joinedLine(message.name, ok)" in event)
         assertTrue(event, "} else if (joined) {\n                joinedLine(message.name, devs.proven(from))" in event)
