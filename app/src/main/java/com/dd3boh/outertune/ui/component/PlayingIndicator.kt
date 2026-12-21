@@ -35,7 +35,10 @@ import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.ui.player.redraws
+import com.dd3boh.outertune.ui.utils.ScreenRate
 import com.dd3boh.outertune.ui.utils.ScreenshotHold
+import com.dd3boh.outertune.ui.utils.drawnSlowly
+import com.dd3boh.outertune.ui.utils.rememberFrameClock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -68,6 +71,7 @@ fun PlayingIndicator(
     // They stand where they are too while One UI takes a long screenshot (ScreenshotHold), which joins shots of the
     // screen: nothing is to move between two of them.
     val hidden = LocalHiddenByPlayer.current
+    val frameClock = rememberFrameClock()
     val way = BatteryUse.bars(LocalBatteryMode.current)
     LaunchedEffect(isPlaying, way, motion) {
         snapshotFlow { hidden() || ScreenshotHold.held }.collectLatest { covered ->
@@ -79,15 +83,19 @@ fun PlayingIndicator(
             }
             // Until the music is paused and every bar is down where it rests: nothing is left to draw
             // then, so the loop stops too. Playing again starts this effect over.
-            do {
-                var at = 0L
-                withFrameNanos { now ->
-                    at = now
-                    if (redraws.due(now) && motion.moveTo(now, isPlaying, calm = way == BatteryUse.Bars.CALM)) frame = now
-                }
-                // Asleep until the next redraw is nearly due: the screen's other frames wake nothing.
-                delay(redraws.restMillis(at))
-            } while (!motion.atRest)
+            ScreenRate.moving {
+                do {
+                    var at = 0L
+                    withFrameNanos { now ->
+                        at = now
+                        if (redraws.due(now) && motion.moveTo(now, isPlaying, calm = way == BatteryUse.Bars.CALM)) frame = now
+                    }
+                    // Asleep until the next redraw is nearly due: the screen's other frames wake nothing.
+                    delay(redraws.restMillis(at))
+                    // Does anything else move? The screen can be as slow as the bars only if not.
+                    ScreenRate.look(frameClock, at)
+                } while (!motion.atRest)
+            }
         }
     }
 
@@ -95,7 +103,7 @@ fun PlayingIndicator(
         horizontalArrangement = Arrangement.spacedBy(barWidth * 1.5f),
         verticalAlignment = Alignment.Bottom,
         // A layer of their own: a redraw records the bars again, and not the row or the card they are on.
-        modifier = modifier.graphicsLayer()
+        modifier = modifier.graphicsLayer().drawnSlowly()
     ) {
         repeat(motion.count) { bar ->
             Canvas(

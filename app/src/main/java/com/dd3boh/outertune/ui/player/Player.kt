@@ -72,6 +72,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.dd3boh.outertune.ui.component.SleepTimerDialog
 import androidx.compose.material.icons.rounded.Timer
 import com.dd3boh.outertune.LocalDatabase
@@ -153,6 +155,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
@@ -173,6 +176,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -202,7 +206,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.dd3boh.outertune.ui.utils.ScreenRate
 import com.dd3boh.outertune.ui.utils.dpadSeekTarget
+import com.dd3boh.outertune.ui.utils.ticksSlowly
 import com.dd3boh.outertune.ui.utils.blockFocusWhen
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -222,7 +228,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -3047,6 +3055,7 @@ private fun SeekBar(
     room: TogetherSession? = null,
 ) {
     val shown = sliderPosition() ?: position()
+    val whole = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat())
     // A guest whose host lets only the person in control move in the song (RoomSettings): the bar keeps its place, size
     // and look, moves nothing, and a touch says why once the finger lifts. Ti-Die, #testers 22 Nov 2026: "itd be cool
     // either to have the timeline be disabled or have a playhead showing the group's time area"; his pick: locked.
@@ -3057,11 +3066,22 @@ private fun SeekBar(
     val seekInteraction = remember { MutableInteractionSource() }
     // The bar's own height, under which a drag must go across to be the bar's.
     var barBottom by remember { mutableIntStateOf(0) }
+    // Ticking on by itself, the bar is drawn on from where it was last laid out (SeekTicks): laid out anew twice a second, its
+    // thumb had the screen at its fastest each time. Pressed or moved it is laid out at each step, as it is everywhere else.
+    var barWide by remember { mutableIntStateOf(0) }
+    val pressed by seekInteraction.collectIsPressedAsState()
+    val dragged by seekInteraction.collectIsDraggedAsState()
+    val ticks = remember(duration) { SeekTicks() }
+    val drawnOn = ScreenRate.asks(LocalBatteryMode.current)
+    val laid = if (drawnOn) ticks.laid(shown, moved = sliderPosition() != null || pressed || dragged) else shown
+    val drawn = remember(duration) { SliderState(value = shown.toFloat(), valueRange = whole) }
+    drawn.value = shown.toFloat()
     // The bar, its times and the room under them take a drag (SeekDrag.kt): the bar alone was 48 dp
     // to catch. Half the bar thumb's 4 dp width, inside the side padding, is where the track starts.
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .ticksSlowly()
             .seekDrag(
                 duration,
                 trackInset = gutter + 2.dp,
@@ -3073,8 +3093,8 @@ private fun SeekBar(
             )
     ) {
     Slider(
-        value = shown.toFloat(),
-        valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
+        value = laid.toFloat(),
+        valueRange = whole,
         onValueChange = { if (!held) onSlide(it.toLong()) },
         onValueChangeFinished = { if (held) sayHeld() else onSlideDone() },
         // Material 3 Expressive: a bar thumb standing clear of a thick track, with the
@@ -3083,14 +3103,19 @@ private fun SeekBar(
         thumb = {
             SliderDefaults.Thumb(
                 interactionSource = seekInteraction,
+                modifier = if (drawnOn) Modifier.graphicsLayer {
+                    translationX = SeekTicks.shift(laid, drawn.value.toLong(), duration, track = barWide - 4.dp.roundToPx())
+                } else Modifier,
                 thumbSize = DpSize(4.dp, 36.dp),
             )
         },
         track = { sliderState ->
+            // Drawn on, the line has a state of its own, which knows no thumb: half the thumb's width is in the gap then.
+            val drawnHere = drawnOn && laid != shown
             SliderDefaults.Track(
-                sliderState = sliderState,
+                sliderState = if (drawnHere) drawn else sliderState,
                 modifier = Modifier.height(14.dp),
-                thumbTrackGapSize = 5.dp,
+                thumbTrackGapSize = if (drawnHere) 7.dp else 5.dp,
                 trackInsideCornerSize = 4.dp,
             )
         },
@@ -3098,7 +3123,10 @@ private fun SeekBar(
             .padding(horizontal = gutter)
             // Shown disabled while this phone only listens in a room (RoomListen, 26 Nov 2026): same place and size.
             .alpha(if (held) HELD_BAR_ALPHA else 1f)
+            // Where the song is, for TalkBack: the slider itself only knows where it was laid out.
+            .then(if (drawnOn) Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown.toFloat().coerceIn(whole), whole) } else Modifier)
             .onSizeChanged { barBottom = it.height }
+            .onSizeChanged { barWide = it.width }
             .onPreviewKeyEvent { event ->
                 // Held, left and right move nothing and say why; up and down still move on.
                 if (held && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight)) {
@@ -3123,8 +3151,7 @@ private fun SeekBar(
             overflow = TextOverflow.Ellipsis,
         )
 
-        Spacer(Modifier.weight(1f))
-
+        // Nothing between the two: the row sets them apart. A spacer there moved whenever the time got wider.
         Text(
             text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
             style = MaterialTheme.typography.labelMedium,

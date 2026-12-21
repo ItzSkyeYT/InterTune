@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
@@ -35,6 +36,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 
 /**
  * Whether the app animates, decided here and nowhere else: not while Android's own Remove
@@ -141,8 +144,18 @@ object Animations {
      */
     fun recomposer(activity: ComponentActivity): Recomposer {
         start(activity)
-        return activity.window.decorView.createLifecycleAwareWindowRecomposer(current, activity.lifecycle)
+        val window = activity.window.decorView
+        return window.createLifecycleAwareWindowRecomposer(current, activity.lifecycle).also { recomposers[window] = WeakReference(it) }
     }
+
+    /** The recomposers made here, by the window each is for. Kept by the window's composition, and only looked at here. */
+    private val recomposers = WeakHashMap<View, WeakReference<Recomposer>>()
+
+    /**
+     * The recomposer of the window [view] is in, or null where none was made here: a dialog, a sheet or a menu is a window of
+     * its own. Compose's own way to ask (findViewTreeCompositionContext) knows only the recomposers it made itself.
+     */
+    fun recomposerOf(view: View): Recomposer? = recomposers[view.rootView]?.get()
 }
 
 /**

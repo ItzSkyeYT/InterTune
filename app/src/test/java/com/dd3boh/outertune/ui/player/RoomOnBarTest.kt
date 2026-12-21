@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.ui.player
 
 import com.dd3boh.outertune.together.TogetherSession
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,8 +32,10 @@ class RoomOnBarTest {
         assertFalse("OwnWayOnBar" in player)
         assertFalse("OwnWayOnBar" in bar)
         assertFalse("catchUp()" in bar)
-        val times = seekBar.substringAfter("makeTimeString(shown)")
-        assertTrue(times.indexOf("Spacer(Modifier.weight(1f))") in 0 until times.indexOf("makeTimeString(duration)"))
+        // Between the two times there is nothing: the row sets them apart (SlowScreenTest says why no spacer either).
+        val between = seekBar.substringAfter("makeTimeString(shown)").substringBefore("makeTimeString(duration)")
+        assertEquals("the second time, and nothing else", 1, Regex("""\b[A-Z]\w*\(\s*\n""").findAll(between).count())
+        assertTrue("        Text(\n            text = if (duration != C.TIME_UNSET) " in between)
     }
 
     @Test

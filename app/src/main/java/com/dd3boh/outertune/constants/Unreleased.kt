@@ -1893,4 +1893,21 @@ object Unreleased {
      * SharedPlaylistScreen and its view model, the route and the share_playlist texts.
      */
     val SHARE_PLAYLIST = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * The screen slows down while only Living blur or the playing bars move (his "yes do all 4" of 21 Dec 2026, for 0.14;
+     * experiments/features/battery-draw). Both are drawn thirty times a second, and a 120 Hz screen went on at 120 under
+     * them. From Android 15 each says, as it is drawn, that thirty is enough for it (ScreenRate.drawnSlowly), and only
+     * while nothing else in the window waits for a frame (ScreenRate.look). It is never asked for the window: a touch, a
+     * scroll or a sheet asks for the fastest there is by itself. The seek bar and the mini player's line, which tick twice
+     * a second for as long as music plays, say the same (ScreenRate.ticksSlowly), and the seek bar ticks as a drawing: laid
+     * out anew at each tick, its thumb asked for the fastest rate there is, over a still background too (SeekTicks). Android
+     * 14 and older hear nothing of it, and Battery use's Saver has its own way (ScreenRate.apply).
+     *
+     * The debug app and his Preview, to be seen on his S25U first, with Android's "Show refresh rate" on: an emulator has
+     * one rate, and only says what the window asked for. Without the flag nothing is asked and the thumb is laid out as
+     * before. To ship: set this to true. To drop it: this flag, SeekTicks and the second half of ScreenRate with their
+     * reads (SlowScreenTest names them).
+     */
+    val SLOW_SCREEN = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

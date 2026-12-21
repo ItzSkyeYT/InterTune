@@ -195,7 +195,7 @@ class PlayingBarsTest {
     fun `the indicator redraws them on the pace Living blur has, and sleeps on the screen's own clock`() {
         val code = File("src/main/java/com/dd3boh/outertune/ui/component/PlayingIndicator.kt").readText()
             .replace(Regex("""(?m)^\s*//.*$"""), "")
-        val loop = code.substringAfter("do {").substringBefore("while (!motion.atRest)")
+        val loop = code.substringAfter("ScreenRate.moving {").substringBefore("while (!motion.atRest)")
         // Awake on a frame of the screen's, so that it stops with the frames when the app is out of view: the calmer bars'
         // clock went on thirty times a second with the screen off.
         assertTrue(loop, "withFrameNanos { now ->" in loop)
@@ -208,6 +208,6 @@ class PlayingBarsTest {
         val recap = File("src/main/java/com/dd3boh/outertune/ui/screens/recap/RecapYearBlur.kt").readText()
         assertTrue("the Recap's bars and its blur too", "val pace = redraws" in recap)
         // A layer of their own, so that a redraw records the bars and not the card they are on.
-        assertTrue("modifier = modifier.graphicsLayer()" in code)
+        assertTrue("modifier = modifier.graphicsLayer().drawnSlowly()" in code)
     }
 }

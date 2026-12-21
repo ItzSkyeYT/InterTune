@@ -325,6 +325,15 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `the slower screen is in the debug app and his Preview`() {
+        // His "yes do all 4" of 21 Dec 2026 on the battery, for 0.14. The screen's rate only his S25U can show. Named
+        // here so that shipping it takes more than adding a name to the list above.
+        assertEquals(HIS_PREVIEW, flags["SLOW_SCREEN"])
+        assertFalse("SLOW_SCREEN" in inEveryBuild)
+        assertEquals(setOf("ui/utils/ScreenRate.kt"), readers("SLOW_SCREEN"))
+    }
+
+    @Test
     fun `the web client's video stream is on in every build, read where it was written`() {
         // His pick of 20 Dec 2026 for 0.14: the last way a song plays since YouTube's change of 18 Dec (#484, #490).
         assertTrue("WEB_VIDEO_STREAM" in inEveryBuild)

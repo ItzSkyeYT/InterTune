@@ -82,6 +82,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.util.lerp
 import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.ui.utils.LocalAppBackdrop
+import com.dd3boh.outertune.ui.utils.ticksSlowly
 import com.dd3boh.outertune.ui.utils.keyboardClickable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -214,6 +215,7 @@ fun MiniPlayer(
                     .then(if (tabletPanel) Modifier.padding(bottom = TabletPanelLineLift) else Modifier)
                     .height(2.dp)
                     .then(if (floats) Modifier.clip(CircleShape) else Modifier)
+                    .ticksSlowly()
                     .align(Alignment.BottomCenter),
             )
         }

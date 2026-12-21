@@ -52,7 +52,10 @@ import com.dd3boh.outertune.extensions.isPowerSaver
 import com.dd3boh.outertune.playback.LevelTap
 import com.dd3boh.outertune.playback.MusicLevels
 import com.dd3boh.outertune.ui.utils.Animations
+import com.dd3boh.outertune.ui.utils.ScreenRate
 import com.dd3boh.outertune.ui.utils.ScreenshotHold
+import com.dd3boh.outertune.ui.utils.drawnSlowly
+import com.dd3boh.outertune.ui.utils.rememberFrameClock
 import com.dd3boh.outertune.utils.coilCoroutine
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -77,7 +80,8 @@ import kotlin.math.min
  * While it moves it is redrawn thirty times a second at most, whatever the screen can do
  * ([RedrawPace]). What a redraw costs is not this picture, which is small: it is the glass panels
  * over it, which look through it and are redrawn with it, and the rest of the window. On the
- * screen's frames between two redraws nothing of it is stepped and nothing is drawn.
+ * screen's frames between two redraws nothing of it is stepped and nothing is drawn, and while
+ * nothing else moves the screen is told that thirty is all it takes (ScreenRate).
  *
  * Nothing is drawn round the cover, in the player or in the sample in Settings: his word of
  * 20 Nov 2026 took away the aura that stood on its edge.
@@ -133,6 +137,7 @@ private fun LivingPicture(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val frameClock = rememberFrameClock()
     val look = remember { Look() }
     // How far the small picture is stretched to fill its room (drawnSmall).
     val stretch = remember { mutableStateOf(Offset(1f, 1f)) }
@@ -222,15 +227,19 @@ private fun LivingPicture(
                     val aheadUs = (motion.lead() * 1_000_000).toLong() + (at - frameAt) / 1000
                     levels.takeIf { playing && tap?.now(it, aheadUs) == true }
                 }
-                while (playing || !motion.atRest()) {
-                    withFrameNanos { now ->
-                        frameAt = now
-                        // Thirty times a second at most, and on the screen's other frames nothing
-                        // is stepped and nothing drawn: see RedrawPace.
-                        if (motion.frame(now, redraws, playing, heard)) frame = now
+                ScreenRate.moving {
+                    while (playing || !motion.atRest()) {
+                        withFrameNanos { now ->
+                            frameAt = now
+                            // Thirty times a second at most, and on the screen's other frames nothing
+                            // is stepped and nothing drawn: see RedrawPace.
+                            if (motion.frame(now, redraws, playing, heard)) frame = now
+                        }
+                        // Asleep until the next redraw is nearly due: the screen's other frames wake nothing.
+                        delay(redraws.restMillis(frameAt))
+                        // Does anything else move? The screen can be as slow as this picture only if not.
+                        ScreenRate.look(frameClock, frameAt)
                     }
-                    // Asleep until the next redraw is nearly due: the screen's other frames wake nothing.
-                    delay(redraws.restMillis(frameAt))
                 }
                 // At rest, or never moved at all: drawn once more, for the colours that arrived
                 // while nothing was drawn.
@@ -259,9 +268,27 @@ private fun LivingPicture(
         }
     }
 
-    Canvas(Modifier.fillMaxSize().drawnSmall(stretch, alpha)) {
+    LivingCanvas(look, motion, stretch, alpha) { frame }
+}
+
+/**
+ * The small picture itself, drawn again whenever [frame] is another. A composable of its own for what [drawnSlowly] reads: when
+ * something else starts to move, often the player under a finger, this alone is composed again, and none of it is laid out anew.
+ */
+@Composable
+private fun LivingCanvas(
+    look: Look,
+    motion: LivingMotion,
+    stretch: MutableState<Offset>,
+    alpha: Float,
+    frame: () -> Long,
+) {
+    val small = remember(stretch, alpha) { Modifier.fillMaxSize().drawnSmall(stretch, alpha) }
+    // Asked for inside the small picture's own layer, the one that is drawn again: Compose hands a rate on to a layer further
+    // in only from one element to those in it (FrameRateModifierNode, 1.10.3), and outside it nothing was asked.
+    Canvas(small.drawnSlowly()) {
         @Suppress("UNUSED_VARIABLE")
-        val redrawnAt = frame
+        val redrawnAt = frame()
         drawIntoCanvas { canvas ->
             look.discs.field(canvas.nativeCanvas, motion, size.width, size.height)
         }
