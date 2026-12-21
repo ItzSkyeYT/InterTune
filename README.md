@@ -223,8 +223,10 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 **Recommendations**
 
-`[~]` One engine for Quick picks, the queue and radios, Home's shelves and Discover, rebuilt from the ground up. Testers have it, and everyone gets it once it beats today's picks\
-`[~]` It learns on your phone from the songs you just played, what you skip or replay and what you find again yourself, and stays fair to new songs\
+`[~]` A new engine for Quick picks, rebuilt from the ground up. Testers have it, and everyone gets it once it beats today's picks\
+`[ ]` The same engine for the queue and radios, Home's shelves and Discover\
+`[~]` It learns on your phone from the songs you just played and what you find again yourself, and stays fair to new songs\
+`[ ]` It learns from what you skip and replay too\
 `[~]` The reason for each pick, on a long press\
 `[~]` Your own music files in the picks too, with a switch to keep them off YouTube\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
@@ -278,12 +280,12 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 **Tablets and your own files**
 
-`[~]` Tablets on their side: lists two abreast, pages beside their songs, settings in two panes, and the player beside its queue ([#140](https://github.com/ItzSkyeYT/InterTune/issues/140))\
+`[~]` Tablets on their side: lists two abreast, pages beside their songs, settings in two panes, and the player beside its queue\
 `[x]` An artist or genre with & or a comma in its name stays whole
 
 **Faster, lighter, and clearer when something fails**
 
-`[~]` A faster app: Quick picks show at once, Home and the queue open in about half the time, and it starts sooner\
+`[~]` A faster app: Quick picks show at once, and it starts sooner\
 `[~]` Less battery with the player open\
 `[~]` Saved queues are read only when needed, for phones with little memory ([#493](https://github.com/ItzSkyeYT/InterTune/issues/493))\
 `[~]` A song YouTube turns away every other way plays from its video stream, at a lower quality, instead of failing\
