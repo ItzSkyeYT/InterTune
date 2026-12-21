@@ -162,6 +162,24 @@ class DownloadMissingStartTest {
     }
 
     @Test
+    fun `a download cleared since it finished is no failed one, and only the failed ones are on the card`() {
+        // What Clear all downloads left up to 0.10.9.6: finished, its bytes on record, and none of them on the phone.
+        assertTrue(cache(null).missesPart("song"))
+        assertTrue(cache(null).emptiedSince("song", downloaded = 900))
+        // One that failed, whatever it has: all but its start (#496), its start alone, or nothing, with nothing on record.
+        assertFalse(cache(900, 500L..900L).emptiedSince("song", downloaded = 900))
+        assertFalse(cache(900, 0L..500L).emptiedSince("song", downloaded = 500))
+        assertFalse(cache(null).emptiedSince("song", downloaded = 0))
+
+        // Neither counts as downloaded, and the card has the failed ones alone (the songs said, below).
+        val rescan = util.substringAfter("private suspend fun rescanDownloadsLocked()").substringBefore("suspend fun scanDownloads()")
+        val found = rescan.substringAfter("if (download.state == Download.STATE_COMPLETED && partMissing(download.request.id)) {").substringBefore("}")
+        val cleared = found.indexOf("if (downloadCache.emptiedSince(download.request.id, download.bytesDownloaded)) emptied++")
+        assertTrue(found, cleared in 0 until found.indexOf("else partsMissing += download.request.id"))
+        assertTrue(found, "continue" in found)
+    }
+
+    @Test
     fun `a download with something missing does not go into the folder, and its copy in the app stays`() {
         val migrate = util.substringAfter("suspend fun migrateDownloads(").substringBefore("private suspend fun saveSongFile(")
         val skip = migrate.indexOf("if (downloadCache.missesPart(s.key)) {")
@@ -180,6 +198,30 @@ class DownloadMissingStartTest {
         val scan = util.substringAfter("private suspend fun scanDownloadsLocked()").substringBefore("companion object")
         assertTrue("?.takeUnless { partMissing(download.request.id) }" in scan)
         for (part in listOf(rescan, scan)) assertFalse("removeResource(" in part || "removeDownload(" in part)
+    }
+
+    @Test
+    fun `the songs it finds so are said over the lists they left, in words the app had, and one tap asks for them all`() {
+        val rescan = util.substringAfter("private suspend fun rescanDownloadsLocked()").substringBefore("suspend fun scanDownloads()")
+        val said = rescan.indexOf("_notWhole.value = partsMissing.filterNot { it in downloads.value }")
+        assertTrue("once the map says what is downloaded", rescan.indexOf("applyRescanResult(downloads, result, scanTouchedIds)") in 0 until said)
+        assertTrue("fun downloadNotWhole() = download(_notWhole.getAndUpdate { emptyList() })" in util)
+        // A song asked for by itself, or whose download is removed, is no longer one of them.
+        val changed = util.substringAfter("override fun onDownloadChanged(")
+        assertTrue(changed.indexOf("_notWhole.update { songs -> songs.filterNot { it.id == download.request.id } }") in 0 until changed.indexOf("downloads.update { map ->"))
+
+        val note = File("src/main/java/com/dd3boh/outertune/ui/component/DownloadsNotWholeNote.kt").readText()
+        assertTrue("NoteButton(stringResource(R.string.action_download), downloadUtil::downloadNotWhole)" in note)
+        assertTrue("if (!DownloadCopies.cardShows(songs.size, putOff, putOffAt, now = System.currentTimeMillis())) return" in note)
+        assertFalse("nothing of them is removed", "remove" in note.substringAfter("fun DownloadsNotWholeNote("))
+        for (screen in listOf("playlist/AutoPlaylistScreen.kt", "library/LibrarySongsScreen.kt")) {
+            assertTrue(screen, "DownloadsNotWholeNote()" in File("src/main/java/com/dd3boh/outertune/ui/screens/$screen").readText())
+        }
+        // Nobody waits for a translation: media3 has "Download failed" in every language, and the app's own are open.
+        val texts = listOf("strings.xml", "strings-ot.xml").joinToString("") { File("src/main/res/values/$it").readText() }
+        val named = Regex("[^.]R\\.(?:string|plurals)\\.(\\w+)").findAll(note).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("n_song", "dl_copies_not_now", "action_download"), named)
+        for (name in named) assertTrue(name, "<string name=\"$name\">" in texts || "<plurals name=\"$name\">" in texts)
     }
 
     @Test

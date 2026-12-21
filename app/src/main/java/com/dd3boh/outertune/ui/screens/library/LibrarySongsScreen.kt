@@ -75,6 +75,7 @@ import com.dd3boh.outertune.ui.screens.rememberSavedTwiceCount
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.ChipsRow
+import com.dd3boh.outertune.ui.component.DownloadsNotWholeNote
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.LazyColumnScrollbar
@@ -352,6 +353,11 @@ fun LibrarySongsScreen(
                 contentType = CONTENT_TYPE_HEADER
             ) {
                 headerContent()
+            }
+
+            // The downloads that are not all there, as over the Downloaded songs playlist.
+            if (filter == SongFilter.DOWNLOADED) item(key = "downloads_not_whole") {
+                DownloadsNotWholeNote()
             }
 
             songs?.let { songs ->

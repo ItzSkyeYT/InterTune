@@ -35,6 +35,13 @@ fun Cache.missesPart(key: String): Boolean {
 }
 
 /**
+ * Whether [key], a finished download that had [downloaded] bytes as it ended (media3's index keeps the number), has none
+ * of them left: taken away since. Before 0.11 Clear all downloads did that, and so did the move into a folder, and both
+ * left the download finished. One that failed has something left, or ended with nothing on record either.
+ */
+fun Cache.emptiedSince(key: String, downloaded: Long): Boolean = downloaded > 0L && getCachedSpans(key).isEmpty()
+
+/**
  * Whether the cache holds the start of [key] but not all of it.
  *
  * Such a copy is only safe to carry on from with the very stream it came from. The cache knows a

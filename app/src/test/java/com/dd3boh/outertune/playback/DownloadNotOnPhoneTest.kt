@@ -65,7 +65,9 @@ class DownloadNotOnPhoneTest {
     @Test
     fun `a song counted as downloaded that the network was asked for says so, and still waits for the network`() {
         val mapped = service.substringAfter("is ConnectException, is UnknownHostException ->").substringBefore("is SocketTimeoutException ->")
-        assertTrue(mapped, mapped.trimStart().startsWith("if (downloadUtil.isDownloaded(mediaId)) PlaybackException("))
+        // Or one whose download was found not to be all there, no longer counted as downloaded: with "No network connection"
+        // alone nothing said why a song downloaded for the train does not play (#496).
+        assertTrue(mapped, mapped.trimStart().startsWith("if (downloadUtil.isDownloaded(mediaId) || downloadUtil.isNotWhole(mediaId)) PlaybackException("))
         assertTrue(mapped, "getString(R.string.err_download_not_on_phone)" in mapped)
         assertTrue(mapped, "downloadNotOnPhone(mediaId, position, throwable, said)" in mapped)
         // Any other song, as before.

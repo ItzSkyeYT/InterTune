@@ -62,6 +62,7 @@ import com.dd3boh.outertune.db.entities.SongEntity
 import com.dd3boh.outertune.di.AppModule.PlayerCache
 import com.dd3boh.outertune.di.DownloadCache
 import com.dd3boh.outertune.models.MediaMetadata
+import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.DownloadUtil.Companion.STATE_DOWNLOADING
 import com.dd3boh.outertune.playback.DownloadUtil.Companion.STATE_INVALID
 import com.dd3boh.outertune.playback.downloadManager.ConvertNotice
@@ -122,6 +123,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -563,6 +565,24 @@ class DownloadUtil @Inject constructor(
      * downloaded, but its file is missing or incomplete", and every Download button passed it over. Off the main thread.
      */
     private fun partMissing(id: String): Boolean = insideOpens && downloadCache.missesPart(id)
+
+    private val _notWhole = MutableStateFlow<List<MediaMetadata>>(emptyList())
+
+    /**
+     * The songs the scan at the start found with such a download (partMissing) and with no file in a folder. They left the
+     * downloaded songs without a word, and offline the player said "No network connection" of them: said on a card over the
+     * downloaded songs (DownloadsNotWholeNote), and by the player in the words it had ([isNotWhole]). Each until its
+     * download is asked for again or removed: what becomes of it then is told as any download's.
+     *
+     * Not the ones emptied since they finished (emptiedSince): cleared, or moved into a folder, and nothing of them failed.
+     */
+    val notWhole: StateFlow<List<MediaMetadata>> = _notWhole.asStateFlow()
+
+    /** Whether the download of [id] is one of [notWhole]. */
+    fun isNotWhole(id: String): Boolean = _notWhole.value.any { it.id == id }
+
+    /** The card's Download: all of them again, as a playlist's Download asks. Nothing they still hold is removed. */
+    fun downloadNotWhole() = download(_notWhole.getAndUpdate { emptyList() })
 
     /** Whether [id] has landed, in the app or in a download folder. A song on its way is not yet. */
     fun isDownloaded(id: String): Boolean = hasLanded(downloads.value[id])
@@ -1973,14 +1993,16 @@ class DownloadUtil @Inject constructor(
         // only finished downloads, so these come from the index, as the scan's sentinel used to
         // bring them.
         val inFlight = mutableMapOf<String, LocalDateTime>()
-        var notWhole = 0
+        val partsMissing = mutableListOf<String>()
+        var emptied = 0
         downloadManager.downloadIndex.getDownloads().use { cursor ->
             while (cursor.moveToNext()) {
                 val download = cursor.download
                 // A finished download with a part missing (partMissing) keeps no song: a file of it is looked for in the
                 // folders like any other's, and without one the song is not downloaded, and Download brings what is missing.
                 if (download.state == Download.STATE_COMPLETED && partMissing(download.request.id)) {
-                    notWhole++
+                    if (downloadCache.emptiedSince(download.request.id, download.bytesDownloaded)) emptied++
+                    else partsMissing += download.request.id
                     continue
                 }
                 missingFiles.removeIf { it.id == download.request.id }
@@ -1989,7 +2011,10 @@ class DownloadUtil @Inject constructor(
                 }
             }
         }
-        if (notWhole > 0) Log.i(TAG, "$notWhole finished downloads have a part missing on the phone: they do not count as downloaded")
+        if (partsMissing.isNotEmpty()) {
+            Log.i(TAG, "${partsMissing.size} finished downloads have a part missing on the phone: they do not count as downloaded")
+        }
+        if (emptied > 0) Log.i(TAG, "$emptied finished downloads have nothing left in the app: cleared since, or moved into a folder")
         // A song the listing did not bring is looked at by its own file before it goes: a listing can
         // come back short, and this runs at every start (DownloadScanPlan, dvd 20 Nov 2026).
         val checked = localMgr.lookAgain(missingFiles.mapNotNull { s -> s.song.localPath?.let { s.song.id to it } }.toMap())
@@ -2024,6 +2049,9 @@ class DownloadUtil @Inject constructor(
         // Here and not only after the first rescan in init: a scan asked for at the start
         // (scanDownloads) can take the lock first, and its own rescan is the first listing then.
         recordedUntilListed.listed()
+        // Said, those no folder has a file of either and nobody has asked for again meanwhile (notWhole).
+        _notWhole.value = partsMissing.filterNot { it in downloads.value }.chunked(900)
+            .flatMap { database.songsByIds(it).first() }.map { it.toMediaMetadata() }
         isProcessingDownloads.value = false
         Log.i(TAG, "-rescanDownloads()")
     }
@@ -2276,6 +2304,9 @@ class DownloadUtil @Inject constructor(
                         // Nor is it waited for to be said where it went (DownloadSays).
                         says.forget(download.request.id)
                     }
+
+                    // Asked for again, or removed: no longer one the scan found not whole (notWhole).
+                    _notWhole.update { songs -> songs.filterNot { it.id == download.request.id } }
 
                     // Before the map changes, so a rescan merging at the same moment keeps this
                     // value. See scanTouchedIds.

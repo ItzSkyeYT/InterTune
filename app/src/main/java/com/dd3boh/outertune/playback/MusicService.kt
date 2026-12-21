@@ -4391,8 +4391,9 @@ class MusicService : MediaLibraryService(),
 
                     // A song counted as downloaded comes here only when the phone has not got what the
                     // player asked for: said so, not "No network connection", which was true and told
-                    // nothing (#179). Still a network failure, so the network is waited for as before.
-                    is ConnectException, is UnknownHostException -> if (downloadUtil.isDownloaded(mediaId)) PlaybackException(
+                    // nothing (#179). Still a network failure, so the network is waited for as before. And one whose
+                    // download the scan found not to be all there, which no longer counts as downloaded (#496).
+                    is ConnectException, is UnknownHostException -> if (downloadUtil.isDownloaded(mediaId) || downloadUtil.isNotWhole(mediaId)) PlaybackException(
                         getString(R.string.err_download_not_on_phone),
                         downloadNotOnPhone(mediaId, position, throwable, said),
                         PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED

@@ -105,6 +105,7 @@ import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.DownloadCopiesNote
+import com.dd3boh.outertune.ui.component.DownloadsNotWholeNote
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
 import com.dd3boh.outertune.ui.component.FloatingTopBar
@@ -609,6 +610,13 @@ fun AutoPlaylistScreen(
             if (!twoPanes) {
                 item {
                     header()
+                }
+            }
+
+            // The downloads that are not all there, which are no longer in this list, with the button that brings them back.
+            if (playlistType == PlaylistType.DOWNLOAD) {
+                item(key = "downloads_not_whole") {
+                    DownloadsNotWholeNote()
                 }
             }
 
