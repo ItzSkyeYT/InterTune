@@ -117,7 +117,7 @@ class AddressBookUsesTest {
         assertTrue(polls.contains("val COUNT_URL: String get() = AddressBook.current.count"))
         assertTrue(source("utils/ShareLinks.kt").contains("val PAGE: String get() = AddressBook.current.share"))
         assertTrue(source("together/RoomCode.kt").contains("val webLink: String get() = \"\${AddressBook.current.room}#\$raw\""))
-        assertTrue(source("utils/YouTubeLink.kt").contains("fun parse(text: String, sharePages: List<String> = AddressBook.sharePages): YouTubeLink? {"))
+        assertTrue(source("utils/YouTubeLink.kt").contains("fun parse(text: String, sharePages: List<String> = AddressBook.sharePages, lists: Boolean = Unreleased.SHARE_PLAYLIST): YouTubeLink? {"))
         val links = source("constants/Links.kt")
         for (line in listOf("val REPO: String get() = AddressBook.current.code", "val ISSUES: String get() = AddressBook.current.issues",
             "val DISCUSSIONS: String get() = AddressBook.current.forum", "val TRANSLATE: String get() = AddressBook.current.translate",

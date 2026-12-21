@@ -117,8 +117,11 @@ class RecorderWiringTest {
         for ((file, line) in dated) assertTrue(file, line in code(file))
         assertEquals(2, Regex("addedAt = System.currentTimeMillis\\(\\),").findAll(code("recognition/RecognitionEngine.kt")).count())
         // Every PlaylistSongMap made in the app is one of these, or a whole playlist copied in: a YouTube playlist
-        // saved to the library, an import, the database's own oldest migration.
-        val whole = setOf("ui/menu/YouTubePlaylistMenu.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt", "migration/LibraryImport.kt", "db/MusicDatabase.kt")
+        // saved to the library, a shared one kept with the heart, an import, the database's own oldest migration.
+        val whole = setOf(
+            "ui/menu/YouTubePlaylistMenu.kt", "ui/screens/playlist/OnlinePlaylistScreen.kt", "viewmodels/SharedPlaylistViewModel.kt",
+            "migration/LibraryImport.kt", "db/MusicDatabase.kt",
+        )
         val made = root.walkTopDown().filter { it.extension == "kt" }.filter { "PlaylistSongMap(" in it.readText() }
             .map { it.relativeTo(root).path }.filter { it != "db/entities/PlaylistSongMap.kt" }.toSet()
         assertEquals(made.toString(), dated.keys + "recognition/RecognitionEngine.kt" + whole, made)
