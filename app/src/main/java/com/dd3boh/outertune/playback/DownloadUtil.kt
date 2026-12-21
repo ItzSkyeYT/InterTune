@@ -554,6 +554,16 @@ class DownloadUtil @Inject constructor(
     fun getDownload(songId: String): Flow<LocalDateTime?> =
         combine(downloads, recordedUntilListed.shown) { live, recorded -> DownloadShown.of(songId, live, recorded, scanTouchedIds) }
 
+    /** Whether the download cache opened as the app started: one that did not says that it holds nothing. */
+    private val insideOpens by lazy { runCatching { downloadCache.checkInitialization() }.isSuccess }
+
+    /**
+     * Whether the download of [id], finished as far as media3's index knows, has a part missing on the phone (missesPart,
+     * #496). It does not count as downloaded: the song played online, where it streams, and offline failed as "marked as
+     * downloaded, but its file is missing or incomplete", and every Download button passed it over. Off the main thread.
+     */
+    private fun partMissing(id: String): Boolean = insideOpens && downloadCache.missesPart(id)
+
     /** Whether [id] has landed, in the app or in a download folder. A song on its way is not yet. */
     fun isDownloaded(id: String): Boolean = hasLanded(downloads.value[id])
 
@@ -1825,7 +1835,7 @@ class DownloadUtil @Inject constructor(
             downloadManager.downloadIndex.getDownloads().use { cursor ->
                 while (cursor.moveToNext()) {
                     val download = cursor.download
-                    if (completedDownloadTime(download.state, download.updateTimeMs) != null) count++
+                    if (completedDownloadTime(download.state, download.updateTimeMs) != null && !partMissing(download.request.id)) count++
                 }
             }
         }.onFailure { Log.w(TAG, "Could not count the downloads inside the app", it) }
@@ -1963,15 +1973,23 @@ class DownloadUtil @Inject constructor(
         // only finished downloads, so these come from the index, as the scan's sentinel used to
         // bring them.
         val inFlight = mutableMapOf<String, LocalDateTime>()
+        var notWhole = 0
         downloadManager.downloadIndex.getDownloads().use { cursor ->
             while (cursor.moveToNext()) {
                 val download = cursor.download
+                // A finished download with a part missing (partMissing) keeps no song: a file of it is looked for in the
+                // folders like any other's, and without one the song is not downloaded, and Download brings what is missing.
+                if (download.state == Download.STATE_COMPLETED && partMissing(download.request.id)) {
+                    notWhole++
+                    continue
+                }
                 missingFiles.removeIf { it.id == download.request.id }
                 if (stateToLocalDateTime(download) == STATE_DOWNLOADING) {
                     inFlight[download.request.id] = STATE_DOWNLOADING
                 }
             }
         }
+        if (notWhole > 0) Log.i(TAG, "$notWhole finished downloads have a part missing on the phone: they do not count as downloaded")
         // A song the listing did not bring is looked at by its own file before it goes: a listing can
         // come back short, and this runs at every start (DownloadScanPlan, dvd 20 Nov 2026).
         val checked = localMgr.lookAgain(missingFiles.mapNotNull { s -> s.song.localPath?.let { s.song.id to it } }.toMap())
@@ -2047,7 +2065,10 @@ class DownloadUtil @Inject constructor(
             downloadManager.downloadIndex.getDownloads().use { cursor ->
                 while (cursor.moveToNext()) {
                     val download = cursor.download
-                    completedDownloadTime(download.state, download.updateTimeMs)?.let { inside[download.request.id] = it }
+                    // Not one with a part missing: see partMissing.
+                    completedDownloadTime(download.state, download.updateTimeMs)
+                        ?.takeUnless { partMissing(download.request.id) }
+                        ?.let { inside[download.request.id] = it }
                 }
             }
             // A song the listing did not bring is looked at by its own file before it goes.

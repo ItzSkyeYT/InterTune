@@ -171,6 +171,23 @@ class DownloadMissingStartTest {
         assertFalse(skipped, "removeResource" in skipped || "removeDownload" in skipped)
     }
 
+    @Test
+    fun `a finished download with something missing is not counted as downloaded by any scan, and nothing of it is deleted`() {
+        val rescan = util.substringAfter("private suspend fun rescanDownloadsLocked()").substringBefore("suspend fun scanDownloads()")
+        val passed = rescan.indexOf("if (download.state == Download.STATE_COMPLETED && partMissing(download.request.id)) {")
+        assertTrue("before media3's index keeps the song", passed in 0 until rescan.indexOf("missingFiles.removeIf { it.id == download.request.id }"))
+        assertTrue("its own file in a folder is still looked at before it goes", passed < rescan.indexOf("localMgr.lookAgain("))
+        val scan = util.substringAfter("private suspend fun scanDownloadsLocked()").substringBefore("companion object")
+        assertTrue("?.takeUnless { partMissing(download.request.id) }" in scan)
+        for (part in listOf(rescan, scan)) assertFalse("removeResource(" in part || "removeDownload(" in part)
+    }
+
+    @Test
+    fun `a download cache that did not open calls nothing missing`() {
+        assertTrue("private fun partMissing(id: String): Boolean = insideOpens && downloadCache.missesPart(id)" in util)
+        assertTrue("private val insideOpens by lazy { runCatching { downloadCache.checkInitialization() }.isSuccess }" in util)
+    }
+
     private companion object {
         const val PIECES = 10
     }
