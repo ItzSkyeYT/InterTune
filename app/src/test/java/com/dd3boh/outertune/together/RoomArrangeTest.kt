@@ -146,9 +146,11 @@ class RoomArrangeTest {
         assertTrue("if (roomArranges) mutableSongs.getOrNull(to)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(to - 1)?.id) }" in queue)
         assertTrue("if (roomArranges) room?.arrangeRemoved(window.id)" in queue)
         assertTrue("if (roomArranges) room?.arrangeRemoved(song.id)" in queue)
-        // The song playing: no handle, no swipe, and left out of a Remove of the songs picked.
-        assertTrue("val roomFixed = roomReadOnly || (roomArranges && index == currentWindowIndex)" in queue)
-        assertTrue("if (roomArranges && place == currentWindowIndex) continue" in queue)
+        // The song playing and those before it (RoomPlayed): no handle, no swipe, no song dragged in among them, and left
+        // out of a Remove of the songs picked.
+        assertTrue("val roomFixed = roomRowFixed(roomReadOnly, roomArranges, index, currentWindowIndex)" in queue)
+        assertTrue("enabled = !roomFixed," in queue.substringAfter("val roomFixed = ").substringBefore(") {"))
+        assertTrue("if (roomRowFixed(roomReadOnly, roomArranges, place, currentWindowIndex)) continue" in queue)
         // No Undo on a guest: the next queue from the person in control would take it back.
         assertTrue("if (!roomArranges) offerUndo(queueId, taken, notes)" in queue)
         assertTrue("if (!roomArranges) offerUndo(queueId, listOf(QueueUndo.Taken(swipedIndex, window)), notes)" in queue)

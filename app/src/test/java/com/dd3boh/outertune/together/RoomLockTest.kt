@@ -166,7 +166,7 @@ class RoomLockTest {
         val gate = event.indexOf("if (owner && !letIn(from, message, now)) return")
         assertTrue(event, gate >= 0)
         // Before a newcomer is sent the song and the queue, heard, listed or greeted.
-        assertTrue(gate < event.indexOf("sendQueue()"))
+        assertTrue(gate < event.indexOf("sendQueue(pictures = true)"))
         assertTrue(gate < event.indexOf("heard[from] = now"))
         val letIn = body(session, "private fun letIn(")
         assertTrue(letIn, "if (!Unreleased.ROOM_LOCK) return true" in letIn)

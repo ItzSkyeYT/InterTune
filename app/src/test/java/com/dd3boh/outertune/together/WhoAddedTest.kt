@@ -248,17 +248,17 @@ class WhoAddedTest {
         assertTrue(accept.indexOf("whoAdded.came(proposed, from") in 0 until accept.indexOf("service.enqueueNext("))
         // following: the leader's queue and the leader's song
         val match = body(session, "private fun matchQueue()")
-        assertTrue(match.indexOf("whoAdded.came(room.songs, leaderKey") in 0 until match.indexOf("service.playQueue("))
+        assertTrue(match.indexOf("whoAdded.came(room.played.orEmpty() + room.songs, leaderKey") in 0 until match.indexOf("service.playQueue("))
         val toLeader = body(session, "private fun toLeadersSong(")
         assertTrue(toLeader.indexOf("whoAdded.playing(state.songId, leaderKey") in 0 until toLeader.indexOf("player.seekTo(index"))
-        assertTrue(toLeader.indexOf("queue?.let { whoAdded.came(it, leaderKey") in 0 until toLeader.indexOf("service.playQueue("))
+        assertTrue(toLeader.indexOf("room?.let { whoAdded.came(it.played.orEmpty() + it.songs, leaderKey") in 0 until toLeader.indexOf("service.playQueue("))
         // this phone's own: its Play next and Add to queue, the song it proposes, and its queue as it sends it
         val suggest = body(session, "fun suggestAll(")
         assertTrue(suggest.indexOf("whoAdded.mine(songs.map { it.id })") in 0 until suggest.indexOf("send("))
         assertTrue("whoAdded.mine(listOf(songs.first().id))" in body(session, "fun propose()"))
         val own = session.substringAfter("private fun ownQueue()").substringBefore("private fun phoneSongAnswered(")
         assertTrue("by = whoAdded.sent(item.mediaId)," in own)
-        assertTrue("songs += heard.song.copy(by = whoAdded.sent(heard.song.id))" in own)
+        assertTrue("heard.song.copy(by = whoAdded.sent(heard.song.id))" in own)
     }
 
     @Test

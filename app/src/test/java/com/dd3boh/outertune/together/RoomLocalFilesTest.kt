@@ -116,12 +116,15 @@ class RoomLocalFilesTest {
         // a YouTube id may start with LS, but it has eleven characters
         assertFalse(fromThisPhone(isLocal = null, mediaId = "LSabcdefghi"))
         val session = File("src/main/java/com/dd3boh/outertune/together/TogetherSession.kt").readText()
-        val own = session.substringAfter("private fun ownQueue()").substringBefore("private fun send(")
-        assertTrue("if (!fromThisPhone(item.metadata?.isLocal, item.mediaId)) {" in own)
-        assertTrue(own.indexOf("if (!fromThisPhone(") < own.indexOf("songs += TogetherMessage.Song("))
+        // Each song of the queue, and of the songs before the one playing (RoomPlayed), as roomSong makes it.
+        val own = session.substringAfter("private fun ownQueue()").substringBefore("\n    }\n")
+        assertTrue("roomSong(timeline.getWindow(index, window).mediaItem) { leading && ahead++ < PhoneSongs.AHEAD }?.let { songs += it }" in own)
+        val song = session.substringAfter("private fun roomSong(").substringBefore("\n    }\n")
+        assertTrue("if (!fromThisPhone(item.metadata?.isLocal, item.mediaId)) {" in song)
+        assertTrue(song.indexOf("if (!fromThisPhone(") < song.indexOf("return TogetherMessage.Song("))
         // A song from a file adds its match and nothing of its own: no id, name or picture of the item.
-        val fromFile = own.substringAfter("} else {").substringBefore("index = timeline.getNextWindowIndex(")
-        assertTrue("if (heard is PhoneSongs.Heard) songs += heard.song" in fromFile)
+        val fromFile = song.substringAfter("val heard = phoneSongs.forRoom(")
+        assertTrue("return if (heard is PhoneSongs.Heard) heard.song" in fromFile)
         for (part in listOf("TogetherMessage.Song(", "item.mediaMetadata", "metadata.title", "artworkUri", "localPath")) {
             assertFalse(part, part in fromFile)
         }

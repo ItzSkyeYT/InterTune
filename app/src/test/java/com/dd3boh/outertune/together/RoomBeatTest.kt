@@ -159,7 +159,7 @@ class RoomBeatTest {
     fun `a newcomer and a phone back after a silence get where the room is and its queue at once`() {
         val event = session.substringAfter("private fun onEvent(event: NostrEvent) {").substringBefore("\n    }\n")
         val answer = event.substringAfter("if (leading && heard.silentFor(from, now) > BACK_AFTER_MS) {").substringBefore("}")
-        assertTrue(answer, "sendQueue()" in answer && "sendState()" in answer && "queueSoon()" in answer)
+        assertTrue(answer, "sendQueue(pictures = true)" in answer && "sendState()" in answer && "queueSoon()" in answer)
         // Asked before this word counts as heard.
         assertTrue(event.indexOf("heard.silentFor(from, now)") < event.indexOf("heard[from] = now"))
         assertTrue("private const val BACK_AFTER_MS = 2 * TogetherMessage.HERE_MS" in session)

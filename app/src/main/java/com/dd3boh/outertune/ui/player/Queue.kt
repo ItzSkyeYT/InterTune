@@ -758,8 +758,9 @@ fun BoxScope.QueueContent(
             val notes = RemovalNotes(at = System.currentTimeMillis(), whole = wholeBefore(places.size))
             for (place in places) {
                 val song = mutableSongs.getOrNull(place) ?: continue
-                // Never the song the room plays, on a guest: what plays now is the person in control's.
-                if (roomArranges && place == currentWindowIndex) continue
+                // Never the song the room plays, on a guest, nor those before it: what plays now and what has played are
+                // the person in control's (roomRowFixed).
+                if (roomRowFixed(roomReadOnly, roomArranges, place, currentWindowIndex)) continue
                 if (qb.removeCurrentQueueSong(place)) {
                     notes.removals += playerConnection.service.noteRemovedByHand(song)
                     ActivityLog.note(context, database, song.id, SignalKind.REMOVED_FROM_QUEUE)
@@ -1677,11 +1678,12 @@ fun BoxScope.QueueContent(
                 // its key, and a second swipe then removed the song after the one swiped.
                 val currentIndex by rememberUpdatedState(index)
                 // Not moved or swiped away: the room's queue on a guest that may not change it, and on one that may, the
-                // song the room plays.
-                val roomFixed = roomReadOnly || (roomArranges && index == currentWindowIndex)
+                // song the room plays and those before it, and no song moves in among them (roomRowFixed).
+                val roomFixed = roomRowFixed(roomReadOnly, roomArranges, index, currentWindowIndex)
                 ReorderableItem(
                     state = reorderableState,
-                    key = QueueRows.key(window)
+                    key = QueueRows.key(window),
+                    enabled = !roomFixed,
                 ) {
                     // Asked once the finger has let go of the row far enough along and clearly sideways,
                     // and the row has slid out (SwipeToRemoveBox), the same either way. False leaves the
