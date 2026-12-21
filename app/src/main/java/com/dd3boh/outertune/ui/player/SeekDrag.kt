@@ -25,6 +25,10 @@ import kotlin.math.abs
  * another), so this one drives the slider: [onSlide] as it goes, [onSlideDone] when the finger
  * lifts. A tap, a finger that moves less than [CLAIM], is the slider's, as before.
  *
+ * A drag the finger didn't end leaves the song where it was ([onSlideCancel]): Android's back swipe
+ * from the edge takes the finger off the bar partway, and the song used to jump to where it was then,
+ * its end for a swipe from the right (#499). So does the song changing under the finger.
+ *
  * It sits on the bar together with its times and the room under them, not on the bar alone: the
  * bar took a finger only on its own 48 dp of a strip about 76 dp tall down to the buttons, and a
  * thumb on the times moved nothing (7 Nov 2026, "the player bar needs to be easier to drag"). Below
@@ -42,6 +46,7 @@ internal fun Modifier.seekDrag(
     barBottom: () -> Float,
     onSlide: (Long) -> Unit,
     onSlideDone: () -> Unit,
+    onSlideCancel: () -> Unit,
 ): Modifier =
     pointerInput(duration, rtl) {
         if (duration <= 0) return@pointerInput
@@ -55,12 +60,16 @@ internal fun Modifier.seekDrag(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             var claimed = false
+            // Only a finger that lifts by itself moves the song.
+            var lifted = false
             try {
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
-                        if (claimed) change.consume()
+                        // Taken away by Android, it comes as a lift already used; a real one is still free.
+                        lifted = !change.isConsumed
+                        if (claimed && lifted) change.consume()
                         break
                     }
                     // Taken first by something else, the player's swipe down: it is not the bar's.
@@ -72,8 +81,8 @@ internal fun Modifier.seekDrag(
                     }
                 }
             } finally {
-                // Lifted, or the gesture taken away: the song goes where the finger left it.
-                if (claimed) onSlideDone()
+                // Lifted: the song goes where the finger left it. Taken away: it stays where it was.
+                if (claimed) if (lifted) onSlideDone() else onSlideCancel()
             }
         }
     }

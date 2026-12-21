@@ -1893,6 +1893,11 @@ fun BottomSheetPlayer(
                             // No haptic on letting go: after the ticks it felt odd (Ti-Die, 20 Nov 2026). The ends click instead.
                             sliderPosition = null
                         },
+                        // Android took the finger, a back swipe from the edge above all: the song stays where it was (#499).
+                        onSlideCancel = {
+                            seekRumble.reset()
+                            sliderPosition = null
+                        },
                         // From the keys, left and right seek in steps of a few seconds, which a
                         // whole song's worth of one percent nudges was not. Up and down move on
                         // rather than nudging the slider, which would otherwise hold on to focus.
@@ -3027,6 +3032,7 @@ private fun SeekBar(
     sliderPosition: () -> Long?,
     onSlide: (Long) -> Unit,
     onSlideDone: () -> Unit,
+    onSlideCancel: () -> Unit,
     onKey: (KeyEvent) -> Boolean,
     gutter: Dp,
     color: Color,
@@ -3058,6 +3064,7 @@ private fun SeekBar(
                 barBottom = { barBottom.toFloat() },
                 onSlide = { if (!held) onSlide(it) },
                 onSlideDone = { if (held) sayHeld() else onSlideDone() },
+                onSlideCancel = { if (!held) onSlideCancel() },
             )
     ) {
     Slider(

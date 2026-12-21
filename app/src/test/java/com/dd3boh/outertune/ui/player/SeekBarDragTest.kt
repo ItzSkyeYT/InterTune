@@ -39,8 +39,25 @@ class SeekBarDragTest {
         assertFalse("Spacer(Modifier.height(controlSizes.gapAboveTransport))" in player)
         val drag = File(dir, "SeekDrag.kt").readText()
         assertTrue("private val CLAIM = 3.dp" in drag)
-        assertTrue("if (claimed) onSlideDone()" in drag)
+        assertTrue("if (claimed) if (lifted) onSlideDone() else onSlideCancel()" in drag)
         assertTrue("if (!claimed && change.isConsumed) break" in drag)
+    }
+
+    @Test
+    fun `a back swipe from the edge over the bar leaves the song where it was`() {
+        // #499, 20 Dec 2026: Android takes the finger partway through its back swipe, and the bar read that as the finger
+        // lifting, so the song went to where the finger was, its end for a swipe from the right. Compose sends the taken
+        // finger as a lift already used, so only a lift nobody used yet moves the song.
+        val drag = File(dir, "SeekDrag.kt").readText()
+        val loop = drag.substringAfter("awaitEachGesture {").substringBefore("\n    }\n")
+        assertTrue("var lifted = false" in loop)
+        assertTrue("lifted = !change.isConsumed\n                        if (claimed && lifted) change.consume()" in loop)
+        // The bar then lets go of the finger's place, and seeks nowhere.
+        val player = File(dir, "Player.kt").readText()
+        val cancel = player.substringAfter("onSlideCancel = {").substringBefore("},")
+        assertTrue("sliderPosition = null" in cancel)
+        assertFalse("seekTo" in cancel)
+        assertTrue("onSlideCancel = { if (!held) onSlideCancel() }," in player)
     }
 
     @Test
