@@ -862,9 +862,8 @@ fun BoxScope.QueueContent(
     var barHeight by remember { mutableStateOf(0.dp) }
 
     // reorder
-    var dragInfo by remember {
-        mutableStateOf<Pair<Int, Int>?>(null)
-    }
+    // A drag has moved its row on screen, and the queue has not been told: it is once the row is let go.
+    var dragMoved by remember { mutableStateOf(false) }
     val hand = remember { QueueHand() }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazySongsListState,
@@ -884,35 +883,36 @@ fun BoxScope.QueueContent(
         val fromIndex = mutableSongs.indexOfFirst { QueueRows.key(it) == from.key }
         val toIndex = mutableSongs.indexOfFirst { QueueRows.key(it) == to.key }
         if (fromIndex < 0 || toIndex < 0) return@rememberReorderableLazyListState
-        val currentDragInfo = dragInfo
-        dragInfo = if (currentDragInfo == null) {
-            fromIndex to toIndex
-        } else {
-            currentDragInfo.first to toIndex
-        }
+        dragMoved = true
         mutableSongs.move(fromIndex, toIndex)
     }
     LaunchedEffect(reorderableState.isAnyItemDragging) {
-        if (!reorderableState.isAnyItemDragging) {
-            dragInfo?.let { (from, to) ->
-                if (from != to) {
-                    qb.moveSong(from, to)
-                    if (playerConnection.player.mediaItemCount > 0) {
-                        playerConnection.player.moveMediaItem(from, to)
-                    } else {
-                        // Nothing the player reports says the stored queue changed: the artwork
-                        // strip and this sheet read it from the queue board again.
-                        playerConnection.service.unloadedQueueChanged.value += 1
-                    }
-                    // Where the listener put it, the adaptive queue leaves it.
-                    mutableSongs.getOrNull(to)?.id?.let { playerConnection.service.noteMovedByHand(it) }
-                    // A guest that may change the room's queue: the person in control moves it there too (Arrange).
-                    if (roomArranges) mutableSongs.getOrNull(to)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(to - 1)?.id) }
+        if (!reorderableState.isAnyItemDragging && dragMoved) {
+            // The queue as it is by now, the player's or, before the first play, the saved one: a song can have started,
+            // come in or gone while the row was in hand (QueueRows.dropped).
+            val loaded = playerConnection.player.mediaItemCount > 0
+            val now = QueueRows.of(
+                if (loaded) playerConnection.queueWindows.value.mapNotNull { it.mediaItem.metadata }
+                else qb.getCurrentQueue()?.getCurrentQueueShuffled().orEmpty()
+            )
+            QueueRows.dropped(now, mutableSongs, hand.row)?.let { (from, to) ->
+                qb.moveSong(from, to)
+                if (loaded) {
+                    playerConnection.player.moveMediaItem(from, to)
+                } else {
+                    // Nothing the player reports says the stored queue changed: the artwork
+                    // strip and this sheet read it from the queue board again.
+                    playerConnection.service.unloadedQueueChanged.value += 1
                 }
-                // Cleared either way. A drag dropped where it started used to leave it set, and
-                // the next drag then moved from where the last one had begun.
-                dragInfo = null
+                val at = mutableSongs.indexOfFirst { QueueRows.key(it) == hand.row }
+                // Where the listener put it, the adaptive queue leaves it.
+                mutableSongs.getOrNull(at)?.id?.let { playerConnection.service.noteMovedByHand(it) }
+                // A guest that may change the room's queue: the person in control moves it there too (Arrange).
+                if (roomArranges) mutableSongs.getOrNull(at)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(at - 1)?.id) }
             }
+            // Cleared either way. A drag dropped where it started used to leave it set, and
+            // the next drag then moved from where the last one had begun.
+            dragMoved = false
         }
     }
 
@@ -1047,10 +1047,13 @@ fun BoxScope.QueueContent(
     // been changed meanwhile, and that frame put the new fold over the old songs: songs the queue
     // no longer held showed for a moment, then the right ones (his note of 30 Oct 2026). Until the
     // effect has caught up, the list shows the player's own songs, worked out in the same frame as
-    // the fold. A drag (the player's list unchanged while a row moves) and a swipe (the row taken
-    // out before the player says so) still show mutableSongs, as before.
+    // the fold. A drag (a row moved before the player is told) and a swipe (the row taken out before
+    // the player says so) still show mutableSongs, as before.
     val playerSongs = remember(queueWindows) { QueueRows.of(queueWindows.mapNotNull { it.mediaItem.metadata }) }
-    val songs = QueueRows.onShow(mutableSongs, playerSongs, caughtUp = songsFrom === queueWindows, preview = detachedQueue != null || fallBackQueue != null)
+    // The row in the listener's hand, until the queue was told where it went. The player's list can change meanwhile,
+    // as it does whenever a song starts: the row stays where the finger has it (QueueRows.withDrag).
+    val dragged = hand.row.takeIf { reorderableState.isAnyItemDragging || dragMoved }
+    val songs = QueueRows.onShow(mutableSongs, playerSongs, caughtUp = songsFrom === queueWindows, preview = detachedQueue != null || fallBackQueue != null, dragged = dragged)
     val visibleSongs: List<MediaMetadata> =
         if (!foldTail) songs
         else {
@@ -1080,7 +1083,7 @@ fun BoxScope.QueueContent(
     // Also when the place of the song playing becomes known: on opening it can arrive after the list.
     LaunchedEffect(queueWindows, detachedQueue, unloadedQueueChanged, currentWindowIndex == -1) { // add to songs list & scroll
         if (detachedQueue != null) {
-            val shown = QueueRows.of(detachedQueue!!.getCurrentQueueShuffled())
+            val shown = QueueRows.withDrag(QueueRows.of(detachedQueue!!.getCurrentQueueShuffled()), mutableSongs, dragged)
             if (!QueueRows.same(shown, mutableSongs)) {
                 mutableSongs.apply {
                     clear()
@@ -1102,8 +1105,8 @@ fun BoxScope.QueueContent(
 
         // Each row under a name of its own that it keeps: see QueueRows. A list that comes back
         // the same, as it does when only a song's length was learned, is left alone, and so is a
-        // selection made in it.
-        val shown = playerSongs
+        // selection made in it. A row being dragged keeps the place the finger has given it.
+        val shown = QueueRows.withDrag(playerSongs, mutableSongs, dragged)
         if (!QueueRows.same(shown, mutableSongs)) {
             mutableSongs.apply {
                 clear()

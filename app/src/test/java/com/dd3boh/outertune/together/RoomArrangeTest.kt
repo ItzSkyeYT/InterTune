@@ -143,7 +143,7 @@ class RoomArrangeTest {
     @Test
     fun `a guest's queue sends each change it makes, and never touches the song playing`() {
         assertTrue("val roomArranges by remember(roomStatus) { derivedStateOf { roomStatus?.value?.let(::guestArranges) == true } }" in queue)
-        assertTrue("if (roomArranges) mutableSongs.getOrNull(to)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(to - 1)?.id) }" in queue)
+        assertTrue("if (roomArranges) mutableSongs.getOrNull(at)?.id?.let { room?.arrangeMoved(it, after = mutableSongs.getOrNull(at - 1)?.id) }" in queue)
         assertTrue("if (roomArranges) room?.arrangeRemoved(window.id)" in queue)
         assertTrue("if (roomArranges) room?.arrangeRemoved(song.id)" in queue)
         // The song playing and those before it (RoomPlayed): no handle, no swipe, no song dragged in among them, and left

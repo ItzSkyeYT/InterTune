@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.player
 
+import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.models.MediaMetadata
 import kotlin.math.abs
 
@@ -82,12 +83,41 @@ internal object QueueRows {
     }
 
     /**
+     * Where a row dragged on screen goes in [player], the queue's songs as rows as they are now: its place there and
+     * the place it moves to, as MediaItems are moved; null when it stays, when no row is [dragged] (its key), or when its
+     * song has gone. It goes right under the row it stands under in [shown], the rows on screen, or under the next one
+     * up that is still in the queue. By the rows' names, not by numbers from the start of the drag: songs can have come
+     * in or gone since, and the numbers then moved another song.
+     */
+    fun dropped(player: List<MediaMetadata>, shown: List<MediaMetadata>, dragged: Int?): Pair<Int, Int>? {
+        if (dragged == null) return null
+        val from = player.indexOfFirst { key(it) == dragged }
+        val on = shown.indexOfFirst { key(it) == dragged }
+        if (from < 0 || on < 0) return null
+        val above = (on - 1 downTo 0).firstNotNullOfOrNull { i -> placeIn(player, shown[i], near = i).takeIf { it >= 0 } } ?: -1
+        // Taken out first, it leaves every row after it one place up.
+        val to = if (above < from) above + 1 else above
+        return if (to == from) null else from to to
+    }
+
+    /**
+     * [player], the queue's songs as rows, with the row being [dragged] (its key) where the list on screen, [shown], has it.
+     * The player hears of a drag only once the row is let go, and with the music playing its list is said anew before
+     * that: each time a song starts, as its length becomes known and the next one is made ready, and as a radio goes on.
+     * Shown as it came, it put the dragged row back where it had been taken from, out from under the finger, and with
+     * that out of sight the drag ended there (his report of 21 Dec 2026). [player] itself when nothing is dragged.
+     */
+    fun withDrag(player: List<MediaMetadata>, shown: List<MediaMetadata>, dragged: Int?): List<MediaMetadata> =
+        dropped(player, shown, dragged)?.let { (from, to) -> player.toMutableList().apply { move(from, to) } } ?: player
+
+    /**
      * The songs the queue's list shows: [kept], the sheet's own copy, where a drag moves a row and a
      * swipe takes one out before the player has, once it has been filled from the player's list
      * that is current ([caughtUp]); until then [player], the player's songs as rows, worked out in
-     * the same frame as the song playing and the fold. A [preview] of a queue the player does not
-     * hold is the sheet's own copy whatever the player's list is.
+     * the same frame as the song playing and the fold, the row being [dragged] where the finger has it
+     * ([withDrag]). A [preview] of a queue the player does not hold is the sheet's own copy whatever the
+     * player's list is.
      */
-    fun onShow(kept: List<MediaMetadata>, player: List<MediaMetadata>, caughtUp: Boolean, preview: Boolean): List<MediaMetadata> =
-        if (preview || caughtUp) kept else player
+    fun onShow(kept: List<MediaMetadata>, player: List<MediaMetadata>, caughtUp: Boolean, preview: Boolean, dragged: Int? = null): List<MediaMetadata> =
+        if (preview || caughtUp) kept else withDrag(player, kept, dragged)
 }

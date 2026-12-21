@@ -108,7 +108,8 @@ class QueueMoveBeforePlayTest {
         )
         assertTrue(
             "an empty player is not asked to move a song",
-            sheet.contains("if (playerConnection.player.mediaItemCount > 0) {\n                        playerConnection.player.moveMediaItem(from, to)")
+            sheet.contains("val loaded = playerConnection.player.mediaItemCount > 0\n            val now = QueueRows.of(") &&
+                sheet.contains("if (loaded) {\n                    playerConnection.player.moveMediaItem(from, to)")
         )
         val board = File("src/main/java/com/dd3boh/outertune/playback/QueueBoard.kt").readText()
         assertTrue(

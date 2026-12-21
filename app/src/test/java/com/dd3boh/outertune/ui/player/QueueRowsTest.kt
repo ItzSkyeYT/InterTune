@@ -14,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.random.Random
 
 /** The queue's rows keep their names when the queue changes round them, and the menu its state when the song does. */
 class QueueRowsTest {
@@ -130,12 +131,12 @@ class QueueRowsTest {
     @Test
     fun `the fold is laid over the songs the list shows, and the list says which of the player's lists it holds`() {
         val queue = code("src/main/java/com/dd3boh/outertune/ui/player/Queue.kt")
-        assertTrue("val songs = QueueRows.onShow(mutableSongs, playerSongs, caughtUp = songsFrom === queueWindows" in queue)
+        assertTrue("val songs = QueueRows.onShow(mutableSongs, playerSongs, caughtUp = songsFrom === queueWindows, preview = detachedQueue != null || fallBackQueue != null, dragged = dragged)" in queue)
         assertTrue("songs.take(" in queue)
         assertTrue("val hiddenTailCount = if (isSearching) 0 else songs.size - visibleSongs.size" in queue)
         assertFalse("the fold over the sheet's own copy is the flash", "mutableSongs.take(" in queue)
         // Filled and marked in one go, in the effect that fills the list from the player's.
-        val effect = queue.substringAfter("val shown = playerSongs").substringBefore("val showing = \"playing \"")
+        val effect = queue.substringAfter("val shown = QueueRows.withDrag(playerSongs, mutableSongs, dragged)").substringBefore("val showing = \"playing \"")
         assertTrue(effect, "songsFrom = queueWindows" in effect)
     }
 
@@ -237,5 +238,134 @@ class QueueRowsTest {
         assertEquals(-1, QueueRows.placeIn(QueueRows.of(listOf(a, b)), c, near = 1))
         assertEquals(-1, QueueRows.placeIn(rows, null, near = -1))
         assertEquals(-1, QueueRows.placeIn(emptyList(), a, near = 0))
+    }
+
+    // His second word on it, 21 Dec 2026: "dragging bug was when something was playing". With the music playing the
+    // player's list is said anew in the middle of a drag: each time a song starts, as its length becomes known and the
+    // next one is made ready, and whenever a radio goes on. The screen took it as it came: the dragged row went back to
+    // where it had been taken from, out from under the finger, and out of sight the drag ended there.
+
+    private val forty = QueueRows.of(List(40) { song("s$it", it / 100.0) })
+    private fun ids(rows: List<MediaMetadata>) = rows.map { it.id }
+
+    /** The list on screen with the row at [from] dragged to [to]. */
+    private fun dragging(from: Int, to: Int) = forty.toMutableList().apply { move(from, to) }.toList()
+
+    @Test
+    fun `a song that starts in the middle of a drag leaves the dragged row under the finger`() {
+        val screen = dragging(from = 30, to = 12)
+        val hand = QueueRows.key(forty[30])
+        // The same songs, said again: in the frame they come in, and as the sheet takes them over.
+        assertEquals(ids(screen), ids(QueueRows.onShow(screen, forty.toList(), caughtUp = false, preview = false, dragged = hand)))
+        assertEquals(ids(screen), ids(QueueRows.withDrag(forty.toList(), screen, dragged = hand)))
+        // With no row in hand the player's list is shown as it is.
+        assertEquals(forty, QueueRows.onShow(screen, forty, caughtUp = false, preview = false, dragged = null))
+        assertEquals(forty, QueueRows.withDrag(forty, screen, dragged = null))
+        // A row held where it was taken from changes nothing.
+        assertEquals(forty, QueueRows.withDrag(forty, forty, dragged = hand))
+    }
+
+    @Test
+    fun `songs that come and go in the middle of a drag do, around the row in hand`() {
+        val screen = dragging(from = 30, to = 12)
+        val hand = QueueRows.key(forty[30])
+        fun shown(player: List<MediaMetadata>) = ids(QueueRows.withDrag(QueueRows.of(player), screen, hand))
+        val new = song("new", 0.777)
+        // A radio's next songs at the far end.
+        assertEquals(ids(screen) + "new", shown(forty + new))
+        // One put in with Play next, further up: the row stays under the song it stands under.
+        val next = shown(forty.toMutableList().apply { add(6, new) })
+        assertEquals(41, next.size)
+        assertEquals(listOf("s5", "new", "s6"), next.subList(5, 8))
+        assertEquals(listOf("s11", "s30", "s12"), next.subList(12, 15))
+        // The song above it gone: under the one above that.
+        assertEquals(listOf("s10", "s30", "s12"), shown(forty.filter { it.id != "s11" }).subList(10, 13))
+        // The song in hand gone from the queue: nothing left to hold.
+        val without = forty.filter { it.id != "s30" }
+        assertEquals(ids(without), shown(without))
+    }
+
+    @Test
+    fun `let go, the row is moved in the queue as it is by then, by its name`() {
+        // As ever when nothing else changed: from where it was taken to where it stands, any row to any place.
+        for (from in forty.indices) for (to in forty.indices) {
+            val moved = QueueRows.dropped(forty, dragging(from, to), QueueRows.key(forty[from]))
+            assertEquals("from $from to $to", if (from == to) null else from to to, moved)
+        }
+        // A song put in or taken out above meanwhile: the numbers the drag began with would have moved another song.
+        val screen = dragging(from = 30, to = 12)
+        val hand = QueueRows.key(forty[30])
+        val longer = QueueRows.of(forty.toMutableList().apply { add(6, song("new", 0.777)) })
+        assertEquals(31 to 13, QueueRows.dropped(longer, screen, hand))
+        assertEquals("s30", longer[31].id)
+        val shorter = QueueRows.of(forty.filter { it.id != "s3" })
+        assertEquals(29 to 11, QueueRows.dropped(shorter, screen, hand))
+        assertEquals("s30", shorter[29].id)
+        // Up to the very top, down to the very end, and nothing to move: no row in hand, or its song gone.
+        assertEquals(30 to 0, QueueRows.dropped(forty, dragging(30, 0), hand))
+        assertEquals(30 to 39, QueueRows.dropped(forty, dragging(30, 39), hand))
+        assertNull(QueueRows.dropped(forty, screen, null))
+        assertNull(QueueRows.dropped(forty.filter { it.id != "s30" }, screen, hand))
+        // One song twice in the queue: the copy in hand is the one that moves.
+        val twice = QueueRows.of(listOf(a, b, a, c, d))
+        assertEquals(2 to 4, QueueRows.dropped(twice, twice.toMutableList().apply { move(2, 4) }, QueueRows.key(twice[2])))
+    }
+
+    @Test
+    fun `whatever happens to the queue in the middle of a drag, letting go leaves it as the screen shows it`() {
+        val random = Random(20261221)
+        repeat(400) { round ->
+            var player = QueueRows.of(List(25) { song("s$it", it / 100.0) })
+            var screen = player
+            val hand = QueueRows.key(player[random.nextInt(player.size)])
+            fun at(rows: List<MediaMetadata>) = rows.indexOfFirst { QueueRows.key(it) == hand }
+            repeat(40) { step ->
+                val under = screen.getOrNull(at(screen) - 1)?.id
+                when (random.nextInt(6)) {
+                    // The finger takes the row one place up or down.
+                    0, 1, 2 -> screen = screen.toMutableList().apply { move(at(this), (at(this) + if (random.nextBoolean()) 1 else -1).coerceIn(indices)) }
+                    // A song starts: the same list, said anew.
+                    3 -> screen = QueueRows.onShow(screen, player.toList(), caughtUp = false, preview = false, dragged = hand).also { assertEquals(ids(screen), ids(it)) }
+                    // One comes in, anywhere.
+                    4 -> {
+                        player = QueueRows.of(player.toMutableList().apply { add(random.nextInt(size + 1), song("n$round-$step", random.nextDouble(1.0, 2.0))) })
+                        screen = QueueRows.withDrag(player, screen, hand).also { assertEquals(under, it.getOrNull(at(it) - 1)?.id) }
+                    }
+                    // One goes, never the one in hand.
+                    else -> {
+                        val gone = player.filter { QueueRows.key(it) != hand }.random(random)
+                        player = player - gone
+                        screen = QueueRows.withDrag(player, screen, hand)
+                        if (gone.id != under) assertEquals(under, screen.getOrNull(at(screen) - 1)?.id)
+                    }
+                }
+                assertEquals("no song lost, none twice", player.map { it.id }.sorted(), screen.map { it.id }.sorted())
+            }
+            val left = QueueRows.dropped(player, screen, hand)?.let { (from, to) -> player.toMutableList().apply { move(from, to) } } ?: player
+            assertEquals("round $round", ids(screen), ids(left))
+        }
+    }
+
+    @Test
+    fun `the song playing keeps its row through a change of song in the middle of a drag`() {
+        // The row in hand is dragged past the song playing; the next song starts, and the list is said anew.
+        val screen = dragging(from = 30, to = 12)
+        val shown = QueueRows.withDrag(forty.toList(), screen, QueueRows.key(forty[30]))
+        for (playing in listOf(20, 21)) assertEquals("s$playing", shown[QueueRows.placeIn(shown, forty[playing], near = playing)].id)
+        // The song in hand becoming the one playing is found under the finger.
+        assertEquals(12, QueueRows.placeIn(shown, forty[30], near = 30))
+    }
+
+    @Test
+    fun `the queue screen holds the row in hand through every change of the player's list, until the queue was told`() {
+        val queue = code("src/main/java/com/dd3boh/outertune/ui/player/Queue.kt")
+        // From the finger taking the row until its move is handed over, which is an effect after the finger let go.
+        assertTrue("val dragged = hand.row.takeIf { reorderableState.isAnyItemDragging || dragMoved }" in queue)
+        assertTrue("the saved queue before the first play too", "val shown = QueueRows.withDrag(QueueRows.of(detachedQueue!!.getCurrentQueueShuffled()), mutableSongs, dragged)" in queue)
+        val told = queue.substringAfter("LaunchedEffect(reorderableState.isAnyItemDragging) {").substringBefore("val lazyQueuesListState")
+        assertTrue(told, "if (!reorderableState.isAnyItemDragging && dragMoved) {" in told)
+        assertTrue(told, "QueueRows.dropped(now, mutableSongs, hand.row)?.let { (from, to) ->" in told)
+        assertTrue(told, told.trimEnd().removeSuffix("}").trimEnd().removeSuffix("}").trimEnd().endsWith("dragMoved = false"))
+        assertFalse("no numbers kept from the start of the drag", "dragInfo by remember" in queue.substringBefore("val lazyQueuesListState"))
     }
 }
