@@ -49,14 +49,13 @@ object CrashLog {
     }
 
     /**
-     * [report] with the addresses out of its trace. A crash kept by a build from before they were
-     * taken out still names them, and the launch after the update is the one that offers it. The
-     * lines above the first empty one are the app's own and stay as they are: the version among
-     * them, 0.10.9.5 for one, reads as an address.
+     * [report] with its trace cleaned as Report a problem cleans the log's lines ([ProblemLog.scrub]), one kept by an older
+     * build too: the launch after the update is the one that offers it. The lines above the first empty one are the app's
+     * own and stay as they are: the version among them, 0.10.9.5 for one, reads as an address.
      */
     internal fun withoutAddresses(report: String): String {
         val trace = report.substringAfter("\n\n", "")
-        return report.dropLast(trace.length) + ErrorText.withoutAddresses(trace)
+        return report.dropLast(trace.length) + ProblemLog.scrub(trace)
     }
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)

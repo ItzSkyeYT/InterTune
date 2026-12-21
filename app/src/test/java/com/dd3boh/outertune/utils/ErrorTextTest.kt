@@ -167,6 +167,33 @@ class ErrorTextTest {
         ).forEach { assertEquals(it, ErrorText.withoutAddresses(it)) }
     }
 
+    @Test
+    fun `a sign-in or an email address a failure quotes never gets through`() {
+        // Made up, in the shapes the real ones have.
+        val cookie = "SID=g.a000aaaa; HSID=Abb; SSID=Acc; APISID=dd/ee; SAPISID=ff-gg; __Secure-1PSIDTS=sidts-hh; LOGIN_INFO=AFmm:QUQ3"
+        val said = listOf(
+            "io.ktor.http.IllegalHeaderValueException: Header value '$cookie\r' contains illegal character '\r' (code 13)" to
+                "io.ktor.http.IllegalHeaderValueException: Header value '…' contains illegal character '\r' (code 13)",
+            "cookie: $cookie" to "cookie: SID=…; HSID=…; SSID=…; APISID=…; SAPISID=…; __Secure-1PSIDTS=…; LOGIN_INFO=…",
+            "Authorization: SAPISIDHASH 1759876543_0123456789abcdef0123456789abcdef01234567 SAPISID1PHASH 1759876543_0123456789abcdef0123456789abcdef01234567" to
+                "Authorization: SAPISIDHASH … SAPISID1PHASH …",
+            "Authorization: Token 01234567-89ab-cdef-0123-456789abcdef refused" to "Authorization: Token … refused",
+            "GET https://ws.audioscrobbler.com/2.0/?method=user.getInfo&sk=0123456789abcdef&api_sig=fedcba98&format=json" to
+                "GET https://ws.audioscrobbler.com/2.0/?method=user.getInfo&sk=…&api_sig=…&format=json",
+            "JSON input: .....\"email\":{\"simpleText\":\"some.one+music@mail.example.org\"}....." to
+                "JSON input: .....\"email\":{\"simpleText\":\"an email address\"}.....",
+        )
+        for ((was, now) in said) {
+            assertEquals(now, ErrorText.withoutAddresses(was))
+            // Given twice, it comes back as it is.
+            assertEquals(now, ErrorText.withoutAddresses(now))
+        }
+        // What only looks a little like one stays: an object's own name, a word before a token, a song's id.
+        for (fine in listOf("job=StandaloneCoroutine{Cancelling}@a1b2c3d", "Unexpected JSON token at offset 12", "[AlNEtjBX1wU] RESIDENT=4", "com.x.Y@1f2e3d4c")) {
+            assertEquals(fine, ErrorText.withoutAddresses(fine))
+        }
+    }
+
     /**
      * A stream that could not be reached, top to bottom, as the error screen has it. The frames
      * and their line numbers are made up as well.
@@ -324,6 +351,11 @@ class ErrorTextTest {
         assertEquals(shown, CrashLog.withoutAddresses(shown))
         // Something that is not a report at all is not guessed at.
         assertEquals("0.10.9.5", CrashLog.withoutAddresses("0.10.9.5"))
+        // It goes where Report a problem goes, so it leaves out what that leaves out: a file's folders, the stream's server.
+        assertEquals(
+            header + "java.io.FileNotFoundException: …/x.mp3: open failed: ENOENT, a stream host",
+            CrashLog.withoutAddresses(header + "java.io.FileNotFoundException: /storage/emulated/0/Music/Mel's Phone/x.mp3: open failed: ENOENT, $cdn"),
+        )
     }
 
     // The log.

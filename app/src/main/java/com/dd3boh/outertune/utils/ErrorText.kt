@@ -78,12 +78,24 @@ object ErrorText {
     private val PORT_IN_WORDS = Regex(""" \(port [0-9]{1,5}\)""")
 
     /**
-     * [text] without the addresses and ports in it. The ports in words go first, so that nothing
-     * is left that reads as an address only once they are gone: what has been through here comes
+     * What signs somebody in, and an email address, left out of what a failure says: a header, cookies by their names, what
+     * a request is signed with, a session in an address.
+     */
+    private val SIGN_INS = listOf(
+        Regex("""(Header value ')[\s\S]*?(' contains illegal character)""") to "$1…$2",
+        Regex("""(?<![A-Za-z0-9_-])((?:__Secure-[A-Za-z0-9_]+|(?:SAPI|API|H|S|O)?SID(?:CC|TS)?|LOGIN_INFO|NID)=)[^;\s'"]+""") to "$1…",
+        Regex("""\b(SAPISID(?:[13]P)?HASH|Token|Bearer) [A-Za-z0-9._~+/=-]{16,}""") to "$1 …",
+        Regex("""([?&](?:sk|token|access_token|api_sig)=)[^&\s'"]+""") to "$1…",
+        Regex("""(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}(?![A-Za-z0-9-])""") to "an email address",
+    )
+
+    /**
+     * [text] without the addresses and ports in it, nor a sign-in ([SIGN_INS]). The ports in words go first, so that
+     * nothing is left that reads as an address only once they are gone: what has been through here comes
      * back as it is, and a text may be given twice.
      */
     fun withoutAddresses(text: String): String =
-        text.replace(PORT_IN_WORDS, "").replace(IPV6, "IPv6").replace(IPV4, "IPv4")
+        SIGN_INS.fold(text.replace(PORT_IN_WORDS, "").replace(IPV6, "IPv6").replace(IPV4, "IPv4")) { said, (what, with) -> said.replace(what, with) }
 
     /** [failure] and its causes as printStackTrace writes them, without the addresses. */
     fun of(failure: Throwable): String = withoutAddresses(failure.stackTraceToString())

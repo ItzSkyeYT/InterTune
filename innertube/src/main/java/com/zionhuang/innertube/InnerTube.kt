@@ -35,11 +35,18 @@ class InnerTube {
     )
     var visitorData: String? = null
     var dataSyncId: String? = null
+
+    /**
+     * The sign-in, without the characters no header can hold: one pasted by hand from a text written on Windows ends in a
+     * carriage return.
+     */
     var cookie: String? = null
         set(value) {
-            field = value
-            cookieMap = if (value == null) emptyMap() else parseCookieString(value)
+            val clean = value?.filter { it >= ' ' && it != '\u007F' }
+            field = clean
+            cookieMap = if (clean == null) emptyMap() else parseCookieString(clean)
         }
+
     private var cookieMap = emptyMap<String, String>()
 
     /**
