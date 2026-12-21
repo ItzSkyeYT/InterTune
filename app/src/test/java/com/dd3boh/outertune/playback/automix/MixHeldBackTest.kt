@@ -82,7 +82,7 @@ class MixHeldBackTest {
         // The queue: the chip and the line.
         val queue = lines("ui/player/Queue.kt")
         assertTrue("if (Unreleased.AUTOMIX_EDITOR) MixQueueChip(Modifier.padding(start = 12.dp))" in queue)
-        assertTrue("if (Unreleased.AUTOMIX_EDITOR && index == currentWindowIndex && !detachedHead && !isSearching) {" in queue)
+        assertTrue("if (Unreleased.AUTOMIX_EDITOR && index == playingAt && !detachedHead && !isSearching) {" in queue)
         // The player's menu, and the playlist's.
         assertTrue("val mixEntry = if (Unreleased.AUTOMIX_EDITOR) rememberMixMenuEntry(mediaMetadata.id) else null" in lines("ui/menu/PlayerMenu.kt"))
         assertTrue("val mixMenu = if (Unreleased.AUTOMIX_EDITOR && songs.size >= 2) rememberMixMenuSwitch(playlist.id) else null" in lines("ui/menu/PlaylistMenu.kt"))

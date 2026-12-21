@@ -89,24 +89,39 @@ internal object QueueHeld {
     }
 
     /**
-     * Whether the list is one a row is held over: not over search results, a selection, a row being
-     * dragged (the copy would sit where the drag scrolls the list), or a queue other than the one
-     * playing, which the list shows from the list of queues (detached). Nor before the list has
-     * been [placed] at the song playing since the queue opened: it opens at its first song for a
-     * frame or two, and the song would show held at the bottom as the sheet comes up.
+     * Whether the list is one a row is held over: not over search results, a selection, or a queue
+     * other than the one playing, which the list shows from the list of queues (detached). Nor while
+     * the row the listener drags is the song playing's own ([inHand]): it is under the finger then, and
+     * held it would show twice. Any other row dragged leaves it held, so that the listener still sees
+     * where they are in the queue (his report of 21 Dec 2026); that row stops [beside] it.
+     * Nor before the list has been [placed] at the song playing since the queue opened: it opens at its
+     * first song for a frame or two, and the song would show held at the bottom as the sheet comes up.
      */
-    fun holds(searching: Boolean, selecting: Boolean, detached: Boolean, dragging: Boolean, placed: Boolean): Boolean =
-        !searching && !selecting && !detached && !dragging && placed
+    fun holds(searching: Boolean, selecting: Boolean, detached: Boolean, inHand: Boolean, placed: Boolean): Boolean =
+        !searching && !selecting && !detached && !inHand && placed
 
     /**
-     * The row of the song playing, for holding it: the player's own [playing] place, or before the first play
-     * after a restart the place saved in the queue the player will play ([storedBeforePlay], the sheet's
-     * movesStoredQueue). That list is shown detached, since the player holds nothing yet, but it is the queue
-     * playing all the same, so its song is held too (#338, Ti-Die: "song clamp not active when current song not
-     * playing"). -1: none.
+     * The place of the song playing in its own queue: the player's, [playing], or in a queue the player does not
+     * hold ([detached]) the one [saved] in it. Before the first play after a restart that is the queue the player will
+     * play, shown detached since the player holds nothing yet, but the queue playing all the same, so its song is held
+     * too (#338, Ti-Die: "song clamp not active when current song not playing"). -1: none.
      */
-    fun place(storedBeforePlay: Boolean, storedPlace: Int?, playing: Int): Int =
-        if (storedBeforePlay) storedPlace ?: -1 else playing
+    fun place(detached: Boolean, saved: Int?, playing: Int): Int = if (detached) saved ?: -1 else playing
+
+    /**
+     * How far a dragged row is drawn from where the finger has it, in pixels. The held row sits where a drag
+     * scrolls the list, and the dragged row would go under it there: that is why a drag used to let go of the
+     * song held. Instead the dragged row stops against it while the finger goes on. Both stay in sight, the list
+     * scrolls by, and the row is put down beside the held one, as the reorder library keeps a row's height clear at
+     * each edge.
+     *
+     * [at] is the dragged row's top under the finger and [height] its height, [row] the held row's height, [top] and
+     * [bottom] as in [edge]. [overTop] and [overBottom] are 1 while a song is held at that edge and 0 while none is,
+     * and run from one to the other in between: once the song held is back in the list, the dragged row glides back
+     * under the finger, and does not jump.
+     */
+    fun beside(at: Float, height: Float, row: Float, top: Float, bottom: Float, overTop: Float, overBottom: Float): Float =
+        (top + row - at).coerceAtLeast(0f) * overTop - (at + height - (bottom - row)).coerceAtLeast(0f) * overBottom
 }
 
 /** The soft edge on the side of the held row that faces the list, so the list reads as passing beneath it. */

@@ -23,6 +23,9 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -115,6 +118,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -266,6 +270,12 @@ private fun adaptiveNoteText(note: AdaptiveNote.Note): String = when (note.kind)
  * and nothing listed can be taken away while somebody is looking at it.
  */
 private const val ADAPTIVE_VISIBLE_AHEAD = 4
+
+/**
+ * How a dragged row comes and goes from beside the held row (QueueHeld.beside): the spring the reorder library puts a row
+ * down with, so that let go the two of them make one straight way to its place.
+ */
+private val HandGlide = spring<Float>(stiffness = Spring.StiffnessMediumLow)
 
 /** What Smart Shuffle's one-tap keep did (Unreleased.SMART_SHUFFLE): kept in the playlist [Kept.name], not, or the picker instead. */
 private sealed interface SmartOneTap {
@@ -577,6 +587,7 @@ fun BoxScope.QueueContent(
     // The shown queue's place, read again when the stored queue is said to have changed: a move
     // there takes the place along with the song that will play, and the lit row has to follow it.
     val detachedPlace = remember(detachedQueue, unloadedQueueChanged) { detachedQueue?.getQueuePosShuffled() }
+    val detachedSongs = remember(detachedQueue, unloadedQueueChanged) { QueueRows.of(detachedQueue?.getCurrentQueueShuffled().orEmpty()) }
     // Filled as the sheet is composed, and not only by the effect further down, which runs a frame later: on an
     // opening the list of queues showed empty, "No queues" and then its rows, and the queue playing was lit a
     // moment after the others (15 Nov 2026, a phone on its side). The effect still keeps both up to date.
@@ -846,6 +857,7 @@ fun BoxScope.QueueContent(
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
+    val hand = remember { QueueHand() }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazySongsListState,
         // No status bar on top: the song list stops at its edge (see songList).
@@ -1037,6 +1049,11 @@ fun BoxScope.QueueContent(
             songs.take(AdaptiveQueue.shownInSheet(settled, playing, songs, { it.id }, byHandInQueue, ADAPTIVE_VISIBLE_AHEAD))
         }
     val hiddenTailCount = if (isSearching) 0 else songs.size - visibleSongs.size
+    // Where the song playing stands in the list on screen, or in a queue the player does not hold the song that one is
+    // on: by its row's own name, not by its place in the queue (QueueRows.placeIn). A row dragged past it moves it one
+    // place on screen before the player hears of it, and the row beside it was lit meanwhile, as if it played.
+    val playingPlace = QueueHeld.place(detachedHead, detachedPlace, currentWindowIndex)
+    val playingAt = QueueRows.placeIn(songs, (if (detachedHead) detachedSongs else playerSongs).getOrNull(playingPlace), near = playingPlace)
 
     // Refreshed while searching as well, and only the scroll waits for the search to close. It
     // used to stop here during a search, so Start radio from a result replaced the queue while the
@@ -1572,10 +1589,11 @@ fun BoxScope.QueueContent(
         // detached only because the player holds nothing yet: its song is held at its saved place (#338).
         val placed = if (movesStoredQueue) scrolledFor == "detached " + detachedQueue?.id
             else scrolledFor == "playing " + qb.getCurrentQueue()?.id
-        val heldPlace = QueueHeld.place(movesStoredQueue, detachedPlace, currentWindowIndex)
-        val heldSong = visibleSongs.getOrNull(heldPlace)
-            ?.takeIf { QueueHeld.holds(isSearching, inSelectMode, detachedHead && !movesStoredQueue, reorderableState.isAnyItemDragging, placed) }
-        val heldAt = if (heldSong != null) heldPlace else -1
+        val dragging = reorderableState.isAnyItemDragging
+        val playingInHand = dragging && hand.row == visibleSongs.getOrNull(playingAt)?.let(QueueRows::key)
+        val heldSong = visibleSongs.getOrNull(playingAt)
+            ?.takeIf { QueueHeld.holds(isSearching, inSelectMode, detachedHead && !movesStoredQueue, playingInHand, placed) }
+        val heldAt = if (heldSong != null) playingAt else -1
 
         // The wheel (Ti-Die, #testers 26 Nov 2026): a light tick as each row crosses the middle under the finger or a
         // fling, none when the app moves the list itself (QueueWheel). The setting decides what it feels like.
@@ -1605,6 +1623,24 @@ fun BoxScope.QueueContent(
                     playing = heldAt,
                     top = 0,
                     bottom = info.viewportEndOffset - heldRoomPx,
+                )
+            }
+        }
+        // A dragged row stops beside the song held, not under it, and glides back under the finger once that song is in
+        // the list again, or to its place once let go: see QueueHeld.beside. Read as the row is drawn, so a drag composes
+        // nothing for it.
+        val besideTop = animateFloatAsState(if (dragging && heldEdge == QueueHeld.Edge.TOP) 1f else 0f, HandGlide, label = "besideTop")
+        val besideFoot = animateFloatAsState(if (dragging && heldEdge == QueueHeld.Edge.BOTTOM) 1f else 0f, HandGlide, label = "besideFoot")
+        val besideHeld = remember(heldRoomPx, rowPx) {
+            Modifier.graphicsLayer {
+                translationY = if (besideTop.value == 0f && besideFoot.value == 0f) 0f else QueueHeld.beside(
+                    at = hand.top,
+                    height = size.height,
+                    row = rowPx.toFloat(),
+                    top = 0f,
+                    bottom = (lazySongsListState.layoutInfo.viewportEndOffset - heldRoomPx).toFloat(),
+                    overTop = besideTop.value,
+                    overBottom = besideFoot.value,
                 )
             }
         }
@@ -1677,12 +1713,16 @@ fun BoxScope.QueueContent(
                 // from then goes stale. Removing a song shifts every later one down without changing
                 // its key, and a second swipe then removed the song after the one swiped.
                 val currentIndex by rememberUpdatedState(index)
+                // The row dragged, or on its way down after it (QueueHand).
+                val rowKey = QueueRows.key(window)
+                val inHand by remember(rowKey) { derivedStateOf { hand.row == rowKey } }
                 // Not moved or swiped away: the room's queue on a guest that may not change it, and on one that may, the
                 // song the room plays and those before it, and no song moves in among them (roomRowFixed).
                 val roomFixed = roomRowFixed(roomReadOnly, roomArranges, index, currentWindowIndex)
                 ReorderableItem(
                     state = reorderableState,
                     key = QueueRows.key(window),
+                    modifier = if (inHand) besideHeld else Modifier,
                     enabled = !roomFixed,
                 ) {
                     // Asked once the finger has let go of the row far enough along and clearly sideways,
@@ -1730,7 +1770,7 @@ fun BoxScope.QueueContent(
                     }
 
                     // The row of the song playing, lit (below), with the held row's bar around it.
-                    val playingRow = heldEdge == QueueHeld.Edge.NONE && ((index == currentWindowIndex && !detachedHead) || index == detachedPlace)
+                    val playingRow = heldEdge == QueueHeld.Edge.NONE && index == playingAt
                     val content = @Composable {
                         MediaMetadataListItem(
                             mediaMetadata = window,
@@ -1786,7 +1826,14 @@ fun BoxScope.QueueContent(
                                             contentDescription = null,
                                             modifier = Modifier
                                                 .padding(end = 16.dp)
-                                                .draggableHandle()
+                                                .draggableHandle(
+                                                    // Where the row stands as the finger takes it: see QueueHand.
+                                                    onDragStarted = {
+                                                        lazySongsListState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == rowKey }
+                                                            ?.let { hand.takes(rowKey, it.offset) }
+                                                    },
+                                                    dragGestureDetector = hand.drag,
+                                                )
                                         )
                                     }
                                 }
@@ -1876,12 +1923,12 @@ fun BoxScope.QueueContent(
                         } else {
                             content()
                         }
-                        if (Unreleased.AUTOMIX_EDITOR && index == currentWindowIndex && !detachedHead && !isSearching) {
+                        if (Unreleased.AUTOMIX_EDITOR && index == playingAt && !detachedHead && !isSearching) {
                             MixNextLine(songs = mutableSongs, index = index, navController = navController)
                         }
                         // Smart Shuffle found nothing to mix in: said under the song playing, where the sheet opens, and
                         // not at the foot of the list, hundreds of rows down in a long playlist (SmartShuffleNothingLine).
-                        if (smartNone != null && index == currentWindowIndex && !detachedHead && !isSearching) {
+                        if (smartNone != null && index == playingAt && !detachedHead && !isSearching) {
                             SmartShuffleNothingLine(smartNone)
                         }
                     }
@@ -2008,12 +2055,15 @@ fun BoxScope.QueueContent(
                     start = contentPadding.calculateStartPadding(listDirection),
                     end = contentPadding.calculateEndPadding(listDirection),
                 ),
-                // Where the queue puts the song when it opens on it, a few songs above it.
+                // Where the queue puts the song when it opens on it, a few songs above it. Not under a row being
+                // dragged, for a second finger on it: the list would go from under the first.
                 onShowPlaying = {
-                    coroutineScope.launch { lazySongsListState.scrollToWhenLaidOut(heldAt) }
-                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    if (!dragging) {
+                        coroutineScope.launch { lazySongsListState.scrollToWhenLaidOut(heldAt) }
+                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    }
                 },
-                onMenu = { showSongMenu(heldSong) },
+                onMenu = { if (!dragging) showSongMenu(heldSong) },
                 modifier = if (heldEdge == QueueHeld.Edge.TOP) Modifier.align(Alignment.TopCenter)
                 else Modifier.align(Alignment.BottomCenter).padding(bottom = heldRoom),
             )

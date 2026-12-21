@@ -72,7 +72,7 @@ class RoomQueueTest {
         )
         // the handle a song is dragged by, the songs' only one
         assertTrue("if (!lockQueue && !roomFixed && (!detachedHead || movesStoredQueue) && !isSearching) {" in queue)
-        assertEquals(1, Regex("""\.draggableHandle\(\)""").findAll(queue.substringAfter("val songList:")).count())
+        assertEquals(1, Regex("""\.draggableHandle\(""").findAll(queue.substringAfter("val songList:")).count())
         // the swipe that takes a song away, one box for every row (QueueSwipePickedTest)
         assertTrue("if (!lockQueue && !roomFixed && (!inSelectMode || Unreleased.QUEUE_SWIPE_PICKED) && (!detachedHead || movesStoredQueue)) {" in queue)
         // the selection's Remove from queue, and with it the swipe of the picked songs

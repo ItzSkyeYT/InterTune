@@ -103,7 +103,8 @@ class QueueMoveBeforePlayTest {
         assertTrue(
             "the lit row follows the song that will play after a move",
             sheet.contains("val detachedPlace = remember(detachedQueue, unloadedQueueChanged) { detachedQueue?.getQueuePosShuffled() }") &&
-                sheet.contains("|| index == detachedPlace")
+                sheet.contains("val playingPlace = QueueHeld.place(detachedHead, detachedPlace, currentWindowIndex)") &&
+                sheet.contains("val playingRow = heldEdge == QueueHeld.Edge.NONE && index == playingAt")
         )
         assertTrue(
             "an empty player is not asked to move a song",

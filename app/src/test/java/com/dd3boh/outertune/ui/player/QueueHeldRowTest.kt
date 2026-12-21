@@ -103,17 +103,18 @@ class QueueHeldRowTest {
     }
 
     @Test
-    fun `nothing is held over a search, a selection, a dragged row or another queue`() {
-        assertTrue(QueueHeld.holds(searching = false, selecting = false, detached = false, dragging = false, placed = true))
-        assertFalse(QueueHeld.holds(searching = true, selecting = false, detached = false, dragging = false, placed = true))
-        assertFalse(QueueHeld.holds(searching = false, selecting = true, detached = false, dragging = false, placed = true))
-        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = true, dragging = false, placed = true))
-        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = false, dragging = true, placed = true))
+    fun `nothing is held over a search, a selection or another queue, nor while the song playing is the row in hand`() {
+        assertTrue(QueueHeld.holds(searching = false, selecting = false, detached = false, inHand = false, placed = true))
+        assertFalse(QueueHeld.holds(searching = true, selecting = false, detached = false, inHand = false, placed = true))
+        assertFalse(QueueHeld.holds(searching = false, selecting = true, detached = false, inHand = false, placed = true))
+        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = true, inHand = false, placed = true))
+        // Under the finger already: held as well, it would show twice.
+        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = false, inHand = true, placed = true))
     }
 
     @Test
     fun `nothing is held while the queue opens, before it is put at the song playing`() {
-        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = false, dragging = false, placed = false))
+        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = false, inHand = false, placed = false))
         // Put there for the queue playing, by the effect that marks it so once the scroll is done.
         assertTrue(songList.contains("else scrolledFor == \"playing \" + qb.getCurrentQueue()?.id"))
         assertTrue(queue.contains("val showing = \"playing \" + qb.getCurrentQueue()?.id"))
@@ -123,16 +124,17 @@ class QueueHeldRowTest {
     fun `the saved queue shown before the first play holds its song too, at its saved place (#338)`() {
         // Ti-Die, #338: "song clamp not active when current song not playing". After a restart the list is the
         // queue the player will play (movesStoredQueue), shown detached because the player holds nothing yet.
-        assertEquals(40, QueueHeld.place(storedBeforePlay = true, storedPlace = 40, playing = -1))
-        assertEquals(3, QueueHeld.place(storedBeforePlay = false, storedPlace = 40, playing = 3))
-        assertEquals(-1, QueueHeld.place(storedBeforePlay = true, storedPlace = null, playing = 3))
-        assertTrue(songList.contains("val heldPlace = QueueHeld.place(movesStoredQueue, detachedPlace, currentWindowIndex)"))
+        assertEquals(40, QueueHeld.place(detached = true, saved = 40, playing = -1))
+        assertEquals(3, QueueHeld.place(detached = false, saved = 40, playing = 3))
+        assertEquals(-1, QueueHeld.place(detached = true, saved = null, playing = 3))
+        assertTrue(queue.contains("val playingPlace = QueueHeld.place(detachedHead, detachedPlace, currentWindowIndex)"))
+        assertTrue("its own rows, named as the list's", queue.contains("val detachedSongs = remember(detachedQueue, unloadedQueueChanged) { QueueRows.of(detachedQueue?.getCurrentQueueShuffled().orEmpty()) }"))
         // Placed once the list was put at that song, by the effect's own mark for a detached list.
         assertTrue(songList.contains("val placed = if (movesStoredQueue) scrolledFor == \"detached \" + detachedQueue?.id"))
         assertTrue(queue.contains("val showing = \"detached \" + detachedQueue!!.id"))
         // A queue picked from the list to look at is still not held: only the stored one is let through.
         assertTrue(queue.contains("val movesStoredQueue = detachedHead && detachedQueue != null && detachedQueue === fallbackSeed && queueWindows.isEmpty()"))
-        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = true, dragging = false, placed = true))
+        assertFalse(QueueHeld.holds(searching = false, selecting = false, detached = true, inHand = false, placed = true))
     }
 
     private val queue = File("src/main/java/com/dd3boh/outertune/ui/player/Queue.kt").readText()
@@ -142,8 +144,9 @@ class QueueHeldRowTest {
 
     @Test
     fun `the song list holds the playing song over itself, from what is on show and where`() {
-        assertTrue(songList.contains("QueueHeld.holds(isSearching, inSelectMode, detachedHead && !movesStoredQueue, reorderableState.isAnyItemDragging, placed)"))
-        assertTrue(songList.contains("val heldSong = visibleSongs.getOrNull(heldPlace)"))
+        assertTrue(songList.contains("QueueHeld.holds(isSearching, inSelectMode, detachedHead && !movesStoredQueue, playingInHand, placed)"))
+        assertTrue(songList.contains("val heldSong = visibleSongs.getOrNull(playingAt)"))
+        assertTrue(songList.contains("val heldAt = if (heldSong != null) playingAt else -1"))
         // In the rows' own offsets: the top of the list, and the top of what floats over its foot.
         assertTrue(songList.contains("top = 0,"))
         assertTrue(songList.contains("bottom = info.viewportEndOffset - heldRoomPx,"))
@@ -158,7 +161,7 @@ class QueueHeldRowTest {
     @Test
     fun `a tap puts the list where the queue opens, and the menu is the row's own`() {
         assertTrue(songList.contains("lazySongsListState.scrollToWhenLaidOut(heldAt)"))
-        assertTrue(songList.contains("onMenu = { showSongMenu(heldSong) }"))
+        assertTrue(songList.contains("showSongMenu(heldSong) }"))
         assertTrue(songList.contains("onClick = { showSongMenu(window) }"))
         assertEquals("one menu for a song's ⋮, wherever it is", 1, Regex("""PlayerMenu\(""").findAll(queue).count())
     }
@@ -171,7 +174,7 @@ class QueueHeldRowTest {
         assertTrue(held.contains(".background(MaterialTheme.colorScheme.secondaryContainer)"))
         assertTrue(held.contains("isActive = true,"))
         // And while it is held, the row in the list does not: under the bar at the foot it showed the song twice.
-        assertTrue(songList.contains("val playingRow = heldEdge == QueueHeld.Edge.NONE && ((index == currentWindowIndex && !detachedHead) || index == detachedPlace)"))
+        assertTrue(songList.contains("val playingRow = heldEdge == QueueHeld.Edge.NONE && index == playingAt"))
         assertTrue(songList.contains("isActive = playingRow,"))
         assertTrue(held.contains("if (top) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore"))
         assertTrue(held.contains("onClickLabel = stringResource(R.string.queue_held_row_label)"))
@@ -224,5 +227,100 @@ class QueueHeldRowTest {
             .substringAfter("val connection = object : NestedScrollConnection {").substringBefore("\n    }\n")
         assertTrue(wheel, "return Offset.Zero" in wheel)
         assertFalse(wheel, "onPostScroll" in wheel || "onPreFling" in wheel || "onPostFling" in wheel)
+    }
+
+    // His report of 21 Dec 2026: "when moving a song around, the 'pinned' song just above the player disappears, and i
+    // dont know where i was in the queue". It was let go of while a row was dragged, as the copy sits where a drag scrolls
+    // the list and hid the dragged row. It stays now, and the row in hand stops beside it.
+
+    private val h = row.toFloat()
+
+    /** Where the row in hand is drawn, its top at [at] under the finger, with a song held at [top] or [foot]. */
+    private fun drawn(at: Float, top: Float = 0f, foot: Float = 0f) =
+        at + QueueHeld.beside(at, h, row = h, top = 0f, bottom = bottom.toFloat(), overTop = top, overBottom = foot)
+
+    @Test
+    fun `the row in hand is never under the held row, wherever the finger goes, and the held row is never under it`() {
+        for (at in -3 * row..bottom + 3 * row) {
+            assertTrue("held at the top, the finger at $at", drawn(at.toFloat(), top = 1f) >= h)
+            assertTrue("held at the bottom, the finger at $at", drawn(at.toFloat(), foot = 1f) + h <= bottom - h)
+        }
+    }
+
+    @Test
+    fun `the row in hand is under the finger until it reaches the held row, and stops right against it`() {
+        for (at in row..bottom - 2 * row) {
+            assertEquals(at.toFloat(), drawn(at.toFloat(), top = 1f), 0f)
+            assertEquals(at.toFloat(), drawn(at.toFloat(), foot = 1f), 0f)
+        }
+        assertEquals("against the one at the top", h, drawn(-40f, top = 1f), 0f)
+        assertEquals("against the one at the bottom", bottom - 2 * h, drawn(bottom + 40f, foot = 1f), 0f)
+        // Nothing held: under the finger everywhere, as it always was.
+        for (at in listOf(-300f, 0f, 700f, bottom + 300f)) assertEquals(at, drawn(at), 0f)
+    }
+
+    @Test
+    fun `as the held row goes, the row in hand glides back under the finger, with no jump`() {
+        // The finger over the held row at the bottom, which then comes back in the list: from beside it to the finger.
+        val finger = bottom - 0.5f * h
+        val steps = (0..20).map { drawn(finger, foot = 1f - it / 20f) }
+        assertEquals(bottom - 2 * h, steps.first(), 0.01f)
+        assertEquals(finger, steps.last(), 0.01f)
+        assertTrue(steps.zipWithNext().all { (a, b) -> b - a in 0f..h * 1.5f / 20 + 0.01f })
+        // Let go there instead: the library's own glide from the finger to the row's place and this one add up to one
+        // straight way there, from where the row was seen.
+        val place = 1200f
+        val glide = (0..20).map { 1f - it / 20f }.map { left ->
+            val library = (finger - place) * left
+            place + library + QueueHeld.beside(finger, h, h, 0f, bottom.toFloat(), 0f, 1f) * left
+        }
+        assertEquals(bottom - 2 * h, glide.first(), 0.01f)
+        assertEquals(place, glide.last(), 0.01f)
+        assertTrue("never under the held row on the way", glide.all { it + h <= bottom - h + 0.01f })
+    }
+
+    @Test
+    fun `the row in hand is known by its key, with the finger's own way down the list`() {
+        val hand = QueueHand()
+        assertEquals(null, hand.row)
+        hand.takes(key = 7, at = 900)
+        hand.moves(-120f)
+        hand.moves(20f)
+        assertEquals(7, hand.row)
+        assertEquals(800f, hand.top, 0f)
+        // The next one starts from its own place.
+        hand.takes(key = 9, at = 350)
+        assertEquals(9, hand.row)
+        assertEquals(350f, hand.top, 0f)
+    }
+
+    @Test
+    fun `a drag keeps the song held, by its own row, and only its own row in hand lets go of it`() {
+        assertTrue(songList.contains("val playingInHand = dragging && hand.row == visibleSongs.getOrNull(playingAt)?.let(QueueRows::key)"))
+        assertFalse("a drag alone lets go of it", songList.contains("!movesStoredQueue, reorderableState.isAnyItemDragging"))
+        // The row on screen by its own name, not the player's place for it, which a drag past it leaves behind.
+        assertTrue(queue.contains("val playingAt = QueueRows.placeIn(songs, (if (detachedHead) detachedSongs else playerSongs).getOrNull(playingPlace), near = playingPlace)"))
+        // The finger's place, from the handle: where the row was as it was taken, then the library's drag, told on.
+        assertTrue(songList.contains("?.let { hand.takes(rowKey, it.offset) }"))
+        assertTrue(songList.contains("dragGestureDetector = hand.drag,"))
+        val drag = File("src/main/java/com/dd3boh/outertune/ui/player/QueueHand.kt").readText().substringAfter("override suspend fun PointerInputScope.detect(")
+        assertTrue(drag, Regex("""with\(DragGestureDetector\.Press\) \{\s+this@detect\.detect\(onDragStart, onDragEnd, onDragCancel\) \{ change, by ->\s+onDrag\(change, by\)\s+moves\(by\.y\)""").containsMatchIn(drag))
+    }
+
+    @Test
+    fun `the row in hand alone is moved, as it is drawn, and a tap on the held row waits until it is let go`() {
+        assertTrue(songList.contains("modifier = if (inHand) besideHeld else Modifier,"))
+        assertTrue(songList.contains("val inHand by remember(rowKey) { derivedStateOf { hand.row == rowKey } }"))
+        val beside = songList.substringAfter("val besideHeld = remember(heldRoomPx, rowPx) {").substringBefore("\n        }\n")
+        assertTrue(beside, "Modifier.graphicsLayer {" in beside)
+        assertTrue(beside, "translationY =" in beside && "QueueHeld.beside(" in beside && "hand.top" in beside)
+        // Each edge on its own, and let go with the drag, at the pace of the library's own drop.
+        assertTrue(songList.contains("animateFloatAsState(if (dragging && heldEdge == QueueHeld.Edge.TOP) 1f else 0f, HandGlide"))
+        assertTrue(songList.contains("animateFloatAsState(if (dragging && heldEdge == QueueHeld.Edge.BOTTOM) 1f else 0f, HandGlide"))
+        assertTrue(queue.contains("private val HandGlide = spring<Float>(stiffness = Spring.StiffnessMediumLow)"))
+        // A second finger on the held row does not take the list away from under the first.
+        val bar = songList.substringAfter("            QueueHeldRow(").substringBefore("\n            )\n")
+        assertTrue(bar, "onShowPlaying = {\n                    if (!dragging) {" in bar)
+        assertTrue(bar, "onMenu = { if (!dragging) showSongMenu(heldSong) }," in bar)
     }
 }

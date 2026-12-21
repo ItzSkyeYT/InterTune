@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.ui.player
 
+import com.dd3boh.outertune.extensions.move
 import com.dd3boh.outertune.models.MediaMetadata
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -189,5 +190,52 @@ class QueueRowsTest {
         assertTrue(tap, "detachedQueue?.setCurrentQueuePos(at)" in tap)
         assertTrue("its own song plays or pauses where it stands", "at == player.currentMediaItemIndex && !detachedHead" in tap)
         assertTrue("player.mediaItems.map { it.metadata }" in tap)
+    }
+
+    // His report of 21 Dec 2026: the song playing was let go of while a row was dragged. Held through a drag, its place
+    // has to be the list's on screen: a drag moves the rows there at once, and the player hears of it as the row is let go.
+
+    /** Forty songs, the [playing]th playing, the row at [from] dragged to [to] one row at a time: at each step, what stands where. */
+    private fun dragged(playing: Int, from: Int, to: Int): List<Pair<String?, String?>> {
+        val player = QueueRows.of(List(40) { song("s$it", it / 100.0) })
+        val screen = player.toMutableList()
+        val seen = mutableListOf<Pair<String?, String?>>()
+        var at = from
+        while (true) {
+            val byName = QueueRows.placeIn(screen, player.getOrNull(playing), near = playing)
+            // The song at the row found by its own name, and at the player's own number for it.
+            seen += screen.getOrNull(byName)?.id to screen.getOrNull(playing)?.id
+            if (at == to) return seen
+            val next = if (to > at) at + 1 else at - 1
+            screen.move(at, next)
+            at = next
+        }
+    }
+
+    @Test
+    fun `the song playing keeps its row while another is dragged past it, up or down`() {
+        for ((from, to) in listOf(5 to 30, 30 to 5, 19 to 21, 21 to 19, 0 to 39, 39 to 0, 25 to 35, 3 to 10)) {
+            assertTrue("from $from to $to", dragged(playing = 20, from = from, to = to).all { it.first == "s20" })
+        }
+        // By the player's number for it, the row beside it was the one lit, from the moment the dragged row had passed.
+        assertEquals("s21", dragged(playing = 20, from = 5, to = 30).last().second)
+        assertEquals("s19", dragged(playing = 20, from = 30, to = 5).last().second)
+    }
+
+    @Test
+    fun `the song playing dragged itself is found where the finger has it`() {
+        assertTrue(dragged(playing = 20, from = 20, to = 3).all { it.first == "s20" })
+        assertTrue(dragged(playing = 20, from = 20, to = 38).all { it.first == "s20" })
+    }
+
+    @Test
+    fun `a row is found by its name wherever it stands, and nowhere once it has gone or with no song playing`() {
+        val rows = QueueRows.of(listOf(a, b, a, c, d))
+        assertEquals("the second copy of a song queued twice, not the first", 2, QueueRows.placeIn(rows, rows[2], near = 2))
+        assertEquals(2, QueueRows.placeIn(rows, rows[2], near = 0))
+        assertEquals(4, QueueRows.placeIn(rows, rows[4], near = 0))
+        assertEquals(-1, QueueRows.placeIn(QueueRows.of(listOf(a, b)), c, near = 1))
+        assertEquals(-1, QueueRows.placeIn(rows, null, near = -1))
+        assertEquals(-1, QueueRows.placeIn(emptyList(), a, near = 0))
     }
 }

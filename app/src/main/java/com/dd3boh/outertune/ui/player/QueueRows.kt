@@ -69,6 +69,19 @@ internal object QueueRows {
     }
 
     /**
+     * Where the song of [row], a row as [of] made it, stands in [shown], the rows on screen; -1 when it is not among them, or
+     * without a [row]. Found by the row's own name: while a row is dragged the list moves it at once and the player hears
+     * of it only as it is let go, so the player's place for a song, [near], is one off once the drag has passed it.
+     */
+    fun placeIn(shown: List<MediaMetadata>, row: MediaMetadata?, near: Int): Int {
+        if (row == null) return -1
+        val itsRow = { song: MediaMetadata -> song.id == row.id && song.composeUidWorkaround == row.composeUidWorkaround }
+        // There or right beside it as a rule, so a long queue is not gone through at every step of a drag.
+        for (at in intArrayOf(near, near - 1, near + 1)) if (shown.getOrNull(at)?.let(itsRow) == true) return at
+        return shown.indexOfFirst(itsRow)
+    }
+
+    /**
      * The songs the queue's list shows: [kept], the sheet's own copy, where a drag moves a row and a
      * swipe takes one out before the player has, once it has been filled from the player's list
      * that is current ([caughtUp]); until then [player], the player's songs as rows, worked out in

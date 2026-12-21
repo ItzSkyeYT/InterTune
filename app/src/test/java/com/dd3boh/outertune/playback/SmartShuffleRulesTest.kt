@@ -141,7 +141,7 @@ class SmartShuffleRulesTest {
     fun `nothing to mix in is said under the song playing, not at the foot of the list`() {
         // At the foot, a long playlist's queue (never folded) put it hundreds of rows below the song playing.
         val queue = code("ui/player/Queue.kt")
-        assertTrue("if (smartNone != null && index == currentWindowIndex && !detachedHead && !isSearching) {\n                            SmartShuffleNothingLine(smartNone)" in queue)
+        assertTrue("if (smartNone != null && index == playingAt && !detachedHead && !isSearching) {\n                            SmartShuffleNothingLine(smartNone)" in queue)
         assertFalse("smart-shuffle-nothing" in queue)
         assertEquals(1, Regex("""SmartShuffleNothingLine\(""").findAll(queue).count())
     }
