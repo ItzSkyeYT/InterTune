@@ -86,11 +86,13 @@ object WhyStopped {
     /**
      * Failures from below HTTP. A ConnectException covers ktor's connect timeout, which is one; a
      * SocketException covers a refused or reset connection, no route, and the EPERM of a VPN's
-     * kill switch with the app left out (GH #33).
+     * kill switch with the app left out (GH #33). And a proxy turning the connection away itself
+     * (ProxyRefusal), which YouTube never heard either: the note's Proxy settings is the way out
+     * of that one (#357).
      */
     private fun noAnswer(t: Throwable) =
         t is UnknownHostException || t is SocketException || t is SocketTimeoutException ||
-            t is HttpRequestTimeoutException || t is SSLHandshakeException
+            t is HttpRequestTimeoutException || t is SSLHandshakeException || ProxyRefusal.isOne(t)
 
     /**
      * The cause to name for a failure of [kind], or null for none: [signedIn] as the Account page

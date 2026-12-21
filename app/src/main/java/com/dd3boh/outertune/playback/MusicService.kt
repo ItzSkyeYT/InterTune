@@ -276,6 +276,7 @@ import com.dd3boh.outertune.utils.LastFmSimilar
 import com.dd3boh.outertune.utils.similarSourceOf
 import com.dd3boh.outertune.utils.SyncUtils
 import com.dd3boh.outertune.utils.FailureMemo
+import com.dd3boh.outertune.utils.ProxyRefusal
 import com.dd3boh.outertune.utils.Throttle
 import com.dd3boh.outertune.utils.codecsOrEmpty
 import com.dd3boh.outertune.utils.contentLengthOrZero
@@ -6292,7 +6293,11 @@ class MusicService : MediaLibraryService(),
                     return
                 }
                 gaveUp = true
-                noteGivenUp(failedId, recoveryBudget.takenFor(failedId, now), "no answer from YouTube's servers")
+                // A proxy that turned every try away is named: "no answer from YouTube's servers"
+                // sent the reading of #357's report after YouTube and Tor, where the proxy itself
+                // had answered 501. See ProxyRefusal.
+                val why = if (ProxyRefusal.isIt(error)) "the proxy turned the connection away" else "no answer from YouTube's servers"
+                noteGivenUp(failedId, recoveryBudget.takenFor(failedId, now), why)
             }
         }
 

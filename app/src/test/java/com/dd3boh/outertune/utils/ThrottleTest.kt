@@ -80,4 +80,19 @@ class ThrottleTest {
         assertFalse(Throttle.isBlocked)
         Throttle.clear("test teardown")
     }
+
+    @Test
+    fun `a proxy turning every request away itself never counts toward the back off`() {
+        // #357: an HTTP proxy answered 501 to every request within a hundredth of a second, six
+        // clients a song, and the app said YouTube had paused the connection, for 5, 10, then 20
+        // minutes. YouTube never heard those requests. See ProxyRefusal.
+        Throttle.clear("test setup")
+        repeat(20) { Throttle.noteFailure(java.io.IOException("Unexpected response code for CONNECT: 501")) }
+        repeat(20) { Throttle.noteFailure(java.io.IOException("Failed to authenticate with proxy")) }
+        assertFalse(Throttle.isBlocked)
+        // And they leave the count of real failures where it was.
+        repeat(7) { Throttle.noteFailure(java.io.IOException("connection reset")) }
+        assertFalse(Throttle.isBlocked)
+        Throttle.clear("test teardown")
+    }
 }

@@ -154,8 +154,11 @@ object Throttle {
         // A step we gave up on ourselves says nothing of YouTube: with the shorter limits a
         // flaky afternoon would trip the back off on our own cuts. See StepTimedOut. Nor does no
         // network at all: a song's fetch mid-song is tried again every few seconds while the
-        // network is gone, and a phone without one is not one YouTube refuses.
-        if (t is StepTimedOut || t is kotlinx.coroutines.CancellationException || StreamOrder.endsWalkAtOnce(t)) return
+        // network is gone, and a phone without one is not one YouTube refuses. Nor does a proxy
+        // turning the request away itself, which YouTube never heard: counted, a proxy that
+        // answered 501 to everything had this say YouTube paused the connection, for 5, 10, then
+        // 20 minutes (#357). See ProxyRefusal.
+        if (t is StepTimedOut || t is kotlinx.coroutines.CancellationException || StreamOrder.endsWalkAtOnce(t) || ProxyRefusal.isIt(t)) return
         val code = (t as? ResponseException)?.response?.status?.value
         if (code == 429) {
             trip("HTTP 429 from /player")

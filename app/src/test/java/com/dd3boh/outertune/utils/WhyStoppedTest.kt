@@ -139,6 +139,20 @@ class WhyStoppedTest {
     }
 
     @Test
+    fun `a proxy turning the connection away itself is a connection that does not reach YouTube`() {
+        // #357: YouTube never heard these, and the note's Proxy settings is the way out. It was
+        // "Unknown error", while the app said YouTube had paused the connection.
+        val refused = java.io.IOException("Unexpected response code for CONNECT: 501")
+        assertEquals(Kind.NO_ANSWER, WhyStopped.kindOf(refused))
+        assertEquals(Kind.NO_ANSWER, WhyStopped.kindOf(java.io.IOException("Failed to authenticate with proxy")))
+        assertEquals(Kind.NO_ANSWER, WhyStopped.kindOf(IllegalStateException("radio", refused)))
+        assertFalse(WhyStopped.hadAnswer(refused))
+        unreached(refused)
+        assertEquals(Kind.NO_ANSWER, YouTubeTrouble.kind.value)
+        assertEquals(Cause.UNREACHABLE, WhyStopped.cause(YouTubeTrouble.kind.value, signedIn = false, online = true, regionClosed = false))
+    }
+
+    @Test
     fun `offline is offline, which the pages already say, so no cause is named`() {
         assertNull(WhyStopped.cause(Kind.NO_ANSWER, signedIn = true, online = false, regionClosed = false))
         assertNull(WhyStopped.cause(Kind.NO_ANSWER, signedIn = true, online = false, regionClosed = true))
