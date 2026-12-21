@@ -50,6 +50,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -153,6 +155,24 @@ object SettingsFile {
 
     suspend fun decode(bytes: ByteArray, dir: File): Preferences = withStore(dir, bytes) { store, _ ->
         store.data.first()
+    }
+
+    /**
+     * Puts [bytes] in the place of [file] in one step: written beside it and on the disk before the name changes, so that a
+     * phone that is full, or that goes off on the way, keeps the settings it had. [open] is there for the test of a full one.
+     */
+    fun replace(file: File, bytes: ByteArray, open: (File) -> FileOutputStream = ::FileOutputStream) {
+        // Under a name of its own: DataStore writes its changes beside the file too, as .tmp.
+        val beside = File(file.path + ".restored")
+        try {
+            open(beside).use {
+                it.write(bytes)
+                it.fd.sync()
+            }
+            if (!beside.renameTo(file)) throw IOException("Could not move ${beside.name} to ${file.name}")
+        } finally {
+            beside.delete()
+        }
     }
 
     // A new file every time: DataStore refuses two stores on one file in a process.

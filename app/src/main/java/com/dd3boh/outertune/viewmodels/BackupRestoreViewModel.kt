@@ -415,7 +415,8 @@ class BackupRestoreViewModel @Inject constructor(
      * backup has none: a backup leaves them out unless asked, and a restore must not sign anybody
      * out. This phone's own mark that notifications were asked for is kept too, whatever the backup
      * says (NotificationAsk.keptOver), and so is what belongs to this phone alone (TakenByThisPhone).
-     * Settings that cannot be read throw, and the ones there were stay.
+     * Settings that cannot be read, or written whole, throw, and the ones there were stay
+     * (SettingsFile.replace).
      */
     private fun writeSettings(bytes: ByteArray) {
         val settings = runBlocking {
@@ -426,9 +427,7 @@ class BackupRestoreViewModel @Inject constructor(
                 context.cacheDir,
             )
         }
-        (context.filesDir / "datastore" / SETTINGS_FILENAME).outputStream().use { outputStream ->
-            outputStream.write(settings)
-        }
+        SettingsFile.replace(context.filesDir / "datastore" / SETTINGS_FILENAME, settings)
     }
 
     companion object {
