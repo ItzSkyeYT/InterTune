@@ -27,6 +27,7 @@ import com.dd3boh.outertune.constants.LastChangelogKey
 import com.dd3boh.outertune.constants.LastDownloadUrlKey
 import com.dd3boh.outertune.constants.LastFmSessionKey
 import com.dd3boh.outertune.constants.LastFmUsernameKey
+import com.dd3boh.outertune.constants.LastNotifiedUpdateCodeKey
 import com.dd3boh.outertune.constants.LastPollFetchKey
 import com.dd3boh.outertune.constants.LastReleaseUrlKey
 import com.dd3boh.outertune.constants.LastUpdateCheckKey
@@ -44,6 +45,7 @@ import com.dd3boh.outertune.constants.SignedNewsKey
 import com.dd3boh.outertune.constants.SignedNewsSeqKey
 import com.dd3boh.outertune.constants.SignedUpdateSeqKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
+import com.dd3boh.outertune.constants.UpdateSnoozeUntilKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -108,8 +110,9 @@ object SignIns {
 }
 
 /**
- * What belongs to this phone and not to a backup: the address book, the news, the donors, the newest version found, and
- * when it last asked for each. The phone keeps its own, and a new phone asks for its own at its first check.
+ * What belongs to this phone and not to a backup: the address book, the news, the donors, the newest version found, when it
+ * last asked for each, and what it has said of that version (the one notified of, and when to remind of it). The phone
+ * keeps its own, and a new phone asks for its own at its first check.
  *
  * The signed documents ([SIGNED]) may come with a backup, to a phone that has none: a new phone then finds InterTune where
  * the old one last did.
@@ -122,7 +125,7 @@ object TakenByThisPhone {
     val OWN: List<Preferences.Key<*>> = listOf(
         LastPollFetchKey, PollFetchVersionKey, CachedPollsJsonKey, DonorsCacheKey,
         UpdateAvailableKey, LastVersionKey, LastVersionCodeKey, LastReleaseUrlKey, LastDownloadUrlKey, LastAssetSizeKey,
-        LastChangelogKey, LastUpdateCheckKey,
+        LastChangelogKey, LastUpdateCheckKey, UpdateSnoozeUntilKey, LastNotifiedUpdateCodeKey,
         SignedAddressesKey, SignedAddressesKeyIdKey, SignedAddressesSeqKey, SignedNewsKey, SignedNewsSeqKey,
         SignedDonorsSeqKey, SignedUpdateSeqKey, RevokedSigningKeysKey,
     )
