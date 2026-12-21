@@ -42,6 +42,17 @@ class SleepTimerSheetTest {
     }
 
     @Test
+    fun `upright, the sheet stands below the status bar and its page never asks for the bar's room`() {
+        // #488: nearly as tall as the screen, it shook under the status bar when pushed up, as the room sheet did before
+        // it was placed so (RoomSheetTopTest says why).
+        val made = sheet.substringAfter("fun SleepTimerDialog(").substringAfter("ModalBottomSheet(").substringBefore("\n    ) {\n")
+        assertTrue(made, "modifier = if (landscape.active) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))," in made)
+        val room = made.substringAfter("contentWindowInsets = {").substringBefore("\n        },")
+        assertTrue(room, "else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)" in room)
+        assertFalse(room, Regex("""WindowInsets\.safeDrawing(?!\.only)""").containsMatchIn(room))
+    }
+
+    @Test
     fun `the switches of the sheet are the settings themselves`() {
         for (key in listOf("SleepTimerFadeKey", "SleepTimerFadeDurationKey", "SleepScheduleKey", "SleepScheduleStartKey", "SleepTimerSongFinishKey")) {
             assertTrue("the sheet does not read $key", "rememberPreference($key," in sheet)

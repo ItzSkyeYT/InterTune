@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -200,11 +201,16 @@ fun SleepTimerDialog(playerConnection: PlayerConnection, onDismiss: () -> Unit) 
 
     ModalBottomSheet(
         onDismissRequest = { onDismiss() },
+        // Upright, the sheet stands below the status bar and its page never asks for the bar's room, as TogetherSheet's:
+        // Material takes that room from the page as the sheet goes down, so a page nearly as tall as the screen changed
+        // height as the sheet moved, and the sheet shook under the bar (#488).
+        modifier = if (landscape.active) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         sheetMaxWidth = landscape.panelWidth(BottomSheetDefaults.SheetMaxWidth),
         // In the middle of a wide window only the top and the bottom of the screen concern it: see BottomSheetMenu.
         contentWindowInsets = {
-            if (landscape.active) WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical) else WindowInsets.safeDrawing
+            if (landscape.active) WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)
+            else WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
         },
     ) {
         Column(
