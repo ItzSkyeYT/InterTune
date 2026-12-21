@@ -127,7 +127,9 @@ fun OnlineSearchScreen(
         itemsInColumns(
             items = viewState.history,
             columns = columns,
-            key = { _, history -> history.query }
+            // By the kind of row as well: a video's id typed as a search is a word in the history and the id of a row
+            // under it, and one list never takes the same key twice.
+            key = { _, history -> "history/${history.query}" }
         ) { _, history ->
             SuggestionItem(
                 query = history.query,
@@ -156,7 +158,7 @@ fun OnlineSearchScreen(
         itemsInColumns(
             items = viewState.suggestions,
             columns = columns,
-            key = { _, query -> query }
+            key = { _, query -> "suggestion/$query" }
         ) { _, query ->
             SuggestionItem(
                 query = query,
@@ -186,7 +188,7 @@ fun OnlineSearchScreen(
         itemsInColumns(
             items = viewState.items,
             columns = columns,
-            key = { _, item -> item.id }
+            key = { _, item -> "result/${item.id}" }
         ) { _, item ->
             val content: @Composable () -> Unit = {
                 YouTubeListItem(

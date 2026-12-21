@@ -298,8 +298,9 @@ fun HistoryScreen(
                     itemsInColumns(
                         items = section.songs,
                         columns = columns,
-                        // Keys are the whole list's: a song in two days would have had one key twice.
-                        key = { _, song -> "$sectionIndex:${song.id}" }
+                        // Keys are the whole list's: a song in two days would have had one key twice, and so would
+                        // one YouTube lists twice in a day, so each has its place in the day as well.
+                        key = { index, song -> "$sectionIndex:$index:${song.id}" }
                     ) { index, song ->
                         val content: @Composable () -> Unit = {
                             YouTubeListItem(

@@ -37,7 +37,9 @@ suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = runCatching {
         continuation = continuationPage.continuation
     }
     LibraryPage(
-        items = items,
+        // Each item once: YouTube lists the same playlist or album twice, on one page or over two, and the rows it is
+        // shown in are keyed by its id, where the same key twice closes the app (#382, #504).
+        items = items.distinctBy { it.id },
         continuation = page.continuation
     )
 }

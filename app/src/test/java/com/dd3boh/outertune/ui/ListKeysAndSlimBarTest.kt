@@ -58,8 +58,22 @@ class ListKeysAndSlimBarTest {
     fun `a song in two days of the remote history does not key two rows the same`() {
         val history = read("ui/screens/HistoryScreen.kt")
         assertTrue(history.contains("historyPage?.sections?.forEachIndexed { sectionIndex, section ->"))
-        assertTrue(history.contains("key = { _, song -> \"\$sectionIndex:\${song.id}\" }"))
+        // Nor does one listed twice in a day: its place in the day is in the key as well.
+        assertTrue(history.contains("key = { index, song -> \"\$sectionIndex:\$index:\${song.id}\" }"))
         assertFalse(history.contains("key = { _, song -> song.id }"))
+    }
+
+    @Test
+    fun `the words and the results under the search bar never share a key`() {
+        // One list holds the search history, YouTube's suggestions and a few results. A video's id searched before was the
+        // key of its line in the history and of its own row further down.
+        val search = read("ui/screens/search/OnlineSearchScreen.kt")
+        for (key in listOf(
+            "key = { _, history -> \"history/\${history.query}\" }",
+            "key = { _, query -> \"suggestion/\$query\" }",
+            "key = { _, item -> \"result/\${item.id}\" }",
+        )) assertTrue(key, search.contains(key))
+        assertTrue(read("viewmodels/OnlineSearchSuggestionViewModel.kt").contains("result?.queries?.distinct()"))
     }
 
     @Test

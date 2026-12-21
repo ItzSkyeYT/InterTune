@@ -77,6 +77,8 @@ data class AlbumPage(
             val title = renderer.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.joinToString("") { it.text }
             val albums = renderer.contents.mapNotNull { it.musicTwoRowItemRenderer }
                 .mapNotNull(NewReleaseAlbumPage::fromMusicTwoRowItemRenderer)
+                // The row is keyed by the album's id, which YouTube can list twice (#382).
+                .distinctBy { it.id }
             return if (title.isNullOrBlank() || albums.isEmpty()) null else AlbumShelf(title, albums)
         }
 

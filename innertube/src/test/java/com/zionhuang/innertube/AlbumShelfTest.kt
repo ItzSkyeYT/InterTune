@@ -49,6 +49,12 @@ class AlbumShelfTest {
     }
 
     @Test
+    fun `an album listed twice in the row is in it once`() {
+        val twice = raw("MPREb_s27b9Eis9DC").replace("MPREb_Fwf6qdpoRPR", "MPREb_upG68PI7DlD")
+        assertEquals(listOf("MPREb_upG68PI7DlD"), shelf("MPREb_s27b9Eis9DC", twice)!!.albums.map { it.id })
+    }
+
+    @Test
     fun `an album with no row, or a row with no title, has none`() {
         assertNull(shelf("MPREb_hLZFwxCac4p"))
         val noTitle = raw("MPREb_s27b9Eis9DC").replace("Releases for you", " ")

@@ -742,7 +742,8 @@ class SyncUtils @Inject constructor(
                     return SyncResult.FAILED
                 }
 
-                val remotePlaylists = walked.items.filterIsInstance<PlaylistItem>()
+                // Each once: one YouTube lists twice (#504) was added twice, each copy with an id of its own, and stayed so.
+                val remotePlaylists = walked.items.filterIsInstance<PlaylistItem>().distinctBy { it.id }
                     .filterNot { it.id == "LM" || it.id == "SE" }
                     .reversed()
 

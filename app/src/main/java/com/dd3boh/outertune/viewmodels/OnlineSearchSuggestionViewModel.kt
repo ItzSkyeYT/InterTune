@@ -54,7 +54,8 @@ class OnlineSearchSuggestionViewModel @Inject constructor(
                         .map { history ->
                             SearchSuggestionViewState(
                                 history = history,
-                                suggestions = result?.queries?.filter { query ->
+                                // Each once: the rows are keyed by their words.
+                                suggestions = result?.queries?.distinct()?.filter { query ->
                                     history.none { it.query == query }
                                 }.orEmpty(),
                                 // Nothing of a blocked artist, the artist included (ArtistBlock).
