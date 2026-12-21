@@ -1457,6 +1457,21 @@ object Unreleased {
     val ROOM_REACTIONS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 
     /**
+     * A room profile of one's own (his word of 18 Dec 2026, "a rooms specific account thing"; his pick of 20 Dec, option C in
+     * two steps, "but sanitise the pictures sent and received to prevent any possible security risks"): the name the others
+     * see, one of eight colours for one's circle and the pill under one's emojis (RoomColours), and a photo one chose
+     * (RoomPhoto). Set in one box, "Your room profile": at the first room, from one's own circle in a room, and in Settings >
+     * Listen together. The colour and the photo's mark go in the Here, the photo in a word of its own, once as one joins and
+     * once for each newcomer: a build before profiles ignores the one and drops the other unread, and the others see a colour
+     * from its name. How the photos are checked both ways: together/RoomPhoto.kt.
+     *
+     * Debug builds only, kept out of the previews that testers get, until he has seen it. Its texts are held from translators,
+     * French beside them. Without the flag the box is the name alone, as before, nothing more is said or sent, and what another
+     * phone says of its colour or photo is not read. Names are cleaned both ways with or without it (RoomName).
+     */
+    val ROOM_PROFILE = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
+
+    /**
      * ListenBrainz scrobbling (#159), in place of Last.fm, whose API wants a paid plan from 1 Dec
      * 2026 (his decision of 18 Nov 2026: no Pro, ListenBrainz). A card under Last.fm's in Account
      * and sync takes the user token pasted from listenbrainz.org/settings (ListenBrainzFrag); the

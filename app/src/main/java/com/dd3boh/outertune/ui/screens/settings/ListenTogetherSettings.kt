@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.CountRoomPlaysKey
+import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.TogetherCatchUpKey
 import com.dd3boh.outertune.constants.TogetherEveryoneArrangesKey
 import com.dd3boh.outertune.constants.TogetherEveryoneControlsKey
@@ -62,7 +63,11 @@ import com.dd3boh.outertune.ui.component.SwitchPreference
 import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.PreferenceEntry
 import com.dd3boh.outertune.ui.component.PreferenceGroupTitle
+import com.dd3boh.outertune.ui.dialog.RoomCircle
+import com.dd3boh.outertune.ui.dialog.RoomProfileDialog
 import com.dd3boh.outertune.ui.dialog.RoomTourDialog
+import com.dd3boh.outertune.ui.dialog.rememberKeptPhoto
+import com.dd3boh.outertune.ui.dialog.rememberRoomProfile
 import com.dd3boh.outertune.ui.dialog.phoneModel
 import com.dd3boh.outertune.utils.rememberPreference
 import kotlin.math.roundToInt
@@ -110,15 +115,34 @@ fun ListenTogetherSettings(
 
         PreferenceGroupTitle(title = stringResource(R.string.together_settings_you))
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-            // Left empty, the phone's model is used: never its own name from Android's settings, often its owner's.
-            EditTextPreference(
-                modifier = Modifier.settingRow(R.string.together_name_setting),
-                title = { Text(stringResource(R.string.together_name_setting)) },
-                icon = { Icon(Icons.Rounded.Badge, null) },
-                value = name.ifBlank { phoneModel() },
-                onValueChange = { onNameChange(it.trim().take(NAME_MAX)) },
-                isInputValid = { it.trim().length <= NAME_MAX },
-            )
+            if (Unreleased.ROOM_PROFILE) {
+                // The room profile (his pick of 20 Dec 2026): the circle in the icon's place, so that every title of the card
+                // stays where it was, the name under it, and the box it is set in, as at a first room and in a room.
+                val profile = rememberRoomProfile()
+                var editing by rememberSaveable { mutableStateOf(false) }
+                if (editing) RoomProfileDialog(firstRoom = false, onDismiss = { editing = false }, onDone = { editing = false })
+                PreferenceEntry(
+                    modifier = Modifier.settingRow(R.string.together_profile_setting),
+                    title = { Text(stringResource(R.string.together_profile_setting)) },
+                    description = profile?.name,
+                    icon = {
+                        val shown = profile
+                        if (shown != null) RoomCircle(shown.name, shown.colour, size = 24.dp, photo = rememberKeptPhoto(shown.photo))
+                        else Icon(Icons.Rounded.Badge, null)
+                    },
+                    onClick = { editing = true },
+                )
+            } else {
+                // Left empty, the phone's model is used: never its own name from Android's settings, often its owner's.
+                EditTextPreference(
+                    modifier = Modifier.settingRow(R.string.together_name_setting),
+                    title = { Text(stringResource(R.string.together_name_setting)) },
+                    icon = { Icon(Icons.Rounded.Badge, null) },
+                    value = name.ifBlank { phoneModel() },
+                    onValueChange = { onNameChange(it.trim().take(NAME_MAX)) },
+                    isInputValid = { it.trim().length <= NAME_MAX },
+                )
+            }
             // His ask of 16 Dec 2026: whether a room's songs count here (CountRoomPlaysKey, MusicService.StartInfo.roomOff).
             val (keepRooms, onKeepRoomsChange) = rememberPreference(CountRoomPlaysKey, true)
             SwitchPreference(

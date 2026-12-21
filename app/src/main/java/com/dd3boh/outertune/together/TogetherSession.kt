@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -98,7 +99,7 @@ class TogetherSession(
     /** This phone made the room, or was handed it and hosts it again after a restart: see [owner]. */
     owner: Boolean,
     val relays: List<String>,
-    val name: String,
+    name: String,
     /**
      * The key this phone signs as in the room. A new one for a new room; the one it had for a room that comes back, so
      * that a host that returns is the same owner to the guests (RoomMemory).
@@ -210,16 +211,44 @@ class TogetherSession(
     /**
      * Someone else in the room: [key] is their key for this session, the name their phone's. [dev]: their Here proved
      * it is InterTune's developer's phone (DevBadge), checked here against the developer key. [shows]: what plays there is
-     * on its person's Discord profile (TogetherMessage.Here.shows).
+     * on its person's Discord profile (TogetherMessage.Here.shows). [colour]: their room profile's (RoomColours), the one
+     * they said or their name's, with Unreleased.ROOM_PROFILE; null without it. [photo]: their room profile's photo, as this
+     * phone read it into a picture of its own (RoomPictures.picture); null for their colour and letter.
      */
     data class Member(
         val key: String, val name: String, val owner: Boolean, val leader: Boolean, val dev: Boolean = false, val shows: Boolean = false,
+        val colour: Int? = null, val photo: Bitmap? = null,
     ) {
         val id: String get() = key.take(8)
     }
 
     /** How many relays the room was asked to use; [Status.relaysConnected] says how many answer. */
     val relayCount: Int get() = relays.size
+
+    /**
+     * The name this phone shows in the room: its person's as the room started, and with Unreleased.ROOM_PROFILE as they change
+     * it, in the room's box or in Settings (RoomProfileStore). Cleaned as it goes out (RoomName).
+     */
+    var name: String = name
+        private set
+
+    /** This phone's colour in the room (RoomColours), said in its Here with Unreleased.ROOM_PROFILE; null before it is read, and without the flag. */
+    private var colour: Int? = null
+
+    /**
+     * This phone's photo in the room (Unreleased.ROOM_PROFILE): the JPEG made when it was chosen and checked again as it was
+     * read (RoomProfileStore.photoOf), the text it was kept as, to tell a change, and its mark in this room, said in the
+     * Here. Null for none.
+     */
+    private var photo: ByteArray? = null
+    private var photoKept: String? = null
+    private var photoMark: String? = null
+
+    /** When this phone's photo goes: once for each newcomer, at once when it changes, and to whoever asks (PhotoOut). */
+    private val photoOut = PhotoOut()
+
+    /** What the others show of themselves beyond their names: their colours and photos (RoomFaces, Unreleased.ROOM_PROFILE). */
+    private val faces = RoomFaces<Bitmap>()
 
     /**
      * Nothing that goes wrong in a room takes the app down (his word of 21 Nov 2026: "anything bad that happens in the
@@ -597,6 +626,30 @@ class TogetherSession(
         // 22 Nov 2026), in Settings > Listen together or the room's sheet, the same keys (RoomSettings): said in its Here
         // as the room opens, and at once as they change.
         if (owner) keepOwnSettings()
+        // This phone's room profile (Unreleased.ROOM_PROFILE): its name, colour and photo as kept, said in its Here, and at
+        // once as they change in the room's box or in Settings. A colour is picked the first time, so that there is one to
+        // say. The photo is said by its mark alone; it goes in a word of its own (sendPhotos).
+        if (Unreleased.ROOM_PROFILE) scope.launch {
+            RoomProfileStore.colour(service)
+            var first = true
+            RoomProfileStore.flow(service).collect { profile ->
+                val photoChanged = profile.photo != photoKept
+                if (profile.name == name && profile.colour == colour && !photoChanged && !first) return@collect
+                name = profile.name
+                colour = profile.colour
+                if (photoChanged) {
+                    photoKept = profile.photo
+                    val made = withContext(Dispatchers.Default) { RoomProfileStore.photoOf(profile.photo) }
+                    photo = made
+                    photoMark = made?.let { RoomPhoto.mark(code.tag, it) }
+                    // At the room's start it goes to those there as it hears them, each new to it (PhotoOut.newcomer).
+                    if (made == null) photoOut.nothing() else if (!first) photoOut.changed(System.currentTimeMillis())
+                }
+                first = false
+                sayHere()
+            }
+        }
+        if (Unreleased.ROOM_PROFILE) sendPhotos()
         scope.launch {
             while (isActive) {
                 // A room never outlives the service that holds it. One made on a service that has stopped has nothing
@@ -766,6 +819,8 @@ class TogetherSession(
             controls = true,
             locked = owner && roomLock.locked,
             shows = service.listenRequests?.mine?.value == true,
+            colour = colour,
+            photo = photoMark,
         )
     )
 
@@ -1137,6 +1192,16 @@ class TogetherSession(
             if (message.controls) controllers += from else controllers -= from
             // Whether what plays there is on its person's Discord profile, for the host's switch (RoomSettings.door).
             if (message.shows) showing += from else showing -= from
+            // Their room profile (Unreleased.ROOM_PROFILE): their colour, none from a build before profiles, which shows the
+            // name's, and the mark of their photo. Someone who reads photos (their Here has a colour, as every build with
+            // profiles says) gets this phone's: once as this phone joins, for all who were there (Arrivals), and once for
+            // each who comes after it, those who come together at once.
+            if (Unreleased.ROOM_PROFILE) {
+                faces.said(from, message.colour, message.photo, now)
+                if (newcomer && message.colour != null && photo != null) {
+                    if (arrivals.isNew(now, host = owner)) photoOut.newcomer(now) else photoOut.joined(now)
+                }
+            }
         }
         said.keys.retainAll(heard.keys)
         handOn.keep(heard.keys)
@@ -1285,6 +1350,11 @@ class TogetherSession(
             // Someone's emojis, for the moment (RoomReactions). Without the flag they are dropped, as a build before
             // reactions drops a word it does not know.
             is TogetherMessage.React -> if (Unreleased.ROOM_REACTIONS) reacted(message.emojis, from, now)
+            // Someone's photo (RoomPhoto): looked at a few times a minute from each phone at most, checked and read off the
+            // main thread. Without the flag it is dropped, as a build before profiles drops it.
+            is TogetherMessage.Photo -> if (Unreleased.ROOM_PROFILE && faces.mayLook(from, now)) takePhoto(from, message.jpeg)
+            // Someone without this phone's photo asks for it.
+            is TogetherMessage.PhotoAsk -> if (Unreleased.ROOM_PROFILE && message.to == me && photo != null) photoOut.asked(from, now)
             is TogetherMessage.Here, TogetherMessage.Bye -> Unit
         }
         // The room answered: a live word from whoever made it or whoever leads it. Only then is a guest that joined now
@@ -1354,9 +1424,15 @@ class TogetherSession(
     }
 
     private fun publish() {
+        faces.keep(heard.keys)
+        val profiles = Unreleased.ROOM_PROFILE
         val members = heard.keys.map { key ->
             val (name, saidOwner) = said[key] ?: ("" to false)
-            Member(key, name, owner = saidOwner || key == ownerKey, leader = key == leaderKey, dev = devs.proven(key), shows = key in showing)
+            Member(
+                key, name, owner = saidOwner || key == ownerKey, leader = key == leaderKey, dev = devs.proven(key), shows = key in showing,
+                colour = if (profiles) faces.colourOf(key, name) else null,
+                photo = if (profiles) faces.pictureOf(key) else null,
+            )
         }.sortedWith(compareByDescending<Member> { it.owner }.thenByDescending { it.leader })
         _status.value = _status.value.copy(
             others = heard.size,
@@ -1720,7 +1796,7 @@ class TogetherSession(
     private fun handOnWord(handing: RoomHandOn.Handing) = TogetherMessage.Here(
         name, owner = true, lead = handing.to, leadSince = handing.since,
         settings = _status.value.settings, arranges = true, dev = devProof, takesRoom = true, host = handing.to,
-        controls = true, locked = roomLock.locked,
+        controls = true, locked = roomLock.locked, colour = colour, photo = photoMark,
     )
 
     /** Says the word again while this phone hands the room on, and passes over a phone that does not take it: see [handTo]. */
@@ -1945,6 +2021,52 @@ class TogetherSession(
     val risingReactions: SharedFlow<RoomReactions.Rising> get() = reactions.rising
     val shownReactions: StateFlow<List<RoomReactions.Shown>> get() = reactions.shown
     private var reactionTicks: Job? = null
+
+    /**
+     * This phone's photo goes out when it is due (PhotoOut), to the few relays that carry the room best, or to every relay for
+     * a phone that asked for it; and the photos this phone hasn't got are asked for, one at a time (RoomFaces.toAsk). Only
+     * while a relay answers.
+     */
+    private fun sendPhotos() = scope.launch {
+        while (isActive) {
+            delay(PHOTO_LOOK_MS)
+            if (_status.value.relaysConnected == 0) continue
+            val now = System.currentTimeMillis()
+            val mine = photo
+            if (mine != null && photoOut.due(now)) {
+                send(TogetherMessage.Photo(mine), toFew = !photoOut.toEveryRelay)
+                photoOut.sent(now)
+                Log.i(TAG, "This phone's photo went to the room")
+            }
+            faces.toAsk(now).firstOrNull()?.let { key ->
+                faces.asked(key, now)
+                send(TogetherMessage.PhotoAsk(key))
+            }
+        }
+    }
+
+    /**
+     * A photo from [from] (RoomPhoto): checked, rebuilt and read into a picture of this phone's own, off the main thread, and
+     * shown in their circle. Refused, it is never asked for again, and they show their colour and letter: said in the log by
+     * the reason's name and the start of their key alone, never with anything of the photo.
+     */
+    private fun takePhoto(from: String, jpeg: ByteArray) {
+        scope.launch {
+            val (mark, checked, picture) = withContext(Dispatchers.Default) {
+                val checked = RoomPhoto.check(jpeg)
+                Triple(RoomPhoto.mark(code.tag, jpeg), checked, (checked as? RoomPhoto.Clean)?.let(RoomPictures::picture))
+            }
+            if (picture == null) {
+                faces.refused(from, mark)
+                Log.i(TAG, "A photo from ${from.take(8)} was not taken: ${(checked as? RoomPhoto.Refused)?.name ?: "UNREADABLE"}")
+                return@launch
+            }
+            // Gone meanwhile, or sent out.
+            if (from !in heard || from in sentOut) return@launch
+            faces.got(from, mark, picture)
+            publish()
+        }
+    }
 
     /** This phone's [emoji]: here at once, and to everyone in the room with the next word. */
     fun react(emoji: String) {
@@ -2876,6 +2998,9 @@ class TogetherSession(
 
         /** A seek asked of the one in control is made once the room's word is this near the place asked (movedInSong). */
         private const val ASKED_NEAR_MS = 3_000L
+
+        /** How often a room looks whether this phone's photo is due, and whether to ask for someone's (sendPhotos). */
+        private const val PHOTO_LOOK_MS = 1_000L
 
         /** Who controls the music is said this seldom at most after a move held (sayHeld). */
         private const val HELD_SAY_EVERY_MS = 5_000L

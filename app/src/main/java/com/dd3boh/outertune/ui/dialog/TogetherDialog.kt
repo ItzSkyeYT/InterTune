@@ -32,6 +32,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -141,6 +142,8 @@ import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.models.MediaMetadata
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.together.RoomCode
+import com.dd3boh.outertune.together.RoomColours
+import com.dd3boh.outertune.together.RoomName
 import com.dd3boh.outertune.together.RoomRole
 import com.dd3boh.outertune.together.controlFromOlder
 import com.dd3boh.outertune.together.TogetherSession
@@ -174,6 +177,8 @@ import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -1181,16 +1186,31 @@ private fun People(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val myName by produceState(phoneModel()) { value = togetherName(context) }
+    // With room profiles (Unreleased.ROOM_PROFILE) this phone's circle is in its colour, under its name as kept, and a tap on
+    // it opens the box it is set in (his pick of 20 Dec 2026: it did nothing before).
+    val mine = if (Unreleased.ROOM_PROFILE) rememberRoomProfile() else null
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) RoomProfileDialog(firstRoom = false, onDismiss = { editing = false }, onDone = { editing = false })
+    val shownName = mine?.name ?: myName
+    val myPhoto = rememberKeptPhoto(mine?.photo)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Person(stringResource(R.string.together_you), myName, initials(myName), owner = meOwner, leader = meLeading, you = true, dev = meDev)
+        Person(
+            stringResource(R.string.together_you), shownName, initials(shownName), owner = meOwner, leader = meLeading, you = true, dev = meDev,
+            colour = mine?.colour, photo = myPhoto,
+            onPress = if (Unreleased.ROOM_PROFILE) ({ editing = true }) else null,
+            pressLabel = stringResource(R.string.together_profile_title),
+        )
         members.forEach { member ->
             key(member.key) {
                 val shown = remember { MutableTransitionState(false).apply { targetState = true } }
                 var menu by remember { mutableStateOf(false) }
+                val face = member.photo
+                val photo = remember(face) { face?.asImageBitmap() }
                 AnimatedVisibility(shown, enter = fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.85f)) {
                     Box {
                         Person(
                             member.name.ifBlank { "?" }, null, initials(member.name), owner = member.owner, leader = member.leader, dev = member.dev,
+                            colour = member.colour, photo = photo,
                             onPress = if (meOwner) {
                                 {
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1240,14 +1260,20 @@ private fun Person(
     you: Boolean = false,
     /** InterTune's developer, proven (TogetherSession.Member.dev): his badge, and his name lit (TogetherDev). */
     dev: Boolean = false,
+    /** Their room profile's colour (RoomColours, Unreleased.ROOM_PROFILE): the circle's fill, the letters in its ink. Null: as before. */
+    colour: Int? = null,
+    /** Their room profile's photo, in the circle in place of the letters (RoomPhoto): theirs as this phone read it, or this phone's own. */
+    photo: ImageBitmap? = null,
     onPress: (() -> Unit)? = null,
+    /** What the tap opens, for TalkBack: their options, or for this phone's own circle its room profile. */
+    pressLabel: String? = null,
 ) {
     val ring = BottomSheetDefaults.ContainerColor
     // One stop for TalkBack per person, as their name, Host and the phone's name; the tap that opens the menu says so.
     val pressable = if (onPress != null) {
         Modifier
             .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClickLabel = stringResource(R.string.options), onClick = onPress, onLongClick = onPress)
+            .combinedClickable(onClickLabel = pressLabel ?: stringResource(R.string.options), onClick = onPress, onLongClick = onPress)
     } else Modifier.semantics(mergeDescendants = true) { }
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(76.dp).then(pressable)) {
         Box {
@@ -1258,12 +1284,23 @@ private fun Person(
                     // The ring: this is the phone everyone follows.
                     .then(if (leader) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(3.dp) else Modifier)
                     .clip(CircleShape)
-                    .background(if (you) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .background(
+                        when {
+                            colour != null -> Color(RoomColours.FILLS[colour])
+                            you -> MaterialTheme.colorScheme.primaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                    ),
             ) {
-                Text(
+                if (photo != null) Image(photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                else Text(
                     initials,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (you) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    color = when {
+                        colour != null -> Color(RoomColours.INKS[colour])
+                        you -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                     // Drawn only: TalkBack read them first, letter by letter, before the name they come from.
                     modifier = Modifier.clearAndSetSemantics { },
                 )
@@ -1353,9 +1390,16 @@ internal fun needsName(stored: String?): Boolean = stored.isNullOrBlank()
 /** The most a name can be, as in Settings > Listen together. */
 private const val NAME_LENGTH = 40
 
-/** Asked when someone starts or joins a room and has no name set: one field, Continue saves it and goes on. */
+/**
+ * Asked when someone starts or joins a room and has no name set: one field, Continue saves it and goes on. With room profiles
+ * (Unreleased.ROOM_PROFILE) it is the room profile's box, the name and a colour, which keeps both before it goes on.
+ */
 @Composable
 internal fun NameBeforeRoomDialog(onDismiss: () -> Unit, onContinue: (String) -> Unit) {
+    if (Unreleased.ROOM_PROFILE) {
+        RoomProfileDialog(firstRoom = true, onDismiss = onDismiss, onDone = onContinue)
+        return
+    }
     var name by rememberSaveable { mutableStateOf("") }
     val ready = name.isNotBlank()
     AlertDialog(
@@ -1388,9 +1432,9 @@ suspend fun togetherRelays(context: Context): List<String> =
         ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() }
         ?: TogetherSession.PUBLIC_RELAYS
 
-/** The name the others see: the one set in Settings > Listen together, else the phone's model. */
+/** The name the others see: the one set in Settings > Listen together, cleaned (RoomName), else the phone's model. */
 suspend fun togetherName(context: Context): String =
-    context.dataStore.data.first()[TogetherNameKey]?.trim()?.takeIf { it.isNotEmpty() }?.take(40) ?: phoneModel()
+    RoomName.clean(context.dataStore.data.first()[TogetherNameKey]).takeIf { it.isNotEmpty() } ?: phoneModel()
 
 /**
  * What a phone with no name set is called in a room: its model ("Pixel 5", "SM-S938B"), never its own name from

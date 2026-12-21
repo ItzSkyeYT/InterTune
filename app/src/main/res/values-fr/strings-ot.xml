@@ -2783,6 +2783,14 @@
     <string name="together_in_room">Dans un salon</string>
     <string name="together_react">Réagir</string>
     <string name="together_add_emoji">Ajouter un emoji</string>
+    <string name="together_profile_title">Votre profil de salon</string>
+    <string name="together_profile_setting">Profil de salon</string>
+    <string name="together_profile_colour">Couleur</string>
+    <string name="together_profile_colour_of">Couleur %1$d sur %2$d</string>
+    <string name="together_profile_choose_photo">Choisir une photo</string>
+    <string name="together_profile_remove_photo">Retirer</string>
+    <string name="together_profile_photo_note">Seules les personnes du salon le voient.</string>
+    <string name="together_profile_photo_failed">Cette photo ne peut pas être utilisée. Essayez-en une autre.</string>
     <string name="settings_together_description">Votre nom dans les salons, et à quel point les téléphones restent synchronisés</string>
     <string name="together_settings_you">Vous</string>
     <string name="together_settings_step">Rester synchronisé</string>

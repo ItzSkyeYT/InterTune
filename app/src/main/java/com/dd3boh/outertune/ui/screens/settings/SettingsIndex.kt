@@ -250,7 +250,8 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
 
     // Listen together, where rooms are offered
     SettingEntry("settings/together", R.string.together_everyone_controls, R.string.together_everyone_controls_explain, there = togetherAvailable),
-    SettingEntry("settings/together", R.string.together_name_setting, there = togetherAvailable),
+    SettingEntry("settings/together", R.string.together_name_setting, there = togetherAvailable && !Unreleased.ROOM_PROFILE),
+    SettingEntry("settings/together", R.string.together_profile_setting, there = togetherAvailable && Unreleased.ROOM_PROFILE),
     SettingEntry("settings/together", R.string.together_keep_in_history, R.string.together_keep_in_history_explain, there = togetherAvailable),
     SettingEntry("settings/together", R.string.together_tour_entry, there = togetherAvailable),
 

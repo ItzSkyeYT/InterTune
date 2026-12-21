@@ -8,6 +8,7 @@ package com.dd3boh.outertune.together
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
@@ -26,6 +27,8 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonArray
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okio.ByteString.Companion.decodeBase64
+import okio.ByteString.Companion.toByteString
 import kotlin.math.abs
 
 /**
@@ -95,6 +98,16 @@ sealed interface TogetherMessage {
          * (RoomSettings.door): the host's switch for it comes up then. A build before 14 Dec 2026 says nothing.
          */
         val shows: Boolean = false,
+        /**
+         * The colour of this phone's room profile, one of RoomColours' eight (Unreleased.ROOM_PROFILE): its circle and the pill
+         * under its emojis. A build before profiles says none and ignores it; none, or one not of the eight, is the name's.
+         */
+        val colour: Int? = null,
+        /**
+         * The mark of this phone's room profile photo in this room (RoomPhoto.mark), never the photo: the others ask for it
+         * when theirs is not this one (RoomFaces.toAsk). None for no photo, and from a build before profiles.
+         */
+        val photo: String? = null,
     ) : TogetherMessage
 
     /**
@@ -185,6 +198,17 @@ sealed interface TogetherMessage {
      */
     data class React(val emojis: List<String>) : TogetherMessage
 
+    /**
+     * This phone's room profile photo (Unreleased.ROOM_PROFILE): a JPEG made on this phone (RoomPictures.make), sent once as it
+     * joins, once for each newcomer and to whoever asks for it (PhotoOut), never in the Here, which says only its mark. Taken
+     * as hostile as it comes (RoomPhoto.check): a word says nothing of its size or kind, and if it did nothing would trust it.
+     * A build before profiles drops it unread, as a word it does not know.
+     */
+    class Photo(val jpeg: ByteArray) : TogetherMessage
+
+    /** A phone asks the one with key [to] for its photo, whose mark that phone's Here says and which never came (RoomFaces). */
+    data class PhotoAsk(val to: String) : TogetherMessage
+
     /** The owner sends the phone with key [to] out of the room. */
     data class Kick(val to: String) : TogetherMessage
 
@@ -231,9 +255,8 @@ sealed interface TogetherMessage {
          */
         private val SONG_ID = Regex("[A-Za-z0-9_-]{11}|LS[A-Za-z0-9]{8}")
 
-        /** The longest title, artist and name a word is read with; a name typed in the app has at most 40 letters too. */
+        /** The longest title and artist a word is read with. A name is cleaned and held to 40 letters, as the app types it (RoomName). */
         private const val TEXT_MAX = 300
-        private const val NAME_MAX = 40
         private const val REACT_MAX = 800
 
         /** Past the end of any song, and a little before its start, where a leader on Bluetooth can say it is. */
@@ -274,7 +297,9 @@ sealed interface TogetherMessage {
             is Ping -> buildJsonObject { put("t", "ping"); put("c", message.askedAtMs); put("to", message.to) }
             is Pong -> buildJsonObject { put("t", "pong"); put("c", message.askedAtMs); put("h", message.hostMs); put("to", message.to) }
             is Here -> buildJsonObject {
-                put("t", "here"); put("name", message.name); put("owner", message.owner)
+                put("t", "here"); put("name", RoomName.clean(message.name)); put("owner", message.owner)
+                RoomColours.valid(message.colour)?.let { put("colour", it) }
+                message.photo?.takeIf { RoomPhoto.isMark(it) }?.let { put("photo", it) }
                 message.dev?.let { put("dev", it) }
                 message.settings?.let { put("settings", it.toJson()) }
                 if (message.arranges) put("arranges", true)
@@ -288,7 +313,7 @@ sealed interface TogetherMessage {
             }
             is Suggest -> buildJsonObject {
                 put("t", "suggest"); put("song", message.songId); put("title", message.title); put("artist", message.artist)
-                put("thumb", thumbnailFor(message.thumbnail)); put("by", message.by)
+                put("thumb", thumbnailFor(message.thumbnail)); put("by", RoomName.clean(message.by))
                 if (message.atEnd) put("end", true)
                 if (message.batch.isNotBlank() && message.count > 1) {
                     put("batch", message.batch); put("i", message.index); put("n", message.count)
@@ -306,7 +331,7 @@ sealed interface TogetherMessage {
                 if (message.remove) put("remove", true)
             }
             is Propose -> buildJsonObject {
-                put("t", "propose"); put("pos", message.positionMs); put("by", message.by)
+                put("t", "propose"); put("pos", message.positionMs); put("by", RoomName.clean(message.by))
                 put("songs", songsJson(message.songs))
             }
             is NotNow -> buildJsonObject { put("t", "notnow"); put("to", message.to); put("song", message.songId) }
@@ -321,6 +346,8 @@ sealed interface TogetherMessage {
                 if (message.at > 0) put("at", message.at)
             }
             is React -> buildJsonObject { put("t", "react"); put("e", message.emojis.joinToString(" ")) }
+            is Photo -> buildJsonObject { put("t", "photo"); put("img", message.jpeg.toByteString().base64()) }
+            is PhotoAsk -> buildJsonObject { put("t", "photoask"); put("to", message.to) }
             is Kick -> buildJsonObject { put("t", "kick"); put("to", message.to) }
             is LockedOut -> buildJsonObject { put("t", "lockedout"); put("to", message.to) }
             is Move -> buildJsonObject {
@@ -385,7 +412,7 @@ sealed interface TogetherMessage {
             fun s(key: String) = o[key]!!.jsonPrimitive.content
             fun l(key: String) = o[key]!!.jsonPrimitive.long
             fun text(key: String) = s(key).take(TEXT_MAX)
-            fun name(key: String) = s(key).take(NAME_MAX)
+            fun name(key: String) = RoomName.clean(s(key).take(TEXT_MAX))
             // A word about a song whose id is none is left out whole: what is thrown here makes it null (decode).
             fun known(id: String) = id.also { require(SONG_ID.matches(it)) { "not a song's id" } }
             fun spot(key: String) = l(key).coerceIn(-BEFORE_START_MS, PAST_ANY_SONG_MS)
@@ -435,6 +462,8 @@ sealed interface TogetherMessage {
                 )
                 "react" -> s("e").take(REACT_MAX).split(' ').take(RoomReactions.WORD_MOST).mapNotNull(OneEmoji::of)
                     .takeIf { it.isNotEmpty() }?.let(::React)
+                "photo" -> photoOf(o["img"])
+                "photoask" -> PhotoAsk(s("to"))
                 "kick" -> Kick(s("to"))
                 "lockedout" -> LockedOut(s("to"))
                 "move" -> Move(s("to"), s("code"), locked = o["locked"]?.jsonPrimitive?.content == "true")
@@ -450,7 +479,20 @@ sealed interface TogetherMessage {
                 controls = o["controls"]?.jsonPrimitive?.content == "true",
                 locked = o["locked"]?.jsonPrimitive?.content == "true",
                 shows = o["shows"]?.jsonPrimitive?.content == "true",
+                // The room profile's colour (Unreleased.ROOM_PROFILE): a whole number of the eight, else none.
+                colour = RoomColours.valid((o["colour"] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull),
+                photo = (o["photo"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { RoomPhoto.isMark(it) },
             ) else message
+        }
+
+        /**
+         * A photo word's photo: base64 text no longer than a photo can be, decoded, and no more. What its bytes are is
+         * RoomPhoto.check's to say, off the main thread, before anything decodes them.
+         */
+        private fun photoOf(img: JsonElement?): Photo? {
+            val text = (img as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+            if (text.isEmpty() || text.length > RoomPhoto.MOST_TEXT) return null
+            return text.decodeBase64()?.toByteArray()?.takeIf { it.isNotEmpty() }?.let(::Photo)
         }
     }
 }
