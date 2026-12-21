@@ -85,6 +85,9 @@ class EndedQueuePressTest {
         val saved = source("MusicService.kt").substringAfter("fun playSavedQueue(what: String) {").substringBefore("\n    }\n")
         val first = saved.indexOf("queueBoard.startOverIfEnded()")
         assertTrue(saved, first >= 0 && first < saved.indexOf("queueBoard.setCurrQueue(shouldResume = true)"))
+        // And Start playing when the app opens, which played the last moment of a queue that had ended and stopped.
+        val opens = source("MusicService.kt").substringAfter("private suspend fun resumeOnLaunchIfAsked() {").substringBefore("\n    }\n")
+        assertTrue(opens, opens.indexOf("queueBoard.startOverIfEnded()") in 0 until opens.indexOf("queueBoard.setCurrQueue(shouldResume = true)"))
         // The board moves the queue to its first song by the same rule, and keeps it when it had not ended.
         val board = source("QueueBoard.kt").substringAfter("fun startOverIfEnded(): Boolean {").substringBefore("\n    }\n")
         assertTrue(board, "ResumePoint.playFrom(at, songs.size, q.lastSongPos, songs.getOrNull(at)?.duration ?: 0)" in board)

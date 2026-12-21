@@ -3792,6 +3792,8 @@ class MusicService : MediaLibraryService(),
             // seconds passed and the player was still empty, because normally it is the UI that
             // asks for the queue when somebody presses play. Load it here instead.
             if (activePlayer.mediaItemCount == 0) {
+                // From its first song when it had played to its end, as every Play starts it (playSavedQueue).
+                queueBoard.startOverIfEnded()
                 val loaded = queueBoard.setCurrQueue(shouldResume = true)
                 if (loaded == null || activePlayer.mediaItemCount == 0) {
                     Log.i(TAG, "Resume on launch asked for, but there is no queue to restore")
