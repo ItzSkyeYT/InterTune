@@ -20,6 +20,21 @@ fun Cache.holdsWhole(key: String): Boolean {
 }
 
 /**
+ * Whether something of [key] is known to be missing: all of it, its start, a piece between two others, or its end where
+ * the length is known. What a finished download can be all the same (#496): one taken up partway with another stream
+ * ended without its start, and before 0.11 Clear all downloads took the bytes and left the downloads finished. Pieces
+ * that follow each other from the start with no length recorded are not called missing: nothing proves it.
+ */
+fun Cache.missesPart(key: String): Boolean {
+    var held = 0L
+    for (span in getCachedSpans(key)) {
+        if (span.position > held) return true
+        held = maxOf(held, span.position + span.length)
+    }
+    return held == 0L || held < ContentMetadata.getContentLength(getContentMetadata(key))
+}
+
+/**
  * Whether the cache holds the start of [key] but not all of it.
  *
  * Such a copy is only safe to carry on from with the very stream it came from. The cache knows a

@@ -21,6 +21,7 @@ import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.DefaultDownloadIndex
+import androidx.media3.exoplayer.offline.DefaultDownloaderFactory
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
@@ -244,6 +245,12 @@ class DownloadUtil @Inject constructor(
     ) { dataSpec ->
         val mediaId = dataSpec.key ?: error("No media id")
         val length = if (dataSpec.length >= 0) dataSpec.length else 1
+        // Nothing is read past a start that is gone. After a failure media3 opens once more, at once and at the same
+        // place, so a part dropped below was followed by the rest of the new stream, and the download ended without its
+        // start (#496). This try ends here; the next one starts the song again (FreshDownloader).
+        if (dataSpec.position > 0L && !downloadCache.isCached(mediaId, 0L, dataSpec.position)) {
+            throw DownloadStartsAgain("the start of this song is not on the phone any more")
+        }
         // What this download asks for (Unreleased.DOWNLOAD_QUALITY): the Download quality, or Audio
         // quality for Same as playback, and what the player plays. Read once, so that the cached copy
         // is judged by it, the stream is picked by it and the copy is recorded at it, even if a
@@ -358,14 +365,15 @@ class DownloadUtil @Inject constructor(
         // The same for a part of another quality: Auto takes one stream on Wi-Fi and another on mobile data,
         // and Audio quality or Download quality may change between a start and its resume. Judged by the length
         // the download's own cache recorded as it began; the format row is the player's as much as the download's.
-        if (dataSpec.position > 0L) {
+        // And for a start fetched for a later part that is kept, a download that had ended without its start (#496).
+        if (dataSpec.position > 0L || downloadCache.getCachedSpans(mediaId).isNotEmpty()) {
             val part = runCatching { database.readOrNull { formatRow(mediaId) } }.getOrNull()
             val another = partIsAnotherStream(recordedLength(downloadCache, mediaId), format.contentLengthOrZero())
             if (another || anotherUpload(part?.itag, part?.contentLength, format.itag, format.contentLengthOrZero())) {
                 runCatching { downloadCache.removeResource(mediaId) }
                     .onFailure { Log.w(TAG, "Could not drop the part of $mediaId that is another stream's", it) }
                 Log.i(TAG, "The part of $mediaId already downloaded is another stream's (${if (another) "its length" else "another upload"}): starting again")
-                throw IOException("the part of this song already downloaded is another stream's")
+                throw DownloadStartsAgain("the part of this song already downloaded is another stream's")
             }
         }
         // A whole copy of the song itself is not given up for a stand-in's stream.
@@ -421,7 +429,17 @@ class DownloadUtil @Inject constructor(
     /** The run of downloads the notification counts through, from its first song to its last. */
     internal val downloadRun = DownloadRun()
     val downloadManager: DownloadManager =
-        DownloadManager(context, databaseProvider, downloadCache, dataSourceFactory, Executor(Runnable::run)).apply {
+        DownloadManager(
+            context,
+            DefaultDownloadIndex(databaseProvider),
+            // As media3 makes them itself, but a fresh one for each try: see FreshDownloader.
+            FreshDownloader.Factory(
+                DefaultDownloaderFactory(
+                    CacheDataSource.Factory().setCache(downloadCache).setUpstreamDataSourceFactory(dataSourceFactory),
+                    Executor(Runnable::run),
+                )
+            ),
+        ).apply {
             maxParallelDownloads = 3
             // Download on Wi-Fi only as it is set, and always while Battery use is on Saver.
             requirements = downloadRequirements(wifiOnlyNow())
@@ -1403,6 +1421,13 @@ class DownloadUtil @Inject constructor(
                     removedCount++
                     owedMoves.settled(listOf(s.key))
                     Log.i(TAG, "The download of ${s.key} was removed: it does not go into the folder")
+                    return@forEach
+                }
+                // One with a part missing (#496) is not written into the folder: its pieces one after another make a file
+                // nothing can read, and the copy in the app would go for it.
+                if (downloadCache.missesPart(s.key)) {
+                    owedMoves.settled(listOf(s.key))
+                    Log.w(TAG, "The download of ${s.key} has a part missing: it does not go into the folder")
                     return@forEach
                 }
                 // Copied from the cache's files as the new file is written: read whole into memory

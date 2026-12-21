@@ -38,9 +38,10 @@ class DownloadResumeStreamTest {
     @Test
     fun `the resume is judged by the download cache's own length, and a later range is read from the player's copy only when it is the same stream`() {
         val util = File("src/main/java/com/dd3boh/outertune/playback/DownloadUtil.kt").readText()
-        val partway = util.substringAfter("if (dataSpec.position > 0L) {").substringBefore("throw IOException(")
+        // Partway, or from the start with a later part kept: a download that had ended without its start (#496).
+        val partway = util.substringAfter("if (dataSpec.position > 0L || downloadCache.getCachedSpans(mediaId).isNotEmpty()) {").substringBefore("throw DownloadStartsAgain(")
         assertTrue("partIsAnotherStream(recordedLength(downloadCache, mediaId), format.contentLengthOrZero())" in partway)
-        assertTrue("the part goes, so the next try starts at 0", "downloadCache.removeResource(mediaId)" in partway)
+        assertTrue("the part goes, and the next try starts at 0 (DownloadMissingStartTest)", "downloadCache.removeResource(mediaId)" in partway)
         assertTrue("a stand-in's upload is still caught", "anotherUpload(" in partway)
         assertTrue(
             "the player's copy is read through for a later range only when it is the same stream",
