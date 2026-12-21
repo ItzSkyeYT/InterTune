@@ -55,6 +55,7 @@ import com.dd3boh.outertune.ui.utils.Animations
 import com.dd3boh.outertune.ui.utils.ScreenshotHold
 import com.dd3boh.outertune.utils.coilCoroutine
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
@@ -228,6 +229,8 @@ private fun LivingPicture(
                         // is stepped and nothing drawn: see RedrawPace.
                         if (motion.frame(now, redraws, playing, heard)) frame = now
                     }
+                    // Asleep until the next redraw is nearly due: the screen's other frames wake nothing.
+                    delay(redraws.restMillis(frameAt))
                 }
                 // At rest, or never moved at all: drawn once more, for the colours that arrived
                 // while nothing was drawn.

@@ -1177,9 +1177,25 @@ class RedrawPace {
         return true
     }
 
+    /**
+     * How long, in milliseconds, a loop that has just had the screen's frame at [nanos] can sleep before it asks for
+     * another: the frames before the next redraw is due are the screen's own, and nothing is done on them. A 120 Hz
+     * screen woke the loop 120 times a second for 30 redraws (21 Dec 2026). It wakes [LEAD_MILLIS] before the redraw
+     * is due, so that the first frame it could be drawn on is still the one it gets: the redraws stay on the same
+     * frames, at the same moments of the music, as when it woke for each one.
+     */
+    fun restMillis(nanos: Long): Long =
+        if (shown == 0L) 0L else ((shown + APART_NANOS - nanos) / 1_000_000L - LEAD_MILLIS).coerceAtLeast(0L)
+
     companion object {
         /** The most the picture is redrawn, in a second. */
         const val MOST_A_SECOND = 30
+
+        /**
+         * How early the loop is awake before a redraw is due: enough for a late wake-up of a few milliseconds, and less
+         * than the frame of a 144 Hz screen, so that at any refresh rate it asks once, or twice at the most, per redraw.
+         */
+        const val LEAD_MILLIS = 6L
 
         /**
          * Two redraws are at least this far apart, in nanoseconds: a thirtieth of a second less

@@ -1398,6 +1398,49 @@ class LivingFieldTest {
         }
     }
 
+    /**
+     * The picture's own loop on a screen of [hz]: it asks for a frame, gets the first one after it asked, and sleeps
+     * [RedrawPace.restMillis] before it asks again, waking up to [late] ms after that. Which frames it is redrawn on, and
+     * how many it asked for.
+     */
+    private fun slept(frames: LongArray, late: (Int) -> Long, pace: RedrawPace = RedrawPace()): Pair<List<Int>, Int> {
+        val drawn = ArrayList<Int>()
+        var asks = 0
+        var awake = frames[0]
+        while (true) {
+            val n = frames.indexOfFirst { it >= awake }
+            if (n < 0) return drawn to asks
+            asks++
+            if (pace.due(frames[n])) drawn += n
+            // The frame's own work takes a millisecond; asked again at once, the next frame is the one after it.
+            awake = frames[n] + 1_000_000L + (pace.restMillis(frames[n]) + late(asks)) * 1_000_000L
+        }
+    }
+
+    @Test
+    fun `asleep between its redraws it is redrawn on the very same frames, and asks for few others`() {
+        val screens = (24..240).map { it.toDouble() } + listOf(59.94, 60.3, 89.91, 119.88, 143.86)
+        for (hz in screens) for (late in listOf<(Int) -> Long>({ 0L }, { (it % 5).toLong() })) {
+            val times = frames(hz, 3.0)
+            val (drawn, asks) = slept(times, late)
+            assertEquals("$hz Hz", drawnOf(times), drawn)
+            assertTrue("$hz Hz: $asks frames asked for, for ${drawn.size} redraws", asks <= 2 * drawn.size)
+        }
+        for (hz in listOf(60.0, 90.0, 120.0)) {
+            val (drawn, asks) = slept(frames(hz, 3.0), { 1L })
+            assertEquals("$hz Hz: one ask a redraw, where it was one for each frame of the screen", drawn.size, asks)
+        }
+    }
+
+    @Test
+    fun `the player's picture and the Recap's sleep between their redraws`() {
+        val living = java.io.File("src/main/java/com/dd3boh/outertune/ui/player/LivingBackground.kt").readText()
+        val loop = living.substringAfter("while (playing || !motion.atRest()) {").substringBefore("// At rest, or never moved at all")
+        assertTrue(loop, "delay(redraws.restMillis(frameAt))" in loop.substringAfter("withFrameNanos { now ->"))
+        val recap = java.io.File("src/main/java/com/dd3boh/outertune/ui/screens/recap/RecapYearBlur.kt").readText()
+        assertTrue("delay(pace.restMillis(at))" in recap.substringAfter("withFrameNanos { now ->"))
+    }
+
     @Test
     fun `a frame that comes a hair early or late is still the frame`() {
         // a 90 Hz screen whose frames come up to 0.6 ms off their time, now early, now late

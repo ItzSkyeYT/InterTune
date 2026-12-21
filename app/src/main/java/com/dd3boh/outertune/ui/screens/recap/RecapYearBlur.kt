@@ -42,6 +42,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /**
  * The year card's page on a Living blur of the year's top three covers (his pick of 22 Nov 2026,
@@ -268,7 +269,13 @@ internal fun YearBlurPaper(stage: RecapStage, moving: Boolean) {
                 return@LaunchedEffect
             }
             while (true) {
-                withFrameNanos { now -> if (motion.frame(now, pace, playing = true)) frame = now }
+                var at = 0L
+                withFrameNanos { now ->
+                    at = now
+                    if (motion.frame(now, pace, playing = true)) frame = now
+                }
+                // Asleep until the next redraw is nearly due, as Living blur's own loop.
+                delay(pace.restMillis(at))
             }
         }
         Box(
