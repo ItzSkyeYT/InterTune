@@ -230,6 +230,9 @@ fun ProblemReportDialog(
     val text = remember(choice, playerError) {
         choice?.report()?.let { if (withPlayer) ProblemLog.withPlayerError(it, playerError!!.lines, playerError.full) else it }
     }
+    // What the issue is called: the player's error, or the log's fault. Shown above the report. With neither of them it is
+    // the first line of what they typed.
+    val title = remember(choice, playerError) { (if (withPlayer) playerError?.title else null) ?: ReportRelay.title(found) }
 
     // Send to InterTune (Unreleased.REPORT_RELAY): the report goes to intertune.app, which files the issue
     // and gives back its link (ReportRelay). A fork keeps Copy only (FORKS.md).
@@ -343,6 +346,7 @@ fun ProblemReportDialog(
                 }
                 if (text != null && (found?.lines?.isNotEmpty() == true || choice?.hasExtras == true || withPlayer)) {
                     Spacer(Modifier.height(12.dp))
+                    if (relay && !withGitHub && title != null) Text(title, style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = text,
                         style = MaterialTheme.typography.bodySmall,
@@ -366,7 +370,7 @@ fun ProblemReportDialog(
                             build = choice?.build ?: ProblemLog.build(),
                             device = ProblemLog.device(),
                             report = text.orEmpty(),
-                            title = (if (withPlayer) playerError?.title else null) ?: ReportRelay.title(found) ?: words.what.lineSequence().firstOrNull()?.trim(),
+                            title = title ?: words.what.lineSequence().firstOrNull()?.trim(),
                             contact = words.contact,
                             what = words.what,
                         )

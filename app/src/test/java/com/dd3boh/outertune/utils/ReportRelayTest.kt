@@ -130,6 +130,59 @@ class ReportRelayTest {
         assertNull(ReportRelay.title(null))
     }
 
+    /** The title a fault of [tag] saying [message] gives its issue. */
+    private fun titled(message: String, tag: String = "ExoPlayerImplInternal") =
+        ReportRelay.title(ProblemLog.Excerpt(listOf(ProblemLog.Line("19:48:40.000", 'E', tag, message)), 0))!!
+
+    @Test
+    fun `the title says no more than the report's own lines do`() {
+        val folder = "content://com.android.externalstorage.documents/tree/"
+        val said = mapOf(
+            "failed to connect to music.youtube.com/203.0.113.57 (port 443) from /192.0.2.44 (port 51234)" to
+                "failed to connect to music.youtube.com/IPv4 from /IPv4",
+            "Failed to connect to music.youtube.com/[2001:db8::57]:443" to "Failed to connect to music.youtube.com/IPv6",
+            "Unable to resolve host \"rr4---sn-2oaig5-5n.googlevideo.com\"" to "Unable to resolve host \"a stream host\"",
+            "/storage/emulated/0/Music/Jane Doe/song.mp3: open failed: ENOENT" to "…/song.mp3: open failed: ENOENT",
+            "Could not save into ${folder}primary%3AJane%20Doe" to "Could not save into $folder…",
+            "Header value 'SID=one; SAPISID=two' contains illegal character" to "Header value '…' contains illegal character",
+            "cookie: SID=one; SAPISID=two" to "cookie: SID=…; SAPISID=…",
+            "Authorization: SAPISIDHASH 1791931449_0123456789abcdef" to "Authorization: SAPISIDHASH …",
+            "https://ws.audioscrobbler.com/2.0/?sk=0123456789abcdef&format=json" to "https://ws.audioscrobbler.com/2.0/?sk=…&format=json",
+            "no answer for jane.doe@example.com" to "no answer for an email address",
+            "Living room (Jane) hung up" to "a receiver hung up",
+        )
+        try {
+            ProblemLog.leaveOut(listOf("Living room (Jane)"))
+            for ((message, clean) in said) assertEquals("ExoPlayerImplInternal: $clean", titled(message))
+            // Who wrote the line is cleaned with it, and is no more in the title than in the report.
+            assertEquals("a receiver: hung up", titled("hung up", tag = "Living room (Jane)"))
+            for (message in said.keys) {
+                val excerpt = ProblemLog.Excerpt(listOf(ProblemLog.Line("19:48:40.000", 'E', "ExoPlayerImplInternal", message)), 0)
+                val report = ProblemLog.report(excerpt, build = "b", device = "d", installedFrom = "F-Droid")
+                assertTrue(report, ReportRelay.title(excerpt)!! in report)
+            }
+        } finally {
+            ProblemLog.leaveOut(emptyList())
+        }
+    }
+
+    @Test
+    fun `a long title is cut once it is clean, never through an address`() {
+        // The address would lie across the cut: its first half is not one any more.
+        val message = "w".repeat(120 - "Tag: ".length - 8) + " 192.0.2.44 and more"
+        val title = titled(message, tag = "Tag")
+        assertEquals("Tag: " + "w".repeat(107) + " IPv4 an", title)
+        assertEquals(120, title.length)
+    }
+
+    @Test
+    fun `the page shows the title above the report, the one that is sent`() {
+        val page = File("src/main/java/com/dd3boh/outertune/ui/component/ProblemReportDialog.kt").readText()
+        val shown = page.indexOf("if (relay && !withGitHub && title != null) Text(title, ")
+        assertTrue("shown at $shown", shown in 0 until page.indexOf("text = text,"))
+        assertTrue("title = title ?: words.what.lineSequence().firstOrNull()?.trim()," in page.substringAfter("ReportRelay.send("))
+    }
+
     @Test
     fun `only InterTune's own builds send, and only with the flag`() {
         val relay = File("src/main/java/com/dd3boh/outertune/utils/ReportRelay.kt").readText()

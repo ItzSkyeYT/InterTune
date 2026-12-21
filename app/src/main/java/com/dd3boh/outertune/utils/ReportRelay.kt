@@ -153,9 +153,13 @@ object ReportRelay {
         else -> Reason.OTHER
     }
 
-    /** The fault the page found, as an issue's title: its own words, without the time and the tag. */
+    /**
+     * The fault the page found, as an issue's title: who wrote it and its own words, without the time. Cleaned as the
+     * report's lines are ([ProblemLog.scrub]) and cut after that: half an address no longer reads as one.
+     */
     fun title(excerpt: ProblemLog.Excerpt?): String? =
-        excerpt?.faultAt?.let { excerpt.lines.getOrNull(it) }?.let { "${it.tag.trim()}: ${it.message.trim()}" }?.take(MOST_TITLE)
+        excerpt?.faultAt?.let { excerpt.lines.getOrNull(it) }
+            ?.let { ProblemLog.scrub("${it.tag.trim()}: ${it.message.trim()}") }?.take(MOST_TITLE)
 
     /**
      * Sends the report to the relays the address book names (AddressBook's report), in order: the next is tried only
