@@ -249,7 +249,7 @@ class MediaLibrarySessionCallback @Inject constructor(
     private suspend fun resumptionItems(): MediaItemsWithStartPosition? {
         val (q, items) = withContext(Dispatchers.IO) {
             val q = database.getResumptionQueue(context.dataStore[PlayingQueueKey]) ?: return@withContext null
-            Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, queue name = ${q.title}, " +
+            Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, " +
                     "queuePosShuffled = ${q.getQueuePosShuffled()}, lastSongPos = ${q.lastSongPos},")
             val songs = q.getCurrentQueueShuffled()
             val at = q.getQueuePosShuffled()
@@ -762,7 +762,7 @@ class MediaLibrarySessionCallback @Inject constructor(
         query: String,
         params: MediaLibraryService.LibraryParams?
     ): ListenableFuture<LibraryResult<Void>> {
-        Log.d(TAG, "MediaLibrarySessionCallback.onSearch: $query")
+        Log.d(TAG, "MediaLibrarySessionCallback.onSearch: ${query.length} letters")
         session.notifySearchResultChanged(browser, query, 1, params)
         return Futures.immediateFuture(LibraryResult.ofVoid())
     }
@@ -775,7 +775,7 @@ class MediaLibrarySessionCallback @Inject constructor(
         pageSize: Int,
         params: MediaLibraryService.LibraryParams?
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-        Log.d(TAG, "MediaLibrarySessionCallback.onGetSearchResult: $query, page $page of $pageSize")
+        Log.d(TAG, "MediaLibrarySessionCallback.onGetSearchResult: ${query.length} letters, page $page of $pageSize")
         return scope.future {
             if (query.isEmpty()) {
                 return@future LibraryResult.ofItemList(emptyList(), params)

@@ -3783,7 +3783,7 @@ class MusicService : MediaLibraryService(),
                     Log.i(TAG, "Resume on launch asked for, but there is no queue to restore")
                     return@withContext
                 }
-                Log.i(TAG, "Restored '${loaded.title}' for resume on launch")
+                Log.i(TAG, "Restored queue ${loaded.id} for resume on launch")
             }
 
             // prepare() before play(). setMediaItems leaves ExoPlayer in IDLE and play() only

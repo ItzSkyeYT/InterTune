@@ -1286,12 +1286,12 @@ class RecognitionEngine @Inject constructor(
                     synchronized(written) { written += song.id to playlist.id }
                     true
                 }
-            }.onFailure { Log.w(TAG, "Could not add '${song.title}' to ${playlist.name}", it) }
+            }.onFailure { Log.w(TAG, "Could not add ${song.id} to the playlist followed", it) }
                 .getOrDefault(false)
             if (added && !playlist.isLocal) {
                 playlist.browseId?.let { browseId ->
                     YouTube.addToPlaylist(browseId, song.id)
-                        .onFailure { Log.w(TAG, "Could not push '${song.title}' to ${playlist.name}", ErrorText.forLog(it)) }
+                        .onFailure { Log.w(TAG, "Could not push ${song.id} to the playlist on YouTube Music", ErrorText.forLog(it)) }
                 }
             }
         }
@@ -1332,7 +1332,7 @@ class RecognitionEngine @Inject constructor(
                     synchronized(written) { written += song.id to target.id }
                 }
                 true
-            }.onFailure { Log.w(TAG, "Could not add '${song.title}' to ${target.playlist.name}", it) }
+            }.onFailure { Log.w(TAG, "Could not add ${song.id} to the playlist listened for", it) }
                 .getOrDefault(false)
             if (added) {
                 target.playlist.browseId?.let { runCatching { YouTube.addToPlaylist(it, song.id) } }

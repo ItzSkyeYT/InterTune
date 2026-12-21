@@ -343,6 +343,66 @@ class ProblemLogTest {
         assertEquals("W/LocalMediaScanner: 3/4 read", ProblemLog.scrub("W/LocalMediaScanner: 3/4 read"))
     }
     /**
+     * A TV or a speaker is named by whoever owns it: that name stays out of the log's lines, the trace under them and the
+     * player's error.
+     */
+    @Test
+    fun `a report never names the receivers this phone knows`() {
+        try {
+            ProblemLog.leaveOut(listOf("Jane's bedroom", "Living room (Jane)", "TV", " "))
+            assertEquals(
+                "12-21 21:00:00.000 W/CastSession: Could not connect to a receiver",
+                ProblemLog.scrub("12-21 21:00:00.000 W/CastSession: Could not connect to Jane's bedroom"),
+            )
+            assertEquals("CastLinkException: a receiver hung up", ProblemLog.scrub("CastLinkException: Living room (Jane) hung up"))
+            val with = ProblemLog.withPlayerError(
+                "InterTune 0.14 (108, core release)\nPhone\n\n12-21 21:00:00.000 I/MusicService: a line",
+                listOf("Player error: Jane's bedroom could not play it (1001): "),
+                "PlaybackException: Jane's bedroom could not play it",
+            )
+            assertFalse(with, "Jane" in with)
+            assertTrue(with, "Player error: a receiver could not play it (1001)" in with)
+            // A name is one only as a whole, and one of two letters stands for nobody: it would be taken out of other words.
+            ProblemLog.leaveOut(listOf("Music", "TV"))
+            assertEquals("W/MusicService: a TV", ProblemLog.scrub("W/MusicService: a TV"))
+        } finally {
+            ProblemLog.leaveOut(emptyList())
+        }
+        assertEquals("Jane's bedroom", ProblemLog.scrub("Jane's bedroom"))
+        // The page gives them before anything is read, the receivers seen and cast to alike.
+        val page = java.io.File("src/main/java/com/dd3boh/outertune/ui/component/ProblemReportDialog.kt").readText()
+        val given = page.indexOf("ProblemLog.leaveOut(RecentReceivers.decode(prefs[CastRecentKey].orEmpty()).map { it.name })")
+        assertTrue("given at $given", given in 0 until page.indexOf("choice?.report()"))
+    }
+
+    /** The lines a report keeps say which queue by its number, and a search by its length. */
+    @Test
+    fun `no line a report keeps names a queue or says what was searched`() {
+        val named = Regex("""\.title\b|\${'$'}title\b|\${'$'}query\b|\${'$'}\{query\}""")
+        for (part in listOf("MusicService", "QueueBoard", "MediaLibrarySessionCallback", "PlayerConnection", "DownloadUtil")) {
+            assertTrue(part, part in ProblemLog.TELLING)
+            val source = java.io.File("src/main/java/com/dd3boh/outertune/playback/$part.kt").readText()
+            val calls = logCalls(source)
+            assertTrue("no line of $part was read", calls.isNotEmpty())
+            // Lines behind QUEUE_DEBUG are written in no build that leaves this PC.
+            val saying = calls.filter { named.containsMatchIn(source.substring(it)) }
+                .filterNot { source.substring(0, it.first).trimEnd().endsWith("if (QUEUE_DEBUG)") }
+            assertEquals(part, emptyList<String>(), saying.map { source.substring(it) })
+        }
+        assertFalse("QUEUE_DEBUG is on", com.dd3boh.outertune.constants.QUEUE_DEBUG)
+    }
+
+    /** Every call to Log in [source], up to the parenthesis that closes it. Those in a message come in pairs. */
+    private fun logCalls(source: String): List<IntRange> = Regex("""\bLog\.[vdiwe]\(""").findAll(source).map { call ->
+        var depth = 0
+        val end = (call.range.last until source.length).first { at ->
+            if (source[at] == '(') depth++ else if (source[at] == ')') depth--
+            depth == 0
+        }
+        call.range.first..end
+    }.toList()
+
+    /**
      * 7 Nov 2026: Report a problem opened from the player's error screen carries the player's error, the
      * client the song came from and what each client answered, in the heading every cut keeps, and the
      * error in full at the end.

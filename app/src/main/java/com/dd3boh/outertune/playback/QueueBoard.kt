@@ -526,7 +526,7 @@ class QueueBoard(
                 player.database.deleteQueue(match.id)
             }
         } else {
-            Log.w(TAG, "Cannot find queue to delete: ${item.title}")
+            Log.w(TAG, "Cannot find queue to delete: ${item.id}")
         }
 
         return masterQueues.size
@@ -785,7 +785,7 @@ class QueueBoard(
         val at = q.getQueuePosShuffled()
         val start = ResumePoint.playFrom(at, songs.size, q.lastSongPos, songs.getOrNull(at)?.duration ?: 0)
         if (start == at to q.lastSongPos) return false
-        Log.i(TAG, "Queue ${q.title} had played to its end: Play starts it again from its first song")
+        Log.i(TAG, "Queue ${q.id} had played to its end: Play starts it again from its first song")
         q.setCurrentQueuePos(start.first)
         q.lastSongPos = start.second
         return true
@@ -818,7 +818,7 @@ class QueueBoard(
     fun setCurrQueue(item: MultiQueueObject?, shouldResume: Boolean = true, origin: PlayOrigin? = null): Int? {
         Log.d(
             TAG,
-            "Loading queue ${item?.title ?: "null"} into player. Shuffle state = ${item?.shuffled}"
+            "Loading queue ${item?.id} into player. Shuffle state = ${item?.shuffled}"
         )
 
         if (item == null || item.queue.isEmpty()) {

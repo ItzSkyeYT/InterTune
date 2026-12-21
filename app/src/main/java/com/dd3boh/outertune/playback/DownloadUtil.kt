@@ -1909,7 +1909,7 @@ class DownloadUtil @Inject constructor(
 
         database.transaction {
             missingFiles.forEach {
-                Log.v(TAG, "Shedding: [${it.id}] ${it.song.title}")
+                Log.v(TAG, "Shedding: [${it.id}]")
                 removeDownloadSong(it.song.id)
             }
         }

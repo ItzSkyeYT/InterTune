@@ -74,6 +74,8 @@ import androidx.core.net.toUri
 import com.dd3boh.outertune.utils.BuiltInKeys
 import com.dd3boh.outertune.BuildConfig
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.cast.RecentReceivers
+import com.dd3boh.outertune.constants.CastRecentKey
 import com.dd3boh.outertune.constants.Links
 import com.dd3boh.outertune.constants.ReportWayKey
 import com.dd3boh.outertune.constants.Unreleased
@@ -193,6 +195,7 @@ fun ProblemReportDialog(
             // The settings that bear on the problem and the steps before it: this run's steps only, an earlier run's are gone.
             val plus = Unreleased.REPORT_PLUS
             val prefs = context.dataStore.current
+            ProblemLog.leaveOut(RecentReceivers.decode(prefs[CastRecentKey].orEmpty()).map { it.name })
             val at = System.currentTimeMillis()
             val facts = { area: ReportSettings.Area -> reportFacts(context, area) }
             val excerptNow = ProblemLog.excerpt(lines)

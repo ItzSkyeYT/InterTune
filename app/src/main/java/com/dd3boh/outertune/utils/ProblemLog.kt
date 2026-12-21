@@ -186,16 +186,31 @@ object ProblemLog {
     /** A file or folder picked through Android's own picker: its path is inside the address. */
     private val PICKED = Regex("""(content://[^\s"'/]+/(?:tree|document)/)[^\s"']+""")
 
+    /** The names given to [leaveOut], as whole words. */
+    @Volatile
+    private var receivers: Regex? = null
+
+    /**
+     * The TVs and speakers this phone knows, by the [names] their owners gave them ("Jane's bedroom"): given before a
+     * report is made, and [scrub] leaves them out. One of two letters, a "TV", says nothing of anybody.
+     */
+    fun leaveOut(names: Collection<String>) {
+        val telling = names.map { it.trim() }.filter { it.length > 2 }.distinct().sortedByDescending { it.length }
+        receivers = if (telling.isEmpty()) null
+            else Regex(telling.joinToString("|", """(?<!\w)(?:""", """)(?!\w)""") { Regex.escape(it) })
+    }
+
     /**
      * Without what says where the phone is or whose it is: network addresses ([ErrorText]), the
-     * name of the server a song came from, which names the provider and the town, and the folders
-     * of a file on the phone. Song ids stay: the fault is often one song's, and the id is how it is
-     * found again.
+     * name of the server a song came from, which names the provider and the town, the folders
+     * of a file on the phone, and the names of the receivers it casts to ([leaveOut]). Song ids
+     * stay: the fault is often one song's, and the id is how it is found again.
      */
     fun scrub(text: String): String = ErrorText.withoutAddresses(text)
         .replace(STREAM_HOST, "a stream host")
         .replace(FOLDERS, "…/")
         .replace(PICKED, "$1…")
+        .let { said -> receivers?.replace(said, "a receiver") ?: said }
 
     /**
      * A report opened from the player's error screen: the player's [lines] (its error, the client
