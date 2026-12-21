@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.Dp
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.ui.utils.top
 
@@ -60,6 +61,23 @@ class MenuState @OptIn(ExperimentalMaterial3Api::class) constructor(
     @OptIn(ExperimentalMaterial3Api::class)
     fun dismiss() {
         isVisible = false
+    }
+
+    /**
+     * Whether the menu hides everything behind it in a window [windowWidth] wide: open, resting all the way up and not on
+     * its way anywhere, on a window no wider than the sheet. It is one flat colour from edge to edge and as tall as the
+     * window. His S25U, 21 Dec 2026: the menu pulled up over the player, Living blur drew on under it at 30 frames a
+     * second and held the screen at 120 Hz.
+     */
+    @OptIn(ExperimentalMaterial3Api::class)
+    fun coversWindow(windowWidth: Dp): Boolean =
+        hidesAll(isVisible, sheetState.currentValue, sheetState.targetValue, windowWidth, BottomSheetDefaults.SheetMaxWidth)
+
+    companion object {
+        /** [coversWindow] in plain values. */
+        @OptIn(ExperimentalMaterial3Api::class)
+        internal fun hidesAll(open: Boolean, now: SheetValue, going: SheetValue, windowWidth: Dp, sheetWidth: Dp): Boolean =
+            open && now == SheetValue.Expanded && going == SheetValue.Expanded && windowWidth <= sheetWidth
     }
 }
 

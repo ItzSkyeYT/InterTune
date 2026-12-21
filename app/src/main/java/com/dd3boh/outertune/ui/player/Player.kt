@@ -322,6 +322,9 @@ fun BottomSheetPlayer(
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
+    // A menu pulled all the way up hides all of the player: what moves behind it can stand still (BottomSheetMenu).
+    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val menuHidesPlayer by remember(menuState, windowWidth) { derivedStateOf { menuState.coversWindow(windowWidth) } }
     val context = LocalContext.current
     val database = LocalDatabase.current
 
@@ -991,7 +994,8 @@ fun BottomSheetPlayer(
                         tap = playerConnection.service.levelTap,
                         playing = isPlaying,
                         onScreen = !state.isCollapsed && !state.isDismissed,
-                        covered = queueHidesBackground(playerExpanded = state.isExpanded, queueSheetExpanded = queueSheetState.isExpanded),
+                        covered = queueHidesBackground(playerExpanded = state.isExpanded, queueSheetExpanded = queueSheetState.isExpanded) ||
+                                menuHidesPlayer,
                         strength = livingStrength,
                         smoothing = livingSmoothing,
                         colours = livingColours,
