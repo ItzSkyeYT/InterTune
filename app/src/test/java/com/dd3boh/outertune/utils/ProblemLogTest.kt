@@ -339,9 +339,29 @@ class ProblemLogTest {
             "content://com.android.externalstorage.documents/tree/… failed",
             ProblemLog.scrub("content://com.android.externalstorage.documents/tree/primary%3AMusic%2FMel/document/primary%3AMusic%2FMel%2Fx.mp3 failed"),
         )
+        // A folder's name may hold an apostrophe, which the address has as it is, and brackets.
+        assertEquals(
+            "content://com.android.externalstorage.documents/tree/… failed",
+            ProblemLog.scrub("content://com.android.externalstorage.documents/tree/primary%3AJane's%20music%20(old)/document/primary%3AJane's%20music%20(old)%2Fx.mp3 failed"),
+        )
+        assertEquals(
+            "Could not open \"content://com.android.externalstorage.documents/document/…\"",
+            ProblemLog.scrub("Could not open \"content://com.android.externalstorage.documents/document/primary%3AJane's%2Fx.mp3\""),
+        )
         // What is not a file on the phone is left alone.
         assertEquals("W/LocalMediaScanner: 3/4 read", ProblemLog.scrub("W/LocalMediaScanner: 3/4 read"))
     }
+
+    /** Its lines give numbers. */
+    @Test
+    fun `the library scan says how many folders, never which`() {
+        val scanner = java.io.File("src/main/java/com/dd3boh/outertune/utils/scanners/LocalMediaScanner.kt").readText()
+        val calls = logCalls(scanner).map { scanner.substring(it) }
+        assertTrue("the line is there", calls.any { "MediaStore gave nothing for \${kept.size} scan folder(s)" in it })
+        val folders = Regex("""\$(?:kept|folderPaths|scanPaths|excludedAbsolutePaths|unlistedRoots|answered)\b|\$\{(?:kept|folderPaths|scanPaths|excludedAbsolutePaths|unlistedRoots|answered)(?!\.size)\b""")
+        assertEquals(emptyList<String>(), calls.filter { folders.containsMatchIn(it) })
+    }
+
     /**
      * A TV or a speaker is named by whoever owns it: that name stays out of the log's lines, the trace under them and the
      * player's error.

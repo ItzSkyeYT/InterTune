@@ -183,8 +183,11 @@ object ProblemLog {
      */
     private val FOLDERS = Regex("""(?:file://)?/(?:storage|sdcard|mnt)/(?:[^"\n:]|:(?! ))*/""")
 
-    /** A file or folder picked through Android's own picker: its path is inside the address. */
-    private val PICKED = Regex("""(content://[^\s"'/]+/(?:tree|document)/)[^\s"']+""")
+    /**
+     * A file or folder picked through Android's own picker: its path is inside the address, up to the first space or
+     * double quote. An apostrophe in a folder's name stands there as itself.
+     */
+    private val PICKED = Regex("""(content://[^\s"'/]+/(?:tree|document)/)[^\s"]+""")
 
     /** The names given to [leaveOut], as whole words. */
     @Volatile

@@ -973,7 +973,8 @@ class LocalMediaScanner(val context: Context, scannerImpl: ScannerImpl) {
         )
         unlistedRoots = kept
         if (kept.isNotEmpty()) {
-            Log.w(TAG, "MediaStore gave nothing for ${kept.size} scan folder(s), their songs are kept as they are: $kept")
+            // How many, not which: a folder is named after whoever made it.
+            Log.w(TAG, "MediaStore gave nothing for ${kept.size} scan folder(s), their songs are kept as they are")
         }
 
         // What each folder gave, for the note a scan ends with. A folder whose path is not known was
