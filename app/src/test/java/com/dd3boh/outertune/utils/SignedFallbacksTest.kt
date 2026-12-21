@@ -96,9 +96,9 @@ class SignedFallbacksTest {
         // Every place the address book names, GitHub's API and the signed copies, at once (AddressBook).
         assertTrue(checker.contains("val (bodies, fromSite) = askEveryHost(book.releasesApi, ::releaseFrom) { signedLatest(book.update) }"))
         assertTrue(checker.contains("val update = newerUpdate(fromGitHub, fromSite) ?: return@withContext null"))
-        assertTrue(checker.contains("SignedSources.newest(context, hosts, SignedDocument.UPDATE, SignedUpdateSeqKey)"))
+        assertTrue(checker.contains("SignedSources.newest(context, hosts, SignedDocument.UPDATE)"))
         val donors = source("utils/Donors.kt")
-        assertTrue(donors.contains("val site = async { SignedSources.newest(context, book.donors, SignedDocument.DONORS, SignedDonorsSeqKey)?.let(::signedNames) }"))
+        assertTrue(donors.contains("val site = async { SignedSources.newest(context, book.donors, SignedDocument.DONORS)?.let(::signedNames) }"))
         assertTrue(donors.contains("val names = newerNames(readme?.let(::parse), signed)"))
         // Where they are today, until a signed address book moves them.
         val today = AddressBook.current
@@ -113,11 +113,12 @@ class SignedFallbacksTest {
         val uses = Regex("""CachedPollsJsonKey""").findAll(checker).count()
         val removals = Regex("""remove\(CachedPollsJsonKey\)""").findAll(checker).count()
         assertEquals("CachedPollsJsonKey is read somewhere", uses - 1, removals)
-        assertTrue(checker.contains("it[SignedNewsKey] = taken.payload"))
+        assertTrue(checker.contains("SignedSources.remember(context, taken, SignedDocument.NEWS)"))
         assertTrue(checker.contains("SignedDocument.open(it, SignedDocument.NEWS, SigningKeys.BUILT_IN, highest, revoked, now)"))
-        assertTrue(checker.contains("val cached = context.dataStore.get(SignedNewsKey, \"\")"))
+        // As it was signed, and checked again each time (KeptDocumentsTest).
+        assertTrue(checker.contains("val cached = KeptDocuments.read(context.dataStore.current, SignedDocument.NEWS)?.payload ?: return null"))
         val app = source("App.kt")
-        assertTrue(app.contains("dataStore[SignedNewsKey]?.takeIf { SignedDocument.inDate(it, System.currentTimeMillis()) },"))
+        assertTrue(app.contains("KeptDocuments.read(dataStore.current, SignedDocument.NEWS)?.takeIf { System.currentTimeMillis() < it.expires }?.payload,"))
         assertTrue(!app.contains("CachedPollsJsonKey"))
     }
 

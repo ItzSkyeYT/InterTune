@@ -20,9 +20,6 @@ import com.dd3boh.outertune.constants.LastPollFetchKey
 import com.dd3boh.outertune.constants.Polls
 import com.dd3boh.outertune.constants.PollFetchVersionKey
 import com.dd3boh.outertune.constants.PollsEnabledKey
-import com.dd3boh.outertune.constants.RevokedSigningKeysKey
-import com.dd3boh.outertune.constants.SignedNewsKey
-import com.dd3boh.outertune.constants.SignedNewsSeqKey
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.constants.UsageCountEnabledKey
 import com.dd3boh.outertune.extensions.isInternetConnected
@@ -187,7 +184,9 @@ class PollChecker @Inject constructor(
         // copy was shown for up to six hours, so the first announcement of a release reached
         // everyone who updated as whatever the file said before it, pictures missing.
         val fetchedByThisBuild = store.get(PollFetchVersionKey, 0) == BuildConfig.VERSION_CODE
-        if (!force && fetchedByThisBuild && now - last < MIN_FETCH_INTERVAL_MS) {
+        // A last fetch ahead of the clock says nothing: one made while the clock was wrong would hold the news back until
+        // that day came.
+        if (!force && fetchedByThisBuild && now - last in 0 until MIN_FETCH_INTERVAL_MS) {
             // Re-derive from the cached document rather than reporting the in-memory value, which
             // is null on every process start. Same fault the update checker had.
             return@withContext restoreFromCache()
@@ -196,8 +195,8 @@ class PollChecker @Inject constructor(
         // The gist, intertune.app and the counter worker at once, the newest document the maintainer signed
         // winning wherever it is, and GitLab only when those give nothing (SignedDocument). Only the signed
         // part is read.
-        val highest = store.get(SignedNewsSeqKey, 0L)
-        val revoked = store.get(RevokedSigningKeysKey, emptySet())
+        val highest = KeptDocuments.highest(store.current, SignedDocument.NEWS)
+        val revoked = KeptDocuments.withdrawn(store.current)
         val (hosts, lastResort) = sources()
         // The address book at the same time and as often (AddressBook): where everything is now, the news's hosts
         // included, from the next check. On its own, so a slow host of it never holds the news back.
@@ -221,14 +220,14 @@ class PollChecker @Inject constructor(
             return@withContext restoreFromCache()
         }
 
+        // Kept as it was signed (KeptDocuments), before the time is noted: a death in between fetches it again.
+        SignedSources.remember(context, taken, SignedDocument.NEWS)
         context.dataStore.edit {
             it[LastPollFetchKey] = now
-            it[SignedNewsKey] = taken.payload
             it[PollFetchVersionKey] = BuildConfig.VERSION_CODE
             // The unsigned copy kept by the builds before 0.13: never read again.
             it.remove(CachedPollsJsonKey)
         }
-        SignedSources.remember(context, taken, SignedNewsSeqKey)
 
         pick(taken.payload)
     }
@@ -277,13 +276,12 @@ class PollChecker @Inject constructor(
     else runCatching { File(context.filesDir, STAND_IN).takeIf { it.isFile }?.readText() }.getOrNull()
 
     /**
-     * Re-reads the cached document and picks again, since what counts as unanswered has moved. Only the
-     * signed one taken last, and only until its expiry: past it nothing it said stands, its playback block
-     * included.
+     * Re-reads the document kept and picks again, since what counts as unanswered has moved. Only the
+     * signed one taken last, its signature checked again (KeptDocuments), and only until its expiry: past it
+     * nothing it said stands, its playback block included.
      */
     private suspend fun restoreFromCache(): Poll? {
-        val cached = context.dataStore.get(SignedNewsKey, "")
-        if (cached.isEmpty()) return null
+        val cached = KeptDocuments.read(context.dataStore.current, SignedDocument.NEWS)?.payload ?: return null
         if (!SignedDocument.inDate(cached, System.currentTimeMillis())) {
             RemoteRoutes.read(null, BuildConfig.VERSION_CODE, 0L)
             CheckedPictures.use(null)
@@ -535,8 +533,8 @@ class PollChecker @Inject constructor(
             it.remove(AnsweredPollIdsKey)
             it.remove(DismissedPollIdsKey)
             it.remove(CachedPollsJsonKey)
-            // Fetched again at the next check. The highest number taken stays: an older document is still refused.
-            it.remove(SignedNewsKey)
+            // Fetched again at the next check. The document taken last stays, and its number with it: an older one is
+            // still refused, and with no connection its questions are asked again all the same.
             it.remove(LastPollFetchKey)
             // Announcements too: once read one never came back, even for whoever wanted to look
             // at it again. What was counted stays counted, so reading it again sends nothing.

@@ -17,6 +17,11 @@ import com.dd3boh.outertune.constants.CachedPollsJsonKey
 import com.dd3boh.outertune.constants.DataSyncIdKey
 import com.dd3boh.outertune.constants.DonorsCacheKey
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
+import com.dd3boh.outertune.constants.KeptAddressesKey
+import com.dd3boh.outertune.constants.KeptDonorsKey
+import com.dd3boh.outertune.constants.KeptNewsKey
+import com.dd3boh.outertune.constants.KeptUpdateKey
+import com.dd3boh.outertune.constants.KeptWithdrawalKey
 import com.dd3boh.outertune.constants.LastAssetSizeKey
 import com.dd3boh.outertune.constants.LastChangelogKey
 import com.dd3boh.outertune.constants.LastDownloadUrlKey
@@ -103,24 +108,36 @@ object SignIns {
 /**
  * What belongs to this phone and not to a backup: the address book, the news, the donors, the newest version found, and
  * when it last asked for each. The phone keeps its own, and a new phone asks for its own at its first check.
+ *
+ * The signed documents ([SIGNED]) may come with a backup, to a phone that has none: a new phone then finds InterTune where
+ * the old one last did.
  */
 object TakenByThisPhone {
-    val KEYS: List<Preferences.Key<*>> = listOf(
-        SignedAddressesKey, SignedAddressesKeyIdKey, SignedAddressesSeqKey,
-        SignedNewsKey, SignedNewsSeqKey, CachedPollsJsonKey, LastPollFetchKey, PollFetchVersionKey,
-        SignedDonorsSeqKey, DonorsCacheKey,
-        SignedUpdateSeqKey, UpdateAvailableKey, LastVersionKey, LastVersionCodeKey, LastReleaseUrlKey, LastDownloadUrlKey,
-        LastAssetSizeKey, LastChangelogKey, LastUpdateCheckKey,
-        RevokedSigningKeysKey,
+    /** The signed documents (KeptDocuments). */
+    val SIGNED: List<Preferences.Key<String>> = listOf(KeptNewsKey, KeptAddressesKey, KeptUpdateKey, KeptDonorsKey, KeptWithdrawalKey)
+
+    /** This phone's own marks, and what was kept in [SIGNED]'s place before. */
+    val OWN: List<Preferences.Key<*>> = listOf(
+        LastPollFetchKey, PollFetchVersionKey, CachedPollsJsonKey, DonorsCacheKey,
+        UpdateAvailableKey, LastVersionKey, LastVersionCodeKey, LastReleaseUrlKey, LastDownloadUrlKey, LastAssetSizeKey,
+        LastChangelogKey, LastUpdateCheckKey,
+        SignedAddressesKey, SignedAddressesKeyIdKey, SignedAddressesSeqKey, SignedNewsKey, SignedNewsSeqKey,
+        SignedDonorsSeqKey, SignedUpdateSeqKey, RevokedSigningKeysKey,
     )
 
-    /** A restored backup's settings with this phone's own [KEYS] in place of the backup's, and none where it has none. */
+    /**
+     * A restored backup's settings with this phone's own in place of the backup's: of [OWN], none where the phone has none;
+     * of [SIGNED], the backup's then.
+     */
     fun keptOver(restored: Preferences, current: Preferences): Preferences =
-        restored.toMutablePreferences().apply { KEYS.forEach { own(it, current) } }.toPreferences()
+        restored.toMutablePreferences().apply {
+            OWN.forEach { phones(it, current, orNone = true) }
+            SIGNED.forEach { phones(it, current, orNone = false) }
+        }.toPreferences()
 
-    private fun <T> MutablePreferences.own(key: Preferences.Key<T>, phone: Preferences) {
+    private fun <T> MutablePreferences.phones(key: Preferences.Key<T>, phone: Preferences, orNone: Boolean) {
         val value = phone[key]
-        if (value != null) this[key] = value else remove(key)
+        if (value != null) this[key] = value else if (orNone) remove(key)
     }
 }
 

@@ -109,7 +109,7 @@ class AddressBookUsesTest {
         assertTrue(checker.contains("releaseUrl = AddressBook.current.releases,"))
         val donors = source("utils/Donors.kt")
         assertTrue(donors.contains("val github = book.donorsReadme.map { url ->"))
-        assertTrue(donors.contains("SignedSources.newest(context, book.donors, SignedDocument.DONORS, SignedDonorsSeqKey)"))
+        assertTrue(donors.contains("SignedSources.newest(context, book.donors, SignedDocument.DONORS)"))
         assertTrue(source("utils/ReportRelay.kt").contains("inTurn(AddressBook.current.report) { url ->"))
         val polls = source("constants/Polls.kt")
         assertTrue(polls.contains("get() = AddressBook.current.news"))

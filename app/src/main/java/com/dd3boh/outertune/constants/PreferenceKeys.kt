@@ -949,27 +949,29 @@ val PollFetchVersionKey = intPreferencesKey("pollFetchVersion")
 val CachedPollsJsonKey = stringPreferencesKey("cachedPollsJson")
 
 /**
- * The last news document believed, its signed payload only (SignedDocument): the questions, the news and the
- * playback block as the maintainer signed them. From 0.13 it takes the place of [CachedPollsJsonKey], which
- * kept whatever the gist said and is never read again.
+ * The newest document of each kind the maintainer signed that this phone has taken, as it was signed (KeptDocuments): the
+ * news with its questions and its playback block, the address book, the newest version, the donors. Checked again at every
+ * start and before each use. The number a document must not be older than is the kept one's own.
+ */
+val KeptNewsKey = stringPreferencesKey("keptNews")
+val KeptAddressesKey = stringPreferencesKey("keptAddresses")
+val KeptUpdateKey = stringPreferencesKey("keptUpdate")
+val KeptDonorsKey = stringPreferencesKey("keptDonors")
+
+/** The document that withdrew a signing key, kept the same way for good: nothing that key signs is believed again. */
+val KeptWithdrawalKey = stringPreferencesKey("keptWithdrawal")
+
+/**
+ * Kept before those, and read no more: taken away as the first of those is kept (KeptDocuments.BEFORE). Of the address
+ * book one thing is still read, where to look for a newer one (AddressBook.placesBefore).
  */
 val SignedNewsKey = stringPreferencesKey("signedNews")
-
-/** The highest number of each signed document taken: a lower one is refused, so an old one is never served again. */
 val SignedNewsSeqKey = longPreferencesKey("signedNewsSeq")
 val SignedDonorsSeqKey = longPreferencesKey("signedDonorsSeq")
 val SignedUpdateSeqKey = longPreferencesKey("signedUpdateSeq")
 val SignedAddressesSeqKey = longPreferencesKey("signedAddressesSeq")
-
-/**
- * The last address book believed (AddressBook), its signed payload only, and the id of the key that signed it: the
- * book stands from then on, at every start, until a newer one is taken, whatever its hosts do later. Dropped when
- * that key is withdrawn.
- */
 val SignedAddressesKey = stringPreferencesKey("signedAddresses")
 val SignedAddressesKeyIdKey = stringPreferencesKey("signedAddressesKeyId")
-
-/** Signing keys a document signed with the spare key withdrew: nothing they sign is believed again. */
 val RevokedSigningKeysKey = stringSetPreferencesKey("revokedSigningKeys")
 
 /** The names last read from README > Donors (Donors.kt), one per line, shown in About > Support InterTune. */

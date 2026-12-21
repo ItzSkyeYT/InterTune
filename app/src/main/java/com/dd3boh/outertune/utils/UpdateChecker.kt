@@ -18,7 +18,6 @@ import com.dd3boh.outertune.constants.LastDownloadUrlKey
 import com.dd3boh.outertune.constants.LastReleaseUrlKey
 import com.dd3boh.outertune.constants.LastVersionCodeKey
 import com.dd3boh.outertune.constants.LastVersionKey
-import com.dd3boh.outertune.constants.SignedUpdateSeqKey
 import com.dd3boh.outertune.constants.UpdateAvailableKey
 import com.dd3boh.outertune.constants.UpdateCheckEnabledKey
 import com.dd3boh.outertune.extensions.isInternetConnected
@@ -133,8 +132,8 @@ class UpdateChecker @Inject constructor(
         val now = System.currentTimeMillis()
         // A short floor rather than the old six hours. Opening the app should tell you the truth,
         // and one request per launch is nothing against GitHub's unauthenticated budget. The floor
-        // only stops a pathological relaunch loop hammering it.
-        if (!force && now - last < MIN_CHECK_INTERVAL_MS) {
+        // only stops a pathological relaunch loop hammering it, and a last check ahead of the clock says nothing.
+        if (!force && now - last in 0 until MIN_CHECK_INTERVAL_MS) {
             // Rebuild from disk rather than reporting the in-memory value. That value is null on
             // every process start, so opening the app inside the six hour window used to answer
             // "no update" even when one had already been found, and the Updates screen went blank.
@@ -206,7 +205,8 @@ class UpdateChecker @Inject constructor(
      *
      * Re-checked against the installed version and the skipped one, so an update that was found,
      * then installed or skipped, does not come back from the dead after a restart. Never as a
-     * check the person started: a skipped version is offered again by asking GitHub for it.
+     * check the person started: a skipped version is offered again by asking GitHub for it. And
+     * only while its page and its apk are where InterTune's are ([whereOursAre]).
      */
     private suspend fun restoreFromDisk(): Update? {
         val store = context.dataStore
@@ -223,6 +223,11 @@ class UpdateChecker @Inject constructor(
             store.get(LastAssetSizeKey, 0L),
             store.get(LastChangelogKey, ""),
         )
+        val signed = KeptDocuments.read(store.current, SignedDocument.UPDATE)?.payload?.let(::latestUpdate)
+        if (!whereOursAre(restored, AddressBook.current.releases, signed)) {
+            Log.i(TAG, "The update found before is not where InterTune's are: left to the next check")
+            return null
+        }
         _available.value = restored
         return restored
     }
@@ -245,7 +250,7 @@ class UpdateChecker @Inject constructor(
 
     /** The newest version as the newest signed latest.json on [hosts] gives it, every one asked at once, or null. */
     private suspend fun signedLatest(hosts: List<String>): Update? =
-        SignedSources.newest(context, hosts, SignedDocument.UPDATE, SignedUpdateSeqKey)?.let(::latestUpdate)
+        SignedSources.newest(context, hosts, SignedDocument.UPDATE)?.let(::latestUpdate)
 
     /**
      * What GitHub's API (or one shaped like it) at [url] says of the latest release, or null for no answer. Each
@@ -358,6 +363,21 @@ class UpdateChecker @Inject constructor(
  */
 internal fun shouldOffer(latestCode: Int, installedCode: Int, skippedCode: Int, manual: Boolean): Boolean =
     latestCode > installedCode && (manual || latestCode != skippedCode)
+
+/**
+ * Whether the page and the apk of an [update] read back from the disk are where InterTune's are: under its [releases]
+ * page, as the address book has it (AddressBook), or the ones the [signed] latest.json kept gives. One that is not is no
+ * loss: the next check with a connection says again what there is.
+ */
+internal fun whereOursAre(update: UpdateChecker.Update, releases: String, signed: UpdateChecker.Update?): Boolean {
+    val folder = releases.trimEnd('/') + "/"
+    // Plain names under the folder: none of dots alone, nothing escaped.
+    fun under(url: String) = url.startsWith(folder) && url.removePrefix(folder).split('/').all { part ->
+        part.isNotEmpty() && part.any { it != '.' } && part.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._~+-" }
+    }
+    return under(update.releaseUrl) && under(update.downloadUrl) ||
+        signed != null && update.releaseUrl == signed.releaseUrl && update.downloadUrl == signed.downloadUrl
+}
 
 /**
  * Every place that tells the newest version, asked at once: each of [apis] (GitHub's API for the latest release, or

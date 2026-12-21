@@ -95,13 +95,13 @@ import com.dd3boh.outertune.utils.reportException
 import com.dd3boh.outertune.utils.YouTubeRegion
 import com.dd3boh.outertune.utils.YouTubeTrouble
 import com.dd3boh.outertune.utils.StreamOrder
+import com.dd3boh.outertune.utils.KeptDocuments
 import com.dd3boh.outertune.utils.RemoteRoutes
 import com.dd3boh.outertune.utils.AddressBook
 import com.dd3boh.outertune.utils.CheckedPictureFetcher
 import com.dd3boh.outertune.utils.CheckedPictureKeyer
 import com.dd3boh.outertune.utils.CheckedPictures
 import com.dd3boh.outertune.utils.SignedDocument
-import com.dd3boh.outertune.constants.SignedNewsKey
 import com.dd3boh.outertune.constants.LastPollFetchKey
 import com.dd3boh.outertune.utils.YTPlayerUtils
 import com.zionhuang.innertube.YouTube
@@ -251,9 +251,9 @@ class App : Application(), SingletonImageLoader.Factory {
         // the player, which runs on every song. See StreamOrder.
         YTPlayerUtils.streamMemory = StreamOrder.decode(dataStore[StreamOrderKey])
         // The maintainer's playback block, from the document fetched last: see RemoteRoutes. It is
-        // read again whenever the document is. Only a signed one, in date (SignedDocument).
+        // read again whenever the document is. Only a signed one, checked again here (KeptDocuments), in date.
         RemoteRoutes.read(
-            dataStore[SignedNewsKey]?.takeIf { SignedDocument.inDate(it, System.currentTimeMillis()) },
+            KeptDocuments.read(dataStore.current, SignedDocument.NEWS)?.takeIf { System.currentTimeMillis() < it.expires }?.payload,
             BuildConfig.VERSION_CODE,
             dataStore[LastPollFetchKey] ?: 0L,
         )

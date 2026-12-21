@@ -10,7 +10,6 @@ import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.DonorsCacheKey
-import com.dd3boh.outertune.constants.SignedDonorsSeqKey
 import com.dd3boh.outertune.extensions.isInternetConnected
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -92,7 +91,7 @@ object Donors {
                     }.getOrNull()
                 }
             }
-            val site = async { SignedSources.newest(context, book.donors, SignedDocument.DONORS, SignedDonorsSeqKey)?.let(::signedNames) }
+            val site = async { SignedSources.newest(context, book.donors, SignedDocument.DONORS)?.let(::signedNames) }
             github.awaitAll().firstOrNull { it != null } to site.await()
         }
         val names = newerNames(readme?.let(::parse), signed) ?: run {

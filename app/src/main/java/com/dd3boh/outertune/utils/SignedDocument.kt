@@ -61,8 +61,13 @@ object SignedDocument {
 
     sealed interface Result
 
-    /** A document to believe: [payload] as text, [seq] to keep, and the key ids it withdraws ([revokes]). */
-    data class Accepted(val payload: String, val seq: Long, val expires: Long, val key: String, val revokes: Set<String>) : Result
+    /**
+     * A document to believe: [payload] as text, its number [seq], and the key ids it withdraws ([revokes]). [signed]: its
+     * signed part alone, as it came, which is what is kept of it, so that it can be checked again ([KeptDocuments]).
+     */
+    data class Accepted(
+        val payload: String, val seq: Long, val expires: Long, val key: String, val revokes: Set<String>, val signed: String = "",
+    ) : Result
 
     /**
      * A document not to believe, and [why] in a few words for the log. [signed]: the file was at least a signed
@@ -79,11 +84,25 @@ object SignedDocument {
     fun idOf(encoded: ByteArray): String = encoded.toByteString().sha256().hex().take(16)
 
     /**
-     * Opens [body] as a [kind] document. Taken only when it is signed by one of [keys] that is not withdrawn
-     * ([revoked]), is of that kind, is not older than [highestSeq], nor dated more than a week ahead of [now],
-     * nor past its expiry. The checks run in that order, and the first that fails is the answer.
+     * Opens [body], just fetched, as a [kind] document. Taken only when it is one ([check]), is not older than
+     * [highestSeq], nor dated more than a week ahead of [now], nor past its expiry. The checks run in that order, and the
+     * first that fails is the answer.
      */
     fun open(body: String, kind: String, keys: List<Key>, highestSeq: Long, revoked: Set<String>, now: Long): Result {
+        val result = check(body, kind, keys, revoked)
+        if (result !is Accepted) return result
+        if (result.seq < highestSeq) return Refused("older than one already taken", true)
+        if (result.seq > now / 1000 + AHEAD_SECONDS) return Refused("dated ahead of this phone's clock", true)
+        if (now >= result.expires) return Refused("expired", true)
+        return result
+    }
+
+    /**
+     * Whether [body] is a [kind] document (of any kind for null) signed by one of [keys] that is not withdrawn
+     * ([revoked]): all there is to check of one kept on the phone. Nothing here asks the clock, so that a phone whose
+     * clock is wrong goes on by what it had taken.
+     */
+    fun check(body: String, kind: String?, keys: List<Key>, revoked: Set<String>): Result {
         if (body.length > 3 * MOST_BYTES) return Refused("too large", false)
         val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
             ?: return Refused("not JSON", false)
@@ -109,25 +128,29 @@ object SignedDocument {
         val text = String(payload, Charsets.UTF_8)
         val doc = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull()
             ?: return Refused("an unreadable document", true)
-        if ((doc["kind"] as? JsonPrimitive)?.contentOrNull != kind) return Refused("not a $kind document", true)
+        if (kind != null && (doc["kind"] as? JsonPrimitive)?.contentOrNull != kind) return Refused("not a $kind document", true)
         val seq = (doc["seq"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull?.takeIf { it > 0 }
             ?: return Refused("no sequence number", true)
-        if (seq < highestSeq) return Refused("older than one already taken", true)
-        if (seq > now / 1000 + AHEAD_SECONDS) return Refused("dated ahead of this phone's clock", true)
         val expires = expiry(doc) ?: return Refused("no expiry", true)
-        if (now >= expires) return Refused("expired", true)
 
         // Only the spare withdraws, and only the main key: a stolen main key cannot lock the spare out.
         val revokes = if (!key.spare) emptySet() else (doc["revokes"] as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
             .filter { id -> keys.any { it.id == id && !it.spare } }
             .toSet()
-        return Accepted(text, seq, expires, key.id, revokes)
+        return Accepted(text, seq, expires, key.id, revokes, signed = signedPart(keyId, payload, signature))
+    }
+
+    /** The signed part of a document, written anew from what was read of it: nothing else in its file is kept with it. */
+    private fun signedPart(keyId: String, payload: ByteArray, signature: ByteArray): String {
+        val block = mapOf("key" to keyId, "payload" to payload.toByteString().base64(), "sig" to signature.toByteString().base64())
+        return JsonObject(mapOf("signed" to JsonObject(block.mapValues { JsonPrimitive(it.value) }))).toString()
     }
 
     /**
-     * Whether a payload taken before is still in date. What was taken stays believed on the phone (its own
-     * storage), until its expiry: an offline phone keeps showing it, a phone offline past it shows nothing.
+     * Whether a payload taken before is still in date. The news taken goes on being shown until its expiry: an offline
+     * phone keeps showing it, a phone offline past it shows nothing. It is not thrown away for that: a clock set wrong
+     * for an hour hides it for that hour.
      */
     fun inDate(payload: String?, now: Long): Boolean {
         val doc = payload?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: return false

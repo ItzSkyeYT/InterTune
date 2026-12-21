@@ -341,6 +341,24 @@ class AddressBookTest {
     }
 
     @Test
+    fun `where an older address book said that the book is, is asked last`() {
+        // On a phone that had followed a move this version was made before.
+        val kept = book(""""code":"https://moved.example/","addresses":["https://moved.example/addresses.json"],"addressesLastResort":["https://last.example/addresses.json"]""")
+        val before = AddressBook.placesBefore(kept, today)
+        assertEquals(listOf("https://moved.example/addresses.json", "https://last.example/addresses.json"), before)
+        val (first, then) = AddressBook.hostsOf(today, today, before)
+        assertEquals(today.book, first)
+        assertEquals(today.bookLastResort + before, then)
+        // A book that moved nothing names today's places, which are not asked twice.
+        assertEquals(today.bookLastResort, AddressBook.hostsOf(today, today, AddressBook.placesBefore(book(""), today)).second)
+        assertEquals(emptyList<String>(), AddressBook.placesBefore(null, today))
+        // The addresses in use come from the signed book (KeptDocumentsTest).
+        val source = File("src/main/java/com/dd3boh/outertune/utils/AddressBook.kt").readText()
+        assertEquals(1, Regex("""\[SignedAddressesKey\]""").findAll(source).count())
+        assertTrue("val before = placesBefore(settings[SignedAddressesKey], builtInHere())" in source)
+    }
+
+    @Test
     fun `past the book's own hosts only when they gave nothing, and not because no book was ever put up`() {
         // Every host said it has no such file: no book yet, GitLab has none either, and is not asked at each check.
         assertTrue(!AddressBook.askFurther(found = false, missing = 3, asked = 3))
@@ -348,8 +366,11 @@ class AddressBookTest {
         assertTrue(AddressBook.askFurther(found = false, missing = 2, asked = 3))
         assertTrue(AddressBook.askFurther(found = false, missing = 0, asked = 3))
         assertTrue(AddressBook.askFurther(found = false, missing = 0, asked = 0))
+        // A phone that had a book knows there is one: its hosts all saying no have gone wrong, and the others are asked.
+        assertTrue(AddressBook.askFurther(found = false, missing = 3, asked = 3, had = true))
         // A book found: nobody else is asked.
         assertTrue(!AddressBook.askFurther(found = true, missing = 0, asked = 3))
+        assertTrue(!AddressBook.askFurther(found = true, missing = 0, asked = 3, had = true))
     }
 
     // ---- Nostr -------------------------------------------------------------------------------------------------

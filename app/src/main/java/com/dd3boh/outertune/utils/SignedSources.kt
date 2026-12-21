@@ -8,9 +8,7 @@ package com.dd3boh.outertune.utils
 
 import android.content.Context
 import android.util.Log
-import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import com.dd3boh.outertune.constants.RevokedSigningKeysKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -152,16 +150,15 @@ object SignedSources {
     fun host(url: String): String = url.toHttpUrlOrNull()?.host ?: "not an address"
 
     /**
-     * Keeps for good what a document taken changes: its number under [seqKey], the highest of each kind, and
-     * any key it withdraws.
+     * Keeps [accepted], the [kind] document just taken, as it was signed ([KeptDocuments]): its number is the highest of
+     * its kind from then on, and any key it withdraws stays withdrawn.
      */
-    suspend fun remember(context: Context, accepted: SignedDocument.Accepted, seqKey: Preferences.Key<Long>) {
+    suspend fun remember(context: Context, accepted: SignedDocument.Accepted, kind: String) {
         var revoked: Set<String>? = null
         context.dataStore.edit {
-            it[seqKey] = maxOf(it[seqKey] ?: 0L, accepted.seq)
+            KeptDocuments.keep(it, kind, accepted)
             if (accepted.revokes.isNotEmpty()) {
-                it[RevokedSigningKeysKey] = it[RevokedSigningKeysKey].orEmpty() + accepted.revokes
-                revoked = it[RevokedSigningKeysKey]
+                revoked = KeptDocuments.withdrawn(it)
                 Log.w(TAG, "A document signed with the spare key withdrew ${accepted.revokes}")
             }
         }
@@ -171,20 +168,20 @@ object SignedSources {
 
     /**
      * The payload of the newest [kind] document on [urls] (the donors, the newest version), every host asked at
-     * once, if there is one to believe, with its number kept under [seqKey]. Null for anything else, and the log
+     * once, if there is one to believe, which is then kept ([remember]). Null for anything else, and the log
      * says why.
      */
-    suspend fun newest(context: Context, urls: List<String>, kind: String, seqKey: Preferences.Key<Long>): String? {
-        val store = context.dataStore
+    suspend fun newest(context: Context, urls: List<String>, kind: String): String? {
         val now = System.currentTimeMillis()
-        val highest = store.get(seqKey, 0L)
-        val revoked = store.get(RevokedSigningKeysKey, emptySet())
+        val kept = context.dataStore.current
+        val highest = KeptDocuments.highest(kept, kind)
+        val revoked = KeptDocuments.withdrawn(kept)
         val walk = best(urls, { fetch(it) }) {
             SignedDocument.open(it, kind, SigningKeys.BUILT_IN, highest, revoked, now)
         }
         walk.notes.forEach { Log.i(TAG, "$kind: $it") }
         val accepted = walk.found?.accepted ?: return null
-        remember(context, accepted, seqKey)
+        remember(context, accepted, kind)
         return accepted.payload
     }
 }

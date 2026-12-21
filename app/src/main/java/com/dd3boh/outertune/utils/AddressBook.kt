@@ -9,11 +9,9 @@ package com.dd3boh.outertune.utils
 import android.content.Context
 import android.util.Log
 import androidx.datastore.preferences.core.edit
+import com.dd3boh.outertune.constants.KeptAddressesKey
 import com.dd3boh.outertune.constants.Polls
-import com.dd3boh.outertune.constants.RevokedSigningKeysKey
 import com.dd3boh.outertune.constants.SignedAddressesKey
-import com.dd3boh.outertune.constants.SignedAddressesKeyIdKey
-import com.dd3boh.outertune.constants.SignedAddressesSeqKey
 import com.dd3boh.outertune.together.TogetherSession
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -90,8 +88,8 @@ data class Addresses(
  * Today's addresses are the built-in book ([builtIn]): nothing changes for anyone until a signed book says otherwise,
  * and then only the fields it gives. A field that is missing, or not what it should be (an address that is not
  * https, a relay that is not wss), keeps today's value; the rest of the book still counts. The newest book believed
- * is kept in the settings store and stands from then on, at every start, even when every host is gone later. It is
- * fetched with the news, as often, from its own hosts (addresses.json beside polls.json on each) and, once there is a
+ * is kept as it was signed (KeptDocuments) and stands from then on, checked again at every start, even when every host
+ * is gone later. It is fetched with the news, as often, from its own hosts (addresses.json beside polls.json on each) and, once there is a
  * project Nostr key, from Nostr relays (NostrBook).
  *
  * This file is the only place in the app's code where InterTune's own addresses are written (AddressBookTest). The
@@ -323,35 +321,43 @@ object AddressBook {
     internal fun stands(key: String, revoked: Set<String>, keys: List<SignedDocument.Key> = SigningKeys.BUILT_IN): Boolean =
         keys.any { it.id == key && (it.spare || key !in revoked) }
 
-    /** At the start, before anything reads an address: the book taken before, while its key stands. */
+    /** At the start, before anything reads an address: the book taken before, checked again as it was signed (KeptDocuments). */
     fun load(context: Context) {
-        val store = context.dataStore
-        val payload = store[SignedAddressesKey] ?: return
-        val key = store[SignedAddressesKeyIdKey] ?: return
-        if (!stands(key, store.get(RevokedSigningKeysKey, emptySet()))) {
-            Log.w(TAG, "The address book kept was signed with a key that no longer stands: today's addresses until a new one")
-            return
+        val settings = context.dataStore.current
+        val kept = KeptDocuments.read(settings, SignedDocument.ADDRESSES)
+        if (kept != null) taken = Taken(kept.payload, kept.key)
+        else if (KeptAddressesKey in settings || SignedAddressesKey in settings) {
+            Log.i(TAG, "The address book kept can't be checked: the version's own addresses until a new one")
         }
-        taken = Taken(payload, key)
     }
 
     /**
      * Where the book is asked: its own hosts at once ([Addresses.book]); when they give nothing to believe ([askFurther]),
-     * its last resort and today's hosts not asked yet. So a book naming hosts that are all gone later never strands a
-     * phone while one of today's hosts still serves a newer book. Each host once at most.
+     * its last resort, today's hosts not asked yet, and those of a book from [before] ([placesBefore]). So a book naming
+     * hosts that are all gone later never strands a phone while one of today's hosts still serves a newer book. Each host
+     * once at most.
      */
-    internal fun hostsOf(book: Addresses, today: Addresses): Pair<List<String>, List<String>> {
+    internal fun hostsOf(book: Addresses, today: Addresses, before: List<String> = emptyList()): Pair<List<String>, List<String>> {
         val first = book.book.distinct()
-        return first to (book.bookLastResort + today.book + today.bookLastResort).distinct().filter { it !in first }
+        return first to (book.bookLastResort + today.book + today.bookLastResort + before).distinct().filter { it !in first }
     }
+
+    /**
+     * Where an address book kept the older way (SignedAddressesKey) said that the book is: asked last, and only a signed
+     * one is taken there, as anywhere. A phone that had followed a move finds its way by it.
+     */
+    internal fun placesBefore(payload: String?, today: Addresses): List<String> =
+        if (payload == null) emptyList() else read(payload, today).let { it.book + it.bookLastResort }
 
     /**
      * Whether to ask past the book's own hosts: they gave nothing to believe ([found] false), and not because every
      * one of the [asked] said it has no such file ([missing], HTTP 404). That is no book put up yet, and the last
      * resort has none either: GitLab is not asked at every check for a file nobody wrote (it is not a CDN). A host
-     * gone answers otherwise (no such name, refused, a page that is no book).
+     * gone answers otherwise (no such name, refused, a page that is no book). For a phone that [had] a book there is
+     * one, so its hosts all saying no is the hosts gone wrong, and the others are asked.
      */
-    internal fun askFurther(found: Boolean, missing: Int, asked: Int): Boolean = !found && (asked == 0 || missing < asked)
+    internal fun askFurther(found: Boolean, missing: Int, asked: Int, had: Boolean = false): Boolean =
+        !found && (had || asked == 0 || missing < asked)
 
     /** Of two books believed, the one with the higher number; [a] when they have the same. */
     internal fun newer(a: SignedDocument.Accepted?, b: SignedDocument.Accepted?): SignedDocument.Accepted? = when {
@@ -369,11 +375,13 @@ object AddressBook {
     suspend fun refresh(context: Context, now: Long = System.currentTimeMillis()) {
         if (!BuiltInKeys.official) return
         runCatching {
-            val store = context.dataStore
-            val highest = store.get(SignedAddressesSeqKey, 0L)
-            val revoked = store.get(RevokedSigningKeysKey, emptySet())
+            val settings = context.dataStore.current
+            val highest = KeptDocuments.highest(settings, SignedDocument.ADDRESSES)
+            val revoked = KeptDocuments.withdrawn(settings)
             val book = current
-            val (hosts, lastResort) = hostsOf(book, builtInHere())
+            val before = placesBefore(settings[SignedAddressesKey], builtInHere())
+            val had = taken != null || before.isNotEmpty()
+            val (hosts, lastResort) = hostsOf(book, builtInHere(), before)
             val open = { body: String -> SignedDocument.open(body, SignedDocument.ADDRESSES, SigningKeys.BUILT_IN, highest, revoked, now) }
             val missing = AtomicInteger(0)
             val fetch = { url: String -> SignedSources.fetch(url).also { if (it == SignedSources.Fetched.Failed("HTTP 404")) missing.incrementAndGet() } }
@@ -381,7 +389,7 @@ object AddressBook {
                 val web = async {
                     val first = SignedSources.best(hosts, fetch, emptyList(), open)
                     first.notes.forEach { Log.i(TAG, it) }
-                    if (!askFurther(first.found != null, missing.get(), hosts.size) || lastResort.isEmpty()) first.found?.accepted
+                    if (!askFurther(first.found != null, missing.get(), hosts.size, had) || lastResort.isEmpty()) first.found?.accepted
                     else SignedSources.best(lastResort, fetch, emptyList(), open).also { last ->
                         last.notes.forEach { Log.i(TAG, "then $it") }
                     }.found?.accepted
@@ -396,14 +404,10 @@ object AddressBook {
 
     private suspend fun take(context: Context, accepted: SignedDocument.Accepted) {
         if (taken?.payload != accepted.payload) {
-            context.dataStore.edit {
-                it[SignedAddressesKey] = accepted.payload
-                it[SignedAddressesKeyIdKey] = accepted.key
-            }
             taken = Taken(accepted.payload, accepted.key)
             Log.i(TAG, "Address book number ${accepted.seq} taken")
         }
-        SignedSources.remember(context, accepted, SignedAddressesSeqKey)
+        SignedSources.remember(context, accepted, SignedDocument.ADDRESSES)
     }
 
     /** A key withdrawn (SignedSources.remember): the book it signed is dropped, today's addresses until a new one. */
@@ -411,10 +415,7 @@ object AddressBook {
         val book = taken ?: return
         if (stands(book.key, revoked)) return
         taken = null
-        context.dataStore.edit {
-            it.remove(SignedAddressesKey)
-            it.remove(SignedAddressesKeyIdKey)
-        }
+        context.dataStore.edit { it.remove(KeptAddressesKey) }
         Log.w(TAG, "The address book's key was withdrawn: today's addresses until a new book")
     }
 }
