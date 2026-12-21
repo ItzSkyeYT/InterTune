@@ -1910,4 +1910,18 @@ object Unreleased {
      * reads (SlowScreenTest names them).
      */
     val SLOW_SCREEN = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Liquid glass over Living blur drawn anew less often than Living blur (his "yes do all 4" of 21 Dec 2026, for 0.14). Each
+     * of its thirty redraws a second had every pane of the player blur and bend its picture of the background again, near a
+     * third of what the open player gives the graphics chip to do. With this the glass has a Living blur of its own, drawn
+     * fifteen times a second and on a beat at once (LivingGlass), and rests in between; whatever else is behind it, and a
+     * sheet on its way, it sees on every frame as before.
+     *
+     * It may show, so it is his pick from a video (experiments/features/battery-draw), fifteen a second or ten, or not at all:
+     * the debug app only, which can be started with another rate (`--es glassrate 10`). To ship: LivingGlass.A_SECOND as he
+     * picked, set this to true and take the start extra out. To drop it: this flag, LivingGlass and its reads
+     * (LivingGlassTest names them).
+     */
+    val GLASS_RESTS = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 }

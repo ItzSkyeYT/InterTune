@@ -325,12 +325,14 @@ class ReleasedFlagsTest {
     }
 
     @Test
-    fun `the slower screen is in the debug app and his Preview`() {
-        // His "yes do all 4" of 21 Dec 2026 on the battery, for 0.14. The screen's rate only his S25U can show. Named
-        // here so that shipping it takes more than adding a name to the list above.
+    fun `the slower screen is in the debug app and his Preview, and the glass that rests in the debug app alone`() {
+        // His "yes do all 4" of 21 Dec 2026 on the battery, for 0.14. The screen's rate only his S25U can show; the glass may
+        // show, so it is his pick from a video. Named here so that shipping either takes more than adding a name to the list above.
         assertEquals(HIS_PREVIEW, flags["SLOW_SCREEN"])
-        assertFalse("SLOW_SCREEN" in inEveryBuild)
+        assertEquals(DEBUG_ONLY, flags["GLASS_RESTS"])
+        assertFalse("SLOW_SCREEN" in inEveryBuild || "GLASS_RESTS" in inEveryBuild)
         assertEquals(setOf("ui/utils/ScreenRate.kt"), readers("SLOW_SCREEN"))
+        assertEquals(setOf("ui/player/Player.kt", "MainActivity.kt"), readers("GLASS_RESTS"))
     }
 
     @Test

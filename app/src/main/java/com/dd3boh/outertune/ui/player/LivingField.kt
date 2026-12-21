@@ -810,6 +810,11 @@ class LivingMotion(val columns: Int = LivingField.ACROSS, val rows: Int = Living
      */
     private fun own(band: Int): Float = reach * (shown[band] * LivingField.OWN_SHARE[band] + ofShape(band))
 
+    /** How far the music takes each range at this moment, left in [into]: it jumps on a beat and falls slowly after it. */
+    fun stir(into: FloatArray) {
+        for (band in 0 until MusicLevels.BANDS) into[band] = own(band)
+    }
+
     /** What the song's shape adds to how far range [band] is taken. */
     private fun ofShape(band: Int): Float = when (band) {
         MusicLevels.HIGH -> LivingField.GATHER_CHARGE * gathered
@@ -1160,8 +1165,12 @@ class LivingMotion(val columns: Int = LivingField.ACROSS, val rows: Int = Living
  * 28.8 a second, the most that screen has under the limit. It was sixty a second and never less
  * where the screen could do that, to have a kick drawn on its very frame. At thirty a kick can
  * wait a thirtieth of a second for its frame.
+ *
+ * @param aSecond the most redraws in a second, [MOST_A_SECOND] for the picture itself; the glass over it can have a slower
+ *   one of its own (LivingGlass)
  */
-class RedrawPace {
+class RedrawPace(aSecond: Int = MOST_A_SECOND) {
+    private val apart = 1_000_000_000L / aSecond - SLACK_NANOS
     private var shown = 0L
 
     /**
@@ -1172,9 +1181,14 @@ class RedrawPace {
      */
     fun due(nanos: Long): Boolean {
         val since = nanos - shown
-        if (shown != 0L && since > 0L && since < APART_NANOS) return false
+        if (shown != 0L && since > 0L && since < apart) return false
         shown = nanos
         return true
+    }
+
+    /** A redraw was made at [nanos] before it was due: the next one is due from there. */
+    fun drawn(nanos: Long) {
+        shown = nanos
     }
 
     /**
@@ -1185,7 +1199,7 @@ class RedrawPace {
      * frames, at the same moments of the music, as when it woke for each one.
      */
     fun restMillis(nanos: Long): Long =
-        if (shown == 0L) 0L else ((shown + APART_NANOS - nanos) / 1_000_000L - LEAD_MILLIS).coerceAtLeast(0L)
+        if (shown == 0L) 0L else ((shown + apart - nanos) / 1_000_000L - LEAD_MILLIS).coerceAtLeast(0L)
 
     companion object {
         /** The most the picture is redrawn, in a second. */
@@ -1198,10 +1212,12 @@ class RedrawPace {
         const val LEAD_MILLIS = 6L
 
         /**
-         * Two redraws are at least this far apart, in nanoseconds: a thirtieth of a second less
-         * 2 ms, so that a frame which comes a hair early, or a screen that runs a little fast of
-         * its number, does not wait for the frame after.
+         * A redraw may come this much before its time: a frame which comes a hair early, or a
+         * screen that runs a little fast of its number, does not wait for the frame after.
          */
-        const val APART_NANOS = 1_000_000_000L / MOST_A_SECOND - 2_000_000L
+        private const val SLACK_NANOS = 2_000_000L
+
+        /** Two redraws of the picture are at least this far apart, in nanoseconds: a thirtieth of a second less the slack. */
+        const val APART_NANOS = 1_000_000_000L / MOST_A_SECOND - SLACK_NANOS
     }
 }

@@ -448,7 +448,6 @@ fun BottomSheetPlayer(
 
     val liquidGlass by rememberPreference(PlayerLiquidGlassKey, defaultValue = false)
     val swipeToDismissPlayer by rememberPreference(SwipeToDismissPlayerKey, defaultValue = true)
-    val playerBackdrop = rememberLayerBackdrop()
     // Battery use on Saver: the glass keeps its shapes and places and is drawn still, so the
     // player's background is not recorded for it and nothing blurs or bends it (LocalGlassStill).
     val glassStill = LocalGlassStill.current
@@ -723,6 +722,12 @@ fun BottomSheetPlayer(
         // Down, unless it was left open with Back from the queue closing the player: see below.
         initialAnchor = queueSheetStartAnchor(queueBackClosesPlayer, queueLeftOpen)
     )
+
+    // Living blur as the glass over it sees it, less often than the screen does while neither sheet moves (LivingGlass).
+    val livingGlass = if (Unreleased.GLASS_RESTS) rememberLivingGlass {
+        state.isExpanded && (queueSheetState.isCollapsed || queueSheetState.isExpanded || queueSheetState.isDismissed)
+    } else null
+    val playerBackdrop = if (livingGlass != null) rememberLayerBackdrop(onDraw = livingGlass.record) else rememberLayerBackdrop()
 
     // With Back from the queue closing the player, the player opens where it was left, on the
     // queue or not, after a restart as well as before one: where the queue's sheet was last sent
@@ -1010,6 +1015,8 @@ fun BottomSheetPlayer(
                         // its own, not a modifier's: that one costs a buffer the size of the
                         // screen at every redraw
                         alpha = artworkAlpha,
+                        // Only where there is glass, and it is drawn from what is behind it.
+                        glass = livingGlass?.takeIf { liquidGlass && !glassStill && !glassPlain },
                         modifier = Modifier.fillMaxSize()
                     )
                     Box(

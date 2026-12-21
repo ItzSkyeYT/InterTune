@@ -243,6 +243,7 @@ import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.rememberDontPlay
 import com.dd3boh.outertune.ui.player.ART_PREVIEW_PX
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
+import com.dd3boh.outertune.ui.player.LivingGlass
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
 import com.dd3boh.outertune.ui.screens.settings.SettingLinks
 import com.dd3boh.outertune.ui.screens.settings.SettingsFollowTheTurn
@@ -649,6 +650,8 @@ class MainActivity : ComponentActivity() {
         handlePlayFromSearch(intent)
         if (Unreleased.LYRICS_BLUR) setLyricsBlurTrial(intent)
         if (Unreleased.LYRICS_WORDS_LOOKS) setLyricsWordsTrial(intent)
+        // The debug app's glass over Living blur at another rate, for the videos he picks from: `--es glassrate 10`.
+        if (Unreleased.GLASS_RESTS) LivingGlass.trial(intent.getStringExtra(LivingGlass.TRIAL))?.let { LivingGlass.aSecond = it }
     }
 
     /**

@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -100,6 +101,8 @@ import kotlin.math.min
  *   lets nothing through lies over all of it: the player's queue, open. It asks for no frames
  *   then, as when it is off screen, and goes on listening, so that it comes back knowing where
  *   the song is in its shape.
+ * @param glass the glass over it when it is given this picture less often than the screen is
+ *   (LivingGlass), or null: the glass sees each redraw then.
  */
 @Composable
 fun LivingBackground(
@@ -113,11 +116,12 @@ fun LivingBackground(
     modifier: Modifier = Modifier,
     alpha: Float = 1f,
     covered: Boolean = false,
+    glass: LivingGlass? = null,
 ) {
     // The grid is made for the room the picture is given, not for the window: in the player the
     // two are the same, in the Settings sample the picture is a strip.
     BoxWithConstraints(modifier) {
-        LivingPicture(cover, tap, playing, onScreen, covered, strength, smoothing, colours, alpha, constraints.maxWidth, constraints.maxHeight)
+        LivingPicture(cover, tap, playing, onScreen, covered, strength, smoothing, colours, alpha, glass, constraints.maxWidth, constraints.maxHeight)
     }
 }
 
@@ -132,6 +136,7 @@ private fun LivingPicture(
     smoothing: Float,
     colours: LivingColours,
     alpha: Float,
+    glass: LivingGlass?,
     wide: Int,
     tall: Int,
 ) {
@@ -234,6 +239,7 @@ private fun LivingPicture(
                             // Thirty times a second at most, and on the screen's other frames nothing
                             // is stepped and nothing drawn: see RedrawPace.
                             if (motion.frame(now, redraws, playing, heard)) frame = now
+                            if (frame == now) glass?.redraw(now, motion)
                         }
                         // Asleep until the next redraw is nearly due: the screen's other frames wake nothing.
                         delay(redraws.restMillis(frameAt))
@@ -268,7 +274,7 @@ private fun LivingPicture(
         }
     }
 
-    LivingCanvas(look, motion, stretch, alpha) { frame }
+    LivingCanvas(look, motion, stretch, alpha, glass) { frame }
 }
 
 /**
@@ -281,17 +287,22 @@ private fun LivingCanvas(
     motion: LivingMotion,
     stretch: MutableState<Offset>,
     alpha: Float,
+    glass: LivingGlass?,
     frame: () -> Long,
 ) {
-    val small = remember(stretch, alpha) { Modifier.fillMaxSize().drawnSmall(stretch, alpha) }
+    val small = remember(stretch, alpha, glass) { Modifier.fillMaxSize().seenBy(glass).drawnSmall(stretch, alpha) }
     // Asked for inside the small picture's own layer, the one that is drawn again: Compose hands a rate on to a layer further
     // in only from one element to those in it (FrameRateModifierNode, 1.10.3), and outside it nothing was asked.
     Canvas(small.drawnSlowly()) {
         @Suppress("UNUSED_VARIABLE")
         val redrawnAt = frame()
-        drawIntoCanvas { canvas ->
-            look.discs.field(canvas.nativeCanvas, motion, size.width, size.height)
+        val field: DrawScope.() -> Unit = {
+            drawIntoCanvas { canvas ->
+                look.discs.field(canvas.nativeCanvas, motion, size.width, size.height)
+            }
         }
+        field()
+        glass?.run { keep(stretch.value, alpha, field) }
     }
 }
 
@@ -368,7 +379,7 @@ internal class LivingDiscs {
 internal const val LIVING_SHRINK = 8
 
 /** How much the small picture is blurred before it is stretched, in its own pixels. Hides the steps of the stretching. */
-private const val SMOOTHING = 2.5f
+internal const val LIVING_SMOOTHING = 2.5f
 
 /**
  * Lays the content out [LIVING_SHRINK] times smaller than the room it is given and stretches it back to
@@ -396,7 +407,7 @@ internal fun Modifier.drawnSmall(stretched: MutableState<Offset>, alpha: Float):
         compositingStrategy = CompositingStrategy.Offscreen
         this.alpha = alpha
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            renderEffect = BlurEffect(SMOOTHING, SMOOTHING, TileMode.Clamp)
+            renderEffect = BlurEffect(LIVING_SMOOTHING, LIVING_SMOOTHING, TileMode.Clamp)
         }
     }
 }
