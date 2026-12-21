@@ -6,18 +6,39 @@
 
 package com.dd3boh.outertune.utils
 
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.dd3boh.outertune.constants.AccountChannelHandleKey
 import com.dd3boh.outertune.constants.AccountEmailKey
 import com.dd3boh.outertune.constants.AccountNameKey
+import com.dd3boh.outertune.constants.CachedPollsJsonKey
 import com.dd3boh.outertune.constants.DataSyncIdKey
+import com.dd3boh.outertune.constants.DonorsCacheKey
 import com.dd3boh.outertune.constants.InnerTubeCookieKey
+import com.dd3boh.outertune.constants.LastAssetSizeKey
+import com.dd3boh.outertune.constants.LastChangelogKey
+import com.dd3boh.outertune.constants.LastDownloadUrlKey
 import com.dd3boh.outertune.constants.LastFmSessionKey
 import com.dd3boh.outertune.constants.LastFmUsernameKey
+import com.dd3boh.outertune.constants.LastPollFetchKey
+import com.dd3boh.outertune.constants.LastReleaseUrlKey
+import com.dd3boh.outertune.constants.LastUpdateCheckKey
+import com.dd3boh.outertune.constants.LastVersionCodeKey
+import com.dd3boh.outertune.constants.LastVersionKey
 import com.dd3boh.outertune.constants.ListenBrainzTokenKey
 import com.dd3boh.outertune.constants.ListenBrainzUserKey
+import com.dd3boh.outertune.constants.PollFetchVersionKey
+import com.dd3boh.outertune.constants.RevokedSigningKeysKey
+import com.dd3boh.outertune.constants.SignedAddressesKey
+import com.dd3boh.outertune.constants.SignedAddressesKeyIdKey
+import com.dd3boh.outertune.constants.SignedAddressesSeqKey
+import com.dd3boh.outertune.constants.SignedDonorsSeqKey
+import com.dd3boh.outertune.constants.SignedNewsKey
+import com.dd3boh.outertune.constants.SignedNewsSeqKey
+import com.dd3boh.outertune.constants.SignedUpdateSeqKey
+import com.dd3boh.outertune.constants.UpdateAvailableKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,6 +98,30 @@ object SignIns {
                 }
             }
         }.toPreferences()
+}
+
+/**
+ * What belongs to this phone and not to a backup: the address book, the news, the donors, the newest version found, and
+ * when it last asked for each. The phone keeps its own, and a new phone asks for its own at its first check.
+ */
+object TakenByThisPhone {
+    val KEYS: List<Preferences.Key<*>> = listOf(
+        SignedAddressesKey, SignedAddressesKeyIdKey, SignedAddressesSeqKey,
+        SignedNewsKey, SignedNewsSeqKey, CachedPollsJsonKey, LastPollFetchKey, PollFetchVersionKey,
+        SignedDonorsSeqKey, DonorsCacheKey,
+        SignedUpdateSeqKey, UpdateAvailableKey, LastVersionKey, LastVersionCodeKey, LastReleaseUrlKey, LastDownloadUrlKey,
+        LastAssetSizeKey, LastChangelogKey, LastUpdateCheckKey,
+        RevokedSigningKeysKey,
+    )
+
+    /** A restored backup's settings with this phone's own [KEYS] in place of the backup's, and none where it has none. */
+    fun keptOver(restored: Preferences, current: Preferences): Preferences =
+        restored.toMutablePreferences().apply { KEYS.forEach { own(it, current) } }.toPreferences()
+
+    private fun <T> MutablePreferences.own(key: Preferences.Key<T>, phone: Preferences) {
+        val value = phone[key]
+        if (value != null) this[key] = value else remove(key)
+    }
 }
 
 /**

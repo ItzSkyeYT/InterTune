@@ -25,6 +25,7 @@ import com.dd3boh.outertune.utils.PlaylistCovers
 import com.dd3boh.outertune.utils.SettingsFile
 import com.dd3boh.outertune.utils.NotificationAsk
 import com.dd3boh.outertune.utils.SignIns
+import com.dd3boh.outertune.utils.TakenByThisPhone
 import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -413,19 +414,17 @@ class BackupRestoreViewModel @Inject constructor(
      * Puts a backup's settings in place, with the sign-ins already on this phone kept when the
      * backup has none: a backup leaves them out unless asked, and a restore must not sign anybody
      * out. This phone's own mark that notifications were asked for is kept too, whatever the backup
-     * says (NotificationAsk.keptOver). Settings that cannot be read that way are written as they came,
-     * as before.
+     * says (NotificationAsk.keptOver), and so is what belongs to this phone alone (TakenByThisPhone).
+     * Settings that cannot be read throw, and the ones there were stay.
      */
     private fun writeSettings(bytes: ByteArray) {
-        val settings = runCatching {
-            runBlocking {
-                val restored = SettingsFile.decode(bytes, context.cacheDir)
-                val current = context.dataStore.current
-                SettingsFile.encode(NotificationAsk.keptOver(SignIns.keptOver(restored, current), current), context.cacheDir)
-            }
-        }.getOrElse {
-            Log.w(TAG, "The backup's settings could not be read; written as they are", it)
-            bytes
+        val settings = runBlocking {
+            val restored = SettingsFile.decode(bytes, context.cacheDir)
+            val current = context.dataStore.current
+            SettingsFile.encode(
+                TakenByThisPhone.keptOver(NotificationAsk.keptOver(SignIns.keptOver(restored, current), current), current),
+                context.cacheDir,
+            )
         }
         (context.filesDir / "datastore" / SETTINGS_FILENAME).outputStream().use { outputStream ->
             outputStream.write(settings)
