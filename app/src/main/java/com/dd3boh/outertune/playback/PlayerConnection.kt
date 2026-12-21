@@ -32,6 +32,7 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.extensions.currentMetadata
 import com.dd3boh.outertune.extensions.getCurrentQueueIndex
 import com.dd3boh.outertune.extensions.getQueueWindows
+import com.dd3boh.outertune.extensions.innerScope
 import com.dd3boh.outertune.extensions.metadata
 import com.dd3boh.outertune.extensions.togglePlayPause
 import com.dd3boh.outertune.lyrics.LyricsLookup
@@ -48,6 +49,7 @@ import com.dd3boh.outertune.utils.dataStore
 import com.dd3boh.outertune.utils.get
 import com.dd3boh.outertune.utils.reportException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -74,6 +76,14 @@ class PlayerConnection(
     val scope = binder.viewModelScope
 
     /**
+     * What this connection watches for as long as it is the app's: ended with it ([dispose]). A new one is made at every
+     * return to the app, and on [scope], which lasts as long as the screen, what the old ones watched kept them all, each with
+     * the service it was made for: its queues, its player and its play log. That grew with every return, on phones that give an
+     * app 128 MB (#463, #493, #495).
+     */
+    private val watching = scope.innerScope()
+
+    /**
      * False once the service this connection was made for has stopped. The service stops by itself
      * when a queue ends with the app in the background, and the app's screen keeps this connection
      * until the next one arrives, a moment after it comes back. What is asked of it in between plays
@@ -94,7 +104,7 @@ class PlayerConnection(
     val isPlaying = combine(playbackState, playWhenReady) { playbackState, playWhenReady ->
         playWhenReady && playbackState != STATE_ENDED && playbackState != STATE_IDLE
     }.stateIn(
-        scope, SharingStarted.Lazily,
+        watching, SharingStarted.Lazily,
         player.playWhenReady && player.playbackState != STATE_ENDED && player.playbackState != STATE_IDLE
     )
     val waitingForNetworkConnection: StateFlow<Boolean> = service.waitingForNetworkConnection.asStateFlow()
@@ -177,7 +187,7 @@ class PlayerConnection(
         repeatMode.value = player.repeatMode
 
         // In a listening room the transport hangs on who controls the music (listensOnly), which no event of the player's says.
-        scope.launch {
+        watching.launch {
             service.together.flatMapLatest { room ->
                 room?.status?.map { Triple(listensOnly(it), listensOnly(it) && !it.pausedHere, it.roomShuffle) } ?: flowOf(Triple(false, false, null))
             }
@@ -537,6 +547,7 @@ class PlayerConnection(
 
     fun dispose() {
         player.removeListener(this)
+        watching.cancel()
     }
 
     /**
