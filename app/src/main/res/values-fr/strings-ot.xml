@@ -3621,4 +3621,8 @@
     <string name="recommendations_visits_too_early_choice" translatable="false">Trop tôt pour comparer les deux dernières semaines aux deux d\'avant, depuis que vous avez changé ce que la Sélection Rapide privilégie</string>
     <string name="recommendations_visits_meaning" translatable="false">Les visites où une carte est restée à l\'écran. Taux à partir de 30 visites. Plus de visites avec une écoute, c\'est mieux.</string>
     <string name="recommendations_visits_info" translatable="false">Une visite, c\'est l\'accueil à l\'écran jusqu\'à ce que vous le quittiez. Elle a une écoute quand une carte touchée a joué, et bien écoutée veut dire une bonne partie du titre ou un j\'aime. Les visites restent 60 jours, sur ce téléphone seulement.</string>
+    <!-- Share a playlist (Unreleased.SHARE_PLAYLIST): held from translators with the English until Mel has seen it on a screen. -->
+    <string name="share_playlist_first_songs" translatable="false">Le lien contient les %1$s premiers titres.</string>
+    <string name="share_playlist_untitled" translatable="false">Playlist partagée</string>
+    <string name="share_playlist_not_found" translatable="false">Introuvable</string>
 </resources>

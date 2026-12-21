@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
@@ -139,6 +140,7 @@ import com.dd3boh.outertune.playback.queues.ListQueue
 import com.dd3boh.outertune.playback.SmartShuffle
 import com.dd3boh.outertune.playback.queues.YouTubeQueue
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
+import com.dd3boh.outertune.ui.menu.rememberSharePlaylist
 import com.dd3boh.outertune.ui.component.AutoResizeText
 import com.dd3boh.outertune.ui.component.EmptyPlaceholder
 import com.dd3boh.outertune.ui.component.FloatingFooter
@@ -222,6 +224,8 @@ fun LocalPlaylistScreen(
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val snackbarHostState = LocalSnackbarHostState.current
+    // Share beside Search (Unreleased.SHARE_PLAYLIST): the songs in the link. Null where there is no such Share.
+    val sharePlaylist = rememberSharePlaylist()
 
     val playlistWithSongs by viewModel.playlistWithSongs.collectAsState()
     val addQuery by viewModel.addQuery.collectAsState()
@@ -1044,6 +1048,20 @@ fun LocalPlaylistScreen(
             actions = {
                 if (!isSearching) {
                     TopBarActions {
+                        // Share beside Search, one pane of two as a YouTube playlist's page has: Search stays where it was.
+                        val shareable = playlistWithSongs.first?.takeIf { playlistWithSongs.second.isNotEmpty() }
+                        if (sharePlaylist != null && shareable != null) {
+                            IconButton(
+                                onClick = {
+                                    sharePlaylist(shareable.playlist.name, playlistWithSongs.second.map { it.song }, shareable.playlist.shareLink) {}
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Share,
+                                    contentDescription = stringResource(R.string.share)
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 isSearching = true
