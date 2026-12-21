@@ -84,6 +84,7 @@ import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.artistlinks.ArtistChannels
 import com.dd3boh.outertune.constants.AppBarHeight
 import com.dd3boh.outertune.constants.ArtistSongSortType
 import com.dd3boh.outertune.constants.ListThumbnailSize
@@ -149,6 +150,9 @@ import kotlin.math.roundToInt
 internal fun artistListInsets(insets: WindowInsets): WindowInsets =
     insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
+/** The picture at the top of an artist's page, as it is asked for: the same address where it is shown again (ArtistLinksScreen). */
+internal fun artistPagePicture(thumbnail: String): String = thumbnail.resize(1200, 900)
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ArtistScreen(
@@ -207,6 +211,17 @@ fun ArtistScreen(
         if (isLocalArtist) showLocal = true
     }
 
+    // Their own pages, to follow them or pay them directly (Unreleased.ARTIST_LINKS): under About, or where it would be.
+    // Nothing is asked for here, MusicBrainz least of all: only the screen it opens does (ArtistLinksViewModel).
+    val linksRow: (@Composable () -> Unit)? = if (Unreleased.ARTIST_LINKS && shownName != null) ({
+        val channel = artistPage?.artist?.channelId ?: libraryArtist?.artist?.channelId
+        val picture = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
+        ArtistLinksRow(
+            canBeAsked = ArtistChannels.of(viewModel.artistId, channel).all.isNotEmpty(),
+            onClick = { navController.navigate(artistLinksRoute(viewModel.artistId, shownName, picture, channel)) },
+        )
+    }) else null
+
     // On a phone on its side the head is not the first row of the list, where its picture was
     // taller than the window, but stands beside the list in a half of its own (Landscape.kt).
     val twoPanes = rememberHeaderBeside()
@@ -226,7 +241,7 @@ fun ArtistScreen(
                 ) {
                     if (thumbnail != null) {
                         AsyncImage(
-                            model = thumbnail.resize(1200, 900),
+                            model = artistPagePicture(thumbnail),
                             contentDescription = null,
                             modifier = Modifier
                                 .align(Alignment.Center)
@@ -356,6 +371,11 @@ fun ArtistScreen(
                     }
                 }
 
+                // With no About on the page, right under Shuffle and Radio.
+                if (linksRow != null && (showLocal || !hasAbout(artistPage))) {
+                    item(key = "links") { linksRow() }
+                }
+
                 if (showLocal) {
                     if (librarySongs.isNotEmpty()) {
                         item {
@@ -455,7 +475,8 @@ fun ArtistScreen(
                     item(key = "about") {
                         ArtistAbout(
                             page = artistPage,
-                            modifier = Modifier.animateItem()
+                            modifier = Modifier.animateItem(),
+                            below = linksRow,
                         )
                     }
                 }

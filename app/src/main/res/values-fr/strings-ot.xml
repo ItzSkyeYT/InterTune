@@ -3638,4 +3638,24 @@
     <!-- The album pages under a big cover (Unreleased.COVER_PAGES): held from translators, French beside the English. -->
     <string name="cover_page_disc" translatable="false">Disque %1$d</string>
     <string name="cover_page_most_played" translatable="false">Un des plus écoutés</string>
+    <!-- Socials and support (Unreleased.ARTIST_LINKS): held from translators with the English until Mel says yes to the words. -->
+    <string name="artist_links" translatable="false">Réseaux et soutien</string>
+    <string name="artist_links_line" translatable="false">Suivre ou payer l\'artiste directement</string>
+    <string name="artist_links_support" translatable="false">Soutenir</string>
+    <string name="artist_links_search_bandcamp" translatable="false">Chercher sur Bandcamp</string>
+    <string name="artist_links_no_page" translatable="false">On ne connaît pas encore sa page</string>
+    <string name="artist_links_shop" translatable="false">Boutique</string>
+    <string name="artist_links_website" translatable="false">Site web</string>
+    <string name="artist_links_paid" translatable="false">L\'argent va à l\'artiste. InterTune ne touche rien.</string>
+    <string name="artist_links_paid_bandcamp" translatable="false">Sur Bandcamp, la plus grande partie de ce que vous payez va à l\'artiste.</string>
+    <string name="artist_links_socials" translatable="false">Réseaux</string>
+    <string name="artist_links_concerts" translatable="false">Concerts</string>
+    <string name="artist_links_dates" translatable="false">Dates et billets</string>
+    <string name="artist_links_from" translatable="false">Les liens viennent de MusicBrainz.</string>
+    <string name="artist_links_add" translatable="false">Il en manque un ? Ajoutez-le là-bas.</string>
+    <string name="artist_links_none" translatable="false">MusicBrainz n\'a pas encore ses liens.</string>
+    <string name="artist_links_add_some" translatable="false">Vous pouvez les ajouter là-bas.</string>
+    <string name="artist_links_asking" translatable="false">Recherche sur MusicBrainz…</string>
+    <string name="artist_links_busy" translatable="false">MusicBrainz est débordé. Réessayez dans un instant.</string>
+    <string name="artist_links_no_answer" translatable="false">MusicBrainz ne répond pas. Réessayez dans un instant.</string>
 </resources>

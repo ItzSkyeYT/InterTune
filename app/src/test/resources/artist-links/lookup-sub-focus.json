@@ -1,0 +1,9 @@
+{
+ "url-count": 1,
+ "url-offset": 0,
+ "urls": [
+  {"resource": "https://music.youtube.com/channel/UC5voZL17OfUOvy8EcCGHZog", "relations": [
+    {"type": "youtube music", "ended": false, "artist": {"id": "8cf49f40-b8fe-4a63-b4ea-f922d6145bb4", "name": "Sub Focus", "sort-name": "Sub Focus"}}
+   ]}
+ ]
+}

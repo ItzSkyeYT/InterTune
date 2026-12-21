@@ -1,0 +1,9 @@
+{
+ "url-count": 1,
+ "url-offset": 0,
+ "urls": [
+  {"resource": "https://www.youtube.com/channel/UCvpredjG93ifbCP1Y77JyFA", "relations": [
+    {"type": "youtube", "ended": false, "artist": {"id": "4173073b-ae68-476a-a715-e22f1f43046d", "name": "Ayase", "sort-name": "Ayase"}}
+   ]}
+ ]
+}

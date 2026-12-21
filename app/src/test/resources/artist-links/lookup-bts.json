@@ -1,0 +1,9 @@
+{
+ "url-count": 1,
+ "url-offset": 0,
+ "urls": [
+  {"resource": "https://www.youtube.com/channel/UCLkAepWjdylmXSltofFvsYQ", "relations": [
+    {"type": "youtube", "ended": false, "artist": {"id": "0d79fe8e-ba27-4859-bb8c-2f255f346853", "name": "BTS", "sort-name": "BTS"}}
+   ]}
+ ]
+}

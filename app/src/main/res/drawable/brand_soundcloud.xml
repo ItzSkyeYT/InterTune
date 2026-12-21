@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SoundCloud's bars and half cloud: our own drawing (the Socials and support screen, LinkPlace). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M11.2 7c1.05-.85 2.35-1.35 3.75-1.35 3.05 0 5.55 2.25 5.95 5.15h.1c1.65 0 3 1.7 3 3.8s-1.35 3.8-3 3.8h-9.8zM8.35 8.1h1.75v10.3H8.35zM5.5 10.4h1.75v8H5.5zM2.7 9.6h1.7v8.7H2.7zM0 12.5h1.6v4.7H0z" />
+</vector>

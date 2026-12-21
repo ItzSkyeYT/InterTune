@@ -1,0 +1,26 @@
+{
+ "id": "4e25827f-03a4-431d-8643-47e0d9a0cc77",
+ "name": "passengerprincess",
+ "relations": [
+  {"type": "bandcamp", "ended": false, "url": {"resource": "https://4kcarpet.bandcamp.com/"}},
+  {"type": "free streaming", "ended": false, "url": {"resource": "https://open.spotify.com/artist/1q6wY1iLFFyx75yoKiemZ3"}},
+  {"type": "free streaming", "ended": false, "url": {"resource": "https://www.deezer.com/artist/346115771"}},
+  {"type": "image", "ended": false, "url": {"resource": "https://web.archive.org/web/0/https://i.scdn.co/image/ab6761610000e5eba02160f307918340f7461149"}},
+  {"type": "last.fm", "ended": false, "url": {"resource": "https://www.last.fm/music/passengerprincess/"}},
+  {"type": "last.fm", "ended": false, "url": {"resource": "https://www.last.fm/music/passengerprincess/+wiki"}},
+  {"type": "lyrics", "ended": false, "url": {"resource": "https://genius.com/artists/Passengerprincess"}},
+  {"type": "official homepage", "ended": false, "url": {"resource": "http://4kcarpet.com/"}},
+  {"type": "other databases", "ended": false, "url": {"resource": "https://ra.co/dj/passengerprincess"}},
+  {"type": "other databases", "ended": false, "url": {"resource": "https://rateyourmusic.com/artist/passengerprincess"}},
+  {"type": "purchase for download", "ended": false, "url": {"resource": "https://open.qobuz.com/artist/28559698"}},
+  {"type": "purchase for mail-order", "ended": false, "url": {"resource": "https://store.4kcarpet.com/category/music"}},
+  {"type": "social network", "ended": false, "url": {"resource": "https://bsky.app/profile/4kcarpet.bsky.social"}},
+  {"type": "social network", "ended": false, "url": {"resource": "https://twitter.com/4kcarpet"}},
+  {"type": "social network", "ended": false, "url": {"resource": "https://www.instagram.com/4kcarpet/"}},
+  {"type": "soundcloud", "ended": false, "url": {"resource": "https://soundcloud.com/4kcarpet"}},
+  {"type": "streaming", "ended": false, "url": {"resource": "https://music.apple.com/gb/artist/1839858775"}},
+  {"type": "streaming", "ended": false, "url": {"resource": "https://music.apple.com/us/artist/1839858775"}},
+  {"type": "streaming", "ended": false, "url": {"resource": "https://open.qobuz.com/artist/28559698"}},
+  {"type": "streaming", "ended": false, "url": {"resource": "https://tidal.com/artist/66951241"}}
+ ]
+}

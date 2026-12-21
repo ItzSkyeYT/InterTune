@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.dd3boh.outertune.R
@@ -214,9 +215,12 @@ fun BlockedNote(
     }
 }
 
-/** An artist's picture in a circle, or a person on a disc where there is none. */
+/**
+ * An artist's picture in a circle, or a person on a disc where there is none: a [person] as large as half of it. The
+ * picture is asked for at [pixels], or as its address has it with none.
+ */
 @Composable
-fun ArtistPicture(thumbnail: String?, modifier: Modifier = Modifier) {
+fun ArtistPicture(thumbnail: String?, modifier: Modifier = Modifier, pixels: Int? = 144, person: Dp = 24.dp) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -225,7 +229,7 @@ fun ArtistPicture(thumbnail: String?, modifier: Modifier = Modifier) {
     ) {
         if (thumbnail != null) {
             AsyncImage(
-                model = thumbnail.resize(144, 144),
+                model = if (pixels != null) thumbnail.resize(pixels, pixels) else thumbnail,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize(),
@@ -235,6 +239,7 @@ fun ArtistPicture(thumbnail: String?, modifier: Modifier = Modifier) {
                 imageVector = Icons.Rounded.Person,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(person),
             )
         }
     }

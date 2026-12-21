@@ -1895,4 +1895,23 @@ object Unreleased {
      * SharedPlaylistScreen and its view model, the route and the share_playlist texts.
      */
     val SHARE_PLAYLIST = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
+
+    /**
+     * Socials and support (his post in #announcements of 21 Dec 2026, that listeners should be able to pay artists
+     * directly; his "Build it like that" the same day, experiments/features/support-artists/mock/socials-mock.jpg). A row
+     * on an artist's page, under About, opens a screen with the artist's own pages: Bandcamp, a tip page, their shop and
+     * website, their networks and their concerts, each opened outside the app. InterTune takes no part in a payment.
+     *
+     * The links are MusicBrainz's (artistlinks/MusicBrainz), asked for only as that screen opens and kept for a month
+     * (ArtistLinksKept). An artist is found by their YouTube channel and never by name, since people send money by these
+     * links; one MusicBrainz doesn't have by it gets a search on Bandcamp. A shop counts only on the artist's own domain,
+     * so that "the money goes to them" stays true (LinkRules).
+     *
+     * The debug app and his Preview. Its texts are held from translators until his OK, French beside them. Without the
+     * flag an artist's page is as it was, the route is not there and MusicBrainz is asked nothing. To ship: set this to
+     * true, with MusicBrainz's line on the privacy page (tools/site/build.py, privacy_page()) and its texts open. To drop
+     * it: this flag and its reads (ReleasedFlagsTest names them), the artistlinks folder, ArtistLinksScreen and its view
+     * model, ArtistAbout's below, the brand_ drawables and the artist_links texts.
+     */
+    val ARTIST_LINKS = BuildConfig.BUILD_TYPE == "debug" || BuildConfig.BUILD_TYPE == "preview"
 }

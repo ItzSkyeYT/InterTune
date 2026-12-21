@@ -325,6 +325,18 @@ class ReleasedFlagsTest {
     }
 
     @Test
+    fun `Socials and support is in the debug app and his Preview, read by the artist's page and the navigation`() {
+        // His "Build it like that" of 21 Dec 2026, for 0.14. Named here so that shipping it takes more than adding a name to
+        // the list above: MusicBrainz, a service the app asked nothing of before, has to be on the privacy page by then.
+        assertEquals(HIS_PREVIEW, flags["ARTIST_LINKS"])
+        assertFalse("ARTIST_LINKS" in inEveryBuild)
+        assertEquals(setOf("ui/screens/artist/ArtistScreen.kt", "ui/navigation/AppNavGraph.kt"), readers("ARTIST_LINKS"))
+        // Without it the artist's page has no row and the route is not there, so nothing asks MusicBrainz.
+        assertWritten("ui/screens/artist/ArtistScreen.kt", "val linksRow: (@Composable () -> Unit)? = if (Unreleased.ARTIST_LINKS && shownName != null) ({")
+        assertWritten("ui/navigation/AppNavGraph.kt", "if (Unreleased.ARTIST_LINKS) {")
+    }
+
+    @Test
     fun `the web client's video stream is on in every build, read where it was written`() {
         // His pick of 20 Dec 2026 for 0.14: the last way a song plays since YouTube's change of 18 Dec (#484, #490).
         assertTrue("WEB_VIDEO_STREAM" in inEveryBuild)

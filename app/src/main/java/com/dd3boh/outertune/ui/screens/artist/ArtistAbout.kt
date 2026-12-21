@@ -8,7 +8,9 @@ package com.dd3boh.outertune.ui.screens.artist
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,12 +66,15 @@ fun subscriberQuantity(count: String): Int {
 /**
  * The artist's description, subscribers and monthly audience, as YouTube Music gives them. Only
  * [ArtistAboutLines] lines of the description show at first, since the songs come after it; More
- * opens the rest where it stands and Less closes it again.
+ * opens the rest where it stands and Less closes it again. [below], the way to their own pages
+ * (ArtistLinksRow), stands under it all: right under More, which has a button's room of its own, and
+ * a little lower than words with none.
  */
 @Composable
 fun ArtistAbout(
     page: ArtistPage,
     modifier: Modifier = Modifier,
+    below: (@Composable () -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(page.artist.id) { mutableStateOf(false) }
     var overflows by remember(page.artist.id) { mutableStateOf(false) }
@@ -110,6 +115,11 @@ fun ArtistAbout(
                     Text(stringResource(if (expanded) R.string.artist_about_less else R.string.artist_about_more))
                 }
             }
+        }
+
+        if (below != null) {
+            if (page.description == null || !(overflows || expanded)) Spacer(Modifier.height(12.dp))
+            below()
         }
     }
 }

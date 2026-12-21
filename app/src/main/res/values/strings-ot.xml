@@ -3885,4 +3885,25 @@ while also allowing users to translate our app as well. New, specific strings to
     <!-- The album pages under a big cover (Unreleased.COVER_PAGES, #289): over each disc's songs on an album of files on more than one, and what TalkBack says on the dot beside one of an album's most played songs. Held from translators until he says yes to the words, French beside them. -->
     <string name="cover_page_disc" translatable="false">Disc %1$d</string>
     <string name="cover_page_most_played" translatable="false">One of the most played</string>
+    <!-- Socials and support (Unreleased.ARTIST_LINKS, his "Build it like that" of 21 Dec 2026): the row on an artist's page and the screen it opens, with the artist's own pages. "Them" is the artist, a person or a group. Held from translators until Mel says yes to the words, French beside them. -->
+    <string name="artist_links" translatable="false">Socials and support</string>
+    <string name="artist_links_line" translatable="false">Follow them, or pay them directly</string>
+    <string name="artist_links_support" translatable="false">Support</string>
+    <string name="artist_links_search_bandcamp" translatable="false">Search on Bandcamp</string>
+    <string name="artist_links_no_page" translatable="false">No page of theirs is known yet</string>
+    <string name="artist_links_shop" translatable="false">Shop</string>
+    <string name="artist_links_website" translatable="false">Website</string>
+    <string name="artist_links_paid" translatable="false">The money goes to them. InterTune gets nothing.</string>
+    <string name="artist_links_paid_bandcamp" translatable="false">On Bandcamp, most of what you pay goes to the artist.</string>
+    <string name="artist_links_socials" translatable="false">Socials</string>
+    <string name="artist_links_concerts" translatable="false">Concerts</string>
+    <string name="artist_links_dates" translatable="false">Dates and tickets</string>
+    <!-- The last line, two sentences side by side, the second one tapped to open the artist's page on MusicBrainz. The pair after it is for an artist MusicBrainz has no links for. -->
+    <string name="artist_links_from" translatable="false">Links from MusicBrainz.</string>
+    <string name="artist_links_add" translatable="false">Something missing? Add it there.</string>
+    <string name="artist_links_none" translatable="false">MusicBrainz has no links for them yet.</string>
+    <string name="artist_links_add_some" translatable="false">Add some there.</string>
+    <string name="artist_links_asking" translatable="false">Looking on MusicBrainz…</string>
+    <string name="artist_links_busy" translatable="false">MusicBrainz is busy. Try again in a moment.</string>
+    <string name="artist_links_no_answer" translatable="false">MusicBrainz isn\'t answering. Try again in a moment.</string>
 </resources>

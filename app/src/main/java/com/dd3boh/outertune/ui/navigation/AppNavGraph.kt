@@ -56,8 +56,10 @@ import com.dd3boh.outertune.ui.screens.ShortSetup
 import com.dd3boh.outertune.ui.utils.AskForMusicOnOpening
 import com.dd3boh.outertune.ui.screens.StatsScreen
 import com.dd3boh.outertune.ui.screens.YouTubeBrowseScreen
+import com.dd3boh.outertune.ui.screens.artist.ARTIST_LINKS_ROUTE
 import com.dd3boh.outertune.ui.screens.artist.ArtistAlbumsScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistItemsScreen
+import com.dd3boh.outertune.ui.screens.artist.ArtistLinksScreen
 import com.dd3boh.outertune.ui.screens.artist.ArtistScreen
 import com.dd3boh.outertune.ui.screens.podcast.PodcastScreen
 import com.zionhuang.innertube.pages.PodcastPage
@@ -333,6 +335,33 @@ fun NavGraphBuilder.appDestinations(
             )
         ) {
             ArtistItemsScreen(navController, scrollBehavior)
+        }
+        if (Unreleased.ARTIST_LINKS) {
+            // name, picture: the artist's, as their page had them. channel: its Subscribe button's (ArtistChannels).
+            screen(
+                route = ARTIST_LINKS_ROUTE,
+                arguments = listOf(
+                    navArgument("artistId") {
+                        type = NavType.StringType
+                    },
+                    navArgument("name") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("picture") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                    navArgument("channel") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                )
+            ) {
+                ArtistLinksScreen(navController)
+            }
         }
         screen(
             route = "online_playlist/{playlistId}",

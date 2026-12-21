@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.R
@@ -39,6 +40,8 @@ import com.dd3boh.outertune.ui.screens.search.searchLibraryLabel
  * [onSearchLibrary], for a search on YouTube Music that failed for want of a connection (FailedNote,
  * Unreleased.LOCAL_FILES_SEARCH), puts the library's search for the same words beside Retry, in the
  * bar's own words for it and with its picture, as the library's search offers YouTube Music's.
+ *
+ * [text], for a page that knows why, in place of the two it says by itself: no connection, or an unknown error.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -46,6 +49,7 @@ fun LoadFailed(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onSearchLibrary: (() -> Unit)? = null,
+    text: String? = null,
 ) {
     val connected = LocalNetworkConnected.current
     Column(
@@ -61,8 +65,9 @@ fun LoadFailed(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = stringResource(if (connected) R.string.error_unknown else R.string.error_no_internet),
-            style = MaterialTheme.typography.bodyLarge
+            text = text ?: stringResource(if (connected) R.string.error_unknown else R.string.error_no_internet),
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
         )
         if (onSearchLibrary == null) {
             TextButton(onClick = onRetry) {
