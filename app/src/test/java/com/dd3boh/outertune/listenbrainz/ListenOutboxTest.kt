@@ -58,6 +58,20 @@ class ListenOutboxTest {
     }
 
     @Test
+    fun `with no room left on the phone nothing is thrown, and what waited still does`() = runBlocking<Unit> {
+        val box = outbox()
+        box.keep(play(1))
+        box.keep(play(2))
+        // As on a full phone, no list can be written any more: its place beside the file is taken. Thrown, the failure
+        // closed the app at the end of every song, since nothing catches it where a play is sent from.
+        File(file.path + ".new").apply { mkdir(); File(this, "taken").writeText("") }
+        box.keep(play(3))
+        box.remove(listOf(play(1)))
+        assertEquals(listOf(play(1), play(2)), box.of("mel"))
+        assertEquals(listOf(play(1), play(2)), outbox().of("mel"))
+    }
+
+    @Test
     fun `a play kept twice stays once, and the list is oldest first`() = runBlocking<Unit> {
         val box = outbox()
         box.keep(play(3))

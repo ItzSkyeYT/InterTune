@@ -105,8 +105,14 @@ class ListenOutbox internal constructor(private val file: File) {
             lock.withLock {
                 val before = load()
                 val after = how(before)
-                // Into the file first: a list the file does not hold is not taken for kept.
-                if (always || after != before) write(after)
+                // Into the file first: a list the file does not hold is not taken for kept. One that cannot be written
+                // (a full phone) leaves what was there, and is logged: thrown, it closed the app at the end of every song.
+                if (always || after != before) try {
+                    write(after)
+                } catch (e: IOException) {
+                    Log.w(TAG, "The plays waiting for ListenBrainz could not be written", e)
+                    return@withLock before
+                }
                 loaded.value = after
                 after
             }
