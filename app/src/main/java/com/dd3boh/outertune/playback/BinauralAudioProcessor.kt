@@ -64,11 +64,8 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     var enabled: Boolean = false
 
     /**
-     * Third order rather than first. Sharper, and three times the arithmetic.
-     *
-     * Worth having as a choice rather than a constant because the cost is real: ten two hundred
-     * and fifty six tap convolutions per sample is a hundred and twenty million multiplies a
-     * second, which a current phone does not notice and a six year old tablet might.
+     * Third order rather than first. Sharper, and it costs nothing more as long as nothing moves
+     * ([pairFilter]): first order is what a test has to compare it with.
      */
     @Volatile
     var thirdOrder: Boolean = true
@@ -206,9 +203,6 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
      * both ears and every harmonic. Two short convolutions instead of ten longer ones.
      */
     private var correction = FloatArray(0)
-    private val leftHistory = FloatArray(CORRECTION_RING)
-    private val rightHistory = FloatArray(CORRECTION_RING)
-    private var historyIndex = 0
     private val targetLeft = FloatArray(16)
     private val targetRight = FloatArray(16)
 
@@ -232,15 +226,24 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     private var frameMixed = false
     private var frameAir = false
 
-    /**
-     * The two ears of the frame just made: where [render], [blend] and [decode] leave their
-     * answer. Those three are ordinary functions and not inline ones on purpose. Inlined, each
-     * call copied the whole of the convolution into [queueInput], six times over, and a method
-     * that size is one the Java runtime the tests run on declines to compile at all: the suite's
-     * renderer tests went from half a minute to five. One call a frame costs nothing beside the
-     * two and a half thousand multiplications it leads to.
-     */
-    private val ears = FloatArray(2)
+    // One piece of a buffer on its way through, [WINDOW] frames at most. A buffer is worked on in
+    // pieces as it comes in, each step over a whole piece before the next step: nothing waits for a
+    // piece to fill, so nothing is later than it was frame by frame. The recording as it is handed
+    // to [render], with its air taken out and beside it if that is moved; the recording held back,
+    // for [blend]; the two channels toned; and the two ears, where [render] and [blend] leave them.
+    private val inLeft = FloatArray(WINDOW)
+    private val inRight = FloatArray(WINDOW)
+    private val heldLeft = FloatArray(WINDOW)
+    private val heldRight = FloatArray(WINDOW)
+    private val tonedLeft = FloatArray(WINDOW)
+    private val tonedRight = FloatArray(WINDOW)
+    private val earLeft = FloatArray(WINDOW)
+    private val earRight = FloatArray(WINDOW)
+
+    /** A whole buffer's samples, in and then out: taken and given all at once, which a buffer is quick at. */
+    private var shorts = ShortArray(0)
+    private var floats = FloatArray(0)
+
     private val lowPass = FloatArray(5)
     private val highPass = FloatArray(5)
     private var crossoverRate = -1
@@ -273,17 +276,16 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     // speakers stand and what each harmonic is worth there, walked with the head as the pair is.
     private val apart = DirectAmbientSplit()
     private var airShare = 0f
-    private var airLeft = 0f
-    private var airRight = 0f
-    private val airHeldLeft = FloatArray(CORRECTION_RING)
-    private val airHeldRight = FloatArray(CORRECTION_RING)
+    private val airLeft = FloatArray(WINDOW)
+    private val airRight = FloatArray(WINDOW)
+    private val airHeldLeft = FloatArray(WINDOW)
+    private val airHeldRight = FloatArray(WINDOW)
     private val airState = FloatArray(8)
     private var airEncode = FloatArray(0)
     private var airTarget = FloatArray(0)
     private var airStep = FloatArray(0)
     private var airAzimuth = Float.NaN
     private var airTone = FloatArray(0)
-    private var airIndex = 0
 
     // Surround in. A recording in 5.1 or 7.1 is its own loudspeakers: each channel is one more
     // source in the field, standing where its speaker would, and from the harmonics on the
@@ -296,34 +298,51 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     private var surroundTarget = FloatArray(0)
     private var surroundStep = FloatArray(0)
     private var surroundHistory = FloatArray(0)
-    private val surroundFrame = FloatArray(SurroundLayout.MOST)
-    private val surroundToned = FloatArray(SurroundLayout.MOST)
     private val surroundOne = FloatArray(16)
     private val poseBuffer = FloatArray(4)
-
-    /**
-     * One frame's harmonics, on their way into the rings.
-     *
-     * A field rather than a local because [queueInput] runs on the audio thread for every buffer
-     * the sink pulls, fifty or more times a second, and a fresh array there was garbage made at the
-     * audio rate for nothing: every other scratch array in here was already a field, and this one
-     * had simply been missed. Sized in [buildLayout], the only place [active] changes, so it is
-     * never shorter than the loop that fills it. Nothing carries over from one frame to the next,
-     * because [render] writes every slot it reads before reading it.
-     */
-    private var harmonics = FloatArray(0)
 
     /** Indices into the active list for each rotating pair, and the degree it turns by. */
     private var pairSin = IntArray(0)
     private var pairCos = IntArray(0)
     private var pairDegree = IntArray(0)
 
-    /** Filters and history, flattened: slot i tap t at i * taps + t, sample at i * RING + n. */
+    /**
+     * Filters and history, flattened: slot i tap t at i * taps + t, and the last [WINDOW] frames of
+     * harmonic i from i * WINDOW, the newest at the end. Every history in here is laid out like
+     * that: a transform wants its frames in a row, and moving them up a piece at a time is nothing.
+     */
     private var filters = FloatArray(0)
-    private var rings = FloatArray(0)
+    private var field = FloatArray(0)
     private var active = 0
     private var taps = 0
-    private var writeIndex = 0
+
+    /** The same of what [render] is given, before the correction. */
+    private val rawLeft = FloatArray(WINDOW)
+    private val rawRight = FloatArray(WINDOW)
+
+    /** [filters] as [convolver] takes them, two harmonics to each. Made when first asked for: most people never move. */
+    private var fieldFilters = emptyArray<EarConvolver.Filter>()
+    private val convolver by lazy(LazyThreadSafetyMode.NONE) { EarConvolver() }
+
+    /**
+     * The whole of the rendering as one filter, for as long as nothing moves.
+     *
+     * With the head still and only the two speakers in the field, what an ear hears of a channel is
+     * the same sum every frame: the correction, what each harmonic is worth, and its filter, all of
+     * them fixed. So they are added up once and the ten convolutions become one, for exactly the
+     * same result. That is how nearly everybody listens, with the screen off and for hours, and it
+     * takes about a fiftieth of the time. Null when something it is made of has changed.
+     *
+     * It holds only when all the frames the filters reach back for were encoded as they are now:
+     * [restedFor] counts them. While it is used nobody keeps the harmonics' own history
+     * ([fieldBehind]), and [catchUp] makes it again out of the recording's the moment it is needed.
+     */
+    private var pairFilter: EarConvolver.Filter? = null
+    private var restedFor = 0
+    private var fieldBehind = false
+
+    /** Whether this buffer is one of those. */
+    private var resting = false
 
     /**
      * How many frames have gone through, so the delay to the ear can be measured rather than
@@ -375,11 +394,12 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
             else -> ORDER_1_LAYOUT
         }
         active = table.size / 3
+        // What was kept is of the harmonics there were. [buildFilters] is next, and starts afresh.
+        fieldBehind = false
         degree = IntArray(active)
         fromDifference = BooleanArray(active)
         factor = FloatArray(active)
         sourceChannel = IntArray(active)
-        if (harmonics.size != active) harmonics = FloatArray(active)
         for (i in 0 until active) {
             val acn = table[i * 3].toInt()
             val m = table[i * 3 + 1].toInt()
@@ -426,6 +446,10 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         val clamped = degrees.coerceIn(MIN_STAGE_WIDTH, MAX_STAGE_WIDTH)
         val widthChanged = clamped != appliedWidth
         if (!widthChanged && identityLeft.size == active) return
+        // The history is as the speakers stood, so it is made before they are moved.
+        catchUp()
+        pairFilter = null
+        restedFor = 0
         appliedWidth = clamped
         speakerAzimuth = clamped * PI.toFloat() / 180f
         identityLeft = FloatArray(active)
@@ -642,7 +666,9 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         for (i in 0 until active) {
             resampleInto(source, sourceChannel[i] * sourceTaps, sourceTaps, ratio, i * taps)
         }
-        rings = FloatArray(active * RING)
+        field = FloatArray(active * WINDOW)
+        fieldFilters = emptyArray()
+        pairFilter = null
         buildCorrection(rate)
         gain = computeGain()
         clearTails()
@@ -860,10 +886,10 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
             poseBuffer[2] = 0f; poseBuffer[3] = sin(half)
         }
 
+        take(inputBuffer, frames * channels, format.encoding)
         if (channels != 2) {
-            renderSurround(inputBuffer, out, frames, channels, format.encoding)
-            inputBuffer.position(inputBuffer.limit())
-            out.flip()
+            renderSurround(frames, channels, format.encoding)
+            give(out, frames * 2, format.encoding)
             framesProcessed += frames.toLong()
             return
         }
@@ -891,9 +917,11 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         // gain applied to every harmonic at once, fifty times a second, which is a buzz.
         encodeSpeakers(poseBuffer, targetLeft, targetRight)
         val inv = 1f / frames
+        var turning = false
         for (i in 0 until active) {
             stepLeft[i] = (targetLeft[i] - encodeLeft[i]) * inv
             stepRight[i] = (targetRight[i] - encodeRight[i]) * inv
+            if (targetLeft[i] != encodeLeft[i] || targetRight[i] != encodeRight[i]) turning = true
         }
         val roomBefore = roomShare > 0f
         roomShare = room.coerceIn(0f, 1f)
@@ -931,43 +959,105 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         frameDirect = direct
         frameMixed = mixed
         frameAir = air
-        when (format.encoding) {
-            C.ENCODING_PCM_16BIT -> repeat(frames) {
-                frame(inputBuffer.short / 32768f, inputBuffer.short / 32768f)
-                out.putShort(toPcm16(ears[0]))
-                out.putShort(toPcm16(ears[1]))
-            }
-
-            C.ENCODING_PCM_FLOAT -> repeat(frames) {
-                frame(inputBuffer.float, inputBuffer.float)
-                out.putFloat(ears[0])
-                out.putFloat(ears[1])
-            }
-        }
+        val alone = !turning && !air && roomShare == 0f
+        if (turning) pairFilter = null
+        resting = alone && restedFor >= taps - 1 && frames >= FEW
+        if (!resting) catchUp()
+        stereo(frames, format.encoding)
+        restedFor = if (alone) min(restedFor + frames, WINDOW) else 0
         for (i in 0 until active) {
             encodeLeft[i] = targetLeft[i]
             encodeRight[i] = targetRight[i]
         }
 
-        inputBuffer.position(inputBuffer.limit())
-        out.flip()
+        give(out, frames * 2, format.encoding)
         framesProcessed += frames.toLong()
     }
 
-    /**
-     * One frame of a stereo recording, by whatever this buffer's settings say: taken apart first
-     * if the air is moved out, then mixed with the recording or rendered alone. The two ears are
-     * left in [ears].
-     */
-    private fun frame(left: Float, right: Float) {
-        var l = left
-        var r = right
-        if (frameAir) {
-            apart.process(l, r)
-            l = apart.directLeft; r = apart.directRight
-            airLeft = apart.ambientLeft; airRight = apart.ambientRight
+    /** All that is left in a buffer, [samples] of it, into [shorts] or [floats]. */
+    private fun take(from: ByteBuffer, samples: Int, encoding: Int) {
+        if (encoding == C.ENCODING_PCM_FLOAT) {
+            if (floats.size < samples) floats = FloatArray(samples)
+            from.asFloatBuffer().get(floats, 0, samples)
+        } else {
+            if (shorts.size < samples) shorts = ShortArray(samples)
+            from.asShortBuffer().get(shorts, 0, samples)
         }
-        if (frameMixed) blend(l, r, frameShare, frameDirect) else render(l, r)
+        from.position(from.limit())
+    }
+
+    /** And back out of them into the buffer that goes on, ready to be read. */
+    private fun give(into: ByteBuffer, samples: Int, encoding: Int) {
+        if (encoding == C.ENCODING_PCM_FLOAT) {
+            into.asFloatBuffer().put(floats, 0, samples)
+            into.position(into.position() + 4 * samples)
+        } else {
+            into.asShortBuffer().put(shorts, 0, samples)
+            into.position(into.position() + 2 * samples)
+        }
+        into.flip()
+    }
+
+    /**
+     * How many of [left] frames to take next, [most] at most: a buffer is cut into as few pieces as
+     * will do, all of a size, so that none of them is a crumb that costs as much as a slice.
+     */
+    private fun piece(left: Int, most: Int): Int {
+        val pieces = (left + most - 1) / most
+        return (left + pieces - 1) / pieces
+    }
+
+    /**
+     * A buffer of a stereo recording, by whatever its settings say: taken apart first if the air is
+     * moved out, then mixed with the recording or rendered alone. What comes out takes the place of
+     * what came in, in [shorts] or [floats].
+     */
+    private fun stereo(frames: Int, encoding: Int) {
+        // As much at a time as leaves room in a transform for how far back the filter reaches.
+        val most = WINDOW + 1 - if (resting) taps + CORRECTION_TAPS - 1 else taps
+        val float = encoding == C.ENCODING_PCM_FLOAT
+        val floats = floats
+        val shorts = shorts
+        var at = 0
+        var left = frames
+        while (left > 0) {
+            val n = piece(left, most)
+            var j = at
+            if (float) for (k in 0 until n) {
+                inLeft[k] = floats[j]
+                inRight[k] = floats[j + 1]
+                j += 2
+            } else for (k in 0 until n) {
+                inLeft[k] = shorts[j] / 32768f
+                inRight[k] = shorts[j + 1] / 32768f
+                j += 2
+            }
+            if (frameAir) for (k in 0 until n) {
+                apart.process(inLeft[k], inRight[k])
+                inLeft[k] = apart.directLeft; inRight[k] = apart.directRight
+                airLeft[k] = apart.ambientLeft; airRight[k] = apart.ambientRight
+            }
+            if (frameMixed) blend(n) else render(n)
+            hand(at, n, float)
+            at += 2 * n
+            left -= n
+        }
+    }
+
+    /** The two ears of a piece, into [shorts] or [floats] from [at]. */
+    private fun hand(at: Int, n: Int, float: Boolean) {
+        var j = at
+        val floats = floats
+        val shorts = shorts
+        if (float) for (k in 0 until n) {
+            floats[j] = earLeft[k]
+            floats[j + 1] = earRight[k]
+            j += 2
+        } else for (k in 0 until n) {
+            shorts[j] = toPcm16(earLeft[k])
+            shorts[j + 1] = toPcm16(earRight[k])
+            j += 2
+        }
     }
 
     /**
@@ -986,98 +1076,164 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         Arrays.fill(roomStep, 0f); Arrays.fill(airStep, 0f)
         val frames = DirectAmbientSplit.DELAY
         val out = replaceOutputBuffer(frames * format.bytesPerFrame)
-        repeat(frames) {
-            frame(0f, 0f)
-            if (float) {
-                out.putFloat(ears[0]); out.putFloat(ears[1])
-            } else {
-                out.putShort(toPcm16(ears[0])); out.putShort(toPcm16(ears[1]))
-            }
-        }
-        out.flip()
+        if (float) floats = FloatArray(max(floats.size, 2 * frames)) else shorts = ShortArray(max(shorts.size, 2 * frames))
+        resting = false
+        stereo(frames, format.encoding)
+        give(out, frames * 2, format.encoding)
         framesProcessed += frames.toLong()
     }
 
     /**
-     * One frame: encode to B-format, rotate, convolve, decode to two ears.
+     * A piece of the recording: encode to B-format, rotate, convolve, decode to two ears.
      *
      * The decode exploits the symmetry the filters were measured for. Mirroring a field about the
      * median plane flips the sign of every harmonic of negative degree and leaves the rest alone,
      * so the two ears share everything else: the harmonics of degree zero or more sum to something
      * common to both, and the negative ones are added for the left ear and subtracted for the
      * right. One convolution per harmonic rather than two, for exactly the same result.
-     * The two ears are left in [ears].
+     *
+     * And none of that at all while nothing moves: see [pairFilter].
+     * From [inLeft] and [inRight]; the two ears are left in [earLeft] and [earRight].
      */
-    private fun render(rawL: Float, rawR: Float) {
-        var l = rawL
-        var r = rawR
-        val tone = correction
-        if (tone.isNotEmpty()) {
-            val h = historyIndex
-            leftHistory[h] = rawL
-            rightHistory[h] = rawR
-            var accL = 0f
-            var accR = 0f
-            for (t in tone.indices) {
-                val k = (h - t) and CORRECTION_MASK
-                accL += leftHistory[k] * tone[t]
-                accR += rightHistory[k] * tone[t]
-            }
-            historyIndex = (h + 1) and CORRECTION_MASK
-            l = accL
-            r = accR
+    private fun render(n: Int) {
+        follow(rawLeft, 0, inLeft, n)
+        follow(rawRight, 0, inRight, n)
+        if (resting) {
+            val pair = pairFilter ?: EarConvolver.filter(
+                responseOf(encodeLeft, toned = true, far = false), responseOf(encodeLeft, toned = true, far = true),
+                responseOf(encodeRight, toned = true, far = false), responseOf(encodeRight, toned = true, far = true),
+            ).also { pairFilter = it }
+            convolver.start()
+            convolver.add(rawLeft, 0, rawRight, 0, pair)
+            convolver.finish()
+            hear(n)
+            fieldBehind = true
+            return
         }
+        tone(rawLeft, WINDOW - n, n, correction, tonedLeft)
+        tone(rawRight, WINDOW - n, n, correction, tonedRight)
+        moveUp(n)
         val room = roomShare > 0f
         if (room) {
             // The walls are given the recording as it came, not as it was toned for the pair: that
             // tone undoes what two speakers do to a sound between them, and a wall is one place.
             // Late by what the toning takes, so a reflection still comes when its wall says.
-            var wallL = rawL
-            var wallR = rawR
-            if (tone.isNotEmpty()) {
-                val then = (historyIndex - 1 - CORRECTION_TAPS / 2) and CORRECTION_MASK
-                wallL = leftHistory[then]
-                wallR = rightHistory[then]
+            val then = WINDOW - n - CORRECTION_TAPS / 2
+            for (k in 0 until n) {
+                val at = (roomIndex + k) and ROOM_MASK
+                roomLeft[at] = roomBand(0, rawLeft[then + k])
+                roomRight[at] = roomBand(3, rawRight[then + k])
+                // And the speakers give up, in that same middle, what the walls add to it, so that a
+                // room is not also louder. The low notes and the very top, which no wall was given,
+                // are left exactly as they were.
+                tonedLeft[k] -= (1f - roomKeep) * roomBand(6, tonedLeft[k])
+                tonedRight[k] -= (1f - roomKeep) * roomBand(9, tonedRight[k])
             }
-            val at = roomIndex
-            roomLeft[at] = roomBand(0, wallL)
-            roomRight[at] = roomBand(3, wallR)
-            // And the speakers give up, in that same middle, what the walls add to it, so that a
-            // room is not also louder. The low notes and the very top, which no wall was given,
-            // are left exactly as they were.
-            l -= (1f - roomKeep) * roomBand(6, l)
-            r -= (1f - roomKeep) * roomBand(9, r)
         }
-        for (i in 0 until active) {
-            harmonics[i] = l * encodeLeft[i] + r * encodeRight[i]
-            encodeLeft[i] += stepLeft[i]
-            encodeRight[i] += stepRight[i]
-        }
-        if (room) reflect()
+        place(tonedLeft, encodeLeft, stepLeft, 0, tonedRight, encodeRight, stepRight, 0, n)
+        if (room) reflect(n)
         if (airShare > 0f) {
             // The air has its own two speakers, and its own tone ([toneAir]) in place of the
             // pair's. That filter is as long as the pair's, so the two stay in step.
-            val now = airIndex
-            airHeldLeft[now] = airLeft
-            airHeldRight[now] = airRight
-            airIndex = (now + 1) and CORRECTION_MASK
-            var aL = 0f
-            var aR = 0f
-            val shape = airTone
-            for (t in shape.indices) {
-                val then = (now - t) and CORRECTION_MASK
-                aL += airHeldLeft[then] * shape[t]
-                aR += airHeldRight[then] * shape[t]
-            }
-            var k = active
-            for (i in 0 until active) {
-                harmonics[i] += aL * airEncode[i] + aR * airEncode[k]
-                airEncode[i] += airStep[i]
-                airEncode[k] += airStep[k]
-                k++
+            follow(airHeldLeft, 0, airLeft, n)
+            follow(airHeldRight, 0, airRight, n)
+            tone(airHeldLeft, WINDOW - n, n, airTone, tonedLeft)
+            tone(airHeldRight, WINDOW - n, n, airTone, tonedRight)
+            place(tonedLeft, airEncode, airStep, 0, tonedRight, airEncode, airStep, active, n)
+        }
+        decode(n)
+    }
+
+    /** The last [WINDOW] frames of a signal, from [at] in [history]: [n] new ones follow the rest. */
+    private fun follow(history: FloatArray, at: Int, with: FloatArray, n: Int) {
+        System.arraycopy(history, at + n, history, at, WINDOW - n)
+        System.arraycopy(with, 0, history, at + WINDOW - n, n)
+    }
+
+    /** The harmonics move up by [n] frames, and the new ones are silent until something is [place]d in them. */
+    private fun moveUp(n: Int) {
+        for (i in 0 until active) {
+            val at = i * WINDOW
+            System.arraycopy(field, at + n, field, at, WINDOW - n)
+            Arrays.fill(field, at + WINDOW - n, at + WINDOW, 0f)
+        }
+    }
+
+    /**
+     * [n] frames of [history] from [from], through a tone filter of [CORRECTION_TAPS]: into the start
+     * of [into]. Four taps at a time over the whole piece and not all the taps for each frame, which
+     * is the order a processor can do several frames at once in.
+     */
+    private fun tone(history: FloatArray, from: Int, n: Int, shape: FloatArray, into: FloatArray) {
+        val a = shape[0]
+        val b = shape[1]
+        val c = shape[2]
+        val b0 = from - 1
+        val c0 = from - 2
+        for (k in 0 until n) into[k] = history[from + k] * a + history[b0 + k] * b + history[c0 + k] * c
+        var t = 3
+        while (t < CORRECTION_TAPS) {
+            val d = shape[t]
+            val e = shape[t + 1]
+            val f = shape[t + 2]
+            val g = shape[t + 3]
+            val d0 = from - t
+            val e0 = d0 - 1
+            val f0 = d0 - 2
+            val g0 = d0 - 3
+            for (k in 0 until n) into[k] = into[k] + history[d0 + k] * d + history[e0 + k] * e + history[f0 + k] * f + history[g0 + k] * g
+            t += 4
+        }
+    }
+
+    /**
+     * Puts two sounds in the field, on top of what is there: [worthOne] from [oneAt] is what each
+     * harmonic is worth where the first stands, and [stepOne] how far that goes in a frame while the
+     * head turns; the same for the second. What they are worth is left where the piece ends.
+     */
+    private fun place(
+        one: FloatArray, worthOne: FloatArray, stepOne: FloatArray, oneAt: Int,
+        two: FloatArray, worthTwo: FloatArray, stepTwo: FloatArray, twoAt: Int, n: Int,
+    ) {
+        val into = field
+        for (i in 0 until active) {
+            val at = i * WINDOW + WINDOW - n
+            var a = worthOne[oneAt + i]
+            var b = worthTwo[twoAt + i]
+            val da = stepOne[oneAt + i]
+            val db = stepTwo[twoAt + i]
+            if (da == 0f && db == 0f) {
+                for (k in 0 until n) into[at + k] += one[k] * a + two[k] * b
+            } else {
+                for (k in 0 until n) {
+                    into[at + k] += one[k] * a + two[k] * b
+                    a += da
+                    b += db
+                }
+                worthOne[oneAt + i] = a
+                worthTwo[twoAt + i] = b
             }
         }
-        decode()
+    }
+
+    /**
+     * The harmonics' own history, made again out of the recording's. While [pairFilter] did their
+     * work nobody kept it, and it is the pair's alone, standing where it still stands: so this
+     * comes before anything that moves it, tones it otherwise or puts something beside it.
+     */
+    private fun catchUp() {
+        if (!fieldBehind) return
+        fieldBehind = false
+        val n = taps - 1
+        tone(rawLeft, WINDOW - n, n, correction, tonedLeft)
+        tone(rawRight, WINDOW - n, n, correction, tonedRight)
+        val into = field
+        for (i in 0 until active) {
+            val at = i * WINDOW + WINDOW - n
+            val a = encodeLeft[i]
+            val b = encodeRight[i]
+            for (k in 0 until n) into[at + k] = tonedLeft[k] * a + tonedRight[k] * b
+        }
     }
 
     /**
@@ -1097,27 +1253,22 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     }
 
     /**
-     * The room's part of one frame, added to the harmonics the two speakers gave: what each
+     * The room's part of a piece, added to the harmonics the two speakers gave: what each
      * speaker played a few milliseconds ago, from where a wall would send it back.
      */
-    private fun reflect() {
-        val at = roomIndex
-        roomIndex = (at + 1) and ROOM_MASK
-
-        val walls = roomDelay.size
-        for (wall in 0 until walls) {
+    private fun reflect(n: Int) {
+        for (wall in roomDelay.indices) {
             val level = ROOM[wall * 3 + 2] * roomShare * roomKeep
-            val then = (at - roomDelay[wall]) and ROOM_MASK
-            val fromLeft = roomLeft[then] * level
-            val fromRight = roomRight[then] * level
-            var k = wall * 2 * active
-            for (i in 0 until active) {
-                harmonics[i] += fromLeft * roomEncode[k] + fromRight * roomEncode[k + active]
-                roomEncode[k] += roomStep[k]
-                roomEncode[k + active] += roomStep[k + active]
-                k++
+            var then = roomIndex - roomDelay[wall]
+            for (k in 0 until n) {
+                tonedLeft[k] = roomLeft[then and ROOM_MASK] * level
+                tonedRight[k] = roomRight[then and ROOM_MASK] * level
+                then++
             }
+            val from = wall * 2 * active
+            place(tonedLeft, roomEncode, roomStep, from, tonedRight, roomEncode, roomStep, from + active, n)
         }
+        roomIndex = (roomIndex + n) and ROOM_MASK
     }
 
     /**
@@ -1303,41 +1454,52 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     }
 
     /**
-     * One frame with the recording beside the rendering. [share] of what is heard is rendered and
-     * the rest is the recording as it came, held back to arrive with it. With [direct] the lows
+     * A piece with the recording beside the rendering. [frameShare] of what is heard is rendered and
+     * the rest is the recording as it came, held back to arrive with it. With [frameDirect] the lows
      * are the recording's whatever the share, and it is only the highs that are shared out:
      * the rendering is given the highs alone, so no bass comes through it to be heard twice.
-     * The two ears are left in [ears].
+     * The two ears are left in [earLeft] and [earRight].
      */
-    private fun blend(rawL: Float, rawR: Float, share: Float, direct: Boolean) {
-        val at = dryIndex
+    private fun blend(n: Int) {
+        val share = frameShare
         // With the air taken out of what comes in here, the recording as it came is the two together.
         val air = airShare > 0f
-        dryLeft[at] = if (air) rawL + airLeft else rawL
-        dryRight[at] = if (air) rawR + airRight else rawR
-        val then = (at - delaySamples) and MASK
-        val heldL = turned(0, dryLeft[then])
-        val heldR = turned(2, dryRight[then])
-        dryIndex = (at + 1) and MASK
+        for (k in 0 until n) {
+            val at = dryIndex
+            dryLeft[at] = if (air) inLeft[k] + airLeft[k] else inLeft[k]
+            dryRight[at] = if (air) inRight[k] + airRight[k] else inRight[k]
+            val then = (at - delaySamples) and MASK
+            heldLeft[k] = turned(0, dryLeft[then])
+            heldRight[k] = turned(2, dryRight[then])
+            dryIndex = (at + 1) and MASK
+        }
 
-        if (direct) {
-            if (air) {
-                airLeft = section(highPass, airState, 0, airLeft)
-                airRight = section(highPass, airState, 4, airRight)
+        val keep = 1f - share
+        if (frameDirect) {
+            if (air) for (k in 0 until n) {
+                airLeft[k] = section(highPass, airState, 0, airLeft[k])
+                airRight[k] = section(highPass, airState, 4, airRight[k])
             }
-            render(section(highPass, inputState, 0, rawL), section(highPass, inputState, 4, rawR))
-            val keep = 1f - share
-            val left = softClip(section(lowPass, lowState, 0, heldL) + share * ears[0] + keep * section(highPass, highState, 0, heldL))
-            val right = softClip(section(lowPass, lowState, 4, heldR) + share * ears[1] + keep * section(highPass, highState, 4, heldR))
-            ears[0] = left
-            ears[1] = right
+            for (k in 0 until n) {
+                inLeft[k] = section(highPass, inputState, 0, inLeft[k])
+                inRight[k] = section(highPass, inputState, 4, inRight[k])
+            }
+            render(n)
+            for (k in 0 until n) {
+                val left = heldLeft[k]
+                val right = heldRight[k]
+                earLeft[k] = softClip(section(lowPass, lowState, 0, left) + share * earLeft[k] + keep * section(highPass, highState, 0, left))
+                earRight[k] = softClip(section(lowPass, lowState, 4, right) + share * earRight[k] + keep * section(highPass, highState, 4, right))
+            }
         } else {
             // Two parts that each stay within full scale, in shares that add up to one: their sum
             // stays within it too, and rounding its top off again only took the top off the
             // recording, which at no strength at all came out at nine tenths of itself.
-            render(rawL, rawR)
-            ears[0] = share * ears[0] + (1f - share) * heldL
-            ears[1] = share * ears[1] + (1f - share) * heldR
+            render(n)
+            for (k in 0 until n) {
+                earLeft[k] = share * earLeft[k] + keep * heldLeft[k]
+                earRight[k] = share * earRight[k] + keep * heldRight[k]
+            }
         }
     }
 
@@ -1393,33 +1555,60 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
     }
 
     /**
-     * The harmonics of one frame, convolved and decoded to two ears, into [ears]: everything in
-     * [render] after the encoding, which is all that differs between two channels in and six or eight.
+     * The harmonics of a piece, convolved and decoded to two ears, into [earLeft] and [earRight]:
+     * everything in [render] after the encoding, which is all that differs between two channels in
+     * and six or eight. Through [convolver], two harmonics to a transform, or tap by tap for the few
+     * frames that would not pay for one.
      */
-    private fun decode() {
-        val idx = writeIndex
-        for (i in 0 until active) rings[i * RING + idx] = harmonics[i]
-
-        var common = 0f
-        var side = 0f
-        for (i in 0 until active) {
-            val base = i * RING
-            val fbase = i * taps
-            var acc = 0f
-            // Split at the wrap rather than masking every tap: two straight runs over contiguous
-            // memory, which at sixteen harmonics and a hundred and sixty taps is the difference
-            // between comfortable and not.
-            val straight = min(taps, idx + 1)
-            for (t in 0 until straight) acc += rings[base + idx - t] * filters[fbase + t]
-            for (t in straight until taps) acc += rings[base + RING + idx - t] * filters[fbase + t]
-            if (fromDifference[i]) side += acc else common += acc
+    private fun decode(n: Int) {
+        if (n >= FEW) {
+            if (fieldFilters.isEmpty()) fieldFilters = Array((active + 1) / 2) { filterOf(2 * it, 2 * it + 1) }
+            convolver.start()
+            for (p in fieldFilters.indices) {
+                val second = 2 * p + 1
+                convolver.add(field, 2 * p * WINDOW, if (second < active) field else null, second * WINDOW, fieldFilters[p])
+            }
+            convolver.finish()
+            hear(n)
+            return
         }
-        writeIndex = (idx + 1) and MASK
+        for (k in 0 until n) {
+            var common = 0f
+            var side = 0f
+            for (i in 0 until active) {
+                val now = i * WINDOW + WINDOW - n + k
+                val from = i * taps
+                var acc = 0f
+                for (t in 0 until taps) acc += field[now - t] * filters[from + t]
+                if (fromDifference[i]) side += acc else common += acc
+            }
+            val c = common * gain
+            val sd = side * gain
+            earLeft[k] = softClip(c + sd)
+            earRight[k] = softClip(c - sd)
+        }
+    }
 
-        val c = common * gain
-        val sd = side * gain
-        ears[0] = softClip(c + sd)
-        ears[1] = softClip(c - sd)
+    /** What [convolver] has worked out for the last [n] frames, at the level it is to be heard at, into the two ears. */
+    private fun hear(n: Int) {
+        val from = WINDOW - n
+        val left = convolver.left
+        val right = convolver.right
+        val level = gain
+        for (k in 0 until n) {
+            earLeft[k] = softClip(left[from + k] * level)
+            earRight[k] = softClip(right[from + k] * level)
+        }
+    }
+
+    /** What two ears hear of two harmonics, as one filter: a harmonic of negative degree upside down in the right ear. */
+    private fun filterOf(one: Int, two: Int): EarConvolver.Filter {
+        fun ear(i: Int, right: Boolean): FloatArray {
+            if (i >= active) return FloatArray(taps)
+            val sign = if (right && fromDifference[i]) -1f else 1f
+            return FloatArray(taps) { sign * filters[i * taps + it] }
+        }
+        return EarConvolver.filter(ear(one, false), ear(one, true), ear(two, false), ear(two, true))
     }
 
     /**
@@ -1438,7 +1627,7 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
             surroundEncode = FloatArray(channels * active)
             surroundTarget = FloatArray(channels * active)
             surroundStep = FloatArray(channels * active)
-            surroundHistory = FloatArray(channels * CORRECTION_RING)
+            surroundHistory = FloatArray(channels * WINDOW)
             // Where they stand with the head level, so the first buffer does not sweep them in from nowhere.
             encodeSurround(IDENTITY, surroundEncode)
         }
@@ -1464,54 +1653,44 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
      * do, as they would in a room, so what is only in the front pair comes out as it does from a
      * stereo recording.
      */
-    private fun renderSurround(inputBuffer: ByteBuffer, out: ByteBuffer, frames: Int, channels: Int, encoding: Int) {
+    private fun renderSurround(frames: Int, channels: Int, encoding: Int) {
+        val float = encoding == C.ENCODING_PCM_FLOAT
         layOutSurround(channels)
         if (surroundChannels != channels) {
             // Not a count this was configured for. Nothing sensible to play: silence, not noise.
-            repeat(frames * 2) { if (encoding == C.ENCODING_PCM_FLOAT) out.putFloat(0f) else out.putShort(0) }
+            if (float) Arrays.fill(floats, 0f) else Arrays.fill(shorts, 0)
             return
         }
         encodeSurround(poseBuffer, surroundTarget)
         val inv = 1f / frames
         for (k in surroundStep.indices) surroundStep[k] = (surroundTarget[k] - surroundEncode[k]) * inv
 
-        val tone = correction
-        repeat(frames) {
-            if (encoding == C.ENCODING_PCM_FLOAT) {
-                for (c in 0 until channels) surroundFrame[c] = inputBuffer.float
-            } else {
-                for (c in 0 until channels) surroundFrame[c] = inputBuffer.short / 32768f
-            }
-            val toned = if (tone.isEmpty()) surroundFrame else {
-                val h = historyIndex
-                for (c in 0 until channels) {
-                    val base = c * CORRECTION_RING
-                    surroundHistory[base + h] = surroundFrame[c]
-                    var acc = 0f
-                    for (t in tone.indices) acc += surroundHistory[base + ((h - t) and CORRECTION_MASK)] * tone[t]
-                    surroundToned[c] = acc
+        var done = 0
+        while (done < frames) {
+            val n = piece(frames - done, WINDOW + 1 - taps)
+            moveUp(n)
+            // Two channels at a time: there are six of them or eight.
+            for (c in 0 until channels step 2) {
+                var j = done * channels + c
+                if (float) for (k in 0 until n) {
+                    inLeft[k] = floats[j]
+                    inRight[k] = floats[j + 1]
+                    j += channels
+                } else for (k in 0 until n) {
+                    inLeft[k] = shorts[j] / 32768f
+                    inRight[k] = shorts[j + 1] / 32768f
+                    j += channels
                 }
-                historyIndex = (h + 1) and CORRECTION_MASK
-                surroundToned
+                follow(surroundHistory, c * WINDOW, inLeft, n)
+                follow(surroundHistory, (c + 1) * WINDOW, inRight, n)
+                tone(surroundHistory, c * WINDOW + WINDOW - n, n, correction, tonedLeft)
+                tone(surroundHistory, (c + 1) * WINDOW + WINDOW - n, n, correction, tonedRight)
+                place(tonedLeft, surroundEncode, surroundStep, c * active, tonedRight, surroundEncode, surroundStep, (c + 1) * active, n)
             }
-            for (i in 0 until active) {
-                var v = 0f
-                var k = i
-                for (c in 0 until channels) {
-                    v += toned[c] * surroundEncode[k]
-                    surroundEncode[k] += surroundStep[k]
-                    k += active
-                }
-                harmonics[i] = v
-            }
-            decode()
-            if (encoding == C.ENCODING_PCM_FLOAT) {
-                out.putFloat(ears[0])
-                out.putFloat(ears[1])
-            } else {
-                out.putShort(toPcm16(ears[0]))
-                out.putShort(toPcm16(ears[1]))
-            }
+            decode(n)
+            // Two ears take less room than the channels they are made of, which have been read by now.
+            hand(done * 2, n, float)
+            done += n
         }
         System.arraycopy(surroundTarget, 0, surroundEncode, 0, surroundEncode.size)
     }
@@ -1534,9 +1713,12 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
 
     /** A seek must not drag the tail of the old audio into the new position. */
     private fun clearTails() {
-        Arrays.fill(rings, 0f)
-        Arrays.fill(leftHistory, 0f)
-        Arrays.fill(rightHistory, 0f)
+        Arrays.fill(field, 0f)
+        Arrays.fill(rawLeft, 0f)
+        Arrays.fill(rawRight, 0f)
+        // Silence is the same whatever it was encoded as.
+        restedFor = WINDOW
+        fieldBehind = false
         Arrays.fill(surroundHistory, 0f)
         Arrays.fill(roomLeft, 0f)
         Arrays.fill(roomRight, 0f)
@@ -1546,9 +1728,6 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         Arrays.fill(airHeldLeft, 0f)
         Arrays.fill(airHeldRight, 0f)
         Arrays.fill(airState, 0f)
-        airIndex = 0
-        airLeft = 0f
-        airRight = 0f
         Arrays.fill(dryLeft, 0f)
         Arrays.fill(dryRight, 0f)
         Arrays.fill(lowState, 0f)
@@ -1556,8 +1735,6 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
         Arrays.fill(inputState, 0f)
         Arrays.fill(turnState, 0f)
         dryIndex = 0
-        historyIndex = 0
-        writeIndex = 0
         framesProcessed = 0L
     }
 
@@ -1604,26 +1781,29 @@ class BinauralAudioProcessor : BaseAudioProcessor() {
          */
         const val AIR_OUT_DEGREES = 90f
 
-        /** Power of two so the ring index is a mask rather than a modulo. */
+        /** How much of the recording [dryLeft] holds. Power of two so the index is a mask rather than a modulo. */
         private const val RING = 1024
         private const val MASK = RING - 1
 
-        /**
-         * Half the ring, so a whole filter plus a whole filter's worth of history always fits.
-         * Reached at 96 kHz; above that the stream passes through, which is the right way to fail
-         * for a rate nothing here streams and a tap count that would cost real battery.
-         */
-        private const val MAX_TAPS = RING / 2
+        /** How many of its last frames every other history keeps, which is what [EarConvolver] takes at a time. */
+        private const val WINDOW = EarConvolver.SIZE
+
+        /** Fewer frames than this and a transform costs more than the taps it saves. No player sends so few but at an end. */
+        private const val FEW = 32
 
         /**
-         * Length of the tonal correction, and the ring it walks.
+         * The longest set of filters taken on, before [KEEP_TAPS]. Reached at 96 kHz; above that the
+         * stream passes through, which is the right way to fail for a rate nothing here streams.
+         */
+        private const val MAX_TAPS = 512
+
+        /**
+         * Length of the tonal correction. Three more than a multiple of four, which [tone] counts on.
          *
          * Sixty three taps flattens the worst band to about one decibel, which is inaudible, for
          * six tenths of a millisecond of delay. Longer buys tenths of a decibel nobody can hear.
          */
         const val CORRECTION_TAPS = 63
-        private const val CORRECTION_RING = 128
-        private const val CORRECTION_MASK = CORRECTION_RING - 1
 
         /** Frequency points the response is measured at when inverting it. */
         private const val CORRECTION_BINS = 256
