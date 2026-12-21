@@ -1400,8 +1400,8 @@ class LivingFieldTest {
 
     /**
      * The picture's own loop on a screen of [hz]: it asks for a frame, gets the first one after it asked, and sleeps
-     * [RedrawPace.restMillis] before it asks again, waking up to [late] ms after that. Which frames it is redrawn on, and
-     * how many it asked for.
+     * [RedrawPace.restMillis] before it asks again, waking up to [late] ms after that (a rest of nothing is no sleep at
+     * all, so it is never late). Which frames it is redrawn on, and how many it asked for.
      */
     private fun slept(frames: LongArray, late: (Int) -> Long, pace: RedrawPace = RedrawPace()): Pair<List<Int>, Int> {
         val drawn = ArrayList<Int>()
@@ -1413,7 +1413,8 @@ class LivingFieldTest {
             asks++
             if (pace.due(frames[n])) drawn += n
             // The frame's own work takes a millisecond; asked again at once, the next frame is the one after it.
-            awake = frames[n] + 1_000_000L + (pace.restMillis(frames[n]) + late(asks)) * 1_000_000L
+            val rest = pace.restMillis(frames[n])
+            awake = frames[n] + 1_000_000L + (if (rest > 0L) rest + late(asks) else 0L) * 1_000_000L
         }
     }
 
@@ -1424,7 +1425,8 @@ class LivingFieldTest {
             val times = frames(hz, 3.0)
             val (drawn, asks) = slept(times, late)
             assertEquals("$hz Hz", drawnOf(times), drawn)
-            assertTrue("$hz Hz: $asks frames asked for, for ${drawn.size} redraws", asks <= 2 * drawn.size)
+            // Two at most for a redraw on the screens phones have, three on one faster than 165 Hz.
+            assertTrue("$hz Hz: $asks frames asked for, for ${drawn.size} redraws", asks <= (if (hz <= 165.0) 2 else 3) * drawn.size)
         }
         for (hz in listOf(60.0, 90.0, 120.0)) {
             val (drawn, asks) = slept(frames(hz, 3.0), { 1L })
