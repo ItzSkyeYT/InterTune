@@ -54,8 +54,8 @@ data class ArtistChannels(val page: String?, val subscribe: String?) {
  * address in each, and a longer and longer wait when it answers that it has too much to do (503). That is no trouble of
  * its own but an ordinary answer: it has so many for everybody together every two seconds, and at a busy hour none left
  * for the end of them (a request in three on 21 Dec 2026). So it is asked again by itself, as it is after a slip of its
- * own (an answer cut short, errors for some seconds: 3 of 25 artists on the emulator that day), and a failure is only
- * said after [TRIES], or [PATIENCE_MS].
+ * own (an answer cut short, errors for some seconds: seen three times that afternoon), and a failure is only said after
+ * [TRIES], or [PATIENCE_MS].
  */
 class MusicBrainz(
     private val http: Call.Factory,
