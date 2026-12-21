@@ -57,19 +57,18 @@ class BatteryUseTest {
         assertEquals(30 * 60L, BatteryUse.syncEverySeconds(FULL))
         assertTrue(BatteryUse.syncAllowed(FULL, metered = true))
         assertEquals(5 * 60 * 1000L, BatteryUse.tasteKeptMs(FULL))
-        assertEquals(BatteryUse.Bars.SCREEN_RATE, BatteryUse.bars(FULL))
+        assertEquals(BatteryUse.Bars.LIVELY, BatteryUse.bars(FULL))
         assertFalse("no offload unless the developer's switch asks for it", BatteryUse.offload(FULL, developerSwitch = false, needsAppPath = false, outputSafe = true))
         assertTrue(BatteryUse.offload(FULL, developerSwitch = true, needsAppPath = false, outputSafe = true))
         assertEquals(0, BatteryUse.songCacheMb(null, FULL))
     }
 
     @Test
-    fun `Balanced syncs every two hours, keeps the taste half an hour and steps the bars thirty times a second`() {
+    fun `Balanced syncs every two hours, keeps the taste half an hour and calms the bars`() {
         assertEquals(2 * 60 * 60L, BatteryUse.syncEverySeconds(BALANCED))
         assertTrue(BatteryUse.syncAllowed(BALANCED, metered = true))
         assertEquals(30 * 60 * 1000L, BatteryUse.tasteKeptMs(BALANCED))
-        assertEquals(BatteryUse.Bars.STEPPED, BatteryUse.bars(BALANCED))
-        assertEquals("thirty steps a second", 33L, BatteryUse.BARS_STEP_MS)
+        assertEquals(BatteryUse.Bars.CALM, BatteryUse.bars(BALANCED))
         assertFalse(BatteryUse.offload(BALANCED, developerSwitch = false, needsAppPath = false, outputSafe = true))
         assertFalse(BatteryUse.holdsEffects(BALANCED))
     }

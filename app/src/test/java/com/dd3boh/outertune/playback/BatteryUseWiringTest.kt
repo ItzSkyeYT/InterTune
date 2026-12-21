@@ -169,15 +169,12 @@ class BatteryUseWiringTest {
     }
 
     @Test
-    fun `the bars' clock on Balanced stops once paused bars are at rest`() {
+    fun `the bars' loop stops once paused bars are at rest, in every mode`() {
         // A paused song's bars on screen would otherwise wake the main thread thirty times a
         // second to draw nothing.
         val bars = source("ui/component/PlayingIndicator.kt")
-        val stepped = bars.indexOf("if (pace == BatteryUse.Bars.STEPPED)")
-        assertTrue("no stepped bars", stepped >= 0)
-        val stops = bars.indexOf("if (!isPlaying && animatables.all { abs(0.15f - it.value) <= ARRIVED }) return@collectLatest", stepped)
-        val waits = bars.indexOf("delay(BatteryUse.BARS_STEP_MS)", stepped)
-        assertTrue("the clock never stops while paused", stops in stepped until waits)
+        assertEquals("one loop for every way they move", 1, Regex("""withFrameNanos \{""").findAll(bars).count())
+        assertTrue("the loop never stops while paused", bars.indexOf("} while (!motion.atRest)") > bars.indexOf("withFrameNanos {"))
     }
 
     @Test

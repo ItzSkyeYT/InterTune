@@ -89,23 +89,21 @@ object BatteryUse {
 
     // The bars on the playing song, each of whose steps is a frame drawn for the whole window.
 
+    /** How they move. Drawn thirty times a second at most either way (PlayingBars, and RedrawPace for the frames). */
     enum class Bars {
-        /** As smooth as the screen draws: 90 frames a second on a Pixel 5. */
-        SCREEN_RATE,
+        /** Each on a spring of its own, as they always did: on every frame of the screen until 21 Dec 2026. */
+        LIVELY,
 
-        /** A step every [BARS_STEP_MS]. */
-        STEPPED,
+        /** In steps, one at each redraw, each height kept a little longer. */
+        CALM,
 
         /** Standing still. */
         STILL,
     }
 
-    /** Thirty steps a second. */
-    const val BARS_STEP_MS = 33L
-
     fun bars(mode: BatteryMode): Bars = when (mode) {
-        BatteryMode.FULL -> Bars.SCREEN_RATE
-        BatteryMode.BALANCED -> Bars.STEPPED
+        BatteryMode.FULL -> Bars.LIVELY
+        BatteryMode.BALANCED -> Bars.CALM
         BatteryMode.SAVER -> Bars.STILL
     }
 

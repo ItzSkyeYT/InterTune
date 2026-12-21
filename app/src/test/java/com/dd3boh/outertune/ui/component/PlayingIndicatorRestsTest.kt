@@ -30,7 +30,7 @@ class PlayingIndicatorRestsTest {
         // Hidden by the open player, or held still for One UI's long screenshot (ScreenshotHold).
         val asks = bars.indexOf("snapshotFlow { hidden() || ScreenshotHold.held }")
         val rests = bars.indexOf("if (covered) return@collectLatest")
-        val moves = bars.indexOf("animateTo(")
+        val moves = bars.indexOf("motion.moveTo(")
         assertTrue("PlayingIndicator does not watch LocalHiddenByPlayer", "LocalHiddenByPlayer.current" in bars && asks >= 0)
         assertTrue("PlayingIndicator does not rest while hidden", rests > asks)
         assertTrue("PlayingIndicator moves before it has asked", moves > rests)

@@ -35,7 +35,7 @@ import com.dd3boh.outertune.recap.RecapPalette
 import com.dd3boh.outertune.ui.player.LivingDiscs
 import com.dd3boh.outertune.ui.player.LivingField
 import com.dd3boh.outertune.ui.player.LivingMotion
-import com.dd3boh.outertune.ui.player.RedrawPace
+import com.dd3boh.outertune.ui.player.redraws
 import com.dd3boh.outertune.ui.player.drawnSmall
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -257,7 +257,8 @@ internal fun YearBlurPaper(stage: RecapStage, moving: Boolean) {
         val tall = constraints.maxHeight
         val motion = remember(look, wide, tall) { YearBlur.motion(look.colours, wide, tall) }
         val discs = remember { LivingDiscs() }
-        val pace = remember { RedrawPace() }
+        // The one everything that moves by itself is on, the song pill's bars with it: the two are redrawn on the same frames.
+        val pace = redraws
         val stretch = remember { mutableStateOf(Offset(1f, 1f)) }
         val sheet = remember { Path() }
         var frame by remember { mutableLongStateOf(0L) }

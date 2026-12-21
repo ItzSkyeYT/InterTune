@@ -1676,7 +1676,7 @@ class LivingFieldTest {
         val onFrame = source.substringAfter("withFrameNanos { now ->").substringBefore("}")
         assertTrue(onFrame, onFrame.contains("if (motion.frame(now, redraws, playing, heard)) frame = now"))
         assertFalse("no step and no redraw of its own beside that", onFrame.contains("motion.step(") || onFrame.contains("motion.moveTo(") || onFrame.contains("frame++"))
-        assertTrue("one pace for every picture in the app", source.contains("\nprivate val redraws = RedrawPace()"))
+        assertTrue("one pace for every picture in the app, and the playing bars", source.contains("\ninternal val redraws = RedrawPace()"))
     }
 
     @Test

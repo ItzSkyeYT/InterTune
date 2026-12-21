@@ -269,12 +269,13 @@ private fun LivingPicture(
 }
 
 /**
- * The one pace every living picture in the app is redrawn at. Two can be up at once, the player's
- * and the sample in Settings under it, and each with a pace of its own would have frames of its
- * own: a window redrawn sixty times a second for two pictures redrawn thirty times each. Asked on
- * the main thread only, where the frames come.
+ * The one pace everything that moves by itself in the app is redrawn at: every living picture, and
+ * the bars on the playing song (PlayingIndicator). Two can be up at once, the player's picture and
+ * the sample in Settings under it, or the bars of a row and of a card, and each with a pace of its
+ * own would have frames of its own: a window redrawn sixty times a second for two things redrawn
+ * thirty times each. Asked on the main thread only, where the frames come.
  */
-private val redraws = RedrawPace()
+internal val redraws = RedrawPace()
 
 /** What the drawing keeps between frames, so that a frame allocates nothing. */
 private class Look {
