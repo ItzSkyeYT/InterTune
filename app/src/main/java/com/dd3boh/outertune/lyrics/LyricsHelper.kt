@@ -2,6 +2,7 @@ package com.dd3boh.outertune.lyrics
 
 import java.util.Collections
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import com.dd3boh.outertune.constants.LyricSourcePrefKey
@@ -76,6 +77,18 @@ class LyricsHelper @Inject constructor(
     suspend fun getLyrics(mediaMetadata: MediaMetadata): SemanticLyrics? =
         lookups.get(mediaMetadata.id) { resolveLyrics(mediaMetadata) }
 
+    /**
+     * What came of songs no source had while one at least was out of reach, and when (SystemClock.elapsedRealtime). "Not
+     * found" is written down only once every source could be asked (LyricsLookup.Outcome.missed), so these are looked for
+     * again, though not within [NONE_KEPT_MS]: on a network where one never answers, each play would wait for it.
+     */
+    private val noneLately = LruCache<String, Pair<Long, LyricsLookup.Outcome>>(NONE_KEPT)
+
+    /** Has the song of [id] looked for at the next look, whatever was noted of it: what was out of reach may be back. */
+    fun lookAgain(id: String) {
+        noneLately.remove(id)
+    }
+
     /** What [refetch] came back with. */
     sealed interface Refetched {
         /** Lyrics to show: other ones, now stored in place of the old, or the song's own file. */
@@ -103,6 +116,7 @@ class LyricsHelper @Inject constructor(
         val localLyrics = getLocalLyrics(mediaMetadata, LrcUtils.LrcParserOptions(trim, multiline, "Unable to parse lyrics"))
         if (prefLocal && localLyrics != null) return Refetched.Found(localLyrics)
 
+        noneLately.remove(mediaMetadata.id)
         val remote = getRemoteLyrics(mediaMetadata)
         val found = remote.lyrics?.let { parse(it, trim, multiline) }
         if (remote.lyrics != null && found != null) {
@@ -184,7 +198,9 @@ class LyricsHelper @Inject constructor(
         // connection, no DNS, a timeout) must not be remembered as this song having none: that
         // stuck for good, since nothing but the manual Refetch action ever asks again.
         if (remote.answered) {
-            database.query {
+            // For good only when no source was out of reach: that one may have the song, and nothing but Refetch looks
+            // behind this mark again.
+            if (!remote.missed) database.query {
                 insertIfNone(
                     LyricsEntity(
                         id = mediaMetadata.id,
@@ -199,8 +215,11 @@ class LyricsHelper @Inject constructor(
     /**
      * Lookup lyrics from remote providers
      */
-    private suspend fun getRemoteLyrics(mediaMetadata: MediaMetadata): LyricsLookup.Outcome =
-        findRemoteLyrics(mediaMetadata).also { found ->
+    private suspend fun getRemoteLyrics(mediaMetadata: MediaMetadata): LyricsLookup.Outcome {
+        noneLately.get(mediaMetadata.id)?.let { (since, none) ->
+            if (SystemClock.elapsedRealtime() - since < NONE_KEPT_MS) return none
+        }
+        return findRemoteLyrics(mediaMetadata).also { found ->
             // Which kind came back: only Better Lyrics gives words timed one by one (TTML).
             val text = found.lyrics
             val kind = when {
@@ -209,8 +228,11 @@ class LyricsHelper @Inject constructor(
                 LyricsMatch.isSynced(text) -> "timed by line"
                 else -> "plain"
             }
-            Log.i(TAG, "Lyrics for ${mediaMetadata.id}: $kind")
+            Log.i(TAG, "Lyrics for ${mediaMetadata.id}: $kind${if (found.missed) ", a source could not be asked" else ""}")
+            // With no answer at all, as offline, nothing is noted: the next look asks again at once.
+            if (found.answered && found.missed) noneLately.put(mediaMetadata.id, SystemClock.elapsedRealtime() to found)
         }
+    }
 
     /**
      * The song's album for the lookup (LyricsLookup.albumFor): the player's, else the album the song is linked to in the
@@ -327,6 +349,10 @@ class LyricsHelper @Inject constructor(
         // Long enough for the stream to be resolved on a slow connection, short enough that lyrics
         // without a length still arrive while the song plays.
         private const val DURATION_WAIT_MS = 10_000L
+
+        /** How long a song no source had is left alone when one of them was out of reach, and for how many songs ([noneLately]). */
+        private const val NONE_KEPT_MS = 30 * 60_000L
+        private const val NONE_KEPT = 200
 
         /** Each album lookup's time at most (LyricsLookup.albumFor): YouTube's queue answers in well under a second. */
         private const val ALBUM_WAIT_MS = 3_000L

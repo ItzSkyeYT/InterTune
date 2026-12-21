@@ -63,7 +63,7 @@ object BetterLyricsProvider : LyricsProvider {
             }
             if (saidNone) throw NoSuchElementException("Better Lyrics has no lyrics for this song")
             // Never an answer about the song: it may be cached tomorrow, once someone plays it with the extension.
-            throw IOException("Better Lyrics hasn't got this song in its cache, and it fetches new ones only for a key")
+            throw LyricsLookup.NoWord("Better Lyrics hasn't got this song in its cache, and it fetches new ones only for a key")
         }
     }
 }

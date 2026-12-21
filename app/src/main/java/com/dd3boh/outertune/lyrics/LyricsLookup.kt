@@ -7,6 +7,7 @@
 package com.dd3boh.outertune.lyrics
 
 import com.dd3boh.outertune.models.MediaMetadata
+import io.ktor.client.plugins.ResponseException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -78,8 +79,12 @@ object LyricsLookup {
      * indistinguishable by shape from "this song has no lyrics" unless something keeps the two
      * apart, and [lyrics] alone cannot: both are null. Only [answered] lets the caller tell the two
      * apart and skip remembering "not found" for a song nobody was actually asked about yet.
+     *
+     * [missed]: a source that may have the song could not be asked ([outOfReach]). "None" is then what the others say for
+     * now, not to be remembered for good: on a train, one source answering between two tunnels was enough to mark a song
+     * as having no lyrics, for ever, though LRCLIB had never been reached.
      */
-    data class Outcome(val lyrics: String?, val answered: Boolean)
+    data class Outcome(val lyrics: String?, val answered: Boolean, val missed: Boolean = false)
 
     /**
      * A provider's failure that means it never actually asked anywhere: a precondition it needs
@@ -88,6 +93,23 @@ object LyricsLookup {
      * does not count it as the provider having answered, the same reason an [IOException] does not.
      */
     class NotAsked(message: String) : Exception(message)
+
+    /**
+     * A provider's failure that says nothing about the song, and would say the same if asked again: Better Lyrics' for a
+     * song in no cache of its, YouTube's for captions it gives nobody any more. No answer, as every [IOException] is
+     * none, but no source out of reach either: a song is not looked up again at each play for its sake.
+     */
+    class NoWord(message: String) : IOException(message)
+
+    /**
+     * Whether [failure] is a source that could not be asked about the song: no connection, a timeout, nothing to check its
+     * timings against yet ([NotAsked]), or a server turning everybody away ([status] 429, or 500 and up).
+     */
+    internal fun outOfReach(failure: Throwable?, status: Int? = (failure as? ResponseException)?.response?.status?.value): Boolean = when {
+        failure is NoWord -> false
+        failure is IOException || failure is NotAsked -> true
+        else -> status != null && (status == 429 || status >= 500)
+    }
 
     /**
      * Asks each provider in turn and returns the first timed lyrics any of them has.
@@ -104,6 +126,7 @@ object LyricsLookup {
     ): Outcome {
         var plain: String? = null
         var answered = false
+        var missed = false
         for (provider in providers) {
             currentCoroutineContext().ensureActive()
             if (plain != null && !provider.offersSynced) continue
@@ -121,8 +144,9 @@ object LyricsLookup {
             // A network failure (no connection, DNS, a timeout: the IOException family) is the
             // provider never being reached, not it answering "no lyrics". A NotAsked failure is a
             // provider skipping itself outright because a precondition it needs was not met, which
-            // made no request either. Anything else, success or not, is a real answer.
-            if (failure == null || (failure !is IOException && failure !is NotAsked)) answered = true
+            // made no request either, and a server turning everybody away has said nothing of the song.
+            // Anything else, success or not, is a real answer.
+            if (outOfReach(failure)) missed = true else if (failure !is IOException) answered = true
             val text = result.getOrNull()
             if (text.isNullOrBlank()) {
                 onFailure(provider, failure ?: IllegalStateException("${provider.name} gave empty lyrics"))
@@ -137,7 +161,7 @@ object LyricsLookup {
             if (LyricsMatch.isSynced(text)) return Outcome(text, answered)
             if (plain == null) plain = text
         }
-        return Outcome(plain, answered)
+        return Outcome(plain, answered, missed = plain == null && missed)
     }
 
     /**

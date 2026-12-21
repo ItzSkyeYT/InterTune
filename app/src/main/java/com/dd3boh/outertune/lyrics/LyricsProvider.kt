@@ -58,6 +58,9 @@ data class LyricsQuery(
 
     val knowsDuration: Boolean get() = duration > 0
 
+    /** Whether YouTube knows the song by its id, a video's. A song of the phone's own is "LS" and eight letters. */
+    val onYouTube: Boolean get() = VIDEO_ID.matches(id)
+
     /**
      * The artist strings the lyrics search tries, in order: all of them together, then each alone.
      * LRCLIB answered 503 for "Get Lucky" by "Pharrell Williams, Daft Punk, Nile Rodgers" and twenty
@@ -67,6 +70,8 @@ data class LyricsQuery(
         get() = (listOf(artist) + artists).map { it.trim() }.filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("") }
 
     companion object {
+        private val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+
         /**
          * The query for what was typed into the lyrics search. The artists are split where the app
          * joins them (", "), so a name such as "Simon & Garfunkel" stays whole.

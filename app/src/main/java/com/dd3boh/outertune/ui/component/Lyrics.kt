@@ -109,6 +109,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.dd3boh.outertune.LocalMenuState
+import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.BatteryModeKey
@@ -147,7 +148,9 @@ import com.dd3boh.outertune.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -230,7 +233,9 @@ fun Lyrics(
     val timingOpen = timing.open && songId != null && timing.song == songId
 
     // NOTE: lyricsModel is the current display lyrics that is updated by playerLyrics AND/OR manually
-    val playerLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
+    // Looked for again when [looks] goes up: once the phone is back online, below.
+    var looks by remember { mutableIntStateOf(0) }
+    val playerLyrics by remember(playerConnection, looks) { flow { emitAll(playerConnection.currentLyrics) } }.collectAsState(initial = null)
     var lyricsModel by remember { mutableStateOf(playerLyrics?.second) }
     // The song the lyrics on screen are of. The last song's stay up while the next one's are looked
     // up, and Lyrics timing is offered only over the playing song's own: a move made against the
@@ -251,6 +256,17 @@ fun Lyrics(
         chosenFor = null
         lyricsModel = playerLyrics?.second
         lyricsSong = playerLyrics?.first
+    }
+
+    // A song that began with no signal, in a tunnel, said "Lyrics not found" to its end. Asked again as the signal comes
+    // back; one written down as having none is answered from there, with no request.
+    val online = LocalNetworkConnected.current
+    val backOnline = remember { BackOnline(online) }
+    LaunchedEffect(online) {
+        if (backOnline.isBack(online) && lyricsModel == uninitializedLyric) {
+            lyricsSong?.let { playerConnection.service.lyricsHelper.lookAgain(it) }
+            looks++
+        }
     }
 
     // The details of the song the lyrics on screen are of, for a card of their lines: kept from while it played, since
@@ -1437,6 +1453,11 @@ class LyricsTimingEdit : ViewModel() {
     var open by mutableStateOf(false)
     var song by mutableStateOf<String?>(null)
     var shiftMs by mutableLongStateOf(0L)
+}
+
+/** Whether the phone has just come back online: told each time whether it is, from [online] as it was first. */
+internal class BackOnline(private var online: Boolean) {
+    fun isBack(now: Boolean): Boolean = (now && !online).also { online = now }
 }
 
 /** Keeps [shiftMs] as [song]'s lyrics timing, read and written in one edit so that no other song's is lost. */

@@ -8,6 +8,7 @@ package com.dd3boh.outertune.lyrics
 
 import android.content.Context
 import com.dd3boh.outertune.models.MediaMetadata
+import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
@@ -145,6 +146,68 @@ class LyricsLookupTest {
         val outcome = LyricsLookup.firstFound(listOf(a, KuGouLyricsProvider), offline) { _, _ -> }
         assertNull(outcome.lyrics)
         assertFalse(outcome.answered)
+    }
+
+    /**
+     * On a train the sources time out one after another, and the last is reached between two tunnels. Its "none" was
+     * written down for the song for good, and only Refetch ever asked LRCLIB again.
+     */
+    @Test
+    fun `none is not for good while a source that may have the song could not be asked`() = runBlocking {
+        for (reason in listOf(IOException("timeout"), UnknownHostException("lrclib.net"), LyricsLookup.NotAsked("no length"))) {
+            val outcome = LyricsLookup.firstFound(listOf(Fake("LRCLIB") { Result.failure(reason) }, failing("YouTube Music")), query) { _, _ -> }
+            assertTrue("$reason", outcome.answered && outcome.missed)
+        }
+        val all = LyricsLookup.firstFound(listOf(failing("LRCLIB"), failing("YouTube Music")), query) { _, _ -> }
+        assertTrue("every source said it has none", all.answered)
+        assertFalse(all.missed)
+        // With lyrics in hand it no longer matters.
+        val found = LyricsLookup.firstFound(listOf(Fake("a") { Result.failure(IOException("timeout")) }, Fake("b") { Result.success("[00:01.00]found") }), query) { _, _ -> }
+        assertFalse(found.missed)
+    }
+
+    /** Better Lyrics' cache and YouTube's captions: asked again, they would say the same, whatever the network. */
+    @Test
+    fun `a source with no word about the song is no answer, and no reason to ask again`() = runBlocking {
+        val silent = Fake("Better Lyrics") { Result.failure(LyricsLookup.NoWord("not in its cache")) }
+        val alone = LyricsLookup.firstFound(listOf(silent), query) { _, _ -> }
+        assertFalse(alone.answered)
+        assertFalse(alone.missed)
+        val beside = LyricsLookup.firstFound(listOf(silent, failing("LRCLIB")), query) { _, _ -> }
+        assertTrue(beside.answered)
+        assertFalse(beside.missed)
+    }
+
+    @Test
+    fun `a server that turns everybody away says nothing of the song, one that has no such song does`() {
+        val refusal = IllegalStateException("HTTP")
+        for (status in listOf(429, 500, 502, 503, 504)) assertTrue("$status", LyricsLookup.outOfReach(refusal, status))
+        for (status in listOf(400, 403, 404, null)) assertFalse("$status", LyricsLookup.outOfReach(refusal, status))
+        assertFalse("no failure", LyricsLookup.outOfReach(null))
+    }
+
+    @Test
+    fun `not found is written down only when no source was out of reach, and the two that never answer say so`() {
+        val lyrics = File("src/main/java/com/dd3boh/outertune/lyrics")
+        val helper = File(lyrics, "LyricsHelper.kt").readText()
+        val none = helper.substringAfter("private suspend fun resolveLyrics(").substringBefore("\n    }\n").substringAfter("if (remote.answered) {")
+        assertTrue(none, none.substringAfter("if (!remote.missed) database.query {").trimStart().startsWith("insertIfNone("))
+        assertEquals("the one mark", 1, Regex("""LYRICS_NOT_FOUND\b""").findAll(none).count())
+        // Refetch asks whatever was noted a moment ago.
+        val refetch = helper.substringAfter("suspend fun refetch(").substringBefore("\n    }\n")
+        assertTrue(refetch, refetch.indexOf("noneLately.remove(mediaMetadata.id)") in 0 until refetch.indexOf("getRemoteLyrics("))
+        assertTrue("throw LyricsLookup.NoWord(" in File(lyrics, "BetterLyricsProvider.kt").readText())
+        assertTrue("LyricsLookup.NoWord(" in File(lyrics, "YouTubeSubtitleLyricsProvider.kt").readText())
+    }
+
+    @Test
+    fun `YouTube is not asked about a song of the phone's own`() = runBlocking {
+        val file = LyricsQuery(id = "LSabcdEFGH", title = "Song", artists = listOf("A"), duration = 200)
+        assertFalse(file.onYouTube)
+        assertTrue(file.copy(id = "dQw4w9WgXcQ").onYouTube)
+        for (source in listOf(YouTubeSubtitleLyricsProvider, YouTubeLyricsProvider)) {
+            assertTrue(source.name, source.getLyrics(file).exceptionOrNull() is LyricsLookup.NoWord)
+        }
     }
 
     @Test

@@ -15,6 +15,7 @@ object YouTubeLyricsProvider : LyricsProvider {
 
     override fun isEnabled(context: Context) = context.dataStore[EnableYouTubeLyricsKey] ?: true
     override suspend fun getLyrics(query: LyricsQuery): Result<String> = runCatching {
+        if (!query.onYouTube) throw LyricsLookup.NoWord("A file on the phone has no lyrics tab on YouTube Music")
         val nextResult = YouTube.next(WatchEndpoint(videoId = query.id)).getOrThrow()
         YouTube.lyrics(
             endpoint = nextResult.lyricsEndpoint ?: throw IllegalStateException("Lyrics endpoint not found")
