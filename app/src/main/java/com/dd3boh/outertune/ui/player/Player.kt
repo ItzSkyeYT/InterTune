@@ -917,8 +917,8 @@ fun BottomSheetPlayer(
 
 
     // On its side the mini player is a panel of its upright width under the second half of the
-    // page, not a bar the width of the screen. Null upright, where the sheet is the whole width
-    // as before.
+    // page, not a bar the width of the screen, and on a tablet one in the middle of the page
+    // (Landscape.floatingMini). Null upright, where the sheet is the whole width as before.
     val landscapeWindow = LocalLandscape.current
     val miniPlayerSpan = if (landscapeWindow.panelMini) {
         val insets = LocalPlayerAwareWindowInsets.current
@@ -1081,7 +1081,8 @@ fun BottomSheetPlayer(
         // Only when the app backdrop exists, though, not whenever the setting is on: the rail
         // layout and anything below API 33 have none, the mini player then draws no panel of its
         // own, and a transparent sheet left its title lying over the list underneath.
-        collapsedBackgroundColor = if ((liquidGlass && LocalAppBackdrop.current != null) || LocalPlainDock.current) Color.Transparent
+        // Floating on a tablet it always draws a panel of its own, and the page goes on under it and beside it.
+        collapsedBackgroundColor = if ((liquidGlass && LocalAppBackdrop.current != null) || LocalPlainDock.current || landscapeWindow.floatingMini) Color.Transparent
         else MaterialTheme.colorScheme.surfaceColorAtElevation(6.dp),
         // performFling only dismisses when this is non-null and falls back to collapse() when it
         // is not, so withholding the callback is what actually prevents the dismiss. BottomSheet
@@ -1096,6 +1097,8 @@ fun BottomSheetPlayer(
         collapsedSpan = miniPlayerSpan,
         // Docked on a tablet, the bar is solid down to the foot of the screen: nothing of the page shows under it.
         collapsedSolid = landscapeWindow.dockedMini,
+        // Floating on a tablet, the player opens out of the panel, from its place and its size.
+        floatingPane = if (landscapeWindow.floatingMini) miniPane() else null,
         collapsedContent = {
             MiniPlayer(
                 position = shownPosition,

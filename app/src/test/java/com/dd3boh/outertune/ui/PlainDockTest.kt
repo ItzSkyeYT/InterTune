@@ -47,7 +47,8 @@ class PlainDockTest {
     @Test
     fun `the mini player floats with it, over a clear sheet`() {
         assertTrue("val plain = !glassOn && LocalPlainDock.current" in src("ui/player/MiniPlayer.kt"))
-        assertTrue("collapsedBackgroundColor = if ((liquidGlass && LocalAppBackdrop.current != null) || LocalPlainDock.current) Color.Transparent" in src("ui/player/Player.kt"))
+        // A tablet's floating panel (Landscape.floatingMini) is over a clear sheet too, with the plain dock or without it.
+        assertTrue("collapsedBackgroundColor = if ((liquidGlass && LocalAppBackdrop.current != null) || LocalPlainDock.current || landscapeWindow.floatingMini) Color.Transparent" in src("ui/player/Player.kt"))
     }
 
     @Test

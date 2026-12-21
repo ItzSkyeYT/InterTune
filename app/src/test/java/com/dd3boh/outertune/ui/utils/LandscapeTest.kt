@@ -8,6 +8,7 @@ package com.dd3boh.outertune.ui.utils
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.dd3boh.outertune.constants.MiniPlayerHeight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -101,34 +102,90 @@ class LandscapeTest {
     }
 
     @Test
-    fun `on a tablet the mini player and a menu keep their upright width, under the list's half`() {
+    fun `on a tablet the mini player and a menu keep their upright width, the mini player in the middle of the page`() {
         val big = window(1536, 960)
         assertEquals(440.dp, big.panelWidth(1456.dp))
         val (left, width) = big.panelSpan(left = 80.dp, right = 0.dp)
         assertEquals(440.dp, width)
-        // Up against the far edge, as on a phone on its side.
-        assertEquals(1536.dp, left + width)
-        assertEquals(Pair(520.dp, 440.dp), window(960, 600).panelSpan(left = 80.dp, right = 0.dp))
+        // In the middle of the page beside the rail, under the search pill, and no longer up against the far edge.
+        assertEquals(588.dp, left)
+        assertEquals(Pair(300.dp, 440.dp), window(960, 600).panelSpan(left = 80.dp, right = 0.dp))
+        // Read from the right, the rail is on the right: the middle of the page still.
+        assertEquals(Pair(508.dp, 440.dp), big.panelSpan(left = 0.dp, right = 80.dp, rtl = true))
     }
 
     @Test
-    fun `a tablet's mini player is docked unless it is the panel, and a phone's on its side always the panel`() {
-        // His pick of 19 Dec: the bar along the foot (B).
-        assertTrue(Landscape.DOCKED_MINI_ON_TABLET)
+    fun `on his Tab S4 the panel lines up with the search pill, in the middle of the page`() {
+        // 2560x1600 px at 2.25 px a dp: 1137.8 x 711.1dp, the rail's 80dp on the left.
+        val tab = Landscape((2560 / 2.25f).dp, (1600 / 2.25f).dp)
+        assertTrue(tab.floatingMini)
+        val (start, width) = tab.panelSpan(left = 80.dp, right = 0.dp)
+        assertEquals(440.dp, width)
+        assertEquals(388.9f, start.value, 0.05f)
+        // Its middle is the page's middle: 220dp of it over the first half, as the docked bar was under both.
+        assertEquals(80f + (tab.windowWidth.value - 80f) / 2, (start + width / 2).value, 0.01f)
+    }
+
+    @Test
+    fun `a tablet's floating panel never leaves the page, on any tablet`() {
+        for (windowWidth in 601..1800 step 37) {
+            for (height in listOf(600, 711, 800, 960)) {
+                if (windowWidth <= height) continue
+                val tablet = window(windowWidth, height)
+                assertTrue("$windowWidth x $height", tablet.floatingMini)
+                for ((left, right) in listOf(80 to 0, 0 to 80, 133 to 0, 80 to 48)) {
+                    val (start, width) = tablet.panelSpan(left.dp, right.dp)
+                    val label = "$windowWidth x $height, $left, $right"
+                    assertTrue(label, start >= left.dp - Dp.Hairline)
+                    assertTrue(label, start + width <= (windowWidth - right).dp + Dp.Hairline)
+                    assertTrue(label, width <= Landscape.PanelMaxWidth)
+                    // As far from the rail as from the far edge.
+                    assertEquals(label, start.value - left, windowWidth - right - (start + width).value, 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a tablet's mini player floats in the middle of the page unless docked, and a phone's on its side keeps its panel`() {
+        // His pick of 20 Dec: B of three, the floating panel. The docked bar he picked on 19 Dec stays a switch away.
+        assertFalse(Landscape.DOCKED_MINI_ON_TABLET)
         val tablet = window(1536, 960)
-        assertTrue(tablet.dockedMini)
-        assertFalse(tablet.panelMini)
-        val panel = Landscape(1536.dp, 960.dp, dockedMiniOnTablet = false)
-        assertTrue(panel.panelMini)
-        assertFalse(panel.dockedMini)
+        assertTrue(tablet.floatingMini)
+        assertTrue(tablet.panelMini)
+        assertFalse(tablet.dockedMini)
         val docked = Landscape(1536.dp, 960.dp, dockedMiniOnTablet = true)
         assertTrue(docked.dockedMini)
         assertFalse(docked.panelMini)
-        // The switch is a tablet's alone: a phone on its side keeps its panel, upright nothing floats.
-        assertTrue(Landscape(997.dp, 448.dp, dockedMiniOnTablet = true).panelMini)
-        assertFalse(Landscape(997.dp, 448.dp, dockedMiniOnTablet = true).dockedMini)
-        assertFalse(Landscape(448.dp, 997.dp, dockedMiniOnTablet = true).panelMini)
-        assertFalse(Landscape(448.dp, 997.dp, dockedMiniOnTablet = true).dockedMini)
+        assertFalse(docked.floatingMini)
+        // The switch is a tablet's alone: a phone on its side keeps its panel under the second half, upright nothing
+        // floats, and a tablet upright neither.
+        for (docks in listOf(true, false)) {
+            val side = Landscape(997.dp, 448.dp, dockedMiniOnTablet = docks)
+            assertTrue(side.panelMini)
+            assertFalse(side.dockedMini)
+            assertFalse(side.floatingMini)
+            val up = Landscape(448.dp, 997.dp, dockedMiniOnTablet = docks)
+            assertFalse(up.panelMini)
+            assertFalse(up.dockedMini)
+            assertFalse(up.floatingMini)
+            assertFalse(Landscape(960.dp, 1536.dp, dockedMiniOnTablet = docks).floatingMini)
+            assertFalse(Landscape(600.dp, 960.dp, dockedMiniOnTablet = docks).floatingMini)
+        }
+    }
+
+    @Test
+    fun `a tablet's floating panel stands 8dp over the foot, and the page ends 8dp above it`() {
+        assertEquals(8.dp, Landscape.FloatingMiniLift)
+        // The page's foot: the gap under the panel, the panel, the same gap above it.
+        assertEquals(MiniPlayerHeight + 16.dp, window(1138, 711).miniPlayerRoom)
+        assertEquals(80.dp, window(1536, 960).miniPlayerRoom)
+        // Everywhere else the mini player's height, as before: a phone either way, a tablet upright, the docked bar.
+        assertEquals(MiniPlayerHeight, large.miniPlayerRoom)
+        assertEquals(MiniPlayerHeight, upright.miniPlayerRoom)
+        assertEquals(MiniPlayerHeight, window(711, 1138).miniPlayerRoom)
+        assertEquals(MiniPlayerHeight, Landscape(1138.dp, 711.dp, dockedMiniOnTablet = true).miniPlayerRoom)
+        assertEquals(MiniPlayerHeight, Landscape.Upright.miniPlayerRoom)
     }
 
     @Test
@@ -141,6 +198,8 @@ class LandscapeTest {
         assertEquals(230, stackedCoverSide(width = 400, room = 428 - 60, infoHeight = 122, gap = 16, upright = 144))
         // The same, the mini player docked (B): the page ends above the bar, 364 of room.
         assertEquals(166, stackedCoverSide(width = 400, room = 364 - 60, infoHeight = 122, gap = 16, upright = 144))
+        // Floating (his B of 20 Dec): the page ends 8dp above the panel, which stands 8dp up: 348 of room.
+        assertEquals(150, stackedCoverSide(width = 400, room = 348 - 60, infoHeight = 122, gap = 16, upright = 144))
     }
 
     @Test
