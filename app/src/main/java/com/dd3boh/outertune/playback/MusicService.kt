@@ -5965,8 +5965,9 @@ class MusicService : MediaLibraryService(),
             // as the listener skipping the song that failed.
             skippingOnError = true
             activePlayer.seekTo(nextWindowIndex, C.TIME_UNSET)
+            // It plays on only if it was playing, as passOverGone's: an error leaves playWhenReady as it was, and play()
+            // here started the next song aloud over a pause (a skip while paused, the saved queue shown to a car).
             activePlayer.prepare()
-            activePlayer.play()
 
             Toaster.show(this@MusicService, getString(R.string.err_play_next_on_error), Toast.LENGTH_SHORT)
             return

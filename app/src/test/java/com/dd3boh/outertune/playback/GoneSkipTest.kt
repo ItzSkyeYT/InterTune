@@ -123,6 +123,15 @@ class GoneSkipTest {
     }
 
     @Test
+    fun `skip on error passes a failed song over the same way, and starts nothing over a pause`() {
+        // Every other error, with "Auto skip to next song when error occurs" on: a song skipped onto while paused, or the
+        // saved queue shown to a car (#301), failed, and the song after it played aloud.
+        val skip = service.substringAfter("fun skipOnError() {").substringBefore("\n    }\n")
+        assertTrue(skip.contains("activePlayer.seekTo(nextWindowIndex, C.TIME_UNSET)") && skip.contains("activePlayer.prepare()"))
+        assertFalse("never started for a listener who had paused", skip.contains("activePlayer.play()"))
+    }
+
+    @Test
     fun `its words are in English and in French, name the song and YouTube, and have no dash`() {
         for (folder in listOf("values", "values-fr")) {
             val text = Regex("<string name=\"gone_song_skipped\">(.*?)</string>")
