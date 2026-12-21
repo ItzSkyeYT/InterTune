@@ -265,7 +265,8 @@ class ReleasedFlagsTest {
 
     @Test
     fun `the pages under a big cover stay in the debug app, read where they are drawn`() {
-        // #289, to be judged from pictures (27 Nov 2026): out of the previews testers get, and never in 0.13.
+        // #289, to be judged from pictures (27 Nov 2026): out of the previews testers get, and never in 0.13. Liked songs,
+        // Downloaded and the favourite artists' list joined them on 7 Dec 2026 (AutoPlaylistScreen).
         assertEquals(DEBUG_ONLY, flags["COVER_PAGES"])
         assertFalse("COVER_PAGES" in inEveryBuild)
         assertEquals(
@@ -276,6 +277,7 @@ class ReleasedFlagsTest {
                 "ui/screens/podcast/PodcastScreen.kt",
                 // A playlist shared with its songs in the link opens as a playlist's page (Unreleased.SHARE_PLAYLIST).
                 "ui/screens/playlist/SharedPlaylistScreen.kt",
+                "ui/screens/playlist/AutoPlaylistScreen.kt",
             ),
             readers("COVER_PAGES"),
         )

@@ -70,6 +70,38 @@ object AlbumPopular {
     fun namesArtists(songArtists: List<String>, credit: Set<String>): Boolean =
         songArtists.isNotEmpty() && songArtists.map(::key).toSet() != credit
 
+    /**
+     * Whether a song's row on one thin line (his pick of 20 Dec 2026, Apple Music's way) adds a line for its artists:
+     * only for an artist who is neither the album's [credit] nor named in its [title], as a compilation's songs have.
+     * A feat. stays in the title ("Instant Crush (feat. Julian Casablancas)"), so it adds none. Names compared without
+     * case, and only as whole words of the title.
+     */
+    fun namesArtistsBesideTitle(title: String, songArtists: List<String>, credit: Set<String>): Boolean {
+        if (!namesArtists(songArtists, credit)) return false
+        val words = key(title)
+        fun said(name: String) = name in credit || inWords(words, name)
+        return songArtists.map(::key).filter { it.isNotEmpty() }.any { name ->
+            // Two artists in one name, as files often have them ("Mira Tolland & Ode"): each said is enough.
+            val parts = name.split(JOINERS).map { it.trim() }.filter { it.isNotEmpty() }
+            !said(name) && !(parts.size > 1 && parts.all(::said))
+        }
+    }
+
+    /** What joins two artists in one name: "&", "and", "x", "feat.", "ft.", "featuring", "with", a comma, ";" or "/". */
+    private val JOINERS = Regex("""\s+(?:&|and|x|feat\.?|ft\.?|featuring|with)\s+|\s*[,;/]\s*""")
+
+    /** Whether [name] stands in [text] as words of its own, not inside another word ("Ode" is not in "Episode"). */
+    private fun inWords(text: String, name: String): Boolean {
+        var at = text.indexOf(name)
+        while (at >= 0) {
+            val before = text.getOrNull(at - 1)
+            val after = text.getOrNull(at + name.length)
+            if ((before == null || !before.isLetterOrDigit()) && (after == null || !after.isLetterOrDigit())) return true
+            at = text.indexOf(name, at + 1)
+        }
+        return false
+    }
+
     private fun titleKey(title: String) = title.trim().lowercase()
 
     /**

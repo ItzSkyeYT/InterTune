@@ -106,6 +106,34 @@ class AlbumPopularTest {
     }
 
     @Test
+    fun `on one line a song adds its artists only for someone neither the album's nor in its title`() {
+        // His pick of 20 Dec 2026, Apple Music's way: a feat. stays in the title, a line under it only for a song by
+        // someone else (a compilation's).
+        val credit = AlbumPopular.albumCredit(listOf("Daft Punk"), emptyList())
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Within", listOf("Daft Punk"), credit))
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Instant Crush (feat. Julian Casablancas)", listOf("Daft Punk", "Julian Casablancas"), credit))
+        assertFalse(
+            "every name in the title, case aside",
+            AlbumPopular.namesArtistsBesideTitle("Get Lucky (feat. PHARRELL WILLIAMS and Nile Rodgers)", listOf("Daft Punk", "Pharrell Williams", "Nile Rodgers"), credit),
+        )
+        assertTrue("one name the title leaves out", AlbumPopular.namesArtistsBesideTitle("Get Lucky (feat. Pharrell Williams)", listOf("Daft Punk", "Pharrell Williams", "Nile Rodgers"), credit))
+        // Someone else's song, as a compilation has them.
+        val various = AlbumPopular.albumCredit(listOf("Various Artists"), emptyList())
+        assertTrue(AlbumPopular.namesArtistsBesideTitle("Hello", listOf("Adele"), various))
+        // A name inside another word is not in the title.
+        val files = AlbumPopular.albumCredit(listOf("Mira Tolland"), emptyList())
+        assertTrue(AlbumPopular.namesArtistsBesideTitle("Episode", listOf("Mira Tolland", "Ode"), files))
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Salt (feat. Ode)", listOf("Mira Tolland", "Ode"), files))
+        assertFalse("a song that names nobody", AlbumPopular.namesArtistsBesideTitle("Salt", emptyList(), files))
+        // Files often name two artists in one ("Mira Tolland & Ode"): each of them is looked for.
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Salt (feat. Ode)", listOf("Mira Tolland & Ode"), files))
+        assertFalse(AlbumPopular.namesArtistsBesideTitle("Salt (feat. Ode)", listOf("Mira Tolland feat. Ode"), files))
+        assertTrue(AlbumPopular.namesArtistsBesideTitle("Salt", listOf("Mira Tolland & Ode"), files))
+        // A duo on someone else's album keeps its line.
+        assertTrue(AlbumPopular.namesArtistsBesideTitle("The Boxer", listOf("Simon & Garfunkel"), various))
+    }
+
+    @Test
     fun `counts go to the songs by their titles, as the two pages list other videos of the same songs`() {
         val rows = listOf("Give Life Back to Music" to 55L, "The Game of Love" to 28L, "Giorgio by Moroder" to 96L)
         assertEquals(listOf(55L, 28L, 96L), AlbumPopular.playsFor(rows.map { it.first }, rows))

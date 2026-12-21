@@ -29,6 +29,12 @@ val QueuePeekHeight = 48.dp
 val AppBarHeight = 64.dp
 
 val ListItemHeight = 64.dp
+
+/**
+ * A song's row on an album's page under its big cover (Unreleased.COVER_PAGES): one thin line, Apple Music's way (his
+ * pick of 20 Dec 2026), taller only where large text or the artists' line needs it.
+ */
+val ThinListItemHeight = 56.dp
 val SuggestionItemHeight = 56.dp
 val SearchFilterHeight = 48.dp
 val ListThumbnailSize = 48.dp

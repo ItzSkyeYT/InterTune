@@ -135,10 +135,13 @@ class LandscapeSourceTest {
         assertTrue(local, "HeaderTop(upright = coverSize, gap = 12.dp, cover = coverAt, info = info, below = below)" in local)
         // Upright the same rows follow the cover and the title, as before.
         assertTrue(local, "            }\n            below()\n        }" in local)
-        // The favourites' switch is measured as it is laid out, in one go: no height kept from the last drawing.
+        // The favourites' switch is measured as it is laid out, in one go: no height kept from the last drawing. Its row
+        // is favouritesSwitch, which the small header draws in its below and the big one above Play (COVER_PAGES).
         val auto = File(screens, "playlist/AutoPlaylistScreen.kt").readText()
         assertFalse(auto, "strictHeight" in auto)
-        assertTrue(auto, "role = Role.Switch," in auto.substringAfter("below = {"))
+        val switch = auto.substringAfter("val favouritesSwitch = @Composable {").substringBefore("val listButtons")
+        assertTrue(switch, "role = Role.Switch," in switch)
+        assertTrue(auto, "favouritesSwitch()" in auto.substringAfter("below = {"))
         val landscape = File(sources, "com/dd3boh/outertune/ui/utils/Landscape.kt").readText()
         val top = landscape.substringAfter("fun HeaderTop(").substringBefore("/** Between a stacked header's cover and its title. */")
         assertTrue(top, "val belowPlaced = subcompose(\"below\")" in top)

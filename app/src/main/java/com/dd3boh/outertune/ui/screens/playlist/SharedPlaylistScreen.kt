@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -97,6 +98,7 @@ import com.dd3boh.outertune.ui.component.TopBarSearchField
 import com.dd3boh.outertune.ui.component.TopBarTitleOnScroll
 import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.ListItem
+import com.dd3boh.outertune.ui.component.items.LocalPlainHearts
 import com.dd3boh.outertune.ui.component.items.MediaMetadataListItem
 import com.dd3boh.outertune.ui.component.rememberHeaderGone
 import com.dd3boh.outertune.ui.component.shimmer.ListItemPlaceHolder
@@ -241,7 +243,8 @@ fun SharedPlaylistScreen(
             Icon(
                 painter = painterResource(if (kept != null) R.drawable.favorite else R.drawable.favorite_border),
                 contentDescription = likeName(kept != null),
-                tint = if (kept != null) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                // In the colour of the icons beside it under the big cover (LocalPlainHearts), else red.
+                tint = if (kept != null && !LocalPlainHearts.current) MaterialTheme.colorScheme.error else LocalContentColor.current,
             )
         }
         IconButton(
@@ -341,6 +344,8 @@ fun SharedPlaylistScreen(
     }
 
     CoverPageTheme(coverColours.seed) {
+    // Under its big cover, its hearts in the colour of the icons beside them, as on every playlist's page (LocalPlainHearts).
+    CompositionLocalProvider(LocalPlainHearts provides Unreleased.COVER_PAGES) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -352,6 +357,7 @@ fun SharedPlaylistScreen(
                     colours = coverColours,
                     scrolled = { lazyListState.headerScrolled() },
                     playing = mediaMetadata?.takeIf { playing -> songs.any { it.id == playing.id } },
+                    known = songs.isNotEmpty(),
                 )
             }
             ScrollToTopManager(navController, lazyListState)
@@ -510,6 +516,7 @@ fun SharedPlaylistScreen(
                 },
             )
         }
+    }
     }
 }
 

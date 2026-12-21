@@ -3635,4 +3635,7 @@
     <string name="share_playlist_first_songs" translatable="false">Le lien contient les %1$s premiers titres.</string>
     <string name="share_playlist_untitled" translatable="false">Playlist partagée</string>
     <string name="share_playlist_not_found" translatable="false">Introuvable</string>
+    <!-- The album pages under a big cover (Unreleased.COVER_PAGES): held from translators, French beside the English. -->
+    <string name="cover_page_disc" translatable="false">Disque %1$d</string>
+    <string name="cover_page_most_played" translatable="false">Un des plus écoutés</string>
 </resources>

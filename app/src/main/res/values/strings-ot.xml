@@ -3882,4 +3882,7 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="share_playlist_first_songs" translatable="false">The link holds the first %1$s songs.</string>
     <string name="share_playlist_untitled" translatable="false">Shared playlist</string>
     <string name="share_playlist_not_found" translatable="false">Not found</string>
+    <!-- The album pages under a big cover (Unreleased.COVER_PAGES, #289): over each disc's songs on an album of files on more than one, and what TalkBack says on the dot beside one of an album's most played songs. Held from translators until he says yes to the words, French beside them. -->
+    <string name="cover_page_disc" translatable="false">Disc %1$d</string>
+    <string name="cover_page_most_played" translatable="false">One of the most played</string>
 </resources>

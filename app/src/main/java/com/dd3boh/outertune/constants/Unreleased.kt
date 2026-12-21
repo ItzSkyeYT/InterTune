@@ -1558,19 +1558,31 @@ object Unreleased {
     /**
      * Album and playlist pages under a big cover, the way #289 asks (Ti-Die and Niko in #testers, 27 Nov 2026; his "yep",
      * for 0.14 or earlier, never 0.13). An album, from YouTube Music or from files: its cover big and centred, a little
-     * smaller than the player's, the title, the artist, the year, the genre when the files say it and the album's length
-     * under it, then Play and Shuffle as before. Its songs without a cover each, their track number kept, the artist only
-     * when it is not the album's (a feat.), the length and the download mark kept. Beside the number one mark: the heart
-     * on a liked song, else the library mark on a YouTube song in the library, else a dot on the album's two most played
-     * songs (one when the second has under half the first's plays): YouTube Music's own counts on its album page, your
-     * own plays for files (AlbumPopular). With Dynamic theme on the page takes the cover's colours, and with a player
-     * background other than the theme's a soft gradient of them lies behind it, darker as it scrolls; once one of its
-     * songs plays, the player's own background fades in there, so the player opens over the same picture (CoverPage).
-     * A playlist's page gets the same big cover, theme and background, its songs as they are. Everything else the pages
-     * do stays: menus, selection, downloads, likes, Shuffle, Start radio, local files.
+     * smaller than the player's, the title, the artist, then one line with the year, the genre when the files say it, its
+     * songs (with how many are downloaded) and its length, which breaks only between two of them, then Play and Shuffle as
+     * before. Its songs without a cover each, one thin line a song with its length at the end, Apple Music's way, their
+     * number kept: the place on the album for YouTube Music, the file's own track number for files, under "Disc 1",
+     * "Disc 2" when its files say so (AlbumNumbers). The artist only when it is not the album's (a feat.), on a line of its
+     * own, the length and the download mark kept. Beside the number one mark: the heart on a liked song, else the library
+     * mark on a YouTube song in the library, else a dot on the album's two most played songs (one when the second has
+     * under half the first's plays): YouTube Music's own counts on its album page, your own plays for files
+     * (AlbumPopular). A heart on these pages has the colour of the icons beside it, not red. With Dynamic theme on the page
+     * takes the cover's colours, remembered for the app's run so a page opened again has them at once, and with a player
+     * background other than the theme's a soft gradient of them lies behind it, darker as it scrolls, faded in only when
+     * its colours are read as the page opens; while one of its songs plays, the player's own background is there, at once
+     * on a page opened then and faded in when one starts, so the player opens over the same picture (CoverPage).
+     * Playlists match: yours and YouTube Music's under their cover; Liked songs, Downloaded and the favourite artists'
+     * list under their own picture, drawn big; the same theme and background, their songs as they are. Everything else
+     * the pages do stays: menus, selection, downloads, likes, Shuffle, Smart Shuffle, Start radio, local files.
+     * His yes of 20 Dec 2026 to the pictures' picks (experiments/features/album-pages/NOTES.md): the dot, one line a song,
+     * the soft wash, the heart, download and menu under the year.
      *
-     * Debug builds only, kept out of the previews that testers get, to be judged from pictures first. Without the flag
-     * the pages are what they were.
+     * Debug builds only, kept out of the previews that testers get, to be judged from pictures first; its two texts are
+     * held from translators, French beside them. Without the flag the pages are what they were. To drop it: this flag and
+     * its reads in AlbumScreen, AlbumViewModel, LocalPlaylistScreen, OnlinePlaylistScreen, AutoPlaylistScreen and
+     * PodcastScreen, then CoverPage.kt, AlbumPopular.kt, AlbumNumbers.kt, joinFacts in StringUtils.kt, LocalPlainHearts
+     * in Items.kt, SongListItem's lengthAtEnd with ListItem's minHeight and ThinListItemHeight, AlbumPage's plays and
+     * trackPlays in innertube, and the cover_page texts.
      */
     val COVER_PAGES = BuildConfig.DEV_BUILD && BuildConfig.BUILD_TYPE == "debug"
 

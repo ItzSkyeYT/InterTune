@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.surfaceColorAtElevation
@@ -57,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,6 +82,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
@@ -129,6 +133,13 @@ import com.dd3boh.outertune.ui.utils.collectWhileShown
 const val ActiveBoxAlpha = 0.6f
 
 /**
+ * Whether a heart has the colour of the icons beside it instead of red: on the album and playlist pages under their big
+ * cover, as #289 asks ("make the heart icon monochrome like the other two"). Each of those pages provides it from
+ * Unreleased.COVER_PAGES, so it is false, and every heart red as before, everywhere else and without the flag.
+ */
+val LocalPlainHearts = staticCompositionLocalOf { false }
+
+/**
  * How strong a song the listener chose not to play (DontPlay) shows in a list: half, as a row of
  * Settings that is off does (Preference), so it reads as a song that is switched off. It is still
  * listed, still tappable, and still played when picked.
@@ -158,6 +169,10 @@ fun rememberIsDontPlay(id: String, title: String, artist: String?): Boolean {
     return remember(dontPlay, id, title, artist) { dontPlay.covers(id, title, artist) }
 }
 
+/** A list row's height: [ListItemHeight] as every list has it, or with [min] at least that and as tall as its text needs. */
+@PublishedApi
+internal fun Modifier.listItemHeight(min: Dp?): Modifier = if (min == null) height(ListItemHeight) else heightIn(min = min)
+
 // Basic list item
 @Composable
 inline fun ListItem(
@@ -171,6 +186,8 @@ inline fun ListItem(
     isAvailable: Boolean = true,
     /** A song the listener chose not to play (DontPlay): shown switched off, unless it is the one playing. */
     isDontPlay: Boolean = false,
+    /** The row's least height, taller for large text (an album's thin rows: ThinListItemHeight); none: ListItemHeight. */
+    minHeight: Dp? = null,
 ) {
     // Picked by hand and playing, it is on: only a song waiting in the list is shown off.
     val switchedOff = isDontPlay && !isActive
@@ -179,7 +196,7 @@ inline fun ListItem(
         verticalAlignment = Alignment.CenterVertically,
         modifier = (if (isActive) {
             modifier // playing highlight
-                .height(ListItemHeight)
+                .listItemHeight(minHeight)
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(
@@ -189,13 +206,13 @@ inline fun ListItem(
                 )
         } else if (isSelected == true) {
             modifier // inactive selected
-                .height(ListItemHeight)
+                .listItemHeight(minHeight)
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(color = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.4f))
         } else {
             modifier // default
-                .height(ListItemHeight)
+                .listItemHeight(minHeight)
                 .padding(horizontal = 8.dp)
         }).dontPlaySaid(offSaid)
     ) {
@@ -263,6 +280,7 @@ fun ListItem(
     isSelected: Boolean? = false,
     isActive: Boolean = false,
     isDontPlay: Boolean = false,
+    minHeight: Dp? = null,
 ) = ListItem(
     title = title,
     subtitle = {
@@ -283,7 +301,8 @@ fun ListItem(
     modifier = modifier,
     isSelected = isSelected,
     isActive = isActive,
-    isDontPlay = isDontPlay
+    isDontPlay = isDontPlay,
+    minHeight = minHeight,
 )
 
 @Composable
@@ -943,7 +962,7 @@ object Icon {
         Icon(
             imageVector = Icons.Rounded.Favorite,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = if (LocalPlainHearts.current) LocalContentColor.current else MaterialTheme.colorScheme.error,
             modifier = Modifier
                 .size(18.dp)
                 .padding(end = 2.dp)

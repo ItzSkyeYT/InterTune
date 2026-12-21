@@ -51,6 +51,27 @@ fun joinByBullet(vararg str: String?) =
         it.isNullOrEmpty()
     }.joinToString(separator = " • ")
 
+/** Spaces that already hold the words either side together: the no-break space, the figure space, the narrow one French numbers use. */
+private val NON_BREAKING_SPACES = setOf('\u00A0', '\u2007', '\u202F')
+
+/**
+ * [facts] in one line as [joinByBullet] joins them, for a line that may wrap and must stay readable when it does (the
+ * line under an album's title: "2013 • Electronic • 13 songs • 1 h 14 min"): it breaks only between two facts, never
+ * inside one ("1 h" / "14 min", "Hip-" / "Hop"). Each fact's spaces become no-break spaces, a word joiner follows each
+ * of its hyphens, and each bullet stays at the end of the fact before it, so the only space a line can break at is the
+ * one after a bullet. Empty facts are left out.
+ */
+fun joinFacts(vararg facts: String?): String =
+    facts.mapNotNull { fact -> fact?.trim()?.takeIf { it.isNotEmpty() } }
+        .joinToString(separator = "\u00A0• ") { fact ->
+            buildString {
+                for (c in fact) {
+                    append(if (c.isWhitespace() && c !in NON_BREAKING_SPACES) '\u00A0' else c)
+                    if (c == '-') append('\u2060')
+                }
+            }
+        }
+
 fun String.urlEncode(): String = Uri.encode(this)
 
 fun fixFilePath(path: String) = "/" + path.split('/').filterNot { it.isEmpty() }.joinToString("/") + "/"
