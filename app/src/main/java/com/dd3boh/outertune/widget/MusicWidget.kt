@@ -38,6 +38,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceRemoteViews
+import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -262,8 +263,11 @@ private fun Body(drawn: WidgetStore.Drawn, quiet: Boolean = false) {
     val settings = WidgetKeys.read(currentState<Preferences>() ?: emptyPreferences())
     val snapshot = drawn.snapshot
     val size = LocalSize.current
-    val w = size.width.value.toInt()
-    val h = size.height.value.toInt()
+    // A launcher that says nothing of the size it gave: drawn as the widget is added, not at Glance's smallest (noSizeGiven).
+    // Never in a preview or a drawing made ahead, whose size is asked for and comes with no options.
+    val sizeless = !quiet && noSizeIn(LocalAppWidgetOptions.current)
+    val w = if (sizeless) ADDED_WIDTH_DP else size.width.value.toInt()
+    val h = if (sizeless) ADDED_HEIGHT_DP else size.height.value.toInt()
     val list = snapshot.list(settings.list)
     val plan = WidgetLayout.plan(w, h, settings, list.size, context.resources.configuration.fontScale, snapshot.upNext.size)
     // Each drawing at each size, so the time from a tap or a song change to the widget is in logcat.

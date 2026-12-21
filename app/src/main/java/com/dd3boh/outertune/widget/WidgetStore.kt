@@ -1213,11 +1213,36 @@ internal fun sizesFrom(listed: List<Pair<Float, Float>>?, minWidth: Int, minHeig
     return listOf(minWidth to maxHeight, maxWidth to minHeight).filter { (w, h) -> w > 0 && h > 0 }.distinct()
 }
 
-@Suppress("DEPRECATION")
 internal fun sizesOf(options: Bundle): List<Pair<Int, Int>> = sizesFrom(
-    listed = if (Build.VERSION.SDK_INT >= 31) {
-        options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.map { it.width to it.height }
-    } else null,
+    listed = listedIn(options),
+    minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
+    minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
+    maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0),
+    maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
+)
+
+/** The list of sizes a launcher gives a widget on Android 12 and up, null where there is none. */
+@Suppress("DEPRECATION")
+private fun listedIn(options: Bundle): List<Pair<Float, Float>>? =
+    if (Build.VERSION.SDK_INT >= 31) options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.map { it.width to it.height } else null
+
+/** The size in dp the widget is added at (minWidth and minHeight of music_widget_info.xml), drawn for a launcher that gives none. */
+internal const val ADDED_WIDTH_DP = 180
+internal const val ADDED_HEIGHT_DP = 110
+
+/**
+ * Whether a launcher gave a widget no size that Glance can use on Android [sdk]. From 12 on: no list, and one of the four
+ * it estimates from is missing. Before 12 one whole size is enough for it, upright or on its side ([sizesFrom]).
+ * Glance 1.2.0 then composes the widget at the smallest it may be resized to (AppWidgetUtils.getMinSize), 40 by 40 dp for
+ * this one: a cover of 28 dp and no button, in a corner of whatever room the widget has.
+ */
+internal fun noSizeGiven(sdk: Int, listed: List<Pair<Float, Float>>?, minWidth: Int, minHeight: Int, maxWidth: Int, maxHeight: Int): Boolean =
+    if (sdk >= 31) listed.isNullOrEmpty() && (minWidth == 0 || minHeight == 0 || maxWidth == 0 || maxHeight == 0)
+    else sizesFrom(null, minWidth, minHeight, maxWidth, maxHeight).isEmpty()
+
+internal fun noSizeIn(options: Bundle): Boolean = noSizeGiven(
+    sdk = Build.VERSION.SDK_INT,
+    listed = listedIn(options),
     minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
     minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
     maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0),
