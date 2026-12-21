@@ -323,4 +323,15 @@ class QueueHeldRowTest {
         assertTrue(bar, "onShowPlaying = {\n                    if (!dragging) {" in bar)
         assertTrue(bar, "onMenu = { if (!dragging) showSongMenu(heldSong) }," in bar)
     }
+
+    @Test
+    fun `under Liquid glass a drag scrolls the list from above the bar, where the song is held, not from under it`() {
+        // The list runs on under the glass there: the scroll began with the finger over the bar, past the held row, and
+        // a row let go then lay under the glass. Upright only: on its side the bar stands beside the songs.
+        val reorder = queue.substringAfter("val reorderableState = rememberReorderableLazyListState(").substringBefore(") { from, to ->")
+        assertTrue(reorder, ".union(WindowInsets(bottom = if (listUnderBar && !landscape) barHeight else 0.dp))" in reorder)
+        // A row's height at each edge, the held row's: what a drag drops there lands clear of it.
+        assertTrue(reorder, "WindowInsets(top = ListItemHeight, bottom = ListItemHeight)" in reorder)
+        assertTrue(queue.indexOf("var barHeight by remember") < queue.indexOf("val reorderableState = rememberReorderableLazyListState("))
+    }
 }

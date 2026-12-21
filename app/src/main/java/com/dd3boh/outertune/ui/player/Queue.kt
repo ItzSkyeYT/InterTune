@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -853,6 +854,13 @@ fun BoxScope.QueueContent(
     }
 
 
+    // With Liquid glass on (a backdrop handed in), the list runs on under the bar: it is the picture
+    // the bar's pane looks through, and the bar's height is the room left under its last row.
+    // Upright that list is the songs, on its side the queues, which is what the bar stands under
+    // there. Where the bar stands goes by Liquid glass alone, whatever the pane is drawn as.
+    val listUnderBar = backdrop != null
+    var barHeight by remember { mutableStateOf(0.dp) }
+
     // reorder
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
@@ -860,10 +868,13 @@ fun BoxScope.QueueContent(
     val hand = remember { QueueHand() }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazySongsListState,
-        // No status bar on top: the song list stops at its edge (see songList).
-        scrollThresholdPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal).add(
-            WindowInsets(top = ListItemHeight, bottom = ListItemHeight)
-        ).asPaddingValues()
+        // No status bar on top: the song list stops at its edge (see songList). At the foot the bar of controls counts
+        // where the list runs on under it: a drag scrolled the list only once the finger was over the glass, past the
+        // song held above it, and a row let go there lay under the bar. A row's height at each edge, the held row's.
+        scrollThresholdPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+            .union(WindowInsets(bottom = if (listUnderBar && !landscape) barHeight else 0.dp))
+            .add(WindowInsets(top = ListItemHeight, bottom = ListItemHeight))
+            .asPaddingValues()
     ) { from, to ->
         // Positions in the queue, found by the rows' keys. The indices handed over are the list's,
         // which need not be the queue's: when the adaptive queue's note sat above the songs as a
@@ -2121,11 +2132,7 @@ fun BoxScope.QueueContent(
         }
     }
 
-    // With Liquid glass on (a backdrop handed in), the list runs on under the bar: it is the picture
-    // the bar's pane looks through, and the bar's height is the room left under its last row.
-    // Upright that list is the songs, on its side the queues, which is what the bar stands under
-    // there. Where the bar stands goes by Liquid glass alone, whatever the pane is drawn as.
-    val listUnderBar = backdrop != null
+    // The list as the bar's pane of glass sees it (listUnderBar).
     val listBackdrop = if (listUnderBar) rememberLayerBackdrop() else null
     // Battery use on Saver: the pane keeps its shape and place, frosted still, and the list is not
     // recorded for it (LocalGlassStill).
@@ -2133,7 +2140,6 @@ fun BoxScope.QueueContent(
     // Liquid glass drawn without the glass (LocalGlassPlain): the same pane in the same place, a plain
     // panel as the dock is, and the list is not recorded for it either.
     val glassPlain = LocalGlassPlain.current
-    var barHeight by remember { mutableStateOf(0.dp) }
 
 // queue info + player controls
     val bottomNav: @Composable ColumnScope.() -> Unit = {
