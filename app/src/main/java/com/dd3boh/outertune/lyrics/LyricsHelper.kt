@@ -150,7 +150,7 @@ class LyricsHelper @Inject constructor(
             remote = getRemoteLyrics(mediaMetadata)
             if (remote.lyrics != null) {
                 database.query {
-                    upsert(
+                    insertIfNone(
                         LyricsEntity(
                             id = mediaMetadata.id,
                             lyrics = remote.lyrics
@@ -163,7 +163,7 @@ class LyricsHelper @Inject constructor(
             remote = getRemoteLyrics(mediaMetadata)
             if (remote.lyrics != null) {
                 database.query {
-                    upsert(
+                    insertIfNone(
                         LyricsEntity(
                             id = mediaMetadata.id,
                             lyrics = remote.lyrics
@@ -185,7 +185,7 @@ class LyricsHelper @Inject constructor(
         // stuck for good, since nothing but the manual Refetch action ever asks again.
         if (remote.answered) {
             database.query {
-                upsert(
+                insertIfNone(
                     LyricsEntity(
                         id = mediaMetadata.id,
                         lyrics = LYRICS_NOT_FOUND

@@ -427,6 +427,13 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao,
     fun upsert(lyrics: LyricsEntity)
 
     /**
+     * What the lyrics lookup came to for a song with no row of its own, never over one written while it was asking: that
+     * one is the listener's, picked in Search or written by hand (LyricsHelper).
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIfNone(lyrics: LyricsEntity)
+
+    /**
      * Writes the whole row, nulls included. Prefer [upsertFormatKeepingLoudness].
      *
      * Room's @Upsert compiles to a full-row UPDATE binding every column, so a FormatEntity carrying

@@ -243,7 +243,12 @@ fun Lyrics(
         lyricsModel is SemanticLyrics.SyncedLyrics
     }
 
+    // The song whose lyrics were chosen here: picked in Search, written in Edit or refetched. The lookup can still be
+    // asking the sources for it then, and what it found, or "Lyrics not found", came over the ones just chosen.
+    var chosenFor by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(playerLyrics) {
+        if (playerLyrics != null && playerLyrics?.first == chosenFor) return@LaunchedEffect
+        chosenFor = null
         lyricsModel = playerLyrics?.second
         lyricsSong = playerLyrics?.first
     }
@@ -1108,9 +1113,14 @@ fun Lyrics(
                                     }
                                 },
                                 mediaMetadataProvider = { mediaMetadata },
+                                // Kept for their own song whenever they come, and shown only while it plays: a refetch,
+                                // or an edit finished after the next song began, put the last one's lines over it.
                                 onRefreshRequest = {
-                                    lyricsModel = it
-                                    lyricsSong = mediaMetadata.id
+                                    if (mediaMetadata.id == playerConnection.mediaMetadata.value?.id) {
+                                        chosenFor = mediaMetadata.id
+                                        lyricsModel = it ?: LyricsEntity.uninitializedLyric
+                                        lyricsSong = mediaMetadata.id
+                                    }
                                 },
                                 onDismiss = menuState::dismiss,
                                 shownLines = {
