@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,7 +28,9 @@ import kotlin.math.abs
  *
  * A drag the finger didn't end leaves the song where it was ([onSlideCancel]): Android's back swipe
  * from the edge takes the finger off the bar partway, and the song used to jump to where it was then,
- * its end for a swipe from the right (#499). So does the song changing under the finger.
+ * its end for a swipe from the right (#499). So does the song changing under the finger. The moves are
+ * read before the slider sees them ([PointerEventPass.Initial]): a quick finger's first move can be past
+ * the slider's own slop, and the slider, whose drag then had the finger, seeks when Android takes it.
  *
  * It sits on the bar together with its times and the room under them, not on the bar alone: the
  * bar took a finger only on its own 48 dp of a strip about 76 dp tall down to the buttons, and a
@@ -64,7 +67,7 @@ internal fun Modifier.seekDrag(
             var lifted = false
             try {
                 while (true) {
-                    val event = awaitPointerEvent()
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         // Taken away by Android, it comes as a lift already used; a real one is still free.
