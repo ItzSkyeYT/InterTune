@@ -563,7 +563,7 @@ fun BottomSheetPlayer(
         withContext(coilCoroutine) {
             val result = context.imageLoader.execute(
                 ImageRequest.Builder(context)
-                    .data(mediaMetadata?.getThumbnailModel(100, 100))
+                    .data(mediaMetadata?.getThumbnailModel(ART_PREVIEW_PX, ART_PREVIEW_PX))
                     .allowHardware(false)
                     .build()
             )
@@ -986,7 +986,8 @@ fun BottomSheetPlayer(
                     // Not inside the AnimatedContent below: it turns one cover's colours into the
                     // next one's by itself, and a crossfade would restart its motion at every song.
                     LivingBackground(
-                        cover = mediaMetadata?.getThumbnailModel(100, 100),
+                        // The small cover the player draws first (Thumbnail): its colours come with it, before the sharp one.
+                        cover = mediaMetadata?.getThumbnailModel(ART_PREVIEW_PX, ART_PREVIEW_PX),
                         tap = playerConnection.service.levelTap,
                         playing = isPlaying,
                         onScreen = !state.isCollapsed && !state.isDismissed,
@@ -1021,7 +1022,7 @@ fun BottomSheetPlayer(
                         val sigma = with(LocalDensity.current) { blurRadius.toPx() } * 0.57735f + 0.5f
                         val blurred = remember(metadata, sigma, window) {
                             ImageRequest.Builder(context)
-                                .data(metadata?.getThumbnailModel(100, 100))
+                                .data(metadata?.getThumbnailModel(ART_PREVIEW_PX, ART_PREVIEW_PX))
                                 .size(100, 100)
                                 .transformations(
                                     CoverBlur(sigma / window.width.coerceAtLeast(1), sigma / window.height.coerceAtLeast(1))

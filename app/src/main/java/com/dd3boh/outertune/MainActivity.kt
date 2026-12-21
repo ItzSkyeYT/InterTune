@@ -241,6 +241,7 @@ import com.dd3boh.outertune.ui.component.shimmer.ShimmerTheme
 import com.dd3boh.outertune.ui.menu.BottomSheetMenu
 import com.dd3boh.outertune.ui.menu.MenuState
 import com.dd3boh.outertune.ui.menu.rememberDontPlay
+import com.dd3boh.outertune.ui.player.ART_PREVIEW_PX
 import com.dd3boh.outertune.ui.player.BottomSheetPlayer
 import com.dd3boh.outertune.ui.screens.settings.SettingJumpHost
 import com.dd3boh.outertune.ui.screens.settings.SettingLinks
@@ -1164,16 +1165,17 @@ class MainActivity : ComponentActivity() {
                     themeColor = withContext(coilCoroutine) {
                         // The colour kept for this very song (a restart on it): no cover to load.
                         themeSeed.forSong(song.id)?.let { return@withContext it }
-                        // A 100px thumbnail, the same one Player.kt asks for when it extracts the
-                        // gradient. Local files were already capped at 100px here, but a remote
+                        // The small cover the player draws first under the sharp one, so the colour comes as
+                        // soon as any cover does (a 100px one of its own came late on a slow connection,
+                        // 21 Dec 2026). Local files were already capped at 100px here, but a remote
                         // song passed its bare thumbnailUrl with no size, so Coil fetched and
                         // software-decoded the cover at whatever size that url named, often 544px
                         // and over a megabyte of heap, on every track change, screen off included,
                         // only to boil it down to one colour. Palette scales its input down to
                         // roughly 112px square before it looks at it anyway, so the colour comes
-                        // out near enough the same. It is also the url the player's gradient and
-                        // blur backgrounds ask for, so they share one cached copy of it.
-                        val model = song.getThumbnailModel(100, 100)
+                        // out near enough the same. It is also the url the player's
+                        // backgrounds ask for, so they share one cached copy of it.
+                        val model = song.getThumbnailModel(ART_PREVIEW_PX, ART_PREVIEW_PX)
                         val extracted = if (model == null) null else applicationContext.imageLoader.execute(
                             ImageRequest.Builder(applicationContext)
                                 .data(model)
