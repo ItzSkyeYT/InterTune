@@ -557,8 +557,10 @@ fun parseLrc(lyricText: String, trimEnabled: Boolean, multiLineEnabled: Boolean)
             syncPointStreak = 0
         when {
             element is SyntacticLrc.Metadata && element.name == "offset" -> {
-                // positive offset means lyric played earlier in lrc, hence multiply with -1
-                offset = element.value.toLong() * -1
+                // positive offset means lyric played earlier in lrc, hence multiply with -1. One that is no whole
+                // number, an empty "[offset:]" above all, moves nothing: read as one, it closed the app on lyrics
+                // pasted with it, then each time that song's lyrics were opened.
+                offset = (element.value.trim().toLongOrNull() ?: 0L) * -1
             }
 
             element is SyntacticLrc.SyncPoint -> {

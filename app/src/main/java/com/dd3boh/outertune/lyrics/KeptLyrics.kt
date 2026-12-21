@@ -23,7 +23,9 @@ fun readKeptLyrics(text: String, trim: Boolean, multiline: Boolean): SemanticLyr
     // TTML that cannot be read is no lyrics, never lines of markup: read as LRC, every tag of it
     // came out as the words of the song.
     if (LyricsMatch.isTtml(text)) return readTtml(text)
-    return parseLrc(text, trim, multiline)
+    // The same for LRC. Only what failed is logged: the reader's own words can hold the whole of the lyrics.
+    return runCatching { parseLrc(text, trim, multiline) }
+        .onFailure { Log.w(TAG, "Lyrics could not be read: ${it.javaClass.simpleName}") }.getOrNull()
 }
 
 /** TTML read into lines, or null when it cannot be read. */
