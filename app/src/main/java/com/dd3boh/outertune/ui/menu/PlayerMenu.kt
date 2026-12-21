@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AddCircleOutline
@@ -78,12 +79,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastSumBy
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation.NavController
+import com.dd3boh.outertune.LocalAppScope
 import com.dd3boh.outertune.LocalBatteryMode
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.playback.BatteryUse
 import com.dd3boh.outertune.playback.Varispeed
 import com.dd3boh.outertune.LocalPlayerConnection
+import com.dd3boh.outertune.LocalSnackbarHostState
+import com.dd3boh.outertune.extensions.toMediaItem
 import androidx.compose.foundation.lazy.items
 import com.dd3boh.outertune.ui.dialog.ListDialog
 import com.dd3boh.outertune.ui.component.items.ListItem
@@ -183,6 +187,8 @@ fun PlayerMenu(
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val clipboardManager = LocalClipboard.current
+    val snackbarHostState = LocalSnackbarHostState.current
+    val appScope = LocalAppScope.current
 
     var showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
     // Cast, while the cast button is pinned nowhere in the style shown (PlayerPin.CAST): a way to the cast sheet is
@@ -652,6 +658,19 @@ fun PlayerMenu(
                     navController.openMixEditor(mixEntry.pair)
                     onDismiss()
                 }
+            }
+        }
+        // Play next, for a song in the queue (his report of 21 Dec 2026): not in the player's own menu, whose song is the
+        // one playing. The song menus' own way, so a guest in a room sends it to the room, and a song already further
+        // down goes in as a copy while its row there stays. After every entry people know the place of.
+        if (songHeader) {
+            GridMenuItem(
+                icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                title = R.string.play_next
+            ) {
+                onDismiss()
+                playerConnection.enqueueNext(mediaMetadata.toMediaItem())
+                sayPlaysNext(appScope, context, snackbarHostState, mediaMetadata.title)
             }
         }
         // Last, and only while something is actually tracking. It belongs in this menu because the

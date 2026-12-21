@@ -40,7 +40,7 @@ class QueueMenuLikeTest {
 
     @Test
     fun `the heart likes the menu's song, stored first, the way the player's heart does`() {
-        val header = menu.substringAfter("if (songHeader) {").substringBefore("HorizontalDivider()")
+        val header = menu.substringAfter("if (songHeader || likeInMenu) {").substringBefore("HorizontalDivider()")
         assertTrue(header.contains("onClick = { likeFromQueue(database, playerConnection, mediaMetadata) }"))
         assertTrue("the like as stored, so the heart turns at once", header.contains("val liked = librarySong?.song?.liked ?: mediaMetadata.liked"))
         val like = menu.substringAfter("internal fun likeFromQueue(").substringBefore("\n}\n")

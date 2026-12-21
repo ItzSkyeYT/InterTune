@@ -21,7 +21,7 @@ class QueueMenuArtistTest {
     private val menu = File("src/main/java/com/dd3boh/outertune/ui/menu/PlayerMenu.kt").readText()
 
     /** The song's row on top of the menu, its heart included. */
-    private val header = menu.substringAfter("if (songHeader) {").substringBefore("HorizontalDivider()")
+    private val header = menu.substringAfter("if (songHeader || likeInMenu) {").substringBefore("HorizontalDivider()")
 
     /** The way to the artist both the row and View artist take. */
     private val openArtist = menu.substringAfter("val openArtist: () -> Unit = {").substringBefore("\n    }\n")
