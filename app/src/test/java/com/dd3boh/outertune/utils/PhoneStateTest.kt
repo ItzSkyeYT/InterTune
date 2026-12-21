@@ -29,6 +29,13 @@ class PhoneStateTest {
     }
 
     @Test
+    fun `a speed Android has no number for is left out`() {
+        // A Galaxy A12's Wi-Fi gave the largest number there is both ways, and its report said "about -2147483 Mbps down" (#418).
+        val line = PhoneState(network = "Wi-Fi", downKbps = Int.MAX_VALUE, upKbps = Int.MAX_VALUE).describe()
+        assertEquals("Wi-Fi, not metered, no VPN, Data Saver off; battery saver off", line)
+    }
+
+    @Test
     fun `InterTune's own Battery use comes beside the phone's saver`() {
         val line = PhoneState(network = "Wi-Fi", batterySaver = true, batteryUse = "Saver", backgroundRestricted = false).describe()
         assertTrue(line, line.endsWith("; battery saver on, Battery use Saver, not restricted in the background"))

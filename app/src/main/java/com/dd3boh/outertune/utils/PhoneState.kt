@@ -63,10 +63,13 @@ data class PhoneState(
         fun rate(kbps: Int): String = if (kbps < 1000) "about $kbps kbps" else "about ${(kbps + 500) / 1000} Mbps"
 
         private fun speed(down: Int?, up: Int?): String? = when {
-            down != null && down > 0 && up != null && up > 0 -> "${rate(down)} down and ${rate(up).removePrefix("about ")} up"
-            down != null && down > 0 -> "${rate(down)} down"
+            down != null && known(down) && up != null && known(up) -> "${rate(down)} down and ${rate(up).removePrefix("about ")} up"
+            down != null && known(down) -> "${rate(down)} down"
             else -> null
         }
+
+        /** Not one Android has a number for: nothing, or the largest there is, which came out as "about -2147483 Mbps" (#418). */
+        private fun known(kbps: Int): Boolean = kbps in 1 until Int.MAX_VALUE
 
         /** "Wi-Fi", "mobile data", "Ethernet" and so on for a network's capabilities, or null with none. */
         fun networkKind(caps: NetworkCapabilities?): String? = caps?.let {
