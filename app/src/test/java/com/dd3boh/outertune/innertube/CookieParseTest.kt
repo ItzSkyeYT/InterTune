@@ -47,4 +47,14 @@ class CookieParseTest {
         assertTrue("(cookie.isEmpty() || \"SAPISID\" in parseCookieString(cookie))" in check)
         assertFalse("its answer was ignored", "true\n" in check)
     }
+
+    @Test
+    fun `the token editor saves each line as it checks it, without a carriage return`() {
+        // By lines, Windows line ends included, as the check reads them.
+        assertEquals(listOf("SID=a; SAPISID=b", "c"), "SID=a; SAPISID=b\r\nc".lineSequence().toList())
+        val frag = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/fragments/AccountFrag.kt").readText()
+        val saved = frag.substringAfter("onDone = { data ->").substringBefore("onDismiss = ")
+        assertTrue(saved, "data.lineSequence().forEach {" in saved)
+        assertFalse(saved, ".split(" in saved)
+    }
 }

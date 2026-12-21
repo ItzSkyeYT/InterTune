@@ -146,7 +146,9 @@ fun ColumnScope.AccountFrag(navController: NavController) {
             onDone = { data ->
                 // Signing in by hand, with the same note on the page behind this dialog.
                 setAccountNoticeSeen(true)
-                data.split("\n").forEach {
+                // By lines, as the check below reads them: a file written on Windows has a carriage return at each line's
+                // end, and no request can carry one.
+                data.lineSequence().forEach {
                     if (it.startsWith("***INNERTUBE COOKIE*** =")) {
                         onInnerTubeCookieChange(it.substringAfter("***INNERTUBE COOKIE*** ="))
                     } else if (it.startsWith("***VISITOR DATA*** =")) {
