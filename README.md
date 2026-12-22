@@ -38,7 +38,7 @@ InterTune is a free, open-source YouTube Music client for Android, forked from [
 [<img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">](https://rookieenough.github.io/Orion-Data/redirect.html?id=intertune)
 [<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/badge_openapk.png" alt="Get it on OpenAPK" height="60">](https://www.openapk.net/intertune/dev.skye.intertune/)
 
-Android 7.0 or later. Once installed, InterTune can look for new versions and install them all by itself.
+Android 7.0 or later. Once installed, InterTune can look for new versions and download them by itself, and Android asks for your OK before each install.
 
 </div>
 
@@ -214,7 +214,7 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 
 ## Roadmap
 
-What's being worked on, roughly in order. `[x]` is done, `[~]` is built and being tested, `[ ]` is still to do. Nothing here has a date, and plans can change. Ideas are welcome in #feature-requests on [Discord](https://discord.gg/68jmqhMjXk) or as a [GitHub issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose).
+What's being worked on, roughly in order. `[x]` is done and comes with that version, `[~]` is built and being tested, `[ ]` is still to do. Nothing here has a date, and plans can change. Ideas are welcome in #feature-requests on [Discord](https://discord.gg/68jmqhMjXk) or as a [GitHub issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose).
 
 What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13).
 
