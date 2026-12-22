@@ -4836,15 +4836,17 @@ class MusicService : MediaLibraryService(),
                         .setAudioTrackBufferSizeProvider(outputBufferSize)
                         .setAudioProcessorChain(
                             withAutomix(
-                                DefaultAudioSink.DefaultAudioProcessorChain(
-                                    // Upmix last: gain works on the two channels it was written for,
-                                    // and anything derived from them is derived from the gained
-                                    // result rather than being gained separately. Only one of the two
-                                    // spatial stages is ever on. The equalizer comes straight after the
-                                    // gain, so spatial audio is handed the curve the listener chose.
-                                    arrayOf(gainProcessor, equalizerProcessor, binauralProcessor, spatialUpmixProcessor),
-                                    quietSilenceSkipper(),
-                                    SonicAudioProcessor()
+                                SonicEndsOnce(
+                                    DefaultAudioSink.DefaultAudioProcessorChain(
+                                        // Upmix last: gain works on the two channels it was written for,
+                                        // and anything derived from them is derived from the gained
+                                        // result rather than being gained separately. Only one of the two
+                                        // spatial stages is ever on. The equalizer comes straight after the
+                                        // gain, so spatial audio is handed the curve the listener chose.
+                                        arrayOf(gainProcessor, equalizerProcessor, binauralProcessor, spatialUpmixProcessor),
+                                        quietSilenceSkipper(),
+                                        SonicAudioProcessor()
+                                    )
                                 )
                             )
                         )
@@ -4879,15 +4881,17 @@ class MusicService : MediaLibraryService(),
                         .setAudioTrackBufferSizeProvider(outputBufferSize)
                         .setAudioProcessorChain(
                             withAutomix(
-                                DefaultAudioSink.DefaultAudioProcessorChain(
-                                    // Upmix last: gain works on the two channels it was written for,
-                                    // and anything derived from them is derived from the gained
-                                    // result rather than being gained separately. Only one of the two
-                                    // spatial stages is ever on. The equalizer comes straight after the
-                                    // gain, so spatial audio is handed the curve the listener chose.
-                                    arrayOf(gainProcessor, equalizerProcessor, binauralProcessor, spatialUpmixProcessor),
-                                    quietSilenceSkipper(),
-                                    SonicAudioProcessor()
+                                SonicEndsOnce(
+                                    DefaultAudioSink.DefaultAudioProcessorChain(
+                                        // Upmix last: gain works on the two channels it was written for,
+                                        // and anything derived from them is derived from the gained
+                                        // result rather than being gained separately. Only one of the two
+                                        // spatial stages is ever on. The equalizer comes straight after the
+                                        // gain, so spatial audio is handed the curve the listener chose.
+                                        arrayOf(gainProcessor, equalizerProcessor, binauralProcessor, spatialUpmixProcessor),
+                                        quietSilenceSkipper(),
+                                        SonicAudioProcessor()
+                                    )
                                 )
                             )
                         )
