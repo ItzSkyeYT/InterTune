@@ -9,11 +9,13 @@ import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.MainThread
 import androidx.annotation.RequiresApi
 import androidx.collection.ArrayMap
+import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.dd3boh.outertune.BuildConfig
@@ -43,6 +45,14 @@ class PoTokenWebView private constructor(
     private val continuation: Continuation<PoTokenWebView>,
 ) {
     private val webView = WebView(context)
+
+    /**
+     * The name the page goes by, and the requests made for it: the browser it really is, not which phone this is
+     * ([shortName]). BotGuard looks at the browser it runs in. Under the name of Chrome on Windows, as up to 0.13.6, many of
+     * these pages made tokens that YouTube refuses, for the half day a page is kept: until then no song that only the web
+     * player has would play (#484).
+     */
+    private val userAgent: String = shortName(webView.settings.userAgentString)
     private val scope = MainScope()
     private val poTokenContinuations =
         Collections.synchronizedMap(ArrayMap<String, Continuation<String>>())
@@ -65,6 +75,17 @@ class PoTokenWebView private constructor(
     @Volatile
     private var closed = false
 
+    /** Gives the page its [userAgent], and leaves the phone's model and Android version out of what it can ask the browser too. */
+    private fun takeName(settings: WebSettings) {
+        val told = if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) null
+        else runCatching { WebSettingsCompat.getUserAgentMetadata(settings) }.getOrNull()
+        settings.userAgentString = userAgent
+        if (told == null) return
+        runCatching {
+            WebSettingsCompat.setUserAgentMetadata(settings, UserAgentMetadata.Builder(told).setModel("").setPlatformVersion("").build())
+        }.onFailure { Log.w(TAG, "The token page keeps only its name", it) }
+    }
+
     //region Initialization
     init {
         // Before Android 13 the first WebView of the process puts the app's words back in the phone's language.
@@ -76,7 +97,7 @@ class PoTokenWebView private constructor(
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
             WebSettingsCompat.setSafeBrowsingEnabled(webViewSettings, false)
         }
-        webViewSettings.userAgentString = USER_AGENT
+        takeName(webViewSettings)
         webViewSettings.blockNetworkLoads = true // the WebView does not need internet access
 
         // so that we can run async functions and get back the result
@@ -314,7 +335,7 @@ class PoTokenWebView private constructor(
             val requestBuilder = okhttp3.Request.Builder()
                 .post(data.toRequestBody())
                 .headers(mapOf(
-                    "User-Agent" to USER_AGENT,
+                    "User-Agent" to userAgent,
                     "Accept" to "application/json",
                     "Content-Type" to "application/json+protobuf",
                     "x-goog-api-key" to GOOGLE_API_KEY,
@@ -376,9 +397,23 @@ class PoTokenWebView private constructor(
         private const val TAG = "PoTokenWebView"
         private const val GOOGLE_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
         private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
-        private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
-                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
         private const val JS_INTERFACE = "PoTokenWebView"
+
+        /** From this version on Chrome itself says Android 10 and no model, whatever phone it is on. */
+        private const val SHORT_SINCE = 110
+
+        /**
+         * A WebView's [own] user agent said as Chrome says its own, with the letter K where the phone's model and build stand.
+         * One that names no Chrome is left as it is, made fit for a header: a model can have letters in it that OkHttp refuses.
+         */
+        internal fun shortName(own: String): String {
+            val chrome = Regex("""Chrome/(\d+)""").find(own)?.groupValues?.get(1)?.toIntOrNull()
+                ?: return own.map { if (it in ' '..'~') it else '?' }.joinToString("")
+            val android = if (chrome >= SHORT_SINCE) "10" else Regex("""Android ([\d.]+)""").find(own)?.groupValues?.get(1) ?: "10"
+            val mobile = if ("Mobile Safari/" in own) "Mobile " else ""
+            return "Mozilla/5.0 (Linux; Android $android; K; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 " +
+                "Chrome/$chrome.0.0.0 ${mobile}Safari/537.36"
+        }
 
         private val httpClient = OkHttpClient.Builder()
             .proxy(YouTube.proxy)
