@@ -377,21 +377,12 @@
     <string name="player_buttons_connected">متصل</string>
     <string name="player_buttons_classic">كلاسيكي</string>
     <string name="player_buttons_style_description">يضع تطبيق Connected خيارات العرض (Cast) والمشاركة والإعجاب بجوار العنوان، بينما تظهر كلمات الأغنية والقائمة في صفٍ واحد أسفل عناصر التحكم.</string>
-    <plurals name="welcome_card_since">
-        <item quantity="one">%1$d شيء جديد منذ %2$s</item>
-    </plurals>
     <plurals name="welcome_card">
         <item quantity="zero">%1$d أشياء جديدة</item>
         <item quantity="two">%1$d أشياء جديدة</item>
         <item quantity="few">%1$d أشياء جديدة</item>
         <item quantity="many">%1$d أشياء جديدة</item>
         <item quantity="other">%1$d أشياء جديدة</item>
-    </plurals>
-    <plurals name="lyrics_pick_most_video_minutes">
-        <item quantity="one">الصورة تأخذ خط %1$d، شريط فيديو %2$d دقائق من الأغنية</item>
-    </plurals>
-    <plurals name="saved_twice_button">
-        <item quantity="one">%1$d أغنية أنقذت مرتين</item>
     </plurals>
     <plurals name="saved_twice_intro_liked">
         <item quantity="one">“%1$d أغنية اعجبت بها اكثر من مرة. اختر من ستحتفظ به.‏</item>
