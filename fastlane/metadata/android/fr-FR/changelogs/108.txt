@@ -1,0 +1,8 @@
+- Correctifs de sécurité : mettez l'appli à jour.
+- Moins de crash sur les téléphones avec peu de mémoire.
+- Les téléchargements interrompus se terminent, ceux qui bloquaient repartent.
+- Une coupure réseau ne fait plus perdre les paroles, celles que vous choisissez restent.
+- Le réglage du partage avec YouTube Music disait l'inverse : vérifiez le vôtre.
+- Corrections : titres muets en économie de batterie, playlists en double.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.7

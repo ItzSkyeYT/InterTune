@@ -1,0 +1,10 @@
+Version 0.13.7
+
+- Security fixes: please update.
+- Fewer crashes, mostly on phones with little memory.
+- Interrupted downloads finish for real, and songs that refused to download work again.
+- A bad connection no longer costs a song its lyrics, and the lyrics you pick stay.
+- Music no longer starts by itself after a restart.
+- Fixes: silent songs on battery saver, playlists listed twice, voice requests, proxies, the sleep timer.
+
+https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13.7
