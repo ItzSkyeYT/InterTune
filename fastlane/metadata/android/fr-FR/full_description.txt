@@ -24,16 +24,17 @@
 <ul>
 <li>YouTube Music, pour chercher, lire, télécharger et synchroniser (connexion facultative).</li>
 <li>Mesures AutoEq sur GitHub, si vous cherchez votre casque dans l'égaliseur.</li>
-<li>Last.fm, si vous l'activez. Jusqu'au 1er décembre 2026, pour trouver des titres similaires, il reçoit le titre et l'artiste des morceaux lus et, une fois, de ceux aimés ou écoutés le mois dernier, sans compte. Si vous connectez un compte, sur la page de Last.fm, vos écoutes y sont enregistrées (album, durée, heure de début).</li>
+<li>Last.fm, si vous y connectez un compte : vos écoutes y sont enregistrées (album, durée, heure de début).</li>
 <li>ListenBrainz, si vous connectez un compte : pareil pour vos écoutes, avec leur lien YouTube Music.</li>
-<li>GitHub et intertune.app, si la vérification des mises à jour est activée ou demandée. L'application peut alors télécharger une version pour l'installateur d'Android, qui demande toujours. Une copie de F-Droid se met à jour par F-Droid. Soutenir InterTune y lit le nom de ses donateurs, et un rapport envoyé va à intertune.app.</li>
+<li>GitHub et intertune.app, si la vérification des mises à jour est activée ou demandée. L'application peut alors télécharger une version pour l'installateur d'Android, qui demande toujours. Soutenir InterTune y lit le nom de ses donateurs. Un rapport passe par intertune.app et devient public sur GitHub. Une copie de F-Droid s'y met à jour.</li>
 <li>Sondages et annonces, si vous les activez. Ils viennent de GitHub, intertune.app et Cloudflare (GitLab s'ils ne répondent pas), leurs images aussi, ou de l'adresse indiquée. L'ouverture ou la réponse est comptée par le compteur d'InterTune, sur Cloudflare, sans compte ni identifiant d'appareil.</li>
 <li>Le comptage, si vous l'activez. Une fois par jour au plus, ce compteur reçoit un identifiant aléatoire changé chaque mois, si l'application vient de F-Droid, et les versions de l'application et d'Android. La première ouverture du Recap de chaque année est comptée aussi, avec seulement son année et la version de l'application.</li>
+<li>Le comptage des réglages, si vous l'activez : chaque semaine, les réglages que vous avez changés, leur valeur et la version de l'application, sans identifiant. Le compteur y ajoute votre pays.</li>
 </ul>
 <p>
 <b>Remarques :</b></p>
 <ul>
-<li>Android 7.0 ou plus récent.</li>
+<li>Android 7.0 ou plus récent (8.0 pour Écouter ensemble).</li>
 <li>Un problème ? Signalez-le depuis l'application (Paramètres, À propos, Signaler un problème) ou sur <a href="https://github.com/ItzSkyeYT/InterTune/issues">GitHub</a>.</li>
 </ul>
 <p>
