@@ -3923,9 +3923,9 @@ class MusicService : MediaLibraryService(),
 // Audio playback
 
     /**
-     * The phone's low-power audio path (offload) in Saver, or wherever the developer's switch asks
-     * for it, while nothing needs the app's own path (BatteryUse.offload). The low-power path skips
-     * the app's processing altogether, so spatial audio, the equalizer, skip silence and another
+     * The phone's low-power audio path (offload) wherever the developer's switch asks for it (and in
+     * Saver, while BatteryUse.SAVER_OFFLOADS), while nothing needs the app's own path
+     * (BatteryUse.offload). The low-power path skips the app's processing altogether, so spatial audio, the equalizer, skip silence and another
      * speed or pitch would do nothing under it, and it lets this thread sleep for most of a song,
      * so a fade between songs or a sleep timer's countdown would stall. Called on the main thread
      * whenever any of them, the switch or Battery use changes; media3 does nothing when the answer
@@ -3937,7 +3937,7 @@ class MusicService : MediaLibraryService(),
             exoPlayer.playbackParameters != PlaybackParameters.DEFAULT || sleepTimer.isActive ||
             (Unreleased.AUTOMIX && automix?.enabled == true)
         val outputSafe = SoundRoute.offloadSafe(this)
-        if (outputSafe != lastOutputSafe) {
+        if (BatteryUse.SAVER_OFFLOADS && outputSafe != lastOutputSafe) {
             lastOutputSafe = outputSafe
             Log.i(TAG, if (outputSafe) "OUTPUTS: no USB or other digital cable, Saver may use the low-power path" else "OUTPUTS: USB or another digital cable connected, Saver keeps the app's own path")
         }

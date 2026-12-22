@@ -159,8 +159,17 @@ object BatteryUse {
         offered && picked == BatteryMode.SAVER
 
     /**
-     * Whether the song goes to the phone's low-power audio path (offload): in Saver, or wherever
-     * the developer's switch asks for it, and only while nothing needs the app's own path. Skip
+     * Whether Saver asks for the phone's low-power audio path by itself. Not since 0.13.7: both reports of a song that
+     * went silent while the player said it played were on that path, on Android 17: over USB (#90, see [offload]) and,
+     * on a Galaxy S23 over Bluetooth, after the song's first second (#415). Which fault it was isn't proven. media3 has
+     * mended three in that path since our 1.8.0 (1.9.3, 1.9.5 and 1.11.1). Back once the app is on such a version and
+     * songs have been heard to go on there.
+     */
+    const val SAVER_OFFLOADS = false
+
+    /**
+     * Whether the song goes to the phone's low-power audio path (offload): wherever the developer's
+     * switch asks for it (and in Saver, while [SAVER_OFFLOADS]), and only while nothing needs the app's own path. Skip
      * silence, another speed or pitch, a sleep timer counting down and every sound effect do.
      *
      * Saver also waits for [outputSafe] (SoundRoute.offloadSafe): no USB headphones or other
@@ -170,7 +179,7 @@ object BatteryUse {
      * person's own choice, and keeps its offload.
      */
     fun offload(mode: BatteryMode, developerSwitch: Boolean, needsAppPath: Boolean, outputSafe: Boolean): Boolean =
-        !needsAppPath && (developerSwitch || (mode == BatteryMode.SAVER && outputSafe))
+        !needsAppPath && (developerSwitch || (SAVER_OFFLOADS && mode == BatteryMode.SAVER && outputSafe))
 
     // Downloads, the player's background and the song cache.
 

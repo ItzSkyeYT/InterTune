@@ -104,8 +104,11 @@ class BatteryUseTest {
     }
 
     @Test
-    fun `Saver asks for the low-power path whenever nothing needs the app's own`() {
-        assertTrue(BatteryUse.offload(SAVER, developerSwitch = false, needsAppPath = false, outputSafe = true))
+    fun `Saver leaves the low-power path alone, where a song froze after its first second (#415), and the switch keeps it`() {
+        for (safe in listOf(true, false)) {
+            assertFalse(BatteryUse.offload(SAVER, developerSwitch = false, needsAppPath = false, outputSafe = safe))
+            assertTrue(BatteryUse.offload(SAVER, developerSwitch = true, needsAppPath = false, outputSafe = safe))
+        }
         // Skip silence, another speed, a sleep timer counting down: the song stays on the app's path.
         for (mode in modes) for (switch in listOf(true, false)) {
             assertFalse("$mode, switch $switch", BatteryUse.offload(mode, switch, needsAppPath = true, outputSafe = true))
