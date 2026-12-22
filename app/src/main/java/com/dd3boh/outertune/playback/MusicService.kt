@@ -8374,7 +8374,9 @@ class MusicService : MediaLibraryService(),
         else if (MediaButtonStart.isStartSelf(intent)) settleStartSelf(startId)
         // Only the start the service was created for began with the process.
         firstStart = false
-        return super.onStartCommand(intent, flags, startId)
+        // Up to Android 11 a headset's key comes straight here with the app closed, never through the receiver: the hook
+        // of a wired one is handed on as play/pause here too, or media3 drops it and nothing plays.
+        return super.onStartCommand(ResumingMediaButtonReceiver.handedOn(intent), flags, startId)
     }
 
     private fun mixTrial(commands: String) {

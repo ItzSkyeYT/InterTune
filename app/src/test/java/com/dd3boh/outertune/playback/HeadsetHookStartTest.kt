@@ -59,6 +59,15 @@ class HeadsetHookStartTest {
     }
 
     @Test
+    fun `a key that comes to the service without the receiver, as up to Android 11, is handed on the same way`() {
+        val service = File("src/main/java/com/dd3boh/outertune/playback/MusicService.kt").readText()
+        val start = service.substringAfter("override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {").substringBefore("\n    }\n")
+        assertTrue(start, "return super.onStartCommand(ResumingMediaButtonReceiver.handedOn(intent), flags, startId)" in start)
+        // What Android is owed for the start is still told by the key that came.
+        assertTrue(start, "holdForegroundForMediaButton(MediaButtonStart.keyOf(intent), MediaButtonStart.handedAtOf(intent, flags))" in start)
+    }
+
+    @Test
     fun `the log says the key was the hook, since the service sees play pause`() {
         val receive = receiver.substringAfter("override fun onReceive(context: Context, intent: Intent?) {").substringBefore("\n    }\n")
         assertTrue(receive, "hook = handed !== intent" in receive)
