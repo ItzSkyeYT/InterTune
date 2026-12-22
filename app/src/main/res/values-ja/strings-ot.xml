@@ -122,7 +122,7 @@
     <string name="action_cancel">キャンセル</string>
     <string name="queues_title">キュー</string>
     <string name="queues_empty">キューがありません</string>
-    <string name="pause_remote_listen_history">YouTube Music に視聴履歴を保存する</string>
+    <string name="pause_remote_listen_history">YouTube Music への再生履歴の送信を一時停止</string>
     <string name="filter_arrangement">フィルターの配置</string>
     <string name="swipe_to_skip_title">横にスワイプで、曲を変更</string>
     <string name="swipe_to_skip_description">プレーヤー内で水平にスワイプして曲を切り替える</string>

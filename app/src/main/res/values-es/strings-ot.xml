@@ -438,7 +438,7 @@
     <string name="dl_size_used_extra">Importaciones adicionales: %s usado</string>
     <string name="dl_storage_tooltip">Las descargas internas se guardan en el almacenamiento privado de la aplicación. Las descargas externas van a una carpeta que eliges tú; selecciona una vacía, ya que InterTune podría modificar o eliminar archivos de esa carpeta. Las carpetas de importación adicionales solo se leen, nunca se modifican.</string>
     <string name="restart_to_apply_changes">Reinicia la aplicación para que los cambios tengan efecto</string>
-    <string name="pause_remote_listen_history">Compartir historial de escucha con YouTube Music</string>
+    <string name="pause_remote_listen_history">Pausar el envío del historial de escucha a YouTube Music</string>
     <string name="err_restore_incompatible_database">No se pudo restaurar la base de datos incompatible</string>
     <string name="import_innertune_tooltip">Se pueden restaurar copias de seguridad hechas con OuterTune o InnerTune, aunque algunos detalles de una copia de InnerTune podrían no restaurarse bien. No se admiten copias de seguridad de otros forks.</string>
     <string name="restore_lm_tooltip">Después de restaurar en una instalación nueva, puede que tus carpetas de descargas y de escaneo dejen de funcionar. Quítalas y vuelve a añadirlas.</string>
