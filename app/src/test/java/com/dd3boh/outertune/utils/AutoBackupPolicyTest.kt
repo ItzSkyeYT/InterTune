@@ -17,26 +17,46 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 /** What counts as one of our backups, and which of them go when there are too many. */
 class AutoBackupPolicyTest {
 
     private val app = "InterTune"
 
-    private fun name(stamp: String) = "InterTune_21_$stamp.backup"
+    private fun name(stamp: String) = "InterTune_21_${stamp}_auto.backup"
+
+    /** As the manual Backup names its files (BackupRestoreFrag), and as the automatic one named its own up to 0.13.6. */
+    private fun byHand(stamp: String) = "InterTune_21_$stamp.backup"
 
     @Test
-    fun `the name is the manual format and carries the time it was written`() {
-        val time = LocalDateTime.of(2026, 9, 12, 14, 5, 9)
-        val name = AutoBackupPolicy.fileName(app, 21, time)
-
-        // The manual entry builds its name with this exact pattern.
-        val manual = "InterTune_21_${time.format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"))}.backup"
-        assertEquals(manual, name)
-        assertEquals("InterTune_21_20260912140509.backup", name)
+    fun `the name carries the time it was written, and says that it is an automatic one`() {
+        val name = AutoBackupPolicy.fileName(app, 21, LocalDateTime.of(2026, 9, 12, 14, 5, 9))
+        assertEquals("InterTune_21_20260912140509_auto.backup", name)
         assertTrue(AutoBackupPolicy.isBackup(app, name))
+        assertTrue(AutoBackupPolicy.isBackup(app, byHand("20260912140509")))
+        // The manual one's name is made on its own, and has nothing of this in it.
+        val manual = File("src/main/java/com/dd3boh/outertune/ui/screens/settings/fragments/BackupRestoreFrag.kt").readText()
+            .substringAfter("backupLauncher.launch(").substringBefore("onDismiss")
+        assertTrue(manual, "LocalDateTime.now().format(formatter)" in manual && "}.backup\"" in manual && "_auto" !in manual)
+    }
+
+    @Test
+    fun `a backup made by hand is never deleted, however many automatic ones are made after it`() {
+        // Made by hand before the app was installed again, and after; the ones 0.13.6 made by itself look the same.
+        val stay = listOf(byHand("20261201080000"), byHand("20261220190000"), "InterTune_21_20261220190000 (1).backup")
+        val folder = stay.toMutableList()
+        for (day in 21..30) {
+            folder += name("202612%d083000".format(day))
+            // One more by hand on the way.
+            if (day == 25) folder += byHand("20261225200000")
+            folder -= AutoBackupPolicy.toDelete(app, folder, 5).toSet()
+        }
+        assertEquals(stay + byHand("20261225200000"), folder.filter { "_auto" !in it })
+        assertEquals("they take no place among the five", (26..30).map { name("202612%d083000".format(it)) }, folder.filter { "_auto" in it })
+        // Nor does a lower Keep reach them, and one is not even asked about.
+        assertEquals(emptyList<String>(), AutoBackupPolicy.toDelete(app, stay, 1))
     }
 
     @Test
@@ -49,7 +69,7 @@ class AutoBackupPolicyTest {
     fun `an app name with a space still names a backup`() {
         // The debug build is called InterTune Debug.
         val name = AutoBackupPolicy.fileName("InterTune Debug", 21, LocalDateTime.of(2026, 1, 1, 0, 0))
-        assertEquals("InterTune Debug_21_20260101000000.backup", name)
+        assertEquals("InterTune Debug_21_20260101000000_auto.backup", name)
         assertTrue(AutoBackupPolicy.isBackup("InterTune Debug", name))
     }
 
@@ -64,6 +84,7 @@ class AutoBackupPolicyTest {
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509"))
         assertFalse(AutoBackupPolicy.isBackup(app, "_21_20260912140509.backup"))
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_20260912140509.backup"))
+        assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509_automatic.backup"))
         assertFalse(AutoBackupPolicy.isBackup(app, ""))
     }
 
@@ -90,7 +111,7 @@ class AutoBackupPolicyTest {
             name("20260103000000"),
             "other_app_21_20260104000000.backup.old",
             "OuterTune_21_20260104000000.backup",
-            "InterTune Debug_21_20260105000000.backup",
+            "InterTune Debug_21_20260105000000_auto.backup",
         )
         assertEquals(listOf(name("20260101000000"), name("20260102000000")), AutoBackupPolicy.toDelete(app, names, 1))
         assertEquals(emptyList<String>(), AutoBackupPolicy.toDelete(app, listOf("holiday.jpg", "notes.txt"), 1))
@@ -135,7 +156,7 @@ class AutoBackupPolicyTest {
 
     // Copies renamed by the storage provider.
 
-    private fun copy(stamp: String, n: Int) = "InterTune_21_$stamp ($n).backup"
+    private fun copy(stamp: String, n: Int) = "InterTune_21_${stamp}_auto ($n).backup"
 
     @Test
     fun `a copy the storage provider renamed is still one of ours`() {
@@ -149,6 +170,7 @@ class AutoBackupPolicyTest {
     @Test
     fun `things that only look like a renamed copy are not ours`() {
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509(1).backup"))
+        assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509 (1)_auto.backup"))
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509 ().backup"))
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509 (a).backup"))
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260912140509 (1).backup.bak"))
@@ -161,58 +183,29 @@ class AutoBackupPolicyTest {
     }
 
     @Test
-    fun `renamed copies count towards Keep and go oldest first`() {
-        val names = listOf(
-            name("20260929220109"),
-            copy("20260929220109", 1),
-            name("20260930084500"),
-            copy("20260930084500", 2),
-            copy("20260930084500", 1),
-            name("20260930120000"),
-        )
-        // Six of ours, not three: before, the copies were invisible to Keep and stayed for good.
-        assertEquals(
-            listOf(name("20260929220109"), copy("20260929220109", 1), name("20260930084500")),
-            AutoBackupPolicy.toDelete(app, names, 3),
-        )
-        // Within one second the provider's number is the order they were written in, and the
-        // unsuffixed name came first.
-        assertEquals(
-            listOf(
-                name("20260929220109"), copy("20260929220109", 1), name("20260930084500"),
-                copy("20260930084500", 1), copy("20260930084500", 2),
-            ),
-            AutoBackupPolicy.toDelete(app, names, 1),
-        )
-    }
-
-    @Test
-    fun `copy numbers compare as numbers`() {
-        val names = listOf(copy("20260101000000", 10), copy("20260101000000", 2), name("20260101000000"))
-        assertEquals(
-            listOf(name("20260101000000"), copy("20260101000000", 2)),
-            AutoBackupPolicy.toDelete(app, names, 1),
-        )
+    fun `a numbered copy stays, since a file manager makes the same one for somebody who wants to keep it`() {
+        val names = listOf(name("20260929220109"), copy("20260929220109", 1), name("20260930084500"), name("20260930120000"))
+        assertEquals(listOf(name("20260929220109")), AutoBackupPolicy.toDelete(app, names, 2))
+        assertEquals(listOf(name("20260929220109"), name("20260930084500")), AutoBackupPolicy.toDelete(app, names, 1))
     }
 
     @Test
     fun `a shared folder with every build's backups and their copies only loses ours`() {
         val preview = "InterTune Preview"
         val theirs = listOf(
-            "InterTune_20_20260829151000.backup",
-            "InterTune_20_20260830145000.backup",
-            "InterTune_20_20260911190000 (1).backup",
-            "InterTune Debug_23_20260929220109.backup",
-            "InterTune Debug_23_20260929220109 (1).backup",
+            "InterTune_20_20260829151000_auto.backup",
+            "InterTune_20_20260830145000_auto.backup",
+            "InterTune_20_20260911190000_auto.backup",
+            "InterTune Debug_23_20260929220109_auto.backup",
+            "InterTune Debug_23_20260929220109_auto (1).backup",
             "OuterTune_21_20260101000000 (1).backup",
             "InterTune Preview_25_20260929224700.backup.txt",
             "notes (1).txt",
         )
         val ours = listOf(
-            "InterTune Preview_25_20260929224700.backup",
-            "InterTune Preview_25_20260929225000.backup",
-            "InterTune Preview_25_20260929225000 (1).backup",
-            "InterTune Preview_25_20260930213000.backup",
+            "InterTune Preview_25_20260929224700_auto.backup",
+            "InterTune Preview_25_20260929225000_auto.backup",
+            "InterTune Preview_25_20260930213000_auto.backup",
         )
         val doomed = AutoBackupPolicy.toDelete(preview, theirs + ours, 1)
         assertEquals(ours.dropLast(1), doomed)
@@ -220,7 +213,7 @@ class AutoBackupPolicyTest {
         // And the release build pruning the same folder leaves the Preview's and Debug's alone,
         // copies included, even though its name is the start of theirs.
         assertEquals(
-            listOf("InterTune_20_20260829151000.backup", "InterTune_20_20260830145000.backup"),
+            listOf("InterTune_20_20260829151000_auto.backup", "InterTune_20_20260830145000_auto.backup"),
             AutoBackupPolicy.toDelete("InterTune", theirs + ours, 1),
         )
     }
@@ -230,7 +223,7 @@ class AutoBackupPolicyTest {
     @Test
     fun `a backup being written is not a backup's name, so Keep never counts it`() {
         val partial = AutoBackupPolicy.partialName(name("20260930223816"))
-        assertEquals("InterTune_21_20260930223816.backup.partial", partial)
+        assertEquals("InterTune_21_20260930223816_auto.backup.partial", partial)
         assertFalse(AutoBackupPolicy.isBackup(app, partial))
         // Android's provider numbers a clashing temporary name before its last dot.
         assertFalse(AutoBackupPolicy.isBackup(app, "InterTune_21_20260930223816.backup (1).partial"))
@@ -269,8 +262,8 @@ class AutoBackupPolicyTest {
     fun `half-written backups more than an hour old are left over and go`() {
         val names = listOf(
             "InterTune_21_20260929220109.backup.partial",
-            "InterTune_21_20260930213815.backup.partial",
-            "InterTune_21_20260929220109.backup (1).partial",
+            "InterTune_21_20260930213815_auto.backup.partial",
+            "InterTune_21_20260929220109_auto.backup (1).partial",
         )
         assertEquals(names, AutoBackupPolicy.leftoverPartials(app, names, at))
     }
@@ -340,7 +333,7 @@ class AutoBackupPolicyTest {
         "20260930083300", "20260930093100", "20260930101800", "20260930122100",
         "20260930151900", "20260930174300", "20260930174303", "20260930194248",
         "20260930194251", "20260930211700",
-    ).map { "InterTune Preview_25_$it.backup" }
+    ).map { "InterTune Preview_25_${it}_auto.backup" }
 
     @Test
     fun `a Keep high enough for everything there removes nothing`() {
@@ -360,8 +353,8 @@ class AutoBackupPolicyTest {
     fun `the launch at 22_38 wrote two more and removed eleven, which is Keep 5 holding`() {
         // Its log: two files a second apart, then eleven "Removed" lines from the first run.
         val folder = previewFolder + listOf(
-            "InterTune Preview_25_20260930223816.backup",
-            "InterTune Preview_25_20260930223817.backup",
+            "InterTune Preview_25_20260930223816_auto.backup",
+            "InterTune Preview_25_20260930223817_auto.backup",
         )
         assertEquals(11, AutoBackupPolicy.toDelete("InterTune Preview", folder, 5).size)
     }
@@ -388,7 +381,7 @@ class AutoBackupPolicyTest {
     @Test
     fun `a backup written while the dialog was open does not add one more to the deletes`() {
         val counted = AutoBackupPolicy.toDelete("InterTune Preview", previewFolder, 5).toSet()
-        val folder = previewFolder + "InterTune Preview_25_20260930223816.backup"
+        val folder = previewFolder + "InterTune Preview_25_20260930223816_auto.backup"
         // Keep 5 alone would now take ten, the tenth being one the user was not told about.
         assertEquals(10, AutoBackupPolicy.toDelete("InterTune Preview", folder, 5).size)
         assertEquals(counted.toList(), AutoBackupPolicy.confirmedToDelete("InterTune Preview", folder, 5, counted))
@@ -449,7 +442,7 @@ class AutoBackupPolicyTest {
         assertEquals(Save, keepChange(20, 14, previewFolder))
         assertEquals(Save, keepChange(5, 3, emptyList()))
         // Files of other builds and the user's own are not ours to count.
-        assertEquals(Save, keepChange(5, 1, listOf("InterTune_25_20260930211700.backup", "notes.txt")))
+        assertEquals(Save, keepChange(5, 1, listOf("InterTune_25_20260930211700_auto.backup", "InterTune Preview_25_20260930211700.backup", "notes.txt")))
     }
 
     @Test

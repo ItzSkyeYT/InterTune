@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
  * remove, whether a listing of the folder can be trusted, whether a run should write at all, and
  * whether the schedule is kept or replaced. Nothing in here needs a device, so it is tested.
  *
- * The name is the same one the manual Backup entry has produced since the beginning, so a
- * scheduled backup looks like any other. Restore does not go by it: it reads whatever zip its
+ * The name is the one the manual Backup entry has produced since the beginning, with [MARK] at its
+ * end, which is what tells the two apart. Restore does not go by it: it reads whatever zip its
  * picker hands it. The timestamp is part of the name rather than read from the file system
  * because a folder chosen through the document picker does not promise reliable modification
  * times, and because a file copied elsewhere and back should still count as the age it says it is.
@@ -28,20 +28,26 @@ object AutoBackupPolicy {
     private const val INTERVAL_TAG = "auto_backup_interval_hours="
 
     /**
+     * In the name of every backup the automatic one makes since 22 Dec 2026, and in no other. Up to 0.13.6 it named its
+     * files as the manual Backup does, so Keep took a backup made by hand into the same folder for one of its own and
+     * deleted it after a few more. What has no mark can be either, from then or from today, and stays.
+     */
+    private const val MARK = "_auto"
+
+    /**
      * App name, database version, fourteen digit timestamp. The name is anchored to the app doing
      * the pruning, taken literally, because this shape is inherited from OuterTune and shared with
      * the debug build: a folder holding their files too must never have them counted or removed.
      *
-     * Optionally followed by " (1)", " (2)" and so on, which is what Android's own storage provider
-     * does to a name that is already taken instead of refusing the file. Two runs in the same second
-     * produce one, and they used to be invisible here, so they never counted towards Keep and were
-     * never removed. Only that exact shape: a space, a number in brackets, nothing else.
+     * Made by hand or, with the [MARK], by itself. Optionally followed by " (1)", " (2)" and so on,
+     * which is what Android's own storage provider does to a name that is already taken instead of
+     * refusing the file. Only that exact shape: a space, a number in brackets, nothing else.
      */
     private fun pattern(appName: String): Regex =
-        Regex("^" + Regex.escape(appName) + """_(\d+)_(\d{14})(?: \((\d+)\))?\.backup$""")
+        Regex("^" + Regex.escape(appName) + """_(\d+)_(\d{14})(?:$MARK)?(?: \(\d+\))?\.backup$""")
 
     fun fileName(appName: String, dbVersion: Int, time: LocalDateTime): String =
-        "${appName}_${dbVersion}_${time.format(stamp)}.backup"
+        "${appName}_${dbVersion}_${time.format(stamp)}$MARK.backup"
 
     /** Only files written under [appName]: anything else in the folder is the user's and is never touched. */
     fun isBackup(appName: String, name: String): Boolean = pattern(appName).matches(name)
@@ -56,7 +62,7 @@ object AutoBackupPolicy {
 
     /** A [partialName] of this app's, with the " (1)" Android's provider puts before the last dot. */
     private fun partialPattern(appName: String): Regex =
-        Regex("^" + Regex.escape(appName) + """_(\d+)_(\d{14})\.backup(?: \(\d+\))?""" + Regex.escape(PARTIAL) + "$")
+        Regex("^" + Regex.escape(appName) + """_(\d+)_(\d{14})(?:$MARK)?\.backup(?: \(\d+\))?""" + Regex.escape(PARTIAL) + "$")
 
     /**
      * Half-written backups under [appName] taken to be left over: what a run killed mid-write
@@ -79,28 +85,21 @@ object AutoBackupPolicy {
     }
 
     /**
-     * The backups written under [appName] to delete so that at most [keep] remain, oldest first by
-     * the time in the name, and a renamed copy after the file whose name it could not have.
+     * The automatic backups written under [appName] to delete so that at most [keep] of them remain,
+     * oldest first by the time in the name. Only by the exact name the automatic backup gives: one
+     * without the [MARK] can be somebody's own, and so can a numbered copy, which is what a file
+     * manager makes of a backup somebody wants to keep. Those are neither counted nor deleted.
      *
      * Asking to keep none is refused and treated as one: a pruning step that could delete the file
      * it has just written would turn "back up automatically" into "delete my backups".
      */
     fun toDelete(appName: String, names: List<String>, keep: Int): List<String> {
-        val kept = keep.coerceAtLeast(1)
-        val ours = pattern(appName)
-        val backups = names.mapNotNull { name ->
-            ours.matchEntire(name)?.let { match ->
-                val copy = match.groupValues[3]
-                // No number is the original. A number too long to read is still a later copy.
-                Backup(name, match.groupValues[2], if (copy.isEmpty()) 0 else copy.toIntOrNull() ?: Int.MAX_VALUE)
-            }
-        }
-        if (backups.size <= kept) return emptyList()
+        val automatic = Regex("^" + Regex.escape(appName) + """_\d+_(\d{14})$MARK\.backup$""")
         // Same length digits, so sorting the text is sorting the time.
-        return backups
-            .sortedWith(compareBy<Backup>({ it.stamp }, { it.copy }))
-            .take(backups.size - kept)
-            .map { it.name }
+        return names.mapNotNull { automatic.matchEntire(it) }
+            .sortedBy { it.groupValues[1] }
+            .dropLast(keep.coerceAtLeast(1))
+            .map { it.value }
     }
 
     /**
@@ -111,8 +110,6 @@ object AutoBackupPolicy {
      */
     fun confirmedToDelete(appName: String, names: List<String>, keep: Int, confirmed: Set<String>): List<String> =
         toDelete(appName, names, keep).filter { it in confirmed }
-
-    private class Backup(val name: String, val stamp: String, val copy: Int)
 
     /**
      * Why a listing of the backup folder is not the whole folder, or null when it is. [loading]

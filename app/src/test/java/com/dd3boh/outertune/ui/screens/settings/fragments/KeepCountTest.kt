@@ -28,7 +28,7 @@ class KeepCountTest {
     private val app = "InterTune"
 
     /** Fourteen of ours, a second apart, so Keep 5 deletes nine and Keep 3 eleven. */
-    private val folder = (0 until 14).map { "InterTune_25_202609301200%02d.backup".format(it) }
+    private val folder = (0 until 14).map { "InterTune_25_202609301200%02d_auto.backup".format(it) }
 
     private val saved = mutableListOf<Int>()
     private val asked = mutableListOf<Int>()
