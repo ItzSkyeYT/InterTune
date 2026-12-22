@@ -49,8 +49,8 @@ keyPassword=...
 
 Without that file the release build still assembles, unsigned: sign the APK before you install it.
 
-InterTune installs alongside OuterTune because its applicationId is `dev.skye.intertune`, not
-upstream's `com.dd3boh.outertune`. Its releases are signed with a different key as well, which is
+InterTune installs alongside OuterTune because its applicationId is different from OuterTune's (`dev.skye.intertune`, not
+upstream's `com.dd3boh.outertune`). Its releases are signed with a different key as well, which is
 why a build you sign yourself cannot update an InterTune release installed from GitHub, and vice
 versa.
 
