@@ -186,6 +186,7 @@ fun YouTubeAlbumMenu(
                 val _songs = album?.songs?.map { it.toMediaMetadata() } ?: emptyList()
                 downloadUtil.download(_songs)
             },
+            onCancelDownload = { downloadUtil.cancelDownloads(album?.songs.orEmpty().map { it.id }) },
             onRemoveDownload = {
                 album?.songs?.forEach { song ->
                     downloadUtil.removeDownload(song.id)

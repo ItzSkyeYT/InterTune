@@ -311,6 +311,7 @@ fun PlaylistMenu(
                     val _songs = songs.filterNot { it.song.isLocal }.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
                 },
+                onCancelDownload = { downloadUtil.cancelDownloads(songs.map { it.song.id }) },
                 onRemoveDownload = {
                     showRemoveDownloadDialog = true
                 }

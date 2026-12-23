@@ -217,6 +217,7 @@ fun AlbumMenu(
                         .map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
                 },
+                onCancelDownload = { downloadUtil.cancelDownloads(songs.map { it.id }) },
                 onRemoveDownload = {
                     songs.forEach { song ->
                         downloadUtil.removeDownload(song.id)

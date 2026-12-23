@@ -369,6 +369,8 @@ fun LazyGridScope.GridMenuItem(
 fun LazyGridScope.DownloadGridMenu(
     @Download.State state: Int?,
     onRemoveDownload: () -> Unit,
+    // For a list of songs: only what is still on its way (DownloadUtil.cancelDownloads).
+    onCancelDownload: () -> Unit = onRemoveDownload,
     onDownload: () -> Unit,
 ) {
     when (state) {
@@ -390,7 +392,7 @@ fun LazyGridScope.DownloadGridMenu(
                 },
                 // What a tap does, in the simpler ways compared in the debug app (DownloadsSimpleLook): the wheel says it downloads.
                 title = if (DownloadsSimpleLook.last.plainWords) R.string.cancel_download else R.string.downloading,
-                onClick = onRemoveDownload
+                onClick = onCancelDownload
             )
         }
 

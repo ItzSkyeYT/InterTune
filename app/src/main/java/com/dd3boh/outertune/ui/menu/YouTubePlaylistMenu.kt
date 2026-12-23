@@ -275,6 +275,7 @@ fun YouTubePlaylistMenu(
                     }
                     downloadUtil.download(_songs)
                 },
+                onCancelDownload = { downloadUtil.cancelDownloads(songs.map { it.id }) },
                 onRemoveDownload = {
                     showRemoveDownloadDialog = true
                 }

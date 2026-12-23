@@ -1289,6 +1289,13 @@ class DownloadUtil @Inject constructor(
     }
 
     /**
+     * Cancel, for the songs of a playlist, an album or a selection: what is still on its way goes, what has come in stays.
+     * The turning wheel at the top of those pages took every download of the list away, the finished ones and their files
+     * too, and asked nothing.
+     */
+    fun cancelDownloads(ids: List<String>) = stillOnTheirWay(ids, downloads.value).forEach(::removeDownload)
+
+    /**
      * Download again, the way out of a damaged download on the player's error (DamagedDownload, #327), and only on the
      * person's tap there. The download is removed the one way Remove download removes it ([removeDownload]: a file in a
      * download folder goes only when DownloadOwnership proves it InterTune's, and the toast says why one stays). Once the
@@ -2365,6 +2372,10 @@ fun stateToLocalDateTime(download: Download): LocalDateTime =
 
 /** Whether a date from the downloads map is a download that has landed: a real date, not the mark of one on its way. */
 fun hasLanded(date: LocalDateTime?): Boolean = date != null && date > DownloadUtil.STATE_DOWNLOADING
+
+/** The ones of [ids] that wait or come down right now: what Cancel takes back. */
+fun stillOnTheirWay(ids: List<String>, downloads: Map<String, LocalDateTime>): List<String> =
+    ids.distinct().filter { downloads[it] == DownloadUtil.STATE_DOWNLOADING }
 
 /**
  * What a download scan stores in dateDownload for one of media3's downloads: when it finished, or

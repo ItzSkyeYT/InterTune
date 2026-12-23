@@ -261,6 +261,7 @@ fun SelectionMediaMetadataMenu(
                 }
                 downloadUtil.download(songs)
             },
+            onCancelDownload = { downloadUtil.cancelDownloads(selection.map { it.id }) },
             onRemoveDownload = {
                 showRemoveDownloadDialog = true
             }

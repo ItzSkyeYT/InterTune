@@ -353,11 +353,7 @@ fun AlbumScreen(
 
                                 Download.STATE_DOWNLOADING -> {
                                     IconButton(
-                                        onClick = {
-                                            albumWithSongsLocal.songs.forEach { song ->
-                                                downloadUtil.removeDownload(song.id)
-                                            }
-                                        },
+                                        onClick = { downloadUtil.cancelDownloads(albumWithSongsLocal.songs.map { it.id }) },
                                         // The wheel has no words of its own, so the button says what a tap on it does.
                                         modifier = Modifier.named(stringResource(R.string.cancel_download))
                                     ) {
