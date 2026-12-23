@@ -21,6 +21,7 @@ import androidx.media3.common.util.NotificationUtil
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.playback.DownloadsShortcut
 import com.dd3boh.outertune.playback.ExoDownloadService
+import com.dd3boh.outertune.utils.ReportTrail
 
 /**
  * The foreground service the app is while it converts songs (Unreleased.DOWNLOAD_FORMATS), so that
@@ -60,6 +61,7 @@ class ConvertHoldService : Service() {
             } else {
                 startForeground(ConvertNotice.ONGOING_ID, notification)
             }
+            ReportTrail.thisRun.inForeground(ReportTrail.Service.CONVERSION)
         } catch (e: IllegalStateException) {
             // ForegroundServiceStartNotAllowedException: the app is in the background, or its six hours are used up.
             Log.w(TAG, "Android refused to keep the app up while it converts (${e.javaClass.simpleName}): the conversion goes on, and may stand still until the app is in front again")

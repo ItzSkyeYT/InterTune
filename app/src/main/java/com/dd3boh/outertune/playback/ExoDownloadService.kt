@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.media3.exoplayer.scheduler.PlatformScheduler
 import androidx.media3.exoplayer.scheduler.Scheduler
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.utils.ReportTrail
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -174,13 +175,14 @@ class ExoDownloadService : DownloadService(
             // the notification a moment after startForeground and closes the app when its channel is not there
             // (ServiceRecord.postNotification, #350).
             NotificationUtil.createNotificationChannel(this, CHANNEL_ID, R.string.action_download, 0, NotificationUtil.IMPORTANCE_LOW)
-            promotion.attempt {
+            val up = promotion.attempt {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                 } else {
                     startForeground(NOTIFICATION_ID, notification)
                 }
             }
+            if (up) ReportTrail.thisRun.inForeground(ReportTrail.Service.DOWNLOADS)
         }
         handler.removeCallbacksAndMessages(null)
         // Only once it is a foreground service. A refusal is asked again at the next change, not every second.

@@ -132,6 +132,22 @@ class ForegroundNotificationsTest {
     }
 
     @Test
+    fun `each service says in the report's steps that it went into the foreground, so a refused notification has a name`() {
+        val roads = mapOf(
+            "playback/ExoDownloadService.kt" to "DOWNLOADS",
+            "playback/downloadManager/ConvertHoldService.kt" to "CONVERSION",
+            "recognition/RecognitionService.kt" to "RECOGNITION",
+        )
+        for ((path, name) in roads) {
+            val text = file(path)
+            val said = text.indexOf("ReportTrail.thisRun.inForeground(ReportTrail.Service.$name)")
+            assertTrue("$path, after it asked", said > text.lastIndexOf(" startForeground("))
+        }
+        val player = body(file("playback/MusicService.kt"), "override fun onUpdateNotification(")
+        assertTrue(player, player.indexOf("sayForeground(") in 0 until player.indexOf("super.onUpdateNotification("))
+    }
+
+    @Test
     fun `the conversion's hold makes its channel right before it asks, with the notice the app put up`() {
         val command = body(file("playback/downloadManager/ConvertHoldService.kt"), "override fun onStartCommand(")
         val made = command.indexOf("ConvertNotice.makeChannel(this)")

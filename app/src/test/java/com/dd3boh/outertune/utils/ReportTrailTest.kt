@@ -279,6 +279,7 @@ class ReportTrailTest {
         t.app(ReportTrail.App.IN_BACKGROUND)
         for (o in ReportTrail.Outside.entries) { t.startedFromOutside(o, 12_400); t.startedFromOutside(o, null) }
         for (o in ReportTrail.Owed.entries) t.owedStart(o, 27_000)
+        for (s in ReportTrail.Service.entries) t.inForeground(s)
         t.swipedAway()
         val everything = t.steps().joinToString("\n") { it.text }
         for (personal in listOf("{", "}", "@", "http", "://", "MPREb", "dQw4w9WgXcQ", "Daft", "title", "query")) {
@@ -331,6 +332,16 @@ class ReportTrailTest {
                 "notification put up before a stop",
                 "player started by its notification as it stopped",
             ),
+            t.steps().map { it.text },
+        )
+    }
+
+    @Test
+    fun `a service that goes into the foreground is named, for a crash whose trace doesn't say whose notification it was`() {
+        val t = trail()
+        ReportTrail.Service.entries.forEach { t.inForeground(it) }
+        assertEquals(
+            listOf("player in the foreground", "downloads in the foreground", "recognition in the foreground", "conversion in the foreground"),
             t.steps().map { it.text },
         )
     }

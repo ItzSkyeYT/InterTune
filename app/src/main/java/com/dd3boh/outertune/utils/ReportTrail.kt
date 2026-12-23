@@ -136,6 +136,19 @@ class ReportTrail(
      */
     fun owedStart(outcome: Owed, atMs: Long?) = add("${outcome.words}${atMs?.let { " ${outcome.time} ${waitText(it)}" }.orEmpty()}")
 
+    /**
+     * One of the app's services went into the foreground with its notification. When Android refuses that notification a
+     * moment later it closes the app, with nothing in the trace that says whose it was (#154, #350, #445, #512).
+     */
+    fun inForeground(service: Service) = add("${service.words} in the foreground", weight = CONTEXT)
+
+    enum class Service(val words: String) {
+        PLAYER("player"),
+        DOWNLOADS("downloads"),
+        RECOGNITION("recognition"),
+        CONVERSION("conversion"),
+    }
+
     /** The app's card swiped away in Recents, which can stop the player (issue #229's second road). */
     fun swipedAway() = add("app swiped away")
 

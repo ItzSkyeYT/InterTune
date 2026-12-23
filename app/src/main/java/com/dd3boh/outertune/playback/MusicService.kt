@@ -8281,6 +8281,15 @@ class MusicService : MediaLibraryService(),
         }
     }
 
+    /** The player's notification was last asked for in the foreground ([sayForeground]). */
+    private var notificationInForeground = false
+
+    /** A step for Report a problem each time the player's notification begins to be asked for in the foreground. */
+    private fun sayForeground(asked: Boolean) {
+        if (asked && !notificationInForeground) ReportTrail.thisRun.inForeground(ReportTrail.Service.PLAYER)
+        notificationInForeground = asked
+    }
+
     override fun onUpdateNotification(
         session: MediaSession,
         startInForegroundRequired: Boolean,
@@ -8294,6 +8303,7 @@ class MusicService : MediaLibraryService(),
         if (startInForegroundRequired || activePlayer.isPlaying || isCasting || !dataStore.get(KeepAliveKey, false)) {
             // media3 sends its own service a start with nothing in it as it goes into the foreground: see settleStartSelf.
             if (startInForegroundRequired || isCasting) foregroundAsked = true
+            sayForeground(startInForegroundRequired || isCasting)
             super.onUpdateNotification(session, startInForegroundRequired || isCasting)
         }
     }

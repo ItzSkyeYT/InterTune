@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import android.annotation.SuppressLint
 import com.dd3boh.outertune.search.SystemSearch
+import com.dd3boh.outertune.utils.ReportTrail
 
 /**
  * Keeps the microphone alive while the screen is off.
@@ -223,6 +224,7 @@ class RecognitionService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            ReportTrail.thisRun.inForeground(ReportTrail.Service.RECOGNITION)
         } catch (e: IllegalStateException) {
             // ForegroundServiceStartNotAllowedException: the app was in the background by the time
             // the service started (#424, a Galaxy A56 on Android 17, 0.13.1: the app closed).
