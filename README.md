@@ -125,7 +125,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - See why each song is there, and steer the row with dials and moods
 - A second row of songs you have never played
 - Don't play this song, or block an artist: radios and Shuffle never bring them back
-- A Home without hour-long mixes or previews
+- Quick picks without hour-long mixes or previews
 
 </td>
 <td width="50%" valign="top">
@@ -203,7 +203,7 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 ## Good to know
 
 - **Coming from OuterTune?** InterTune installs beside it, as `dev.skye.intertune`. Back up in OuterTune (Settings > Backup and restore) and restore the file here.
-- **Signing in is optional.** There is a small chance that YouTube restricts or closes an account used with InterTune. Everything works without one.
+- **Signing in is optional.** There is a small chance that YouTube restricts or closes an account used with InterTune. The app works without one: only syncing with YouTube Music, and the few songs YouTube keeps for signed-in listeners, need it.
 - **Listen together** needs Android 8 or newer, and InterTune 0.13 on every phone in the room.
 - **Songs on your phone** need Android's Music and audio permission (Files and media, or Storage, before Android 13). If they don't show up or don't play, allow it for InterTune in Android's settings, choose your music folders in Settings > Local media > Configure scan locations, and tap Scan.
 - **On Android 13 and newer**, InterTune asks once to show notifications, the first time you start a sleep timer, a download or a room. Without them you don't see the timer's countdown or a download's progress. You can allow them any time in Android's settings.

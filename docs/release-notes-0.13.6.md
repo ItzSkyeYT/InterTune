@@ -28,7 +28,7 @@ This update fixes search, playlists, lyrics and a few crashes, and lets you choo
 - A play press from headphones or the widget with the app closed could close it.
 - Signing in to Last.fm or YouTube could close the app when the phone's web view stopped.
 - With Liquid glass on, opening a sign-in page could close the app on newer phones.
-- A private song slowed down the songs after it. It now says InterTune can't play it yet.
+- A private song slowed down the songs after it. When one can't play, InterTune now says it's private.
 - Remove download left behind the .opus and .flac songs 0.13 saved.
 - A song downloaded while it played stayed stuck in the app, out of your download folder, if the app was closed first (#453).
 - The app could close when a download finished with the phone's storage full. It now says the storage is full (#462).
