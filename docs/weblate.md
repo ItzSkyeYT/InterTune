@@ -19,7 +19,7 @@ Strings is the component for `strings-ot.xml`.
 | Merge pull requests automatically | off |
 | File mask | `app/src/main/res/values-*/strings-ot.xml` |
 | Monolingual base language file | `app/src/main/res/values/strings-ot.xml` |
-| Template for new translations | `app/src/main/res/values/strings-ot.xml` |
+| Template for new translations | (empty) |
 | File format | Android String Resource |
 | Language code style | Default based on the file format |
 | Language filter | `^(?!en[-_]r?CA$)[^.]+$` |

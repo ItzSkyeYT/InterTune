@@ -4,7 +4,7 @@ _A new home for the daily count, and the fixes that were ready._
 
 ## The daily count and polls
 
-If you chose to be counted, the one short message a day and your poll answers now go to InterTune's own counter, a small function on Cloudflare, instead of Umami, whose free plan ran out. What's sent is exactly the same: a random name that changes every month, where you installed from, and the app and Android versions; for polls, the question, your answer and the app version. As with Umami, the country is read from the connection, and the address itself is never kept.
+If you chose to be counted, the one short message a day and your poll answers now go to InterTune's own counter, a small function on Cloudflare, instead of Umami, whose free plan ran out. What's sent is exactly the same: a random name that changes every month, where you installed from, and the app and Android versions; for polls and news, the title and the app version the first time you open one, and your answer if you give one. As with Umami, the country is read from the connection, and the address itself is never kept.
 
 ## Fixed
 

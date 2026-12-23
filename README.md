@@ -38,14 +38,14 @@ InterTune is a free, open-source YouTube Music client for Android, forked from [
 [<img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="60">](https://rookieenough.github.io/Orion-Data/redirect.html?id=intertune)
 [<img src="https://raw.githubusercontent.com/ItzSkyeYT/InterTune/visionos-fix/assets/badge_openapk.png" alt="Get it on OpenAPK" height="60">](https://www.openapk.net/intertune/dev.skye.intertune/)
 
-Android 7.0 or later. Once installed, InterTune can look for new versions and install them all by itself.
+Android 7.0 or later. Once installed, InterTune can look for new versions and download them by itself, and Android asks for your OK before each install.
 
 </div>
 
 <details>
 <summary><b>Android won't install it?</b></summary>
 
-Google wants every Android app to come from a developer who sent them their ID. I won't do that, so your phone will block InterTune until you tell it not to. That's already happening in Brazil, Indonesia, Singapore and Thailand, and everywhere else from 2027. It doesn't matter where the APK comes from: GitHub, Obtainium and F-Droid all get blocked the same way.
+Google wants every Android app to come from a developer who sent them their ID. I won't do that, so from 2027 your phone will block InterTune until you tell it not to. In Brazil, Indonesia, Singapore and Thailand it has started, but so far only for apps from Google Play and some phone makers' stores. It won't matter where the APK comes from: GitHub, Obtainium and F-Droid will all get blocked the same way.
 
 Pick whatever fits you:
 
@@ -125,7 +125,7 @@ On a Samsung, Auto Blocker stops installs as well. Turn it off for the install a
 - See why each song is there, and steer the row with dials and moods
 - A second row of songs you have never played
 - Don't play this song, or block an artist: radios and Shuffle never bring them back
-- A Home without hour-long mixes or previews
+- Quick picks without hour-long mixes or previews
 
 </td>
 <td width="50%" valign="top">
@@ -203,7 +203,7 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 ## Good to know
 
 - **Coming from OuterTune?** InterTune installs beside it, as `dev.skye.intertune`. Back up in OuterTune (Settings > Backup and restore) and restore the file here.
-- **Signing in is optional.** There is a small chance that YouTube restricts or closes an account used with InterTune. Everything works without one.
+- **Signing in is optional.** There is a small chance that YouTube restricts or closes an account used with InterTune. The app works without one: only syncing with YouTube Music, and the few songs YouTube keeps for signed-in listeners, need it.
 - **Listen together** needs Android 8 or newer, and InterTune 0.13 on every phone in the room.
 - **Songs on your phone** need Android's Music and audio permission (Files and media, or Storage, before Android 13). If they don't show up or don't play, allow it for InterTune in Android's settings, choose your music folders in Settings > Local media > Configure scan locations, and tap Scan.
 - **On Android 13 and newer**, InterTune asks once to show notifications, the first time you start a sleep timer, a download or a room. Without them you don't see the timer's countdown or a download's progress. You can allow them any time in Android's settings.
@@ -214,7 +214,7 @@ Every change in detail, and why this fork exists: [docs/FEATURES.md](https://git
 
 ## Roadmap
 
-What's being worked on, roughly in order. `[x]` is done, `[~]` is built and being tested, `[ ]` is still to do. Nothing here has a date, and plans can change. Ideas are welcome in #feature-requests on [Discord](https://discord.gg/68jmqhMjXk) or as a [GitHub issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose).
+What's being worked on, roughly in order. `[x]` is done and comes with that version, `[~]` is built and being tested, `[ ]` is still to do. Nothing here has a date, and plans can change. Ideas are welcome in #feature-requests on [Discord](https://discord.gg/68jmqhMjXk) or as a [GitHub issue](https://github.com/ItzSkyeYT/InterTune/issues/new/choose).
 
 What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13).
 

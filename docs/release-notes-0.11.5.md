@@ -24,7 +24,7 @@ _Lighter on the battery, steadier on the music._
 
 ## A test that should not have shipped
 
-**Bluetooth signal log**, a test row under Quieter as you walk away, was in 0.11 and 0.11.1 by mistake. When tapped, it wrote the names of Bluetooth devices nearby to a file on the phone. Nothing was sent anywhere. The row is gone, and InterTune deletes those files when it starts.
+**Bluetooth signal log**, a test row under Quieter as you walk away, was in 0.11 and 0.11.1 by mistake. When tapped, it wrote the names and addresses of Bluetooth devices nearby to a file on the phone. InterTune sent it nowhere, but if your phone backs up its apps to Google, that backup may have held a copy. The row is gone, and InterTune deletes those files when it starts.
 
 ## Fixed
 

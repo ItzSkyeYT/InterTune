@@ -76,7 +76,7 @@ OuterTune 0.10.1 already had local files, downloads, account sync, synced lyrics
 - **Sync that does not lose things.** Read only sync no longer changes your YouTube Music account, a failed or partial sync no longer removes songs or playlists, and signing in no longer takes back likes you made while signed out.
 - **Scrobbling to Last.fm, ListenBrainz or both.** You sign in on Last.fm's own page, so InterTune never sees your password, and paste your user token for ListenBrainz. Last.fm scrobbling stays free after 1 December 2026.
 - **Lyrics** come from Better Lyrics (word by word), YouTube's captions, LRCLIB, KuGou and YouTube Music. Lyrics sources, in Settings > Lyrics, sets which are asked and in what order.
-- **History** lists every song you heard for 5 seconds or more, by day, with the time each play started.
+- **History** lists every song you heard for 2 seconds or more, by day, with the time each play started.
 - **Stats that say something**: how much you listened against the period before, the hours you listen at, the song you played most in one day, and how often you played your top songs, artists and albums. Nothing leaves the phone.
 - **InterTune Recap**, from 2 December: your year as a story, with the songs and artists you played most. Two of its slides, your number one song and your year on one card, can be shared, and its songs saved as a playlist. At the end you can seal a note that next year's Recap opens. Its banner stays at the top of Stats until the end of February, and leaves Settings two days after you open the Recap, or at the end of February if you never do.
 

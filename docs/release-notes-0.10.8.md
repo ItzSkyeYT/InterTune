@@ -44,7 +44,7 @@ A small release: three new things, the Quick picks row behaving itself, and the 
 
 ## The listening log
 
-- InterTune starts keeping a log of what you play: every stop, how far through you got, how it ended and where you started it from. It is on this device, in the app's own database, and it goes nowhere else. It is what the recommendation work coming next will learn from, and starting it now means that work arrives to a history rather than to nothing.
+- InterTune starts keeping a log of what you play: every stop, how far through you got, how it ended and where you started it from. It is on this device, in the app's own database, and InterTune sends it nowhere; it is in your backups, your phone's own too if that is on. It is what the recommendation work coming next will learn from, and starting it now means that work arrives to a history rather than to nothing.
 - Two things already read it, and they are the two Quick picks improvements above: the row skips what you have just heard, and it is ordered by what you tend to finish, search for and like rather than by the order it arrived in. Both are on, and this release has no switch for either; that comes later.
 - **Settings > Privacy and history > Pause listen history** turns the log off, and **Clear listen history** deletes all of it. Both were already there and both cover the new log. With it paused, the two behaviours above have nothing to work from and the row is simply the order it arrived in.
 - It rides along in a backup, so a backup taken now carries it.

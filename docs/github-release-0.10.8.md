@@ -49,7 +49,7 @@ The rest is behaviour. No more blanking on every refresh, no more two rows with 
 
 ## The listening log
 
-InterTune now keeps a record of what you play: every stop, how far you got, how it ended, where you started it. It stays on your device, in the app's own database, and goes nowhere else.
+InterTune now keeps a record of what you play: every stop, how far you got, how it ended, where you started it. It stays on your device, in the app's own database, and InterTune sends it nowhere. It is in your backups: InterTune's own, and your phone's if you have that on.
 
 Two things read it today, both Quick picks improvements above: the row skips what you just heard, and it is ordered by what you tend to finish rather than the order it arrived in.
 
