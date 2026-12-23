@@ -103,3 +103,10 @@
 -keepclassmembers,allowshrinking,allowobfuscation class com.dd3boh.outertune.engine.EngineParams {
     int rowSize;
 }
+
+## Lyrics videos on Android 7 to 11 (#513): R8 joined these two with classes that have nothing to do with them, and read the field
+## they shared back as LogSessionId, which Android has only from 12 on, so no video could be made there with the released app
+## (NoClassDefFoundError; a debug build, which R8 doesn't touch, made one). Kept apart, the field stays what it is.
+## LyricsVideoOldAndroidTest checks that both still have it.
+-keep,allowshrinking,allowobfuscation class androidx.media3.transformer.DefaultAssetLoaderFactory { *; }
+-keep,allowshrinking,allowobfuscation class androidx.media3.transformer.ExoPlayerAssetLoader$Factory { *; }
