@@ -18,7 +18,7 @@ InterTune is made in people's free time and used all over the world. This page s
 
 ## Reporting a problem
 
-If someone breaks these rules, send a direct message to a moderator on Discord, or write to intertune.dev@gmail.com. Reports are read only by the maintainer and the moderators, and stay private. Nobody gets in trouble for a report made in good faith.
+If someone breaks these rules, send a direct message to a moderator on Discord, or write to support@intertune.app. Reports are read only by the maintainer and the moderators, and stay private. Nobody gets in trouble for a report made in good faith.
 
 ## What happens next
 

@@ -7,7 +7,7 @@ from the [releases page](https://github.com/ItzSkyeYT/InterTune/releases/latest)
 
 ## Reporting a security problem
 
-Please don't open a public issue for it. Write to **intertune.dev@gmail.com** with what you found,
+Please don't open a public issue for it. Write to **security@intertune.app** with what you found,
 the version, and the steps to make it happen. We usually answer within a few days, and the fix comes
 in the next release, sooner if it's serious. Once it's out, we're glad to thank you by name in the
 release notes, if you want that.
