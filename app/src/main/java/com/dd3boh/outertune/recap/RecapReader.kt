@@ -10,6 +10,7 @@ import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.db.entities.ArtistEntity
 import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.recognition.RecognitionHistory
+import com.dd3boh.outertune.stats.FoundHere
 import com.dd3boh.outertune.ui.utils.resize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -99,6 +100,10 @@ object RecapReader {
             liked = database.recapLiked(from).toHashSet(),
             bounds = database.statsBounds(),
             heard = history.entries.first().map { RecapHeard(it.at, it.videoId, it.title, it.artist) },
+            // As Found with InterTune on the Stats page tells them.
+            likedBefore = database.statsFoundFirstListens()
+                .filter { FoundHere.likedAt(it.likedDate, it.tzOffsetMin) < it.firstAt - FoundHere.SLACK_MS }
+                .mapTo(HashSet()) { it.songId },
         )
         val recap = Recaps.compute(input) ?: return@withContext null
         val songIds = buildList {

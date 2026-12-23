@@ -13,7 +13,8 @@ package com.dd3boh.outertune.db
  * reads as the Stats page does.
  *
  * An open row (endReason 6) is a song still playing or a play the app died in, and is left out
- * everywhere, as on the Stats page.
+ * everywhere, as on the Stats page. So is a play the listener took out with Remove from history:
+ * its listen stays for the engine, but it is not theirs to share.
  */
 object RecapSql {
 
@@ -22,7 +23,7 @@ object RecapSql {
         SELECT l.id, l.songId, l.startedAt, l.endedAt, l.tzOffsetMin, l.playedMs, l.endReason, l.origin,
             l.sessionId, l.counted, l.continuesListenId, l.contextChip
         FROM listen l
-        WHERE l.endedAt >= :from AND l.endReason != 6
+        WHERE l.endedAt >= :from AND l.endReason != 6 AND NOT ${HistorySql.L_REMOVED}
     """
 
     /**
@@ -51,9 +52,9 @@ object RecapSql {
      * itself, which leave out the second half of a paused play; near enough to decide on.
      */
     const val AMOUNT = """
-        SELECT COALESCE(SUM(CASE WHEN counted THEN 1 ELSE 0 END), 0) AS plays,
-            COALESCE(SUM(playedMs), 0) AS playedMs
-        FROM listen
-        WHERE endedAt >= :from AND endedAt < :to AND endReason != 6
+        SELECT COALESCE(SUM(CASE WHEN l.counted THEN 1 ELSE 0 END), 0) AS plays,
+            COALESCE(SUM(l.playedMs), 0) AS playedMs
+        FROM listen l
+        WHERE l.endedAt >= :from AND l.endedAt < :to AND l.endReason != 6 AND NOT ${HistorySql.L_REMOVED}
     """
 }

@@ -65,6 +65,13 @@ class RecapStoryTest {
     }
 
     @Test
+    fun `a song from the log's first days is not said to be found on its best day`() {
+        val known = song("two", 40, firstHeardDay = 120, bestDayPlays = 6)
+        assertEquals(CountdownLine.FoundDay(6, 120), RecapStory.countdown(listOf(song("one", 50), known)).single())
+        assertEquals(CountdownLine.BestDay(6, 120), RecapStory.countdown(listOf(song("one", 50), known.copy(fromTheStart = true))).single())
+    }
+
+    @Test
     fun `a month needs most of the plays and enough of them`() {
         assertEquals(CountdownLine.FirstHeard(100), RecapStory.candidates(listOf(song("a", 9), song("b", 7, byMonth = mapOf(8 to 7))), 1).first())
         assertEquals(CountdownLine.Month(8, 8, 8), RecapStory.candidates(listOf(song("a", 9), song("b", 8, byMonth = mapOf(8 to 8))), 1).first())

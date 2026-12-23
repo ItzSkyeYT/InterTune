@@ -34,6 +34,8 @@ class RecapInput(
     val heard: List<RecapHeard> = emptyList(),
     /** The Listen together rooms this phone was in. None are kept yet: see [RecapRoom]. */
     val rooms: List<RecapRoom> = emptyList(),
+    /** The songs that were liked before they were first heard here: the listener's own, so no find of Auto's. */
+    val likedBefore: Set<String> = emptySet(),
 )
 
 /**
@@ -146,6 +148,11 @@ data class TopSong(
     val inARowDay: Long,
     /** Plays in each month of the year, 1 to 12; months without one are absent. */
     val byMonth: Map<Int, Int>,
+    /**
+     * First heard in the log's first two weeks, as the Stats page counts them: that may only be where
+     * the log starts, with a song known for years, so nothing here calls it found that day.
+     */
+    val fromTheStart: Boolean = false,
 )
 
 data class TopArtist(

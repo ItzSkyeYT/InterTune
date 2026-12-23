@@ -76,7 +76,8 @@ class RecapsTest {
         firstAt: Long? = (listens.map { it.startedAt } + before.map { it.firstAt }).minOrNull(),
         firstLiveAt: Long? = firstAt,
         now: Long = this.now,
-    ) = RecapInput(2026, now, 0, listens, credits.toList(), firstCredits.toMap(), before, liked, StatsBounds(firstAt, firstLiveAt), heard, rooms)
+        likedBefore: Set<String> = emptySet(),
+    ) = RecapInput(2026, now, 0, listens, credits.toList(), firstCredits.toMap(), before, liked, StatsBounds(firstAt, firstLiveAt), heard, rooms, likedBefore)
 
     private fun recap(listens: List<RecapListen>) = Recaps.compute(input(listens))!!
 
@@ -116,6 +117,14 @@ class RecapsTest {
         assertNull("nine in ten from the library", recap(from("l", PlayOrigin.LIBRARY, 27, t) + from("s", PlayOrigin.SEARCH, 3, t)).whereFrom)
         assertNotNull("eight in ten from the library", recap(from("l", PlayOrigin.LIBRARY, 24, t) + from("s", PlayOrigin.SEARCH, 6, t)).whereFrom)
         assertNull("the queue and the history only", recap(from("q", PlayOrigin.QUEUE, 15, t) + from("h", PlayOrigin.HISTORY, 10, t)).whereFrom)
+    }
+
+    @Test
+    fun `where-from says nothing where more came from the car than from any place with a name`() {
+        val t = longArrayOf(at(day(9, 1), 8))
+        assertNull("2 of 40 from a search", recap(from("c", PlayOrigin.EXTERNAL, 38, t) + from("s", PlayOrigin.SEARCH, 2, t)).whereFrom)
+        assertNull("the car first, though a third is from playlists", recap(from("c", PlayOrigin.EXTERNAL, 13, t) + from("p", PlayOrigin.PLAYLIST, 12, t)).whereFrom)
+        assertNotNull("as many from playlists as from the car", recap(from("c", PlayOrigin.EXTERNAL, 12, t) + from("p", PlayOrigin.PLAYLIST, 12, t)).whereFrom)
     }
 
     @Test
@@ -174,6 +183,17 @@ class RecapsTest {
         assertEquals("disliked", recap(log).mostSkipped?.songId)
         val tie = variety(20, at(d, 8)) + (0 until 4).map { skip("even", at(d, 12, it * 2)) } + run("even", at(d, 13), 4)
         assertNull("as many skips as plays to the end is not kept skipping", recap(tie).mostSkipped)
+    }
+
+    @Test
+    fun `a favourite whose last seconds are cut short with Next is not the one kept skipping`() {
+        val d = day(9, 1)
+        val cut = (0 until 12).map { listen("favourite", at(d, 12, it * 4), 200_000, endReason = EndReason.SKIPPED) }
+        val log = variety(20, at(d, 8)) + cut + (0 until 3).map { skip("nope", at(d, 15, it * 2)) }
+        val r = recap(log)
+        assertEquals("favourite", r.topSongs.first().songId)
+        assertEquals("nope", r.mostSkipped?.songId)
+        assertNull("with nothing really skipped, no such slide", recap(variety(20, at(d, 8)) + cut).mostSkipped)
     }
 
     @Test
@@ -244,6 +264,13 @@ class RecapsTest {
         assertEquals(DayAmount(day(8, 17).toEpochDay(), 7 * minute), r.biggestDay)
         // The song heard longest, of those played three times or more.
         assertEquals(SongAmount("streaky", 20 * minute, 5), r.mostTime)
+    }
+
+    @Test
+    fun `the song with the most time is named only where no other had more, a mix heard once included`() {
+        val loved = run("loved", at(day(9, 1), 9), 20)
+        assertEquals("loved", recap(loved + listen("mix", at(day(9, 2), 22), 50 * minute, counted = false)).mostTime?.songId)
+        assertNull("an hour and a half of one mix is more", recap(loved + listen("mix", at(day(9, 2), 22), 90 * minute, counted = false)).mostTime)
     }
 
     @Test
@@ -420,6 +447,15 @@ class RecapsTest {
     }
 
     @Test
+    fun `a song played in the log's first two weeks may be an old love, so it was not found that day`() {
+        val installed = recap(run("old love", at(day(9, 1), 18), 12) + variety(10, at(day(9, 30), 9)))
+        assertTrue(installed.topSongs.first().fromTheStart)
+        val later = recap(variety(10, at(day(9, 1), 18)) + run("new love", at(day(9, 16), 9), 12))
+        assertEquals("new love", later.topSongs.first().songId)
+        assertFalse(later.topSongs.first().fromTheStart)
+    }
+
+    @Test
     fun `a song first heard last year was found then`() {
         val before = listOf(StatsSongBefore("old", at(day(11, 3, 2025), 7, 15), at(day(11, 3, 2025), 7, 15), 1))
         val r = Recaps.compute(input(run("old", at(day(3, 1), 9), 12), before = before))!!
@@ -533,6 +569,16 @@ class RecapsTest {
         assertEquals(day(9, 12).toEpochDay(), auto.stuckFirstDay)
         // The log is older than where plays began to say where they came from.
         assertEquals(day(9, 11).toEpochDay(), auto.sinceDay)
+    }
+
+    @Test
+    fun `a song liked before it was first heard here is the listener's own, not a find of Auto's`() {
+        val qp = PlayOrigin.QUICK_PICKS.code
+        val listens = run("liked for years", at(day(9, 20), 9), 6, origin = qp) + run("new", at(day(9, 21), 9), 3, origin = qp) + variety(5, at(day(9, 22), 9))
+        val auto = Recaps.compute(input(listens, liked = setOf("liked for years"), likedBefore = setOf("liked for years")))!!.auto!!
+        assertEquals("new", auto.stuck.songId)
+        assertEquals(1, auto.songs)
+        assertEquals(0, auto.liked)
     }
 
     @Test

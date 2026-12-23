@@ -6,6 +6,7 @@
 
 package com.dd3boh.outertune.db
 
+import com.dd3boh.outertune.constants.SignalKind
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -65,6 +66,21 @@ class RecapSqlTest {
         val rows = query(RecapSql.LISTENS, t) { listOf(it.getLong("endReason"), it.getBoolean("counted"), it.getInt("contextChip"), it.getInt("tzOffsetMin")) }
         assertEquals(setOf(listOf(1L, true, 2, 60), listOf(2L, false, 0, 60)), rows.toSet())
         assertEquals(2, rows.size)
+    }
+
+    @Test
+    fun `a play taken out of History is not in the Recap, whether marked or left without its event`() {
+        song("a", "UCa")
+        listen("a", t)
+        listen("a", t + 10 * minute)
+        listen("a", t + 20 * minute)
+        exec(
+            """INSERT INTO listen_signal (listenId, songId, kind, positionMs, value, at)
+            SELECT id, songId, ${SignalKind.REMOVED_FROM_HISTORY}, -1, 0, $t FROM listen WHERE startedAt = ${t + 10 * minute}"""
+        )
+        exec("UPDATE listen SET sourceEventId = 99 WHERE startedAt = ${t + 20 * minute}")
+        assertEquals(listOf(t), query(RecapSql.LISTENS, t) { it.getLong("startedAt") })
+        assertEquals(1 to 3 * minute, query(RecapSql.AMOUNT, t, t + 60 * minute) { it.getInt("plays") to it.getLong("playedMs") }.single())
     }
 
     @Test

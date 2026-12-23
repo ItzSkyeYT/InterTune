@@ -168,6 +168,8 @@ object Recaps {
             biggestDay = DayAmount(sinceDay + biggest, msByDay[biggest]),
             mostTime = songPlays.keys.filter { (songPlays[it] ?: 0) >= KEPT_PLAYS }
                 .maxWithOrNull(compareBy<String>({ songTime[it] ?: 0L }, { songPlays[it] ?: 0 }).thenByDescending { it })
+                // "More than to any other song" has to be true of the long mix heard twice as well.
+                ?.takeIf { most -> songTime.values.all { it <= (songTime[most] ?: 0L) } }
                 ?.let { SongAmount(it, songTime[it] ?: 0L, songPlays[it] ?: 0) },
             msByHour = hours.toList(),
             peakHour = peakHour,
@@ -214,7 +216,8 @@ object Recaps {
     /**
      * Where the year's plays were started from (WhereFrom), of those whose origin was kept. Null with
      * fewer than [FROM_MIN_PLAYS] of them, or with one source at [FROM_MOST_PERCENT] percent or more,
-     * where the slide would have nothing to say. Backfilled rows have no origin: from when the live
+     * where the slide would have nothing to say, and where more came from the car, a song's menu and
+     * the like than from any source with a name: "Mostly from search" was said of 5 percent. Backfilled rows have no origin: from when the live
      * log began, then, as for Auto's finds.
      */
     private fun whereFrom(plays: List<Row>, input: RecapInput, sinceDay: Long): WhereFrom? {
@@ -225,6 +228,7 @@ object Recaps {
             .sortedWith(compareByDescending<Map.Entry<WhereFrom.Source, List<Row>>> { it.value.size }.thenBy { it.key.ordinal })
         val first = named.firstOrNull() ?: return null
         if (first.value.size * 100 >= known.size * FROM_MOST_PERCENT) return null
+        if (bySource[WhereFrom.Source.REST].orEmpty().size > first.value.size) return null
         val rest = named.drop(FROM_ROWS).flatMap { it.value } + bySource[WhereFrom.Source.REST].orEmpty()
         val used = HashSet<String>()
         fun row(source: WhereFrom.Source, from: List<Row>): FromRow {
@@ -241,23 +245,25 @@ object Recaps {
     }
 
     /**
-     * The song skipped most often in the year: moved on from before its end [SKIPPED_MIN] times or
-     * more, and more often than it was played to the end, so a song loved and also skipped now and
-     * then (29 skips, 73 times to the end, in a real year) is not "the one you kept skipping". On
-     * equal skips, the one played to the end the fewest times, then the one skipped last.
+     * The song skipped most often in the year: moved on from before it counted as a play
+     * [SKIPPED_MIN] times or more, and more often than it was played, so a song loved and also skipped
+     * now and then (29 skips, 73 times to the end, in a real year) is not "the one you kept skipping",
+     * nor is a favourite whose last seconds are always cut short with Next. On equal skips, the one played to the end the fewest times, then the one skipped last.
      */
     private fun mostSkipped(rows: List<Row>): MostSkipped? {
         val skips = HashMap<String, Int>()
+        val played = HashMap<String, Int>()
         val finished = HashMap<String, Int>()
         val lastSkip = HashMap<String, Long>()
+        for (r in rows) if (r.l.counted) played.merge(r.l.songId, 1, Int::plus)
         for (r in rows) when (r.l.endReason) {
-            EndReason.SKIPPED -> {
+            EndReason.SKIPPED -> if (!r.l.counted) {
                 skips.merge(r.l.songId, 1, Int::plus)
                 lastSkip.merge(r.l.songId, r.l.endedAt) { a, b -> maxOf(a, b) }
             }
             EndReason.ENDED -> finished.merge(r.l.songId, 1, Int::plus)
         }
-        val ranked = skips.keys.filter { (skips[it] ?: 0) >= SKIPPED_MIN && (skips[it] ?: 0) > (finished[it] ?: 0) }
+        val ranked = skips.keys.filter { (skips[it] ?: 0) >= SKIPPED_MIN && (skips[it] ?: 0) > maxOf(played[it] ?: 0, finished[it] ?: 0) }
             .sortedWith(compareByDescending<String> { skips[it] ?: 0 }.thenBy { finished[it] ?: 0 }.thenByDescending { lastSkip[it] ?: 0L }.thenBy { it })
         val song = ranked.firstOrNull() ?: return null
         return MostSkipped(song, skips[song] ?: 0, finished[song] ?: 0, ranked.drop(1).take(SKIPPED_MORE).map { SongSkips(it, skips[it] ?: 0) })
@@ -334,6 +340,7 @@ object Recaps {
         val before = input.before.firstOrNull { it.songId == songId }?.firstAt
         val firstAt = if (before != null && before < firstRow.start) before else firstRow.start
         val firstLocal = firstAt + firstRow.l.tzOffsetMin * MINUTE_MS
+        val logStart = input.bounds.firstAt ?: all.first().start
         val byDay = own.groupingBy { it.day }.eachCount()
         val best = byDay.entries.maxWith(compareBy<Map.Entry<Long, Int>>({ it.value }, { it.key }))
         val (inARow, inARowDay) = longestRun(rows, songId)
@@ -349,6 +356,7 @@ object Recaps {
             inARow = inARow,
             inARowDay = inARowDay,
             byMonth = own.groupingBy { LocalDate.ofEpochDay(it.day).monthValue }.eachCount(),
+            fromTheStart = firstAt < logStart + ListeningInsights.TOP_SONG_LEAD_DAYS * DAY_MS,
         )
     }
 
@@ -475,7 +483,8 @@ object Recaps {
     }
 
     /**
-     * Songs first heard from Quick picks on Auto, with nothing of them heard before. Backfilled
+     * Songs first heard from Quick picks on Auto, with nothing of them heard before, nor liked
+     * before that first play: those were the listener's own already. Backfilled
      * rows have no origin, so this is the live log's alone, and says from when.
      */
     private fun autoFinds(
@@ -487,7 +496,7 @@ object Recaps {
         sinceDay: Long,
     ): AutoFinds? {
         val firstRows = LinkedHashMap<String, Row>()
-        for (r in rows) if (r.l.songId !in heardBefore) firstRows.putIfAbsent(r.l.songId, r)
+        for (r in rows) if (r.l.songId !in heardBefore && r.l.songId !in input.likedBefore) firstRows.putIfAbsent(r.l.songId, r)
         val found = firstRows.values.filter {
             (it.l.origin == PlayOrigin.QUICK_PICKS.code || it.l.origin == PlayOrigin.WIDGET.code) && it.l.contextChip == ContextChip.AUTO
         }

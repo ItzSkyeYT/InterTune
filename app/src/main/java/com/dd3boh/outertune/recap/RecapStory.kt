@@ -65,7 +65,7 @@ object RecapStory {
         }
         if (top.indices.all { it == i || top[it].days < s.days }) add(CountdownLine.Days(s.days))
         if (i > 0 && (0 until i).all { top[it].ms < s.ms }) add(CountdownLine.Minutes(s.ms / Recaps.MINUTE_MS))
-        if (s.bestDay == s.firstHeardDay && s.bestDayPlays >= DAY_MIN_PLAYS) add(CountdownLine.FoundDay(s.bestDayPlays, s.bestDay))
+        if (!s.fromTheStart && s.bestDay == s.firstHeardDay && s.bestDayPlays >= DAY_MIN_PLAYS) add(CountdownLine.FoundDay(s.bestDayPlays, s.bestDay))
         if (s.inARow >= DAY_MIN_PLAYS) add(CountdownLine.InARow(s.inARow, s.inARowDay))
         if (s.bestDayPlays >= DAY_MIN_PLAYS) add(CountdownLine.BestDay(s.bestDayPlays, s.bestDay))
         add(CountdownLine.FirstHeard(s.firstHeardDay))

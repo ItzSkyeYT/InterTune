@@ -27,7 +27,8 @@ import com.dd3boh.outertune.history.HistoryRule
  * continues), as a Room query has to be a constant.
  */
 object HistorySql {
-    private const val L_REMOVED = """((l.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = l.sourceEventId))
+    /** Taken out of History by the listener: what the Recap leaves out as well ([RecapSql]). */
+    internal const val L_REMOVED = """((l.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = l.sourceEventId))
         OR EXISTS (SELECT 1 FROM listen_signal s WHERE s.listenId = l.id AND s.kind = ${SignalKind.REMOVED_FROM_HISTORY}))"""
 
     private const val P_REMOVED = """((p.sourceEventId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = p.sourceEventId))

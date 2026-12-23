@@ -2310,7 +2310,12 @@ internal fun NumberOneSlide(s: SlideScope, sharing: Boolean, onShare: () -> Unit
             }
             ShareButton(s, sharing, at = 6.4f, onClick = onShare, modifier = Modifier.padding(bottom = 12.dp))
         }
-        val found = stringResource(R.string.recap_found_on, w.day(top.firstHeardDay), w.time(top.firstHeardMinute))
+        // Played in the log's first days, it may have been known for years: then only when it was first played here.
+        val found = if (top.fromTheStart) {
+            stringResource(R.string.recap_line_first, w.day(top.firstHeardDay))
+        } else {
+            stringResource(R.string.recap_found_on, w.day(top.firstHeardDay), w.time(top.firstHeardMinute))
+        }
         val day = RecapStory.numberOneDay(top)?.let {
             " " + pluralStringResource(if (it.inARow) R.plurals.recap_in_a_row_on else R.plurals.recap_times_on, it.times, w.day(it.day), w.number(it.times))
         }.orEmpty()
