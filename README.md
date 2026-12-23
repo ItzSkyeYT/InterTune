@@ -45,7 +45,7 @@ Android 7.0 or later. Once installed, InterTune can look for new versions and do
 <details>
 <summary><b>Android won't install it?</b></summary>
 
-Google wants every Android app to come from a developer who sent them their ID. I won't do that, so your phone will block InterTune until you tell it not to. That's already happening in Brazil, Indonesia, Singapore and Thailand, and everywhere else from 2027. It doesn't matter where the APK comes from: GitHub, Obtainium and F-Droid all get blocked the same way.
+Google wants every Android app to come from a developer who sent them their ID. I won't do that, so from 2027 your phone will block InterTune until you tell it not to. In Brazil, Indonesia, Singapore and Thailand it has started, but so far only for apps from Google Play and some phone makers' stores. It won't matter where the APK comes from: GitHub, Obtainium and F-Droid will all get blocked the same way.
 
 Pick whatever fits you:
 
