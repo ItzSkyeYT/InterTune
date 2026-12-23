@@ -207,8 +207,8 @@ class HeaderButtonsNamedTest {
             // All there: a tap takes the downloads away.
             val done = buttons.one("$name, the tick of a finished download") { "Icons.Rounded.OfflinePin" in it.block }
             assertTrue(name, "R.string.remove_download" in done.block)
-            // On its way: a tap on the wheel takes away what has come and what was still to come.
-            val onItsWay = buttons.one("$name, the wheel of a download on its way") { "removeDownload" in it.arguments && "CircularProgressIndicator(" in it.block }
+            // On its way: a tap on the wheel stops what is still to come, and the finished songs stay.
+            val onItsWay = buttons.one("$name, the wheel of a download on its way") { "cancelDownloads(" in it.arguments && "CircularProgressIndicator(" in it.block }
             assertTrue(name, ".named(stringResource(R.string.cancel_download))" in onItsWay.arguments)
             val notYet = buttons.one("$name, the arrow that downloads") { Regex("""Icons\.Rounded\.Download\b""").containsMatchIn(it.block) }
             assertTrue(name, "R.string.action_download" in notYet.block)

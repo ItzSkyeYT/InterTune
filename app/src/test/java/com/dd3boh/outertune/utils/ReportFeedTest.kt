@@ -81,7 +81,9 @@ class ReportFeedTest {
             setOf("screen", "network", "networkChangedTo", "playbackError", "gaveUp", "waited", "resumed", "paused", "songStarted", "seeked", "downloadFailed",
                 "startedFromOutside", "owedStart", "swipedAway",
                 // A listening room's moments (21 Nov 2026), from TogetherSession.
-                "room", "roomAnswered"),
+                "room", "roomAnswered",
+                // Which of the app's own services went into the foreground, a word of ours for each (#512).
+                "inForeground"),
             methods,
         )
         assertTrue("ReportFeed.start(this)" in read("App.kt"))
@@ -107,6 +109,12 @@ class ReportFeedTest {
             "ReportTrail.thisRun.room(ReportTrail.Room.FAILED)",
             "ReportTrail.thisRun.roomAnswered(now - startedAt)",
         )) assertTrue("$hook is not in TogetherSession", hook in room)
+        for ((file, which) in listOf(
+            "playback/MusicService.kt" to "PLAYER",
+            "playback/ExoDownloadService.kt" to "DOWNLOADS",
+            "playback/downloadManager/ConvertHoldService.kt" to "CONVERSION",
+            "recognition/RecognitionService.kt" to "RECOGNITION",
+        )) assertTrue("$which is not told by $file", "ReportTrail.thisRun.inForeground(ReportTrail.Service.$which)" in read(file))
         val network = read("utils/NetworkConnectivityObserver.kt")
         assertTrue("ReportTrail.thisRun.network(ReportTrail.Network.LOST)" in network && "ReportTrail.thisRun.network(ReportTrail.Network.BACK)" in network)
     }
