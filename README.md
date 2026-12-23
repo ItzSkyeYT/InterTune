@@ -238,6 +238,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Album and playlist pages redone: a big cover with its details under it, your likes and the most played songs marked, and the page in the cover's colours ([#289](https://github.com/ItzSkyeYT/InterTune/issues/289))\
 `[x]` Smart Shuffle: songs that fit, mixed into a playlist's or album's queue and marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
 `[~]` Share any playlist with a link that opens it in InterTune\
+`[x]` A QR code for anything you share\
 `[~]` Socials and support on an artist's page: follow them, or pay them directly\
 `[x]` Speed dial on Home, or Keep listening as before: your pick\
 `[x]` Playlist folders
@@ -252,7 +253,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Unison as a lyrics source, with its credit wherever the lyrics show ([#145](https://github.com/ItzSkyeYT/InterTune/issues/145))\
 `[~]` Lyrics translated by AI with your own key, if you turn it on ([#177](https://github.com/ItzSkyeYT/InterTune/issues/177))\
 `[~]` Wake up to music: the sleep timer stops it at night, and it starts again at the time you set, fading in over a minute ([#435](https://github.com/ItzSkyeYT/InterTune/issues/435))\
-`[~]` A switch to hide the status bar while the player is open\
+`[x]` A switch to hide the status bar while the player is open\
+`[x]` Pause when the volume goes all the way down, and play on when it comes back up, if you turn it on\
 `[~]` Spatial audio for surround recordings, and Strength, Room and Ambience controls
 
 **Search and links**
@@ -260,6 +262,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Search only the music files on your phone, and search your library when YouTube can't be reached\
 `[~]` Your library's search keeps your recent searches\
 `[~]` Open a song shared from Spotify, Apple Music, Deezer, SoundCloud or Tidal in InterTune\
+`[x]` Share a playlist from Spotify, Apple Music or Deezer, and it becomes a playlist here\
 `[~]` Paste or share a YouTube link to play it as a song and download it
 
 **Listen together**
