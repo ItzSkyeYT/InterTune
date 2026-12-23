@@ -356,7 +356,7 @@
     <string name="auto_search_no_answer">Youtube music لم يستجيب</string>
     <string name="auto_search_again">ابحث مجددا</string>
     <string name="auto_settings_sound">صوت</string>
-    <string name="auto_settings_playback">قائمة التشغيل</string>
+    <string name="auto_settings_playback">التشغيل</string>
     <string name="auto_level_line">اجعل مستوى الصوت متوازناً</string>
     <string name="auto_silence_line">أقطع البدايات و النهايات الصامتة</string>
     <string name="auto_more_line">قائمة الأنتظار لا تنفذ أبدا</string>
@@ -402,7 +402,7 @@
     <string name="head_tracking_response_quick">سرعة</string>
     <string name="widget_show_artwork">غلاف فني</string>
     <string name="speed_medium">متوسط</string>
-    <string name="recap_season_spring">خريف</string>
+    <string name="recap_season_spring">الربيع</string>
     <string name="chip_lean_forgotten">منسي</string>
     <string name="player_pins_remove">أزالة</string>
     <string name="widget_text_normal">طبيعي</string>
@@ -423,7 +423,7 @@
     <string name="link_wiki">ويكي</string>
     <string name="sync_mode_off">قف</string>
     <string name="recommendations_origin_stats">إحصائيات</string>
-    <string name="export_folder">ملف</string>
+    <string name="export_folder">المجلد</string>
     <string name="signal_text">%1$s</string>
     <string name="download_bitrate">معدل البت</string>
     <string name="grp_listenbrainz">ListenBrainz</string>
@@ -493,7 +493,7 @@
     <string name="engine_data_export_done">تم الحفظ.</string>
     <string name="engine_data_import_done">تم التحميل.</string>
     <string name="engine_data_failed">لم ينجح ذلك. تحقق من الملف وحاول مجددًا.</string>
-    <string name="proximity_step_turn">⁨⁧يعمل بدون إشارة.</string>
+    <string name="proximity_step_turn">ابقَ في مكانك واستدر ببطء حول نفسك.</string>
     <string name="grp_spatial">حيث يوجد الصوت</string>
     <string name="adaptive_queue_description">تُزيل من قائمة التشغيل الأغاني التي لم تعد تتناسب مع ما يتم تشغيله حالياً.</string>
     <string name="adaptive_tail_title">يتم الاختيار بينما تستمع</string>
@@ -551,7 +551,7 @@
     <string name="playback_auth_never">أبدا</string>
     <string name="playback_auth_when_refused">فقط عندما يتم رفض أغنية</string>
     <string name="playback_auth_always">دائما</string>
-    <string name="err_sign_in_wanted">لن يعرض موقع YouTube هذا الفيديو بدون حساب قديم بما يكفي لمشاهدته.</string>
+    <string name="err_sign_in_wanted">يطلب YouTube تسجيل الدخول للتشغيل من هذه الشبكة. كثيرًا ما تُرفض شبكات VPN والاتصالات المشتركة.</string>
     <string name="gone_song_skipped">تم تخطي أغنية غير متوفرة على يوتيوب: \"%1$s\"</string>
     <string name="create_sync_playlist_failed">تعذر إنشاء قائمة التشغيل على يوتيوب ميوزك. حاول مرة أخرى عبر الإنترنت.</string>
     <plurals name="playlist_add_skipped">
