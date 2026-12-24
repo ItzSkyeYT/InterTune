@@ -345,8 +345,9 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Close the window and the music plays on from an icon by the clock, with most of the memory given back to your game\
 `[~]` Media keys, your system's own player controls, keyboard shortcuts and right-click menus\
 `[~]` Drop a backup from your phone on the window, and your library is there\
-`[ ]` Pair your phone with a QR code: your playlists, likes and plays on both, over your own Wi-Fi, with no account and no server *(in progress)*\
-`[ ]` Start a song on one, and go on from the same second on the other *(in progress)*\
+`[~]` Pair your phone with a QR code, over your own Wi-Fi, with no account and no server\
+`[~]` Start a song on one, and go on from the same second on the other\
+`[ ]` Your playlists, likes and plays the same on both *(in progress)*\
 `[ ]` Send music files between your phone and your computer over Wi-Fi *(in progress)*\
 `[ ]` Discord Rich Presence (RPC), with nothing to log in to\
 `[ ]` Song recognition for what the computer is playing, a game or a video, without the microphone\
