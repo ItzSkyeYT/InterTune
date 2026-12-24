@@ -219,7 +219,7 @@ What's being worked on, roughly in order. `[x]` is done and comes with that vers
 What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTune/releases/tag/v0.13).
 
 <details>
-<summary><b>0.14: recommendations rebuilt, and a lot more</b></summary>
+<summary><b>0.14: recommendations rebuilt, Discord RPC, and a lot more</b></summary>
 
 **Recommendations**
 
@@ -236,17 +236,22 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 **Home, playlists and artists**
 
 `[~]` Album and playlist pages redone: a big cover with its details under it, your likes and the most played songs marked, and the page in the cover's colours ([#289](https://github.com/ItzSkyeYT/InterTune/issues/289))\
+`[~]` From the player to its album, the cover stays and the page opens around it\
+`[~]` Songs on an album that YouTube keeps for paying members or other countries, dimmed and saying why\
 `[x]` Smart Shuffle: songs that fit, mixed into a playlist's or album's queue and marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
 `[~]` Share any playlist with a link that opens it in InterTune\
 `[x]` A QR code for anything you share\
 `[~]` Socials and support on an artist's page: follow them, or pay them directly\
 `[x]` Speed dial on Home, or Keep listening as before: your pick\
-`[x]` Playlist folders
+`[x]` Playlist folders\
+`[~]` Sort a playlist by album, or by the day you added each song\
+`[~]` Undo when you take songs out of your library or a playlist\
+`[~]` The same options in a song's menu wherever you open it
 
 **Player and lyrics**
 
 `[~]` Every player background and its settings on one full-screen page\
-`[x]` Living blur in your own colours for a song, one to five, picked from its cover\
+`[x]` Living blur in your own colours for a song, one to five, picked from its cover, and changed right from the player's menu with undo and redo\
 `[x]` Liquid glass's layout without the glass, for the player and its buttons\
 `[x]` Lyrics in big lines, each singer on their own side, with a menu to fix them or pick where they come from\
 `[x]` NetEase Cloud Music as a lyrics source, for more word by word lyrics\
@@ -257,6 +262,19 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` Pause when the volume goes all the way down, and play on when it comes back up, if you turn it on\
 `[~]` Spatial audio for surround recordings, and Strength, Room and Ambience controls
 
+**The queue**
+
+`[~]` Play next in the menu of every song in the queue ([#503](https://github.com/ItzSkyeYT/InterTune/issues/503))\
+`[x]` Pick a few songs in the queue and swipe them out together\
+`[~]` Every queue remembers where you were in its song, and a queue you delete can be brought back\
+`[~]` With one song on repeat, adding songs says why they don't play ([#517](https://github.com/ItzSkyeYT/InterTune/issues/517))
+
+**Casting and the car**
+
+`[~]` A speaker that refuses every song gets it in other formats until one plays ([#511](https://github.com/ItzSkyeYT/InterTune/issues/511))\
+`[~]` Your phone's own list of speakers and headphones, from the cast button\
+`[~]` Android Auto finds your queue again when you reconnect ([#301](https://github.com/ItzSkyeYT/InterTune/issues/301))
+
 **Search and links**
 
 `[~]` Search only the music files on your phone, and search your library when YouTube can't be reached\
@@ -265,17 +283,26 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` Share a playlist from Spotify, Apple Music or Deezer, and it becomes a playlist here\
 `[~]` Paste or share a YouTube link to play it as a song and download it
 
+**Downloads and importing**
+
+`[~]` Download takes the whole of a long YouTube playlist, not only the songs loaded so far\
+`[~]` Downloaded songs stay when you pick another folder, and come back with their SD card\
+`[~]` Each download format says what it does to the sound\
+`[~]` Playlist files (m3u) with songs that aren't on your phone: InterTune looks for them on YouTube Music
+
 **Listen together**
 
 `[x]` Lock a room so no one new can join, even with the code\
 `[~]` Emoji reactions, any emoji you pick from the full list\
 `[~]` A room profile: a name, a colour and a photo that only the people in your room see\
 `[~]` A switch to keep rooms out of your history, stats and Recap, and the host's skips never counted as yours\
-`[~]` About 60% less data, for the host and for everyone listening
+`[~]` About 60% less data, for the host and for everyone listening\
+`[~]` Guests can scroll back to the songs the room already played\
+`[~]` A room keeps going with the host's screen off, or after a tunnel
 
-**Discord, ListenBrainz and YouTube**
+**Discord RPC, ListenBrainz and YouTube**
 
-`[x]` What you play on your Discord profile, off until you turn it on (it signs in to Discord as you), with a switch to hide it while the music is paused\
+`[x]` Discord Rich Presence (RPC): what you play shows on your Discord profile, off until you turn it on (it signs in to Discord as you), with a switch to hide it while the music is paused\
 `[~]` Friends can ask to listen with you, from your Discord profile\
 `[~]` Your ListenBrainz plays in your history, from your other apps and devices, each play once\
 `[~]` Choose which of your YouTube channels InterTune uses ([#183](https://github.com/ItzSkyeYT/InterTune/issues/183))\
@@ -284,17 +311,50 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 **Tablets and your own files**
 
 `[~]` Tablets on their side: lists two abreast, pages beside their songs, settings in two panes, and the player beside its queue\
-`[x]` An artist or genre with & or a comma in its name stays whole
+`[x]` An artist or genre with & or a comma in its name stays whole\
+`[~]` Lyrics saved inside your music files, timed ones in MP3s included ([#449](https://github.com/ItzSkyeYT/InterTune/issues/449))\
+`[~]` A file that's gone or broken is skipped by its name, and the music goes on\
+`[~]` No click between songs that run into each other, with the equalizer or spatial audio on
 
 **Faster, lighter, and clearer when something fails**
 
 `[~]` A faster app: Quick picks show at once, and it starts sooner\
+`[~]` The first song after installing starts much sooner\
 `[~]` Less battery with the player open\
 `[~]` Saved queues are read only when needed, for phones with little memory ([#493](https://github.com/ItzSkyeYT/InterTune/issues/493))\
 `[~]` A song YouTube turns away every other way plays from its video stream, at a lower quality, instead of failing\
 `[~]` A song or a search YouTube refuses says why, and what you can do\
 `[~]` Report a problem asks you to update first when a newer version is out, and sends your report only if the problem is still there\
-`[~]` A crash in the app's native code can be reported too, at the next start
+`[~]` A crash in the app's native code can be reported too, at the next start\
+`[~]` A full phone no longer closes the app, and pages load by themselves once the internet is back
+
+**Easier for everyone**
+
+`[~]` TalkBack names every button, and moves songs without a drag\
+`[~]` Very large text keeps all its words, and the keyboard no longer covers a window's buttons\
+`[~]` Arabic and Hebrew the right way round, and old translations mended in more than 40 languages
+
+</details>
+
+<details>
+<summary><b>InterTune on your computer: Linux first, then Windows</b></summary>
+
+`[~]` Search, albums, artists, radios, likes, playlists, the queue and lyrics\
+`[~]` Home with your picks, the same tabs as on the phone, and a big player\
+`[~]` Your own music files, from the folders you pick, no YouTube needed\
+`[~]` Close the window and the music plays on from an icon by the clock, with most of the memory given back to your game\
+`[~]` Media keys, your system's own player controls, keyboard shortcuts and right-click menus\
+`[~]` Drop a backup from your phone on the window, and your library is there\
+`[ ]` Pair your phone with a QR code: your playlists, likes and plays on both, over your own Wi-Fi, with no account and no server *(in progress)*\
+`[ ]` Start a song on one, and go on from the same second on the other *(in progress)*\
+`[ ]` Send music files between your phone and your computer over Wi-Fi *(in progress)*\
+`[ ]` Discord Rich Presence (RPC), with nothing to log in to\
+`[ ]` Song recognition for what the computer is playing, a game or a video, without the microphone\
+`[ ]` Karaoke: the singer goes quiet and you sing along, word by word\
+`[ ]` The Mixer on a big screen\
+`[ ]` A mini player that stays on top, and a small panel to change playlist without leaving your game\
+`[ ]` One Recap for your phone and your computer together\
+`[ ]` Listen together, downloads, the equalizer, the sleep timer, spatial audio and casting, as on the phone
 
 </details>
 
@@ -315,6 +375,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` InterTune's own screen on Chromecasts, with Google Home's Next button working\
 `[~]` Bring your library over from InnerTune, ViMusic, SimpMusic or Kreate\
 `[~]` Save your recap as a video to share, with its music\
+`[ ]` Listening profiles: one phone for several people, each with their own history, picks, playlists and Recap *(in progress)*\
 `[ ]` A Wear OS app: a remote for your phone, and music on the watch itself *(in progress)*\
 `[ ]` A look made for foldable and flip phones *(in progress)*\
 `[ ]` Connect your devices over your Wi-Fi: a phone, watch, TV or tablet as the remote or the speaker, paired once, off until you turn it on\
