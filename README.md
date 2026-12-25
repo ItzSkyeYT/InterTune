@@ -244,13 +244,14 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Socials and support on an artist's page: follow them, or pay them directly\
 `[x]` Speed dial on Home, or Keep listening as before: your pick\
 `[x]` Playlist folders\
+`[~]` Make a folder from the + button, and pick several playlists at once to move, play, download or delete them\
 `[~]` Sort a playlist by album, or by the day you added each song\
 `[~]` Undo when you take songs out of your library or a playlist\
 `[~]` The same options in a song's menu wherever you open it
 
 **Player and lyrics**
 
-`[~]` Every player background and its settings on one full-screen page\
+`[~]` Every player background and its settings on one full-screen page, always there in the player's menu\
 `[x]` Living blur in your own colours for a song, one to five, picked from its cover, and changed right from the player's menu with undo and redo\
 `[x]` Liquid glass's layout without the glass, for the player and its buttons\
 `[x]` Lyrics in big lines, each singer on their own side, with a menu to fix them or pick where they come from\
@@ -281,7 +282,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Your library's search keeps your recent searches\
 `[~]` Open a song shared from Spotify, Apple Music, Deezer, SoundCloud or Tidal in InterTune\
 `[x]` Share a playlist from Spotify, Apple Music or Deezer, and it becomes a playlist here\
-`[~]` Paste or share a YouTube link to play it as a song and download it
+`[~]` Paste or share a YouTube link to play it as a song and download it\
+`[~]` A link to a setting opens InterTune right at that setting
 
 **Downloads and importing**
 
