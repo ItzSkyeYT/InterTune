@@ -366,7 +366,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[~]` Make your own transitions between a playlist's songs, in an editor with presets that plays every change as you make it\
 `[~]` Vocals, drums, bass and melody split on your phone, so each can come in or leave on its own\
-`[ ]` AutoMix, where the app makes the transitions: in beta, off until you turn it on
+`[~]` AutoMix, where the app makes the transitions: in beta, off until you turn it on
 
 </details>
 
