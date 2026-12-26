@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- These strings are the upstream InnerTune strings. Do not add strings from OuterTune features here. InnerTune wording is replaced with OuterTune.
+We recycle translations from upstream, they are pulled periodically. --><resources>
+    <!-- Bottom navigation -->
+    <string name="home">Inicio</string>
+    <string name="songs">Cancións</string>
+    <string name="artists">Artistas</string>
+    <string name="albums">Álbuns</string>
+    <string name="playlists">Listas de reprodución</string>
+    <!-- Top bar -->
+    <plurals name="n_selected">
+        <item quantity="one">%d selecionada</item>
+        <item quantity="many">%d selecionadas</item>
+        <item quantity="other">%d selecionadas</item>
+    </plurals>
+    <!-- Home -->
+    <string name="history">Histórico</string>
+    <string name="stats">Estatísticas</string>
+    <string name="mood_and_genres">Estado de ánimo e xéneros</string>
+    <string name="account">Conta</string>
+    <string name="quick_picks">Escollas rápidas</string>
+    <string name="quick_picks_empty">Escoita cancións para xerar as escollad rápidas</string>
+    <string name="forgotten_favorites">Favoritas esquecidas</string>
+    <string name="keep_listening">Continuar a escoitar</string>
+    <string name="your_youtube_playlists">As túas listas de YouTube</string>
+    <string name="similar_to">Semellantes a</string>
+    <!-- History -->
+    <string name="today">Hoxe</string>
+    <string name="yesterday">Onte</string>
+    <string name="this_week">Esta semana</string>
+    <string name="last_week">Semana pasada</string>
+    <!-- Stats -->
+    <string name="most_played_songs">Cancións mais reproducidas</string>
+    <string name="most_played_artists">Artistas máis reproducidos</string>
+    <string name="most_played_albums">Álbuns máis reproducidos</string>
+    <!-- Search -->
+    <string name="search">Procurar</string>
+    <string name="search_yt_music">Procurar no YouTube Music…</string>
+    <string name="search_library">Procurar na biblioteca…</string>
+    <string name="filter_library">Biblioteca</string>
+</resources>
