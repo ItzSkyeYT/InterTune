@@ -334,8 +334,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 **Easier for everyone**
 
 `[x]` TalkBack names every button, and moves songs without a drag\
-`[~]` Very large text keeps all its words, and the keyboard no longer covers a window's buttons\
-`[~]` Arabic and Hebrew the right way round, and old translations mended in more than 40 languages
+`[x]` Very large text keeps all its words, and the keyboard no longer covers a window's buttons\
+`[x]` Arabic and Hebrew the right way round, and old translations mended in more than 40 languages
 
 </details>
 
