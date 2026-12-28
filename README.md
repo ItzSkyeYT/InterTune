@@ -247,7 +247,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` Make a folder from the + button, and pick several playlists at once to move, play, download or delete them\
 `[x]` Sort a playlist by album, or by the day you added each song\
 `[x]` Undo when you take songs out of your library or a playlist\
-`[~]` The same options in a song's menu wherever you open it
+`[x]` The same options in a song's menu wherever you open it
 
 **Player and lyrics**
 
@@ -333,7 +333,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 **Easier for everyone**
 
-`[~]` TalkBack names every button, and moves songs without a drag\
+`[x]` TalkBack names every button, and moves songs without a drag\
 `[~]` Very large text keeps all its words, and the keyboard no longer covers a window's buttons\
 `[~]` Arabic and Hebrew the right way round, and old translations mended in more than 40 languages
 
