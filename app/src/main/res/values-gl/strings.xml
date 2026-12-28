@@ -187,4 +187,23 @@ We recycle translations from upstream, they are pulled periodically. --><resourc
     <string name="repeat_mode_all">Repetir cola</string>
     <string name="queue_all_songs">Todas as cancións</string>
     <string name="queue_searched_songs">Cancións procuradas</string>
+    <string name="music_player">Reproductor de música</string>
+    <string name="settings">Axustes</string>
+    <string name="appearance">Aparencia</string>
+    <string name="theme">Tema</string>
+    <string name="enable_dynamic_theme">Activar tema dinámico</string>
+    <string name="dark_theme">Tema escuro</string>
+    <string name="dark_theme_on">Activo</string>
+    <string name="dark_theme_off">Inactivo</string>
+    <string name="dark_theme_follow_system">Tema do sistema</string>
+    <string name="pure_black">Negro puro</string>
+    <string name="customize_navigation_tabs">Personalizar xanelas</string>
+    <string name="player">Reproductor</string>
+    <string name="player_text_alignment">Aliñamento do texto do reproductor</string>
+    <string name="lyrics_text_position">Posición do texto da letra</string>
+    <string name="left">Esquerda</string>
+    <string name="center">Centro</string>
+    <string name="right">Dereita</string>
+    <string name="player_slider_style">Estilo do cursor do reprodutor</string>
+    <string name="default_">Predeterminado</string>
 </resources>
