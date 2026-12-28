@@ -92,6 +92,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
@@ -103,6 +104,7 @@ import com.dd3boh.outertune.constants.PlayerGlassIntensityKey
 import com.dd3boh.outertune.constants.PlayerLiquidGlassKey
 import com.dd3boh.outertune.constants.PlayerHorizontalPadding
 import com.dd3boh.outertune.constants.ThumbnailCornerRadius
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.player.LivingBackground
 import com.dd3boh.outertune.ui.player.LivingField
 import com.dd3boh.outertune.ui.utils.GlassSpec
@@ -249,8 +251,9 @@ fun LivingBlurTune(onClose: () -> Unit) {
                 ) {
                     val artPx = with(LocalDensity.current) { 480.dp.roundToPx() }
                     AsyncImage(
-                        model = song?.getThumbnailModel(artPx, artPx),
+                        model = song?.getThumbnailModel(artPx, artPx, fill = LocalCropCovers.current),
                         contentDescription = null,
+                        contentScale = coverScale(),
                         modifier = Modifier
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(ThumbnailCornerRadius * 2))

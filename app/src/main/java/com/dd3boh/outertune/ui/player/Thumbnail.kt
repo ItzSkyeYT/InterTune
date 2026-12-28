@@ -9,10 +9,12 @@
 
 package com.dd3boh.outertune.ui.player
 
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.ui.component.PlayerErrorReport
 import com.dd3boh.outertune.extensions.playSafe
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.constants.SignalKind
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.utils.ActivityLog
 import android.annotation.SuppressLint
 import android.content.res.Configuration
@@ -211,14 +213,17 @@ fun Thumbnail(
                         AsyncImage(
                             model = mediaMetadata?.getThumbnailModel(
                                 ART_PREVIEW_PX,
-                                ART_PREVIEW_PX
+                                ART_PREVIEW_PX,
+                                fill = LocalCropCovers.current
                             ),
                             contentDescription = null,
+                            contentScale = coverScale(),
                             modifier = Modifier.fillMaxSize()
                         )
                         AsyncImage(
-                            model = mediaMetadata?.getThumbnailModel(artPx, artPx),
+                            model = mediaMetadata?.getThumbnailModel(artPx, artPx, fill = LocalCropCovers.current),
                             contentDescription = null,
+                            contentScale = coverScale(),
                             modifier = Modifier.fillMaxSize()
                         )
                         // In a room, YouTube Music's version of a file on the phone in control: a quiet tag over the cover,

@@ -10,6 +10,7 @@ package com.dd3boh.outertune.ui.screens.settings.fragments
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
@@ -19,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.dd3boh.outertune.R
+import com.dd3boh.outertune.constants.CropCoversKey
 import com.dd3boh.outertune.constants.MenuHiddenEntriesKey
 import com.dd3boh.outertune.constants.SlimNavBarKey
 import com.dd3boh.outertune.constants.Unreleased
@@ -33,6 +35,7 @@ import com.dd3boh.outertune.utils.rememberPreference
 @Composable
 fun ColumnScope.AppearanceMiscFrag() {
     val (slimNav, onSlimNavChange) = rememberPreference(SlimNavBarKey, defaultValue = false)
+    val (cropCovers, onCropCoversChange) = rememberPreference(CropCoversKey, defaultValue = false)
     val (tabletUi, onTabletUiChange) = rememberPreference(TabletUiKey, defaultValue = false)
 
     SwitchPreference(
@@ -41,6 +44,15 @@ fun ColumnScope.AppearanceMiscFrag() {
         icon = { Icon(Icons.Rounded.MoreHoriz, null) },
         checked = slimNav,
         onCheckedChange = onSlimNavChange
+    )
+
+    SwitchPreference(
+        modifier = Modifier.settingRow(R.string.crop_covers_title),
+        title = { Text(stringResource(R.string.crop_covers_title)) },
+        description = stringResource(R.string.crop_covers_description),
+        icon = { Icon(Icons.Rounded.Crop, null) },
+        checked = cropCovers,
+        onCheckedChange = onCropCoversChange
     )
 
     // Moved off the Experimental screen. Forcing the wide layout is a preference about how the

@@ -68,6 +68,7 @@ import com.dd3boh.outertune.cast.CastProtocol
 import com.dd3boh.outertune.cast.RecentReceivers
 import com.dd3boh.outertune.constants.Unreleased
 import com.dd3boh.outertune.playback.CastSession
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.dialog.DefaultDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
@@ -789,6 +790,7 @@ private fun NowPlayingHeader() {
         AsyncImage(
             model = song.thumbnailUrl,
             contentDescription = null,
+            contentScale = coverScale(),
             modifier = Modifier
                 .size(52.dp)
                 .clip(RoundedCornerShape(10.dp)),

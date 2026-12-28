@@ -109,9 +109,9 @@ data class MediaMetadata(
      * — the landscape player draws it around 1050px — got an upscaled, mushy image. The size is now
      * baked into the url so the CDN serves one that actually fits.
      */
-    fun getThumbnailModel(sizeX: Int = -1, sizeY: Int = -1): Any? {
+    fun getThumbnailModel(sizeX: Int = -1, sizeY: Int = -1, fill: Boolean = false): Any? {
         return if (isLocal) {
-            LocalArtworkPath(thumbnailUrl ?: localPath, sizeX, sizeY)
+            LocalArtworkPath(thumbnailUrl ?: localPath, sizeX, sizeY, fill)
         } else if (sizeX > 0 || sizeY > 0) {
             thumbnailUrl?.resize(sizeX.takeIf { it > 0 }, sizeY.takeIf { it > 0 })
         } else {

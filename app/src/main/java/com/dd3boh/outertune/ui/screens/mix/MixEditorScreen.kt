@@ -125,6 +125,7 @@ import com.dd3boh.outertune.ui.component.FloatingTopBar
 import com.dd3boh.outertune.ui.component.LocalPlayerSheet
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import com.dd3boh.outertune.ui.component.TopBarActions
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import com.dd3boh.outertune.utils.Toaster
 import com.dd3boh.outertune.utils.rememberPreference
@@ -586,6 +587,7 @@ private fun SongRow(
         AsyncImage(
             model = song?.thumbnailUrl,
             contentDescription = null,
+            contentScale = coverScale(),
             modifier = Modifier.size(if (oneLine) 30.dp else 36.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
         )
         Column(Modifier.weight(1f)) {

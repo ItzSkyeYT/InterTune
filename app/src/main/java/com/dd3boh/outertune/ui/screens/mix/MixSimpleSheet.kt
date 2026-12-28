@@ -145,6 +145,7 @@ import com.dd3boh.outertune.mix.edit.TransitionSpec
 import com.dd3boh.outertune.mix.edit.VolumeRow
 import com.dd3boh.outertune.mix.edit.goneAt
 import com.dd3boh.outertune.mix.edit.laneAt
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.utils.LocalLandscape
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -463,6 +464,7 @@ private fun SongLine(
         AsyncImage(
             model = song?.thumbnailUrl,
             contentDescription = null,
+            contentScale = coverScale(),
             modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         Column(Modifier.weight(1f)) {

@@ -10,6 +10,8 @@
 package com.dd3boh.outertune.ui.player
 
 import androidx.compose.ui.draw.shadow
+import com.dd3boh.outertune.LocalCropCovers
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.utils.LocalPlainDock
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -299,8 +301,9 @@ fun MiniMediaInfo(
                 .size(48.dp)
         ) {
             AsyncImage(
-                model = mediaMetadata.getThumbnailModel(px, px),
+                model = mediaMetadata.getThumbnailModel(px, px, fill = LocalCropCovers.current),
                 contentDescription = null,
+                contentScale = coverScale(),
                 modifier = Modifier
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(ThumbnailCornerRadius))

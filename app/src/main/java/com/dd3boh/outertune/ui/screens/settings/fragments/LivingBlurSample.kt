@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
@@ -59,6 +60,7 @@ import com.dd3boh.outertune.db.MusicDatabase
 import com.dd3boh.outertune.models.toMediaMetadata
 import com.dd3boh.outertune.playback.PlayerConnection
 import com.dd3boh.outertune.playback.queues.ListQueue
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.player.LivingBackground
 import com.dd3boh.outertune.utils.Toaster
 import kotlinx.coroutines.Dispatchers
@@ -128,8 +130,9 @@ fun LivingBlurSample(
             cover = {
                 Box(Modifier.size(COVER)) {
                     AsyncImage(
-                        model = song?.getThumbnailModel(coverPx, coverPx),
+                        model = song?.getThumbnailModel(coverPx, coverPx, fill = LocalCropCovers.current),
                         contentDescription = null,
+                        contentScale = coverScale(),
                         modifier = Modifier
                             .matchParentSize()
                             .clip(RoundedCornerShape(12.dp))

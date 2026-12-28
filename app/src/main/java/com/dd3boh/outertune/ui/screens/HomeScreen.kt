@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.viewmodels.CardReason
 import com.dd3boh.outertune.viewmodels.ytRowOnScreenFor
 import com.dd3boh.outertune.viewmodels.KeptQuickPicks
@@ -1356,6 +1357,7 @@ fun HomeScreen(
                                 AsyncImage(
                                     model = thumbnailUrl,
                                     contentDescription = null,
+                                    contentScale = coverScale(),
                                     modifier = Modifier
                                         .size(ListThumbnailSize)
                                         .clip(shape)
@@ -1403,6 +1405,7 @@ fun HomeScreen(
                                 AsyncImage(
                                     model = thumbnailUrl,
                                     contentDescription = null,
+                                    contentScale = coverScale(),
                                     modifier = Modifier
                                         .size(ListThumbnailSize)
                                         .clip(shape)

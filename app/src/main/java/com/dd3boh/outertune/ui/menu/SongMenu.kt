@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.Block
 import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.utils.ActivityLog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,6 +55,7 @@ import androidx.compose.ui.util.fastSumBy
 import androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.constants.PlayOrigin
 import com.dd3boh.outertune.LocalDownloadUtil
@@ -191,8 +193,9 @@ fun SongMenu(
         thumbnailContent = {
             val px = (ListThumbnailSize.value * density.density).roundToInt()
             AsyncImage(
-                model = song.song.getThumbnailModel(px, px),
+                model = song.song.getThumbnailModel(px, px, fill = LocalCropCovers.current),
                 contentDescription = null,
+                contentScale = coverScale(),
                 modifier = Modifier
                     .size(ListThumbnailSize)
                     .clip(RoundedCornerShape(ThumbnailCornerRadius))

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.dd3boh.outertune.BuildConfig
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalDownloadUtil
 import com.dd3boh.outertune.LocalMenuState
@@ -393,8 +394,9 @@ fun SongGridItem(
             modifier = Modifier.size(GridThumbnailHeight)
         ) {
             AsyncImage(
-                model = song.song.getThumbnailModel(px, px),
+                model = song.song.getThumbnailModel(px, px, fill = LocalCropCovers.current),
                 contentDescription = null,
+                contentScale = coverScale(),
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(ThumbnailCornerRadius))

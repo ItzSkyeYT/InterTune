@@ -180,6 +180,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.dd3boh.outertune.constants.AppBarHeight
 import com.dd3boh.outertune.constants.BackAnimationsKey
+import com.dd3boh.outertune.constants.CropCoversKey
 import com.dd3boh.outertune.constants.DEFAULT_ENABLED_TABS
 import com.dd3boh.outertune.constants.DarkMode
 import com.dd3boh.outertune.constants.DarkModeKey
@@ -958,6 +959,8 @@ class MainActivity : ComponentActivity() {
             // The songs the listener chose not to play, followed once here for every row that lists a
             // song (LocalDontPlay): each asks a set already in hand, no query per row.
             val dontPlay = rememberDontPlay()
+            // Read once here for every cover (LocalCropCovers), not once per row.
+            val cropCovers by rememberPreference(CropCoversKey, defaultValue = false)
 
             val windowSizeClass = currentWindowAdaptiveInfo().windowSizeClass
             // The window, measured once for everything that is laid out differently when a phone
@@ -1787,6 +1790,7 @@ class MainActivity : ComponentActivity() {
                         LocalBatteryMode provides batteryMode,
                         LocalGlassStill provides glassStill,
                         LocalDontPlay provides dontPlay,
+                        LocalCropCovers provides cropCovers,
                         LocalLivingTune provides livingTune,
                         dpadBringIntoView(),
                     ) {
@@ -3181,6 +3185,9 @@ val LocalAppScope = staticCompositionLocalOf<CoroutineScope> { error("No app sco
  * outside the activity's content, or in a build without the feature.
  */
 val LocalDontPlay = compositionLocalOf { DontPlay.NONE }
+
+/** Whether wide covers are cropped to a square (CropCoversKey), for coverScale. */
+val LocalCropCovers = compositionLocalOf { false }
 
 /**
  * Battery use in force (BatteryUse), for what is drawn: the playing bars, the player's background

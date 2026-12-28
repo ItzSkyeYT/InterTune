@@ -87,6 +87,7 @@ import androidx.media3.exoplayer.offline.Download.STATE_QUEUED
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import com.dd3boh.outertune.constants.PlayOrigin
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.LocalDatabase
 import com.dd3boh.outertune.LocalDontPlay
 import com.dd3boh.outertune.LocalDownloadUtil
@@ -155,6 +156,10 @@ fun rememberIsDontPlay(id: String, title: String, artist: String?): Boolean {
     val dontPlay = LocalDontPlay.current
     return remember(dontPlay, id, title, artist) { dontPlay.covers(id, title, artist) }
 }
+
+/** How a song's or album's cover fills its square: whole, or cropped to it with Crop covers to square on. */
+@Composable
+fun coverScale(): ContentScale = if (LocalCropCovers.current) ContentScale.Crop else ContentScale.Fit
 
 // Basic list item
 @Composable
@@ -658,6 +663,8 @@ fun YouTubeGridItem(
             isActive = isActive,
             isPlaying = isPlaying,
             shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
+            // A wide tile already fits a video's cover, and cropping would cut a square one's top and bottom.
+            contentScale = if (thumbnailRatio == 1f) coverScale() else ContentScale.Fit,
         )
 
         AlbumPlayButton(
@@ -780,8 +787,8 @@ fun ItemThumbnail(
     shape: Shape,
     modifier: Modifier = Modifier,
     albumIndex: Int? = null,
-    /** Fit, as every cover is drawn; Crop for a picture that is not square, such as a video's frame. */
-    contentScale: ContentScale = ContentScale.Fit,
+    /** As every cover is drawn (coverScale); Crop for a picture that is not square, such as a video's frame. */
+    contentScale: ContentScale = coverScale(),
 ) {
     val context = LocalContext.current
 
@@ -789,7 +796,7 @@ fun ItemThumbnail(
         AsyncImage(
             imageLoader = context.imageLoader,
             model = if (thumbnailUrl?.startsWith("/storage") == true) {
-                LocalArtworkPath(thumbnailUrl, artSize, artSize)
+                LocalArtworkPath(thumbnailUrl, artSize, artSize, fill = contentScale == ContentScale.Crop)
             } else {
                 thumbnailUrl
             },
