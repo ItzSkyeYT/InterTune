@@ -226,7 +226,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` A new engine for Quick picks, rebuilt from the ground up. Testers have it, and everyone gets it once it beats today's picks\
 `[ ]` The same engine for the queue and radios, Home's shelves and Discover\
 `[~]` It learns on your phone from the songs you just played and what you find again yourself, and stays fair to new songs\
-`[ ]` It learns from what you skip and replay too\
+`[~]` It learns from what you skip and replay too\
 `[~]` The reason for each pick, on a long press\
 `[~]` Your own music files in the picks too, with a switch to keep them off YouTube\
 `[x]` Similar songs from ListenBrainz, in place of Last.fm\
@@ -235,61 +235,61 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 **Home, playlists and artists**
 
-`[~]` Album and playlist pages redone: a big cover with its details under it, your likes and the most played songs marked, and the page in the cover's colours ([#289](https://github.com/ItzSkyeYT/InterTune/issues/289))\
-`[~]` From the player to its album, the cover stays and the page opens around it\
+`[x]` Album and playlist pages redone: a big cover with its details under it, your likes and the most played songs marked, and the page in the cover's colours ([#289](https://github.com/ItzSkyeYT/InterTune/issues/289))\
+`[x]` From the player to its album, the cover stays and the page opens around it\
 `[~]` Songs on an album that YouTube keeps for paying members or other countries, dimmed and saying why\
 `[x]` Smart Shuffle: songs that fit, mixed into a playlist's or album's queue and marked, with the playlist itself unchanged ([#379](https://github.com/ItzSkyeYT/InterTune/issues/379))\
-`[~]` Share any playlist with a link that opens it in InterTune\
+`[x]` Share any playlist with a link that opens it in InterTune\
 `[x]` A QR code for anything you share\
-`[~]` Socials and support on an artist's page: follow them, or pay them directly\
+`[x]` Socials and support on an artist's page: follow them, or pay them directly\
 `[x]` Speed dial on Home, or Keep listening as before: your pick\
 `[x]` Playlist folders\
-`[~]` Make a folder from the + button, and pick several playlists at once to move, play, download or delete them\
-`[~]` Sort a playlist by album, or by the day you added each song\
-`[~]` Undo when you take songs out of your library or a playlist\
+`[x]` Make a folder from the + button, and pick several playlists at once to move, play, download or delete them\
+`[x]` Sort a playlist by album, or by the day you added each song\
+`[x]` Undo when you take songs out of your library or a playlist\
 `[~]` The same options in a song's menu wherever you open it
 
 **Player and lyrics**
 
-`[~]` Every player background and its settings on one full-screen page, always there in the player's menu\
+`[x]` Every player background and its settings on one full-screen page, always there in the player's menu\
 `[x]` Living blur in your own colours for a song, one to five, picked from its cover, and changed right from the player's menu with undo and redo\
 `[x]` Liquid glass's layout without the glass, for the player and its buttons\
 `[x]` Lyrics in big lines, each singer on their own side, with a menu to fix them or pick where they come from\
 `[x]` NetEase Cloud Music as a lyrics source, for more word by word lyrics\
 `[~]` Unison as a lyrics source, with its credit wherever the lyrics show ([#145](https://github.com/ItzSkyeYT/InterTune/issues/145))\
 `[~]` Lyrics translated by AI with your own key, if you turn it on ([#177](https://github.com/ItzSkyeYT/InterTune/issues/177))\
-`[~]` Wake up to music: the sleep timer stops it at night, and it starts again at the time you set, fading in over a minute ([#435](https://github.com/ItzSkyeYT/InterTune/issues/435))\
+`[x]` Wake up to music: the sleep timer stops it at night, and it starts again at the time you set, fading in over a minute ([#435](https://github.com/ItzSkyeYT/InterTune/issues/435))\
 `[x]` A switch to hide the status bar while the player is open\
 `[x]` Pause when the volume goes all the way down, and play on when it comes back up, if you turn it on\
 `[~]` Spatial audio for surround recordings, and Strength, Room and Ambience controls
 
 **The queue**
 
-`[~]` Play next in the menu of every song in the queue ([#503](https://github.com/ItzSkyeYT/InterTune/issues/503))\
+`[x]` Play next in the menu of every song in the queue ([#503](https://github.com/ItzSkyeYT/InterTune/issues/503))\
 `[x]` Pick a few songs in the queue and swipe them out together\
 `[~]` Every queue remembers where you were in its song, and a queue you delete can be brought back\
-`[~]` With one song on repeat, adding songs says why they don't play ([#517](https://github.com/ItzSkyeYT/InterTune/issues/517))
+`[x]` With one song on repeat, adding songs says why they don't play ([#517](https://github.com/ItzSkyeYT/InterTune/issues/517))
 
 **Casting and the car**
 
 `[~]` A speaker that refuses every song gets it in other formats until one plays ([#511](https://github.com/ItzSkyeYT/InterTune/issues/511))\
-`[~]` Your phone's own list of speakers and headphones, from the cast button\
+`[x]` Your phone's own list of speakers and headphones, from the cast button\
 `[~]` Android Auto finds your queue again when you reconnect ([#301](https://github.com/ItzSkyeYT/InterTune/issues/301))
 
 **Search and links**
 
-`[~]` Search only the music files on your phone, and search your library when YouTube can't be reached\
-`[~]` Your library's search keeps your recent searches\
+`[x]` Search only the music files on your phone, and search your library when YouTube can't be reached\
+`[x]` Your library's search keeps your recent searches\
 `[~]` Open a song shared from Spotify, Apple Music, Deezer, SoundCloud or Tidal in InterTune\
 `[x]` Share a playlist from Spotify, Apple Music or Deezer, and it becomes a playlist here\
 `[~]` Paste or share a YouTube link to play it as a song and download it\
-`[~]` A link to a setting opens InterTune right at that setting
+`[x]` A link to a setting opens InterTune right at that setting
 
 **Downloads and importing**
 
 `[~]` Download takes the whole of a long YouTube playlist, not only the songs loaded so far\
 `[~]` Downloaded songs stay when you pick another folder, and come back with their SD card\
-`[~]` Each download format says what it does to the sound\
+`[x]` Each download format says what it does to the sound\
 `[~]` Playlist files (m3u) with songs that aren't on your phone: InterTune looks for them on YouTube Music
 
 **Listen together**
@@ -312,10 +312,10 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 **Tablets and your own files**
 
-`[~]` Tablets on their side: lists two abreast, pages beside their songs, settings in two panes, and the player beside its queue\
+`[x]` Tablets on their side: lists two abreast, pages beside their songs, settings in two panes, and the player beside its queue\
 `[x]` An artist or genre with & or a comma in its name stays whole\
-`[~]` Lyrics saved inside your music files, timed ones in MP3s included ([#449](https://github.com/ItzSkyeYT/InterTune/issues/449))\
-`[~]` A file that's gone or broken is skipped by its name, and the music goes on\
+`[x]` Lyrics saved inside your music files, timed ones in MP3s included ([#449](https://github.com/ItzSkyeYT/InterTune/issues/449))\
+`[x]` A file that's gone or broken is skipped by its name, and the music goes on\
 `[~]` No click between songs that run into each other, with the equalizer or spatial audio on
 
 **Faster, lighter, and clearer when something fails**
@@ -326,8 +326,9 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Saved queues are read only when needed, for phones with little memory ([#493](https://github.com/ItzSkyeYT/InterTune/issues/493))\
 `[~]` A song YouTube turns away every other way plays from its video stream, at a lower quality, instead of failing\
 `[~]` A song or a search YouTube refuses says why, and what you can do\
+`[~]` When your phone's battery settings stop the music with the screen off, InterTune says so and opens the right page\
 `[~]` Report a problem asks you to update first when a newer version is out, and sends your report only if the problem is still there\
-`[~]` A crash in the app's native code can be reported too, at the next start\
+`[x]` A crash in the app's native code can be reported too, at the next start\
 `[~]` A full phone no longer closes the app, and pages load by themselves once the internet is back
 
 **Easier for everyone**
