@@ -8,6 +8,7 @@ package com.dd3boh.outertune.savedtwice
 
 import com.dd3boh.outertune.savedtwice.SavedTwice.Copy
 import com.dd3boh.outertune.savedtwice.SavedTwice.Kind
+import com.dd3boh.outertune.savedtwice.SavedTwice.Pick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -249,12 +250,39 @@ class SavedTwiceTest {
         // Every kept copy stays, every other goes, whichever is picked.
         val zombie = groups[2]
         val video = zombie.copies.first { it.title.contains("Video") }
-        val out = SavedTwice.toTakeOut(groups, mapOf(zombie.id to video.key))
+        val out = SavedTwice.toTakeOut(groups, mapOf(zombie.id to Pick.KeepOne(video.key)))
         assertEquals(4, out.size)
         assertFalse(video in out)
         assertTrue(zombie.keptByDefault in out)
         // A pick that names no copy of its group keeps the default.
-        assertEquals(SavedTwice.toTakeOut(groups), SavedTwice.toTakeOut(groups, mapOf(zombie.id to "nobody")))
+        assertEquals(SavedTwice.toTakeOut(groups), SavedTwice.toTakeOut(groups, mapOf(zombie.id to Pick.KeepOne("nobody"))))
+    }
+
+    @Test
+    fun `keeping every group's copies leaves nothing to take out`() {
+        val first = copy("First", "A")
+        val second = copy("Second", "B")
+        val groups = SavedTwice.groups(listOf(first, first.copy(key = "first-copy"), second, second.copy(key = "second-copy")))
+        assertEquals(2, SavedTwice.toTakeOut(groups).size)
+
+        val picks = groups.associate { it.id to Pick.KeepAll }
+        assertTrue(SavedTwice.toTakeOut(groups, picks).isEmpty())
+    }
+
+    @Test
+    fun `the picks come back from the saved state as they were made`() {
+        val picks = mapOf("first" to Pick.KeepAll, "second" to Pick.KeepOne("second-copy"))
+        assertEquals(picks, SavedTwice.fromSaved(SavedTwice.toSaved(picks)))
+        assertTrue(SavedTwice.fromSaved(null).isEmpty())
+    }
+
+    @Test
+    fun `keeping all copies survives a sync, which gives the playlist's rows new ids`() {
+        fun rows(first: Int) = listOf("song", "video", "song").mapIndexed { i, id ->
+            copy("Song", "A", songId = id, savedAt = (first + i).toLong()).copy(key = "${first + i}")
+        }
+        val picks = mapOf(SavedTwice.groups(rows(1)).single().id to Pick.KeepAll)
+        assertTrue(SavedTwice.toTakeOut(SavedTwice.groups(rows(4)), picks).isEmpty())
     }
 
     @Test

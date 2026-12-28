@@ -50,11 +50,28 @@ object SavedTwice {
         val savedAt: Long?,
     )
 
+    sealed interface Pick {
+        data class KeepOne(val key: String) : Pick
+        data object KeepAll : Pick
+    }
+
+    /** The picks as the screen's saved state holds them, by group id: the key of the copy kept, or null for all of them. */
+    fun toSaved(picks: Map<String, Pick>): HashMap<String, String?> = HashMap(picks.mapValues { (it.value as? Pick.KeepOne)?.key })
+
+    fun fromSaved(saved: Map<String, String?>?): Map<String, Pick> =
+        saved.orEmpty().mapValues { (_, key) -> if (key == null) Pick.KeepAll else Pick.KeepOne(key) }
+
     /** The copies of one song, two at least, the one kept by default first. */
     data class Group(val copies: List<Copy>) {
-        /** Tells a group apart from the others of its list, for the pick made in it. */
-        val id: String get() = copies.first().key
+        /** Tells a group apart from the others of its list, for the pick made in it. A song's id, as a sync gives a playlist's rows new keys. */
+        val id: String get() = copies.minOf { it.songId }
         val keptByDefault: Copy get() = copies.first()
+
+        fun pickOrDefault(pick: Pick?): Pick = when (pick) {
+            Pick.KeepAll -> Pick.KeepAll
+            is Pick.KeepOne -> if (copies.any { it.key == pick.key }) pick else Pick.KeepOne(keptByDefault.key)
+            null -> Pick.KeepOne(keptByDefault.key)
+        }
     }
 
     /**
@@ -237,10 +254,12 @@ object SavedTwice {
     /** How many songs are saved more than once: the number on the button. */
     fun songCount(groups: List<Group>): Int = groups.size
 
-    /** The copies that go when one of each song is kept, [picks] naming it by group (the default where it names none). */
-    fun toTakeOut(groups: List<Group>, picks: Map<String, String> = emptyMap()): List<Copy> =
+    /** The copies that go, using [picks] by group id and keeping the default where there is no pick. */
+    fun toTakeOut(groups: List<Group>, picks: Map<String, Pick> = emptyMap()): List<Copy> =
         groups.flatMap { group ->
-            val kept = picks[group.id]?.takeIf { key -> group.copies.any { it.key == key } } ?: group.keptByDefault.key
-            group.copies.filter { it.key != kept }
+            when (val pick = group.pickOrDefault(picks[group.id])) {
+                Pick.KeepAll -> emptyList()
+                is Pick.KeepOne -> group.copies.filter { it.key != pick.key }
+            }
         }
 }
