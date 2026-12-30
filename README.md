@@ -242,6 +242,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` Share any playlist with a link that opens it in InterTune\
 `[x]` A QR code for anything you share\
 `[x]` Socials and support on an artist's page: follow them, or pay them directly\
+`[x]` Search in an artist's songs and albums, from their page\
 `[x]` Speed dial on Home, or Keep listening as before: your pick\
 `[x]` Playlist folders\
 `[x]` Make a folder from the + button, and pick several playlists at once to move, play, download or delete them\
@@ -260,6 +261,8 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Lyrics translated by AI with your own key, if you turn it on ([#177](https://github.com/ItzSkyeYT/InterTune/issues/177))\
 `[x]` Wake up to music: the sleep timer stops it at night, and it starts again at the time you set, fading in over a minute ([#435](https://github.com/ItzSkyeYT/InterTune/issues/435))\
 `[x]` A switch to hide the status bar while the player is open\
+`[x]` The player's buttons in one group, or apart ([#368](https://github.com/ItzSkyeYT/InterTune/issues/368))\
+`[x]` Wide covers cropped to a square, if you like ([#174](https://github.com/ItzSkyeYT/InterTune/issues/174))\
 `[x]` Pause when the volume goes all the way down, and play on when it comes back up, if you turn it on\
 `[~]` Spatial audio for surround recordings, and Strength, Room and Ambience controls
 
@@ -274,6 +277,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[~]` A speaker that refuses every song gets it in other formats until one plays ([#511](https://github.com/ItzSkyeYT/InterTune/issues/511))\
 `[x]` Your phone's own list of speakers and headphones, from the cast button\
+`[x]` InterTune's own screen on Chromecasts and Google TVs: the cover, what plays next, and the lyrics\
 `[~]` Android Auto finds your queue again when you reconnect ([#301](https://github.com/ItzSkyeYT/InterTune/issues/301))
 
 **Search and links**
@@ -281,7 +285,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[x]` Search only the music files on your phone, and search your library when YouTube can't be reached\
 `[x]` Your library's search keeps your recent searches\
 `[~]` Open a song shared from Spotify, Apple Music, Deezer, SoundCloud or Tidal in InterTune\
-`[x]` Share a playlist from Spotify, Apple Music or Deezer, and it becomes a playlist here\
+`[x]` Share a playlist from Spotify, Apple Music or Deezer, or paste several links at once, and they become playlists here\
 `[~]` Paste or share a YouTube link to play it as a song and download it\
 `[x]` A link to a setting opens InterTune right at that setting
 
@@ -376,7 +380,6 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[x]` Podcasts from YouTube Music: shows and episodes in search and your library, each episode carrying on where you stopped, and kept out of your recommendations and your Recap ([#354](https://github.com/ItzSkyeYT/InterTune/issues/354))\
 `[~]` A filter for AI-made songs (the poll in #general said yes)\
-`[~]` InterTune's own screen on Chromecasts, with Google Home's Next button working\
 `[~]` Bring your library over from InnerTune, ViMusic, SimpMusic or Kreate\
 `[~]` Save your recap as a video to share, with its music\
 `[ ]` Listening profiles: one phone for several people, each with their own history, picks, playlists and Recap *(in progress)*\
