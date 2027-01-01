@@ -56,6 +56,12 @@ class CoilBitmapLoader @Inject constructor(
                     ?: LocalCovers.of(context, data.path, if (data.x + data.y > 0) maxOf(data.x, data.y) else FOLDER_COVER_PX)
                     ?: drawPlaceholder(context)
 
+                // Cut before it is scaled: fitted whole into the frame and cropped after, it is drawn blurred.
+                if (data.fill) {
+                    val side = minOf(image.width, image.height)
+                    image = Bitmap.createBitmap(image, (image.width - side) / 2, (image.height - side) / 2, side, side)
+                }
+
                 if (data.x + data.y > 0) {
                     var realX = data.x
                     var realY = data.y
@@ -133,9 +139,10 @@ class LocalArtworkPathKeyer : Keyer<LocalArtworkPath> {
         data: LocalArtworkPath,
         options: Options
     ): String? {
-        return data.path + ";" + data.x + ";" + data.y
+        return data.path + ";" + data.x + ";" + data.y + if (data.fill) ";fill" else ""
     }
 
 }
 
-data class LocalArtworkPath(val path: String?, val x: Int = -1, val y: Int = -1)
+/** With [fill], a picture that is not square is cut to the square in its middle (Crop covers to square). */
+data class LocalArtworkPath(val path: String?, val x: Int = -1, val y: Int = -1, val fill: Boolean = false)

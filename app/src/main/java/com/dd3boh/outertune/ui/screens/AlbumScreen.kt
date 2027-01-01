@@ -1,5 +1,7 @@
 package com.dd3boh.outertune.ui.screens
 
+import com.dd3boh.outertune.LocalCropCovers
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -246,9 +248,11 @@ fun AlbumScreen(
                         model = if (thumbnailUrl.startsWith("/storage")) LocalArtworkPath(
                             thumbnailUrl,
                             px,
-                            px
+                            px,
+                            fill = LocalCropCovers.current
                         ) else thumbnailUrl,
                         contentDescription = null,
+                        contentScale = coverScale(),
                         modifier = Modifier
                             .size(AlbumThumbnailSize)
                             .clip(RoundedCornerShape(ThumbnailCornerRadius))

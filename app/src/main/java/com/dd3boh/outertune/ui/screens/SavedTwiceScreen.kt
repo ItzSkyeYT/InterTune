@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.dd3boh.outertune.LocalCropCovers
 import com.dd3boh.outertune.LocalPlayerAwareWindowInsets
 import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.R
@@ -68,6 +69,7 @@ import com.dd3boh.outertune.db.entities.Song
 import com.dd3boh.outertune.savedtwice.SavedTwice
 import com.dd3boh.outertune.savedtwice.SavedTwicePlace
 import com.dd3boh.outertune.ui.component.FloatingTopBar
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.utils.makeTimeString
 import com.dd3boh.outertune.viewmodels.SavedTwiceViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -288,8 +290,9 @@ private fun CopyRow(
     ) {
         RadioButton(selected = picked, onClick = null, modifier = Modifier.size(48.dp))
         AsyncImage(
-            model = song?.song?.getThumbnailModel(coverPx, coverPx),
+            model = song?.song?.getThumbnailModel(coverPx, coverPx, fill = LocalCropCovers.current),
             contentDescription = null,
+            contentScale = coverScale(),
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(ThumbnailCornerRadius)),

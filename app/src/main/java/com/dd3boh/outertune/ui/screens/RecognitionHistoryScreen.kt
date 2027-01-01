@@ -70,6 +70,7 @@ import com.dd3boh.outertune.ui.component.button.IconButton
 import com.dd3boh.outertune.ui.component.items.ItemThumbnail
 import com.dd3boh.outertune.ui.component.items.ListItem
 import com.dd3boh.outertune.ui.component.items.SongListItem
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.component.items.rememberIsDontPlay
 import com.dd3boh.outertune.ui.menu.YouTubeSongMenu
 import com.dd3boh.outertune.ui.utils.itemsInColumns
@@ -314,7 +315,7 @@ private fun HeardListItem(
                     isPlaying = isPlaying,
                     shape = RoundedCornerShape(ThumbnailCornerRadius),
                     // A video's still is wider than tall, the song's cover in its middle.
-                    contentScale = if (videoId != null) ContentScale.Crop else ContentScale.Fit,
+                    contentScale = if (videoId != null) ContentScale.Crop else coverScale(),
                     modifier = Modifier.size(ListThumbnailSize),
                 )
             }

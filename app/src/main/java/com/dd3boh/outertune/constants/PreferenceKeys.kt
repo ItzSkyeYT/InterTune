@@ -46,6 +46,8 @@ val EnabledTabsKey = stringPreferencesKey("enabledTabs")
 val EnabledFiltersKey = stringPreferencesKey("enabledFilters")
 val DefaultOpenTabKey = stringPreferencesKey("defaultOpenTab")
 val SlimNavBarKey = booleanPreferencesKey("slimNavBar")
+/** Wide covers cropped to a square (LocalCropCovers). Off by default. */
+val CropCoversKey = booleanPreferencesKey("cropCovers")
 
 /**
  * Content

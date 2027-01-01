@@ -7,6 +7,7 @@ import com.dd3boh.outertune.LocalAppScope
 import com.dd3boh.outertune.LocalSnackbarHostState
 import com.dd3boh.outertune.constants.SignalKind
 import com.dd3boh.outertune.constants.Unreleased
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.utils.ActivityLog
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -128,6 +129,7 @@ fun YouTubeSongMenu(
             AsyncImage(
                 model = song.thumbnail,
                 contentDescription = null,
+                contentScale = coverScale(),
                 modifier = Modifier
                     .size(ListThumbnailSize)
                     .clip(RoundedCornerShape(ThumbnailCornerRadius))

@@ -101,9 +101,9 @@ data class SongEntity(
      */
     fun getDateModifiedLong(): Long? = dateModified?.toEpochSecond(ZoneOffset.UTC)
 
-    fun getThumbnailModel(sizeX: Int = -1, sizeY: Int = -1): Any? {
+    fun getThumbnailModel(sizeX: Int = -1, sizeY: Int = -1, fill: Boolean = false): Any? {
         return if (isLocal) {
-            LocalArtworkPath(thumbnailUrl ?: localPath, sizeX, sizeY)
+            LocalArtworkPath(thumbnailUrl ?: localPath, sizeX, sizeY, fill)
         } else {
             thumbnailUrl
         }

@@ -1,5 +1,6 @@
 package com.dd3boh.outertune.ui.screens.playlist
 
+import com.dd3boh.outertune.ui.component.items.coverScale
 import com.dd3boh.outertune.ui.utils.LoadTimingShown
 import com.dd3boh.outertune.ui.component.ScreenBackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -329,6 +330,7 @@ fun OnlinePlaylistScreen(
                     AsyncImage(
                         model = playlist.thumbnail,
                         contentDescription = null,
+                        contentScale = coverScale(),
                         modifier = Modifier
                             .size(AlbumThumbnailSize)
                             .clip(RoundedCornerShape(ThumbnailCornerRadius))

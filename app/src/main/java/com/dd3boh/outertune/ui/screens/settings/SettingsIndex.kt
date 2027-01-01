@@ -141,6 +141,7 @@ val SETTINGS_INDEX: List<SettingEntry> = listOf(
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.filter_arrangement),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.default_open_tab, words = listOf(R.string.search_words_start_tab)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.slim_navbar_title),
+    SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.crop_covers_title, R.string.crop_covers_description),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.tablet_ui_title, words = listOf(R.string.search_words_tablet)),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.menu_choices_title, R.string.menu_choices_description, words = listOf(R.string.search_words_menus), there = Unreleased.MENU_CHOICES),
     SettingEntry(Tour.ROUTE_LOOK_AND_FEEL, R.string.swipe2Queue, words = listOf(R.string.search_words_gesture)),
