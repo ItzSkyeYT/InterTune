@@ -284,6 +284,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 
 `[x]` Search only the music files on your phone, and search your library when YouTube can't be reached\
 `[x]` Your library's search keeps your recent searches\
+`[x]` Pick several songs at once in the search results ([#562](https://github.com/ItzSkyeYT/InterTune/issues/562))\
 `[~]` Open a song shared from Spotify, Apple Music, Deezer, SoundCloud or Tidal in InterTune\
 `[x]` Share a playlist from Spotify, Apple Music or Deezer, or paste several links at once, and they become playlists here\
 `[~]` Paste or share a YouTube link to play it as a song and download it\
@@ -299,6 +300,7 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 **Listen together**
 
 `[x]` Lock a room so no one new can join, even with the code\
+`[~]` InterTune's own relay for rooms, with the public ones beside it\
 `[~]` Emoji reactions, any emoji you pick from the full list\
 `[~]` A room profile: a name, a colour and a photo that only the people in your room see\
 `[~]` A switch to keep rooms out of your history, stats and Recap, and the host's skips never counted as yours\
@@ -330,8 +332,10 @@ What 0.13 brought is in [its release notes](https://github.com/ItzSkyeYT/InterTu
 `[~]` Saved queues are read only when needed, for phones with little memory ([#493](https://github.com/ItzSkyeYT/InterTune/issues/493))\
 `[~]` A song YouTube turns away every other way plays from its video stream, at a lower quality, instead of failing\
 `[~]` A song or a search YouTube refuses says why, and what you can do\
+`[~]` Find out why: when a song doesn't play, InterTune looks for the cause, tries what can help, and goes through the rest with you\
 `[~]` When your phone's battery settings stop the music with the screen off, InterTune says so and opens the right page\
 `[~]` Report a problem asks you to update first when a newer version is out, and sends your report only if the problem is still there\
+`[~]` Home tells you when your automatic backups keep failing, and why\
 `[x]` A crash in the app's native code can be reported too, at the next start\
 `[~]` A full phone no longer closes the app, and pages load by themselves once the internet is back
 
