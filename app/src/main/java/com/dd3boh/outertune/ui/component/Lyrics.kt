@@ -72,11 +72,14 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -113,6 +116,7 @@ import com.dd3boh.outertune.LocalNetworkConnected
 import com.dd3boh.outertune.LocalPlayerConnection
 import com.dd3boh.outertune.R
 import com.dd3boh.outertune.constants.BatteryModeKey
+import com.dd3boh.outertune.constants.DEFAULT_PLAYER_BACKGROUND
 import com.dd3boh.outertune.constants.LyricClickable
 import com.dd3boh.outertune.constants.LyricAutoScrollKey
 import com.dd3boh.outertune.constants.LyricFontSizeKey
@@ -125,6 +129,8 @@ import com.dd3boh.outertune.constants.LyricUpdateSpeed
 import com.dd3boh.outertune.constants.LyricsPosition
 import com.dd3boh.outertune.constants.LyricsTextPositionKey
 import com.dd3boh.outertune.constants.LyricsTimingKey
+import com.dd3boh.outertune.constants.PlayerBackgroundStyle
+import com.dd3boh.outertune.constants.PlayerBackgroundStyleKey
 import com.dd3boh.outertune.constants.ShowLyricsKey
 import com.dd3boh.outertune.constants.Speed
 import com.dd3boh.outertune.db.entities.LyricsEntity
@@ -389,8 +395,12 @@ fun Lyrics(
     }
     val latinLines = latin?.takeIf { it.first === lyricsModel }?.second
 
-    val textColor = MaterialTheme.colorScheme.secondary
-    val prevTextColor = MaterialTheme.colorScheme.primary
+    val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, DEFAULT_PLAYER_BACKGROUND)
+    // White over the artwork in the dark theme, where no extra layer darkens it behind the lyrics.
+    val overDarkArtwork = playerBackground != PlayerBackgroundStyle.FOLLOW_THEME && MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val textColor = if (overDarkArtwork) Color.White else MaterialTheme.colorScheme.secondary
+    // Halfway to white there too, for the same reason, and still the theme's colour.
+    val prevTextColor = MaterialTheme.colorScheme.primary.let { if (overDarkArtwork) lerp(it, Color.White, 0.5f) else it }
     val pickedColor = textColor.copy(alpha = 0.16f)
     val lineIndication = LocalIndication.current
 
@@ -1006,7 +1016,7 @@ fun Lyrics(
                             } else if (!isSynced || isHighlighted) {
                                 1f
                             } else if (isConsumed) {
-                                0.6f
+                                if (overDarkArtwork) 0.7f else 0.6f
                             } else {
                                 0.5f
                             }

@@ -353,6 +353,7 @@ fun BottomSheetPlayer(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
+    val playbackError by playerConnection.error.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
 
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()
@@ -1017,7 +1018,8 @@ fun BottomSheetPlayer(
                     }
                 }
 
-                if (playerBackground != PlayerBackgroundStyle.FOLLOW_THEME && showLyrics) {
+                // In the dark theme only behind what went wrong with a song, which stands where the lyrics were.
+                if (playerBackground != PlayerBackgroundStyle.FOLLOW_THEME && showLyrics && (!useDarkTheme || playbackError != null)) {
                     Log.v(TAG, "PLR-2.2c")
                     Box(
                         modifier = Modifier

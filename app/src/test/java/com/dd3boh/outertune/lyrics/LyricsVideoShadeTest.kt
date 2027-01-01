@@ -13,17 +13,15 @@ import java.io.File
 
 /**
  * A lyrics video's Living blur is shaded to show as much as the player shows behind its lyrics.
- * It used to copy the dark theme's 40% alone: the player lays black at 30% more while the lyrics
- * are up, and Liquid glass halves the field, so on a Pixel 5 with Liquid glass the video came out
- * about one and a half times brighter than the player it was made from (2 Nov 2026).
+ * Liquid glass reduces the strength of the field and fades out the dark theme's overlay.
  */
 class LyricsVideoShadeTest {
 
     @Test
     fun `as much shows as in the player, with Liquid glass and without`() {
-        assertEquals("the dark theme, the lyrics up", 0.42f, LyricsVideoPlan.livingShows(0f), 0.001f)
-        assertEquals("under Liquid glass", 0.35f, LyricsVideoPlan.livingShows(1f), 0.001f)
-        assertEquals("half the glass", 0.75f * 0.8f * 0.7f, LyricsVideoPlan.livingShows(0.5f), 0.001f)
+        assertEquals("the dark theme, the lyrics up", 0.6f, LyricsVideoPlan.livingShows(0f), 0.001f)
+        assertEquals("under Liquid glass", 0.5f, LyricsVideoPlan.livingShows(1f), 0.001f)
+        assertEquals("half the glass", 0.6f, LyricsVideoPlan.livingShows(0.5f), 0.001f)
         assertEquals("out of range is held in", LyricsVideoPlan.livingShows(1f), LyricsVideoPlan.livingShows(3f), 0f)
     }
 
@@ -36,7 +34,7 @@ class LyricsVideoShadeTest {
             "lerp(stockOverlayAlpha, 0f, glassT)",
             "val artworkAlpha = lerp(1f, 0.5f, glassT)",
             "alpha = artworkAlpha,",
-            "if (useDarkTheme) Color.Black.copy(alpha = 0.3f)",
+            "showLyrics && (!useDarkTheme || playbackError != null)) {",
             "rememberPreference(PlayerGlassIntensityKey, defaultValue = 1f)",
             "rememberPreference(PlayerLiquidGlassKey, defaultValue = false)",
         )) assertTrue("Player.kt changed how Living blur is shaded: LyricsVideoPlan.livingShows follows it ($line)", player.contains(line))
